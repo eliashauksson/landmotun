@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 and M1 are complete (tags `m0`, `m1`). Next: S12, the first step of M1b.
+None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12, the first step of M1b, is done. Next: S13.
 
 ## Done
 
@@ -78,6 +78,11 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). Next: S12, the first
   - The work behind the app's Generate button, release, timed by a temporary program (not committed): 0.12 s at 512², 0.49 s at 1024², 1.9 s at 2048², 7.8 s at 4096², plus at most 0.14 s of upload. The window is frozen for that long. The user decided to make no change for now (2026-11-30), although 4096² is over S11's limit of about 2 s; look at it again with the S20 timings or in M3.
   - Not yet checked by eye: the averaged view at 2048² (no shimmer while panning, sharp cells zoomed in, the change across 1 cell per pixel, 30 fps or more).
   - Not yet tried in the app: Generate, Save, Load and Export at 16384².
+- S12: vector and matrix math. 155 tests, passing in debug and release. Approved by the user.
+  - `vec2`, `vec3`, `vec4`, `mat4`, `dot`, `cross`, `length`, `normalize`, `transpose`, `inverse`, `translation`, `perspective`, `look_at`, `to_float_array` (`core/math.hpp`, whose header comment states the conventions). Nothing in the app or `lm_render` uses it yet.
+  - Checked by temporary programs (not committed) on the test's 100 km camera and 1999 random ones. Against numpy versions of the gluPerspective and gluLookAt formulas, the largest differences (relative, or absolute below 1) were 2.5e-16 and 3.7e-13. Against an inverse in exact rational arithmetic, `inverse` of the view-projection matrix was off by at most 1.3e-11 of the largest value in the column.
+  - The identity check in `tests/test_math.cpp` first failed with a limit of 1e-12 (error 2.5e-12, allowed 1.7e-12), which ignored the error of the inverse itself. The limit is now 1e-10 + 1e-10 · size; the scaled error reached 6.1e-12 on those cameras.
+  - With `mat4` deliberately changed to row-by-row storage, only the storage layout test failed.
 
 ## Conventions (later steps depend on these)
 
@@ -110,10 +115,14 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). Next: S12, the first
 - **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
 - **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. An `LSAN_OPTIONS` setting in a preset would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
 - **Testing the software-renderer guard:** `LIBGL_ALWAYS_SOFTWARE=1`.
+- **Matrices** (`core/math.hpp`): column vectors (`M * v`), column-major storage (row r, column c is `m[c*4 + r]`), upload with `transpose = GL_FALSE`. World z is up (x east, y north, as in `View2D`). Eye space looks along −z with y up. `perspective` gives GL's default NDC z in [−1, 1]; if S13 needs reversed-Z, add a separate function.
+- **Combine matrices in double** and convert only the product with `to_float_array`; world coordinates reach 1e5 m, where floats are 8 mm apart.
+- **`look_at` throws when looking straight down or up with up = (0, 0, 1)** (sine of the angle below 1e-9). The orbit camera must stop short of 90° elevation (0.001° away works), or use up = (0, 1, 0) for an exact top-down view, which with the camera straight above matches the 2D map's orientation.
+- **`inverse` rejects only an exactly zero determinant** or a non-finite result. A matrix singular only up to rounding gives meaningless numbers.
 
 ## Next action
 
-S12: your own vector and matrix math (`IMPLEMENTATION.md`, M1b).
+S13: terrain mesh and orbit camera (`IMPLEMENTATION.md`, M1b).
 
 ## Open questions
 

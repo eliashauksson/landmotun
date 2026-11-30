@@ -4,6 +4,7 @@ add_executable(lm_tests
     test_field2d.cpp
     test_hash.cpp
     test_hillshade.cpp
+    test_math.cpp
     test_noise.cpp
     test_pgm16.cpp
     test_png.cpp

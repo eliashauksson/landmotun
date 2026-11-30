@@ -3,6 +3,8 @@ add_library(lm_core STATIC
     field2d.hpp
     hash.cpp
     hash.hpp
+    math.cpp
+    math.hpp
     rng.hpp
     snapshot.hpp
     version.cpp
