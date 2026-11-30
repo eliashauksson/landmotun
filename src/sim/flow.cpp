@@ -1,0 +1,218 @@
+#include "sim/flow.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+
+#include "core/sea_level.hpp"
+#include "sim/neighbours.hpp"
+
+namespace lm {
+namespace {
+
+using detail::After;
+using detail::for_neighbours;
+using detail::Queued;
+
+template <typename T>
+bool same_grid(const Field2D<T>& field, const Field2D<double>& z) {
+    return field.nx() == z.nx() && field.ny() == z.ny() && field.dx() == z.dx() &&
+           field.origin_x() == z.origin_x() && field.origin_y() == z.origin_y();
+}
+
+void check_input(const Field2D<double>& z, const DepressionFill& fill) {
+    if (z.empty()) {
+        throw std::invalid_argument("route_flow: the field is empty");
+    }
+    // Cell indices are kept in 32 bits.
+    if (z.size() > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::invalid_argument("route_flow: the grid has too many cells");
+    }
+    if (!(same_grid(fill.filled, z) && same_grid(fill.sea, z) && same_grid(fill.base_level, z))) {
+        throw std::invalid_argument("route_flow: the fill is not on the terrain's grid");
+    }
+    for (const double v : z.values()) {
+        if (!std::isfinite(v)) {
+            throw std::invalid_argument("route_flow: a height is not finite");
+        }
+    }
+}
+
+// Fills s with the ROUTING SURFACE of the header.
+void flood_with_epsilon(const Field2D<double>& z, const DepressionFill& fill, Field2D<double>& s) {
+    const int nx = z.nx();
+    const int ny = z.ny();
+    const auto height = z.values();
+    const auto surface = s.values();
+    const auto sea = fill.sea.values();
+    const auto base = fill.base_level.values();
+    const auto count = static_cast<std::uint32_t>(z.size());
+
+    // 1 once a cell's s is set.
+    std::vector<std::uint8_t> done(z.size(), 0);
+    std::vector<Queued> queue;
+    const auto push = [&queue](double level, std::uint32_t k) {
+        queue.push_back({level, k});
+        std::push_heap(queue.begin(), queue.end(), After{});
+    };
+
+    // Seeds. All base-level cells are done before the first is taken from the
+    // queue, so none of them gets epsilon.
+    bool any_base = false;
+    for (std::uint32_t k = 0; k < count; ++k) {
+        if (base[k] == 0) {
+            continue;
+        }
+        any_base = true;
+        done[k] = 1;
+        surface[k] = sea[k] != 0 ? sea_level_m : height[k];
+        // Open water away from the shore has nothing to spread to.
+        bool shore = sea[k] == 0;
+        if (!shore) {
+            for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
+        }
+        if (shore) {
+            push(surface[k], k);
+        }
+    }
+    if (!any_base) {
+        throw std::invalid_argument("route_flow: the fill has no base-level cell");
+    }
+
+    while (!queue.empty()) {
+        std::pop_heap(queue.begin(), queue.end(), After{});
+        const Queued lowest = queue.back();
+        queue.pop_back();
+        for_neighbours(lowest.index, nx, ny, [&](std::uint32_t n) {
+            if (done[n] != 0) {
+                return;
+            }
+            done[n] = 1;
+            surface[n] = height[n] > lowest.level ? height[n] : lowest.level + routing_epsilon_m;
+            // Without this, the cells would not drain.
+            if (!(surface[n] > lowest.level)) {
+                throw std::invalid_argument(
+                    "route_flow: the heights are too large for routing_epsilon_m");
+            }
+            push(surface[n], n);
+        });
+    }
+}
+
+// Sets each cell's receiver: see RECEIVER in the header.
+void find_receivers(const Field2D<double>& s, const Field2D<std::uint8_t>& base_level,
+                    Field2D<std::uint32_t>& receivers) {
+    const int nx = s.nx();
+    const int ny = s.ny();
+    const auto surface = s.values();
+    const auto base = base_level.values();
+    const auto receiver = receivers.values();
+    const auto count = static_cast<std::uint32_t>(s.size());
+    const auto width = static_cast<std::uint32_t>(nx);
+    const double straight_m = s.dx();
+    const double diagonal_m = std::sqrt(2.0) * s.dx();
+
+    for (std::uint32_t k = 0; k < count; ++k) {
+        receiver[k] = k;
+        if (base[k] != 0) {
+            continue;
+        }
+        double steepest = 0.0;
+        for_neighbours(k, nx, ny, [&](std::uint32_t n) {
+            const double drop = surface[k] - surface[n];
+            if (!(drop > 0.0)) {
+                return;
+            }
+            const bool diagonal = n % width != k % width && n / width != k / width;
+            const double slope = drop / (diagonal ? diagonal_m : straight_m);
+            // The first lower neighbour is taken even if its slope rounds to 0.
+            // After that only a steeper one replaces it, so ties keep the
+            // lowest index.
+            if (receiver[k] == k || slope > steepest) {
+                receiver[k] = n;
+                steepest = slope;
+            }
+        });
+        if (receiver[k] == k) {
+            throw std::logic_error("route_flow: a cell has no lower neighbour");
+        }
+    }
+}
+
+// Builds donor_start and donors from the receivers, by a counting sort.
+void list_donors(FlowRouting& routing) {
+    const auto receiver = routing.receiver.values();
+    const auto count = static_cast<std::uint32_t>(receiver.size());
+    auto& start = routing.donor_start;
+
+    // Each cell's number of donors, one place up, then summed into offsets.
+    start.assign(receiver.size() + 1, 0);
+    for (std::uint32_t k = 0; k < count; ++k) {
+        if (receiver[k] != k) {
+            ++start[std::size_t{receiver[k]} + 1];
+        }
+    }
+    for (std::size_t k = 1; k < start.size(); ++k) {
+        start[k] += start[k - 1];
+    }
+
+    // Where the next donor of each cell goes. Taking k in order keeps each
+    // cell's donors in index order.
+    std::vector<std::uint32_t> next(start.begin(), start.end() - 1);
+    routing.donors.resize(start.back());
+    for (std::uint32_t k = 0; k < count; ++k) {
+        if (receiver[k] != k) {
+            routing.donors[next[receiver[k]]++] = k;
+        }
+    }
+}
+
+// Builds the stack: see STACK in the header. Braun & Willett describe it with
+// recursion, which would overflow the call stack on a long river.
+void order_stack(FlowRouting& routing) {
+    const auto receiver = routing.receiver.values();
+    const auto count = static_cast<std::uint32_t>(receiver.size());
+    routing.stack.reserve(receiver.size());
+
+    std::vector<std::uint32_t> waiting;  // the next cell to take is at the back
+    for (std::uint32_t root = 0; root < count; ++root) {
+        if (receiver[root] != root) {
+            continue;
+        }
+        waiting.push_back(root);
+        while (!waiting.empty()) {
+            const std::uint32_t k = waiting.back();
+            waiting.pop_back();
+            routing.stack.push_back(k);
+            // Last donor first, so that the first is taken next.
+            for (std::uint32_t d = routing.donor_start[std::size_t{k} + 1];
+                 d > routing.donor_start[k]; --d) {
+                waiting.push_back(routing.donors[d - 1]);
+            }
+        }
+    }
+}
+
+}  // namespace
+
+FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
+    check_input(z, fill);
+
+    FlowRouting routing;
+    routing.surface = Field2D<double>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y());
+    flood_with_epsilon(z, fill, routing.surface);
+    for (std::size_t k = 0; k < z.size(); ++k) {
+        routing.max_lift_m = std::max(routing.max_lift_m,
+                                      routing.surface.values()[k] - fill.filled.values()[k]);
+    }
+
+    routing.receiver = Field2D<std::uint32_t>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y());
+    find_receivers(routing.surface, fill.base_level, routing.receiver);
+    list_donors(routing);
+    order_stack(routing);
+    return routing;
+}
+
+}  // namespace lm
