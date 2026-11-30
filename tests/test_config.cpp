@@ -1,0 +1,217 @@
+#include <cstdint>
+#include <filesystem>
+#include <limits>
+#include <stdexcept>
+#include <string>
+#include <string_view>
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "io/config.hpp"
+
+using Catch::Matchers::ContainsSubstring;
+using lm::Config;
+using lm::ConfigError;
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// Line numbers in the tests below refer to this text.
+const std::string base_text =
+    "[map]\n"                      // 1
+    "width_m = 2000.0\n"           // 2
+    "nx = 20\n"                    // 3
+    "ny = 10\n"                    // 4
+    "\n"                           // 5
+    "[terrain]\n"                  // 6
+    "seed = 42\n"                  // 7
+    "base_wavelength_m = 800.0\n"  // 8
+    "relief_m = 100.0\n"           // 9
+    "octaves = 4\n"                // 10
+    "lacunarity = 2.0\n"           // 11
+    "gain = 0.5\n";                // 12
+
+// base_text with `from` (which must occur) replaced by `to`.
+std::string edited(std::string_view from, std::string_view to) {
+    std::string text = base_text;
+    const auto pos = text.find(from);
+    REQUIRE(pos != std::string::npos);
+    text.replace(pos, from.size(), to);
+    return text;
+}
+
+ConfigError error_of(const std::string& text) {
+    try {
+        lm::parse_config(text, "c.toml");
+    } catch (const ConfigError& e) {
+        return e;
+    }
+    FAIL("parse_config accepted:\n" << text);
+    throw std::logic_error("unreachable");
+}
+
+void check_error(const std::string& text, int line, const std::string& message) {
+    CAPTURE(text);
+    const ConfigError e = error_of(text);
+    CHECK(e.line() == line);
+    CHECK(e.source() == "c.toml");
+    CHECK_THAT(e.what(), ContainsSubstring(message));
+}
+
+}  // namespace
+
+TEST_CASE("config: all values are read into the right fields", "[config]") {
+    const Config c = lm::parse_config(base_text, "c.toml");
+    CHECK(c.map.width_m == 2000.0);
+    CHECK(c.map.nx == 20);
+    CHECK(c.map.ny == 10);
+    CHECK(c.map.dx_m() == 100.0);
+    CHECK(c.terrain.seed == 42);
+    CHECK(c.terrain.base_wavelength_m == 800.0);
+    CHECK(c.terrain.relief_m == 100.0);
+    CHECK(c.terrain.octaves == 4);
+    CHECK(c.terrain.lacunarity == 2.0);
+    CHECK(c.terrain.gain == 0.5);
+}
+
+TEST_CASE("config: the shipped default.toml loads", "[config]") {
+    const Config c = lm::load_config(fs::path(LM_SOURCE_DIR) / "configs" / "default.toml");
+    CHECK(c.map.width_m == 51200.0);
+    CHECK(c.map.nx == 512);
+    CHECK(c.map.ny == 512);
+    CHECK(c.map.dx_m() == 100.0);
+    CHECK(c.terrain.seed == 1);
+    CHECK(c.terrain.base_wavelength_m == 25600.0);
+    CHECK(c.terrain.relief_m == 1500.0);
+    CHECK(c.terrain.octaves == 8);
+    CHECK(c.terrain.lacunarity == 2.0);
+    CHECK(c.terrain.gain == 0.5);
+}
+
+TEST_CASE("config: table and key order do not matter", "[config]") {
+    const Config c = lm::parse_config(
+        "[terrain]\ngain = 1\nlacunarity = 3\noctaves = 1\nrelief_m = 0\n"
+        "base_wavelength_m = 5\nseed = 0\n[map]\nny = 2\nnx = 16384\nwidth_m = 51200\n",
+        "c.toml");
+    // Integers are accepted for the keys that hold a double.
+    CHECK(c.map.width_m == 51200.0);
+    CHECK(c.map.nx == 16384);
+    CHECK(c.map.ny == 2);
+    CHECK(c.terrain.seed == 0);
+    CHECK(c.terrain.base_wavelength_m == 5.0);
+    CHECK(c.terrain.relief_m == 0.0);
+    CHECK(c.terrain.octaves == 1);
+    CHECK(c.terrain.lacunarity == 3.0);
+    CHECK(c.terrain.gain == 1.0);
+}
+
+TEST_CASE("config: limits that are accepted", "[config]") {
+    CHECK(lm::parse_config(edited("seed = 42", "seed = 9223372036854775807"), "c.toml")
+              .terrain.seed ==
+          static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()));
+    CHECK(lm::parse_config(edited("octaves = 4", "octaves = 32"), "c.toml").terrain.octaves == 32);
+    // 2^53, the largest integer accepted for a double.
+    CHECK(lm::parse_config(edited("relief_m = 100.0", "relief_m = 9007199254740992"), "c.toml")
+              .terrain.relief_m == 9007199254740992.0);
+}
+
+TEST_CASE("config: syntax errors come through", "[config]") {
+    check_error(edited("nx = 20", "nx = [20]"), 3, "c.toml:3: arrays are not supported");
+}
+
+TEST_CASE("config: unknown keys and tables", "[config]") {
+    check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
+    check_error(base_text + "[watr]\n", 13, "unknown table [watr]");
+    check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
+    // A key in the wrong table.
+    check_error(base_text + "nx = 5\n", 13, "unknown key 'nx' in [terrain]");
+    // Key names are case-sensitive.
+    check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
+}
+
+TEST_CASE("config: the first unknown name in file order is reported", "[config]") {
+    check_error(edited("nx = 20", "bad = 20") + "[other]\n", 3, "unknown key 'bad'");
+}
+
+TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
+    check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
+    // Even when an earlier table is missing a key.
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 12, "unknown key 'oops'");
+}
+
+TEST_CASE("config: missing keys and tables", "[config]") {
+    check_error(edited("ny = 10\n", ""), 1, "missing key 'ny' in [map]");
+    check_error(edited("gain = 0.5\n", ""), 6, "missing key 'gain' in [terrain]");
+    check_error(base_text.substr(0, base_text.find("[terrain]")), 0,
+                "c.toml: missing table [terrain]");
+    check_error("", 0, "c.toml: missing table [map]");
+}
+
+TEST_CASE("config: missing keys are reported before bad values", "[config]") {
+    std::string text = edited("nx = 20", "nx = -1");
+    text.erase(text.find("gain = 0.5\n"));
+    check_error(text, 6, "missing key 'gain'");
+}
+
+TEST_CASE("config: wrong types", "[config]") {
+    check_error(edited("nx = 20", "nx = 20.0"), 3, "[map] nx must be an integer, got a float");
+    check_error(edited("nx = 20", "nx = true"), 3, "[map] nx must be an integer, got a bool");
+    check_error(edited("octaves = 4", "octaves = \"4\""), 10,
+                "[terrain] octaves must be an integer, got a string");
+    check_error(edited("seed = 42", "seed = 4e1"), 7, "seed must be an integer, got a float");
+    check_error(edited("width_m = 2000.0", "width_m = \"2 km\""), 2,
+                "[map] width_m must be a number, got a string");
+    check_error(edited("gain = 0.5", "gain = false"), 12, "gain must be a number, got a bool");
+}
+
+TEST_CASE("config: integers too large to convert exactly", "[config]") {
+    // 2^53 + 1 has no exact double.
+    check_error(edited("relief_m = 100.0", "relief_m = 9007199254740993"), 9,
+                "[terrain] relief_m is too large an integer");
+    check_error(edited("width_m = 2000.0", "width_m = -9007199254740993"), 2,
+                "width_m is too large an integer");
+}
+
+TEST_CASE("config: range checks", "[config]") {
+    check_error(edited("width_m = 2000.0", "width_m = 0.0"), 2,
+                "[map] width_m must be greater than 0, got 0.0");
+    check_error(edited("width_m = 2000.0", "width_m = -5"), 2, "width_m must be greater than 0");
+
+    check_error(edited("nx = 20", "nx = 1"), 3, "[map] nx must be between 2 and 16384, got 1");
+    check_error(edited("nx = 20", "nx = 16385"), 3, "nx must be between 2 and 16384");
+    check_error(edited("ny = 10", "ny = 0"), 4, "ny must be between 2 and 16384");
+    // Must not wrap around when narrowed to int (2^32 + 20).
+    check_error(edited("nx = 20", "nx = 4294967316"), 3, "got 4294967316");
+
+    check_error(edited("seed = 42", "seed = -1"), 7, "[terrain] seed must be at least 0, got -1");
+    check_error(edited("base_wavelength_m = 800.0", "base_wavelength_m = 0"), 8,
+                "base_wavelength_m must be greater than 0");
+    check_error(edited("relief_m = 100.0", "relief_m = -0.1"), 9,
+                "relief_m must be at least 0, got -0.1");
+    check_error(edited("octaves = 4", "octaves = 0"), 10, "octaves must be between 1 and 32");
+    check_error(edited("octaves = 4", "octaves = 33"), 10, "octaves must be between 1 and 32");
+    check_error(edited("lacunarity = 2.0", "lacunarity = 1.0"), 11,
+                "lacunarity must be greater than 1, got 1.0");
+    check_error(edited("gain = 0.5", "gain = 0.0"), 12,
+                "gain must be greater than 0 and at most 1");
+    check_error(edited("gain = 0.5", "gain = 1.5"), 12,
+                "gain must be greater than 0 and at most 1, got 1.5");
+}
+
+TEST_CASE("config: files that cannot be read", "[config]") {
+    const fs::path missing = fs::path(LM_TEST_TMP_DIR) / "config_does_not_exist.toml";
+    const fs::path directory = fs::path(LM_TEST_TMP_DIR);
+    for (const fs::path& path : {missing, directory}) {
+        CAPTURE(path);
+        try {
+            lm::load_config(path);
+            FAIL("load_config succeeded");
+        } catch (const ConfigError& e) {
+            CHECK(e.line() == 0);
+            CHECK(e.source() == path.string());
+            CHECK_THAT(e.what(), ContainsSubstring("file"));
+        }
+    }
+}

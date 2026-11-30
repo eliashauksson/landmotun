@@ -1,0 +1,15 @@
+# landmotun terrain config. Every key is required; unknown keys are errors.
+# Units are in key names (_m = metres). Square cells: dx = width_m / nx.
+
+[map]
+width_m = 51200.0   # west-east extent; dx = 100 m at 512 cells
+nx = 512            # cells west-east
+ny = 512            # cells south-north (the map is ny * dx tall)
+
+[terrain]
+seed = 1
+base_wavelength_m = 25600.0  # wavelength of the first, largest fBm octave
+relief_m = 1500.0            # vertical scale of the terrain
+octaves = 8                  # 8th octave: 25600 / 2^7 = 200 m = 2 dx at 512 cells
+lacunarity = 2.0             # wavelength ratio between octaves
+gain = 0.5                   # amplitude ratio between octaves

@@ -1,0 +1,237 @@
+#include "io/config.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <limits>
+#include <span>
+#include <string>
+#include <variant>
+
+#include "io/pgm16.hpp"  // toml_float
+
+namespace lm {
+
+namespace {
+
+// --- Schema: which tables and keys exist ------------------------------------
+
+constexpr std::array<std::string_view, 3> map_keys = {"width_m", "nx", "ny"};
+constexpr std::array<std::string_view, 6> terrain_keys = {
+    "seed", "base_wavelength_m", "relief_m", "octaves", "lacunarity", "gain"};
+
+struct TableSchema {
+    std::string_view name;
+    std::span<const std::string_view> keys;
+};
+
+constexpr std::array<TableSchema, 2> schema = {{
+    {"map", map_keys},
+    {"terrain", terrain_keys},
+}};
+
+const TableSchema* find_schema(std::string_view name) {
+    for (const TableSchema& t : schema) {
+        if (t.name == name) {
+            return &t;
+        }
+    }
+    return nullptr;
+}
+
+void check_no_unknown(const toml::Document& doc, std::string_view source) {
+    // Root keys come before every table, so this is file order.
+    if (!doc.root.entries.empty()) {
+        const toml::Entry& e = doc.root.entries.front();
+        throw ConfigError(source, e.value.line,
+                          "unknown key '" + e.key + "' before the first [table]");
+    }
+    for (const toml::Table& table : doc.tables) {
+        const TableSchema* known = find_schema(table.name);
+        if (known == nullptr) {
+            throw ConfigError(source, table.line, "unknown table [" + table.name + "]");
+        }
+        for (const toml::Entry& e : table.entries) {
+            if (std::find(known->keys.begin(), known->keys.end(), e.key) == known->keys.end()) {
+                throw ConfigError(source, e.value.line,
+                                  "unknown key '" + e.key + "' in [" + table.name + "]");
+            }
+        }
+    }
+}
+
+void check_nothing_missing(const toml::Document& doc, std::string_view source) {
+    for (const TableSchema& expected : schema) {
+        const toml::Table* table = doc.find(expected.name);
+        if (table == nullptr) {
+            throw ConfigError(source, 0, "missing table [" + std::string(expected.name) + "]");
+        }
+        for (const std::string_view key : expected.keys) {
+            if (table->find(key) == nullptr) {
+                throw ConfigError(source, table->line,
+                                  "missing key '" + std::string(key) + "' in [" + table->name +
+                                      "]");
+            }
+        }
+    }
+}
+
+// --- Types and ranges -------------------------------------------------------
+
+const char* type_name(const toml::Value& v) {
+    if (std::holds_alternative<bool>(v.data)) {
+        return "a bool";
+    }
+    if (std::holds_alternative<std::int64_t>(v.data)) {
+        return "an integer";
+    }
+    if (std::holds_alternative<double>(v.data)) {
+        return "a float";
+    }
+    return "a string";
+}
+
+// Typed access to one table. Call only after check_nothing_missing.
+class TableReader {
+public:
+    TableReader(const toml::Document& doc, std::string_view name, std::string_view source)
+        : table_(*doc.find(name)), source_(source) {}
+
+    // A float, or an integer that converts to double exactly. The parser only
+    // produces finite floats.
+    double number(std::string_view key) const {
+        const toml::Value& v = value(key);
+        if (const double* d = std::get_if<double>(&v.data)) {
+            return *d;
+        }
+        if (const std::int64_t* i = std::get_if<std::int64_t>(&v.data)) {
+            constexpr std::int64_t limit = std::int64_t{1} << 53;
+            if (*i < -limit || *i > limit) {
+                fail(key, "is too large an integer to convert exactly; write it as a float");
+            }
+            return static_cast<double>(*i);
+        }
+        fail(key, std::string("must be a number, got ") + type_name(v));
+    }
+
+    // An integer in [lo, hi].
+    std::int64_t integer(std::string_view key, std::int64_t lo, std::int64_t hi) const {
+        const toml::Value& v = value(key);
+        const std::int64_t* i = std::get_if<std::int64_t>(&v.data);
+        if (i == nullptr) {
+            fail(key, std::string("must be an integer, got ") + type_name(v));
+        }
+        if (*i < lo || *i > hi) {
+            const std::string range =
+                hi == std::numeric_limits<std::int64_t>::max()
+                    ? "at least " + std::to_string(lo)
+                    : "between " + std::to_string(lo) + " and " + std::to_string(hi);
+            fail(key, "must be " + range + ", got " + std::to_string(*i));
+        }
+        return *i;
+    }
+
+    int small_integer(std::string_view key, int lo, int hi) const {
+        return static_cast<int>(integer(key, lo, hi));
+    }
+
+    double positive(std::string_view key) const {
+        const double v = number(key);
+        require(v > 0.0, key, "greater than 0", v);
+        return v;
+    }
+
+    double non_negative(std::string_view key) const {
+        const double v = number(key);
+        require(v >= 0.0, key, "at least 0", v);
+        return v;
+    }
+
+    double greater_than_one(std::string_view key) const {
+        const double v = number(key);
+        require(v > 1.0, key, "greater than 1", v);
+        return v;
+    }
+
+    double positive_up_to_one(std::string_view key) const {
+        const double v = number(key);
+        require(v > 0.0 && v <= 1.0, key, "greater than 0 and at most 1", v);
+        return v;
+    }
+
+private:
+    const toml::Value& value(std::string_view key) const {
+        const toml::Value* v = table_.find(key);
+        assert(v != nullptr);  // the key must be listed in the schema
+        if (v == nullptr) {
+            throw ConfigError(source_, table_.line, "missing key '" + std::string(key) + "'");
+        }
+        return *v;
+    }
+
+    // Reports a problem at the key's line.
+    [[noreturn]] void fail(std::string_view key, const std::string& problem) const {
+        throw ConfigError(source_, value(key).line,
+                          "[" + table_.name + "] " + std::string(key) + " " + problem);
+    }
+
+    void require(bool ok, std::string_view key, const char* range, double got) const {
+        if (!ok) {
+            fail(key, std::string("must be ") + range + ", got " + toml_float(got));
+        }
+    }
+
+    const toml::Table& table_;
+    std::string_view source_;
+};
+
+}  // namespace
+
+Config parse_config(std::string_view text, std::string_view source) {
+    const toml::Document doc = toml::parse(text, source);
+    check_no_unknown(doc, source);
+    check_nothing_missing(doc, source);
+
+    Config config;
+
+    const TableReader map(doc, "map", source);
+    config.map.width_m = map.positive("width_m");
+    config.map.nx = map.small_integer("nx", 2, 16384);
+    config.map.ny = map.small_integer("ny", 2, 16384);
+
+    const TableReader terrain(doc, "terrain", source);
+    config.terrain.seed = static_cast<std::uint64_t>(
+        terrain.integer("seed", 0, std::numeric_limits<std::int64_t>::max()));
+    config.terrain.base_wavelength_m = terrain.positive("base_wavelength_m");
+    config.terrain.relief_m = terrain.non_negative("relief_m");
+    config.terrain.octaves = terrain.small_integer("octaves", 1, 32);
+    config.terrain.lacunarity = terrain.greater_than_one("lacunarity");
+    config.terrain.gain = terrain.positive_up_to_one("gain");
+
+    return config;
+}
+
+Config load_config(const std::filesystem::path& path) {
+    const std::string source = path.string();
+    std::ifstream in(path, std::ios::binary);
+    if (!in) {
+        throw ConfigError(source, 0, "cannot open file");
+    }
+    // istream::read turns stream-buffer failures (e.g. path is a directory)
+    // into badbit.
+    std::string text;
+    std::array<char, 4096> chunk{};
+    while (in) {
+        in.read(chunk.data(), static_cast<std::streamsize>(chunk.size()));
+        text.append(chunk.data(), static_cast<std::size_t>(in.gcount()));
+    }
+    if (in.bad()) {
+        throw ConfigError(source, 0, "error reading file");
+    }
+    return parse_config(text, source);
+}
+
+}  // namespace lm
