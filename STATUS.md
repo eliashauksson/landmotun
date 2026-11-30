@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S9.
+None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S10.
 
 ## Done
 
@@ -48,6 +48,13 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S9.
   - App `landmotun [--allow-software-renderer]`: shows the ImGui demo, vsync on, debug context and callback in debug builds.
   - Observed: video driver `wayland`, Mesa 26.1.6 Iris Xe, 4.6 core. Runs ended with SIGINT had no sanitizer reports, on Wayland and on X11 (`SDL_VIDEO_DRIVER=x11`).
   - With llvmpipe and the override flag, the debug build exits 1: LeakSanitizer reports 112 bytes from Mesa's libraries. Not suppressed; details in `tools/lsan.supp`.
+- S9: 2D map view. 131 tests, passing in debug and release. Approved by the user after checking the map against `colour.png`, the controls, and the frame rate at 2048².
+  - `lm::View2D` and free functions (`core/view2d.hpp`): `fit_view`, `pixel_to_world`, `pan_by_pixels`, `zoom_about`, `scale_limits`, `cell_at` (with `MapExtent`, `CellIndex`; usable by the S10 probe). Zoom runs from 16 pixels per cell out to 8× the fitted metres per pixel.
+  - `lm_render`: `ShaderProgram` (`render/shader.hpp`) and `MapRenderer` (`render/map_view.hpp`: `upload`, `draw`, `render_one_pixel_per_cell`). `shaders/map.vert`, `shaders/map.frag`.
+  - `lm::sun_direction` (`sim/hillshade.hpp`), shared by the CPU hillshade and the map renderer. The default config's `colour.png` and `hillshade.png` were byte-identical before and after.
+  - App: `landmotun [--config <file>] [--check-shading] [--allow-software-renderer]`, default config `configs/default.toml`. Drag to pan, wheel to zoom, Home to fit. The S8 ImGui demo window is gone. S10's Generate and Load can call `MapRenderer::upload` again.
+  - `--check-shading` on the Iris Xe: largest channel difference 1 of 255 (default and 2048² in both presets; 301×157 and a flat map in debug). It failed, as it should, with deliberately wrong edge clamping, north slope sign and one ramp stop.
+  - A fitted 2048² map has several cells per pixel, so it can shimmer while panning: each pixel takes one cell's colour.
 
 ## Conventions (later steps depend on these)
 
@@ -68,14 +75,18 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S9.
 - **Sidecar:** same path with `.toml` (`pgm16_sidecar_path()`), table `[pgm16]` with `file`, `nx`, `ny`, `scale`, `offset`, `dx_m`, `origin_x_m`, `origin_y_m`, `row_order = "north_up"`.
 - **Python `read_pgm16`** returns file order, shape `(ny, nx)`: field cell `(i, j)` is `arr[ny-1-j, i]`.
 - Tests that write files use `LM_TEST_TMP_DIR` (in the build tree), with a unique file name per test case.
-- **Graphics boundary:** `lm_render` links glad but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lmcli` and the tests link neither SDL nor GL.
+- **Graphics boundary:** `lm_render` links `lm_core`, `lm_sim` (for `sun_direction` and the sun defaults; `IMPLEMENTATION.md`'s layout lists only core and glad) and glad, but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lmcli` and the tests link neither SDL nor GL.
+- **Shaders** live in `shaders/` and are read at run time through the `LM_SHADER_DIR` compile definition.
+- **`View2D` is the only screen <-> world transform.** The probe and later overlays use it. Its pixels are framebuffer pixels with y up (as `gl_FragCoord`); SDL/ImGui mouse positions are window units with y down.
+- **The colour ramp exists twice**, in `src/io/preview.cpp` and `shaders/map.frag`; change both together. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it).
+- **The GPU elevation copy is float32, for display only.** Anything that reports values reads the double fields.
 - **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
 - **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. This replaces the `LSAN_OPTIONS`-in-preset idea in `IMPLEMENTATION.md`, which would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
 - **Testing the software-renderer guard:** `LIBGL_ALWAYS_SOFTWARE=1`.
 
 ## Next action
 
-S9: 2D map view (R32F elevation texture, full-screen triangle, colour ramp and hillshade shader, pan and zoom, FPS).
+S10: controls, probe, save and load in the app (ImGui panel with the config fields; Generate with elapsed time, Save, Load, Export; hover probe reading the double elevation field).
 
 ## Open questions
 

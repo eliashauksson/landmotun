@@ -42,6 +42,8 @@ std::uint8_t to_byte(double unit) {
 using Rgb = std::array<double, 3>;  // each in [0, 1]
 
 // Evenly spaced stops from low to high ground.
+// shaders/map.frag has the same stops and the same mapping from height to
+// colour. Change both together; `landmotun --check-shading` compares them.
 constexpr std::array<Rgb, 6> ramp = {{
     {0.20, 0.38, 0.24},  // dark green
     {0.45, 0.60, 0.31},  // green

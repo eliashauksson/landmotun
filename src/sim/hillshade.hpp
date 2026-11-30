@@ -29,6 +29,15 @@ namespace lm {
 inline constexpr double hillshade_default_azimuth_deg = 315.0;  // from the north-west
 inline constexpr double hillshade_default_altitude_deg = 45.0;
 
+// Unit vector pointing towards the sun, from the formula above.
+struct SunDirection {
+    double east = 0.0;
+    double north = 0.0;
+    double up = 0.0;
+};
+
+SunDirection sun_direction(double azimuth_deg, double altitude_deg);
+
 // z in metres; its dx() gives the real cell size. Throws std::invalid_argument
 // if z is empty or an angle is not finite.
 Field2D<double> hillshade(const Field2D<double>& z,

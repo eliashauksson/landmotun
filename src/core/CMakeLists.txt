@@ -6,7 +6,9 @@ add_library(lm_core STATIC
     rng.hpp
     snapshot.hpp
     version.cpp
-    version.hpp)
+    version.hpp
+    view2d.cpp
+    view2d.hpp)
 
 # Include root is src/, so code writes #include "core/version.hpp".
 target_include_directories(lm_core PUBLIC "${PROJECT_SOURCE_DIR}/src")

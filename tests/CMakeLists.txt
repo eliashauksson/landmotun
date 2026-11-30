@@ -11,7 +11,8 @@ add_executable(lm_tests
     test_rng.cpp
     test_snapshot.cpp
     test_terrain.cpp
-    test_toml_subset.cpp)
+    test_toml_subset.cpp
+    test_view2d.cpp)
 target_link_libraries(lm_tests PRIVATE lm_core lm_sim lm_io lm_options Catch2::Catch2WithMain)
 
 # Scratch folder for tests that write files. Each test uses its own file

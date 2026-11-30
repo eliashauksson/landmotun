@@ -1,8 +1,15 @@
-// landmotun: the sandbox app. For now it opens an OpenGL 4.6 window and shows
-// the Dear ImGui demo. Start-up follows ImGui's example_sdl3_opengl3.
+// landmotun: the sandbox app. It generates a map from a config and shows it in
+// 2D, with pan and zoom. Start-up follows ImGui's example_sdl3_opengl3.
 
+#include "core/field2d.hpp"
 #include "core/version.hpp"
+#include "core/view2d.hpp"
+#include "io/config.hpp"
+#include "io/preview.hpp"
 #include "render/gl_context.hpp"
+#include "render/map_view.hpp"
+#include "sim/hillshade.hpp"
+#include "sim/world.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -11,9 +18,17 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <exception>
+#include <filesystem>
 #include <memory>
 #include <string_view>
+#include <vector>
 
 #ifdef LM_LSAN_SUPPRESSIONS
 // Read by LeakSanitizer at start-up. Flags in the LSAN_OPTIONS environment
@@ -27,8 +42,24 @@ extern "C" const char* __lsan_default_options() {
 namespace {
 
 constexpr const char* usage =
-    "usage: landmotun [--allow-software-renderer] [--help]\n"
-    "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n";
+    "usage: landmotun [--config <file>] [--check-shading]\n"
+    "                 [--allow-software-renderer] [--help]\n"
+    "  --config <file>            terrain config to show\n"
+    "                             (default: the project's configs/default.toml)\n"
+    "  --check-shading            compare the map shader with the CPU preview, print\n"
+    "                             the difference and exit (status 1 if they differ)\n"
+    "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
+    "mouse: drag to pan, wheel to zoom; Home fits the map to the window\n";
+
+struct Options {
+    std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
+    bool check_shading = false;
+    bool allow_software_renderer = false;
+};
+
+constexpr float background_r = 0.10f;
+constexpr float background_g = 0.12f;
+constexpr float background_b = 0.15f;
 
 // The guards below are declared in start-up order inside run(), so every
 // return path shuts down in reverse order.
@@ -95,7 +126,98 @@ bool process_events(SDL_Window* window) {
     return keep_running;
 }
 
-int run(bool allow_software_renderer) {
+// Renders the map with one pixel per cell and compares it with colour.png's
+// pixels. The shader works in float and the CPU in double, so a channel may
+// round to the neighbouring byte; anything more is a real difference.
+int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
+    const std::vector<std::uint8_t> cpu = lm::colour_pixels(z, lm::hillshade(z));
+    const std::vector<std::uint8_t> gpu = map.render_one_pixel_per_cell();
+    if (cpu.size() != gpu.size()) {
+        std::fprintf(stderr, "landmotun: shading check: image sizes differ\n");
+        return 1;
+    }
+    int largest = 0;
+    std::size_t differing = 0;
+    std::size_t too_different = 0;
+    for (std::size_t pixel = 0; pixel < cpu.size() / 3; ++pixel) {
+        int worst = 0;
+        for (std::size_t c = 3 * pixel; c < 3 * pixel + 3; ++c) {
+            worst = std::max(worst, std::abs(int{cpu[c]} - int{gpu[c]}));
+        }
+        largest = std::max(largest, worst);
+        differing += worst > 0 ? 1u : 0u;
+        too_different += worst > 1 ? 1u : 0u;
+    }
+    const bool passed = largest <= 1;
+    std::printf("shading check, %d x %d cells, shader against CPU (bytes, 0..255):\n", z.nx(),
+                z.ny());
+    std::printf("  largest channel difference: %d\n", largest);
+    std::printf("  pixels differing at all:    %zu of %zu\n", differing, cpu.size() / 3);
+    std::printf("  pixels differing by > 1:    %zu\n", too_different);
+    std::printf("%s\n", passed ? "OK" : "FAILED");
+    return passed ? 0 : 1;
+}
+
+// Mouse and keyboard on the map. ImGui reports the mouse in window units with
+// y down; View2D wants framebuffer pixels with y up. The two units differ on a
+// scaled display, by pixels_per_unit.
+void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::ViewportPx viewport,
+                      double pixels_per_unit_x, double pixels_per_unit_y, bool& dragging) {
+    const ImGuiIO& io = ImGui::GetIO();
+    // WantCaptureMouse: the mouse belongs to a panel. A drag that began on the
+    // map carries on wherever the mouse goes.
+    const bool pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (pressed && !io.WantCaptureMouse) {
+        dragging = true;
+    }
+    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        dragging = false;
+    }
+    // Not on the first frame: that movement came before the button went down.
+    if (dragging && !pressed) {
+        lm::pan_by_pixels(view, static_cast<double>(io.MouseDelta.x) * pixels_per_unit_x,
+                          -static_cast<double>(io.MouseDelta.y) * pixels_per_unit_y);
+    }
+    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && ImGui::IsMousePosValid()) {
+        const double px = static_cast<double>(io.MousePos.x) * pixels_per_unit_x;
+        const double py = static_cast<double>(viewport.height) -
+                          static_cast<double>(io.MousePos.y) * pixels_per_unit_y;
+        // Each wheel step is the same ratio; a touchpad sends fractions.
+        lm::zoom_about(view, extent, viewport, px, py,
+                       std::pow(1.1, static_cast<double>(io.MouseWheel)));
+    }
+    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
+        view = lm::fit_view(extent, viewport);
+    }
+}
+
+void map_panel(const lm::MapRenderer& map, lm::View2D& view, lm::ViewportPx viewport) {
+    const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(
+        ImVec2(main_viewport->WorkPos.x + 10.0f, main_viewport->WorkPos.y + 10.0f),
+        ImGuiCond_FirstUseEver);
+    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        const lm::MapExtent& extent = map.extent();
+        const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
+        ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
+                    fps > 0.0f ? 1000.0 / static_cast<double>(fps) : 0.0);
+        ImGui::Separator();
+        ImGui::Text("%d x %d cells, dx %.6g m", extent.nx, extent.ny, extent.dx);
+        ImGui::Text("elevation %.1f to %.1f m", map.min_elevation_m(), map.max_elevation_m());
+        ImGui::Text("%.4g m per pixel", view.metres_per_pixel);
+        if (ImGui::Button("Fit (Home)")) {
+            view = lm::fit_view(extent, viewport);
+        }
+    }
+    ImGui::End();
+}
+
+int run(const Options& options) {
+    // The map comes first, so a bad config is reported without opening a window.
+    // The same calls as `lmcli generate`.
+    const lm::Field2D<double> elevation =
+        lm::generate_world(lm::load_config(options.config)).elevation();
+
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return sdl_failure("SDL_Init");
     }
@@ -109,9 +231,14 @@ int run(bool allow_software_renderer) {
     if (scale <= 0.0f) {
         scale = 1.0f;
     }
+    SDL_WindowFlags window_flags =
+        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    if (options.check_shading) {
+        window_flags |= SDL_WINDOW_HIDDEN;  // it draws offscreen
+    }
     const std::unique_ptr<SDL_Window, WindowDeleter> window(SDL_CreateWindow(
         "landmotun", static_cast<int>(1280.0f * scale), static_cast<int>(800.0f * scale),
-        SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY));
+        window_flags));
     if (!window) {
         return sdl_failure("SDL_CreateWindow");
     }
@@ -141,7 +268,7 @@ int run(bool allow_software_renderer) {
     std::fflush(stdout);
 
     if (lm::is_software_renderer(info.renderer)) {
-        if (!allow_software_renderer) {
+        if (!options.allow_software_renderer) {
             std::fprintf(stderr,
                          "landmotun: OpenGL is running on the CPU (renderer \"%s\").\n"
                          "Check the graphics driver, or pass --allow-software-renderer "
@@ -155,6 +282,13 @@ int run(bool allow_software_renderer) {
 #ifndef NDEBUG
     lm::install_debug_callback();
 #endif
+
+    // Declared after the context, so it is destroyed while the context exists.
+    lm::MapRenderer map(LM_SHADER_DIR);
+    map.upload(elevation);
+    if (options.check_shading) {
+        return check_shading(map, elevation);
+    }
 
     if (!SDL_GL_SetSwapInterval(1)) {
         std::fprintf(stderr, "landmotun: warning: no vsync: %s\n", SDL_GetError());
@@ -180,7 +314,12 @@ int run(bool allow_software_renderer) {
     }
     const ImGuiGlBackend imgui_gl;
 
-    bool show_demo = true;
+    // Wait for the window system to settle the size before the first fit.
+    SDL_SyncWindow(window.get());
+
+    lm::View2D view;
+    bool view_fitted = false;
+    bool dragging = false;
     while (process_events(window.get())) {
         // Vsync may not block for a minimised window, so don't spin.
         if ((SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED) != 0) {
@@ -188,20 +327,37 @@ int run(bool allow_software_renderer) {
             continue;
         }
 
+        // Read every frame: a resize or a move to another display changes them.
+        lm::ViewportPx viewport;
+        int window_width = 0;
+        int window_height = 0;
+        if (!SDL_GetWindowSizeInPixels(window.get(), &viewport.width, &viewport.height) ||
+            !SDL_GetWindowSize(window.get(), &window_width, &window_height)) {
+            return sdl_failure("SDL_GetWindowSize");
+        }
+        if (viewport.width <= 0 || viewport.height <= 0 || window_width <= 0 ||
+            window_height <= 0) {
+            SDL_Delay(10);
+            continue;
+        }
+        // Once only: later resizes keep the centre and the scale.
+        if (!view_fitted) {
+            view = lm::fit_view(map.extent(), viewport);
+            view_fitted = true;
+        }
+
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        if (show_demo) {
-            ImGui::ShowDemoWindow(&show_demo);
-        }
+        handle_map_input(view, map.extent(), viewport,
+                         static_cast<double>(viewport.width) / window_width,
+                         static_cast<double>(viewport.height) / window_height, dragging);
+        map_panel(map, view, viewport);
         ImGui::Render();
 
-        int width_px = 0;
-        int height_px = 0;
-        if (!SDL_GetWindowSizeInPixels(window.get(), &width_px, &height_px)) {
-            return sdl_failure("SDL_GetWindowSizeInPixels");
-        }
-        lm::clear_framebuffer(width_px, height_px, 0.10f, 0.12f, 0.15f);
+        lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
+                              background_b);
+        map.draw(view, viewport, background_r, background_g, background_b);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         if (!SDL_GL_SwapWindow(window.get())) {
@@ -214,11 +370,19 @@ int run(bool allow_software_renderer) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    bool allow_software_renderer = false;
+    Options options;
     for (int i = 1; i < argc; ++i) {
         const std::string_view arg = argv[i];
         if (arg == "--allow-software-renderer") {
-            allow_software_renderer = true;
+            options.allow_software_renderer = true;
+        } else if (arg == "--check-shading") {
+            options.check_shading = true;
+        } else if (arg == "--config") {
+            if (i + 1 == argc) {
+                std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage);
+                return 2;
+            }
+            options.config = argv[++i];
         } else if (arg == "--help") {
             std::fputs(usage, stdout);
             return 0;
@@ -227,5 +391,10 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
-    return run(allow_software_renderer);
+    try {
+        return run(options);
+    } catch (const std::exception& error) {
+        std::fprintf(stderr, "landmotun: %s\n", error.what());
+        return 1;
+    }
 }
