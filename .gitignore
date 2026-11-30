@@ -3,3 +3,4 @@ tools/.venv/
 out/
 .claude/
 __pycache__/
+imgui.ini

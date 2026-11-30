@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S8.
+None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S9.
 
 ## Done
 
@@ -42,6 +42,12 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S8.
   - `lmcli generate <config> --out <dir> --save` also writes `world.lmsnap`; `lmcli info <file.lmsnap>`.
   - Python: `lmio.read_snapshot` (written from the spec) and `inspect_snapshot.py <file> [--plot out.png]`.
   - The C++ reader holds the whole file while filling the fields, so peak memory is about twice the file size (530 MB at 4096² with two fields). Relevant to Load in S10.
+- S8: window, OpenGL and UI. 120 tests, passing in debug and release (no new ones: tests don't link `lm_render`). Approved by the user.
+  - SDL3 3.4.20 (static) and Dear ImGui 1.93.1 via FetchContent; glad2 2.0.8 GL 4.6 core loader committed in `third_party/glad/` (regeneration command in `THIRD_PARTY.md`).
+  - `lm_render` (`src/render/gl_context.hpp`): `load_gl`, `query_gl_info`, `is_software_renderer`, `install_debug_callback`, `clear_framebuffer`.
+  - App `landmotun [--allow-software-renderer]`: shows the ImGui demo, vsync on, debug context and callback in debug builds.
+  - Observed: video driver `wayland`, Mesa 26.1.6 Iris Xe, 4.6 core. Runs ended with SIGINT had no sanitizer reports, on Wayland and on X11 (`SDL_VIDEO_DRIVER=x11`).
+  - With llvmpipe and the override flag, the debug build exits 1: LeakSanitizer reports 112 bytes from Mesa's libraries. Not suppressed; details in `tools/lsan.supp`.
 
 ## Conventions (later steps depend on these)
 
@@ -62,10 +68,14 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S8.
 - **Sidecar:** same path with `.toml` (`pgm16_sidecar_path()`), table `[pgm16]` with `file`, `nx`, `ny`, `scale`, `offset`, `dx_m`, `origin_x_m`, `origin_y_m`, `row_order = "north_up"`.
 - **Python `read_pgm16`** returns file order, shape `(ny, nx)`: field cell `(i, j)` is `arr[ny-1-j, i]`.
 - Tests that write files use `LM_TEST_TMP_DIR` (in the build tree), with a unique file name per test case.
+- **Graphics boundary:** `lm_render` links glad but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lmcli` and the tests link neither SDL nor GL.
+- **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
+- **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. This replaces the `LSAN_OPTIONS`-in-preset idea in `IMPLEMENTATION.md`, which would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
+- **Testing the software-renderer guard:** `LIBGL_ALWAYS_SOFTWARE=1`.
 
 ## Next action
 
-S8: window, OpenGL and UI (SDL3, Dear ImGui, glad2, `lm_render`, the `landmotun` app).
+S9: 2D map view (R32F elevation texture, full-screen triangle, colour ramp and hillshade shader, pan and zoom, FPS).
 
 ## Open questions
 

@@ -1,0 +1,43 @@
+// OpenGL start-up for an already current context.
+//
+// Boundary: lm_render knows OpenGL but not SDL, and its headers expose no GL
+// types. Whoever owns the window creates the context, makes it current and
+// calls load_gl() before anything else here.
+#pragma once
+
+#include <string>
+#include <string_view>
+
+namespace lm {
+
+using GlProc = void (*)();
+// Looks up a GL function by name; SDL_GL_GetProcAddress has this signature.
+using GlLoadFunc = GlProc (*)(const char* name);
+
+// Loads the GL 4.6 core functions. Returns false if loading fails or the
+// context is older than 4.6.
+[[nodiscard]] bool load_gl(GlLoadFunc load);
+
+struct GlInfo {
+    std::string vendor;
+    std::string renderer;
+    std::string version;
+    std::string glsl_version;
+    bool debug_context = false;  // what the driver reports, not what was asked
+};
+
+[[nodiscard]] GlInfo query_gl_info();
+
+// True if the GL_RENDERER string names a CPU rasteriser.
+[[nodiscard]] bool is_software_renderer(std::string_view renderer);
+
+// Prints GL debug messages to stderr, synchronously, so a breakpoint in the
+// callback shows the offending call. Notification-severity messages are
+// dropped. A driver may report little or nothing without a debug context.
+void install_debug_callback();
+
+// Sets the viewport to the whole framebuffer (size in pixels) and clears the
+// colour and depth buffers.
+void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
+
+}  // namespace lm
