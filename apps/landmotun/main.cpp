@@ -253,28 +253,51 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& elevation,
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         const double aspect = static_cast<double>(viewport.width) / viewport.height;
         const lm::OrbitLimits limits = lm::orbit_limits(
-            map.extent(), {map.min_elevation_m(), map.max_elevation_m()}, aspect);
+            map.extent(),
+            lm::shown_heights({map.min_elevation_m(), map.max_elevation_m()}, views.exaggeration),
+            aspect);
         lm::zoom_orbit(views.camera, limits,
                        std::pow(1.1, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        views.camera = fit_camera(elevation, map, viewport);
+        views.camera = fit_camera(elevation, map, viewport, views.exaggeration);
     }
 }
 
 // Readies the camera for a frame: fits it if it does not yet show this grid, and
-// keeps its target on the ground, which panning, Generate and Load all change.
+// keeps its target on the drawn surface (ground or water), which panning, the
+// exaggeration, Generate and Load all change.
 void update_camera(ViewState& views, const lm::Field2D<double>& elevation,
                    const lm::MapRenderer& map, lm::ViewportPx viewport) {
     if (views.mode != ViewMode::terrain_3d) {
         return;
     }
     if (!views.camera_fitted) {
-        views.camera = fit_camera(elevation, map, viewport);
+        views.camera = fit_camera(elevation, map, viewport, views.exaggeration);
         views.camera_fitted = true;
     }
-    views.camera.target.z = ground_height(elevation, map.extent(),
-                                          {views.camera.target.x, views.camera.target.y});
+    const double ground = ground_height(elevation, map.extent(),
+                                        {views.camera.target.x, views.camera.target.y});
+    views.camera.target.z = lm::shown_height(ground, views.exaggeration);
+}
+
+// Says on screen that the 3D heights are not to scale, in the lower right
+// corner, so it shows with the panel collapsed too.
+void exaggeration_notice(const ViewState& views) {
+    if (views.mode != ViewMode::terrain_3d || views.exaggeration == 1.0) {
+        return;
+    }
+    char text[64];
+    std::snprintf(text, sizeof text, "vertical exaggeration %.1fx", views.exaggeration);
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const ImGuiViewport* window = ImGui::GetMainViewport();
+    const float pad = 0.4f * ImGui::GetFontSize();
+    const ImVec2 corner(window->WorkPos.x + window->WorkSize.x - pad,
+                        window->WorkPos.y + window->WorkSize.y - pad);
+    const ImVec2 at(corner.x - size.x - pad, corner.y - size.y - pad);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->AddRectFilled(ImVec2(at.x - pad, at.y - pad), corner, IM_COL32(0, 0, 0, 180));
+    draw->AddText(at, IM_COL32(255, 220, 90, 255), text);
 }
 
 bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
@@ -461,6 +484,7 @@ int run(const Options& options) {
             views.camera_fitted = false;
         }
         update_camera(views, controls.map.elevation, map, viewport);
+        exaggeration_notice(views);
         ImGui::Render();
 
         lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
@@ -468,7 +492,7 @@ int run(const Options& options) {
         if (views.mode == ViewMode::map_2d) {
             map.draw(views.flat, viewport, background_r, background_g, background_b);
         } else {
-            terrain.draw(map, views.camera, viewport);
+            terrain.draw(map, views.camera, viewport, views.exaggeration);
         }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 

@@ -1,6 +1,7 @@
 #include "controls.hpp"
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <exception>
 #include <filesystem>
@@ -28,6 +29,9 @@ constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 constexpr float input_width = 11.0f;
 constexpr float path_width = 24.0f;
 constexpr float text_width = 30.0f;
+
+constexpr double min_exaggeration = 1.0;
+constexpr double max_exaggeration = 20.0;
 
 // Uploads next and only then makes it the state's map, so a throw leaves both
 // as they were.
@@ -107,6 +111,21 @@ std::string export_files(const ControlsState& state) {
     return "exported to " + state.export_dir;
 }
 
+// AlwaysClamp also limits a value typed in (Ctrl+click on the slider). ImGui
+// rounds a dragged value to the shown decimal but not a typed one, so that is
+// done here: a value shown as 1.0 is exactly 1.
+void exaggeration_row(double& exaggeration) {
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
+    ImGui::SliderScalar("vertical exaggeration", ImGuiDataType_Double, &exaggeration,
+                        &min_exaggeration, &max_exaggeration, "%.1fx",
+                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    exaggeration = std::round(exaggeration * 10.0) / 10.0;
+    if (ImGui::Button("True scale (1x)")) {
+        exaggeration = 1.0;
+    }
+    ImGui::SameLine();
+}
+
 void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& elevation,
                   ViewState& views, lm::ViewportPx viewport) {
     const lm::MapExtent& extent = renderer.extent();
@@ -146,11 +165,9 @@ void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& el
     const int stride = lm::mesh_stride(extent.nx, extent.ny);
     ImGui::Text("mesh %d x %d vertices (stride %d)", lm::mesh_vertices(extent.nx, stride),
                 lm::mesh_vertices(extent.ny, stride), stride);
-    if (renderer.colour_texture() == 0) {
-        ImGui::TextUnformatted("plain grey: the GPU could not make the coloured map");
-    }
+    exaggeration_row(views.exaggeration);
     if (ImGui::Button("Fit (Home)")) {
-        views.camera = fit_camera(elevation, renderer, viewport);
+        views.camera = fit_camera(elevation, renderer, viewport, views.exaggeration);
         views.camera_fitted = true;
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
@@ -268,11 +285,12 @@ double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& 
 }
 
 lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
-                           lm::ViewportPx viewport) {
+                           lm::ViewportPx viewport, double exaggeration) {
     const lm::MapExtent& extent = renderer.extent();
     return lm::fit_orbit(
-        extent, {renderer.min_elevation_m(), renderer.max_elevation_m()},
-        ground_height(elevation, extent, lm::map_centre(extent)),
+        extent,
+        lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()}, exaggeration),
+        lm::shown_height(ground_height(elevation, extent, lm::map_centre(extent)), exaggeration),
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
 }
 

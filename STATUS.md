@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 and S13, the first two steps of M1b, are done. Next: S14.
+None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 to S14, the first three steps of M1b, are done. Next: S15.
 
 ## Done
 
@@ -91,6 +91,19 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 and S13, the fir
   - Checked by a temporary release-build program (not committed) that drew offscreen at 1600 × 1000 with `TerrainRenderer` and a 24-bit depth buffer, on 100 km maps at 1024², 2048² and 4096² and on 301 × 157 (30.1 km). No GL errors. Close top-down views that should fill the screen showed no background pixels. At 301 × 157, the view from above had the orientation of `colour.png`.
   - Depth: the same frames were also drawn with linear depth in a 32-bit float buffer. In the worst view (4096², 250 m away, 15° elevation) 47 pixels differed by more than 1 of 255 and 4 by more than 16, so reversed-Z was not added. These were still frames compared by colour, which can miss overlaps of similar colour.
   - Known limits: there is no ground collision, so close up and low the camera can be inside a hill, which looks like a hole. A stride above 1 picks every s-th cell without averaging, so very large maps can alias. A fitted view leaves a wide margin, because it keeps the whole map in view from every angle.
+- S14: lighting and true scale. 172 tests, passing in debug and release. Approved by the user; no separate results of the checks by eye were reported (matching slope sides on V, coastline in motion, slider and notice, frame rate in the app at 2048², a 4096² map).
+  - `lm::mesh_normal`, `sea_level_m`, `shown_height` and `shown_heights` (`core/view3d.hpp`). `terrain.vert` and `terrain.frag` light the surface (Lambert with the 2D hillshade's sun, ambient 0.25, no cast shadows) and colour land by true elevation, from sea level to the map's highest point (the user's choice).
+  - Sea is part of the mesh, with no separate geometry: vertices below 0 m are lifted to 0, and fragments whose interpolated true elevation is below 0 are water, lit as flat ground.
+  - Vertical exaggeration, 1 to 20, default 1, rounded to one decimal. A notice in the lower right corner shows it when it is not 1.
+  - The 3D view no longer uses the coloured texture. S13's plain grey fallback and `MapRenderer::colour_texture()` are gone.
+  - Rock fades in from 30° to 45° of true slope. On the default map the slope away from the edges has a median of 4.5°, a 99th percentile of 11.0° and a maximum of 17.3° (Horn, 100 m cells), and the mesh normals give no cell above 30°, so no rock shows. The user decided to keep 30–45°.
+  - `--check-shading` passes (at most 1 of 255, default config, release). The debug app ran without sanitizer or GL debug messages, for 8 s set to start in 3D at 5× (before the exaggeration rounding and the final rock colour) and for 5 s starting in 2D with the final code. No mouse input, key press or button was tested that way.
+  - Checked by a temporary release-build program (not committed), offscreen at 1600 × 1000 on the Iris Xe:
+    - Shader against C++: about 500 mesh vertices in each of four straight-down views (stride 1 and 3, exaggeration 1 and 2, with sea, rock and edge vertices, away from the coast) differed from colours computed with `mesh_normal` by at most 1.6 of 255. An earlier run caught a flipped north slope, a fixed divisor at the edges and an ignored stride (the last at stride 3 only).
+    - Fine detail in a top view of the default map correlated 0.58 with `hillshade.png`, and about 0 with that image flipped either way.
+    - Frame time with `glFinish`: 3.3–4.1 ms at 2048², 2.3–2.5 ms at 4096² (exaggeration 1 and 5). Not measured in the app with vsync.
+    - Coastline: at 15° elevation and 250 m, 2.5 km and 25 km, changing the distance by 0.001 % changed at most 41 pixels by more than 1 of 255.
+  - Known limits: on a triangle that crosses the coast, the water slopes up towards the land. Lighting uses only the mesh's cells, so large maps zoomed out may shimmer (not tried in motion); S15's haze may soften it. At the map's edge the 3D slopes differ from the 2D hillshade's.
 
 ## Conventions (later steps depend on these)
 
@@ -118,7 +131,7 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 and S13, the fir
 - **Shaders** live in `shaders/` and are read at run time through the `LM_SHADER_DIR` compile definition.
 - **`View2D` is the only screen <-> world transform.** The probe and later overlays use it. Its pixels are framebuffer pixels with y up (as `gl_FragCoord`); SDL/ImGui mouse positions are window units with y down.
 - **Zoomed out, the map shows an average** of nearby cells' colours (`MapRenderer`'s mipmapped colour texture, built at upload). Where the GPU cannot make it (16384² on the Iris Xe), the map shows one cell per pixel and can shimmer.
-- **The colour ramp exists twice**, in `src/io/preview.cpp` and `shaders/map.frag`; change both together. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it).
+- **The colour ramp exists three times**, in `src/io/preview.cpp`, `shaders/map.frag` and `shaders/terrain.frag`; change all together. The first two span the lowest to the highest ground, the 3D one sea level to the highest. `terrain.frag` uses the ramp's grey for rock. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it, and it does not cover the 3D shaders).
 - **The GPU elevation copy is float32, for display only.** Anything that reports values reads the double fields.
 - **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
 - **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. An `LSAN_OPTIONS` setting in a preset would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
@@ -129,7 +142,9 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 and S13, the fir
 - **`inverse` rejects only an exactly zero determinant** or a non-finite result. A matrix singular only up to rounding gives meaningless numbers.
 - **Orbit camera angles:** `azimuth_deg` is the compass bearing the camera looks along, clockwise from north (0 looks north from the south). `elevation_deg` stays in 1..89. The app's `ViewState` keeps the 2D view and the 3D camera apart.
 - **Keep the camera within its limits** (`core/view3d.hpp`): an exception ends the app, and `look_at` and `perspective` throw on bad input.
-- **The 3D target's height** is set by the app every frame from the double field; `view3d` never reads elevation.
+- **The 3D target's height** is set by the app every frame from the double field, as `shown_height` of the ground there; the camera functions never read the elevation field.
+- **Drawn heights:** the 3D view draws `max(z, sea_level_m) * exaggeration`. Every height given to the camera functions (`HeightRange`, `ground_z_m`, `target.z`) must be a drawn one (`shown_height`, `shown_heights`). `shown_height` assumes sea level is 0 (a `static_assert` holds it). Exaggeration is a view setting, kept in `ViewState`; it is not saved in configs or snapshots.
+- **The lighting normal exists twice**, in `mesh_normal` (`core/view3d.cpp`) and `shaders/terrain.vert`, and so does the sea lift (`shown_height`); change both together. `ctest` covers only the C++ ones.
 - **Mesh vertices are at cell centres**, every stride-th cell and always the last, so the mesh ends half a cell inside the 2D map's edge. The rule exists twice, in `mesh_vertex_cell` (`core/view3d.cpp`) and `shaders/terrain.vert`; change both together. `ctest` covers only the C++ one.
 - **3D precision:** vertex x and y are relative to the centre of the cell under the camera's target (the anchor). The shader subtracts cell indices as integers, and the large offset goes into the double matrix (`view_projection`).
 - **Texture names change on every upload.** Ask `MapRenderer` for them at each draw and never keep them.
@@ -137,7 +152,7 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 and S13, the fir
 
 ## Next action
 
-S14: lighting and true scale (`IMPLEMENTATION.md`, M1b).
+S15: haze, screenshot and M1b review, then tag `m1b` (`IMPLEMENTATION.md`, M1b).
 
 ## Open questions
 

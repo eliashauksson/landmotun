@@ -7,7 +7,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "core/field2d.hpp"
 #include "core/view3d.hpp"
+#include "sim/hillshade.hpp"
+#include "sim/noise.hpp"
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
@@ -334,4 +337,92 @@ TEST_CASE("an anchored matrix puts relative positions where the world ones go") 
         CHECK_THAT(b.z, WithinAbs(a.z, 1e-9));
         CHECK_THAT(b.w, WithinRel(a.w, 1e-9));
     }
+}
+
+namespace {
+
+// z = a x + b y + c on 37 x 23 cells of 25 m, with an origin that is not 0.
+lm::Field2D<double> tilted_plane(double a, double b) {
+    lm::Field2D<double> z(37, 23, 25.0, 1000.0, -500.0);
+    for (int j = 0; j < z.ny(); ++j) {
+        for (int i = 0; i < z.nx(); ++i) {
+            const double x = z.origin_x() + (i + 0.5) * z.dx();
+            const double y = z.origin_y() + (j + 0.5) * z.dx();
+            z(i, j) = a * x + b * y + 40.0;
+        }
+    }
+    return z;
+}
+
+}  // namespace
+
+TEST_CASE("a tilted plane has its exact normal at every cell, edges included") {
+    constexpr double a = 0.3;  // rises eastwards
+    constexpr double b = -0.7;  // falls northwards
+    const lm::Field2D<double> z = tilted_plane(a, b);
+    const lm::vec3 expected = lm::normalize(lm::vec3{-a, -b, 1.0});
+    for (const int stride : {1, 3, 7, 100}) {
+        for (int j = 0; j < z.ny(); ++j) {
+            for (int i = 0; i < z.nx(); ++i) {
+                CAPTURE(stride, i, j);
+                check_vec(lm::mesh_normal(z, i, j, stride, 1.0), expected, 1e-12);
+            }
+        }
+    }
+}
+
+TEST_CASE("exaggeration lights a plane as a plane that many times steeper") {
+    const lm::Field2D<double> z = tilted_plane(0.3, -0.7);
+    check_vec(lm::mesh_normal(z, 5, 7, 2, 5.0), lm::normalize(lm::vec3{-1.5, 3.5, 1.0}), 1e-12);
+}
+
+TEST_CASE("flat ground and a single row of cells have no slope across them") {
+    const lm::Field2D<double> flat(5, 4, 100.0, 0.0, 0.0, 12.0);
+    check_vec(lm::mesh_normal(flat, 0, 0, 1, 20.0), {0.0, 0.0, 1.0}, 0.0);
+
+    lm::Field2D<double> row(4, 1, 10.0);
+    for (int i = 0; i < row.nx(); ++i) {
+        row(i, 0) = 5.0 * i;  // dz/dx = 0.5
+    }
+    check_vec(lm::mesh_normal(row, 2, 0, 1, 1.0), lm::normalize(lm::vec3{-0.5, 0.0, 1.0}), 1e-12);
+}
+
+TEST_CASE("at stride 1 the mesh normal gives the 2D hillshade away from the edges") {
+    lm::Field2D<double> z(48, 32, 100.0);
+    for (int j = 0; j < z.ny(); ++j) {
+        for (int i = 0; i < z.nx(); ++i) {
+            // Steep enough that some cells face away from the sun entirely.
+            z(i, j) = 900.0 * lm::gradient_noise2(i / 6.0, j / 6.0, 3);
+        }
+    }
+    const lm::Field2D<double> shade = lm::hillshade(z);
+    const lm::SunDirection sun = lm::sun_direction(lm::hillshade_default_azimuth_deg,
+                                                   lm::hillshade_default_altitude_deg);
+    int dark = 0;
+    for (int j = 1; j < z.ny() - 1; ++j) {
+        for (int i = 1; i < z.nx() - 1; ++i) {
+            CAPTURE(i, j);
+            const double lit = lm::dot(lm::mesh_normal(z, i, j, 1, 1.0),
+                                       lm::vec3{sun.east, sun.north, sun.up});
+            dark += lit <= 0.0 ? 1 : 0;
+            CHECK_THAT(std::max(lit, 0.0), WithinAbs(shade(i, j), 1e-12));
+        }
+    }
+    CHECK(dark > 0);
+}
+
+TEST_CASE("ground below sea level is drawn at sea level, and the rest exaggerated") {
+    CHECK(lm::shown_height(250.0, 1.0) == 250.0);
+    CHECK(lm::shown_height(250.0, 4.0) == 1000.0);
+    CHECK(lm::shown_height(0.0, 4.0) == 0.0);
+    CHECK(lm::shown_height(-250.0, 4.0) == 0.0);
+
+    const auto check_range = [](lm::HeightRange range, double low, double high) {
+        CHECK(range.min_m == low);
+        CHECK(range.max_m == high);
+    };
+    check_range(lm::shown_heights({100.0, 900.0}, 1.0), 100.0, 900.0);    // all land
+    check_range(lm::shown_heights({100.0, 900.0}, 3.0), 300.0, 2700.0);
+    check_range(lm::shown_heights({-900.0, -100.0}, 3.0), 0.0, 0.0);      // all sea
+    check_range(lm::shown_heights({-900.0, 500.0}, 3.0), 0.0, 1500.0);    // a coast
 }
