@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -10,8 +11,10 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <variant>
 
+#include "core/version.hpp"
 #include "io/toml_write.hpp"
 
 namespace lm {
@@ -206,7 +209,10 @@ std::string format_config(const Config& config, std::string_view header_comment)
         out += "# " + std::string(rest.substr(0, end)) + "\n";
         rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
     }
-    out += "# cell size dx = " + toml_float(map.dx_m()) + " m\n";
+    // Not finite only for values parse_config rejects, such as nx = 0.
+    if (std::isfinite(map.dx_m())) {
+        out += "# cell size dx = " + toml_float(map.dx_m()) + " m\n";
+    }
 
     // A new key must be added here, to the schema above and to parse_config.
     out += "\n[map]\n";
@@ -221,6 +227,57 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "lacunarity = " + toml_float(terrain.lacunarity) + "\n";
     out += "gain = " + toml_float(terrain.gain) + "\n";
     return out;
+}
+
+std::string resolved_config_header() {
+    return "Resolved config, written by " + version_string();
+}
+
+void check_config(const Config& config) {
+    constexpr std::string_view source = "settings";
+    // What format_config cannot write at all, checked here to name the key.
+    const std::array<std::pair<const char*, double>, 5> numbers = {{
+        {"[map] width_m", config.map.width_m},
+        {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
+        {"[terrain] relief_m", config.terrain.relief_m},
+        {"[terrain] lacunarity", config.terrain.lacunarity},
+        {"[terrain] gain", config.terrain.gain},
+    }};
+    for (const auto& [key, value] : numbers) {
+        if (!std::isfinite(value)) {
+            throw ConfigError(source, 0, std::string(key) + " must be finite");
+        }
+    }
+    constexpr auto max_seed =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (config.terrain.seed > max_seed) {
+        throw ConfigError(source, 0,
+                          "[terrain] seed must be at most " + std::to_string(max_seed));
+    }
+    try {
+        parse_config(format_config(config, ""), source);
+    } catch (const ConfigError& error) {
+        // Its line number is in text the user never saw.
+        throw ConfigError(source, 0, error.message());
+    }
+}
+
+SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback) {
+    std::string problem;
+    try {
+        const Config stored = parse_config(snapshot.config_text, "snapshot config");
+        if (stored.map.nx == snapshot.nx && stored.map.ny == snapshot.ny &&
+            stored.map.dx_m() == snapshot.dx_m) {
+            return {stored, ""};
+        }
+        problem = "its grid differs from the snapshot's";
+    } catch (const ConfigError& error) {
+        problem = error.what();
+    }
+    Config config = fallback;
+    config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
+    return {config,
+            "stored config not used (" + problem + "); terrain settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {

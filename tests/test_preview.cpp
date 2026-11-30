@@ -2,8 +2,11 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -101,4 +104,34 @@ TEST_CASE("preview: bad input is rejected", "[io][preview]") {
     f(1, 1) = std::numeric_limits<double>::quiet_NaN();
     CHECK_THROWS_AS(lm::quantise16(f), std::invalid_argument);
     CHECK_THROWS_AS(lm::grey_pixels(f), std::invalid_argument);
+}
+
+TEST_CASE("write_exports: the four files and the sidecar", "[io][preview]") {
+    const fs::path dir = fs::path(LM_TEST_TMP_DIR) / "preview_exports" / "nested";
+    fs::remove_all(dir.parent_path());
+    const lm::Field2D<double> z = sample_field();
+    const lm::Field2D<double> shade(3, 2, 10.0, 5.0, -5.0, 0.5);
+
+    const std::vector<fs::path> written = lm::write_exports(dir, z, shade, "text = 1\n");
+
+    CHECK(written == std::vector<fs::path>{dir / "bedrock.pgm", dir / "bedrock.toml",
+                                           dir / "hillshade.png", dir / "colour.png",
+                                           dir / "config.toml"});
+    for (const fs::path& path : written) {
+        CHECK(fs::file_size(path) > 0);
+    }
+    std::ifstream in(dir / "config.toml", std::ios::binary);
+    const std::string config_text{std::istreambuf_iterator<char>(in),
+                                  std::istreambuf_iterator<char>()};
+    CHECK(config_text == "text = 1\n");
+}
+
+TEST_CASE("write_exports: bad fields create nothing", "[io][preview]") {
+    const fs::path dir = fs::path(LM_TEST_TMP_DIR) / "preview_exports_bad";
+    fs::remove_all(dir);
+    const lm::Field2D<double> z = sample_field();
+    const lm::Field2D<double> wrong_size(2, 3, 10.0);
+    CHECK_THROWS_AS(lm::write_exports(dir, z, wrong_size, ""), std::invalid_argument);
+    CHECK_THROWS_AS(lm::write_exports(dir, lm::Field2D<double>{}, z, ""), std::invalid_argument);
+    CHECK_FALSE(fs::exists(dir));
 }

@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "core/config.hpp"
+#include "core/snapshot.hpp"
 #include "io/toml_subset.hpp"  // lm::ConfigError
 
 namespace lm {
@@ -37,5 +38,29 @@ Config load_config(const std::filesystem::path& path);
 // all (a non-finite number, a seed above 2^63-1) throws
 // std::invalid_argument.
 std::string format_config(const Config& config, std::string_view header_comment);
+
+// The header_comment for the resolved config of a generated map, naming this
+// program version. lmcli and the app both use it.
+std::string resolved_config_header();
+
+// For a Config built in memory (the app's settings panel): throws ConfigError
+// unless parse_config would accept every value. The error has source
+// "settings", line 0, and the same message() as for a config file. The ranges
+// are not repeated here: the config is formatted and parsed.
+void check_config(const Config& config);
+
+// The settings to show after loading a snapshot. They only describe the loaded
+// map: its state comes from the snapshot's header and fields.
+struct SnapshotSettings {
+    Config config;
+    std::string note;  // empty if config is the one stored in the snapshot
+};
+
+// If the snapshot's config_text parses and its nx, ny and dx_m() equal the
+// header's exactly, that config. Generating from it then gives the saved grid
+// to the last bit, which nx * dx as a width does not always do.
+// Otherwise the map settings come from the header (width_m = nx * dx), the
+// terrain settings from fallback, and note says why.
+SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

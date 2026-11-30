@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <string_view>
 #include <vector>
 
 #include "core/field2d.hpp"
@@ -43,5 +44,18 @@ std::vector<std::uint8_t> colour_pixels(const Field2D<double>& z, const Field2D<
 void write_grey_png(const std::filesystem::path& path, const Field2D<double>& values);
 void write_colour_png(const std::filesystem::path& path, const Field2D<double>& z,
                       const Field2D<double>& shade);
+
+// The exported files of a map, shared by `lmcli generate` and the app: creates
+// dir if needed and writes bedrock.pgm (+ bedrock.toml) from z, hillshade.png
+// from shade, colour.png from both, and config_text as config.toml. Existing
+// files are overwritten. Returns the paths in that order. shade is a parameter
+// because lm_io does not link lm_sim, where hillshade() is.
+//
+// Both fields are checked before anything is created. A write that fails part
+// way leaves the files written so far.
+std::vector<std::filesystem::path> write_exports(const std::filesystem::path& dir,
+                                                 const Field2D<double>& z,
+                                                 const Field2D<double>& shade,
+                                                 std::string_view config_text);
 
 }  // namespace lm

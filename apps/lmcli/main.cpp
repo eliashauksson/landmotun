@@ -4,13 +4,11 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
-#include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
 #include <optional>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -137,15 +135,6 @@ int cmd_noise_image(const fs::path& dir, std::uint64_t seed) {
     return 0;
 }
 
-void write_text(const fs::path& path, std::string_view text) {
-    std::ofstream out(path, std::ios::binary | std::ios::trunc);
-    out.write(text.data(), static_cast<std::streamsize>(text.size()));
-    out.close();
-    if (!out) {
-        throw std::runtime_error("cannot write " + path.string());
-    }
-}
-
 int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     // Load first, so a bad config creates nothing.
     const lm::Config config = lm::load_config(config_path);
@@ -153,19 +142,9 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     const lm::Field2D<double>& z = world.bedrock;  // there is no sediment yet
     const lm::Field2D<double> shade = lm::hillshade(z);
 
-    fs::create_directories(dir);
-    const fs::path pgm = dir / "bedrock.pgm";
-    const fs::path hillshade_png = dir / "hillshade.png";
-    const fs::path colour_png = dir / "colour.png";
-    const fs::path resolved = dir / "config.toml";
-    lm::write_height_pgm(pgm, z);
-    lm::write_grey_png(hillshade_png, shade);
-    lm::write_colour_png(colour_png, z, shade);
     const std::string config_text =
-        lm::format_config(config, "Resolved config, written by " + lm::version_string());
-    write_text(resolved, config_text);
-    std::vector<fs::path> written = {pgm, lm::pgm16_sidecar_path(pgm), hillshade_png, colour_png,
-                                     resolved};
+        lm::format_config(config, lm::resolved_config_header());
+    std::vector<fs::path> written = lm::write_exports(dir, z, shade, config_text);
     if (save) {
         const fs::path snapshot = dir / "world.lmsnap";
         lm::write_snapshot(snapshot, lm::to_snapshot(world, config_text));

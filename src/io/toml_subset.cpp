@@ -476,7 +476,10 @@ private:
 }  // namespace
 
 ConfigError::ConfigError(std::string_view source, int line, std::string_view message)
-    : std::runtime_error(format_error(source, line, message)), source_(source), line_(line) {}
+    : std::runtime_error(format_error(source, line, message)),
+      source_(source),
+      line_(line),
+      message_(message) {}
 
 namespace toml {
 

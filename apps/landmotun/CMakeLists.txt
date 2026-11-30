@@ -1,6 +1,6 @@
 # The sandbox app: SDL3 window and input, Dear ImGui controls, lm_render
 # drawing. The only target that links SDL.
-add_executable(landmotun main.cpp)
+add_executable(landmotun controls.cpp controls.hpp main.cpp)
 target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_io lm_render lm_imgui SDL3::SDL3-static lm_options)
 

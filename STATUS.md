@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S10.
+None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S11.
 
 ## Done
 
@@ -55,12 +55,21 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S10.
   - App: `landmotun [--config <file>] [--check-shading] [--allow-software-renderer]`, default config `configs/default.toml`. Drag to pan, wheel to zoom, Home to fit. The S8 ImGui demo window is gone. S10's Generate and Load can call `MapRenderer::upload` again.
   - `--check-shading` on the Iris Xe: largest channel difference 1 of 255 (default and 2048² in both presets; 301×157 and a flat map in debug). It failed, as it should, with deliberately wrong edge clamping, north slope sign and one ramp stop.
   - A fitted 2048² map has several cells per pixel, so it can shimmer while panning: each pixel takes one cell's colour.
+- S10: controls, probe, save and load in the app. 138 tests, passing in debug and release. Approved by the user after running the panel checks in the app.
+  - `lm_io` additions: `check_config`, `settings_from_snapshot` and `resolved_config_header` (`io/config.hpp`), `ConfigError::message()`, and `write_exports` (`io/preview.hpp`), which `lmcli generate` now uses too. `lmcli`'s output was unchanged apart from the git version in the header comments of `config.toml` and `bedrock.toml`.
+  - `format_config` leaves out the `dx` comment when `dx` is not finite (e.g. `nx = 0`), so `check_config` can report the real problem.
+  - App: the panel is in `apps/landmotun/controls.cpp` (config fields, Generate with elapsed time, Save, Load, Export, hover probe). File paths are text fields, chosen by the user over a system file dialog; defaults are `out/world.lmsnap` and `out/export/` in the source directory. A new grid is refitted to the window; the same grid keeps the view. `lm_imgui` now also builds `misc/cpp/imgui_stdlib`.
+  - Tests don't link the app. The button handlers were run once under the sanitizers by a temporary program (not committed): Save after unsaved edits, Load restoring map and settings, failed loads changing nothing, Export byte-identical to `lmcli`, and one probe value equal to Python's.
+  - Generate runs on the UI thread, so the window freezes for large maps. The "not enough memory" message is not guaranteed to appear: the system or AddressSanitizer may end the app first. Not tried at 16384².
 
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
 - **Noise range:** |n| <= sqrt(2)/2 for a single octave.
-- **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, and in `format_config`.
+- **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config` and in the app's panel (`settings_section`); a new `f64` key also goes in `check_config`'s finite check.
+- **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load` in `controls.cpp`).
+- **The app's map is one unit** (`MapData`: world, elevation, config text). Generate and Load upload the new elevation first and replace it only if that succeeds. Save and Export write the map's own config text, never the panel's settings.
+- **Exported `bedrock.pgm` needs a decision when sediment arrives:** `lmcli generate` passes `world.bedrock` to `write_exports`, the app passes the total elevation. They are equal only while sediment is zero.
 - **The fBm definition is frozen** (written out in `src/sim/terrain.hpp`): octave draws, offsets, the Nyquist rule (octaves with wavelength < 2·dx are left out), and normalisation over all configured octaves. Changing it changes all generated terrain.
 - **`relief_m` is a bound** (|z| <= relief_m), not the typical height range. With default settings, maps typically reach 0.5·relief_m, with a standard deviation of 0.17·relief_m. The share below 0 m is 49 % at the median but 25–79 % across 200 seeds (matters for sea in S14 and S16). The user kept this mapping after seeing these numbers.
 - **Hillshade:** sun azimuth clockwise from north (default 315°, altitude 45°). Edge cells replicate neighbours. S9's shader should match it.
@@ -86,7 +95,7 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S10.
 
 ## Next action
 
-S10: controls, probe, save and load in the app (ImGui panel with the config fields; Generate with elapsed time, Save, Load, Export; hover probe reading the double elevation field).
+S11: buffer and M1 review (finish any overruns and tidy up; complete the model card; the user reviews the whole milestone, then tag `m1`).
 
 ## Open questions
 

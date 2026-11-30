@@ -4,6 +4,8 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <fstream>
+#include <ios>
 #include <stdexcept>
 #include <string>
 
@@ -62,6 +64,15 @@ Rgb ramp_colour(double t) {
         colour[c] = ramp[below][c] + f * (ramp[below + 1][c] - ramp[below][c]);
     }
     return colour;
+}
+
+void write_text(const std::filesystem::path& path, std::string_view text) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.close();
+    if (!out) {
+        throw std::runtime_error("cannot write " + path.string());
+    }
 }
 
 }  // namespace
@@ -135,6 +146,28 @@ void write_grey_png(const std::filesystem::path& path, const Field2D<double>& va
 void write_colour_png(const std::filesystem::path& path, const Field2D<double>& z,
                       const Field2D<double>& shade) {
     write_png8(path, z.nx(), z.ny(), 3, colour_pixels(z, shade));
+}
+
+std::vector<std::filesystem::path> write_exports(const std::filesystem::path& dir,
+                                                 const Field2D<double>& z,
+                                                 const Field2D<double>& shade,
+                                                 std::string_view config_text) {
+    finite_range(z, "write_exports");
+    finite_range(shade, "write_exports");
+    if (shade.nx() != z.nx() || shade.ny() != z.ny()) {
+        throw std::invalid_argument("write_exports: shade and z differ in size");
+    }
+
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path pgm = dir / "bedrock.pgm";
+    const std::filesystem::path hillshade_png = dir / "hillshade.png";
+    const std::filesystem::path colour_png = dir / "colour.png";
+    const std::filesystem::path config = dir / "config.toml";
+    write_height_pgm(pgm, z);
+    write_grey_png(hillshade_png, shade);
+    write_colour_png(colour_png, z, shade);
+    write_text(config, config_text);
+    return {pgm, pgm16_sidecar_path(pgm), hillshade_png, colour_png, config};
 }
 
 }  // namespace lm
