@@ -159,4 +159,13 @@ LakeSummary summarise_lakes(const DepressionFill& fill) {
     return summary;
 }
 
+void add_lake_depth_field(Snapshot& snapshot, const DepressionFill& fill) {
+    const Field2D<double>& depth = fill.lake_depth;
+    if (!(depth.nx() == snapshot.nx && depth.ny() == snapshot.ny && depth.dx() == snapshot.dx_m &&
+          depth.origin_x() == snapshot.origin_x_m && depth.origin_y() == snapshot.origin_y_m)) {
+        throw std::invalid_argument("add_lake_depth_field: the fill is not on the snapshot's grid");
+    }
+    snapshot.fields.push_back({"lake_depth_m", depth});
+}
+
 }  // namespace lm

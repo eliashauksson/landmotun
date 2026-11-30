@@ -14,6 +14,13 @@ namespace lm {
 // Throws std::invalid_argument for NaN or infinity.
 std::string toml_float(double v);
 
+// A finite double written as Python's repr writes it: the same shortest
+// round-trip digits as toml_float, but in plain notation for 1e-4 <= |v| < 1e16
+// (1000000.0, where toml_float gives 1e+06). For comparing the app's numbers
+// with a script's, digit for digit. Throws std::invalid_argument for NaN or
+// infinity.
+std::string python_float(double v);
+
 // Formats text as a TOML basic string, quotes included. Backslash, quote and
 // control characters are escaped. The text must be valid UTF-8.
 std::string toml_string(std::string_view s);

@@ -31,6 +31,7 @@
 
 #include "core/config.hpp"
 #include "core/field2d.hpp"
+#include "core/snapshot.hpp"
 
 namespace lm {
 
@@ -64,5 +65,11 @@ struct LakeSummary {
 };
 
 LakeSummary summarise_lakes(const DepressionFill& fill);
+
+// Appends the field "lake_depth_m" to a snapshot of the same grid, else
+// std::invalid_argument. Like the drainage fields (sim/drainage.hpp) it is a
+// record, for tools that read snapshots: the lakes follow from the ground and
+// the boundary, and world_from_snapshot ignores it.
+void add_lake_depth_field(Snapshot& snapshot, const DepressionFill& fill);
 
 }  // namespace lm

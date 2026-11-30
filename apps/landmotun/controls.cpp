@@ -15,6 +15,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include "core/units.hpp"
 #include "io/config.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
@@ -22,6 +23,7 @@
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
 #include "render/gl_context.hpp"
+#include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
 
 namespace {
@@ -42,7 +44,7 @@ constexpr double max_exaggeration = 20.0;
 // Uploads next and only then makes it the state's map, so a throw leaves both
 // as they were.
 void show_map(ControlsState& state, lm::MapRenderer& renderer, MapData&& next) {
-    renderer.upload(next.elevation, next.fill.lake_depth);
+    renderer.upload(next.elevation, next.fill, next.drainage.area_m2, next.receiver);
     state.map = std::move(next);
 }
 
@@ -84,7 +86,11 @@ std::string save(const ControlsState& state) {
     if (!path.parent_path().empty()) {
         fs::create_directories(path.parent_path());
     }
-    lm::write_snapshot(path, lm::to_snapshot(state.map.world, state.map.config_text));
+    // As `lmcli route --save`: the water goes along as records, for scripts.
+    lm::Snapshot snapshot = lm::to_snapshot(state.map.world, state.map.config_text);
+    lm::add_drainage_fields(snapshot, state.map.drainage);
+    lm::add_lake_depth_field(snapshot, state.map.fill);
+    lm::write_snapshot(path, snapshot);
     return "saved " + path.string();
 }
 
@@ -113,8 +119,9 @@ std::string load(ControlsState& state, lm::MapRenderer& renderer) {
         next.config_text = std::move(snapshot.config_text);
     }
     next.elevation = next.world.elevation();
-    // Snapshots hold no lakes: they follow from the ground and the edges.
-    fill_map(next, settings.config.boundary);
+    // Any water fields in the snapshot are not read: the water follows from the
+    // ground, the edges and the rain.
+    hydrology_map(next, settings.config.boundary, settings.config.climate.rain_m_per_yr);
     show_map(state, renderer, std::move(next));
     state.settings = settings.config;
     state.generate_seconds.reset();
@@ -168,28 +175,89 @@ void exaggeration_row(double& exaggeration) {
     ImGui::SameLine();
 }
 
-// The toggle and a summary of the lakes on the map, for the 2D view.
-void lake_rows(lm::MapRenderer& renderer, const lm::LakeSummary& lakes) {
-    ImGui::BeginDisabled(!renderer.has_lake_overlay());
-    bool show = renderer.show_lakes();
-    if (ImGui::Checkbox("Show lakes", &show)) {
-        renderer.set_show_lakes(show);
+// The drainage overlay's name in the combo.
+const char* overlay_name(lm::DrainageOverlay overlay) {
+    switch (overlay) {
+        case lm::DrainageOverlay::off: return "off";
+        case lm::DrainageOverlay::rivers: return "rivers";
+        case lm::DrainageOverlay::log_area: return "log drainage area";
+    }
+    return "?";
+}
+
+// The smallest area that counts as a river, on a logarithmic slider from one
+// cell to the map's largest area, with the discharge that area has.
+void river_threshold_row(lm::MapRenderer& renderer, const MapData& map) {
+    const double cell_km2 = renderer.extent().dx * renderer.extent().dx / 1e6;
+    const double largest_km2 = renderer.max_drainage_area_m2() / 1e6;
+    double threshold_km2 = renderer.river_threshold_m2() / 1e6;
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
+    // %.6g: ImGui rounds to the shown digits, and with fewer a logarithmic
+    // slider cannot reach areas below 0.001 km2.
+    if (ImGui::SliderScalar("river threshold", ImGuiDataType_Double, &threshold_km2, &cell_km2,
+                            &largest_km2, "%.6g km2",
+                            ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp) &&
+        threshold_km2 > 0.0) {
+        renderer.set_river_threshold_m2(threshold_km2 * 1e6);
+    }
+    ImGui::Text("rivers carry at least %.3g m3/s",
+                renderer.river_threshold_m2() * (map.rain_m_per_yr / lm::seconds_per_year));
+}
+
+// Whether the 2D view paints sea and lakes, and a summary of the lakes. The 3D
+// view always draws them.
+void water_rows(lm::MapRenderer& renderer, const MapData& map) {
+    ImGui::BeginDisabled(!renderer.has_water_overlay());
+    bool show = renderer.show_water();
+    if (ImGui::Checkbox("Show sea and lakes", &show)) {
+        renderer.set_show_water(show);
     }
     ImGui::EndDisabled();
-    if (!renderer.has_lake_overlay()) {
-        ImGui::TextDisabled("no lake overlay: the GPU could not hold it");
+    if (!renderer.has_water_overlay()) {
+        ImGui::TextDisabled("no water overlay: the GPU could not hold it");
     }
-    if (lakes.cells == 0) {
+    if (map.lakes.cells == 0) {
         ImGui::Text("no lakes");
-        return;
+    } else {
+        ImGui::Text("lakes: %zu cells, %.4g km2, up to %.1f m deep", map.lakes.cells,
+                    map.lakes.area_m2 / 1e6, map.lakes.max_depth_m);
     }
-    ImGui::Text("lakes: %zu cells, %.4g km2, up to %.1f m deep", lakes.cells,
-                lakes.area_m2 / 1e6, lakes.max_depth_m);
+}
+
+// The drainage overlay and its settings, for both views. The 3D view draws only
+// the rivers.
+void drainage_rows(lm::MapRenderer& renderer, const MapData& map, ViewMode mode) {
+    ImGui::BeginDisabled(!renderer.has_drainage_overlay());
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
+    if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
+        for (const lm::DrainageOverlay choice :
+             {lm::DrainageOverlay::off, lm::DrainageOverlay::rivers,
+              lm::DrainageOverlay::log_area}) {
+            if (ImGui::Selectable(overlay_name(choice), choice == renderer.overlay())) {
+                renderer.set_overlay(choice);
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (renderer.overlay() == lm::DrainageOverlay::rivers) {
+        river_threshold_row(renderer, map);
+    } else if (renderer.overlay() == lm::DrainageOverlay::log_area) {
+        if (mode == ViewMode::terrain_3d) {
+            ImGui::TextDisabled("log drainage area is drawn in 2D only");
+        } else {
+            ImGui::Text("colour: %.3g km2 (purple) to %.3g km2 (yellow)",
+                        renderer.extent().dx * renderer.extent().dx / 1e6,
+                        renderer.max_drainage_area_m2() / 1e6);
+        }
+    }
+    ImGui::EndDisabled();
+    if (!renderer.has_drainage_overlay()) {
+        ImGui::TextDisabled("no drainage overlay: the GPU could not hold it");
+    }
 }
 
 void info_section(lm::MapRenderer& renderer, const MapData& map, ViewState& views,
                   lm::ViewportPx viewport, bool& screenshot_requested) {
-    const lm::Field2D<double>& elevation = map.elevation;
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -221,7 +289,8 @@ void info_section(lm::MapRenderer& renderer, const MapData& map, ViewState& view
         if (ImGui::Button("Fit (Home)")) {
             views.flat = lm::fit_view(extent, viewport);
         }
-        lake_rows(renderer, map.lakes);
+        water_rows(renderer, map);
+        drainage_rows(renderer, map, views.mode);
         return;
     }
     // A camera not yet fitted (just switched to 3D) is fitted before drawing.
@@ -232,16 +301,25 @@ void info_section(lm::MapRenderer& renderer, const MapData& map, ViewState& view
     ImGui::Text("mesh %d x %d vertices (stride %d)", lm::mesh_vertices(extent.nx, stride),
                 lm::mesh_vertices(extent.ny, stride), stride);
     exaggeration_row(views.exaggeration);
+    drainage_rows(renderer, map, views.mode);
     if (ImGui::Button("Fit (Home)")) {
-        views.camera = fit_camera(elevation, renderer, viewport, views.exaggeration);
+        views.camera = fit_camera(map.fill.filled, renderer, viewport, views.exaggeration);
         views.camera_fitted = true;
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
 
-// Always three lines, so the panel does not jump as the mouse moves.
-void probe_section(const lm::MapExtent& extent, const lm::Field2D<double>& elevation,
-                   ViewMode mode, std::optional<lm::WorldPoint> pointer) {
+// A probe line: a value to read, then every digit needed to give back the same
+// double, written as Python prints it, to compare with a script.
+void probe_value(const char* label, double shown, const char* unit, double exact,
+                 const char* exact_unit) {
+    ImGui::Text("%s %.6g %s  (%s%s)", label, shown, unit, lm::python_float(exact).c_str(),
+                exact_unit);
+}
+
+// Always seven lines, so the panel does not jump as the mouse moves.
+void probe_section(const lm::MapExtent& extent, const MapData& map, ViewMode mode,
+                   std::optional<lm::WorldPoint> pointer) {
     ImGui::SeparatorText("Probe");
     std::optional<lm::CellIndex> cell;
     if (pointer) {
@@ -250,17 +328,42 @@ void probe_section(const lm::MapExtent& extent, const lm::Field2D<double>& eleva
     if (!cell) {
         ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
                                                      : "cell: the probe works in 2D only");
-        ImGui::TextDisabled("x, y:");
-        ImGui::TextDisabled("elevation:");
+        for (const char* label : {"x, y:", "elevation:", "lake depth:", "area:",
+                                  "discharge:", "flow:"}) {
+            ImGui::TextDisabled("%s", label);
+        }
         return;
     }
-    // The double field, never the float32 texture.
-    const double z = elevation.at(cell->i, cell->j);
-    ImGui::Text("cell (%d, %d)", cell->i, cell->j);
+    const int i = cell->i;
+    const int j = cell->j;
+    // The double fields, never the float32 textures.
+    const double z = map.elevation.at(i, j);
+    ImGui::Text("cell (%d, %d)", i, j);
     ImGui::Text("x %.3f km, y %.3f km", pointer->x / 1000.0, pointer->y / 1000.0);
-    // The second number has every digit needed to give back the same double
-    // (as Python prints it, for values of ordinary size).
-    ImGui::Text("elevation %.2f m  (%s)", z, lm::toml_float(z).c_str());
+    ImGui::Text("elevation %.2f m  (%s)", z, lm::python_float(z).c_str());
+
+    const bool sea = map.fill.sea.at(i, j) != 0;
+    const double depth = map.fill.lake_depth.at(i, j);
+    if (sea) {
+        ImGui::Text("lake depth: sea");
+    } else if (depth > 0.0) {
+        probe_value("lake depth", depth, "m", depth, "");
+    } else {
+        ImGui::Text("lake depth: none");
+    }
+    const double area = map.drainage.area_m2.at(i, j);
+    // The exact number is in m^2, as snapshots hold it.
+    probe_value("area", area / 1e6, "km2", area, " m2");
+    const double discharge = map.drainage.discharge_m3_s.at(i, j);
+    probe_value("discharge", discharge, "m3/s", discharge, "");
+
+    const lm::FlowDirection flow = lm::flow_direction(map.receiver, i, j);
+    if (flow == lm::FlowDirection::none) {
+        // Only base-level cells are their own receivers.
+        ImGui::Text("flow: ends here (%s)", sea ? "sea" : "outlet");
+    } else {
+        ImGui::Text("flow: %s", lm::flow_direction_name(flow));
+    }
 }
 
 void edge_combo(const char* label, lm::EdgeKind& kind) {
@@ -365,26 +468,30 @@ void files_section(ControlsState& state, lm::MapRenderer& renderer) {
 
 }  // namespace
 
-double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& extent,
-                     lm::WorldPoint point) {
+double height_at(const lm::Field2D<double>& heights, const lm::MapExtent& extent,
+                 lm::WorldPoint point) {
     const lm::CellIndex cell = lm::anchor_cell(extent, point);
-    return elevation.at(cell.i, cell.j);
+    return heights.at(cell.i, cell.j);
 }
 
-lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
+lm::OrbitCamera fit_camera(const lm::Field2D<double>& surface, const lm::MapRenderer& renderer,
                            lm::ViewportPx viewport, double exaggeration) {
     const lm::MapExtent& extent = renderer.extent();
     return lm::fit_orbit(
         extent,
         lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()}, exaggeration),
-        lm::shown_height(ground_height(elevation, extent, lm::map_centre(extent)), exaggeration),
+        lm::shown_height(height_at(surface, extent, lm::map_centre(extent)), exaggeration),
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
 }
 
-void fill_map(MapData& map, const lm::BoundaryConfig& boundary) {
+void hydrology_map(MapData& map, const lm::BoundaryConfig& boundary, double rain_m_per_yr) {
     map.boundary = boundary;
+    map.rain_m_per_yr = rain_m_per_yr;
     map.fill = lm::fill_depressions(map.elevation, boundary);
     map.lakes = lm::summarise_lakes(map.fill);
+    lm::FlowRouting routing = lm::route_flow(map.elevation, map.fill);
+    map.drainage = lm::accumulate_drainage(routing, map.fill, rain_m_per_yr);
+    map.receiver = std::move(routing.receiver);
 }
 
 MapData generate_map(const lm::Config& config) {
@@ -392,7 +499,7 @@ MapData generate_map(const lm::Config& config) {
     map.world = lm::generate_world(config);
     map.elevation = map.world.elevation();
     map.config_text = lm::format_config(config, lm::resolved_config_header());
-    fill_map(map, config.boundary);
+    hydrology_map(map, config.boundary, config.climate.rain_m_per_yr);
     return map;
 }
 
@@ -414,7 +521,7 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
         info_section(renderer, state.map, views, viewport, state.screenshot_requested);
-        probe_section(renderer.extent(), state.map.elevation, views.mode, pointer);
+        probe_section(renderer.extent(), state.map, views.mode, pointer);
         settings_section(state.settings);
         generate_row(state, renderer);
         files_section(state, renderer);

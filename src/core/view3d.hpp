@@ -5,6 +5,8 @@
 // tests cover it. World coordinates are metres with
 // x east, y north and z up, as in core/view2d.hpp and core/math.hpp.
 
+#include <cstdint>
+
 #include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/sea_level.hpp"
@@ -51,15 +53,110 @@ int mesh_vertex_cell(int k, int n, int stride);
 // elevation, including ground below sea level.
 vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exaggeration);
 
-// SEA AND EXAGGERATION. Ground below sea level is drawn lifted to sea level, as
-// water. Vertical exaggeration scales the drawn heights; sea level is 0, so it
-// stays where it is. Every height given to the camera functions below
-// (HeightRange, ground_z_m, target.z) is a drawn height, as these return.
-// shaders/terrain.vert repeats shown_height.
+// WATER. What stands on each cell is told by its WATER VALUE: water_sea on sea,
+// the lake depth in metres (above 0) on a lake, and 0 on dry ground
+// (sim/depressions.hpp says which is which). The renderers keep these values in
+// one texture, so the 2D and 3D views cannot disagree about sea.
+inline constexpr double water_sea = -1.0;
+
+// lake_depth_m must be at least 0, and 0 on sea.
+double water_value(double lake_depth_m, bool sea);
+
+// The DRAWN LEVEL of a cell, in true metres: sea level on sea, the water surface
+// z + depth on a lake, and the ground z where it is dry. shaders/terrain.vert
+// repeats it.
+double drawn_level(double z_m, double water);
+
+// THE SHORELINE. Each mesh vertex carries a WATER DEPTH, which is interpolated
+// over its triangles; a fragment is water where the result is above 0. It is
+// W - z, with z the vertex's ground and W its water level:
+//   on a wet vertex (water value not 0), W is the drawn level;
+//   on a dry vertex, W is the lowest of its own z and the drawn levels of the
+//   WET ones among the up to 8 mesh vertices around it.
+// So a dry vertex never has a depth above 0, and no water appears between dry
+// vertices. Towards a wet neighbour, the water reaches as far as the ground lies
+// below the water level: on a sea coast, exactly to where the interpolated
+// ground is at sea level. Beside two water levels (sea and a lake, or two
+// lakes), a dry vertex takes the lower one, and the higher water slopes down
+// towards it. With a stride above 1 a dry vertex can lie below a neighbouring
+// lake's level; its depth is then 0, and the water reaches right up to it.
+//
+// Returns that depth for mesh vertex (column, row), both in
+// 0 .. mesh_vertices(...) - 1. water holds the water values, on z's grid.
+// shaders/terrain.vert repeats the rule.
+double vertex_water_depth(const Field2D<double>& z, const Field2D<double>& water, int column,
+                          int row, int stride);
+
+// EXAGGERATION. Vertices are drawn at their drawn level times the vertical
+// exaggeration; sea level is 0, so it stays where it is. Every height given to
+// the camera functions below (HeightRange, ground_z_m, target.z) is such a
+// drawn height, as these return.
 static_assert(sea_level_m == 0.0, "shown_height scales about height 0");
 
-// The height at which ground of elevation z_m is drawn. exaggeration > 0.
+// max(z_m, sea level) times exaggeration (> 0). Given a cell's filled height
+// (sim/depressions.hpp), this is the height at which the cell is drawn. Given
+// the ground, it is what is drawn where the GPU holds no water values: sea at
+// sea level, and no lakes.
 double shown_height(double z_m, double exaggeration);
+
+// RIVERS. The 3D view draws each river as straight segments, from the centre of
+// a cell to the centre of its receiver (sim/flow.hpp), painted on the ground
+// wherever the surface is not water. (The 2D map colours whole cells instead.)
+//
+// Positions here are in CELL UNITS: the centre of cell (i, j) is (i, j).
+//
+// LINK BYTE. One byte per cell says where its segment goes and whether it can
+// have one. The low four bits are the direction to the receiver: 0 for a cell
+// that is its own receiver, else 1 to 8 for N, NE, E, SE, S, SW, W, NW, in the
+// order of FlowDirection (sim/flow.hpp). river_source_bit is set if the cell
+// has a segment whenever its drainage area reaches the river threshold: it is
+// not its own receiver and not sea, and it is dry, or it is a lake cell whose
+// receiver is dry. The last case is a river leaving a lake. Other lake cells
+// have no segment, so no lines appear on dry ground along a lake's shore beside
+// the water. A segment from a dry cell into the sea or a lake is drawn like any
+// other; the water drawn over it hides all but the part on dry ground.
+//
+// So a cell that is its own receiver is drawn only as the end of its donors'
+// segments: one with enough area but no donor with enough has nothing drawn.
+//
+// COVERAGE: how much of a pixel the rivers cover. across and up are how the
+// position changes from one pixel to the next, to the right and upwards. For
+// one segment, take the point of it nearest the pixel's centre, the distance d
+// to that point and the unit direction u to it (the segment's normal if d is 0).
+// Then k = hypot(dot(across, u), dot(up, u)) is the cells per pixel along u:
+// for a line this makes d / k exactly the distance to it on screen, whatever the
+// viewing angle. With k' = min(k, river_max_cells_per_pixel), the half-width is
+//   w = max(river_half_width_cells, river_min_half_width_px * k')
+// and the segment covers clamp((w - d) / k' + 0.5, 0, 1). The pixel's coverage
+// is the largest over all segments.
+//
+// So a river is one cell wide, but at least 1.5 pixels, with round ends and an
+// edge about one pixel wide. That holds up to river_max_cells_per_pixel, where
+// a segment's coverage ends river_max_reach_cells from it. Beyond that the
+// shape stays as it is there, in cells: on screen it narrows as 1 / k, so
+// distant rivers get thinner and fainter instead of covering more and more of
+// the land. Under a pixel wide, they can break up and shimmer. The reach also
+// bounds the search. shaders/terrain.frag repeats the rule.
+inline constexpr std::uint8_t river_source_bit = 16;
+inline constexpr double river_half_width_cells = 0.5;
+inline constexpr double river_min_half_width_px = 0.75;
+inline constexpr double river_max_reach_cells = 1.5;
+inline constexpr double river_max_cells_per_pixel =
+    river_max_reach_cells / (river_min_half_width_px + 0.5);
+static_assert(river_min_half_width_px * river_max_cells_per_pixel >= river_half_width_cells,
+              "at the cap, the minimum width in pixels is the one that applies");
+
+// The link byte of a cell whose receiver is (di, dj) cells away, each -1, 0 or
+// 1, else std::invalid_argument. water and receiver_water are the water values
+// of the cell and of its receiver.
+std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water);
+
+// The coverage (0 to 1) of a pixel centred at `at`. links holds the link bytes,
+// area_m2 the drainage areas on the same grid, and threshold_m2 the least area
+// of a river. at, across and up must be finite. Throws std::invalid_argument for
+// grids of different sizes.
+double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
+                      double threshold_m2, vec2 at, vec2 across, vec2 up);
 
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with

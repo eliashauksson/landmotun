@@ -90,6 +90,26 @@ TEST_CASE("Sidecar floats in exponent form get no .0 suffix", "[io][pgm16]") {
     CHECK(toml.find("\noffset = 1e+20\n") != std::string::npos);
 }
 
+TEST_CASE("python_float writes numbers as Python's repr does", "[io]") {
+    // The expected strings are what Python 3 prints.
+    CHECK(lm::python_float(1000000.0) == "1000000.0");
+    CHECK(lm::python_float(2621440000.0) == "2621440000.0");
+    CHECK(lm::python_float(100000.0) == "100000.0");
+    CHECK(lm::python_float(0.0) == "0.0");
+    CHECK(lm::python_float(-2.5) == "-2.5");
+    CHECK(lm::python_float(0.1) == "0.1");
+    CHECK(lm::python_float(0.0001) == "0.0001");
+    CHECK(lm::python_float(0.00012) == "0.00012");
+    CHECK(lm::python_float(4.951e-06) == "4.951e-06");
+    CHECK(lm::python_float(1e-05) == "1e-05");
+    CHECK(lm::python_float(1e15) == "1000000000000000.0");
+    CHECK(lm::python_float(1e16) == "1e+16");
+    // Plain digits would be shorter here, which Python does not go by.
+    CHECK(lm::python_float(-9391300609627594752.0) == "-9.391300609627595e+18");
+    CHECK(lm::python_float(-0.0) == "-0.0");
+    CHECK_THROWS_AS(lm::python_float(std::nan("")), std::invalid_argument);
+}
+
 TEST_CASE("toml_float gives round-trip TOML floats", "[io][pgm16]") {
     CHECK(lm::toml_float(1.0) == "1.0");
     CHECK(lm::toml_float(0.0) == "0.0");

@@ -11,8 +11,9 @@
 // MapRenderer::upload). --check-shading does not cover that path. If the GPU
 // cannot make those copies, this path is not used.
 //
-// Lakes, if shown, are a flat water colour over the cells with a lake depth
-// above 0. Only this shader draws them: the CPU preview has none.
+// Water, if shown, is a flat colour over sea and lake cells. A drainage overlay,
+// if chosen, shows rivers or the log of the drainage area on cells that are not
+// sea. Only this shader draws them: the CPU preview has neither.
 //
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
@@ -22,16 +23,26 @@ layout(binding = 0) uniform sampler2D u_elevation;
 // The coloured map with mipmaps, same layout. Bound only when it is used.
 layout(binding = 1) uniform sampler2D u_colour;
 uniform bool u_use_colour_texture;
-// Lake depth in metres, 0 where there is no lake (sim/depressions.hpp), same
-// layout. Bound only when u_show_lakes is true.
-layout(binding = 2) uniform sampler2D u_lake_depth;
-uniform bool u_show_lakes;
+// Water values (src/core/view3d.hpp), same layout: -1 on sea, the depth in
+// metres on a lake, 0 on dry ground. Bound only when u_show_water or u_overlay
+// needs it.
+layout(binding = 2) uniform sampler2D u_water;
+uniform bool u_show_water;
+// Drainage area in m^2, same layout. Bound only when u_overlay is not 0.
+layout(binding = 3) uniform sampler2D u_area;
+uniform int u_overlay;                   // 0 none, 1 rivers, 2 log of the area
+uniform float u_river_threshold;         // m^2: rivers have at least this area
+uniform float u_cell_area;               // m^2
+uniform float u_inverse_log_area_span;   // 1 / ln(largest area / one cell), or 0
 
 uniform vec2 u_cell_origin;         // position of the screen's lower-left corner, in cells
 uniform float u_cells_per_pixel;
 uniform float u_dx;                 // cell size, metres
-uniform float u_z_min;              // lowest elevation on the whole map, metres
-uniform float u_inverse_z_span;     // 1 / (highest - lowest), or 0 for a flat map
+// The height colours run from u_ramp_low to the highest ground on the whole
+// map: from sea level where water is shown, since the sea is then painted over,
+// else from the lowest ground, as in the CPU preview.
+uniform float u_ramp_low;           // metres
+uniform float u_inverse_ramp_span;  // 1 / (highest - u_ramp_low), or 0 if not above 0
 uniform vec3 u_sun;                 // unit vector towards the sun: east, north, up
 uniform vec3 u_background;          // colour outside the map
 
@@ -84,6 +95,34 @@ vec3 lake_colour(float depth) {
     return mix(vec3(0.55, 0.78, 0.93), vec3(0.07, 0.22, 0.50), depth / (depth + 20.0));
 }
 
+// A little darker than the shallowest lake water.
+const vec3 sea_colour = vec3(0.38, 0.60, 0.80);
+
+// Where an area lies on the log scale from one cell (0) to the largest (1).
+float log_area(float area) {
+    return clamp(log(area / u_cell_area) * u_inverse_log_area_span, 0.0, 1.0);
+}
+
+vec3 river_colour(float area) {
+    return mix(vec3(0.30, 0.62, 0.95), vec3(0.02, 0.10, 0.55), log_area(area));
+}
+
+// The colour scale of the log area overlay: stops of matplotlib's viridis, which
+// gets steadily lighter, unlike the ramp used for height.
+const vec3 area_ramp[6] = vec3[6](
+    vec3(0.267, 0.005, 0.329),
+    vec3(0.254, 0.265, 0.530),
+    vec3(0.164, 0.471, 0.558),
+    vec3(0.135, 0.659, 0.518),
+    vec3(0.478, 0.821, 0.318),
+    vec3(0.993, 0.906, 0.144));
+
+vec3 area_colour(float t) {
+    float position = t * 5.0;
+    int below = min(int(position), 4);
+    return mix(area_ramp[below], area_ramp[below + 1], position - float(below));
+}
+
 void main() {
     // gl_FragCoord is this pixel's centre, from the lower-left corner, y up.
     vec2 position = u_cell_origin + gl_FragCoord.xy * u_cells_per_pixel;
@@ -102,14 +141,26 @@ void main() {
         return;
     }
     // The whole cell gets one colour: nothing is interpolated between cells.
-    if (u_show_lakes) {
-        float depth = texelFetch(u_lake_depth, cell, 0).r;
-        if (depth > 0.0) {
-            // No hillshade: a lake's surface is flat.
-            out_colour = vec4(lake_colour(depth), 1.0);
+    float water = u_show_water || u_overlay != 0 ? texelFetch(u_water, cell, 0).r : 0.0;
+    if (u_show_water && water != 0.0) {
+        // No hillshade: a water surface is flat.
+        out_colour = vec4(water < 0.0 ? sea_colour : lake_colour(water), 1.0);
+        return;
+    }
+    if (u_overlay != 0 && water >= 0.0) {  // never on sea
+        float area = texelFetch(u_area, cell, 0).r;
+        if (u_overlay == 1) {
+            if (area >= u_river_threshold) {
+                out_colour = vec4(river_colour(area), 1.0);
+                return;
+            }
+        } else {
+            // Half of the hillshade, so that the scale stays readable.
+            float shade = 0.5 + 0.5 * hillshade(cell);
+            out_colour = vec4(area_colour(log_area(area)) * shade, 1.0);
             return;
         }
     }
-    float t = (elevation(cell) - u_z_min) * u_inverse_z_span;
+    float t = (elevation(cell) - u_ramp_low) * u_inverse_ramp_span;
     out_colour = vec4(ramp_colour(t) * hillshade(cell), 1.0);
 }

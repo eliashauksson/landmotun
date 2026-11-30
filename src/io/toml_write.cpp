@@ -27,6 +27,27 @@ std::string toml_float(double v) {
     return s;
 }
 
+std::string python_float(double v) {
+    if (!std::isfinite(v) || v == 0.0) {
+        return toml_float(v);  // "0.0" or "-0.0", and rejects what is not finite
+    }
+    // The notation is chosen by size, as Python does, not by which is shorter.
+    const double size = std::abs(v);
+    const bool plain = size >= 1e-4 && size < 1e16;
+    std::array<char, 32> buf{};
+    const auto [end, ec] =
+        std::to_chars(buf.data(), buf.data() + buf.size(), v,
+                      plain ? std::chars_format::fixed : std::chars_format::scientific);
+    if (ec != std::errc{}) {
+        throw std::runtime_error("python_float: formatting failed");
+    }
+    std::string s(buf.data(), end);
+    if (plain && s.find('.') == std::string::npos) {
+        s += ".0";
+    }
+    return s;
+}
+
 std::string toml_string(std::string_view s) {
     std::string out = "\"";
     for (const char c : s) {

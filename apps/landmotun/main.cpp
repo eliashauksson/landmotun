@@ -238,7 +238,7 @@ bool update_drag(bool& dragging, ImGuiMouseButton button) {
 }
 
 // Mouse and keyboard on the 3D view.
-void handle_orbit_input(ViewState& views, const lm::Field2D<double>& elevation,
+void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
                         const lm::MapRenderer& map, lm::ViewportPx viewport,
                         double pixels_per_unit_x, double pixels_per_unit_y, OrbitDrags& drags) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -261,25 +261,25 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& elevation,
                        std::pow(1.1, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        views.camera = fit_camera(elevation, map, viewport, views.exaggeration);
+        views.camera = fit_camera(surface, map, viewport, views.exaggeration);
     }
 }
 
 // Readies the camera for a frame: fits it if it does not yet show this grid, and
 // keeps its target on the drawn surface (ground or water), which panning, the
-// exaggeration, Generate and Load all change.
-void update_camera(ViewState& views, const lm::Field2D<double>& elevation,
+// exaggeration, Generate and Load all change. surface is the filled height.
+void update_camera(ViewState& views, const lm::Field2D<double>& surface,
                    const lm::MapRenderer& map, lm::ViewportPx viewport) {
     if (views.mode != ViewMode::terrain_3d) {
         return;
     }
     if (!views.camera_fitted) {
-        views.camera = fit_camera(elevation, map, viewport, views.exaggeration);
+        views.camera = fit_camera(surface, map, viewport, views.exaggeration);
         views.camera_fitted = true;
     }
-    const double ground = ground_height(elevation, map.extent(),
-                                        {views.camera.target.x, views.camera.target.y});
-    views.camera.target.z = lm::shown_height(ground, views.exaggeration);
+    const double level =
+        height_at(surface, map.extent(), {views.camera.target.x, views.camera.target.y});
+    views.camera.target.z = lm::shown_height(level, views.exaggeration);
 }
 
 // Says on screen that the 3D heights are not to scale, in the lower right
@@ -385,7 +385,8 @@ int run(const Options& options) {
     // Declared after the context, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     const lm::TerrainRenderer terrain(LM_SHADER_DIR);
-    map.upload(controls.map.elevation, controls.map.fill.lake_depth);
+    map.upload(controls.map.elevation, controls.map.fill, controls.map.drainage.area_m2,
+               controls.map.receiver);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation);
     }
@@ -476,8 +477,8 @@ int run(const Options& options) {
             }
         } else {
             dragging = false;
-            update_camera(views, controls.map.elevation, map, viewport);
-            handle_orbit_input(views, controls.map.elevation, map, viewport, pixels_per_unit_x,
+            update_camera(views, controls.map.fill.filled, map, viewport);
+            handle_orbit_input(views, controls.map.fill.filled, map, viewport, pixels_per_unit_x,
                                pixels_per_unit_y, orbit_drags);
         }
         const lm::MapExtent shown = map.extent();
@@ -488,7 +489,7 @@ int run(const Options& options) {
             views.flat = lm::fit_view(map.extent(), viewport);
             views.camera_fitted = false;
         }
-        update_camera(views, controls.map.elevation, map, viewport);
+        update_camera(views, controls.map.fill.filled, map, viewport);
         exaggeration_notice(views);
         ImGui::Render();
 

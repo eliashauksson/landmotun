@@ -50,7 +50,8 @@ void print_usage(std::ostream& out) {
            "  route <config> [--save <file.lmsnap>]\n"
            "                    generate terrain, route its water and print the water ledger;\n"
            "                    fails if the ledger's relative residual is above 1e-12;\n"
-           "                    --save writes a snapshot with drainage area and discharge\n"
+           "                    --save writes a snapshot with drainage area, discharge and\n"
+           "                    lake depth\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -199,6 +200,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
         lm::Snapshot snapshot =
             lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
         lm::add_drainage_fields(snapshot, drainage);
+        lm::add_lake_depth_field(snapshot, fill);
         if (!snapshot_path->parent_path().empty()) {
             fs::create_directories(snapshot_path->parent_path());
         }

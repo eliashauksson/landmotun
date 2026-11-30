@@ -215,4 +215,35 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
     return routing;
 }
 
+FlowDirection flow_direction(const Field2D<std::uint32_t>& receiver, int i, int j) {
+    const auto width = static_cast<std::uint32_t>(receiver.nx());
+    const std::uint32_t to = receiver.at(i, j);
+    const int di = static_cast<int>(to % width) - i;
+    const int dj = static_cast<int>(to / width) - j;
+    if (to >= receiver.size() || di < -1 || di > 1 || dj < -1 || dj > 1) {
+        throw std::invalid_argument("flow_direction: the receiver is not a neighbour");
+    }
+    using enum FlowDirection;
+    // Rows dj = -1, 0, 1 (south first); columns di = -1, 0, 1 (west first).
+    constexpr FlowDirection table[3][3] = {{south_west, south, south_east},
+                                           {west, none, east},
+                                           {north_west, north, north_east}};
+    return table[dj + 1][di + 1];
+}
+
+const char* flow_direction_name(FlowDirection direction) {
+    switch (direction) {
+        case FlowDirection::none: return "none";
+        case FlowDirection::north: return "N";
+        case FlowDirection::north_east: return "NE";
+        case FlowDirection::east: return "E";
+        case FlowDirection::south_east: return "SE";
+        case FlowDirection::south: return "S";
+        case FlowDirection::south_west: return "SW";
+        case FlowDirection::west: return "W";
+        case FlowDirection::north_west: return "NW";
+    }
+    return "?";
+}
+
 }  // namespace lm

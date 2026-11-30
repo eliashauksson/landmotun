@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "core/view3d.hpp"
 #include "sim/hillshade.hpp"
 
 namespace lm {
@@ -53,21 +54,61 @@ std::vector<float> float_texels(const Field2D<double>& field) {
     return texels;
 }
 
-// An R32F texture whose texel (i, j) is cell (i, j), or 0 if it cannot be made,
-// with the GL error in error. Call with the GL error flags clear.
-GLuint make_float_texture(int nx, int ny, const std::vector<float>& texels, GLenum& error) {
+// Each cell's water value (core/view3d.hpp), as floats. A lake is never so
+// shallow that its depth rounds to 0 as a float: a depth is a difference of two
+// heights, far above the smallest float.
+std::vector<float> water_texels(const DepressionFill& fill) {
+    const auto depth = fill.lake_depth.values();
+    const auto sea = fill.sea.values();
+    std::vector<float> texels(fill.lake_depth.size());
+    for (std::size_t k = 0; k < texels.size(); ++k) {
+        texels[k] = static_cast<float>(water_value(depth[k], sea[k] != 0));
+        if (!std::isfinite(texels[k])) {
+            throw std::invalid_argument("MapRenderer: value is not finite as a float");
+        }
+    }
+    return texels;
+}
+
+// Each cell's link byte (core/view3d.hpp, RIVERS).
+std::vector<std::uint8_t> link_texels(const DepressionFill& fill,
+                                      const Field2D<std::uint32_t>& receiver) {
+    const auto depth = fill.lake_depth.values();
+    const auto sea = fill.sea.values();
+    const auto to = receiver.values();
+    const auto width = static_cast<std::size_t>(receiver.nx());
+    const auto water = [&](std::size_t k) { return water_value(depth[k], sea[k] != 0); };
+    std::vector<std::uint8_t> texels(receiver.size());
+    for (std::size_t k = 0; k < texels.size(); ++k) {
+        const std::size_t r = to[k];
+        if (r >= texels.size()) {
+            throw std::invalid_argument("MapRenderer: a receiver is outside the grid");
+        }
+        texels[k] = river_link_byte(
+            static_cast<int>(r % width) - static_cast<int>(k % width),
+            static_cast<int>(r / width) - static_cast<int>(k / width), water(k), water(r));
+    }
+    return texels;
+}
+
+// A texture of the given internal format whose texel (i, j) is cell (i, j), or 0
+// if it cannot be made, with the GL error in error. Call with the GL error flags
+// clear.
+GLuint make_cell_texture(int nx, int ny, GLenum internal_format, GLenum format, GLenum type,
+                         const void* texels, GLenum& error) {
     GLuint texture = 0;
     glCreateTextures(GL_TEXTURE_2D, 1, &texture);
     // One level only. The default minifying filter wants mipmaps, and a
-    // texture without them would read as zero, so set both filters.
-    glTextureStorage2D(texture, 1, GL_R32F, nx, ny);
+    // texture without them would read as zero, so set both filters (an integer
+    // texture needs them nearest).
+    glTextureStorage2D(texture, 1, internal_format, nx, ny);
     glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
     glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     // Rows are packed tightly. Field2D's row j = 0 (south) becomes texture
     // row 0, so texelFetch(ivec2(i, j)) reads cell (i, j).
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
-    glTextureSubImage2D(texture, 0, 0, 0, nx, ny, GL_RED, GL_FLOAT, texels.data());
+    glTextureSubImage2D(texture, 0, 0, 0, nx, ny, format, type, texels);
     error = glGetError();
     if (error != GL_NO_ERROR) {
         glDeleteTextures(1, &texture);
@@ -75,6 +116,16 @@ GLuint make_float_texture(int nx, int ny, const std::vector<float>& texels, GLen
         return 0;
     }
     return texture;
+}
+
+GLuint make_float_texture(int nx, int ny, const std::vector<float>& texels, GLenum& error) {
+    return make_cell_texture(nx, ny, GL_R32F, GL_RED, GL_FLOAT, texels.data(), error);
+}
+
+GLuint make_byte_texture(int nx, int ny, const std::vector<std::uint8_t>& texels,
+                         GLenum& error) {
+    return make_cell_texture(nx, ny, GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE, texels.data(),
+                             error);
 }
 
 // Levels in a full mip chain: each halves the size, down to 1 x 1.
@@ -96,16 +147,24 @@ MapRenderer::MapRenderer(const std::filesystem::path& shader_dir)
 MapRenderer::~MapRenderer() {
     glDeleteTextures(1, &texture_);  // zero is ignored
     glDeleteTextures(1, &colour_texture_);
-    glDeleteTextures(1, &lake_texture_);
+    glDeleteTextures(1, &water_texture_);
+    glDeleteTextures(1, &area_texture_);
+    glDeleteTextures(1, &flow_texture_);
     glDeleteVertexArrays(1, &vao_);
 }
 
-void MapRenderer::upload(const Field2D<double>& z, const Field2D<double>& lake_depth) {
+void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
+                         const Field2D<double>& drainage_area_m2,
+                         const Field2D<std::uint32_t>& receiver) {
     if (z.empty()) {
         throw std::invalid_argument("MapRenderer: field is empty");
     }
-    if (lake_depth.nx() != z.nx() || lake_depth.ny() != z.ny()) {
-        throw std::invalid_argument("MapRenderer: the lake depth is on a different grid");
+    const auto same_size = [&z](const auto& field) {
+        return field.nx() == z.nx() && field.ny() == z.ny();
+    };
+    if (!(same_size(fill.lake_depth) && same_size(fill.sea) && same_size(drainage_area_m2) &&
+          same_size(receiver))) {
+        throw std::invalid_argument("MapRenderer: the water or drainage is on a different grid");
     }
     require_fits(z, GL_MAX_TEXTURE_SIZE, "a texture");
 
@@ -114,6 +173,8 @@ void MapRenderer::upload(const Field2D<double>& z, const Field2D<double>& lake_d
     const auto [lo_at, hi_at] = std::minmax_element(z.values().begin(), z.values().end());
     const double lo = *lo_at;
     const double hi = *hi_at;
+    const double area_max = *std::max_element(drainage_area_m2.values().begin(),
+                                              drainage_area_m2.values().end());
 
     clear_gl_errors();
     GLenum error = GL_NO_ERROR;
@@ -126,37 +187,87 @@ void MapRenderer::upload(const Field2D<double>& z, const Field2D<double>& lake_d
     // memory.)
     std::vector<float>().swap(texels);
 
-    // May be 0: the map is then shown without lakes.
-    GLuint lakes = 0;
+    // Any may be 0: the map is then shown without that overlay. Without the
+    // water texture the shader could not tell sea from land, so drainage is
+    // then left out too. Each temporary copy is freed before the next is made.
+    GLuint water = 0;
+    GLuint area = 0;
+    GLuint flow = 0;
     try {
-        lakes = make_float_texture(z.nx(), z.ny(), float_texels(lake_depth), error);
+        water = make_float_texture(z.nx(), z.ny(), water_texels(fill), error);
+        if (water != 0) {
+            area = make_float_texture(z.nx(), z.ny(), float_texels(drainage_area_m2), error);
+        }
+        if (area != 0) {
+            flow = make_byte_texture(z.nx(), z.ny(), link_texels(fill, receiver), error);
+        }
     } catch (...) {
         glDeleteTextures(1, &texture);
+        glDeleteTextures(1, &water);
+        glDeleteTextures(1, &area);
         throw;
     }
 
-    Source next{texture, 0, lakes, {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()}, lo, hi};
+    Source next{texture,
+                0,
+                water,
+                area,
+                {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()},
+                lo,
+                hi,
+                area_max};
     next.colour = make_colour_texture(next);
 
     glDeleteTextures(1, &texture_);
     glDeleteTextures(1, &colour_texture_);
-    glDeleteTextures(1, &lake_texture_);
+    glDeleteTextures(1, &water_texture_);
+    glDeleteTextures(1, &area_texture_);
+    glDeleteTextures(1, &flow_texture_);
+    flow_texture_ = flow;  // only the 3D view reads it
     texture_ = next.elevation;
     colour_texture_ = next.colour;
-    lake_texture_ = next.lake_depth;
+    water_texture_ = next.water;
+    area_texture_ = next.area;
     extent_ = next.extent;
     z_min_ = next.z_min;
     z_max_ = next.z_max;
+    area_max_ = next.area_max;
 }
 
-void MapRenderer::set_show_lakes(bool show) {
-    if (show == show_lakes_) {
+void MapRenderer::set_show_water(bool show) {
+    if (show == show_water_) {
         return;
     }
-    show_lakes_ = show;
-    if (texture_ == 0 || lake_texture_ == 0) {
-        return;  // nothing drawn depends on the setting
+    show_water_ = show;
+    if (water_texture_ != 0) {
+        remake_colour_texture();
     }
+}
+
+void MapRenderer::set_overlay(DrainageOverlay overlay) {
+    if (overlay == overlay_) {
+        return;
+    }
+    overlay_ = overlay;
+    if (area_texture_ != 0) {
+        remake_colour_texture();
+    }
+}
+
+void MapRenderer::set_river_threshold_m2(double area_m2) {
+    if (!(std::isfinite(area_m2) && area_m2 > 0.0)) {
+        throw std::invalid_argument("MapRenderer: the river threshold must be above 0");
+    }
+    if (area_m2 == river_threshold_m2_) {
+        return;
+    }
+    river_threshold_m2_ = area_m2;
+    if (area_texture_ != 0 && overlay_ == DrainageOverlay::rivers) {
+        remake_colour_texture();
+    }
+}
+
+void MapRenderer::remake_colour_texture() {
     // The old copy goes first: it shows the wrong setting, and its memory may
     // be needed for the new one.
     glDeleteTextures(1, &colour_texture_);
@@ -203,8 +314,8 @@ unsigned MapRenderer::make_colour_texture(const Source& source) const {
     if (complete) {
         const ViewportPx cells{nx, ny};
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        draw_pass(source, false, show_lakes_, fit_view(source.extent, cells), cells, 0.0f,
-                  0.0f, 0.0f);
+        draw_pass(source, false, layers(), fit_view(source.extent, cells), cells, 0.0f, 0.0f,
+                  0.0f);
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glGenerateTextureMipmap(colour);
     }
@@ -219,7 +330,8 @@ unsigned MapRenderer::make_colour_texture(const Source& source) const {
 }
 
 MapRenderer::Source MapRenderer::current() const {
-    return {texture_, colour_texture_, lake_texture_, extent_, z_min_, z_max_};
+    return {texture_, colour_texture_, water_texture_, area_texture_,
+            extent_,  z_min_,          z_max_,         area_max_};
 }
 
 void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background_r,
@@ -230,11 +342,11 @@ void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background
     // More than one cell per pixel: average, to avoid shimmer, if there is a
     // colour texture to average from.
     const bool average = colour_texture_ != 0 && view.metres_per_pixel > extent_.dx;
-    draw_pass(current(), average, show_lakes_, view, viewport, background_r, background_g,
+    draw_pass(current(), average, layers(), view, viewport, background_r, background_g,
               background_b);
 }
 
-void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, bool show_lakes,
+void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layers layers,
                             const View2D& view, ViewportPx viewport, float background_r,
                             float background_g, float background_b) const {
     // The shader works in cell units: cell = floor(origin + pixel * step).
@@ -248,7 +360,10 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, bool 
 
     const SunDirection sun =
         sun_direction(hillshade_default_azimuth_deg, hillshade_default_altitude_deg);
-    const double span = source.z_max - source.z_min;
+    const bool show_water = layers.water && source.water != 0;
+    // With water shown, the height colours start at sea level (as in 3D).
+    const double ramp_low = show_water ? sea_level_m : source.z_min;
+    const double ramp_span = source.z_max - ramp_low;
 
     const GLuint program = program_.id();
     const auto uniform = [program](const char* name) {
@@ -259,17 +374,37 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, bool 
     glProgramUniform1f(program, uniform("u_cells_per_pixel"),
                        static_cast<float>(cells_per_pixel));
     glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent.dx));
-    glProgramUniform1f(program, uniform("u_z_min"), static_cast<float>(source.z_min));
-    // Zero for a flat map, which then takes the lowest colour.
-    glProgramUniform1f(program, uniform("u_inverse_z_span"),
-                       span > 0.0 ? static_cast<float>(1.0 / span) : 0.0f);
+    glProgramUniform1f(program, uniform("u_ramp_low"), static_cast<float>(ramp_low));
+    // Zero for a flat map, or one with no land to colour, which then takes the
+    // lowest colour.
+    glProgramUniform1f(program, uniform("u_inverse_ramp_span"),
+                       ramp_span > 0.0 ? static_cast<float>(1.0 / ramp_span) : 0.0f);
     glProgramUniform3f(program, uniform("u_sun"), static_cast<float>(sun.east),
                        static_cast<float>(sun.north), static_cast<float>(sun.up));
     glProgramUniform3f(program, uniform("u_background"), background_r, background_g,
                        background_b);
     glProgramUniform1i(program, uniform("u_use_colour_texture"), use_colour_texture ? 1 : 0);
-    const bool draw_lakes = show_lakes && source.lake_depth != 0;
-    glProgramUniform1i(program, uniform("u_show_lakes"), draw_lakes ? 1 : 0);
+    const DrainageOverlay overlay =
+        source.area != 0 ? layers.overlay : DrainageOverlay::off;
+    // The drainage overlays read the water too, to leave out the sea.
+    const bool read_water =
+        !use_colour_texture && (show_water || overlay != DrainageOverlay::off);
+    const bool read_area = !use_colour_texture && overlay != DrainageOverlay::off;
+    glProgramUniform1i(program, uniform("u_show_water"), read_water && show_water ? 1 : 0);
+    // The values shaders/map.frag expects.
+    const int overlay_code = !read_area                          ? 0
+                             : overlay == DrainageOverlay::rivers ? 1
+                                                                  : 2;
+    glProgramUniform1i(program, uniform("u_overlay"), overlay_code);
+    glProgramUniform1f(program, uniform("u_river_threshold"),
+                       static_cast<float>(river_threshold_m2_));
+    // The log colour scale runs from one cell to the largest area.
+    const double cell_area = extent.dx * extent.dx;
+    const double log_span =
+        source.area_max > cell_area ? std::log(source.area_max / cell_area) : 0.0;
+    glProgramUniform1f(program, uniform("u_cell_area"), static_cast<float>(cell_area));
+    glProgramUniform1f(program, uniform("u_inverse_log_area_span"),
+                       log_span > 0.0 ? static_cast<float>(1.0 / log_span) : 0.0f);
 
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_DEPTH_TEST);
@@ -283,7 +418,8 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, bool 
     // Unbound unless read: while upload() colours the map, this texture is
     // being drawn into.
     glBindTextureUnit(1, use_colour_texture ? source.colour : 0);
-    glBindTextureUnit(2, draw_lakes ? source.lake_depth : 0);
+    glBindTextureUnit(2, read_water ? source.water : 0);
+    glBindTextureUnit(3, read_area ? source.area : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
     glUseProgram(0);
@@ -316,8 +452,9 @@ std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell() const {
         const ViewportPx viewport{nx, ny};
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         // The background is magenta, which no map colour is: a stray one shows.
-        // Without lakes: the CPU preview it is compared with has none.
-        draw_pass(current(), false, false, fit_view(extent_, viewport), viewport, 1.0f, 0.0f,
+        // Without water or drainage: the CPU preview it is compared with has
+        // neither.
+        draw_pass(current(), false, Layers{}, fit_view(extent_, viewport), viewport, 1.0f, 0.0f,
                   1.0f);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glPixelStorei(GL_PACK_ROW_LENGTH, 0);
