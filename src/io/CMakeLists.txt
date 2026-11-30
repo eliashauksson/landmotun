@@ -7,8 +7,12 @@ add_library(lm_io STATIC
     pgm16.hpp
     png.cpp
     png.hpp
+    preview.cpp
+    preview.hpp
     toml_subset.cpp
-    toml_subset.hpp)
+    toml_subset.hpp
+    toml_write.cpp
+    toml_write.hpp)
 
 target_link_libraries(lm_io
     PUBLIC lm_core

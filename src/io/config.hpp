@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <string>
 #include <string_view>
 
 #include "core/config.hpp"
@@ -27,5 +28,14 @@ Config parse_config(std::string_view text, std::string_view source);
 // parse_config on a file's contents, with the path as the source name.
 // A file that cannot be read is a ConfigError with line 0.
 Config load_config(const std::filesystem::path& path);
+
+// The config as text that parse_config reads back to an equal Config, with
+// every key written out. header_comment goes at the top, each of its lines as
+// a "#" comment; it must be valid UTF-8 without other control characters.
+// The cell size is added as a comment too, since it is derived, not a key.
+// The values must be ones parse_config accepts; only what cannot be written at
+// all (a non-finite number, a seed above 2^63-1) throws
+// std::invalid_argument.
+std::string format_config(const Config& config, std::string_view header_comment);
 
 }  // namespace lm

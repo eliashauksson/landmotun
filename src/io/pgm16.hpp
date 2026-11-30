@@ -2,7 +2,6 @@
 
 #include <cstdint>
 #include <filesystem>
-#include <string>
 
 #include "core/field2d.hpp"
 
@@ -28,11 +27,5 @@ void write_pgm16(const std::filesystem::path& pgm_path, const Field2D<std::uint1
 
 // Path of the sidecar that write_pgm16 writes next to pgm_path.
 std::filesystem::path pgm16_sidecar_path(const std::filesystem::path& pgm_path);
-
-// Formats a finite double as a TOML float that reads back to the same value:
-// shortest round-trip digits, with ".0" added when the result would otherwise
-// read as a TOML integer ("1" -> "1.0"; "1e+20" stays as it is).
-// Throws std::invalid_argument for NaN or infinity.
-std::string toml_float(double v);
 
 }  // namespace lm

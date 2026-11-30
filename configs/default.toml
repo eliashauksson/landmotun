@@ -9,7 +9,7 @@ ny = 512            # cells south-north (the map is ny * dx tall)
 [terrain]
 seed = 1
 base_wavelength_m = 25600.0  # wavelength of the first, largest fBm octave
-relief_m = 1500.0            # vertical scale of the terrain
+relief_m = 1500.0            # heights lie within +/- this; maps typically reach half
 octaves = 8                  # 8th octave: 25600 / 2^7 = 200 m = 2 dx at 512 cells
 lacunarity = 2.0             # wavelength ratio between octaves
 gain = 0.5                   # amplitude ratio between octaves
