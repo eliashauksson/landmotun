@@ -1,9 +1,17 @@
-# Tests link only engine libraries (core, later sim and io), never SDL or GL.
+# Tests link only engine libraries (core, io, later sim), never SDL or GL.
 add_executable(lm_tests
     test_field2d.cpp
     test_hash.cpp
+    test_pgm16.cpp
+    test_png.cpp
     test_rng.cpp)
-target_link_libraries(lm_tests PRIVATE lm_core lm_options Catch2::Catch2WithMain)
+target_link_libraries(lm_tests PRIVATE lm_core lm_io lm_options Catch2::Catch2WithMain)
+
+# Scratch folder for tests that write files. Each test uses its own file
+# names, so parallel ctest runs do not collide.
+set(LM_TEST_TMP_DIR "${CMAKE_CURRENT_BINARY_DIR}/tmp")
+file(MAKE_DIRECTORY "${LM_TEST_TMP_DIR}")
+target_compile_definitions(lm_tests PRIVATE LM_TEST_TMP_DIR="${LM_TEST_TMP_DIR}")
 
 include(Catch)
 catch_discover_tests(lm_tests)
