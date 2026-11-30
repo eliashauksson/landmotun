@@ -107,7 +107,8 @@ std::string export_files(const ControlsState& state) {
     return "exported to " + state.export_dir;
 }
 
-void info_section(const lm::MapRenderer& renderer, lm::View2D& view, lm::ViewportPx viewport) {
+void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& elevation,
+                  ViewState& views, lm::ViewportPx viewport) {
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -115,22 +116,57 @@ void info_section(const lm::MapRenderer& renderer, lm::View2D& view, lm::Viewpor
     ImGui::Text("%d x %d cells, dx %.6g m", extent.nx, extent.ny, extent.dx);
     ImGui::Text("elevation %.1f to %.1f m", renderer.min_elevation_m(),
                 renderer.max_elevation_m());
-    ImGui::Text("%.4g m per pixel", view.metres_per_pixel);
-    if (ImGui::Button("Fit (Home)")) {
-        view = lm::fit_view(extent, viewport);
+
+    if (ImGui::RadioButton("2D", views.mode == ViewMode::map_2d)) {
+        views.mode = ViewMode::map_2d;
     }
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!views.has_depth);
+    if (ImGui::RadioButton("3D", views.mode == ViewMode::terrain_3d)) {
+        views.mode = ViewMode::terrain_3d;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    ImGui::TextDisabled("(V)");
+    if (!views.has_depth) {
+        ImGui::TextDisabled("no 3D: the window has no depth buffer");
+    }
+
+    if (views.mode == ViewMode::map_2d) {
+        ImGui::Text("%.4g m per pixel", views.flat.metres_per_pixel);
+        if (ImGui::Button("Fit (Home)")) {
+            views.flat = lm::fit_view(extent, viewport);
+        }
+        return;
+    }
+    // A camera not yet fitted (just switched to 3D) is fitted before drawing.
+    const lm::OrbitCamera& camera = views.camera;
+    ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
+                camera.elevation_deg, camera.distance_m / 1000.0);
+    const int stride = lm::mesh_stride(extent.nx, extent.ny);
+    ImGui::Text("mesh %d x %d vertices (stride %d)", lm::mesh_vertices(extent.nx, stride),
+                lm::mesh_vertices(extent.ny, stride), stride);
+    if (renderer.colour_texture() == 0) {
+        ImGui::TextUnformatted("plain grey: the GPU could not make the coloured map");
+    }
+    if (ImGui::Button("Fit (Home)")) {
+        views.camera = fit_camera(elevation, renderer, viewport);
+        views.camera_fitted = true;
+    }
+    ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
 
 // Always three lines, so the panel does not jump as the mouse moves.
 void probe_section(const lm::MapExtent& extent, const lm::Field2D<double>& elevation,
-                   std::optional<lm::WorldPoint> pointer) {
+                   ViewMode mode, std::optional<lm::WorldPoint> pointer) {
     ImGui::SeparatorText("Probe");
     std::optional<lm::CellIndex> cell;
     if (pointer) {
         cell = lm::cell_at(extent, *pointer);
     }
     if (!cell) {
-        ImGui::TextDisabled("cell: pointer is not over the map");
+        ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
+                                                     : "cell: the probe works in 2D only");
         ImGui::TextDisabled("x, y:");
         ImGui::TextDisabled("elevation:");
         return;
@@ -225,6 +261,21 @@ void files_section(ControlsState& state, lm::MapRenderer& renderer) {
 
 }  // namespace
 
+double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& extent,
+                     lm::WorldPoint point) {
+    const lm::CellIndex cell = lm::anchor_cell(extent, point);
+    return elevation.at(cell.i, cell.j);
+}
+
+lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
+                           lm::ViewportPx viewport) {
+    const lm::MapExtent& extent = renderer.extent();
+    return lm::fit_orbit(
+        extent, {renderer.min_elevation_m(), renderer.max_elevation_m()},
+        ground_height(elevation, extent, lm::map_centre(extent)),
+        static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
+}
+
 MapData generate_map(const lm::Config& config) {
     MapData map;
     map.world = lm::generate_world(config);
@@ -233,7 +284,7 @@ MapData generate_map(const lm::Config& config) {
     return map;
 }
 
-void controls_panel(ControlsState& state, lm::MapRenderer& renderer, lm::View2D& view,
+void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer) {
     const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(
@@ -245,8 +296,8 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, lm::View2D&
     if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, view, viewport);
-        probe_section(renderer.extent(), state.map.elevation, pointer);
+        info_section(renderer, state.map.elevation, views, viewport);
+        probe_section(renderer.extent(), state.map.elevation, views.mode, pointer);
         settings_section(state.settings);
         generate_row(state, renderer);
         files_section(state, renderer);

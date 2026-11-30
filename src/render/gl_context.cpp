@@ -52,6 +52,20 @@ void GLAD_API_PTR debug_callback(GLenum source, GLenum type, GLuint id, GLenum s
                  source_name(source), type_name(type), id, message);
 }
 
+// Of the default framebuffer.
+int window_depth_bits() {
+    GLint type = GL_NONE;
+    glGetNamedFramebufferAttachmentParameteriv(
+        0, GL_DEPTH, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+    if (type == GL_NONE) {
+        return 0;  // asking for its size would be an error
+    }
+    GLint bits = 0;
+    glGetNamedFramebufferAttachmentParameteriv(0, GL_DEPTH,
+                                               GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE, &bits);
+    return bits;
+}
+
 }  // namespace
 
 bool load_gl(GlLoadFunc load) {
@@ -72,6 +86,7 @@ GlInfo query_gl_info() {
     GLint flags = 0;
     glGetIntegerv(GL_CONTEXT_FLAGS, &flags);
     info.debug_context = (static_cast<GLuint>(flags) & GL_CONTEXT_FLAG_DEBUG_BIT) != 0;
+    info.depth_bits = window_depth_bits();
     return info;
 }
 

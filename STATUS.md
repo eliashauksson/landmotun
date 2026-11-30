@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12, the first step of M1b, is done. Next: S13.
+None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 and S13, the first two steps of M1b, are done. Next: S14.
 
 ## Done
 
@@ -83,6 +83,14 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12, the first step 
   - Checked by temporary programs (not committed) on the test's 100 km camera and 1999 random ones. Against numpy versions of the gluPerspective and gluLookAt formulas, the largest differences (relative, or absolute below 1) were 2.5e-16 and 3.7e-13. Against an inverse in exact rational arithmetic, `inverse` of the view-projection matrix was off by at most 1.3e-11 of the largest value in the column.
   - The identity check in `tests/test_math.cpp` first failed with a limit of 1e-12 (error 2.5e-12, allowed 1.7e-12), which ignored the error of the inverse itself. The limit is now 1e-10 + 1e-10 · size; the scaled error reached 6.1e-12 on those cameras.
   - With `mat4` deliberately changed to row-by-row storage, only the storage layout test failed.
+- S13: terrain mesh and orbit camera. 167 tests, passing in debug and release. Approved by the user; no separate results of the checks by eye (movement, flicker, 2D view, frame rate) were reported.
+  - `lm::OrbitCamera`, mesh layout and anchor functions (`core/view3d.hpp`), `lm::TerrainRenderer` (`render/terrain_view.hpp`), `shaders/terrain.vert` and `terrain.frag`. `MapRenderer` has `elevation_texture()` and `colour_texture()`; `GlInfo` has `depth_bits` (24 on the Iris Xe under Wayland).
+  - App: V or the panel switches between 2D and 3D. In 3D: drag to orbit, right-drag to pan, wheel to zoom, Home to fit. The probe works in 2D only. `--check-shading` still passes (at most 1 of 255, default config, release).
+  - The surface is coloured with the 2D map's coloured, hillshaded texture, chosen by the user; there is no 3D lighting yet. Where that texture cannot be made, the surface is plain grey. The grey path has not been run.
+  - The debug app ran for 8 s, temporarily set to start in 3D, with no sanitizer or GL debug messages. No mouse input, key press or button was tested that way.
+  - Checked by a temporary release-build program (not committed) that drew offscreen at 1600 × 1000 with `TerrainRenderer` and a 24-bit depth buffer, on 100 km maps at 1024², 2048² and 4096² and on 301 × 157 (30.1 km). No GL errors. Close top-down views that should fill the screen showed no background pixels. At 301 × 157, the view from above had the orientation of `colour.png`.
+  - Depth: the same frames were also drawn with linear depth in a 32-bit float buffer. In the worst view (4096², 250 m away, 15° elevation) 47 pixels differed by more than 1 of 255 and 4 by more than 16, so reversed-Z was not added. These were still frames compared by colour, which can miss overlaps of similar colour.
+  - Known limits: there is no ground collision, so close up and low the camera can be inside a hill, which looks like a hole. A stride above 1 picks every s-th cell without averaging, so very large maps can alias. A fitted view leaves a wide margin, because it keeps the whole map in view from every angle.
 
 ## Conventions (later steps depend on these)
 
@@ -119,10 +127,17 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12, the first step 
 - **Combine matrices in double** and convert only the product with `to_float_array`; world coordinates reach 1e5 m, where floats are 8 mm apart.
 - **`look_at` throws when looking straight down or up with up = (0, 0, 1)** (sine of the angle below 1e-9). The orbit camera must stop short of 90° elevation (0.001° away works), or use up = (0, 1, 0) for an exact top-down view, which with the camera straight above matches the 2D map's orientation.
 - **`inverse` rejects only an exactly zero determinant** or a non-finite result. A matrix singular only up to rounding gives meaningless numbers.
+- **Orbit camera angles:** `azimuth_deg` is the compass bearing the camera looks along, clockwise from north (0 looks north from the south). `elevation_deg` stays in 1..89. The app's `ViewState` keeps the 2D view and the 3D camera apart.
+- **Keep the camera within its limits** (`core/view3d.hpp`): an exception ends the app, and `look_at` and `perspective` throw on bad input.
+- **The 3D target's height** is set by the app every frame from the double field; `view3d` never reads elevation.
+- **Mesh vertices are at cell centres**, every stride-th cell and always the last, so the mesh ends half a cell inside the 2D map's edge. The rule exists twice, in `mesh_vertex_cell` (`core/view3d.cpp`) and `shaders/terrain.vert`; change both together. `ctest` covers only the C++ one.
+- **3D precision:** vertex x and y are relative to the centre of the cell under the camera's target (the anchor). The shader subtracts cell indices as integers, and the large offset goes into the double matrix (`view_projection`).
+- **Texture names change on every upload.** Ask `MapRenderer` for them at each draw and never keep them.
+- **Depth test:** only `TerrainRenderer::draw` turns it on, and it turns it off again. The 2D map and ImGui are drawn without it.
 
 ## Next action
 
-S13: terrain mesh and orbit camera (`IMPLEMENTATION.md`, M1b).
+S14: lighting and true scale (`IMPLEMENTATION.md`, M1b).
 
 ## Open questions
 

@@ -1,0 +1,40 @@
+// The 3D view: the map's elevation as a surface, seen by an orbit camera and
+// coloured with the 2D map's coloured, hillshaded texture. Drawn by
+// shaders/terrain.vert and terrain.frag. The mesh (core/view3d.hpp) has no
+// vertex buffer: the vertex shader works out each vertex from its number and
+// reads the elevation texture that MapRenderer uploaded.
+//
+// Needs a current context with the GL functions loaded (render/gl_context.hpp).
+#pragma once
+
+#include <filesystem>
+
+#include "core/view2d.hpp"
+#include "core/view3d.hpp"
+#include "render/map_view.hpp"
+#include "render/shader.hpp"
+
+namespace lm {
+
+// Must be destroyed while its GL context is still current.
+class TerrainRenderer {
+public:
+    // shader_dir holds terrain.vert and terrain.frag. Throws std::runtime_error.
+    explicit TerrainRenderer(const std::filesystem::path& shader_dir);
+    ~TerrainRenderer();
+    TerrainRenderer(const TerrainRenderer&) = delete;
+    TerrainRenderer& operator=(const TerrainRenderer&) = delete;
+
+    // Draws map's surface over the whole viewport of the current framebuffer,
+    // whose colour and depth buffers the caller has cleared (clear_framebuffer).
+    // Without a depth buffer the picture is wrong. Where the map has no coloured
+    // texture the surface is plain grey. Leaves the depth test off. Draws
+    // nothing before map.upload().
+    void draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport) const;
+
+private:
+    ShaderProgram program_;
+    unsigned vao_ = 0;  // empty: the vertex shader needs no vertex data
+};
+
+}  // namespace lm

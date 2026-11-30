@@ -1,15 +1,18 @@
-// landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, and has
-// a panel (controls.hpp) to generate, probe, save, load and export it.
+// landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
+// with an orbit camera, and has a panel (controls.hpp) to generate, probe, save,
+// load and export it.
 // Start-up follows ImGui's example_sdl3_opengl3.
 
 #include "controls.hpp"
 #include "core/field2d.hpp"
 #include "core/version.hpp"
 #include "core/view2d.hpp"
+#include "core/view3d.hpp"
 #include "io/config.hpp"
 #include "io/preview.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
+#include "render/terrain_view.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/world.hpp"
 
@@ -53,8 +56,9 @@ constexpr const char* usage =
     "  --check-shading            compare the map shader with the CPU preview, print\n"
     "                             the difference and exit (status 1 if they differ)\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
-    "mouse: drag to pan, wheel to zoom, hover to probe; Home fits the map to the\n"
-    "window\n";
+    "V switches between 2D and 3D; Home fits the map to the window\n"
+    "2D: drag to pan, wheel to zoom, hover to probe\n"
+    "3D: drag to orbit, right-drag to pan, wheel to zoom\n";
 
 struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
@@ -182,7 +186,7 @@ std::optional<PixelPoint> mouse_pixel(lm::ViewportPx viewport, double pixels_per
                           static_cast<double>(mouse.y) * pixels_per_unit_y};
 }
 
-// Mouse and keyboard on the map.
+// Mouse and keyboard on the 2D map.
 void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::ViewportPx viewport,
                       double pixels_per_unit_x, double pixels_per_unit_y, bool& dragging) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -210,6 +214,67 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::Viewpor
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
         view = lm::fit_view(extent, viewport);
     }
+}
+
+// Which 3D drags are going on.
+struct OrbitDrags {
+    bool orbit = false;  // left button
+    bool pan = false;    // right button
+};
+
+// Whether a drag with button is going on. As in 2D: it starts on the map, not on
+// a panel, and then carries on wherever the mouse goes. Also false on the first
+// frame, whose movement came before the button went down.
+bool update_drag(bool& dragging, ImGuiMouseButton button) {
+    const bool pressed = ImGui::IsMouseClicked(button);
+    if (pressed && !ImGui::GetIO().WantCaptureMouse) {
+        dragging = true;
+    }
+    if (!ImGui::IsMouseDown(button)) {
+        dragging = false;
+    }
+    return dragging && !pressed;
+}
+
+// Mouse and keyboard on the 3D view.
+void handle_orbit_input(ViewState& views, const lm::Field2D<double>& elevation,
+                        const lm::MapRenderer& map, lm::ViewportPx viewport,
+                        double pixels_per_unit_x, double pixels_per_unit_y, OrbitDrags& drags) {
+    const ImGuiIO& io = ImGui::GetIO();
+    // In framebuffer pixels, y up.
+    const double dx = static_cast<double>(io.MouseDelta.x) * pixels_per_unit_x;
+    const double dy = -static_cast<double>(io.MouseDelta.y) * pixels_per_unit_y;
+    if (update_drag(drags.orbit, ImGuiMouseButton_Left)) {
+        lm::orbit_by_pixels(views.camera, viewport, dx, dy);
+    }
+    if (update_drag(drags.pan, ImGuiMouseButton_Right)) {
+        lm::pan_orbit(views.camera, map.extent(), viewport, dx, dy);
+    }
+    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
+        const double aspect = static_cast<double>(viewport.width) / viewport.height;
+        const lm::OrbitLimits limits = lm::orbit_limits(
+            map.extent(), {map.min_elevation_m(), map.max_elevation_m()}, aspect);
+        lm::zoom_orbit(views.camera, limits,
+                       std::pow(1.1, static_cast<double>(io.MouseWheel)));
+    }
+    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
+        views.camera = fit_camera(elevation, map, viewport);
+    }
+}
+
+// Readies the camera for a frame: fits it if it does not yet show this grid, and
+// keeps its target on the ground, which panning, Generate and Load all change.
+void update_camera(ViewState& views, const lm::Field2D<double>& elevation,
+                   const lm::MapRenderer& map, lm::ViewportPx viewport) {
+    if (views.mode != ViewMode::terrain_3d) {
+        return;
+    }
+    if (!views.camera_fitted) {
+        views.camera = fit_camera(elevation, map, viewport);
+        views.camera_fitted = true;
+    }
+    views.camera.target.z = ground_height(elevation, map.extent(),
+                                          {views.camera.target.x, views.camera.target.y});
 }
 
 bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
@@ -273,6 +338,7 @@ int run(const Options& options) {
     std::printf("GL_VERSION:    %s\n", info.version.c_str());
     std::printf("GLSL version:  %s\n", info.glsl_version.c_str());
     std::printf("debug context: %s\n", info.debug_context ? "yes" : "no");
+    std::printf("depth bits:    %d\n", info.depth_bits);
     std::fflush(stdout);
 
     if (lm::is_software_renderer(info.renderer)) {
@@ -291,8 +357,9 @@ int run(const Options& options) {
     lm::install_debug_callback();
 #endif
 
-    // Declared after the context, so it is destroyed while the context exists.
+    // Declared after the context, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
+    const lm::TerrainRenderer terrain(LM_SHADER_DIR);
     map.upload(controls.map.elevation);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation);
@@ -325,9 +392,11 @@ int run(const Options& options) {
     // Wait for the window system to settle the size before the first fit.
     SDL_SyncWindow(window.get());
 
-    lm::View2D view;
+    ViewState views;
+    views.has_depth = info.depth_bits > 0;
     bool view_fitted = false;
     bool dragging = false;
+    OrbitDrags orbit_drags;
     while (process_events(window.get())) {
         // Vsync may not block for a minimised window, so don't spin.
         if ((SDL_GetWindowFlags(window.get()) & SDL_WINDOW_MINIMIZED) != 0) {
@@ -350,7 +419,7 @@ int run(const Options& options) {
         }
         // Once only: later resizes keep the centre and the scale.
         if (!view_fitted) {
-            view = lm::fit_view(map.extent(), viewport);
+            views.flat = lm::fit_view(map.extent(), viewport);
             view_fitted = true;
         }
 
@@ -359,27 +428,48 @@ int run(const Options& options) {
         ImGui::NewFrame();
         const double pixels_per_unit_x = static_cast<double>(viewport.width) / window_width;
         const double pixels_per_unit_y = static_cast<double>(viewport.height) / window_height;
-        handle_map_input(view, map.extent(), viewport, pixels_per_unit_x, pixels_per_unit_y,
-                         dragging);
-        // After the input, so the probe uses the view this frame is drawn with.
+        if (views.has_depth && !ImGui::GetIO().WantTextInput &&
+            ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+            views.mode = views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d;
+            dragging = false;
+            orbit_drags = {};
+        }
         std::optional<lm::WorldPoint> pointer;
-        if (!ImGui::GetIO().WantCaptureMouse) {
-            if (const auto mouse = mouse_pixel(viewport, pixels_per_unit_x, pixels_per_unit_y)) {
-                pointer = lm::pixel_to_world(view, viewport, mouse->x, mouse->y);
+        if (views.mode == ViewMode::map_2d) {
+            orbit_drags = {};
+            handle_map_input(views.flat, map.extent(), viewport, pixels_per_unit_x,
+                             pixels_per_unit_y, dragging);
+            // After the input, so the probe uses the view this frame is drawn with.
+            if (!ImGui::GetIO().WantCaptureMouse) {
+                if (const auto mouse =
+                        mouse_pixel(viewport, pixels_per_unit_x, pixels_per_unit_y)) {
+                    pointer = lm::pixel_to_world(views.flat, viewport, mouse->x, mouse->y);
+                }
             }
+        } else {
+            dragging = false;
+            update_camera(views, controls.map.elevation, map, viewport);
+            handle_orbit_input(views, controls.map.elevation, map, viewport, pixels_per_unit_x,
+                               pixels_per_unit_y, orbit_drags);
         }
         const lm::MapExtent shown = map.extent();
-        controls_panel(controls, map, view, viewport, pointer);
+        controls_panel(controls, map, views, viewport, pointer);
         // A new grid is refitted. The same grid keeps the view, so that two
         // seeds can be compared in place.
         if (!same_grid(shown, map.extent())) {
-            view = lm::fit_view(map.extent(), viewport);
+            views.flat = lm::fit_view(map.extent(), viewport);
+            views.camera_fitted = false;
         }
+        update_camera(views, controls.map.elevation, map, viewport);
         ImGui::Render();
 
         lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                               background_b);
-        map.draw(view, viewport, background_r, background_g, background_b);
+        if (views.mode == ViewMode::map_2d) {
+            map.draw(views.flat, viewport, background_r, background_g, background_b);
+        } else {
+            terrain.draw(map, views.camera, viewport);
+        }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         if (!SDL_GL_SwapWindow(window.get())) {

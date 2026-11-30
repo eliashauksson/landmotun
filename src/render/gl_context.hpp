@@ -24,6 +24,9 @@ struct GlInfo {
     std::string version;
     std::string glsl_version;
     bool debug_context = false;  // what the driver reports, not what was asked
+    // Bits per pixel of the window's depth buffer, as the driver reports them;
+    // 0 if it has none. The 3D view needs one.
+    int depth_bits = 0;
 };
 
 [[nodiscard]] GlInfo query_gl_info();

@@ -1,6 +1,6 @@
-// The settings panel: the map's config, Generate, Save, Load, Export and the
-// cell probe. The work itself is done by the same lm_sim and lm_io functions
-// that lmcli calls.
+// The settings panel: the 2D/3D switch, the map's config, Generate, Save, Load,
+// Export and the cell probe. The work itself is done by the same lm_sim and
+// lm_io functions that lmcli calls.
 #pragma once
 
 #include <optional>
@@ -9,6 +9,7 @@
 #include "core/config.hpp"
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
+#include "core/view3d.hpp"
 #include "render/map_view.hpp"
 #include "sim/world.hpp"
 
@@ -35,9 +36,30 @@ struct ControlsState {
     bool status_is_error = false;
 };
 
+enum class ViewMode { map_2d, terrain_3d };
+
+// What is looked at, and from where. The 2D view and the 3D camera are kept
+// apart, so switching does not move either.
+struct ViewState {
+    ViewMode mode = ViewMode::map_2d;
+    lm::View2D flat;
+    lm::OrbitCamera camera;
+    bool camera_fitted = false;  // false until camera shows the current grid
+    bool has_depth = false;      // the window has a depth buffer, so 3D works
+};
+
+// The ground height under a point, or under the nearest cell for a point
+// outside the map. From the double field.
+double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& extent,
+                     lm::WorldPoint point);
+
+// lm::fit_orbit for the map on screen.
+lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
+                           lm::ViewportPx viewport);
+
 // Draws the panel and carries out its buttons. pointer is the world point under
-// the mouse, or nothing if the mouse is not over the map. Generate and Load
+// the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
 // replace state.map and the renderer's map together, or, if anything fails,
-// neither; they leave view alone.
-void controls_panel(ControlsState& state, lm::MapRenderer& renderer, lm::View2D& view,
+// neither; they leave views alone.
+void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer);

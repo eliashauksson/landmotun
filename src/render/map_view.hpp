@@ -44,6 +44,14 @@ public:
     double min_elevation_m() const { return z_min_; }
     double max_elevation_m() const { return z_max_; }
 
+    // The GL names of the textures, for the 3D view (render/terrain_view.hpp):
+    // the R32F elevation, and the coloured copy with its mipmaps, both with
+    // texel (i, j) = cell (i, j). 0 before upload(); the coloured copy is also 0
+    // if the GPU could not make it. upload() replaces both, so ask each time
+    // they are used and never keep the values.
+    unsigned elevation_texture() const { return texture_; }
+    unsigned colour_texture() const { return colour_texture_; }
+
     // Draws the map over the whole viewport of the current framebuffer, with
     // background (RGB, each in [0, 1]) outside the map. Draws nothing before
     // upload().
