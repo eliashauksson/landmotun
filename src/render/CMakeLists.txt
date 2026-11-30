@@ -7,7 +7,9 @@ add_library(lm_render STATIC
     map_view.cpp
     map_view.hpp
     shader.cpp
-    shader.hpp)
+    shader.hpp
+    terrain_view.cpp
+    terrain_view.hpp)
 
 # lm_sim: the shader uses the CPU hillshade's sun direction.
 target_link_libraries(lm_render

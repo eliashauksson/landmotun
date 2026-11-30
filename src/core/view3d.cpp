@@ -1,0 +1,150 @@
+#include "core/view3d.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+
+namespace lm {
+namespace {
+
+constexpr double closest_cells = 10.0;
+constexpr double furthest_of_fitted = 4.0;
+constexpr double near_of_distance = 1.0 / 1000.0;
+constexpr double far_margin = 1.01;
+
+constexpr double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
+
+double width_m(const MapExtent& map) { return static_cast<double>(map.nx) * map.dx; }
+double height_m(const MapExtent& map) { return static_cast<double>(map.ny) * map.dx; }
+
+// The distance from point to the furthest corner of the box around the map.
+double furthest_corner(const MapExtent& map, HeightRange heights, vec3 point) {
+    const auto further = [](double at, double low, double high) {
+        return std::max(std::abs(at - low), std::abs(at - high));
+    };
+    return length(vec3{further(point.x, map.origin_x, map.origin_x + width_m(map)),
+                       further(point.y, map.origin_y, map.origin_y + height_m(map)),
+                       further(point.z, heights.min_m, heights.max_m)});
+}
+
+// A sphere of this radius about the target is wholly in view from this
+// distance, in whichever direction the field of view is narrower.
+double distance_to_show(double radius, double aspect) {
+    const double half_vertical = radians(orbit_fovy_deg) / 2.0;
+    const double half_horizontal = std::atan(std::tan(half_vertical) * aspect);
+    return radius / std::sin(std::min(half_vertical, half_horizontal));
+}
+
+}  // namespace
+
+int mesh_stride(int nx, int ny) {
+    return std::max(1, (std::max(nx, ny) + mesh_target_vertices - 1) / mesh_target_vertices);
+}
+
+int mesh_vertices(int n, int stride) {
+    // One more than the number of steps from cell 0 to cell n - 1, rounded up.
+    return (n - 1 + stride - 1) / stride + 1;
+}
+
+int mesh_vertex_cell(int k, int n, int stride) { return std::min(k * stride, n - 1); }
+
+WorldPoint map_centre(const MapExtent& map) {
+    return {map.origin_x + 0.5 * width_m(map), map.origin_y + 0.5 * height_m(map)};
+}
+
+vec3 eye_position(const OrbitCamera& camera) {
+    const double azimuth = radians(camera.azimuth_deg);
+    const double elevation = radians(camera.elevation_deg);
+    const double along_ground = camera.distance_m * std::cos(elevation);
+    // The camera looks along (sin, cos), so it stands the other way.
+    return camera.target + vec3{-along_ground * std::sin(azimuth),
+                                -along_ground * std::cos(azimuth),
+                                camera.distance_m * std::sin(elevation)};
+}
+
+OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
+                      double aspect) {
+    const WorldPoint centre = map_centre(map);
+    OrbitCamera camera;
+    camera.target = {centre.x, centre.y, ground_z_m};
+    camera.distance_m = distance_to_show(furthest_corner(map, heights, camera.target), aspect);
+    return camera;
+}
+
+OrbitLimits orbit_limits(const MapExtent& map, HeightRange heights, double aspect) {
+    const double middle_z = 0.5 * (heights.min_m + heights.max_m);
+    const double fitted = fit_orbit(map, heights, middle_z, aspect).distance_m;
+    return {std::min(closest_cells * map.dx, fitted), furthest_of_fitted * fitted};
+}
+
+void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor) {
+    if (!(std::isfinite(factor) && factor > 0.0)) {
+        throw std::invalid_argument("zoom_orbit: factor must be finite and positive");
+    }
+    const double old_distance = camera.distance_m;
+    camera.distance_m =
+        std::clamp(old_distance / factor, std::min(limits.min_distance_m, old_distance),
+                   std::max(limits.max_distance_m, old_distance));
+}
+
+void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px) {
+    double azimuth =
+        std::fmod(camera.azimuth_deg + 360.0 * dx_px / static_cast<double>(viewport.width), 360.0);
+    if (azimuth < 0.0) {
+        azimuth += 360.0;
+    }
+    // A tiny negative value rounds to exactly 360 when 360 is added.
+    camera.azimuth_deg = azimuth < 360.0 ? azimuth : 0.0;
+    // Dragging down (dy < 0) tips the map towards the viewer: more from above.
+    camera.elevation_deg = std::clamp(
+        camera.elevation_deg - 180.0 * dy_px / static_cast<double>(viewport.height),
+        orbit_min_elevation_deg, orbit_max_elevation_deg);
+}
+
+void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
+               double dy_px) {
+    const double metres_per_pixel = 2.0 * camera.distance_m *
+                                    std::tan(radians(orbit_fovy_deg) / 2.0) /
+                                    static_cast<double>(viewport.height);
+    const double azimuth = radians(camera.azimuth_deg);
+    const double s = std::sin(azimuth);
+    const double c = std::cos(azimuth);
+    // Right is (cos, -sin), forward (sin, cos). The ground moves with the
+    // mouse, so the target moves the other way.
+    const double x = camera.target.x - (c * dx_px + s * dy_px) * metres_per_pixel;
+    const double y = camera.target.y - (-s * dx_px + c * dy_px) * metres_per_pixel;
+    camera.target.x =
+        std::clamp(x, map.origin_x + 0.5 * map.dx, map.origin_x + width_m(map) - 0.5 * map.dx);
+    camera.target.y =
+        std::clamp(y, map.origin_y + 0.5 * map.dx, map.origin_y + height_m(map) - 0.5 * map.dx);
+}
+
+ClipPlanes clip_planes(const OrbitCamera& camera, const MapExtent& map, HeightRange heights) {
+    return {camera.distance_m * near_of_distance,
+            far_margin * furthest_corner(map, heights, eye_position(camera))};
+}
+
+CellIndex anchor_cell(const MapExtent& map, WorldPoint point) {
+    // Clamped as a double, so that a distant point cannot overflow an int.
+    const auto cell = [&](double at, double origin, int n) {
+        return static_cast<int>(std::clamp(std::floor((at - origin) / map.dx), 0.0,
+                                           static_cast<double>(n - 1)));
+    };
+    return {cell(point.x, map.origin_x, map.nx), cell(point.y, map.origin_y, map.ny)};
+}
+
+vec3 anchor_position(const MapExtent& map, CellIndex cell) {
+    return {map.origin_x + (cell.i + 0.5) * map.dx, map.origin_y + (cell.j + 0.5) * map.dx, 0.0};
+}
+
+mat4 view_projection(const OrbitCamera& camera, double aspect, const MapExtent& map,
+                     HeightRange heights, vec3 anchor) {
+    const ClipPlanes planes = clip_planes(camera, map, heights);
+    const mat4 projection =
+        perspective(radians(orbit_fovy_deg), aspect, planes.near_m, planes.far_m);
+    const mat4 view = look_at(eye_position(camera), camera.target, {0.0, 0.0, 1.0});
+    return projection * view * translation(anchor);
+}
+
+}  // namespace lm
