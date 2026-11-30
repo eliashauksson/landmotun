@@ -44,6 +44,7 @@ struct ViewState {
     ViewMode mode = ViewMode::map_2d;
     lm::View2D flat;
     lm::OrbitCamera camera;
+    double exaggeration = 1.0;  // 3D heights times this; 1 is true scale
     bool camera_fitted = false;  // false until camera shows the current grid
     bool has_depth = false;      // the window has a depth buffer, so 3D works
 };
@@ -53,9 +54,9 @@ struct ViewState {
 double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& extent,
                      lm::WorldPoint point);
 
-// lm::fit_orbit for the map on screen.
+// lm::fit_orbit for the map on screen, as drawn with this exaggeration.
 lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
-                           lm::ViewportPx viewport);
+                           lm::ViewportPx viewport, double exaggeration);
 
 // Draws the panel and carries out its buttons. pointer is the world point under
 // the mouse, or nothing if the mouse is not over the 2D map. Generate and Load

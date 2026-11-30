@@ -49,6 +49,33 @@ int mesh_vertices(int n, int stride) {
 
 int mesh_vertex_cell(int k, int n, int stride) { return std::min(k * stride, n - 1); }
 
+vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exaggeration) {
+    const int west = std::max(i - stride, 0);
+    const int east = std::min(i + stride, z.nx() - 1);
+    const int south = std::max(j - stride, 0);
+    const int north = std::min(j + stride, z.ny() - 1);
+    // Where east == west, the difference above it is 0, so any divisor will do.
+    const auto divisor = [&](int cells) {
+        return 4.0 * static_cast<double>(std::max(cells, 1)) * z.dx();
+    };
+    const double p = ((z(east, north) + 2.0 * z(east, j) + z(east, south)) -
+                      (z(west, north) + 2.0 * z(west, j) + z(west, south))) /
+                     divisor(east - west);
+    const double q = ((z(west, north) + 2.0 * z(i, north) + z(east, north)) -
+                      (z(west, south) + 2.0 * z(i, south) + z(east, south))) /
+                     divisor(north - south);
+    return normalize(vec3{-exaggeration * p, -exaggeration * q, 1.0});
+}
+
+double shown_height(double z_m, double exaggeration) {
+    return std::max(z_m, sea_level_m) * exaggeration;
+}
+
+HeightRange shown_heights(HeightRange elevations, double exaggeration) {
+    return {shown_height(elevations.min_m, exaggeration),
+            shown_height(elevations.max_m, exaggeration)};
+}
+
 WorldPoint map_centre(const MapExtent& map) {
     return {map.origin_x + 0.5 * width_m(map), map.origin_y + 0.5 * height_m(map)};
 }

@@ -1,8 +1,9 @@
-// The 3D view: the map's elevation as a surface, seen by an orbit camera and
-// coloured with the 2D map's coloured, hillshaded texture. Drawn by
-// shaders/terrain.vert and terrain.frag. The mesh (core/view3d.hpp) has no
-// vertex buffer: the vertex shader works out each vertex from its number and
-// reads the elevation texture that MapRenderer uploaded.
+// The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
+// the 2D hillshade's sun and coloured by elevation and slope, with water where
+// the ground is below sea level. Drawn by shaders/terrain.vert and
+// terrain.frag. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
+// shader works out each vertex from its number and reads the elevation texture
+// that MapRenderer uploaded.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once
@@ -27,10 +28,12 @@ public:
 
     // Draws map's surface over the whole viewport of the current framebuffer,
     // whose colour and depth buffers the caller has cleared (clear_framebuffer).
-    // Without a depth buffer the picture is wrong. Where the map has no coloured
-    // texture the surface is plain grey. Leaves the depth test off. Draws
-    // nothing before map.upload().
-    void draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport) const;
+    // Without a depth buffer the picture is wrong. Heights are drawn times
+    // exaggeration (> 0), and camera.target.z must be such a drawn height
+    // (core/view3d.hpp). Leaves the depth test off. Draws nothing before
+    // map.upload().
+    void draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
+              double exaggeration) const;
 
 private:
     ShaderProgram program_;

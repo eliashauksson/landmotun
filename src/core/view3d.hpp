@@ -1,9 +1,10 @@
 #pragma once
 
-// The 3D view's plain math: which cells become mesh vertices, and the orbit
-// camera. No GL here, so the tests cover it. World coordinates are metres with
+// The 3D view's plain math: which cells become mesh vertices, how the surface
+// is lit and where it is drawn, and the orbit camera. No GL here, so the tests cover it. World coordinates are metres with
 // x east, y north and z up, as in core/view2d.hpp and core/math.hpp.
 
+#include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/view2d.hpp"
 
@@ -28,14 +29,46 @@ int mesh_vertices(int n, int stride);
 // The cell of vertex k, for k in 0 .. mesh_vertices(n, stride) - 1.
 int mesh_vertex_cell(int k, int n, int stride);
 
+// THE NORMAL used to light the mesh at cell (i, j): Horn's 3x3 slopes (see
+// sim/hillshade.hpp) with the neighbours stride cells away, a neighbour outside
+// the grid being clamped to the nearest cell inside it. With w and e the
+// clamped western and eastern columns, s and n the southern and northern rows,
+// and h(column, row) the elevation:
+//   dz/dx = [h(e,n) + 2 h(e,j) + h(e,s) - h(w,n) - 2 h(w,j) - h(w,s)]
+//           / (4 (e - w) dx)
+// and dz/dy the same way with rows and columns swapped. The distance used is
+// the real one between the clamped columns or rows, so at the grid's edge this
+// is a one-sided difference and a plane has its exact normal at every cell.
+// With stride 1, cells away from the edge get the same slopes as the 2D
+// hillshade, which instead halves the slope at the edge. Along an axis with only
+// one cell the slope is 0. shaders/terrain.vert repeats the slope rule.
+//
+// Returns the unit upward normal (-ve dz/dx, -ve dz/dy, 1) / length for the
+// surface drawn with heights times exaggeration (ve). z's dx() is the cell
+// size. i, j must be inside the grid and stride >= 1. Slopes come from the true
+// elevation, including ground below sea level.
+vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exaggeration);
+
+// SEA AND EXAGGERATION. Ground below sea level is drawn lifted to sea level, as
+// water. Vertical exaggeration scales the drawn heights; sea level is 0, so it
+// stays where it is. Every height given to the camera functions below
+// (HeightRange, ground_z_m, target.z) is a drawn height, as these return.
+// shaders/terrain.vert repeats shown_height.
+inline constexpr double sea_level_m = 0.0;
+static_assert(sea_level_m == 0.0, "shown_height scales about height 0");
+
+// The height at which ground of elevation z_m is drawn. exaggeration > 0.
+double shown_height(double z_m, double exaggeration);
+
 // THE ORBIT CAMERA looks at a target point from a distance. azimuth_deg is the
 // compass bearing the camera looks ALONG, clockwise from north (as for the
 // sun): 0 looks north from south of the target, 90 looks east from the west.
 // elevation_deg is how far the camera is above the horizontal through the
 // target: near 0 looks along the ground, near 90 straight down.
 //
-// target.z is meant to be the ground height at the target. The caller sets it;
-// nothing here reads the elevation field.
+// target.z is meant to be the drawn height at the target (shown_height of the
+// ground there). The caller sets it; the camera functions never read the
+// elevation field.
 struct OrbitCamera {
     vec3 target;
     double azimuth_deg = 0.0;
@@ -49,11 +82,14 @@ inline constexpr double orbit_fovy_deg = 45.0;  // full vertical field of view
 inline constexpr double orbit_min_elevation_deg = 1.0;
 inline constexpr double orbit_max_elevation_deg = 89.0;
 
-// The map's lowest and highest ground, metres. min <= max.
+// A lowest and a highest height, metres. min <= max.
 struct HeightRange {
     double min_m = 0.0;
     double max_m = 0.0;
 };
+
+// The range of drawn heights on a map whose ground spans elevations.
+HeightRange shown_heights(HeightRange elevations, double exaggeration);
 
 // aspect, here and below, is viewport width / height and must be positive and
 // finite.
