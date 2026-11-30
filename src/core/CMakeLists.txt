@@ -1,5 +1,10 @@
 add_library(lm_core STATIC
-    version.cpp)
+    field2d.hpp
+    hash.cpp
+    hash.hpp
+    rng.hpp
+    version.cpp
+    version.hpp)
 
 # Include root is src/, so code writes #include "core/version.hpp".
 target_include_directories(lm_core PUBLIC "${PROJECT_SOURCE_DIR}/src")

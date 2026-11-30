@@ -1,0 +1,118 @@
+#pragma once
+
+#include <cassert>
+#include <cmath>
+#include <cstddef>
+#include <span>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+#include <vector>
+
+namespace lm {
+
+// A 2D grid of square cells, stored row-major.
+//
+// Axes: i runs along x (east), j along y (north). i varies fastest in memory,
+// so index(i, j) = j * nx + i.
+//
+// Geometry: cell (i, j) covers
+//   x in [origin_x + i*dx, origin_x + (i+1)*dx)
+//   y in [origin_y + j*dx, origin_y + (j+1)*dx)
+// in world metres; (origin_x, origin_y) is the outer corner of cell (0, 0).
+//
+// Indices are int (signed) so neighbour offsets like i - 1 are natural;
+// index() widens to std::size_t before multiplying.
+template <typename T>
+class Field2D {
+    // std::vector<bool> packs bits: no real T&, no contiguous span. Use
+    // std::uint8_t for masks instead.
+    static_assert(!std::is_same_v<T, bool>, "Field2D<bool> is not supported; use std::uint8_t");
+
+public:
+    Field2D() = default;
+
+    Field2D(int nx, int ny, double dx_m, double origin_x_m = 0.0, double origin_y_m = 0.0,
+            const T& fill = T{})
+        : nx_(nx), ny_(ny), dx_(dx_m), origin_x_(origin_x_m), origin_y_(origin_y_m) {
+        if (nx <= 0 || ny <= 0) {
+            throw std::invalid_argument("Field2D: nx and ny must be positive, got " +
+                                        std::to_string(nx) + " x " + std::to_string(ny));
+        }
+        if (!(std::isfinite(dx_m) && dx_m > 0.0)) {
+            throw std::invalid_argument("Field2D: dx must be finite and positive");
+        }
+        if (!(std::isfinite(origin_x_m) && std::isfinite(origin_y_m))) {
+            throw std::invalid_argument("Field2D: origin must be finite");
+        }
+        data_.assign(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny), fill);
+    }
+
+    // --- Shape and geometry -------------------------------------------------
+
+    int nx() const { return nx_; }
+    int ny() const { return ny_; }
+    double dx() const { return dx_; }  // cell size, metres
+    double origin_x() const { return origin_x_; }
+    double origin_y() const { return origin_y_; }
+    double width_m() const { return static_cast<double>(nx_) * dx_; }
+    double height_m() const { return static_cast<double>(ny_) * dx_; }
+
+    std::size_t size() const { return data_.size(); }
+    bool empty() const { return data_.empty(); }
+
+    // World coordinates of cell centres, metres.
+    double cell_x(int i) const { return origin_x_ + (static_cast<double>(i) + 0.5) * dx_; }
+    double cell_y(int j) const { return origin_y_ + (static_cast<double>(j) + 0.5) * dx_; }
+
+    // --- Indexing -----------------------------------------------------------
+
+    bool in_bounds(int i, int j) const { return i >= 0 && i < nx_ && j >= 0 && j < ny_; }
+
+    // Unchecked in release; asserts in debug.
+    std::size_t index(int i, int j) const {
+        assert(in_bounds(i, j));
+        return static_cast<std::size_t>(j) * static_cast<std::size_t>(nx_) +
+               static_cast<std::size_t>(i);
+    }
+
+    // Unchecked access (asserts in debug), for inner loops.
+    T& operator()(int i, int j) { return data_[index(i, j)]; }
+    const T& operator()(int i, int j) const { return data_[index(i, j)]; }
+
+    // Checked access: throws std::out_of_range, like std::vector::at.
+    T& at(int i, int j) {
+        check(i, j);
+        return data_[index(i, j)];
+    }
+    const T& at(int i, int j) const {
+        check(i, j);
+        return data_[index(i, j)];
+    }
+
+    // --- Bulk access --------------------------------------------------------
+
+    // All values in memory order (row-major, i fastest).
+    std::span<T> values() { return data_; }
+    std::span<const T> values() const { return data_; }
+
+    void fill(const T& v) { data_.assign(data_.size(), v); }
+
+private:
+    void check(int i, int j) const {
+        if (!in_bounds(i, j)) {
+            throw std::out_of_range("Field2D: (" + std::to_string(i) + ", " + std::to_string(j) +
+                                    ") outside " + std::to_string(nx_) + " x " +
+                                    std::to_string(ny_));
+        }
+    }
+
+    int nx_ = 0;
+    int ny_ = 0;
+    double dx_ = 0.0;
+    double origin_x_ = 0.0;
+    double origin_y_ = 0.0;
+    std::vector<T> data_;
+};
+
+}  // namespace lm
