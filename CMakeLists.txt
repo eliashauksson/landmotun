@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.28)
 project(landmotun
     VERSION 0.1.0
     DESCRIPTION "Terrain sandbox simulation"
-    LANGUAGES CXX)
+    LANGUAGES C CXX) # C is for the generated GL loader in third_party/glad
 
 if(NOT PROJECT_IS_TOP_LEVEL)
     message(FATAL_ERROR "landmotun is meant to be built as the top-level project")
@@ -68,18 +68,47 @@ add_custom_target(lm_git_version
     COMMENT "Checking git version"
     VERBATIM)
 
+# --- Third-party libraries fetched at configure time -------------------------
+
+include(FetchContent)
+
+# Pinned release tarballs with checksums; see THIRD_PARTY.md.
+# SYSTEM: their headers do not trigger our warning flags.
+
+# SDL3, static. Only the app links it. SDL silently leaves out a video or
+# audio backend whose development headers are missing.
+set(SDL_SHARED OFF)
+set(SDL_STATIC ON)
+set(SDL_TEST_LIBRARY OFF)
+set(SDL_TESTS OFF)
+set(SDL_EXAMPLES OFF)
+FetchContent_Declare(SDL3
+    URL https://github.com/libsdl-org/SDL/archive/refs/tags/release-3.4.20.tar.gz
+    URL_HASH SHA256=5cb56d4223a41283f3c2baf6f1263fba171692409ae405a50417a7c8e7e28deb
+    SYSTEM)
+FetchContent_MakeAvailable(SDL3)
+
+# Dear ImGui has no CMake file; third_party/imgui builds it from these sources.
+FetchContent_Declare(imgui
+    URL https://github.com/ocornut/imgui/archive/refs/tags/v1.93.1.tar.gz
+    URL_HASH SHA256=ab054563b427b32d3096a1bd975813d355aaabecfeb537f13cfda9d1dedfe2af)
+FetchContent_MakeAvailable(imgui)
+
 # --- Targets -----------------------------------------------------------------
 
 add_subdirectory(third_party/stb)
+add_subdirectory(third_party/glad)
+add_subdirectory(third_party/imgui)
 add_subdirectory(src/core)
 add_subdirectory(src/sim)
 add_subdirectory(src/io)
+add_subdirectory(src/render)
 add_subdirectory(apps/lmcli)
+add_subdirectory(apps/landmotun)
 
 # --- Tests -------------------------------------------------------------------
 
 if(LM_BUILD_TESTS)
-    include(FetchContent)
     # Pinned release tarball with checksum; see THIRD_PARTY.md.
     # SYSTEM: Catch2's headers do not trigger our warning flags.
     FetchContent_Declare(Catch2

@@ -1,0 +1,15 @@
+# LeakSanitizer suppressions for the landmotun app (LM_SANITIZE builds).
+# apps/landmotun/main.cpp points LeakSanitizer at this file.
+#
+# System libraries only: never our code, SDL or Dear ImGui. Add an entry only
+# for a leak LeakSanitizer has actually reported, and say where it came from.
+#
+# No entries yet: with the Iris Xe driver, on both Wayland and X11, nothing was
+# reported (2026-11-30, Mesa 26.1.6).
+#
+# Known and deliberately not suppressed: with llvmpipe
+# (--allow-software-renderer) LeakSanitizer reports 112 bytes in 2 allocations
+# from "<unknown module>". With ASAN_OPTIONS=fast_unwind_on_malloc=0 the stack
+# goes through libLLVM, and the unknown frames are in Mesa's libgallium, which
+# is unloaded before the leak check. The default fast stack names no library to
+# match on.
