@@ -1,13 +1,29 @@
 #include "render/terrain_view.hpp"
 
+#include <cmath>
+#include <numbers>
+
 #include <glad/gl.h>
 
 #include "sim/hillshade.hpp"
 
 namespace lm {
+namespace {
+
+// The sky at the horizon, which is also the colour of the haze, and overhead.
+constexpr float horizon_colour[3] = {0.72f, 0.80f, 0.88f};
+constexpr float zenith_colour[3] = {0.33f, 0.52f, 0.78f};
+
+void set_vec3(GLuint program, const char* name, vec3 v) {
+    glProgramUniform3f(program, glGetUniformLocation(program, name), static_cast<float>(v.x),
+                       static_cast<float>(v.y), static_cast<float>(v.z));
+}
+
+}  // namespace
 
 TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir)
-    : program_(shader_dir / "terrain.vert", shader_dir / "terrain.frag") {
+    : program_(shader_dir / "terrain.vert", shader_dir / "terrain.frag"),
+      sky_program_(shader_dir / "sky.vert", shader_dir / "sky.frag") {
     glCreateVertexArrays(1, &vao_);
 }
 
@@ -28,8 +44,17 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     const CellIndex cell = anchor_cell(extent, {camera.target.x, camera.target.y});
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
-    const auto mvp = to_float_array(
-        view_projection(camera, aspect, extent, heights, anchor_position(extent, cell)));
+    const vec3 anchor = anchor_position(extent, cell);
+    const auto mvp = to_float_array(view_projection(camera, aspect, extent, heights, anchor));
+
+    const GLuint sky = sky_program_.id();
+    const CameraBasis basis = camera_basis(camera);
+    const double half_height = std::tan(orbit_fovy_deg * std::numbers::pi / 360.0);
+    set_vec3(sky, "u_forward", basis.forward);
+    set_vec3(sky, "u_right", basis.right * (half_height * aspect));
+    set_vec3(sky, "u_up", basis.up * half_height);
+    glProgramUniform3fv(sky, glGetUniformLocation(sky, "u_horizon_colour"), 1, horizon_colour);
+    glProgramUniform3fv(sky, glGetUniformLocation(sky, "u_zenith_colour"), 1, zenith_colour);
 
     const GLuint program = program_.id();
     const auto uniform = [program](const char* name) {
@@ -49,15 +74,27 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glProgramUniform3f(program, uniform("u_sun"), static_cast<float>(sun.east),
                        static_cast<float>(sun.north), static_cast<float>(sun.up));
 
+    // Relative to the anchor, as the vertices are.
+    set_vec3(program, "u_eye", eye_position(camera) - anchor);
+    glProgramUniform1f(program, uniform("u_haze_distance"), static_cast<float>(haze_distance_m));
+    glProgramUniform1f(program, uniform("u_haze_scale_height"),
+                       static_cast<float>(haze_scale_height_m));
+    glProgramUniform3fv(program, uniform("u_haze_colour"), 1, horizon_colour);
+
     glViewport(0, 0, viewport.width, viewport.height);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
-    glDepthFunc(GL_LESS);
     glDisable(GL_BLEND);
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_CULL_FACE);
-    glUseProgram(program);
     glBindVertexArray(vao_);
+    // The sky first, over every pixel; it leaves the depth buffer as it was.
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(sky);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_LESS);
+    glUseProgram(program);
     glBindTextureUnit(0, map.elevation_texture());
     // One triangle strip, west to east, for each band between two mesh rows.
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * columns, rows - 1);

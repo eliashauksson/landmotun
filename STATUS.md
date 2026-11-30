@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 to S14, the first three steps of M1b, are done. Next: S15.
+None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). Next: S16, the first step of M2.
 
 ## Done
 
@@ -105,6 +105,22 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 to S14, the firs
     - Coastline: at 15° elevation and 250 m, 2.5 km and 25 km, changing the distance by 0.001 % changed at most 41 pixels by more than 1 of 255.
   - Known limits: on a triangle that crosses the coast, the water slopes up towards the land. Lighting uses only the mesh's cells, so large maps zoomed out may shimmer (not tried in motion); S15's haze may soften it. At the map's edge the 3D slopes differ from the 2D hillshade's.
 
+- S15: haze, sky and screenshot (last step of M1b). 181 tests, passing in debug and release (closes M1b). Approved by the user.
+  - `lm::haze_amount`, `haze_distance_m` (40 km), `haze_scale_height_m` (2 km) and `lm::camera_basis` (`core/view3d.hpp`). `shaders/sky.vert` and `sky.frag`; `TerrainRenderer` draws the sky, then the terrain faded into the horizon colour.
+  - Haze thins with height, chosen by the user. The plan first had uniform haze with 40 km, but that would have replaced 85-95 % of the default map's colour in the fitted view (97-100 % at 100 km). With the height rule, the target of a fitted camera gets less than 10 % on 10, 51.2 and 100 km maps (tested).
+  - `lm::read_framebuffer_rgb` (`render/gl_context.hpp`); `lm::flip_rows`, `screenshot_file_name` and `unused_path` (`io/screenshot.hpp`). App: F12 or the panel button saves the 2D map or 3D view, without the panel or the exaggeration notice, to `out/screenshots/`. The 3D name ends in `-3d`, plus `-ve5.0` when the exaggeration is not 1.
+  - Camera reset needed no work: Home in 3D has fitted the whole camera since S13.
+  - `--check-shading` passes (at most 1 of 255, default config, release).
+  - The debug app was temporarily set to start in 3D, take screenshots in 3D and 2D, and quit. No sanitizer or GL debug messages; the 3D and 2D pictures opened showed the scene only, north-up. F12 and the button themselves were not pressed that way (the user checked them by eye, below).
+  - Checked by a temporary release-build program (not committed), offscreen at 1600 x 1000 on the Iris Xe, on 10, 51.2 and 100 km maps, each in five views (fitted, from above, low, low at 5x, 250 m away). At mesh vertices visible in the depth buffer (about 200 to 21,000 per view), the colour was within 1.4 of 255 of S14's shaders' colour with the C++ `haze_amount` mixed in. Uniform 40 km haze was off by a median of 26 to 141 in the fitted, top and 51/100 km low views. No uncovered pixels and no GL errors.
+  - Checked by eye by the user in the app (2026-11-30), all reported as working; no frame rates or other numbers were reported:
+    - M1b: orbit, pan and zoom in 3D; pan, zoom and probe in 2D.
+    - S15: haze while moving, the sky at low elevation, F12 and the button in 2D and 3D, Home as camera reset.
+    - From S13 and S14: 3D at 2048² at 30 fps or more without flicker or shimmer, coastlines in motion, the exaggeration notice, matching lit slopes in 2D and 3D, a 4096² map in 3D.
+    - From S11: the averaged 2D view at 2048² (no shimmer while panning, sharp cells zoomed in, the change across 1 cell per pixel, 30 fps or more).
+    - This covers the checks by eye that the S11, S13 and S14 entries list as not done or not reported. Generate, Save, Load and Export at 16384² have still not been tried in the app.
+  - Known limits: haze never quite reaches 100 %, so the map's far edge can be seen against the sky. With an exaggeration other than 1, the haze is that of the stretched scene. The 2D map has no haze.
+
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
@@ -147,12 +163,15 @@ None in progress. M0 and M1 are complete (tags `m0`, `m1`). S12 to S14, the firs
 - **The lighting normal exists twice**, in `mesh_normal` (`core/view3d.cpp`) and `shaders/terrain.vert`, and so does the sea lift (`shown_height`); change both together. `ctest` covers only the C++ ones.
 - **Mesh vertices are at cell centres**, every stride-th cell and always the last, so the mesh ends half a cell inside the 2D map's edge. The rule exists twice, in `mesh_vertex_cell` (`core/view3d.cpp`) and `shaders/terrain.vert`; change both together. `ctest` covers only the C++ one.
 - **3D precision:** vertex x and y are relative to the centre of the cell under the camera's target (the anchor). The shader subtracts cell indices as integers, and the large offset goes into the double matrix (`view_projection`).
+- **The haze rule exists twice**, in `haze_amount` (`core/view3d.cpp`) and `shaders/terrain.frag`; change both together. `ctest` covers only the C++ one. Anything else drawn in the 3D view (S19's rivers and lakes) should be hazed by the same rule.
+- **The sky's horizon colour is also the haze colour.** Both sky colours are written once, in `render/terrain_view.cpp`.
+- **Screenshots are scene only:** `main.cpp` takes them after the map or 3D view is drawn and before ImGui. Anything that must appear in them has to be drawn before that point.
 - **Texture names change on every upload.** Ask `MapRenderer` for them at each draw and never keep them.
 - **Depth test:** only `TerrainRenderer::draw` turns it on, and it turns it off again. The 2D map and ImGui are drawn without it.
 
 ## Next action
 
-S15: haze, screenshot and M1b review, then tag `m1b` (`IMPLEMENTATION.md`, M1b).
+S16: boundaries and depression filling (`IMPLEMENTATION.md`, M2).
 
 ## Open questions
 

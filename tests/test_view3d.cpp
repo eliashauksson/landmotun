@@ -426,3 +426,111 @@ TEST_CASE("ground below sea level is drawn at sea level, and the rest exaggerate
     check_range(lm::shown_heights({-900.0, -100.0}, 3.0), 0.0, 0.0);      // all sea
     check_range(lm::shown_heights({-900.0, 500.0}, 3.0), 0.0, 1500.0);    // a coast
 }
+
+TEST_CASE("haze matches the density added up along the line of sight") {
+    // distance, one height, the other height, all metres
+    const double lines[][3] = {{40000.0, 0.0, 0.0},       {10000.0, 500.0, 500.0},
+                               {95000.0, 54000.0, 100.0}, {2500.0, 1500.0, 20.0},
+                               {200000.0, 4000.0, 0.0},   {30000.0, 300.0, 300.001}};
+    for (const auto& line : lines) {
+        const double distance = line[0];
+        const double from = line[1];
+        const double to = line[2];
+        CAPTURE(distance, from, to);
+        // Midpoint rule over many short pieces.
+        constexpr int pieces = 200000;
+        double depth = 0.0;
+        for (int k = 0; k < pieces; ++k) {
+            const double height = from + (to - from) * (k + 0.5) / pieces;
+            depth += std::exp(-height / lm::haze_scale_height_m) / lm::haze_distance_m *
+                     distance / pieces;
+        }
+        CHECK_THAT(lm::haze_amount(distance, from, to), WithinRel(1.0 - std::exp(-depth), 1e-6));
+    }
+}
+
+TEST_CASE("haze grows with distance and thins with height") {
+    CHECK(lm::haze_amount(0.0, 0.0, 0.0) == 0.0);
+    CHECK(lm::haze_amount(0.0, 800.0, 100.0) == 0.0);
+    CHECK_THAT(lm::haze_amount(lm::haze_distance_m, 0.0, 0.0),
+               WithinRel(1.0 - std::exp(-1.0), 1e-12));
+    // Either end may be the eye.
+    CHECK(lm::haze_amount(5000.0, 3000.0, 10.0) == lm::haze_amount(5000.0, 10.0, 3000.0));
+
+    double previous = 0.0;
+    for (const double distance : {1.0, 100.0, 1000.0, 10000.0, 100000.0, 1000000.0}) {
+        const double haze = lm::haze_amount(distance, 100.0, 100.0);
+        CHECK(haze > previous);
+        CHECK(haze <= 1.0);
+        previous = haze;
+    }
+    CHECK(lm::haze_amount(10000.0, 3000.0, 3000.0) < lm::haze_amount(10000.0, 0.0, 0.0));
+    // Heights far outside any map neither overflow nor give NaN.
+    CHECK(lm::haze_amount(1000.0, 1e9, 0.0) >= 0.0);
+    CHECK(lm::haze_amount(1000.0, 1e9, 0.0) < 0.001);
+}
+
+TEST_CASE("the fitted camera sees little haze, a low view across the map much more") {
+    // 10 km, the default 51.2 km and 100 km across.
+    for (const double width : {10000.0, 51200.0, 100000.0}) {
+        CAPTURE(width);
+        const lm::MapExtent extent{.nx = 512, .ny = 512, .dx = width / 512.0};
+        const lm::OrbitCamera camera = lm::fit_orbit(extent, {0.0, 750.0}, 100.0, 1.6);
+        const double eye_height = lm::eye_position(camera).z;
+        // The target, in the middle of the screen.
+        CHECK(lm::haze_amount(camera.distance_m, eye_height, camera.target.z) < 0.10);
+    }
+    // From 500 m up to ground 100 km away.
+    CHECK(lm::haze_amount(100000.0, 500.0, 0.0) > 0.8);
+}
+
+TEST_CASE("haze refuses a distance or height that is not usable") {
+    const double nan = std::numeric_limits<double>::quiet_NaN();
+    const double infinity = std::numeric_limits<double>::infinity();
+    CHECK_THROWS_AS(lm::haze_amount(-1.0, 0.0, 0.0), std::invalid_argument);
+    CHECK_THROWS_AS(lm::haze_amount(nan, 0.0, 0.0), std::invalid_argument);
+    CHECK_THROWS_AS(lm::haze_amount(infinity, 0.0, 0.0), std::invalid_argument);
+    CHECK_THROWS_AS(lm::haze_amount(1.0, nan, 0.0), std::invalid_argument);
+    CHECK_THROWS_AS(lm::haze_amount(1.0, 0.0, infinity), std::invalid_argument);
+}
+
+TEST_CASE("the camera basis is the one the view matrix uses") {
+    for (const double azimuth : {0.0, 70.0, 200.0, 315.0}) {
+        for (const double elevation : {1.0, 35.0, 89.0}) {
+            CAPTURE(azimuth, elevation);
+            const lm::OrbitCamera camera{.target = {3000.0, 500.0, 120.0},
+                                         .azimuth_deg = azimuth,
+                                         .elevation_deg = elevation,
+                                         .distance_m = 5000.0};
+            const lm::CameraBasis basis = lm::camera_basis(camera);
+            CHECK_THAT(lm::length(basis.forward), WithinAbs(1.0, 1e-12));
+            CHECK_THAT(lm::length(basis.right), WithinAbs(1.0, 1e-12));
+            CHECK_THAT(lm::length(basis.up), WithinAbs(1.0, 1e-12));
+            check_vec(lm::cross(basis.right, basis.forward), basis.up, 1e-12);
+            const lm::vec3 eye = lm::eye_position(camera);
+            check_vec(eye + basis.forward * camera.distance_m, camera.target, 1e-8);
+            CHECK(basis.up.z > 0.0);
+
+            // The sky's ray for a screen position projects back to it.
+            constexpr double aspect = 1.6;
+            const double half = std::tan(lm::orbit_fovy_deg * std::numbers::pi / 360.0);
+            const lm::mat4 m = lm::view_projection(camera, aspect, map, heights, {});
+            for (const double x : {-1.0, 0.0, 0.5}) {
+                for (const double y : {-0.5, 0.0, 1.0}) {
+                    const lm::vec3 ray = basis.forward + basis.right * (x * half * aspect) +
+                                         basis.up * (y * half);
+                    const Ndc ndc = project(m, eye + ray * 1000.0);
+                    CHECK_THAT(ndc.x, WithinAbs(x, 1e-9));
+                    CHECK_THAT(ndc.y, WithinAbs(y, 1e-9));
+                }
+            }
+        }
+    }
+    // At azimuth 0 the camera looks north, with east on its right.
+    const lm::CameraBasis north =
+        lm::camera_basis({.target = {}, .azimuth_deg = 0.0, .elevation_deg = 35.0,
+                          .distance_m = 100.0});
+    CHECK(north.forward.y > 0.0);
+    CHECK_THAT(north.forward.x, WithinAbs(0.0, 1e-12));
+    CHECK_THAT(north.right.x, WithinAbs(1.0, 1e-12));
+}

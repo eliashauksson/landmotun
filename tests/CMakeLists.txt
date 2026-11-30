@@ -10,6 +10,7 @@ add_executable(lm_tests
     test_png.cpp
     test_preview.cpp
     test_rng.cpp
+    test_screenshot.cpp
     test_snapshot.cpp
     test_terrain.cpp
     test_toml_subset.cpp

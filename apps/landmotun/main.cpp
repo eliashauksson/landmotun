@@ -1,6 +1,6 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
 // with an orbit camera, and has a panel (controls.hpp) to generate, probe, save,
-// load and export it.
+// load, export and take screenshots of it.
 // Start-up follows ImGui's example_sdl3_opengl3.
 
 #include "controls.hpp"
@@ -57,6 +57,7 @@ constexpr const char* usage =
     "                             the difference and exit (status 1 if they differ)\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
+    "F12 saves a screenshot of the map or 3D view, without the panel\n"
     "2D: drag to pan, wheel to zoom, hover to probe\n"
     "3D: drag to orbit, right-drag to pan, wheel to zoom\n";
 
@@ -313,6 +314,7 @@ int run(const Options& options) {
     controls.map = generate_map(controls.settings);
     controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
     controls.export_dir = LM_SOURCE_DIR "/out/export";
+    controls.screenshot_dir = LM_SOURCE_DIR "/out/screenshots";
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return sdl_failure("SDL_Init");
@@ -457,6 +459,9 @@ int run(const Options& options) {
             dragging = false;
             orbit_drags = {};
         }
+        if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
+            controls.screenshot_requested = true;
+        }
         std::optional<lm::WorldPoint> pointer;
         if (views.mode == ViewMode::map_2d) {
             orbit_drags = {};
@@ -493,6 +498,10 @@ int run(const Options& options) {
             map.draw(views.flat, viewport, background_r, background_g, background_b);
         } else {
             terrain.draw(map, views.camera, viewport, views.exaggeration);
+        }
+        // Before ImGui draws: the picture has no panel.
+        if (controls.screenshot_requested) {
+            save_screenshot(controls, views, viewport);
         }
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 

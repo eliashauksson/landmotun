@@ -90,6 +90,30 @@ vec3 eye_position(const OrbitCamera& camera) {
                                 camera.distance_m * std::sin(elevation)};
 }
 
+CameraBasis camera_basis(const OrbitCamera& camera) {
+    // Read from the view matrix itself, whose rows are right, up and -forward,
+    // so that the two cannot disagree.
+    const mat4 view = look_at(eye_position(camera), camera.target, {0.0, 0.0, 1.0});
+    const auto row = [&](int r) { return vec3{view.at(r, 0), view.at(r, 1), view.at(r, 2)}; };
+    return {row(2) * -1.0, row(0), row(1)};
+}
+
+double haze_amount(double distance_m, double height_a_m, double height_b_m) {
+    if (!(std::isfinite(distance_m) && distance_m >= 0.0 && std::isfinite(height_a_m) &&
+          std::isfinite(height_b_m))) {
+        throw std::invalid_argument(
+            "haze_amount: the distance must be finite and not negative, the heights finite");
+    }
+    // From the lower end, so that the exponential below cannot overflow.
+    const double low = std::min(height_a_m, height_b_m);
+    const double x = std::abs(height_a_m - height_b_m) / haze_scale_height_m;
+    // The mean density along the line, relative to that at its lower end.
+    const double mean = x > 0.0 ? -std::expm1(-x) / x : 1.0;
+    const double depth =
+        distance_m / haze_distance_m * std::exp(-low / haze_scale_height_m) * mean;
+    return -std::expm1(-depth);
+}
+
 OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
                       double aspect) {
     const WorldPoint centre = map_centre(map);
