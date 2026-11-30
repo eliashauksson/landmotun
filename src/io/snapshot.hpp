@@ -1,0 +1,82 @@
+#pragma once
+
+// Snapshot files (.lmsnap), decision D14.
+//
+// FILE FORMAT, VERSION 1. This comment is the specification; the Python reader
+// (tools/python/lmio.py) is written from it.
+//
+// All integers and floats (IEEE 754) are little-endian. There is no padding
+// between header items.
+//
+//   Fixed offsets (these three keep their place in every future version):
+//     offset  size
+//          0     8  magic: 89 4C 4D 53 4E 41 50 0A  ("\x89LMSNAP\n")
+//          8     4  u32 endian marker 0x01020304, i.e. bytes 04 03 02 01
+//         12     4  u32 format version, 1
+//
+//   Rest of the header:
+//         16     4  i32 nx, 1..65536
+//         20     4  i32 ny, 1..65536
+//         24     8  f64 dx_m, cell size in metres, finite, > 0
+//         32     8  f64 origin_x_m, finite
+//         40     8  f64 origin_y_m, finite
+//         48     8  f64 time_s, simulation time in seconds, finite
+//         56    32  u64[4] xoshiro256** state, not all zero
+//         88        string program_version
+//                   string config_text
+//                     (a string is a u32 byte count, then that many bytes of
+//                     UTF-8, with no terminator)
+//                   u32 field_count, 0..1024
+//                   field_count table entries, each:
+//                     u16 name length, 1..255, then the name bytes (UTF-8),
+//                       different from every other field name
+//                     u32 type, 1 = f64 (no other types in version 1)
+//                     u64 data offset from the start of the file
+//                     u64 data length in bytes, nx * ny * 8
+//                     u32 CRC-32 of the data
+//                   u32 header CRC-32, over every byte before this one
+//
+//   Zero bytes up to the next multiple of 8.
+//
+//   The data of each field, in table order with nothing in between: nx * ny
+//   values, row-major with i (east) fastest, so cell (i, j) is value number
+//   j * nx + i. The first row is the southern one (j = 0). The file ends right
+//   after the last field.
+//
+// The offsets are therefore fully determined; a reader rejects any others.
+// CRC-32 is the one of zlib (core/hash.hpp).
+//
+// Adding a field, or a new field name, does not change the version: readers
+// list fields they do not know. Changing the layout, or adding a type, does.
+
+#include <cstdint>
+#include <filesystem>
+#include <stdexcept>
+#include <string>
+
+#include "core/snapshot.hpp"
+
+namespace lm {
+
+inline constexpr std::uint32_t snapshot_format_version = 1;
+
+// what() is "<path>: <problem>".
+class SnapshotError : public std::runtime_error {
+public:
+    SnapshotError(const std::filesystem::path& path, const std::string& problem)
+        : std::runtime_error(path.string() + ": " + problem) {}
+};
+
+// Writes snapshot to path, replacing any file there. The same snapshot always
+// gives the same bytes. Throws SnapshotError if the snapshot breaks a limit
+// above or a field's grid differs from the snapshot's (nothing is written
+// then), or if the file cannot be written.
+void write_snapshot(const std::filesystem::path& path, const Snapshot& snapshot);
+
+// Reads a whole snapshot and verifies both kinds of checksum. The magic word,
+// endian marker and version are checked first, in that order, so a file from a
+// newer program is reported as such whatever else it holds. Throws
+// SnapshotError.
+Snapshot read_snapshot(const std::filesystem::path& path);
+
+}  // namespace lm

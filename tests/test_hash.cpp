@@ -1,11 +1,14 @@
 #include <algorithm>
 #include <cstdint>
+#include <span>
+#include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
 
+using lm::crc32;
 using lm::Field2D;
 using lm::fnv1a64;
 using lm::hash_field;
@@ -19,6 +22,21 @@ TEST_CASE("FNV-1a 64 matches the published test vectors", "[hash]") {
 
 TEST_CASE("FNV-1a 64 chaining equals hashing the concatenation", "[hash]") {
     CHECK(fnv1a64("bar", fnv1a64("foo")) == fnv1a64("foobar"));
+}
+
+TEST_CASE("CRC-32 matches published check values", "[hash][crc32]") {
+    const auto crc_of = [](std::string_view text) {
+        return crc32(std::as_bytes(std::span(text.data(), text.size())));
+    };
+    CHECK(crc_of("") == 0u);
+    CHECK(crc_of("123456789") == 0xCBF43926u);  // the standard CRC-32 check value
+    CHECK(crc_of("The quick brown fox jumps over the lazy dog") == 0x414FA339u);
+}
+
+TEST_CASE("CRC-32 chaining equals checksumming the concatenation", "[hash][crc32]") {
+    const std::string_view text = "123456789";
+    const auto bytes = std::as_bytes(std::span(text.data(), text.size()));
+    CHECK(crc32(bytes.subspan(4), crc32(bytes.first(4))) == crc32(bytes));
 }
 
 namespace {

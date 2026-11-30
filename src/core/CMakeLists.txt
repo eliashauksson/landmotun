@@ -4,6 +4,7 @@ add_library(lm_core STATIC
     hash.cpp
     hash.hpp
     rng.hpp
+    snapshot.hpp
     version.cpp
     version.hpp)
 
