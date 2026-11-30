@@ -48,6 +48,7 @@ Step 0 starts only when you say so.
   1. updates `STATUS.md` (what's done, the next step, open questions)
   2. commits on the step branch
   3. merges into `main`
+  4. pushes `main` to `origin` (the private GitHub repo), plus the new tag if the step ends a milestone. Step branches stay local.
 
 **If a step doesn't finish:** the step branch stays unmerged, and `STATUS.md` on that branch says where it stopped. `main` always builds and passes.
 
