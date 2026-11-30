@@ -11,6 +11,9 @@
 // MapRenderer::upload). --check-shading does not cover that path. If the GPU
 // cannot make those copies, this path is not used.
 //
+// Lakes, if shown, are a flat water colour over the cells with a lake depth
+// above 0. Only this shader draws them: the CPU preview has none.
+//
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
 
@@ -19,6 +22,10 @@ layout(binding = 0) uniform sampler2D u_elevation;
 // The coloured map with mipmaps, same layout. Bound only when it is used.
 layout(binding = 1) uniform sampler2D u_colour;
 uniform bool u_use_colour_texture;
+// Lake depth in metres, 0 where there is no lake (sim/depressions.hpp), same
+// layout. Bound only when u_show_lakes is true.
+layout(binding = 2) uniform sampler2D u_lake_depth;
+uniform bool u_show_lakes;
 
 uniform vec2 u_cell_origin;         // position of the screen's lower-left corner, in cells
 uniform float u_cells_per_pixel;
@@ -72,6 +79,11 @@ vec3 ramp_colour(float t) {
     return mix(ramp[below], ramp[below + 1], position - float(below));
 }
 
+// From light to dark blue as the water gets deeper, half way at 20 m.
+vec3 lake_colour(float depth) {
+    return mix(vec3(0.55, 0.78, 0.93), vec3(0.07, 0.22, 0.50), depth / (depth + 20.0));
+}
+
 void main() {
     // gl_FragCoord is this pixel's centre, from the lower-left corner, y up.
     vec2 position = u_cell_origin + gl_FragCoord.xy * u_cells_per_pixel;
@@ -90,6 +102,14 @@ void main() {
         return;
     }
     // The whole cell gets one colour: nothing is interpolated between cells.
+    if (u_show_lakes) {
+        float depth = texelFetch(u_lake_depth, cell, 0).r;
+        if (depth > 0.0) {
+            // No hillshade: a lake's surface is flat.
+            out_colour = vec4(lake_colour(depth), 1.0);
+            return;
+        }
+    }
     float t = (elevation(cell) - u_z_min) * u_inverse_z_span;
     out_colour = vec4(ramp_colour(t) * hillshade(cell), 1.0);
 }

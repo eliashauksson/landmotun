@@ -7,6 +7,7 @@
 
 #include "core/field2d.hpp"
 #include "core/math.hpp"
+#include "core/sea_level.hpp"
 #include "core/view2d.hpp"
 
 namespace lm {
@@ -55,7 +56,6 @@ vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exag
 // stays where it is. Every height given to the camera functions below
 // (HeightRange, ground_z_m, target.z) is a drawn height, as these return.
 // shaders/terrain.vert repeats shown_height.
-inline constexpr double sea_level_m = 0.0;
 static_assert(sea_level_m == 0.0, "shown_height scales about height 0");
 
 // The height at which ground of elevation z_m is drawn. exaggeration > 0.

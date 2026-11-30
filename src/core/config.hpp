@@ -32,9 +32,33 @@ struct TerrainConfig {
     bool operator==(const TerrainConfig&) const = default;
 };
 
+// What happens at one edge of the map (D11). Water leaves the map through an
+// outlet edge, whose cells keep their height as a fixed base level. Nothing
+// crosses a closed edge. sim/depressions.hpp has the exact rules.
+enum class EdgeKind { outlet, closed };
+
+// The name used in config files.
+constexpr const char* edge_kind_name(EdgeKind kind) {
+    return kind == EdgeKind::outlet ? "outlet" : "closed";
+}
+
+// [boundary]: each edge is "outlet" or "closed", and at least one is an outlet:
+// a fully closed map needs evaporation, which does not exist yet. West is the
+// edge at i = 0, south the edge at j = 0. All closed here, which is not a
+// usable value.
+struct BoundaryConfig {
+    EdgeKind west = EdgeKind::closed;
+    EdgeKind east = EdgeKind::closed;
+    EdgeKind south = EdgeKind::closed;
+    EdgeKind north = EdgeKind::closed;
+
+    bool operator==(const BoundaryConfig&) const = default;
+};
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
+    BoundaryConfig boundary;
 
     bool operator==(const Config&) const = default;
 };

@@ -42,8 +42,15 @@ constexpr double max_exaggeration = 20.0;
 // Uploads next and only then makes it the state's map, so a throw leaves both
 // as they were.
 void show_map(ControlsState& state, lm::MapRenderer& renderer, MapData&& next) {
-    renderer.upload(next.elevation);
+    renderer.upload(next.elevation, next.fill.lake_depth);
     state.map = std::move(next);
+}
+
+std::string boundary_text(const lm::BoundaryConfig& boundary) {
+    return std::string("west ") + lm::edge_kind_name(boundary.west) + ", east " +
+           lm::edge_kind_name(boundary.east) + ", south " +
+           lm::edge_kind_name(boundary.south) + ", north " +
+           lm::edge_kind_name(boundary.north);
 }
 
 // Runs a button's action. A failure goes to the panel and to stderr.
@@ -95,14 +102,24 @@ std::string load(ControlsState& state, lm::MapRenderer& renderer) {
                 std::to_string(snapshot.ny) + " is outside the app's 2..16384 cells per side");
         }
         settings = lm::settings_from_snapshot(snapshot, state.settings);
+        // Only possible with the panel's edges, used when the stored config is
+        // not: parse_config accepts no config with all four closed.
+        if (settings.config.boundary == lm::BoundaryConfig{}) {
+            throw std::runtime_error(path.string() + ": " + settings.note +
+                                     ". Set at least one edge in the panel to outlet, then "
+                                     "load again");
+        }
         next.world = lm::world_from_snapshot(snapshot);
         next.config_text = std::move(snapshot.config_text);
     }
     next.elevation = next.world.elevation();
+    // Snapshots hold no lakes: they follow from the ground and the edges.
+    fill_map(next, settings.config.boundary);
     show_map(state, renderer, std::move(next));
     state.settings = settings.config;
     state.generate_seconds.reset();
-    std::string message = "loaded " + path.string();
+    std::string message = "loaded " + path.string() +
+                          "\nboundary: " + boundary_text(state.map.boundary);
     if (!settings.note.empty()) {
         message += "\n" + settings.note;
     }
@@ -151,8 +168,28 @@ void exaggeration_row(double& exaggeration) {
     ImGui::SameLine();
 }
 
-void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& elevation,
-                  ViewState& views, lm::ViewportPx viewport, bool& screenshot_requested) {
+// The toggle and a summary of the lakes on the map, for the 2D view.
+void lake_rows(lm::MapRenderer& renderer, const lm::LakeSummary& lakes) {
+    ImGui::BeginDisabled(!renderer.has_lake_overlay());
+    bool show = renderer.show_lakes();
+    if (ImGui::Checkbox("Show lakes", &show)) {
+        renderer.set_show_lakes(show);
+    }
+    ImGui::EndDisabled();
+    if (!renderer.has_lake_overlay()) {
+        ImGui::TextDisabled("no lake overlay: the GPU could not hold it");
+    }
+    if (lakes.cells == 0) {
+        ImGui::Text("no lakes");
+        return;
+    }
+    ImGui::Text("lakes: %zu cells, %.4g km2, up to %.1f m deep", lakes.cells,
+                lakes.area_m2 / 1e6, lakes.max_depth_m);
+}
+
+void info_section(lm::MapRenderer& renderer, const MapData& map, ViewState& views,
+                  lm::ViewportPx viewport, bool& screenshot_requested) {
+    const lm::Field2D<double>& elevation = map.elevation;
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -184,6 +221,7 @@ void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& el
         if (ImGui::Button("Fit (Home)")) {
             views.flat = lm::fit_view(extent, viewport);
         }
+        lake_rows(renderer, map.lakes);
         return;
     }
     // A camera not yet fitted (just switched to 3D) is fitted before drawing.
@@ -225,6 +263,17 @@ void probe_section(const lm::MapExtent& extent, const lm::Field2D<double>& eleva
     ImGui::Text("elevation %.2f m  (%s)", z, lm::toml_float(z).c_str());
 }
 
+void edge_combo(const char* label, lm::EdgeKind& kind) {
+    if (ImGui::BeginCombo(label, lm::edge_kind_name(kind))) {
+        for (const lm::EdgeKind choice : {lm::EdgeKind::outlet, lm::EdgeKind::closed}) {
+            if (ImGui::Selectable(lm::edge_kind_name(choice), choice == kind)) {
+                kind = choice;
+            }
+        }
+        ImGui::EndCombo();
+    }
+}
+
 void settings_section(lm::Config& settings) {
     lm::MapConfig& map = settings.map;
     lm::TerrainConfig& terrain = settings.terrain;
@@ -250,6 +299,13 @@ void settings_section(lm::Config& settings) {
     ImGui::InputInt("octaves", &terrain.octaves);
     ImGui::InputDouble("lacunarity", &terrain.lacunarity, 0.0, 0.0, "%.10g");
     ImGui::InputDouble("gain", &terrain.gain, 0.0, 0.0, "%.10g");
+
+    ImGui::SeparatorText("Boundary settings");
+    lm::BoundaryConfig& boundary = settings.boundary;
+    edge_combo("west", boundary.west);
+    edge_combo("east", boundary.east);
+    edge_combo("south", boundary.south);
+    edge_combo("north", boundary.north);
 
     ImGui::PopItemWidth();
 }
@@ -322,11 +378,18 @@ lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRe
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
 }
 
+void fill_map(MapData& map, const lm::BoundaryConfig& boundary) {
+    map.boundary = boundary;
+    map.fill = lm::fill_depressions(map.elevation, boundary);
+    map.lakes = lm::summarise_lakes(map.fill);
+}
+
 MapData generate_map(const lm::Config& config) {
     MapData map;
     map.world = lm::generate_world(config);
     map.elevation = map.world.elevation();
     map.config_text = lm::format_config(config, lm::resolved_config_header());
+    fill_map(map, config.boundary);
     return map;
 }
 
@@ -347,8 +410,7 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state.map.elevation, views, viewport,
-                     state.screenshot_requested);
+        info_section(renderer, state.map, views, viewport, state.screenshot_requested);
         probe_section(renderer.extent(), state.map.elevation, views.mode, pointer);
         settings_section(state.settings);
         generate_row(state, renderer);

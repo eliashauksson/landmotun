@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). Next: S16, the first step of M2.
+None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16, the first step of M2, is done. Next: S17.
 
 ## Done
 
@@ -120,11 +120,33 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). Next: S1
     - From S11: the averaged 2D view at 2048² (no shimmer while panning, sharp cells zoomed in, the change across 1 cell per pixel, 30 fps or more).
     - This covers the checks by eye that the S11, S13 and S14 entries list as not done or not reported. Generate, Save, Load and Export at 16384² have still not been tried in the app.
   - Known limits: haze never quite reaches 100 %, so the map's far edge can be seen against the sky. With an exaggeration other than 1, the haze is that of the stretched scene. The 2D map has no haze.
+- S16: boundaries and depression filling (first step of M2). 198 tests, passing in debug and release. Approved by the user; no separate results of the checks in the app were reported (lakes in basins and sea not tinted, the toggle zoomed in and out, closing edges, the all-closed message, loading an older snapshot).
+  - Config `[boundary]`: `west`, `east`, `south`, `north`, each `"outlet"` or `"closed"`, at least one outlet. `configs/default.toml` has four outlets. The app has a combo box per edge. The default map's bedrock hash is still `90f268b890dfa4eb`.
+  - `lm::fill_depressions`, `lm::is_outlet_cell` and `lm::summarise_lakes` (`sim/depressions.hpp`, whose header comment states the rules). `lm::sea_level_m` moved to `core/sea_level.hpp`. Nothing from the fill is saved in snapshots.
+  - `lake_depth` is `filled - z`, but 0 on sea cells. This differs from the step text, so that "depth above 0" means lake.
+  - App: the fill is part of `MapData`, made by Generate and Load with that map's boundary. The 2D view has a flat blue lake overlay, a "Show lakes" box and a summary line. `MapRenderer::upload` takes the lake depth too.
+  - `--check-shading` passes (at most 1 of 255, default config, debug and release). The debug app ran for 10 s with no input, with no sanitizer or GL debug messages. No button, box or combo was used that way.
+  - Tests compare the fill on 64 x 64 terrain, bit for bit, with a slow reference computed from the definition. Four deliberate breakages (4 neighbours, sea depth kept, shore not seeded, highest level first), tried before that comparison was added, each failed tests. The index tie-break cannot be tested through `filled`, which does not depend on the order.
+  - Default map, release, fill only (temporary program, not committed). Sea is 33.8 % at all three sizes, and filling twice changed nothing.
+
+    | Grid (51.2 km) | Lake cells | Lake area | Largest depth | Fill time |
+    |---|---|---|---|---|
+    | 512² | 5.82 % | 152.5 km² | 81.4 m | 0.04 s |
+    | 2048² | 6.40 % | 167.9 km² | 85.1 m | 0.74 s |
+    | 4096² | 6.44 % | 168.9 km² | 85.2 m | 3.3 s |
+
+    Generate runs on the UI thread, so the fill adds to the freeze: at 4096², S11's 7.8 s plus about 3.3 s (the sum was not timed in the app).
+  - Overlay checked offscreen on the Iris Xe by the same program at those sizes. At one cell per pixel, lake pixels were within 1 of 255 of the intended colour and all others equal to the picture without lakes. At 4 cells per pixel, before and after toggling, within 1 of 255 of a block average. Toggle kept across uploads, no GL errors.
+  - At 16384², renderer only with made-up fields: the lake texture was made, a second upload replaced the first, and a zoomed-out draw and a toggle gave no GL errors. Peak resident memory 5.1 GiB. The whole app was not run at that size; the fill needs 18 bytes per cell for its results (4.5 GiB) plus working memory.
+  - Not run: the path where the GPU cannot make the lake texture.
+  - Known limits: the 3D view has no lakes. It shows all ground below 0 m as water at 0 m, so in a cut-off lake only the part below 0 m looks wet, lower than the lake's real level; lake beds above 0 m look dry. The 2D map does not mark sea. Both are left to S19 (the user decided on 2026-11-30 to leave 3D lakes there). A snapshot saved before S16 has no `[boundary]`, so Load keeps the panel's terrain and boundary settings (and says so), and Save or Export of that map writes its old config text, which `parse_config` now rejects. The user decided on 2026-11-30 to leave this as it is; adding `[boundary]` to an exported file by hand makes it run again.
 
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
 - **Noise range:** |n| <= sqrt(2)/2 for a single octave.
+- **The fill is derived state:** it follows from the ground and the boundary, is not saved, and belongs to the map (`MapData`), not the panel. Anything that changes the ground must fill again.
+- **Lakes are `lake_depth > 0`**; sea has depth 0. `base_level` is sea plus outlet cells, and M3 must hold those fixed.
 - **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config` and in the app's panel (`settings_section`); a new `f64` key also goes in `check_config`'s finite check.
 - **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load` in `controls.cpp`).
 - **The app's map is one unit** (`MapData`: world, elevation, config text). Generate and Load upload the new elevation first and replace it only if that succeeds. Save and Export write the map's own config text, never the panel's settings.
@@ -171,7 +193,7 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). Next: S1
 
 ## Next action
 
-S16: boundaries and depression filling (`IMPLEMENTATION.md`, M2).
+S17: flow directions and drainage order (`IMPLEMENTATION.md`, M2).
 
 ## Open questions
 
