@@ -50,7 +50,7 @@ Fractal Brownian motion (fBm): a sum of octaves of 2D gradient noise (own implem
 
 The cell size is `dx = width_m / nx`. Cells are square, so the map is `ny * dx` from south to north.
 
-**Accepted is not the same as tried.** There are no upper limits on lengths or `lacunarity`, and extreme values have not been studied. The noise itself throws `std::invalid_argument` if a position divided by an octave's wavelength is not finite or reaches 2^52 in magnitude. Maps of 16384² have not been tried.
+**Accepted is not the same as tried.** There are no upper limits on lengths or `lacunarity`, and extreme values have not been studied. The noise itself throws `std::invalid_argument` if a position divided by an octave's wavelength is not finite or reaches 2^52 in magnitude. `lmcli` has generated a 16384² map (about 5 minutes and 14 GiB of memory, including writing the files).
 
 ## What heights to expect
 

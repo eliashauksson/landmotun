@@ -5,11 +5,20 @@
 // src/sim/hillshade.cpp and src/io/preview.cpp (colour_pixels); with one pixel
 // per cell the two agree to rounding. `landmotun --check-shading` compares them.
 //
+// Zoomed out beyond one cell per pixel, picking one cell per pixel would
+// shimmer while panning. The shader then reads u_colour instead: this shader's
+// own one-pixel-per-cell output, with downscaled copies (made once per map by
+// MapRenderer::upload). --check-shading does not cover that path. If the GPU
+// cannot make those copies, this path is not used.
+//
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
 
 // Elevation in metres. Texel (i, j) is cell (i, j): i east, j north.
 layout(binding = 0) uniform sampler2D u_elevation;
+// The coloured map with mipmaps, same layout. Bound only when it is used.
+layout(binding = 1) uniform sampler2D u_colour;
+uniform bool u_use_colour_texture;
 
 uniform vec2 u_cell_origin;         // position of the screen's lower-left corner, in cells
 uniform float u_cells_per_pixel;
@@ -70,6 +79,14 @@ void main() {
     ivec2 size = textureSize(u_elevation, 0);
     if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) {
         out_colour = vec4(u_background, 1.0);
+        return;
+    }
+    if (u_use_colour_texture) {
+        // The mip level whose texels are about one pixel wide, given
+        // explicitly: GLSL's automatic choice is undefined after the early
+        // return above.
+        float level = log2(u_cells_per_pixel);
+        out_colour = vec4(textureLod(u_colour, position / vec2(size), level).rgb, 1.0);
         return;
     }
     // The whole cell gets one colour: nothing is interpolated between cells.

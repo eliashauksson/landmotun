@@ -23,6 +23,31 @@ void require_fits(const Field2D<double>& z, GLenum limit_name, const char* what)
     }
 }
 
+// The map is coloured by drawing into a texture of its own size.
+bool can_draw_into(int nx, int ny) {
+    GLint width = 0;
+    GLint height = 0;
+    GLint viewport[2] = {0, 0};
+    glGetIntegerv(GL_MAX_FRAMEBUFFER_WIDTH, &width);
+    glGetIntegerv(GL_MAX_FRAMEBUFFER_HEIGHT, &height);
+    glGetIntegerv(GL_MAX_VIEWPORT_DIMS, viewport);
+    return nx <= std::min(width, viewport[0]) && ny <= std::min(height, viewport[1]);
+}
+
+void clear_gl_errors() {
+    while (glGetError() != GL_NO_ERROR) {
+    }
+}
+
+// Levels in a full mip chain: each halves the size, down to 1 x 1.
+GLsizei mip_levels(int nx, int ny) {
+    GLsizei levels = 1;
+    for (int side = std::max(nx, ny); side > 1; side /= 2) {
+        ++levels;
+    }
+    return levels;
+}
+
 }  // namespace
 
 MapRenderer::MapRenderer(const std::filesystem::path& shader_dir)
@@ -32,6 +57,7 @@ MapRenderer::MapRenderer(const std::filesystem::path& shader_dir)
 
 MapRenderer::~MapRenderer() {
     glDeleteTextures(1, &texture_);  // zero is ignored
+    glDeleteTextures(1, &colour_texture_);
     glDeleteVertexArrays(1, &vao_);
 }
 
@@ -56,8 +82,7 @@ void MapRenderer::upload(const Field2D<double>& z) {
         hi = std::max(hi, v);
     }
 
-    while (glGetError() != GL_NO_ERROR) {
-    }
+    clear_gl_errors();
     GLuint texture = 0;
     glCreateTextures(GL_TEXTURE_2D, 1, &texture);
     // One level only. The default minifying filter wants mipmaps, and a
@@ -75,12 +100,76 @@ void MapRenderer::upload(const Field2D<double>& z) {
         throw std::runtime_error("MapRenderer: could not create the texture (GL error " +
                                  std::to_string(error) + ")");
     }
+    // Freed: up to 1 GiB, not needed while the colour texture is made. (`= {}`
+    // would keep the memory.)
+    std::vector<float>().swap(texels);
+
+    Source next{texture, 0, {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()}, lo, hi};
+    next.colour = make_colour_texture(next);
 
     glDeleteTextures(1, &texture_);
-    texture_ = texture;
-    extent_ = {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()};
-    z_min_ = lo;
-    z_max_ = hi;
+    glDeleteTextures(1, &colour_texture_);
+    texture_ = next.elevation;
+    colour_texture_ = next.colour;
+    extent_ = next.extent;
+    z_min_ = next.z_min;
+    z_max_ = next.z_max;
+}
+
+// Failure is not an error: the map then draws one cell per pixel at every zoom.
+// This happens at 16384 x 16384 on Intel Iris Xe (Mesa 26.1.6), which refuses
+// an RGBA8 texture with mipmaps of that size. The refusal is reported as
+// GL_OUT_OF_MEMORY. The GL specification leaves the context's state undefined
+// after that error; carrying on relies on the driver rejecting the one call and
+// nothing else, as Mesa does.
+unsigned MapRenderer::make_colour_texture(const Source& source) const {
+    const int nx = source.extent.nx;
+    const int ny = source.extent.ny;
+    if (!can_draw_into(nx, ny)) {
+        return 0;
+    }
+    GLuint colour = 0;
+    glCreateTextures(GL_TEXTURE_2D, 1, &colour);
+    glTextureStorage2D(colour, mip_levels(nx, ny), GL_RGBA8, nx, ny);
+    if (glGetError() != GL_NO_ERROR) {
+        glDeleteTextures(1, &colour);
+        clear_gl_errors();
+        return 0;
+    }
+    // Averaging is done on these display values, not on linear light, which
+    // darkens strong contrasts a little. Good enough for a preview.
+    glTextureParameteri(colour, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glTextureParameteri(colour, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    // The default wraps around, which would blend opposite edges of the map.
+    glTextureParameteri(colour, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTextureParameteri(colour, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+
+    // Level 0 is the shader's own output, one pixel per cell. Framebuffer row 0
+    // is texture row 0, so cell (i, j) lands in texel (i, j).
+    GLuint framebuffer = 0;
+    glCreateFramebuffers(1, &framebuffer);
+    glNamedFramebufferTexture(framebuffer, GL_COLOR_ATTACHMENT0, colour, 0);
+    const bool complete = glCheckNamedFramebufferStatus(framebuffer, GL_FRAMEBUFFER) ==
+                          GL_FRAMEBUFFER_COMPLETE;
+    if (complete) {
+        const ViewportPx cells{nx, ny};
+        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+        draw_pass(source, false, fit_view(source.extent, cells), cells, 0.0f, 0.0f, 0.0f);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        glGenerateTextureMipmap(colour);
+    }
+    glDeleteFramebuffers(1, &framebuffer);
+
+    if (glGetError() != GL_NO_ERROR || !complete) {
+        glDeleteTextures(1, &colour);
+        clear_gl_errors();
+        return 0;
+    }
+    return colour;
+}
+
+MapRenderer::Source MapRenderer::current() const {
+    return {texture_, colour_texture_, extent_, z_min_, z_max_};
 }
 
 void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background_r,
@@ -88,17 +177,27 @@ void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background
     if (texture_ == 0) {
         return;
     }
+    // More than one cell per pixel: average, to avoid shimmer, if there is a
+    // colour texture to average from.
+    const bool average = colour_texture_ != 0 && view.metres_per_pixel > extent_.dx;
+    draw_pass(current(), average, view, viewport, background_r, background_g, background_b);
+}
+
+void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, const View2D& view,
+                            ViewportPx viewport, float background_r, float background_g,
+                            float background_b) const {
     // The shader works in cell units: cell = floor(origin + pixel * step).
     // Doing the large subtraction here, in double, keeps the shader's floats
     // precise.
     const WorldPoint corner = pixel_to_world(view, viewport, 0.0, 0.0);
-    const double cell_origin_x = (corner.x - extent_.origin_x) / extent_.dx;
-    const double cell_origin_y = (corner.y - extent_.origin_y) / extent_.dx;
-    const double cells_per_pixel = view.metres_per_pixel / extent_.dx;
+    const MapExtent& extent = source.extent;
+    const double cell_origin_x = (corner.x - extent.origin_x) / extent.dx;
+    const double cell_origin_y = (corner.y - extent.origin_y) / extent.dx;
+    const double cells_per_pixel = view.metres_per_pixel / extent.dx;
 
     const SunDirection sun =
         sun_direction(hillshade_default_azimuth_deg, hillshade_default_altitude_deg);
-    const double span = z_max_ - z_min_;
+    const double span = source.z_max - source.z_min;
 
     const GLuint program = program_.id();
     const auto uniform = [program](const char* name) {
@@ -108,8 +207,8 @@ void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background
                        static_cast<float>(cell_origin_y));
     glProgramUniform1f(program, uniform("u_cells_per_pixel"),
                        static_cast<float>(cells_per_pixel));
-    glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent_.dx));
-    glProgramUniform1f(program, uniform("u_z_min"), static_cast<float>(z_min_));
+    glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent.dx));
+    glProgramUniform1f(program, uniform("u_z_min"), static_cast<float>(source.z_min));
     // Zero for a flat map, which then takes the lowest colour.
     glProgramUniform1f(program, uniform("u_inverse_z_span"),
                        span > 0.0 ? static_cast<float>(1.0 / span) : 0.0f);
@@ -117,6 +216,7 @@ void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background
                        static_cast<float>(sun.north), static_cast<float>(sun.up));
     glProgramUniform3f(program, uniform("u_background"), background_r, background_g,
                        background_b);
+    glProgramUniform1i(program, uniform("u_use_colour_texture"), use_colour_texture ? 1 : 0);
 
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_DEPTH_TEST);
@@ -126,7 +226,10 @@ void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background
     glDisable(GL_DITHER);  // the bytes should be the nearest to the shader's output
     glUseProgram(program);
     glBindVertexArray(vao_);
-    glBindTextureUnit(0, texture_);
+    glBindTextureUnit(0, source.elevation);
+    // Unbound unless read: while upload() colours the map, this texture is
+    // being drawn into.
+    glBindTextureUnit(1, use_colour_texture ? source.colour : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
     glUseProgram(0);
@@ -159,7 +262,7 @@ std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell() const {
         const ViewportPx viewport{nx, ny};
         glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
         // The background is magenta, which no map colour is: a stray one shows.
-        draw(fit_view(extent_, viewport), viewport, 1.0f, 0.0f, 1.0f);
+        draw_pass(current(), false, fit_view(extent_, viewport), viewport, 1.0f, 0.0f, 1.0f);
         glPixelStorei(GL_PACK_ALIGNMENT, 1);
         glPixelStorei(GL_PACK_ROW_LENGTH, 0);
         glReadPixels(0, 0, nx, ny, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
