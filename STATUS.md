@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16, the first step of M2, is done. Next: S17.
+None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 and S17, the first two steps of M2, are done. Next: S18.
 
 ## Done
 
@@ -140,6 +140,22 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16, the
   - At 16384², renderer only with made-up fields: the lake texture was made, a second upload replaced the first, and a zoomed-out draw and a toggle gave no GL errors. Peak resident memory 5.1 GiB. The whole app was not run at that size; the fill needs 18 bytes per cell for its results (4.5 GiB) plus working memory.
   - Not run: the path where the GPU cannot make the lake texture.
   - Known limits: the 3D view has no lakes. It shows all ground below 0 m as water at 0 m, so in a cut-off lake only the part below 0 m looks wet, lower than the lake's real level; lake beds above 0 m look dry. The 2D map does not mark sea. Both are left to S19 (the user decided on 2026-11-30 to leave 3D lakes there). A snapshot saved before S16 has no `[boundary]`, so Load keeps the panel's terrain and boundary settings (and says so), and Save or Export of that map writes its old config text, which `parse_config` now rejects. The user decided on 2026-11-30 to leave this as it is; adding `[boundary]` to an exported file by hand makes it run again.
+- S17: flow directions and drainage order. 217 tests, passing in debug and release. Approved by the user. Only `lm_sim` and the tests changed: nothing in the app, `lmcli` or snapshots uses the routing yet.
+  - `lm::route_flow(z, fill)` (`sim/flow.hpp`, whose header comment states the rules) returns `FlowRouting`: routing surface, D8 receivers, donor lists, stack order and `max_lift_m`. `lm::routing_epsilon_m` = 1e-6.
+  - Flow ends at every base-level cell (sea and outlet cells), each its own receiver. The step text says only outlet edge cells; the user chose this on 2026-11-30.
+  - `for_neighbours` and the queue order moved, with their code unchanged, from `depressions.cpp` to the internal `sim/neighbours.hpp`, which both floods use.
+  - Tests compare the routing surface, bit for bit, on 64 x 64 terrain with a slow version that uses no queue, and the stack with a recursive version. Seven deliberate breakages each failed tests: no √2, √2 without `dx`, receivers chosen on `z`, sea not seeded, ties to the highest index, donors reversed in the stack, a recursive stack. The `std::logic_error` for a cell with no lower neighbour is a safeguard that no test reaches.
+  - Default map, release (temporary program, not committed). At all three sizes the stack had one entry per cell, every cell that is not a root had a lower receiver, and every root was base level. Fill times match S16's.
+
+    | Grid (51.2 km) | Fill time | Routing time | Largest ε lift | Longest flow path | Roots |
+    |---|---|---|---|---|---|
+    | 512² | 0.04 s | 0.05 s | 0.05 mm | 232 cells | 34.2 % |
+    | 2048² | 0.74 s | 0.89 s | 0.20 mm | 927 cells | 33.9 % |
+    | 4096² | 3.30 s | 3.87 s | 0.40 mm | 1847 cells | 33.9 % |
+
+  - The lift grew about in step with the cells per side. At 16384² that suggests about 1.6 mm (an estimate, not run).
+  - Routing takes about as long as the fill. If Generate runs both on the UI thread, the freeze at 4096² would be about 15 s (S11's 7.8 s plus the two times above, not timed together in the app). This bears on the freeze the user chose to leave for now.
+  - Memory: the results take 24 bytes per cell, besides the fill's 18 (about 6 GiB more at 16384²), plus working memory. The temporary program (terrain, fill and routing) peaked at 0.91 GiB at 4096², which scales to about 15 GiB at 16384² (an estimate, not run).
 
 ## Conventions (later steps depend on these)
 
@@ -147,6 +163,10 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16, the
 - **Noise range:** |n| <= sqrt(2)/2 for a single octave.
 - **The fill is derived state:** it follows from the ground and the boundary, is not saved, and belongs to the map (`MapData`), not the panel. Anything that changes the ground must fill again.
 - **Lakes are `lake_depth > 0`**; sea has depth 0. `base_level` is sea plus outlet cells, and M3 must hold those fixed.
+- **The routing definition is frozen** (written out in `src/sim/flow.hpp`): ε, the seeds and queue order, the ε rule, the D8 slope and tie-break, donor order and stack order. S18 sums along the stack, S20's Python must reproduce the rules, and M3's solver uses the stack.
+- **Roots of the stack are exactly the base-level cells.** The stack goes upstream when walked forwards; S18 accumulates by walking it backwards.
+- **`FlowRouting::surface` is for routing only.** Its slopes across lakes and flats are made by ε (ε per cell, so 1e-8 at `dx` = 100 m) and are not physical, so M3 must not take erosion slopes from it.
+- **Routing is derived state,** like the fill: it follows from the ground and the boundary. `route_flow` needs the fill of the same ground, and checks only that the grids match.
 - **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config` and in the app's panel (`settings_section`); a new `f64` key also goes in `check_config`'s finite check.
 - **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load` in `controls.cpp`).
 - **The app's map is one unit** (`MapData`: world, elevation, config text). Generate and Load upload the new elevation first and replace it only if that succeeds. Save and Export write the map's own config text, never the panel's settings.
@@ -193,7 +213,7 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16, the
 
 ## Next action
 
-S17: flow directions and drainage order (`IMPLEMENTATION.md`, M2).
+S18: drainage area, discharge and water ledger (`IMPLEMENTATION.md`, M2).
 
 ## Open questions
 

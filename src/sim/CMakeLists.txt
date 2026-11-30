@@ -1,10 +1,13 @@
-# lm_sim: the simulation processes (noise, terrain and depression filling now;
-# flow routing later). Depends on lm_core only, never io, SDL or GL.
+# lm_sim: the simulation processes (noise, terrain, depression filling and flow
+# routing). Depends on lm_core only, never io, SDL or GL.
 add_library(lm_sim STATIC
     depressions.cpp
     depressions.hpp
+    flow.cpp
+    flow.hpp
     hillshade.cpp
     hillshade.hpp
+    neighbours.hpp
     noise.cpp
     noise.hpp
     terrain.cpp
