@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <numbers>
 #include <stdexcept>
@@ -9,6 +10,7 @@
 
 #include "core/field2d.hpp"
 #include "core/view3d.hpp"
+#include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/noise.hpp"
 
@@ -533,4 +535,271 @@ TEST_CASE("the camera basis is the one the view matrix uses") {
     CHECK(north.forward.y > 0.0);
     CHECK_THAT(north.forward.x, WithinAbs(0.0, 1e-12));
     CHECK_THAT(north.right.x, WithinAbs(1.0, 1e-12));
+}
+
+TEST_CASE("the water value and the drawn level tell sea, lakes and dry ground apart") {
+    CHECK(lm::water_value(0.0, true) == lm::water_sea);
+    CHECK(lm::water_value(2.5, false) == 2.5);
+    CHECK(lm::water_value(0.0, false) == 0.0);
+
+    CHECK(lm::drawn_level(-40.0, lm::water_sea) == 0.0);  // sea: sea level
+    CHECK(lm::drawn_level(-40.0, 55.0) == 15.0);          // lake: its surface
+    CHECK(lm::drawn_level(120.0, 5.0) == 125.0);
+    CHECK(lm::drawn_level(120.0, 0.0) == 120.0);          // dry: the ground
+}
+
+namespace {
+
+struct WetGrid {
+    lm::Field2D<double> z;
+    lm::Field2D<double> water;
+};
+
+// One row of cells, the same in every row of rows.
+WetGrid row_grid(std::initializer_list<double> ground, std::initializer_list<double> water,
+                 int rows = 1) {
+    const int nx = static_cast<int>(ground.size());
+    WetGrid g{lm::Field2D<double>(nx, rows, 10.0), lm::Field2D<double>(nx, rows, 10.0)};
+    for (int j = 0; j < rows; ++j) {
+        std::copy(ground.begin(), ground.end(), g.z.values().begin() + j * nx);
+        std::copy(water.begin(), water.end(), g.water.values().begin() + j * nx);
+    }
+    return g;
+}
+
+double depth_at(const WetGrid& g, int column, int row = 0, int stride = 1) {
+    return lm::vertex_water_depth(g.z, g.water, column, row, stride);
+}
+
+constexpr double sea = lm::water_sea;
+
+}  // namespace
+
+TEST_CASE("on a sea coast the water depth is minus the ground, so water ends at sea level") {
+    const WetGrid g = row_grid({-30.0, -10.0, 20.0, 50.0, 80.0}, {sea, sea, 0.0, 0.0, 0.0});
+    CHECK(depth_at(g, 0) == 30.0);
+    CHECK(depth_at(g, 1) == 10.0);
+    CHECK(depth_at(g, 2) == -20.0);  // dry, beside the sea: -z
+    CHECK(depth_at(g, 3) == 0.0);    // dry among dry: never water
+    CHECK(depth_at(g, 4) == 0.0);
+}
+
+TEST_CASE("beside a lake the water depth ends where the ground reaches the lake's level") {
+    // A lake at 105 m: ground 101 and 103 under water, a rim at 108 and 112.
+    const WetGrid g = row_grid({112.0, 101.0, 103.0, 108.0, 90.0}, {0.0, 4.0, 2.0, 0.0, 0.0});
+    CHECK(depth_at(g, 0) == -7.0);
+    CHECK(depth_at(g, 1) == 4.0);
+    CHECK(depth_at(g, 2) == 2.0);
+    CHECK(depth_at(g, 3) == -3.0);
+    CHECK(depth_at(g, 4) == 0.0);  // low ground away from the lake stays dry
+    // The ground falling away beyond the rim (cell 4) does not lower cell 3.
+}
+
+TEST_CASE("a lake below sea level lies at its own level") {
+    // Cut off from the sea, filled to 15 m.
+    const WetGrid g = row_grid({25.0, -40.0, 25.0}, {0.0, 55.0, 0.0});
+    CHECK(depth_at(g, 0) == -10.0);
+    CHECK(depth_at(g, 1) == 55.0);
+}
+
+TEST_CASE("the water depth looks at all 8 neighbours, the lowest water level first") {
+    WetGrid g{lm::Field2D<double>(3, 3, 10.0, 0.0, 0.0, 50.0),
+              lm::Field2D<double>(3, 3, 10.0, 0.0, 0.0, 0.0)};
+    CHECK(depth_at(g, 1, 1) == 0.0);  // a flat plateau
+    for (int j = 0; j < 3; ++j) {
+        for (int i = 0; i < 3; ++i) {
+            if (i == 1 && j == 1) {
+                continue;
+            }
+            CAPTURE(i, j);
+            WetGrid one = g;
+            one.z(i, j) = 40.0;
+            one.water(i, j) = 3.0;  // a lake at 43 m
+            CHECK(depth_at(one, 1, 1) == -7.0);
+            one.z((i + 1) % 3, j) = -5.0;
+            one.water((i + 1) % 3, j) = sea;
+            if ((i + 1) % 3 != 1 || j != 1) {
+                CHECK(depth_at(one, 1, 1) == -50.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("with a stride the water depth uses the neighbouring mesh vertices") {
+    // Cells 0..7 at stride 3 give vertices at cells 0, 3, 6 and 7.
+    const WetGrid g = row_grid({60.0, 1.0, 60.0, 60.0, 1.0, 60.0, 20.0, 50.0},
+                               {0.0, 9.0, 0.0, 0.0, 9.0, 0.0, 2.0, 0.0});
+    REQUIRE(lm::mesh_vertices(8, 3) == 4);
+    // Lakes in cells 1 and 4 lie between vertices and are not seen.
+    CHECK(depth_at(g, 0, 0, 3) == 0.0);
+    // Vertex 1 (cell 3) sees the lake at vertex 2 (cell 6), at 22 m.
+    CHECK(depth_at(g, 1, 0, 3) == -38.0);
+    // The last vertex (cell 7) is one cell past vertex 2: cell 7 - 3 = 4 is no
+    // vertex, cell 6 is.
+    CHECK(depth_at(g, 3, 0, 3) == -28.0);
+}
+
+namespace {
+
+// A 6 x 6 grid of rivers: link bytes and areas, all dry with no segment.
+struct RiverGrid {
+    lm::Field2D<std::uint8_t> links{6, 6, 1.0, 0.0, 0.0, std::uint8_t{0}};
+    lm::Field2D<double> area{6, 6, 1.0, 0.0, 0.0, 0.0};
+
+    // Dry cell (i, j) with area 10, flowing (di, dj).
+    void add(int i, int j, int di, int dj) {
+        links(i, j) = lm::river_link_byte(di, dj, 0.0, 0.0);
+        area(i, j) = 10.0;
+    }
+
+    // Square pixels of k cells, with a threshold of 5.
+    double at(double x, double y, double k = 0.01) const {
+        return lm::river_coverage(links, area, 5.0, {x, y}, {k, 0.0}, {0.0, k});
+    }
+};
+
+}  // namespace
+
+TEST_CASE("river link bytes number the directions as FlowDirection does") {
+    for (int dj = -1; dj <= 1; ++dj) {
+        for (int di = -1; di <= 1; ++di) {
+            CAPTURE(di, dj);
+            lm::Field2D<std::uint32_t> receiver(3, 3, 1.0, 0.0, 0.0, 0u);
+            receiver(1, 1) = static_cast<std::uint32_t>((1 + dj) * 3 + (1 + di));
+            const auto direction = static_cast<int>(lm::flow_direction(receiver, 1, 1));
+            CHECK((lm::river_link_byte(di, dj, 0.0, 0.0) & 15) == direction);
+        }
+    }
+    CHECK_THROWS_AS(lm::river_link_byte(2, 0, 0.0, 0.0), std::invalid_argument);
+    CHECK_THROWS_AS(lm::river_link_byte(0, -2, 0.0, 0.0), std::invalid_argument);
+}
+
+TEST_CASE("which cells can start a river segment") {
+    const auto starts = [](int di, double water, double receiver_water) {
+        return (lm::river_link_byte(di, 0, water, receiver_water) & lm::river_source_bit) != 0;
+    };
+    const double lake = 2.0;
+    CHECK(starts(1, 0.0, 0.0));             // dry to dry
+    CHECK(starts(1, 0.0, lake));            // into a lake
+    CHECK(starts(1, 0.0, lm::water_sea));   // into the sea
+    CHECK(starts(1, lake, 0.0));            // out of a lake
+    CHECK_FALSE(starts(1, lake, lake));
+    CHECK_FALSE(starts(1, lake, lm::water_sea));
+    CHECK_FALSE(starts(1, lm::water_sea, 0.0));
+    CHECK_FALSE(starts(0, 0.0, 0.0));       // its own receiver
+}
+
+TEST_CASE("a diagonal river is unbroken where its cells meet at corners") {
+    RiverGrid g;
+    g.add(1, 1, 1, 1);
+    g.add(2, 2, 1, 1);
+    CHECK(g.at(1.5, 1.5) == 1.0);
+    CHECK(g.at(2.0, 2.0) == 1.0);
+    CHECK(g.at(2.5, 2.5) == 1.0);
+    // One cell wide across the diagonal: covered just inside, not just outside.
+    const double side = 1.0 / std::numbers::sqrt2;
+    CHECK(g.at(1.5 - 0.45 * side, 1.5 + 0.45 * side) == 1.0);
+    CHECK(g.at(1.5 - 0.55 * side, 1.5 + 0.55 * side) == 0.0);
+}
+
+TEST_CASE("a river segment runs from centre to centre with round ends") {
+    RiverGrid g;
+    g.add(2, 2, 1, 0);
+    // The receiver's centre is reached, so the line passes the edge (x = 2.5)
+    // of a receiver under water.
+    CHECK(g.at(2.5, 2.0) == 1.0);
+    CHECK(g.at(3.0, 2.0) == 1.0);
+    CHECK(g.at(3.45, 2.0) == 1.0);
+    CHECK(g.at(3.55, 2.0) == 0.0);
+    CHECK(g.at(1.55, 2.0) == 1.0);
+    CHECK(g.at(1.45, 2.0) == 0.0);
+    CHECK_THAT(g.at(2.5, 2.5), WithinAbs(0.5, 1e-9));
+}
+
+TEST_CASE("river segments need the threshold area and the source bit") {
+    RiverGrid g;
+    g.add(2, 2, 1, 0);
+    g.area(2, 2) = 4.999;
+    CHECK(g.at(2.5, 2.0) == 0.0);
+    g.area(2, 2) = 5.0;
+    CHECK(g.at(2.5, 2.0) == 1.0);
+    g.links(2, 2) = lm::river_link_byte(1, 0, lm::water_sea, 0.0);
+    CHECK(g.at(2.5, 2.0) == 0.0);
+    // The area of the receiver does not matter.
+    g.links(2, 2) = 0;
+    g.area(3, 2) = 100.0;
+    CHECK(g.at(2.5, 2.0) == 0.0);
+}
+
+TEST_CASE("distant rivers keep 1.5 pixels up to the cap, then keep that shape") {
+    RiverGrid g;
+    g.add(2, 2, 1, 0);
+    // 1 cell per pixel: the half-width is 0.75 cells, with half coverage there.
+    CHECK_THAT(g.at(2.5, 2.75, 1.0), WithinAbs(0.5, 1e-9));
+    CHECK(g.at(2.5, 2.0, 1.0) == 1.0);
+
+    const double cap = lm::river_max_cells_per_pixel;
+    CHECK_THAT(cap, WithinRel(1.2, 1e-12));
+    CHECK_THAT(g.at(2.5, 2.0, cap), WithinAbs(1.0, 1e-9));
+    CHECK_THAT(g.at(2.5, 2.9, cap), WithinAbs(0.5, 1e-9));
+    // Beyond the cap, however far: the shape in cells is that of the cap, ending
+    // at the reach.
+    for (const double k : {2.0 * cap, 100.0 * cap}) {
+        CAPTURE(k);
+        CHECK_THAT(g.at(2.5, 2.0, k), WithinAbs(1.0, 1e-9));
+        CHECK_THAT(g.at(2.5, 2.9, k), WithinAbs(0.5, 1e-9));
+        CHECK(g.at(2.5, 3.45, k) > 0.0);
+        CHECK(g.at(2.5, 2.0 + lm::river_max_reach_cells, k) == 0.0);
+    }
+}
+
+TEST_CASE("river widths are measured along their own direction on screen") {
+    // A foreshortened view: pixels are 0.1 cells across and 1 cell upwards.
+    RiverGrid across_view;
+    across_view.add(2, 2, 1, 0);
+    RiverGrid along_view;
+    along_view.add(2, 2, 0, 1);
+    const auto at = [](const RiverGrid& g, double x, double y) {
+        return lm::river_coverage(g.links, g.area, 5.0, {x, y}, {0.1, 0.0}, {0.0, 1.0});
+    };
+    // East-west: widened to 1.5 of the tall pixels.
+    CHECK_THAT(at(across_view, 2.5, 2.75), WithinAbs(0.5, 1e-9));
+    // North-south: 1 cell wide, with a narrow edge.
+    CHECK_THAT(at(along_view, 2.5, 2.5), WithinAbs(0.5, 1e-9));
+    CHECK(at(along_view, 2.56, 2.5) == 0.0);
+}
+
+TEST_CASE("the river search misses no segment") {
+    // Every segment on its own against the search over all of them, with pixels
+    // large enough to need the whole reach.
+    RiverGrid all;
+    for (int j = 1; j < 5; ++j) {
+        for (int i = 1; i < 5; ++i) {
+            all.add(i, j, (i + j) % 3 - 1, j % 2 == 0 ? 1 : -1);
+        }
+    }
+    for (const double k : {0.05, 1.0, 3.0}) {
+        for (double y = -2.0; y <= 7.0; y += 0.37) {
+            for (double x = -2.0; x <= 7.0; x += 0.37) {
+                double most = 0.0;
+                for (int j = 1; j < 5; ++j) {
+                    for (int i = 1; i < 5; ++i) {
+                        RiverGrid one;
+                        one.links(i, j) = all.links(i, j);
+                        one.area(i, j) = 10.0;
+                        most = std::max(most, one.at(x, y, k));
+                    }
+                }
+                CAPTURE(k, x, y);
+                CHECK(all.at(x, y, k) == most);
+            }
+        }
+    }
+}
+
+TEST_CASE("river coverage rejects grids of different sizes") {
+    const RiverGrid g;
+    const lm::Field2D<double> small(5, 6, 1.0, 0.0, 0.0, 0.0);
+    CHECK_THROWS_AS(lm::river_coverage(g.links, small, 5.0, {0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}),
+                    std::invalid_argument);
 }

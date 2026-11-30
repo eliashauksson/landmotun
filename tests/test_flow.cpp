@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -465,4 +466,44 @@ TEST_CASE("flow: bad input is rejected", "[flow]") {
     // At 1e12 m, doubles are further apart than twice epsilon.
     const lm::Field2D<double> huge(3, 1, 10.0, 0.0, 0.0, 1e12);
     CHECK_THROWS_AS(route(huge, only_west), std::invalid_argument);
+}
+
+TEST_CASE("flow: directions name the neighbour the receiver is", "[flow]") {
+    using enum lm::FlowDirection;
+    // The middle cell of 3 x 3 is index 4. Receivers by index, south row first.
+    const lm::FlowDirection expected[9] = {south_west, south, south_east,
+                                           west,       none,  east,
+                                           north_west, north, north_east};
+    const char* const names[9] = {"SW", "S", "SE", "W", "none", "E", "NW", "N", "NE"};
+    lm::Field2D<std::uint32_t> receiver(3, 3, 10.0);
+    for (std::uint32_t to = 0; to < 9; ++to) {
+        receiver(1, 1) = to;
+        CAPTURE(to);
+        CHECK(lm::flow_direction(receiver, 1, 1) == expected[to]);
+        CHECK(std::string(lm::flow_direction_name(expected[to])) == names[to]);
+    }
+}
+
+TEST_CASE("flow: directions on routed ground point to the receiver", "[flow]") {
+    // A plane rising to the east and north drains south-west to its open edges.
+    lm::Field2D<double> z(6, 5, 10.0);
+    for (int j = 0; j < 5; ++j) {
+        for (int i = 0; i < 6; ++i) {
+            z(i, j) = 100.0 + 2.0 * i + 2.0 * j;
+        }
+    }
+    const lm::FlowRouting routing = route(z, west_and_south);
+    CHECK(lm::flow_direction(routing.receiver, 3, 3) == lm::FlowDirection::south_west);
+    CHECK(lm::flow_direction(routing.receiver, 0, 3) == lm::FlowDirection::none);
+    CHECK(lm::flow_direction(routing.receiver, 3, 0) == lm::FlowDirection::none);
+}
+
+TEST_CASE("flow: a receiver that is not a neighbour has no direction", "[flow]") {
+    lm::Field2D<std::uint32_t> receiver(4, 3, 10.0);
+    receiver(3, 0) = 4;  // cell (0, 1): next in index order, but across the map
+    CHECK_THROWS_AS(lm::flow_direction(receiver, 3, 0), std::invalid_argument);
+    receiver(0, 0) = 2;  // two columns away
+    CHECK_THROWS_AS(lm::flow_direction(receiver, 0, 0), std::invalid_argument);
+    receiver(1, 1) = 12;  // outside the grid
+    CHECK_THROWS_AS(lm::flow_direction(receiver, 1, 1), std::invalid_argument);
 }

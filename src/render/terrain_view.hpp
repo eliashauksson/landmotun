@@ -1,10 +1,11 @@
 // The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
-// the 2D hillshade's sun and coloured by elevation and slope, with water where
-// the ground is below sea level, against a sky, with distant ground fading into
+// the 2D hillshade's sun and coloured by elevation and slope, with the sea and
+// lakes at their water surfaces and, if chosen, rivers, against a sky, with distant ground fading into
 // haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
 // sky.frag. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
-// shader works out each vertex from its number and reads the elevation texture
-// that MapRenderer uploaded.
+// shader works out each vertex from its number and reads the elevation and water
+// textures that MapRenderer uploaded. The rivers come from its drainage area and
+// flow textures, its overlay choice and its river threshold.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once

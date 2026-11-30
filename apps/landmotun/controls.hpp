@@ -1,9 +1,10 @@
-// The settings panel: the 2D/3D switch, the lake toggle, the map's config,
-// Generate, Save, Load, Export, the screenshot button and the cell probe. The
-// terrain and file work is done by the same lm_sim and lm_io functions that
-// lmcli calls.
+// The settings panel: the 2D/3D switch, the water and drainage overlays, the
+// map's config, Generate, Save, Load, Export, the screenshot button and the cell
+// probe. The terrain, water and file work is done by the same lm_sim and lm_io
+// functions that lmcli calls.
 #pragma once
 
+#include <cstdint>
 #include <optional>
 #include <string>
 
@@ -13,6 +14,7 @@
 #include "core/view3d.hpp"
 #include "render/map_view.hpp"
 #include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
 #include "sim/world.hpp"
 
 // The map on screen. Its parts always belong together.
@@ -23,19 +25,24 @@ struct MapData {
     // resolved config from Generate, or the text stored in a loaded snapshot.
     // Not the panel's settings, which may have been edited since.
     std::string config_text;
-    // The edges the lakes were computed with: those of the config the map was
-    // generated from, or of the settings a loaded snapshot gave. Like
+    // The edges and rain the water was computed with: those of the config the
+    // map was generated from, or of the settings a loaded snapshot gave. Like
     // config_text, not changed by editing the panel.
     lm::BoundaryConfig boundary;
+    double rain_m_per_yr = 0.0;
     lm::DepressionFill fill;  // of elevation, with boundary
     lm::LakeSummary lakes;    // of fill
+    lm::Field2D<std::uint32_t> receiver;  // lm::FlowRouting::receiver, of fill
+    lm::Drainage drainage;                // of that routing, with rain_m_per_yr
 };
 
-// Sets map.boundary, map.fill and map.lakes from map.elevation.
-void fill_map(MapData& map, const lm::BoundaryConfig& boundary);
+// Computes the map's water from map.elevation: sets boundary, rain_m_per_yr,
+// fill, lakes, receiver and drainage. The rest of the routing (surface, donors,
+// stack) is only needed for the drainage and is not kept.
+void hydrology_map(MapData& map, const lm::BoundaryConfig& boundary, double rain_m_per_yr);
 
-// The same world and config text as `lmcli generate`, with the depressions
-// filled. config must pass lm::check_config.
+// The same world and config text as `lmcli generate`, with its water computed.
+// config must pass lm::check_config.
 MapData generate_map(const lm::Config& config);
 
 struct ControlsState {
@@ -65,13 +72,15 @@ struct ViewState {
     bool has_depth = false;      // the window has a depth buffer, so 3D works
 };
 
-// The ground height under a point, or under the nearest cell for a point
+// The value of heights under a point, or under the nearest cell for a point
 // outside the map. From the double field.
-double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& extent,
-                     lm::WorldPoint point);
+double height_at(const lm::Field2D<double>& heights, const lm::MapExtent& extent,
+                 lm::WorldPoint point);
 
-// lm::fit_orbit for the map on screen, as drawn with this exaggeration.
-lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
+// lm::fit_orbit for the map on screen, as drawn with this exaggeration. surface
+// is the map's filled height (MapData::fill), whose lm::shown_height is where
+// the 3D view draws each cell.
+lm::OrbitCamera fit_camera(const lm::Field2D<double>& surface, const lm::MapRenderer& renderer,
                            lm::ViewportPx viewport, double exaggeration);
 
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the

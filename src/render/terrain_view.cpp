@@ -69,6 +69,13 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     const double land_height = map.max_elevation_m() - sea_level_m;
     glProgramUniform1f(program, uniform("u_inverse_land_height"),
                        land_height > 0.0 ? static_cast<float>(1.0 / land_height) : 0.0f);
+    glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);
+    // Rivers only: the log of the drainage area is drawn in 2D alone.
+    // The flow texture is made only with the area texture.
+    const bool rivers = map.overlay() == DrainageOverlay::rivers && map.flow_texture() != 0;
+    glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
+    glProgramUniform1f(program, uniform("u_river_threshold"),
+                       static_cast<float>(map.river_threshold_m2()));
     const SunDirection sun =
         sun_direction(hillshade_default_azimuth_deg, hillshade_default_altitude_deg);
     glProgramUniform3f(program, uniform("u_sun"), static_cast<float>(sun.east),
@@ -96,6 +103,9 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glDepthFunc(GL_LESS);
     glUseProgram(program);
     glBindTextureUnit(0, map.elevation_texture());
+    glBindTextureUnit(1, map.water_texture());  // 0 unbinds
+    glBindTextureUnit(2, map.area_texture());
+    glBindTextureUnit(3, map.flow_texture());
     // One triangle strip, west to east, for each band between two mesh rows.
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * columns, rows - 1);
     glBindVertexArray(0);

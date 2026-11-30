@@ -67,6 +67,111 @@ vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exag
     return normalize(vec3{-exaggeration * p, -exaggeration * q, 1.0});
 }
 
+double water_value(double lake_depth_m, bool sea) { return sea ? water_sea : lake_depth_m; }
+
+double drawn_level(double z_m, double water) {
+    return water < 0.0 ? sea_level_m : z_m + water;
+}
+
+double vertex_water_depth(const Field2D<double>& z, const Field2D<double>& water, int column,
+                          int row, int stride) {
+    const int i = mesh_vertex_cell(column, z.nx(), stride);
+    const int j = mesh_vertex_cell(row, z.ny(), stride);
+    const double ground = z(i, j);
+    if (water(i, j) != 0.0) {
+        return drawn_level(ground, water(i, j)) - ground;
+    }
+    double level = ground;
+    for (int dr = -1; dr <= 1; ++dr) {
+        for (int dc = -1; dc <= 1; ++dc) {
+            // The neighbouring MESH vertices: at the far edge the last step can
+            // be shorter than the stride, so cell - stride need not be one.
+            // mesh_vertex_cell clamps beyond the last vertex.
+            const int ni = mesh_vertex_cell(std::max(column + dc, 0), z.nx(), stride);
+            const int nj = mesh_vertex_cell(std::max(row + dr, 0), z.ny(), stride);
+            // Only water pulls the level down: dry ground falling away, as
+            // beyond a lake's rim, does not.
+            if (water(ni, nj) != 0.0) {
+                level = std::min(level, drawn_level(z(ni, nj), water(ni, nj)));
+            }
+        }
+    }
+    return level - ground;
+}
+
+namespace {
+
+// The (di, dj) of each direction code, 0 to 8. shaders/terrain.frag has the same.
+constexpr int river_offsets[9][2] = {{0, 0},  {0, 1},   {1, 1},  {1, 0}, {1, -1},
+                                     {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}};
+constexpr std::uint8_t river_direction_mask = 15;
+
+// One segment's coverage of a pixel (COVERAGE). from_start is the pixel's centre
+// relative to the segment's start, along the segment from start to end.
+double segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
+    const double length_squared = along.x * along.x + along.y * along.y;
+    const double t = std::clamp(
+        (from_start.x * along.x + from_start.y * along.y) / length_squared, 0.0, 1.0);
+    const vec2 away{from_start.x - t * along.x, from_start.y - t * along.y};
+    const double d = std::hypot(away.x, away.y);
+    const double inverse_length = 1.0 / std::sqrt(length_squared);
+    const vec2 u = d > 1e-6 ? vec2{away.x / d, away.y / d}
+                            : vec2{-along.y * inverse_length, along.x * inverse_length};
+    const double k = std::max(
+        std::hypot(across.x * u.x + across.y * u.y, up.x * u.x + up.y * u.y), 1e-6);
+    const double capped = std::min(k, river_max_cells_per_pixel);
+    const double half_width =
+        std::max(river_half_width_cells, river_min_half_width_px * capped);
+    return std::clamp((half_width - d) / capped + 0.5, 0.0, 1.0);
+}
+
+}  // namespace
+
+std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water) {
+    for (int code = 0; code < 9; ++code) {
+        if (river_offsets[code][0] == di && river_offsets[code][1] == dj) {
+            const bool source =
+                code != 0 && water != water_sea && (water == 0.0 || receiver_water == 0.0);
+            return static_cast<std::uint8_t>(code | (source ? river_source_bit : 0));
+        }
+    }
+    throw std::invalid_argument("river_link_byte: the receiver is not a neighbour");
+}
+
+double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
+                      double threshold_m2, vec2 at, vec2 across, vec2 up) {
+    if (links.nx() != area_m2.nx() || links.ny() != area_m2.ny()) {
+        throw std::invalid_argument("river_coverage: the areas are on a different grid");
+    }
+    // A segment reaches at most a cell from its start along each axis, so only
+    // starts within 1 + river_max_reach_cells of the pixel can cover it. The
+    // shader searches less far when pixels are small, with the same result.
+    const double search = 1.0 + river_max_reach_cells;
+    const auto first = [search](double p, int n) {
+        return static_cast<int>(std::clamp(std::ceil(p - search), 0.0, static_cast<double>(n)));
+    };
+    const auto last = [search](double p, int n) {
+        return static_cast<int>(
+            std::clamp(std::floor(p + search), -1.0, static_cast<double>(n - 1)));
+    };
+    double covered = 0.0;
+    for (int j = first(at.y, links.ny()); j <= last(at.y, links.ny()); ++j) {
+        for (int i = first(at.x, links.nx()); i <= last(at.x, links.nx()); ++i) {
+            const std::uint8_t link = links(i, j);
+            if ((link & river_source_bit) == 0 || !(area_m2(i, j) >= threshold_m2)) {
+                continue;
+            }
+            const int* offset = river_offsets[link & river_direction_mask];
+            covered = std::max(
+                covered, segment_coverage({at.x - i, at.y - j},
+                                          {static_cast<double>(offset[0]),
+                                           static_cast<double>(offset[1])},
+                                          across, up));
+        }
+    }
+    return covered;
+}
+
 double shown_height(double z_m, double exaggeration) {
     return std::max(z_m, sea_level_m) * exaggeration;
 }

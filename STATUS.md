@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S18, the first three steps of M2, are done. Next: S19.
+S19 (river and lake display) is approved and merged into `main`. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S19, the first four steps of M2, are done. Next is S20.
 
 ## Done
 
@@ -174,6 +174,59 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S
   - `Drainage` takes 20 bytes per cell (5 GiB at 16384²). Scaled from 4096², `route` would peak at about 21 GiB at 16384², and more with `--save` (estimates, not run).
   - Run in the debug app: 10 s with no input, with no sanitizer or GL debug messages.
   - Known limits: S16 and S17 snapshots have no `[climate]`, so Load keeps the panel's terrain, boundary and climate settings (and says so). Their lakes are then filled with the panel's edges, which may differ from the saved ones. `config.toml` files exported before S18 are rejected by `load_config` until `[climate]` is added by hand. The user decided on 2026-11-30 to leave old configs as they are.
+- S19: river and lake display. 250 tests, passing in debug and release. Approved by the user on 2026-12-01.
+  - App: `hydrology_map` computes fill, routing and drainage for Generate and Load; `MapData` keeps the receivers and `Drainage` (24 bytes per cell). Save now adds `drainage_area_m2`, `discharge_m3_s` and `lake_depth_m` (`lm::add_lake_depth_field`; `lmcli route --save` adds it too). Format stays v1.
+  - 2D: "Show sea and lakes" box (sea is now marked) and an overlay combo: off, rivers (default, from 1 km2, logarithmic slider, with the matching discharge) or log drainage area (viridis, half hillshade). With water hidden, the overlay runs across lake beds, never onto sea.
+  - 3D: sea and lakes at their water surfaces. This fixes S16's cut-off lakes. The user checked the lakes in 3D by eye on 2026-11-30: they look alright.
+  - 3D rivers: the approved plan left rivers 2D only; the user asked for them in 3D after trying it (2026-11-30). They are drawn in `terrain.frag` as segments from each river cell's centre to its receiver's, on dry ground only, in the 3D water colour, flat lit and hazed (not the 2D size gradient). Water is unchanged. The overlay combo and threshold slider show in 3D too; log drainage area is 2D only (the panel says so). The threshold is a uniform in 3D, but the slider still rebuilds the 2D colour copy.
+  - Earlier versions painted cells. Painting any cell with enough area, lakes and sea included, made lake edges blocky (about 9-36% of land pixels in lake cells repainted, six views at 512² and 2048²). Painting dry cells only gave dashed diagonals and gaps at water. On 2026-12-01 the user chose lines to receivers, one cell wide, with a minimum width on screen. The rule is RIVERS in `core/view3d.hpp`: at least 1.5 px wide up to 1.2 cells per pixel, beyond which the shape stays as at 1.2 and so narrows on screen, searching at most about 5x5 cells. `MapRenderer` uploads one more texture, a link byte per cell (R8UI). **The plan was wrong about the far fade (corrected, below) and about the cost.**
+  - 2D height colours (the user's choice, 2026-12-01): with sea and lakes shown they run from sea level to the highest ground, as in 3D, because with the sea painted over, land had lost the greens. With water hidden, and in the preview images, they still run from the lowest ground, so `--check-shading`, which draws without water, compares as before. Checked offscreen at 512² and 2048², all 6 combinations of water and overlay: one cell per pixel within 0.51 of 255 of independently computed colours, 4 cells per pixel within 1.3 of a block average; with water shown, the old ramp disagrees on over 10 % of cells. `--check-shading` passes and a 12 s debug run was clean.
+  - Shoreline rule changed from the approved plan: only **wet** neighbours lower a dry vertex's water level. With the planned rule (any neighbour), ground falling away beyond a rim pulled the shore inward. Two tests failed on it, and put back into a copy of the shader it gave 2,600-4,500 wrong pixels per view. Sea coasts are as in S14.
+  - Probe: also lake depth (or sea/none), area, discharge and flow direction. Numbers in brackets are written as Python's `repr` does (`lm::python_float`, since `toml_float` writes 1000000 as `1e+06`); 299,953 values matched Python, after a first run found large values written in plain notation.
+  - `tools/python/probe_snapshot.py <file> i j` prints a cell's saved values. It checks cell indexing and units, not the computation (S20). Flow direction is not saved.
+  - `--check-shading` passes (at most 1 of 255, default config, release). The debug app ran for 12 s with no input, and again, with 3D rivers, temporarily set to start in 3D, with no sanitizer or GL debug messages.
+  - Checked by a temporary program (not committed) that includes `controls.cpp`, on the Iris Xe, offscreen, release at 512², 2048² and 4096², and at 512² also with debug libraries, sanitizers and the GL debug callback (clean):
+    - 2D, all 6 combinations of water and overlay: one cell per pixel within 0.51 of 255 of the intended colour; 4 cells per pixel within 1.4 of a block average, so the mipmapped copy follows each change.
+    - 3D, near-vertical views at a lake and a coast, exaggeration 1 and 3, stride 1, 2 and 4: at every pixel centre inside the mesh triangles (away from their edges, and where the C++ water depth is over 1 cm), water or land as `vertex_water_depth` says, none wrong. Water pixels within 0.5 of 255.
+    - At 512²: the app's Save and Load gave back the same drainage and receivers; the probe's text at a river, lake, sea, land and outlet cell matched `probe_snapshot.py` (16 numbers, none differ).
+  - 3D river lines, checked on 2026-12-01 by a second temporary program (not committed), same GPU, offscreen, release, 512², 2048² and 4096² (stride 1, 2, 4):
+    - Shader against `river_coverage` (a temporary shader copy that outputs coverage), at pixel centres on visible land: near-vertical views, exaggeration 1 and 3, three thresholds and a view 8x farther out, worst difference 1.6 of 255. In a 25° view (512², 2048², 4096²), 0, 1 and 0 pixels differ by more than 8 (worst 6.3, 60, 5.2); the cause was not examined. With the C++ position shifted by 0.25 cells, 435 to 30,260 pixels per view differ by more than 8. Water pixels are the same with rivers on and off; so are land pixels with no coverage, but for one in each of two views (by 1 of 255).
+    - Steps with unpainted land along them (stride-1 mesh rule, 1 km2), old cell painting -> lines: dry to lake 54-60% -> 0; dry to sea 47-57% -> 0; lake to dry 19-25% -> 0; dry diagonal 100% (corner contact) -> 0.
+    - Pictures (512², `out/s19-lines/`): diagonals are continuous, and the channel through a one-cell lake is joined.
+    - Fitted view, 2560x1600, 3x. "Mean" is river coverage averaged over land pixels. "Swing" is the share of land pixels whose coverage changes by more than half while the view pans across one pixel in 8 steps.
+
+      | Grid | Mean: old / lines | Swing: old / lines |
+      |---|---|---|
+      | 512² | 3.74 / 5.24 % | 1.62 / 1.69 % |
+      | 2048² | 0.88 / 1.91 % | 0.47 / 2.17 % |
+      | 4096² | 0.43 / 0.95 % | 0.04 / 1.90 % |
+
+      The plan also multiplied the coverage by 1.2 / k beyond the cap (k cells per pixel). That was a mistake: the capped shape already narrows on screen. With the factor, mean coverage was 5.20, 1.01 and 0.25 % (swing 1.69, 0.83, 0.00 %), and rivers nearly vanished at 4096². Shown the pictures and counts, the user chose to remove it (2026-12-01). Far rivers are now thin, partly broken lines that shimmer more than the old painting did (judged from still pictures and the counts; motion not watched).
+    - GPU time per 3D frame at 2560x1600, ms, rivers off / lines / old painting. The plan expected lines to be cheaper close up; mostly they are not.
+
+      | Grid | Fitted | 5x closer | The same at 8° elevation |
+      |---|---|---|---|
+      | 512² | 1.2 / 4.9 / 3.1 | 2.4 / 4.3 / 4.1 | 2.1 / 4.3 / 3.8 |
+      | 2048² | 3.5 / 12.2 / 6.5 | 4.0 / 12.1 / 7.6 | 3.5 / 8.4 / 5.7 |
+      | 4096² | 4.6 / 15.6 / 8.1 | 5.1 / 16.7 / 9.4 | 4.7 / 11.2 / 7.2 |
+
+      Closer still (60 mesh steps from the target): lines 3.2, 5.3, 7.0; old 3.7, 5.0, 6.3. Reading the area only for segments that could raise the coverage gave the same picture and was slower, so it was dropped.
+    - Upload with the link bytes: 0.02, 0.15 and 0.64 s (the table below is from before them).
+    - `--check-shading` passes (at most 1 of 255). The debug app ran 12 s in 2D, and 12 s temporarily starting in 3D, with no sanitizer or GL debug messages.
+  - Times, release, the first temporary program, not in the app:
+
+    | Grid (51.2 km) | Generate (terrain, fill, routing, drainage) | Upload | River threshold change |
+    |---|---|---|---|
+    | 512² | 0.22 s | 0.01 s | 1 ms |
+    | 2048² | 3.7 s | 0.10 s | 3 ms |
+    | 4096² | 15.4 s | 0.42 s | 22 ms |
+
+    The window is frozen for Generate plus upload, now about 16 s at 4096² (S11: 7.8 s). No threading yet. The slider redraws while dragged.
+  - Snapshots from Save and `route --save` now have five f64 fields instead of two, 2.5x the size: 10.5 MB at 512², 671 MB at 4096². At 4096², `lmcli route --save` took 18.6 s with a 1.97 GiB peak, and `lmcli info`, with the same whole-file reader as Load (S7), 4.7 s with a 1.25 GiB peak. Load reads the three water fields, then ignores them and recomputes.
+  - Memory in the app was not measured. 16384² was not tried, nor the paths where the GPU cannot hold the water or drainage texture.
+  - The user reported 60 FPS in the app with a 4096² map (2026-12-01; window size, build, view and river setting not recorded).
+  - Not yet checked by eye in the app: rivers in 2D and 3D; for the 3D lines, a diagonal stretch close up, rivers entering a lake and the sea, a river leaving a lake, panning a fitted view at 2048² and 4096² (shimmer); the slider and combo, the log-area view, lakes and sea in 2D, a closed edge, the probe, the panel's height. Claude looked at offscreen pictures of the default map (fitted rivers and log area, 3D at 3x).
+  - Known limits: in 2D, zoomed out, rivers one cell wide are averaged and fade. 3D river lines: far away they are thin, partly broken and can shimmer, and a frame with rivers takes up to 16.7 ms (tables above). Lake-to-lake and lake-to-sea steps have no segment, so where the water breaks at a diagonal step the river does too, as before: 47, 38 and 28 steps with an area of 1 km2 or more have land on them (512², 2048², 4096²), all diagonal, none along the mesh's own diagonal split. A cell at base level with enough area but no donor with enough is a river in 2D and not in 3D. If the GPU cannot hold the link texture, 3D has no rivers although the panel still shows the controls (not tried). Dragging the river slider in 3D still rebuilds the 2D colour copy (22 ms at 4096²). With a stride above 1, rivers are placed per cell but lie on the coarser mesh, so they may miss its valley floors. In 3D, water on shore triangles slopes up towards the land; beside two water levels it slopes towards the lower; with a stride above 1, water lying wholly between mesh vertices is not drawn, and a lake's surface can slope down to lower dry ground. The river threshold stays at its value across Generate and Load: where one cell is at least that large (1 km2: dx of 1000 m or more), every land cell is a river, and above the largest area there are none. In 2D, sea and shallow lakes look much alike.
 
 ## Conventions (later steps depend on these)
 
@@ -211,7 +264,7 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S
 - **Shaders** live in `shaders/` and are read at run time through the `LM_SHADER_DIR` compile definition.
 - **`View2D` is the only screen <-> world transform.** The probe and later overlays use it. Its pixels are framebuffer pixels with y up (as `gl_FragCoord`); SDL/ImGui mouse positions are window units with y down.
 - **Zoomed out, the map shows an average** of nearby cells' colours (`MapRenderer`'s mipmapped colour texture, built at upload). Where the GPU cannot make it (16384² on the Iris Xe), the map shows one cell per pixel and can shimmer.
-- **The colour ramp exists three times**, in `src/io/preview.cpp`, `shaders/map.frag` and `shaders/terrain.frag`; change all together. The first two span the lowest to the highest ground, the 3D one sea level to the highest. `terrain.frag` uses the ramp's grey for rock. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it, and it does not cover the 3D shaders).
+- **The colour ramp exists three times**, in `src/io/preview.cpp`, `shaders/map.frag` and `shaders/terrain.frag`; change all together. The preview spans the lowest to the highest ground, and so does the 2D map with water hidden; the 2D map with water shown, and the 3D view, span sea level to the highest. `terrain.frag` uses the ramp's grey for rock. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it, and it does not cover the 3D shaders).
 - **The GPU elevation copy is float32, for display only.** Anything that reports values reads the double fields.
 - **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
 - **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. An `LSAN_OPTIONS` setting in a preset would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
@@ -223,11 +276,15 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S
 - **Orbit camera angles:** `azimuth_deg` is the compass bearing the camera looks along, clockwise from north (0 looks north from the south). `elevation_deg` stays in 1..89. The app's `ViewState` keeps the 2D view and the 3D camera apart.
 - **Keep the camera within its limits** (`core/view3d.hpp`): an exception ends the app, and `look_at` and `perspective` throw on bad input.
 - **The 3D target's height** is set by the app every frame from the double field, as `shown_height` of the ground there; the camera functions never read the elevation field.
-- **Drawn heights:** the 3D view draws `max(z, sea_level_m) * exaggeration`. Every height given to the camera functions (`HeightRange`, `ground_z_m`, `target.z`) must be a drawn one (`shown_height`, `shown_heights`). `shown_height` assumes sea level is 0 (a `static_assert` holds it). Exaggeration is a view setting, kept in `ViewState`; it is not saved in configs or snapshots.
-- **The lighting normal exists twice**, in `mesh_normal` (`core/view3d.cpp`) and `shaders/terrain.vert`, and so does the sea lift (`shown_height`); change both together. `ctest` covers only the C++ ones.
+- **Drawn heights:** the 3D view draws each cell's `drawn_level` (sea level on sea, `z + lake_depth` on lakes, else `z`) times the exaggeration. Every height given to the camera functions (`HeightRange`, `ground_z_m`, `target.z`) must be a drawn one: `shown_height` of the **filled** height, and `shown_heights` of the ground's range, which bounds it. `shown_height` assumes sea level is 0 (a `static_assert` holds it). Exaggeration is a view setting, kept in `ViewState`; it is not saved in configs or snapshots.
+- **The lighting normal exists twice**, in `mesh_normal` (`core/view3d.cpp`) and `shaders/terrain.vert`, and so do `drawn_level` and `vertex_water_depth` (with `shown_height`'s sea lift as the fallback without a water texture); change both together. `ctest` covers only the C++ ones.
+- **Sea and lakes reach the GPU as one texture** of water values (`core/view3d.hpp`: -1 sea, depth on lakes, 0 dry), which both views read. Do not guess sea from the float elevation.
+- **The 2D water, river and area colours** are in `shaders/map.frag` only. The 3D view draws sea, lakes and rivers in one colour (`water` in `terrain.frag`).
+- **The two views draw rivers differently.** Both show drainage area >= threshold and never start a river on sea. 2D (`shaders/map.frag`) colours cells, and not lake cells while water is shown. 3D draws segments from cell to receiver on dry ground; which cells have one is `river_link_byte` (`core/view3d.cpp`), computed on the CPU at upload, lake outflow included.
+- **The 3D river coverage rule exists twice**, in `river_coverage` (`core/view3d.cpp`) and `shaders/terrain.frag`, with its constants and direction codes (the order of `FlowDirection`); change both together. `ctest` covers only the C++ one.
 - **Mesh vertices are at cell centres**, every stride-th cell and always the last, so the mesh ends half a cell inside the 2D map's edge. The rule exists twice, in `mesh_vertex_cell` (`core/view3d.cpp`) and `shaders/terrain.vert`; change both together. `ctest` covers only the C++ one.
 - **3D precision:** vertex x and y are relative to the centre of the cell under the camera's target (the anchor). The shader subtracts cell indices as integers, and the large offset goes into the double matrix (`view_projection`).
-- **The haze rule exists twice**, in `haze_amount` (`core/view3d.cpp`) and `shaders/terrain.frag`; change both together. `ctest` covers only the C++ one. Anything else drawn in the 3D view (S19's rivers and lakes) should be hazed by the same rule.
+- **The haze rule exists twice**, in `haze_amount` (`core/view3d.cpp`) and `shaders/terrain.frag`; change both together. `ctest` covers only the C++ one. Anything else drawn in the 3D view should be hazed by the same rule (S19's water is part of the terrain shader).
 - **The sky's horizon colour is also the haze colour.** Both sky colours are written once, in `render/terrain_view.cpp`.
 - **Screenshots are scene only:** `main.cpp` takes them after the map or 3D view is drawn and before ImGui. Anything that must appear in them has to be drawn before that point.
 - **Texture names change on every upload.** Ask `MapRenderer` for them at each draw and never keep them.
@@ -235,7 +292,7 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S
 
 ## Next action
 
-S19: river and lake display (`IMPLEMENTATION.md`, M2).
+S20: independent check and timing (`IMPLEMENTATION.md`, M2), on a new `step/s20-...` branch.
 
 ## Open questions
 

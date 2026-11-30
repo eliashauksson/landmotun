@@ -231,6 +231,8 @@ TEST_CASE("drainage: the fields go into a snapshot, which loading ignores", "[dr
 
     lm::Snapshot snapshot = lm::to_snapshot(world, lm::format_config(config, ""));
     lm::add_drainage_fields(snapshot, r.drainage);
+    const lm::DepressionFill fill = lm::fill_depressions(world.bedrock, config.boundary);
+    lm::add_lake_depth_field(snapshot, fill);
     const fs::path path = fs::path(LM_TEST_TMP_DIR) / "drainage_fields.lmsnap";
     lm::write_snapshot(path, snapshot);
     const lm::Snapshot read = lm::read_snapshot(path);
@@ -239,7 +241,12 @@ TEST_CASE("drainage: the fields go into a snapshot, which loading ignores", "[dr
     const lm::Field2D<double>* discharge = read.find("discharge_m3_s");
     REQUIRE(area != nullptr);
     REQUIRE(discharge != nullptr);
+    const lm::Field2D<double>* depth = read.find("lake_depth_m");
+    REQUIRE(depth != nullptr);
     std::size_t different = 0;
+    for (std::size_t k = 0; k < world.bedrock.size(); ++k) {
+        different += depth->values()[k] != fill.lake_depth.values()[k];
+    }
     for (std::size_t k = 0; k < world.bedrock.size(); ++k) {
         different += area->values()[k] != r.drainage.area_m2.values()[k];
         different += discharge->values()[k] != r.drainage.discharge_m3_s.values()[k];

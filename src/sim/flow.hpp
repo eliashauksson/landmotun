@@ -79,4 +79,17 @@ struct FlowRouting {
 // them unchanged.
 FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill);
 
+// The compass direction from a cell to its receiver (north is towards larger j).
+// none is a cell that is its own receiver: flow ends there.
+enum class FlowDirection { none, north, north_east, east, south_east, south, south_west, west,
+                           north_west };
+
+// The direction of cell (i, j), which must be inside the grid, given the
+// receivers of a FlowRouting. Throws std::invalid_argument if the receiver is
+// neither the cell itself nor one of its 8 neighbours.
+FlowDirection flow_direction(const Field2D<std::uint32_t>& receiver, int i, int j);
+
+// "none", "N", "NE", "E", "SE", "S", "SW", "W" or "NW".
+const char* flow_direction_name(FlowDirection direction);
+
 }  // namespace lm

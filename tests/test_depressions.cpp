@@ -376,3 +376,18 @@ TEST_CASE("fill: bad input is rejected", "[depressions]") {
         CHECK_THROWS_AS(lm::fill_depressions(z, all_open), std::invalid_argument);
     }
 }
+
+TEST_CASE("fill: the lake depth record needs the snapshot's grid", "[depressions]") {
+    const lm::Field2D<double> z(4, 3, 10.0, 0.0, 0.0, 5.0);
+    const lm::DepressionFill fill = lm::fill_depressions(z, all_open);
+    lm::Snapshot snapshot;
+    snapshot.nx = 4;
+    snapshot.ny = 2;
+    snapshot.dx_m = 10.0;
+    CHECK_THROWS_AS(lm::add_lake_depth_field(snapshot, fill), std::invalid_argument);
+    CHECK(snapshot.fields.empty());
+    snapshot.ny = 3;
+    lm::add_lake_depth_field(snapshot, fill);
+    REQUIRE(snapshot.fields.size() == 1);
+    CHECK(snapshot.fields[0].name == "lake_depth_m");
+}

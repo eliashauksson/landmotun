@@ -1,6 +1,8 @@
 // The 2D map: elevation coloured by height and hillshaded, drawn by
 // shaders/map.frag. At one cell per pixel or closer, each pixel shows its
-// cell's colour, which matches the CPU preview colour.png (io/preview.hpp).
+// cell's colour, which with water and drainage off matches the CPU preview
+// colour.png (io/preview.hpp). With water shown, the height colours start at
+// sea level instead of at the lowest ground.
 // Zoomed out further, each pixel shows an average of the nearby cells'
 // colours, taken from downscaled copies of the coloured map (mipmaps). Without
 // that, panning changes which single cell a pixel picks, and the map shimmers.
@@ -8,11 +10,29 @@
 // make them (16384 x 16384 on Intel Iris Xe), the map is still shown, with one
 // cell per pixel at every zoom, and can shimmer.
 //
-// LAKES. Where the lake depth is above 0 and lakes are shown, the cell gets a
-// flat water colour, darker the deeper, with no hillshade. This is drawn by the
-// map shader only: the CPU previews have no lakes, and neither has the 3D view.
-// The lake depth takes 4 more bytes per cell of GPU memory. If the GPU cannot
-// hold it, the map is shown without lakes (has_lake_overlay).
+// WATER. The water texture holds each cell's water value (core/view3d.hpp): -1
+// on sea, the depth on a lake, 0 on dry ground. Where water is shown, sea is a
+// flat sea blue and a lake a flat blue, darker the deeper, with no hillshade.
+// The 3D view reads the same texture. It takes 4 more bytes per cell of GPU
+// memory. If the GPU cannot hold it, the map is shown without water
+// (has_water_overlay).
+//
+// DRAINAGE. One of two overlays can show the drainage area, never on sea:
+// rivers (cells with at least the threshold area in a flat river blue, darker
+// the larger) or the log of the area on every cell, on its own colour scale from
+// one cell to the map's largest area, hillshaded. Where water is shown it hides
+// the overlay on lake cells; where water is hidden, the overlay runs on across
+// lake beds. The area takes another 4 bytes per cell. If the GPU cannot hold it,
+// or the water texture (which says where the sea is), there is no drainage
+// overlay (has_drainage_overlay). Zoomed out, a river one cell wide is averaged
+// with its surroundings and fades.
+//
+// The 3D view draws rivers as segments from cell to receiver (core/view3d.hpp,
+// RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
+// cell. It is made only if the area texture is; without it the 3D view has no
+// rivers. The 2D map does not read it.
+//
+// The CPU previews (io/preview.hpp) have neither water nor drainage.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once
@@ -24,8 +44,11 @@
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "render/shader.hpp"
+#include "sim/depressions.hpp"
 
 namespace lm {
+
+enum class DrainageOverlay { off, rivers, log_area };
 
 // Must be destroyed while its GL context is still current.
 class MapRenderer {
@@ -36,26 +59,41 @@ public:
     MapRenderer(const MapRenderer&) = delete;
     MapRenderer& operator=(const MapRenderer&) = delete;
 
-    // Copies z and lake_depth (both metres, on the same grid) to the GPU as
-    // 32-bit floats, replacing any earlier map, and tries to build the coloured
-    // copy and its mipmaps (see above). These are for display only; nothing
-    // reads them back into the simulation. Leaves the default framebuffer
-    // bound. Throws std::invalid_argument for an empty field, grids of
-    // different sizes or a value that is not finite as a float, and
-    // std::runtime_error if the map is too large for the GPU. After a throw the
-    // earlier map is still there. A lake texture that cannot be made is not an
-    // error (see LAKES).
-    void upload(const Field2D<double>& z, const Field2D<double>& lake_depth);
+    // Copies z (metres), the water values from fill and the drainage area (m^2),
+    // all on the same grid, to the GPU as 32-bit floats, and the link bytes made
+    // from fill and receiver (FlowRouting::receiver, of that fill), replacing any
+    // earlier map, and tries to build the coloured copy and its mipmaps (see
+    // above).
+    // These are for display only; nothing reads them back into the simulation.
+    // Leaves the default framebuffer bound. Throws std::invalid_argument for an
+    // empty field, grids of different sizes, a value that is not finite as a
+    // float or a receiver that is not the cell or a neighbour (checked only if
+    // the area texture is made), and std::runtime_error if the map is too large for the GPU. After a
+    // throw the earlier map is still there. A water or drainage texture that
+    // cannot be made is not an error (see WATER and DRAINAGE).
+    void upload(const Field2D<double>& z, const DepressionFill& fill,
+                const Field2D<double>& drainage_area_m2,
+                const Field2D<std::uint32_t>& receiver);
 
-    // Whether the uploaded map's lakes can be drawn.
-    bool has_lake_overlay() const { return lake_texture_ != 0; }
+    // Whether the uploaded map's water, and its drainage, can be drawn.
+    bool has_water_overlay() const { return water_texture_ != 0; }
+    bool has_drainage_overlay() const { return area_texture_ != 0; }
 
-    // Whether draw() shows lakes; true at first, and kept across uploads. A
-    // change rebuilds the coloured copy. If that fails, the map is drawn with
-    // one cell per pixel at every zoom, so it never shows the old setting.
-    // Leaves the default framebuffer bound.
-    void set_show_lakes(bool show);
-    bool show_lakes() const { return show_lakes_; }
+    // What draw() shows: at first water, and rivers from 1 km^2. All three are
+    // kept across uploads. A change that alters the picture rebuilds the
+    // coloured copy. If that fails, the map is drawn with one cell per pixel at
+    // every zoom, so it never shows the old setting. These leave the default
+    // framebuffer bound. The threshold must be above 0, else
+    // std::invalid_argument.
+    void set_show_water(bool show);
+    bool show_water() const { return show_water_; }
+    void set_overlay(DrainageOverlay overlay);
+    DrainageOverlay overlay() const { return overlay_; }
+    void set_river_threshold_m2(double area_m2);
+    double river_threshold_m2() const { return river_threshold_m2_; }
+
+    // The uploaded map's largest drainage area, m^2. 0 before upload().
+    double max_drainage_area_m2() const { return area_max_; }
 
     // The uploaded map's grid and elevation range. All zero before upload().
     const MapExtent& extent() const { return extent_; }
@@ -66,6 +104,14 @@ public:
     // for the 3D view (render/terrain_view.hpp). 0 before upload(). upload()
     // replaces it, so ask each time it is used and never keep the value.
     unsigned elevation_texture() const { return texture_; }
+    // The same for the water values (see WATER); also 0 if the GPU could not
+    // hold them.
+    unsigned water_texture() const { return water_texture_; }
+    // The drainage area in m^2, R32F, same layout; 0 if there is none. For the
+    // 3D view's rivers.
+    unsigned area_texture() const { return area_texture_; }
+    // The link bytes, R8UI, same layout; 0 if there is none.
+    unsigned flow_texture() const { return flow_texture_; }
 
     // Draws the map over the whole viewport of the current framebuffer, with
     // background (RGB, each in [0, 1]) outside the map. Draws nothing before
@@ -75,7 +121,7 @@ public:
 
     // For checking the shader: draws into an offscreen RGBA8 buffer with one
     // pixel per cell, always computing each cell's colour from the elevation
-    // (never from the coloured copy) and never showing lakes, and returns RGB
+    // (never from the coloured copy), showing neither water nor drainage, and returns RGB
     // bytes, north-up, laid out like colour_pixels(). Binds the default
     // framebuffer afterwards. Throws
     // std::runtime_error before upload() or if the buffer cannot be made.
@@ -87,35 +133,51 @@ private:
     struct Source {
         unsigned elevation = 0;  // R32F, texel (i, j) = cell (i, j)
         unsigned colour = 0;     // RGBA8 with mipmaps, same layout; 0 if none
-        unsigned lake_depth = 0;  // R32F, same layout; 0 if none
+        unsigned water = 0;      // R32F, same layout; 0 if none
+        unsigned area = 0;       // R32F, same layout; 0 if none, and without water
         MapExtent extent;
         double z_min = 0.0;
         double z_max = 0.0;
+        double area_max = 0.0;  // largest drainage area, m^2
+    };
+
+    // What is drawn over the ground.
+    struct Layers {
+        bool water = false;
+        DrainageOverlay overlay = DrainageOverlay::off;
     };
 
     // Draws into the bound framebuffer. With use_colour_texture false the
     // shader computes each cell's colour and source.colour is not used; only
-    // then does show_lakes matter, as the coloured copy has it built in.
-    void draw_pass(const Source& source, bool use_colour_texture, bool show_lakes,
+    // then do layers matter, as the coloured copy has them built in.
+    void draw_pass(const Source& source, bool use_colour_texture, Layers layers,
                    const View2D& view, ViewportPx viewport, float background_r,
                    float background_g, float background_b) const;
 
     Source current() const;
+    Layers layers() const { return {show_water_, overlay_}; }
 
-    // The coloured copy of source's map, with lakes if show_lakes_, or 0 if the
-    // GPU cannot make it. source.colour is not used. Leaves the default
-    // framebuffer bound.
+    // The coloured copy of source's map with the chosen layers, or 0 if the GPU
+    // cannot make it. source.colour is not used. Leaves the default framebuffer
+    // bound.
     unsigned make_colour_texture(const Source& source) const;
+    // After a change of what is shown.
+    void remake_colour_texture();
 
     ShaderProgram program_;
     unsigned vao_ = 0;  // empty: the vertex shader needs no vertex data
     unsigned texture_ = 0;
     unsigned colour_texture_ = 0;  // 0 if the GPU could not make it
-    unsigned lake_texture_ = 0;    // 0 if the GPU could not make it
-    bool show_lakes_ = true;
+    unsigned water_texture_ = 0;   // 0 if the GPU could not make it
+    unsigned area_texture_ = 0;    // 0 if the GPU could not make it
+    unsigned flow_texture_ = 0;    // 0 if the GPU could not make it
+    bool show_water_ = true;
+    DrainageOverlay overlay_ = DrainageOverlay::rivers;
+    double river_threshold_m2_ = 1e6;
     MapExtent extent_;
     double z_min_ = 0.0;
     double z_max_ = 0.0;
+    double area_max_ = 0.0;
 };
 
 }  // namespace lm
