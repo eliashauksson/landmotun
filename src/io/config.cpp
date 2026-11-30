@@ -8,10 +8,11 @@
 #include <fstream>
 #include <limits>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <variant>
 
-#include "io/pgm16.hpp"  // toml_float
+#include "io/toml_write.hpp"
 
 namespace lm {
 
@@ -189,6 +190,38 @@ private:
 };
 
 }  // namespace
+
+std::string format_config(const Config& config, std::string_view header_comment) {
+    const MapConfig& map = config.map;
+    const TerrainConfig& terrain = config.terrain;
+    if (terrain.seed >
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
+        throw std::invalid_argument("format_config: seed is too large for a TOML integer");
+    }
+
+    std::string out;
+    std::string_view rest = header_comment;
+    while (!rest.empty()) {
+        const std::size_t end = rest.find('\n');
+        out += "# " + std::string(rest.substr(0, end)) + "\n";
+        rest = end == std::string_view::npos ? std::string_view{} : rest.substr(end + 1);
+    }
+    out += "# cell size dx = " + toml_float(map.dx_m()) + " m\n";
+
+    // A new key must be added here, to the schema above and to parse_config.
+    out += "\n[map]\n";
+    out += "width_m = " + toml_float(map.width_m) + "\n";
+    out += "nx = " + std::to_string(map.nx) + "\n";
+    out += "ny = " + std::to_string(map.ny) + "\n";
+    out += "\n[terrain]\n";
+    out += "seed = " + std::to_string(terrain.seed) + "\n";
+    out += "base_wavelength_m = " + toml_float(terrain.base_wavelength_m) + "\n";
+    out += "relief_m = " + toml_float(terrain.relief_m) + "\n";
+    out += "octaves = " + std::to_string(terrain.octaves) + "\n";
+    out += "lacunarity = " + toml_float(terrain.lacunarity) + "\n";
+    out += "gain = " + toml_float(terrain.gain) + "\n";
+    return out;
+}
 
 Config parse_config(std::string_view text, std::string_view source) {
     const toml::Document doc = toml::parse(text, source);

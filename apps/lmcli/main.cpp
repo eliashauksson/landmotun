@@ -4,17 +4,27 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <numbers>
 #include <optional>
+#include <stdexcept>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "core/field2d.hpp"
+#include "core/hash.hpp"
 #include "core/version.hpp"
+#include "io/config.hpp"
 #include "io/pgm16.hpp"
 #include "io/png.hpp"
+#include "io/preview.hpp"
+#include "sim/hillshade.hpp"
 #include "sim/noise.hpp"
+#include "sim/terrain.hpp"
+#include "sim/world.hpp"
 
 namespace {
 
@@ -28,7 +38,10 @@ void print_usage(std::ostream& out) {
            "  --help            show this help\n"
            "  test-image <dir>  write gradient.png and pattern.pgm (+ pattern.toml) to <dir>\n"
            "  noise-image <dir> [--seed N]\n"
-           "                    write noise.png, one octave of gradient noise (seed 1)\n";
+           "                    write noise.png, one octave of gradient noise (seed 1)\n"
+           "  generate <config> --out <dir>\n"
+           "                    generate terrain and write bedrock.pgm (+ bedrock.toml),\n"
+           "                    hillshade.png, colour.png and config.toml to <dir>\n";
 }
 
 // 256 x 64 RGB: red rises left to right, green rises top to bottom, blue is
@@ -119,6 +132,58 @@ int cmd_noise_image(const fs::path& dir, std::uint64_t seed) {
     return 0;
 }
 
+void write_text(const fs::path& path, std::string_view text) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    out.write(text.data(), static_cast<std::streamsize>(text.size()));
+    out.close();
+    if (!out) {
+        throw std::runtime_error("cannot write " + path.string());
+    }
+}
+
+int cmd_generate(const fs::path& config_path, const fs::path& dir) {
+    // Load first, so a bad config creates nothing.
+    const lm::Config config = lm::load_config(config_path);
+    const lm::World world = lm::generate_world(config);
+    const lm::Field2D<double>& z = world.bedrock;  // there is no sediment yet
+    const lm::Field2D<double> shade = lm::hillshade(z);
+
+    fs::create_directories(dir);
+    const fs::path pgm = dir / "bedrock.pgm";
+    const fs::path hillshade_png = dir / "hillshade.png";
+    const fs::path colour_png = dir / "colour.png";
+    const fs::path resolved = dir / "config.toml";
+    lm::write_height_pgm(pgm, z);
+    lm::write_grey_png(hillshade_png, shade);
+    lm::write_colour_png(colour_png, z, shade);
+    write_text(resolved,
+               lm::format_config(config, "Resolved config, written by " + lm::version_string()));
+    for (const fs::path& path :
+         {pgm, lm::pgm16_sidecar_path(pgm), hillshade_png, colour_png, resolved}) {
+        std::cout << "wrote " << path.string() << '\n';
+    }
+
+    const std::vector<lm::FbmOctave> octaves = lm::fbm_octaves(config.terrain);
+    const int kept = lm::fbm_kept_octaves(octaves, z.dx());
+    const auto values = z.values();
+    const auto [lo, hi] = std::minmax_element(values.begin(), values.end());
+    double sum = 0.0;
+    for (const double v : values) {
+        sum += v;
+    }
+    std::cout << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m, map "
+              << z.width_m() / 1000.0 << " x " << z.height_m() / 1000.0 << " km\n"
+              << "octaves kept " << kept << " of " << octaves.size() << '\n'
+              << "elevation min " << *lo << " m  max " << *hi << " m  mean "
+              << sum / static_cast<double>(values.size()) << " m\n"
+              << "bedrock hash " << std::hex << std::setw(16) << std::setfill('0')
+              << lm::hash_field(z) << std::dec << '\n';
+    if (kept == 0) {
+        std::cerr << "lmcli: warning: every octave is shorter than 2 dx; the terrain is flat\n";
+    }
+    return 0;
+}
+
 // The whole text must be an unsigned decimal integer that fits in 64 bits.
 std::optional<std::uint64_t> parse_seed(std::string_view text) {
     std::uint64_t value = 0;
@@ -155,6 +220,10 @@ int run(int argc, char** argv) {
         if (const auto seed = parse_seed(argv[4])) {
             return cmd_noise_image(argv[2], *seed);
         }
+    }
+
+    if (cmd == "generate" && argc == 5 && std::string_view(argv[3]) == "--out") {
+        return cmd_generate(argv[2], argv[4]);
     }
 
     std::cerr << "lmcli: unknown command or wrong arguments: '" << cmd << "'\n\n";

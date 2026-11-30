@@ -10,6 +10,7 @@
 
 #include "core/field2d.hpp"
 #include "io/pgm16.hpp"
+#include "io/toml_write.hpp"
 
 using lm::Field2D;
 

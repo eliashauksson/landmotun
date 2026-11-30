@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S6.
+None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S7.
 
 ## Done
 
@@ -27,25 +27,34 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S6.
   - `lm::toml::parse(text, source)` (`src/io/toml_subset.hpp`, which lists the subset). Everything it accepts is valid TOML 1.0 that Python's `tomllib` reads identically; checked once with about 300,000 random inputs (script not committed).
   - `lm::Config` (`MapConfig` with `dx_m()`, `TerrainConfig`) as plain structs in `src/core/config.hpp`.
   - `lm::parse_config(text, source)` and `lm::load_config(path)` (`src/io/config.hpp`). Errors are `lm::ConfigError` with `source()` and `line()` (0 = no line).
-  - `configs/default.toml`. There is no lmcli command for configs yet.
+  - `configs/default.toml`.
+- S6: terrain generation. 99 tests, passing in debug and release. Images checked by eye.
+  - `lm_sim`: `fbm_octaves`, `fbm_kept_octaves`, `fbm_height_m`, `generate_bedrock` (`sim/terrain.hpp`); `World { bedrock, sediment }` with `elevation()`, and `generate_world(config)` (`sim/world.hpp`); `hillshade` (`sim/hillshade.hpp`).
+  - `lm_io`: `quantise16`, `write_height_pgm`, `grey_pixels`, `colour_pixels`, `write_grey_png`, `write_colour_png` (`io/preview.hpp`). They take `Field2D`, so the app can reuse them.
+  - `lm::format_config(config, header_comment)` writes a config that `parse_config` reads back to an equal `Config`. `toml_float` and `toml_string` are now in `io/toml_write.hpp`.
+  - `lmcli generate <config> --out <dir>` writes `bedrock.pgm` (+ `.toml`), `hillshade.png`, `colour.png`, `config.toml`.
+  - Golden bedrock hashes, the same in both presets: 256², seed 7 (inline config in `tests/test_terrain.cpp`) `a485ae217d71aba7`; `configs/default.toml` as of S6 `90f268b890dfa4eb` (not tested). The 256² hash and the pinned point values were reproduced by a separate Python version written from the headers (not committed).
+  - Model card `docs/models/terrain-noise.md`.
 
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
 - **Noise range:** |n| <= sqrt(2)/2 for a single octave.
-- **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, and in `parse_config` with its range check.
-- **For S6:** `relief_m` is only described as the vertical scale; S6 defines how fBm maps to height. When S6 writes the resolved config, consider moving `toml_float` and `toml_string` out of `src/io/pgm16.cpp` next to the TOML parser (`config.cpp` includes `pgm16.hpp` only for `toml_float`).
+- **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, and in `format_config`.
+- **The fBm definition is frozen** (written out in `src/sim/terrain.hpp`): octave draws, offsets, the Nyquist rule (octaves with wavelength < 2·dx are left out), and normalisation over all configured octaves. Changing it changes all generated terrain.
+- **`relief_m` is a bound** (|z| <= relief_m), not the typical height range. With default settings, maps typically reach 0.5·relief_m, with a standard deviation of 0.17·relief_m. The share below 0 m is 49 % at the median but 25–79 % across 200 seeds (matters for sea in S14 and S16). The user kept this mapping after seeing these numbers.
+- **Hillshade:** sun azimuth clockwise from north (default 315°, altitude 45°). Edge cells replicate neighbours. S9's shader should match it.
+- **PGM quantisation:** offset = min, scale = (max − min)/65535; scale 1 for a flat field.
 - **For S7:** the config text embedded in a snapshot is a record only. Loading restores state from the fields and does not re-parse it, so keys added later don't break old snapshots.
-- **For S6:** drop or fade out fBm octaves with wavelength below 2·dx (Nyquist).
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
-- **PGM sample meaning:** `value = offset + scale * code`. Quantising doubles to codes (choosing scale and offset) is S6 work.
+- **PGM sample meaning:** `value = offset + scale * code`.
 - **Sidecar:** same path with `.toml` (`pgm16_sidecar_path()`), table `[pgm16]` with `file`, `nx`, `ny`, `scale`, `offset`, `dx_m`, `origin_x_m`, `origin_y_m`, `row_order = "north_up"`.
 - **Python `read_pgm16`** returns file order, shape `(ny, nx)`: field cell `(i, j)` is `arr[ny-1-j, i]`.
 - Tests that write files use `LM_TEST_TMP_DIR` (in the build tree), with a unique file name per test case.
 
 ## Next action
 
-S6: terrain generation command (fBm, `World` with `bedrock` and `sediment`, CPU hillshade, `lmcli generate`, golden test, model card `docs/models/terrain-noise.md`).
+S7: snapshots (`.lmsnap` format, `lmcli generate --save`, `lmcli info`, Python `read_snapshot()` and `inspect_snapshot.py`).
 
 ## Open questions
 

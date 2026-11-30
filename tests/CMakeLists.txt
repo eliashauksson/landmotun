@@ -3,10 +3,13 @@ add_executable(lm_tests
     test_config.cpp
     test_field2d.cpp
     test_hash.cpp
+    test_hillshade.cpp
     test_noise.cpp
     test_pgm16.cpp
     test_png.cpp
+    test_preview.cpp
     test_rng.cpp
+    test_terrain.cpp
     test_toml_subset.cpp)
 target_link_libraries(lm_tests PRIVATE lm_core lm_sim lm_io lm_options Catch2::Catch2WithMain)
 

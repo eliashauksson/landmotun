@@ -215,3 +215,32 @@ TEST_CASE("config: files that cannot be read", "[config]") {
         }
     }
 }
+
+TEST_CASE("format_config: the written text reads back to an equal config", "[config]") {
+    const auto round_trips = [](const Config& config) {
+        const std::string text = lm::format_config(config, "two header\nlines");
+        CAPTURE(text);
+        CHECK(lm::parse_config(text, "resolved.toml") == config);
+    };
+    round_trips(lm::parse_config(base_text, "c.toml"));
+    round_trips(lm::load_config(fs::path(LM_SOURCE_DIR) / "configs" / "default.toml"));
+
+    // Values that need all their digits, an exponent, and the largest seed.
+    Config awkward;
+    awkward.map = {1e+20, 3, 16384};
+    awkward.terrain = {static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()),
+                       0.1 + 0.2, 0.0, 32, 1.0000000000000002, 1e-300};
+    round_trips(awkward);
+}
+
+TEST_CASE("format_config: header comment and cell size", "[config]") {
+    const std::string text =
+        lm::format_config(lm::parse_config(base_text, "c.toml"), "made by a test");
+    CHECK(text.starts_with("# made by a test\n# cell size dx = 100.0 m\n"));
+}
+
+TEST_CASE("format_config: a seed too large for TOML is rejected", "[config]") {
+    Config c = lm::parse_config(base_text, "c.toml");
+    c.terrain.seed = std::uint64_t{1} << 63;
+    CHECK_THROWS_AS(lm::format_config(c, ""), std::invalid_argument);
+}
