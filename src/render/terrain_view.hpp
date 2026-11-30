@@ -1,7 +1,8 @@
 // The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
 // the 2D hillshade's sun and coloured by elevation and slope, with water where
-// the ground is below sea level. Drawn by shaders/terrain.vert and
-// terrain.frag. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
+// the ground is below sea level, against a sky, with distant ground fading into
+// haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
+// sky.frag. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
 // shader works out each vertex from its number and reads the elevation texture
 // that MapRenderer uploaded.
 //
@@ -20,14 +21,15 @@ namespace lm {
 // Must be destroyed while its GL context is still current.
 class TerrainRenderer {
 public:
-    // shader_dir holds terrain.vert and terrain.frag. Throws std::runtime_error.
+    // shader_dir holds the terrain and sky shaders. Throws std::runtime_error.
     explicit TerrainRenderer(const std::filesystem::path& shader_dir);
     ~TerrainRenderer();
     TerrainRenderer(const TerrainRenderer&) = delete;
     TerrainRenderer& operator=(const TerrainRenderer&) = delete;
 
-    // Draws map's surface over the whole viewport of the current framebuffer,
-    // whose colour and depth buffers the caller has cleared (clear_framebuffer).
+    // Draws the sky and map's surface over the whole viewport of the current
+    // framebuffer, whose colour and depth buffers the caller has cleared
+    // (clear_framebuffer).
     // Without a depth buffer the picture is wrong. Heights are drawn times
     // exaggeration (> 0), and camera.target.z must be such a drawn height
     // (core/view3d.hpp). Leaves the depth test off. Draws nothing before
@@ -37,6 +39,7 @@ public:
 
 private:
     ShaderProgram program_;
+    ShaderProgram sky_program_;
     unsigned vao_ = 0;  // empty: the vertex shader needs no vertex data
 };
 

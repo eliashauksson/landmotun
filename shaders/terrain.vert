@@ -24,6 +24,7 @@ uniform float u_exaggeration;   // drawn height / true height
 
 out float v_elevation;  // true elevation, metres, also below sea level
 out vec2 v_slope;       // true (dz/dx, dz/dy)
+out vec3 v_position;    // as drawn, relative to the anchor, for the haze
 
 // texelFetch outside the texture is undefined, so callers clamp the cell.
 float elevation(int i, int j) {
@@ -57,5 +58,6 @@ void main() {
     // The cells are subtracted as integers, which is exact; only the small
     // offset from the anchor is then rounded to float.
     vec2 offset = vec2(cell - u_anchor_cell) * u_dx;
-    gl_Position = u_mvp * vec4(offset, max(z, u_sea_level) * u_exaggeration, 1.0);
+    v_position = vec3(offset, max(z, u_sea_level) * u_exaggeration);
+    gl_Position = u_mvp * vec4(v_position, 1.0);
 }

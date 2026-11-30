@@ -1,6 +1,6 @@
 // The settings panel: the 2D/3D switch, the map's config, Generate, Save, Load,
-// Export and the cell probe. The work itself is done by the same lm_sim and
-// lm_io functions that lmcli calls.
+// Export, the screenshot button and the cell probe. The terrain and file work is
+// done by the same lm_sim and lm_io functions that lmcli calls.
 #pragma once
 
 #include <optional>
@@ -31,6 +31,10 @@ struct ControlsState {
     MapData map;          // must be the map last uploaded to the renderer
     std::string snapshot_path;
     std::string export_dir;
+    std::string screenshot_dir;
+    // Set by the button or F12; the app takes the picture once this frame's map
+    // or 3D view is drawn (save_screenshot).
+    bool screenshot_requested = false;
     std::optional<double> generate_seconds;  // set while the map is the generated one
     std::string status;                      // outcome of the last button
     bool status_is_error = false;
@@ -57,6 +61,12 @@ double ground_height(const lm::Field2D<double>& elevation, const lm::MapExtent& 
 // lm::fit_orbit for the map on screen, as drawn with this exaggeration.
 lm::OrbitCamera fit_camera(const lm::Field2D<double>& elevation, const lm::MapRenderer& renderer,
                            lm::ViewportPx viewport, double exaggeration);
+
+// Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
+// outcome in state.status and clears state.screenshot_requested. Call it after
+// the map or the 3D view is drawn and before ImGui is, so that the picture shows
+// neither the panel nor the exaggeration notice.
+void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
 // Draws the panel and carries out its buttons. pointer is the world point under
 // the mouse, or nothing if the mouse is not over the 2D map. Generate and Load

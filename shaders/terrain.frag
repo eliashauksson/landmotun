@@ -9,14 +9,22 @@
 // Land is coloured by true elevation, from sea level to the map's highest
 // point, with steep ground turning to bare rock. The light is the 2D
 // hillshade's sun, as Lambert plus ambient; there are no cast shadows.
+//
+// Distant ground fades into the sky's horizon colour. The rule is haze_amount in
+// src/core/view3d.hpp; change both together.
 
 uniform vec3 u_sun;                   // unit vector towards the sun: east, north, up
 uniform float u_sea_level;            // metres
 uniform float u_exaggeration;         // drawn height / true height
 uniform float u_inverse_land_height;  // 1 / (highest - sea level), or 0 if no land
+uniform vec3 u_eye;                   // as drawn, relative to the anchor
+uniform float u_haze_distance;        // metres, along level ground at sea level
+uniform float u_haze_scale_height;    // metres over which the air thins by 1/e
+uniform vec3 u_haze_colour;           // the sky's horizon colour
 
 in float v_elevation;  // true elevation, metres
 in vec2 v_slope;       // true (dz/dx, dz/dy)
+in vec3 v_position;    // as drawn, relative to the anchor
 out vec4 out_colour;
 
 // The light on ground facing away from the sun, as a share of the most.
@@ -45,6 +53,17 @@ vec3 ramp_colour(float t) {
     return mix(ramp[below], ramp[below + 1], position - float(below));
 }
 
+// The share of the colour replaced by haze, between the eye and this fragment.
+float haze_amount() {
+    float low = min(u_eye.z, v_position.z);
+    float x = abs(u_eye.z - v_position.z) / u_haze_scale_height;
+    // (1 - exp(-x)) / x loses its precision in float near 0.
+    float mean = x > 1e-3 ? (1.0 - exp(-x)) / x : 1.0 - 0.5 * x;
+    float depth = distance(u_eye, v_position) / u_haze_distance *
+                  exp(-low / u_haze_scale_height) * mean;
+    return 1.0 - exp(-depth);
+}
+
 void main() {
     vec3 albedo = water;
     vec3 normal = vec3(0.0, 0.0, 1.0);
@@ -58,5 +77,5 @@ void main() {
         normal = normalize(vec3(-u_exaggeration * v_slope, 1.0));
     }
     float light = ambient + (1.0 - ambient) * max(dot(normal, u_sun), 0.0);
-    out_colour = vec4(albedo * light, 1.0);
+    out_colour = vec4(mix(albedo * light, u_haze_colour, haze_amount()), 1.0);
 }

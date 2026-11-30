@@ -2,20 +2,26 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
+#include <ctime>
 #include <exception>
 #include <filesystem>
 #include <new>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include "io/config.hpp"
+#include "io/png.hpp"
 #include "io/preview.hpp"
+#include "io/screenshot.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
+#include "render/gl_context.hpp"
 #include "sim/hillshade.hpp"
 
 namespace {
@@ -111,6 +117,25 @@ std::string export_files(const ControlsState& state) {
     return "exported to " + state.export_dir;
 }
 
+std::string screenshot(const ControlsState& state, const ViewState& views,
+                       lm::ViewportPx viewport) {
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+    if (localtime_r(&now, &local) == nullptr) {
+        throw std::runtime_error("the local time is not available");
+    }
+    const std::vector<std::uint8_t> pixels =
+        lm::flip_rows(lm::read_framebuffer_rgb(viewport.width, viewport.height), viewport.width,
+                      viewport.height, 3);
+    const fs::path folder = state.screenshot_dir;
+    fs::create_directories(folder);
+    const fs::path path = lm::unused_path(
+        folder, lm::screenshot_file_name(local, views.mode == ViewMode::terrain_3d,
+                                         views.exaggeration));
+    lm::write_png8(path, viewport.width, viewport.height, 3, pixels);
+    return "screenshot " + path.string();
+}
+
 // AlwaysClamp also limits a value typed in (Ctrl+click on the slider). ImGui
 // rounds a dragged value to the shown decimal but not a typed one, so that is
 // done here: a value shown as 1.0 is exactly 1.
@@ -127,7 +152,7 @@ void exaggeration_row(double& exaggeration) {
 }
 
 void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& elevation,
-                  ViewState& views, lm::ViewportPx viewport) {
+                  ViewState& views, lm::ViewportPx viewport, bool& screenshot_requested) {
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -149,6 +174,9 @@ void info_section(const lm::MapRenderer& renderer, const lm::Field2D<double>& el
     ImGui::TextDisabled("(V)");
     if (!views.has_depth) {
         ImGui::TextDisabled("no 3D: the window has no depth buffer");
+    }
+    if (ImGui::Button("Screenshot (F12)")) {
+        screenshot_requested = true;
     }
 
     if (views.mode == ViewMode::map_2d) {
@@ -302,6 +330,11 @@ MapData generate_map(const lm::Config& config) {
     return map;
 }
 
+void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport) {
+    state.screenshot_requested = false;
+    run_action(state, "Screenshot", [&] { return screenshot(state, views, viewport); });
+}
+
 void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer) {
     const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
@@ -314,7 +347,8 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state.map.elevation, views, viewport);
+        info_section(renderer, state.map.elevation, views, viewport,
+                     state.screenshot_requested);
         probe_section(renderer.extent(), state.map.elevation, views.mode, pointer);
         settings_section(state.settings);
         generate_row(state, renderer);

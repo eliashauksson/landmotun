@@ -1,7 +1,8 @@
 #pragma once
 
 // The 3D view's plain math: which cells become mesh vertices, how the surface
-// is lit and where it is drawn, and the orbit camera. No GL here, so the tests cover it. World coordinates are metres with
+// is lit, hazed and where it is drawn, and the orbit camera. No GL here, so the
+// tests cover it. World coordinates are metres with
 // x east, y north and z up, as in core/view2d.hpp and core/math.hpp.
 
 #include "core/field2d.hpp"
@@ -60,6 +61,30 @@ static_assert(sea_level_m == 0.0, "shown_height scales about height 0");
 // The height at which ground of elevation z_m is drawn. exaggeration > 0.
 double shown_height(double z_m, double exaggeration);
 
+// HAZE: distant ground fades into the colour of the sky's horizon. The air thins
+// with height: at height z its density is exp(-z / H) / L, with
+// H = haze_scale_height_m and L = haze_distance_m, so along level ground at sea
+// level the share of the ground's own colour that is left falls by 1/e every L
+// metres. Integrated along the straight line from the eye to a point, with
+// d its length, low the lower of the two heights and x = |height difference| / H:
+//   depth = (d / L) * exp(-low / H) * (1 - exp(-x)) / x     (the factor -> 1 as
+//   haze  = 1 - exp(-depth)                                   x -> 0)
+// Seen from high up, the line is mostly in thin air, so a camera that fits the
+// whole map in view shows little haze (about 10 % or less on 10 to 100 km maps),
+// while a low view across a large map fades strongly.
+//
+// Heights and distances are the drawn ones, so with a vertical exaggeration
+// other than 1 the haze is that of the stretched scene. shaders/terrain.frag
+// repeats haze_amount.
+inline constexpr double haze_distance_m = 40000.0;
+inline constexpr double haze_scale_height_m = 2000.0;
+
+// The share (0 to 1) of a point's colour replaced by haze, seen over a straight
+// line of distance_m between drawn heights height_a_m and height_b_m, in either
+// order. Throws std::invalid_argument unless distance_m is finite and not
+// negative and both heights are finite.
+double haze_amount(double distance_m, double height_a_m, double height_b_m);
+
 // THE ORBIT CAMERA looks at a target point from a distance. azimuth_deg is the
 // compass bearing the camera looks ALONG, clockwise from north (as for the
 // sun): 0 looks north from south of the target, 90 looks east from the west.
@@ -98,6 +123,16 @@ HeightRange shown_heights(HeightRange elevations, double exaggeration);
 WorldPoint map_centre(const MapExtent& map);
 
 vec3 eye_position(const OrbitCamera& camera);
+
+// The camera's unit axes in world coordinates, exactly those of the view matrix
+// (look_at). The sky shader builds each pixel's view ray from them.
+struct CameraBasis {
+    vec3 forward;  // from the eye to the target
+    vec3 right;
+    vec3 up;
+};
+
+CameraBasis camera_basis(const OrbitCamera& camera);
 
 // The whole map in view: the target at the map's centre, at height ground_z_m,
 // looking north from 35 degrees up. The distance is large enough that the box

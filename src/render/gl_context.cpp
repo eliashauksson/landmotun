@@ -2,6 +2,7 @@
 
 #include <glad/gl.h>
 
+#include <cstddef>
 #include <cstdio>
 
 namespace lm {
@@ -111,6 +112,18 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b) {
     glViewport(0, 0, width_px, height_px);
     glClearColor(r, g, b, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+}
+
+std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px) {
+    std::vector<std::uint8_t> pixels(3 * static_cast<std::size_t>(width_px) *
+                                     static_cast<std::size_t>(height_px));
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+    glReadBuffer(GL_BACK);
+    // Rows follow each other with no padding.
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glReadPixels(0, 0, width_px, height_px, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    return pixels;
 }
 
 }  // namespace lm

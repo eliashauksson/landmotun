@@ -5,8 +5,10 @@
 // calls load_gl() before anything else here.
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace lm {
 
@@ -42,5 +44,11 @@ void install_debug_callback();
 // Sets the viewport to the whole framebuffer (size in pixels) and clears the
 // colour and depth buffers.
 void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
+
+// The window's back buffer, so call it after drawing and before the buffers are
+// swapped. width_px * height_px * 3 bytes (RGB), the BOTTOM row first, as GL
+// has it. The size is the framebuffer's. Both must be positive. Leaves the
+// default framebuffer bound for reading.
+[[nodiscard]] std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px);
 
 }  // namespace lm
