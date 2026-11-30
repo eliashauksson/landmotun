@@ -1,0 +1,556 @@
+# Terrain sandbox: planning document
+
+Status: **decisions made 2026-11-30.** No step-by-step implementation plan yet.
+
+How to use it: **the decision log below is authoritative.** §1 and §2 keep the original options and recommendations as the reasoning record, so where they differ from the log, the log wins. §4 and §5 are updated to match the log.
+
+## Decision log
+
+| # | Decided | Notes |
+|---|---|---|
+| D1 | Scale-aware modules, **regional first** | |
+| D2 | **Own general engine**, **terrain first** | Differs from the recommendation (library only). Engine parts are pulled out of working code, with clean boundaries between simulation, graphics and app. Rigid bodies, audio, assets and so on come later. |
+| D3 | Accuracy targets **per process** | Water, sediment and snow must always balance |
+| D4 | **C++20**, with Python for analysis | |
+| D5 | **Layered heightfield**, square grid | No caves or overhangs in the terrain |
+| D6 | Multi-rate scheduler with a **climate summary** | Starts as uniform rain |
+| D7 | Flow routing now; **live-water method chosen at M8** | Test local-inertial first |
+| D8 | **CPU first**, GPU-ready data layout | GPU compute interface chosen at G1 |
+| D9 | 2D map, then **basic 3D view right after M1**; **SDL3**; **OpenGL 4.6** for drawing; Dear ImGui for controls | |
+| D10 | **Mixed precision**, SI units, square cells | Targets: develop at 512², mainly 2048², stretch 4096². UI at 30 fps or more; geological mode updates the picture at least once a second at 1024². Not yet measured. A numeric target for live water is set at M8. |
+| D11 | **Per-edge settings** | Fixed-height outlets first |
+| D12 | **Command queue** | |
+| D13 | **Write all simulation and engine code**, including noise, FFT and physics | Differs from the recommendation (more is self-written). Borrowed: SDL3, system tools and plumbing (UI, image output, tests, OpenGL function loading). Research tools may be used to check results. |
+| D14 | **Own versioned snapshot format**, text settings, 16-bit heightmap export | |
+| D15 | **CMake with FetchContent** | The other D15 practices (git, tests, inspector, timers, restart notes) are assumed unless you say otherwise |
+| Hardware | This laptop now; **a faster GPU is possible later** | Avoid anything Intel-specific. Only this laptop is tested for now. |
+
+---
+
+## 0. Starting point
+
+### From your answers
+
+| Topic | What you said | How I read it |
+|---|---|---|
+| Experience | Comfortable with C++; also C and Python; choose the best language regardless | I assume no Rust and no GPU/shader experience. Languages are judged on merit, with learning cost listed as one factor. |
+| Priority | Correct simulation first, also visually pleasing | Verification and physical units matter from day one. Visuals must not dictate the physics. |
+| Map scale | User's choice, small to large | The hardest requirement here. See D1. |
+| Use | Interaction style unsure; should work as a physics/game engine for other things | "Engine" has two very different meanings. See D2. |
+
+### Your machine (checked)
+
+| Part | Finding | Consequence |
+|---|---|---|
+| CPU | i7-1165G7, 4 cores / 8 threads, AVX2 and AVX-512 | Multithreaded SIMD code is a serious option, not just a fallback. |
+| RAM | 31 GiB, no swap | 4096² cells × 20 float32 fields ≈ 1.3 GB. 8192² ≈ 5.4 GB. Memory is not the first limit. |
+| GPU | Intel Iris Xe (integrated), Mesa, Vulkan 1.4 | No CUDA. It shares memory bandwidth with the CPU. |
+| GPU doubles | Vulkan reports `shaderFloat64 = false` | Plan on GPU compute being float32 or lower. See D10. |
+| Software renderer | `llvmpipe` is also installed | GPU code can silently run on the CPU. Always log the device name at startup. |
+| Tools | gcc 13.3 and Python 3.12. CMake, Rust, Godot, Julia and glslc were not found on PATH | apt offers cmake, GLFW and glslc. The apt query showed no SDL3 or raylib package. |
+
+The original analysis assumed this laptop was the only target. See the hardware row in the decision log.
+
+### Two facts that shape everything
+
+**1. One process model does not cover every map scale.** On a 2048-cell-wide map:
+
+| Map width | Cell size | A 20 m wide river is | Natural description of rivers | Weather on the map |
+|---|---|---|---|---|
+| 2 km | 1 m | 20 cells | Flowing water with depth and velocity | Mostly imposed from outside; terrain shelters and funnels wind |
+| 20 km | 10 m | 2 cells | Awkward middle ground | Some orographic (mountain-forced) effects |
+| 200 km | 100 m | 1/5 cell | A line carrying discharge; width is sub-grid | Rain shadows are central |
+| 1000 km | 500 m | 1/25 cell | As above | Also latitude gradients and Coriolis; tectonics and crustal flexure matter more |
+
+The boundaries between rows are gradual, and my cell-size limits later in this document are rules of thumb.
+
+**2. Explicit water simulation cannot reach geological time.** A shallow-water solver is limited by the CFL condition, roughly `dt ≲ dx / (|u| + √(gh))`. With 2 m cells and 10 m of water, dt is about 0.1 s, so 1000 years takes about 3×10¹¹ steps. Even at an optimistic 30 steps/s that is about 300 years of computing. Long-term erosion needs a different formulation (quasi-steady water, time averaging or acceleration), not just faster code.
+
+---
+
+## 1. Summary of recommendations
+
+| # | Decision | Recommendation |
+|---|---|---|
+| D1 | Handling "any map scale" | Scale-aware process modules; build the **regional** regime first |
+| D2 | What "engine" means | A headless simulation **library**; the sandbox is its first client. Not a general game engine |
+| D3 | Accuracy vs plausibility | Set per process; conservation and verification tests are mandatory |
+| D4 | Language | **C++20** core, **Python** for analysis and plots |
+| D5 | World representation | **Layered heightfield** on a square grid |
+| D6 | Time-scale architecture | Multi-rate scheduler plus a **climate-statistics** interface between fast and slow processes |
+| D7 | Water model | Flow routing for long time scales; a shallow-water solver later for live water |
+| D8 | CPU vs GPU | CPU first with GPU-friendly data layout; port measured hot spots later (OpenGL 4.6 compute) |
+| D9 | Visualisation | 2D shaded map first, then your own 3D heightfield view (SDL3 or GLFW, OpenGL, Dear ImGui) |
+| D10 | Numerics | SI units, uniform square cells, **double** for slowly changing elevation on the CPU |
+| D11 | Map edges and forcing | Boundary conditions are explicit, per-edge settings |
+| D12 | Interaction | All changes go through a command queue; watching and poking share one path |
+| D13 | Build vs borrow | Write the core processes; borrow infrastructure; use research codes as references |
+| D14 | Saves and reproducibility | Versioned binary snapshots plus a human-readable text config |
+| D15 | Tooling | CMake, a small test framework, git, field inspector from the start |
+
+---
+
+## 2. Decisions
+
+### D1. How to handle user-selectable map scale
+
+This is the most consequential decision. It affects D3, D6, D7, D8 and the roadmap order.
+
+The grid has a limited cell budget (say 512² to 4096²). The user picks the map width, and cell size follows. From 2 km to 500+ km is a range of at least 250× in cell size.
+
+| Option | For | Against |
+|---|---|---|
+| **A. One universal model**, parameters retuned per scale | Least code; one pipeline | Not correct at most scales. A 100 m cell cannot represent a meander or a beach, and a droplet or pipe model has no sound meaning there. Conflicts with your first priority. |
+| **B. Scale-aware modules, regional first.** Each process declares the cell sizes and time steps it is valid for; build ~25–200 m cells first | Honest. Mountains, river networks and lakes come early. The main solver is implicit, cheap and testable against analytic solutions. Rain shadows and snow fit naturally. | No visible flowing water, meanders or beaches until much later. Early interaction is "change forcing and fast-forward". |
+| **C. Scale-aware modules, local first** (~1–5 m cells) | Live water is immediately fun to watch and poke. Meanders and beaches become possible. | Needs a robust shallow-water solver early, probably a GPU early. Landscape evolution is limited by fact 2. Mountain ranges and weather barely fit on the map. |
+| **D. Multi-resolution / nested grids** (coarse region with fine windows) | The real answer to "both at once" | Very hard: conservation across interfaces, two process models that must agree, much bookkeeping. Likely to stall a solo project. |
+
+**Recommendation: B.** It fits "correct first", gets vision items 1 and part of 2 working with the least numerical risk, and each early milestone is satisfying. Architect so a local module set can be added later: all quantities in physical units, no hard-coded cell size, and each process stating its valid range. When someone picks an unsupported scale, the program should **say so** and not silently produce nonsense. Treat D as out of scope.
+
+What this means for "small to large": early versions will accept any size, but only the regional range is claimed to be physically meaningful. Small maps become properly supported when the local modules arrive (M8–M9).
+
+**Choose C instead** if seeing and pushing water around is what will keep you coming back.
+
+### D2. What "an engine to use for other things" means
+
+I did not want to guess silently, so please confirm this one.
+
+| Option | For | Against |
+|---|---|---|
+| **A. Simulation library**: no graphics or UI dependencies, clean API (create world, step, apply edit, read fields, save). The sandbox app and a command-line runner are clients. | Small extra cost. Good design anyway: testable, scriptable, fast to iterate on. | The API will change a lot early on. Other users get terrain and environment, not a game framework. |
+| **B. A, plus stable C interface and Python bindings** | Usable from most languages. Python is a real second client that exposes API mistakes. | Interface and packaging upkeep. Too early at the start. |
+| **C. Built as a plugin for an existing game engine** (e.g. Godot via GDExtension) | Games get rendering, input, audio and physics for free | Ties data types and lifecycle to the host; harder headless testing; engine version churn |
+| **D. Your own general physics/game engine** (rigid bodies, assets, audio, scripting and so on) | Total control | A multi-year project of its own that competes with the terrain work. Mature engines and physics libraries exist. |
+
+**Recommendation: A now, B once the API settles (after about M4), C only when a concrete game needs it.** I recommend against D. Don't design for imagined users. Let Python scripts, then any real second project, drive API changes. If you may ever share or sell this, check the licence of every dependency before adding it.
+
+### D3. Physical accuracy vs visual plausibility
+
+"Correct" needs a definition, because geomorphology has no exact ground truth. The erosion laws are empirical, and coefficients such as rock erodibility vary over orders of magnitude. Three separate levels:
+
+1. **Verification:** the code solves its equations correctly (analytic solutions, conservation, convergence under grid refinement). This is achievable and should be strict.
+2. **Validation:** the results have statistics like real landscapes (slope–area relation, Hack's law for river length, drainage density, hypsometry, realistic annual precipitation). This is achievable in part.
+3. **Prediction** of a specific real place. Out of scope.
+
+| Option | For | Against |
+|---|---|---|
+| **A. Plausibility first** (graphics-style methods, tune by eye) | Fast visible results, robust | No way to tell bugs from features; parameters have no units; contradicts your priority |
+| **B. Per-process fidelity levels** with mandatory conservation | Effort goes where it shows in the result; every shortcut is written down | Needs discipline and a short "model card" per process |
+| **C. Research-grade everywhere** | Most defensible | Not feasible solo, particularly weather and coasts |
+
+**Recommendation: B.** Proposed targets:
+
+| Process | Target | Verify against | Acceptable shortcut |
+|---|---|---|---|
+| Initial terrain | Plausibility | Visual check, spectra | Noise is not physics. Erosion supplies the physics. |
+| Flow routing, lakes | Exact on the grid | Hand-made cases, water balance | Grid direction bias, reduced with multi-direction routing |
+| River incision | Established empirical law, verified numerics | Steady-state slope–area; knickpoint speed | Sub-grid channel width |
+| Hillslopes, collapse | Mass-conserving; slope limits | Diffusion analytic solutions | No geotechnical failure mechanics |
+| Live water | Conserving, stable, correct waves | Lake at rest, dam break, oscillating bowl | 2D depth-averaged only |
+| Precipitation | Right pattern and magnitude | Single-ridge analytic/published cases | Not a weather-forecast model |
+| Snow | Water-equivalent conserved | Constant-temperature melt cases | Temperature-index melt |
+| Coasts | Qualitative trends | One-line shoreline diffusion case | Heavily parameterised waves |
+| Clouds as visuals | Plausibility | — | Anything that looks right |
+
+Rules in all cases: **water, sediment and snow water-equivalent are tracked in a ledger** (initial + sources − sinks = current, within tolerance), and any intentionally non-physical feature (acceleration factors, brushes, clamps) is visible in the ledger or log.
+
+### D4. Programming language and ecosystem
+
+Wanted: fast grid loops, tree and graph algorithms, GPU access, graphics and UI libraries, embeddable in other projects, easy to resume after a break.
+
+| Option | For | Against |
+|---|---|---|
+| **A. C++20** | You know it. Strong performance and SIMD, OpenMP. Direct access to OpenGL, Vulkan, SDL and Dear ImGui. Easy to embed in other engines. Related code exists (e.g. fastscapelib). | CMake and dependency friction; memory-safety bugs; needs a self-imposed simple style |
+| **B. Rust** | Excellent build and package tool (a real help after breaks). Memory safety; easy safe parallelism (rayon); wgpu is a strong GPU layer. | New language in 1–2 h sessions. The borrow checker is awkward for some graph and in-place grid code. Fewer geomorphology references. |
+| **C. Julia** | Excellent for numerics and experiments; one language from prototype to fast code; GPU array tooling | Weak fit for a standalone app and embeddable library. GPU support on Intel under graphics APIs is a poor match for rendering integration. Compile latency. |
+| **D. Python + Numba or Taichi** | Fastest experimentation; NumPy and Matplotlib built in. Taichi can target Vulkan. | Graph-heavy routines are constrained; embedding in other projects is awkward. Upstream Taichi's latest release is 1.7.4 (31 July 2025), and the commit page I fetched showed nothing newer than July 2025, so I would not build on it. A community fork, taichi-forge, lists 2026 releases on PyPI; I haven't assessed it. |
+
+Plain C gives up too much convenience for this size of project. Zig is interesting but still pre-1.0 as far as I know.
+
+**Recommendation: A, with Python beside it** for plotting, parameter studies and cross-checks, at first by reading exported files (no bindings needed). Even ignoring what you know, C++ is strong for an embeddable engine. **Rust is a close and legitimate second.** Its tooling would serve your stop-and-start rhythm better; pick it if learning it is itself appealing, accepting slower early milestones.
+
+If choosing C++: use a restrained style (plain structs, free functions, `std::vector`/`std::span`, few templates), warnings on, and sanitizers in debug builds.
+
+### D5. World representation
+
+| Option | For | Against |
+|---|---|---|
+| **A. Single heightfield** (one elevation per cell) | Simplest, fastest; most literature | Cannot distinguish rock from loose sediment, so no realistic hardness, deposition history or soil |
+| **B. Layered heightfield (2.5D)**: a fixed set of fields: bedrock height, sediment/regolith thickness, water, snow, ice; rock properties per cell | Nearly as cheap as A. Separates materials that erode differently. Natural mass ledger. GPU-friendly arrays. | No overhangs, caves or arches. Detailed stratigraphy needs extra machinery (e.g. hardness as a function of x, y, z). |
+| **C. Voxels / 3D grid** (possibly sparse) | Overhangs, caves, 3D geology | Memory and work grow by a large factor (one more dimension). Fine vertical resolution is costly. Erosion on voxel surfaces is blocky and much less studied. |
+| **D. Irregular mesh / TIN** (Delaunay/Voronoi cells) | Less grid direction bias; adaptive resolution; used in research codes such as CHILD | Neighbour lookup and remeshing complexity; poor GPU and SIMD fit; harder editing and rendering |
+
+**Recommendation: B**, stored as separate contiguous arrays per field (structure of arrays), with a **square grid**. Hexagonal grids reduce some direction bias but complicate rendering, stencils and file exchange. Sea-cliff undercutting can be a parameter (a notch depth) without needing real overhangs.
+
+Choose C or a hybrid (heightfield plus local 3D patches) **only if caves or overhangs are essential**. They are not in your vision. Changing later is close to a rewrite.
+
+Atmosphere fields can live on a separate, coarser 2D grid. A 3D atmosphere is a later question (§3.5).
+
+### D6. Simulation architecture: coexisting time scales
+
+Indicative scales. Actual values depend strongly on cell size and climate.
+
+| Process | Natural time step | Time for visible change |
+|---|---|---|
+| Surface water waves (live) | 0.01–10 s | seconds to hours |
+| Dynamic weather | seconds to minutes | hours to days |
+| Snow accumulation and melt | hours to a day | weeks to seasons |
+| Floods, bank collapse, storm waves | seconds to hours (events) | single events |
+| Meander migration | months to years | decades to centuries |
+| River incision, hillslopes, landscape response | years to thousands of years | 10³–10⁶ years |
+
+Cost example for weather: with 1 km cells and 30 m/s wind, dt is about 30 s, or about 10⁶ steps per year. Running that continuously through 10 000 years of erosion is hopeless.
+
+| Option | For | Against |
+|---|---|---|
+| **A. One global time step** | Trivial and consistent | The fastest process sets the cost. Rules out long evolution. |
+| **B. Multi-rate operator splitting**: each process has its own step; a scheduler sub-cycles them | Standard, modular; testable one process at a time | Splitting errors and coupling order matter. Alone, it still can't bridge seconds to millennia. |
+| **C. Two loops with a statistical interface**: the fast loop (weather, snow) simulates representative periods and produces a **climate summary** (precipitation, temperature, runoff and melt distributions, wind and wave energy). The slow loop (erosion) uses that summary and refreshes it when terrain has changed enough. | Bridges the gap honestly. Fast and slow models can be developed or swapped independently. Starts simple: the first "summary" is just uniform rain. | Needs choices about what to summarise and when to refresh. Individual storms don't shape the long-run landscape directly. |
+| **D. Morphological acceleration factor**: simulate real fast dynamics, multiply bed change by N | Keeps visible water and events; used in coastal and river modelling | Only valid while terrain change per step stays small compared with the flow. Practical N is nowhere near what geological time needs, and large N distorts event behaviour. |
+
+**Recommendation: C, implemented with B's scheduler**, with D available only inside the local live mode and always labelled in the UI.
+
+Important subtlety: **erosion is nonlinear, so average rain does not give average erosion.** With erosion thresholds, rare floods can do much of the work. The climate summary should therefore allow a *distribution* (e.g. a few discharge classes with their frequencies), even if version 1 stores one value.
+
+Design consequences, whatever you pick:
+- A process is a unit that declares which fields it reads and writes, its stable or accurate time step, and its valid cell-size range.
+- Processes exchange conserved quantities as **fluxes or volumes**, so the ledger can check every handover.
+- The user sees two modes: **Live** (seconds to days, water and weather visible) and **Geological** (years to millennia, time-lapse). Switching requires defined state hand-over: what happens to standing water, snow and suspended sediment.
+
+### D7. Water model
+
+Often treated as a detail, but it determines which erosion methods are available.
+
+| Option | For | Against |
+|---|---|---|
+| **A. Flow routing** (each cell passes discharge downhill; lakes from depression handling) | Steady-state water in one pass over the grid. No CFL limit. Foundation for long-term erosion. | No waves, momentum or flood timing. No meandering physics. |
+| **B. Virtual pipe model** (Mei et al. 2007 lineage) | Easy, GPU-friendly, looks good, many tutorials | Drops momentum advection, so it is not the full shallow-water equations. Needs stabilising limiters; weak for fast, shallow, steep flow. |
+| **C. Local-inertial scheme** (Bates et al. 2010) | Nearly as simple as B, with a clear derivation and wide use in flood modelling | Also drops advective acceleration; best for subcritical flow; can oscillate at low friction |
+| **D. Finite-volume shallow water** (e.g. hydrostatic reconstruction or Kurganov–Petrova) | Most faithful: conserving, handles jumps and wet/dry fronts | Most complex and costly; careful boundaries and friction treatment needed |
+
+**Recommendation:** **A** for the regional regime and geological mode (needed whichever way D1 goes). For live water, start the spike with **C**, since your priority is correctness, and move to **D** if tests show C's missing advection matters. This choice can wait until M8. B is fine as a throwaway prototype.
+
+Droplet (particle) erosion deserves a mention: it is popular, quick and pretty, but its parameters usually lack physical units and its results depend on resolution and droplet count. I would not use it in the core.
+
+### D8. CPU vs GPU
+
+Rough expectation, **not measured**: for simple grid kernels, memory bandwidth is likely to be the limit, and the integrated GPU shares it with the CPU. A GPU port might give a small multiple over good multithreaded SIMD code, not the 50× seen with discrete cards. It could still be worth it, especially for compute-heavy kernels and for feeding the renderer. The G1 benchmark in §4 exists to replace this guess with numbers.
+
+| Option | For | Against |
+|---|---|---|
+| **A. CPU only** (threads and SIMD) | Easiest debugging and testing; doubles available; handles graph algorithms well | May cap live-water map size |
+| **B. CPU first, GPU-ready layout, port measured hot spots later** | Correct reference versions exist before porting; GPU effort is spent only where it pays | Ported kernels exist twice and must be kept in agreement |
+| **C. GPU first** | Highest ceiling for stencil kernels; data already on the GPU for rendering | Slow debugging while you're also learning; float32; flow routing and implicit erosion are hard to parallelise |
+| **D. Planned permanent hybrid** from the start | Each algorithm on its natural hardware | Synchronisation and data ownership complexity before there is anything to show |
+
+**Recommendation: B.** It will probably *become* a hybrid: stencil work (live water, thermal, atmosphere) on the GPU; flow routing, depression handling and implicit stream-power solves on the CPU. GPU flow routing is an active research topic (look up "FastFlow", Jain et al. 2024, verify), not a starter task. Shared memory should make hybrid transfers cheaper than on a discrete card, but synchronisation still costs.
+
+GPU programming interface (decide at G1, not now):
+
+| Interface | For | Against |
+|---|---|---|
+| **OpenGL 4.6 compute** | Simplest route to compute plus rendering; lots of learning material | Older design; weak portability to macOS |
+| **SDL3 GPU API** | Modern and cross-platform, much simpler than Vulkan | Newer, less material; shader compile step; SDL3 would be built from source here |
+| **WebGPU** (wgpu-native or Dawn) | Modern, portable; first choice if using Rust (wgpu) | From C++, the headers and implementations are still settling |
+| **Raw Vulkan** | Full control | Very large amount of boilerplate and synchronisation detail |
+
+**Current lean: OpenGL 4.6 compute.** The simulation library (D2) must define its own compute boundary so graphics types don't leak into its API.
+
+### D9. Rendering and visualisation
+
+| Option | For | Against |
+|---|---|---|
+| **A. Offline output only** (PNG from C++, Matplotlib, optional Blender renders) | Nearly free; excellent for verification | Not a sandbox; slow feedback |
+| **B. 2D map view**: hillshade, colour ramps, overlays, cell probe | Cheap; often the *best* way to debug; remains useful forever | Less immersive |
+| **C. Your own 3D heightfield view** with a thin library | Full control, direct access to simulation data, visually satisfying | You write camera, lighting, water and level of detail |
+| **D. Game engine (Godot)** | Good visuals and UI with little graphics code | Data copies and glue through GDExtension; engine concepts shape the app; harder GPU data sharing |
+
+**Recommendation: B first (with PNG export from A), then C.** Don't pick D just for the viewer. Revisit it if D2 turns into a Godot game.
+
+Libraries for B and C in C++:
+- **SDL3** or **GLFW** for window and input. GLFW is in apt and minimal. SDL3 offers more and keeps the SDL GPU route open. I lean slightly to SDL3, fetched and built by CMake.
+- **Dear ImGui** (plus **ImPlot**) for sliders, inspectors and graphs.
+- **raylib** is a faster start for simple 3D. Its compute-shader support needs a non-default OpenGL 4.3 build (verify).
+
+For large maps: a 4096² heightfield is about 33 million triangles at full detail, so the 3D view will need level of detail (start with plain downsampling; later chunked or clipmap LOD). Visual quality comes mostly from lighting, shadows, water shading, haze and colouring by slope, material, moisture and snow, not from more physics.
+
+### D10. Numerics: precision, grid, units
+
+**Precision matters here.** Between 2048 and 4096 m, float32 values are spaced about **0.24 mm** apart. Eroding 1 mm/yr with a 0.01 yr step is a 0.01 mm change, which **rounds away to nothing**.
+
+| Option | For | Against |
+|---|---|---|
+| **A. float32 everywhere** | Fast, compact, GPU-native | Loses small increments as above |
+| **B. double for bedrock and sediment on the CPU; float32 for fast fields** | Safe where it matters; modest cost | Conversions; GPU kernels can't update the doubles directly |
+| **C. float32 with offsets or accumulators** (reference level plus delta, compensated sums, or fixed point) | Works on this GPU | More complex and easy to get wrong |
+
+**Recommendation: B.** If slow processes ever move to the GPU, use C there: accumulate small changes and apply them in batches.
+
+Related defaults:
+- **SI units** internally, with time stored in seconds as double and shown as years or days.
+- **Uniform square cells**, cell size always an explicit parameter.
+- **Grid size independent of map width**, within memory and speed limits. Suggested sizes: 512² for development, 2048² as the main target, 4096² as a stretch goal.
+- **Interactive** needs a number. Proposed: UI at 30 fps or more at all times; geological mode updates the picture at least once a second at 1024²; live water is faster than real time at a stated size. Please adjust.
+
+Very rough scaling: explicit shallow-water cost for a fixed area grows about as 1/dx³ (halving cell size costs about 8×). Explicit diffusion needs `dt ≤ dx²/(4D)`.
+
+### D11. Map edges and external forcing
+
+A finite map must say where water, sediment, wind and moisture come from and go. This shapes results as much as the physics does.
+
+| Option | For | Against |
+|---|---|---|
+| **A. Island** (sea on all sides) | Clean boundaries; natural base level; coasts for later | Every map is an island; air still needs inflow conditions |
+| **B. Configurable per edge**: fixed base level, closed, open outflow, inflow river, sea | Covers valleys, coasts and islands; flexible for reuse | More cases to test |
+| **C. Periodic (wrapping)** | Great for noise, FFT methods and atmosphere tests | Water on a sloped terrain has nowhere natural to leave |
+
+**Recommendation: design the interface for B, implement A-like fixed base level first**, and use C only in tests and specific solvers (FFT methods need padding to avoid wrap-around). Sea level, **uplift rate maps** (essential for believable long-term mountains), prevailing wind, incoming moisture and base temperature are all explicit forcing inputs.
+
+### D12. Interaction model
+
+| Option | For | Against |
+|---|---|---|
+| **A. Configure and run** | Simplest; fully reproducible | Not much of a sandbox |
+| **B. Live editing** that writes directly into simulation arrays | Quick to add | Races with the simulation; breaks reproducibility and the ledger |
+| **C. Command queue**: every edit (raise, add water, change rain or uplift) is a timestamped command applied between steps | Serves watching and poking; edits can be saved and replayed; this is also the game-engine API | Slightly more design up front |
+
+**Recommendation: C.** It lets you postpone "watch or poke?". Run the simulation on a separate thread from the UI once steps get slow, with the UI reading snapshots.
+
+### D13. Build vs borrow
+
+| Option | For | Against |
+|---|---|---|
+| **A. Write everything** | Deepest understanding, no licence worries | Time goes into solved problems |
+| **B. Write the simulation core; borrow infrastructure** (UI, windowing, images, FFT, tests, config) **and use research codes as references** | Effort goes where the interest is; independent cross-checks | You reimplement some existing algorithms |
+| **C. Build on a landscape-evolution library** (e.g. fastscapelib) | Strong long-term erosion quickly | Their data model and scope shape yours; less learning; check licence and maintenance |
+
+**Recommendation: B.** Candidates: PocketFFT or FFTW (check FFTW's GPL licence), stb_image_write, FastNoiseLite or your own noise. For comparison, **Landlab** (Python) and **fastscapelib** are valuable reference implementations. **SWASHES** is a collection of analytic shallow-water test cases.
+
+### D14. Saves, configuration and reproducibility
+
+| Option | For | Against |
+|---|---|---|
+| **A. Own versioned binary snapshots** plus text config (TOML or JSON) | Simple, few dependencies, easy to read from NumPy | You maintain the format and any migrations |
+| **B. HDF5 or NetCDF** | Self-describing; scientific tool support | Heavy dependency |
+| **C. Images only** (16-bit heightmaps) | Opens anywhere | Loses precision and most state. Fine as an export, not a save. |
+
+**Recommendation: A**, with 16-bit PNG/RAW heightmap export. A snapshot holds all state: fields, time, random-generator state, and forcing. The config records parameters with units, seed and program version.
+
+Reproducibility target: **same binary, same machine, same inputs, same result**, which is a big debugging aid. Don't promise bit-identical results across CPU and GPU or different compilers. Parallel sums need a fixed order, and fused or fast-math operations can change results (avoid `-ffast-math`). Test across backends with tolerances.
+
+### D15. Tooling, testing and debugging
+
+| Option | For | Against |
+|---|---|---|
+| **A. CMake with FetchContent** (C++) | Common, no extra tool; pinned versions | Verbose; slow first build |
+| **B. CMake with vcpkg or Conan** | Real package management | Another system to maintain |
+| **C. Meson** | Cleaner build language | Less common among graphics libraries |
+
+**Recommendation: A** (if Rust, Cargo settles this).
+
+Also recommended from the start:
+- **git**. The folder is not a repository yet. Commit a working state at the end of each session.
+- **Tests:** Catch2 or doctest. Small physics tests run in seconds; slow convergence studies run separately.
+- **Golden runs:** a few fixed seeds with summary statistics and images, to catch unintended changes.
+- **Inspection:** view any field as a map, probe a cell, single-step, show min/max, NaN and negative-depth checks, and the mass ledger. This probably matters more than any other tool.
+- **Profiling:** per-process timers built in; `perf` for deeper work; RenderDoc or apitrace for GPU work later.
+- **Restart notes:** `STATUS.md` (where I am, next step), `DECISIONS.md` (what and why), one short model card per process (equations, units, valid range, tests, references).
+
+---
+
+## 3. Algorithm landscape
+
+N is the number of cells. Costs are per step or pass unless noted, and ignore constant factors, which often matter more.
+
+**About references:** ✓ means I confirmed the paper exists by web search today (title, authors or venue; I did not review the full texts). All others are from my background knowledge, so check them before relying on details. **(verify)** marks ones I am less sure of.
+
+DOIs for some checked papers: Schott 2023 `10.1145/3592787`; Cordonnier 2018 (snow) `10.1111/cgf.13379`; Cordonnier 2023 (glaciers) `10.1145/3592422`; Paris 2023 `10.1145/3618350`; Tzathas 2024 `10.1111/cgf.15033`; Yuan 2019 `10.1029/2018JF004867`.
+
+A good survey to start with: Galin et al., "A Review of Digital Terrain Modeling", *Computer Graphics Forum*, 2019.
+
+### 3.1 Terrain generation
+
+| Approach | Idea | Cost | Strengths / limits | References |
+|---|---|---|---|---|
+| Fractal noise (fBm, ridged, domain warping) | Sum octaves of gradient noise | O(N·octaves), parallel | Fast, controllable; no drainage logic, lakes and pits are arbitrary | Perlin 1985, 2002; Musgrave et al. 1989; Ebert et al., *Texturing & Modeling* |
+| Midpoint displacement | Recursive subdivision | O(N) | Simple; visible artefacts | Fournier, Fussell & Carpenter 1982 |
+| Spectral synthesis | Shape random spectrum, inverse FFT | O(N log N) | Exact spectral slope, familiar to an EE; statistically uniform | Voss; Saupe in *The Science of Fractal Images*, 1988 |
+| River-network-first | Grow a drainage graph, then fit terrain | Depends on graph | Consistent rivers by construction; less physical | Génevaux et al. 2013 |
+| Uplift + stream-power erosion | Mountains as balance of uplift and incision | O(N) to O(N log N) per step | Realistic ranges and networks from physics; the best fit for regional scale | Cordonnier et al. 2016; ✓ Schott et al. 2023 |
+| Analytical stream-power solutions | Compute eroded shape from analytic solutions, iterated | Multigrid iteration | Very fast; steady-model assumptions | ✓ Tzathas et al. 2024 |
+| Example-based / machine learning | Learn from real elevation data | Training or inference | Realistic look; weak physical guarantees | Guérin et al. 2017 |
+| Real elevation data | Import DEMs | I/O | Excellent test input and validation reference | e.g. SRTM, Copernicus DEM |
+
+Suggested path: fBm for starting roughness, then uplift plus erosion.
+
+### 3.2 Drainage: flow routing and lakes
+
+| Approach | Cost | Notes | References |
+|---|---|---|---|
+| D8 (steepest of 8 neighbours) | O(N) plus ordering | Simple, forms a tree, shows grid bias | O'Callaghan & Mark 1984 |
+| Multiple flow direction, D∞ | O(N) plus ordering | Spreads flow; better on hillslopes; not a simple tree, which affects implicit solvers | Freeman 1991; Quinn et al. 1991; Tarboton 1997 |
+| Priority-flood depression filling | About O(N log N) for floating point | Robust and short | Barnes, Lehman & Mulla 2014 |
+| Graph-based depression routing | Near-linear | Routes through pits; designed for landscape evolution | ✓ Cordonnier, Bovy & Braun 2019 |
+| Depression hierarchy, Fill–Spill–Merge | Mostly depends on depressions and water volume | Handles **lakes that don't overflow** (dry climates) | Barnes et al. 2020, 2021 |
+
+Filling every depression gives lakes that are always full. Real lake levels need a water balance: inflow against evaporation and overflow.
+
+### 3.3 Erosion: hillslopes, rivers, collapse
+
+**Long-term river erosion**
+
+| Approach | Idea | Cost / stability | References |
+|---|---|---|---|
+| Stream power law, explicit | `∂z/∂t = U − K·A^m·S^n` (A drainage area, S slope) | O(N); step limited by CFL | Howard 1994; Whipple & Tucker 1999 |
+| Stream power, implicit (FastScape) | Solve down-to-up along the drainage tree | O(N), stable at large steps (n = 1 is a direct solve; otherwise iterate per cell) | Braun & Willett 2013 |
+| With sediment deposition | Erosion minus deposition from sediment flux | O(N) per iteration | Davy & Lague 2009; ✓ Yuan et al. 2019 |
+| Transport-limited / capacity-based | River carries at most a capacity; bed change from flux divergence (Exner) | Often diffusion-like step limits | Meyer-Peter & Müller 1948; Engelund & Hansen 1967 |
+
+Caveat: **stable is not the same as accurate.** The implicit scheme is first order. With large steps it smears sharp knickpoints (numerical diffusion, as in backward Euler on an advection equation). See Campforts & Govers 2015, and Campforts et al. 2017 (TTLEM).
+
+**Hydraulic erosion with simulated water (fine scale)**
+
+| Approach | Cost | Notes | References |
+|---|---|---|---|
+| Droplet / particle | O(droplets × path length) | Pretty and quick; weak physical meaning | Beyer 2015 thesis (popular in hobby projects) |
+| Pipe model + sediment capacity | O(N), CFL-limited | GPU classic; the capacity formula is graphics-oriented, not a calibrated sediment law | O'Brien & Hodgins 1995; Mei et al. 2007; Št'ava et al. 2008 |
+| Shallow water + sediment transport (morphodynamics) | O(N), CFL-limited | Most defensible; needs grain size and bed layers | CAESAR-Lisflood (Coulthard et al. 2013) |
+| SPH or 3D fluids | Very high | Not suitable for maps | Krištof et al. 2009 |
+
+**Hillslopes and collapse (thermal erosion)**
+
+| Approach | Cost / stability | Notes | References |
+|---|---|---|---|
+| Linear diffusion (soil creep) | Explicit `dt ≤ dx²/(4D)`; implicit or multigrid avoids this | Rounded hilltops | Culling 1960 |
+| Nonlinear diffusion toward a critical slope | Needs care near the critical slope | Physically motivated | Roering et al. 1999 |
+| Talus-angle relaxation | O(N) per sweep; large collapses need many sweeps | Simple; must be symmetric and conserving, or it creates grid patterns | Musgrave et al. 1989 |
+| Event-based landslides with runout | Depends on events | Better collapse behaviour; more parameters | SHALSTAB for failure potential: Montgomery & Dietrich 1994 |
+
+A talus angle measured on a real slope can't be applied unchanged to 100 m cells, which average away steep faces. The threshold depends on resolution.
+
+### 3.4 River course changes and coasts
+
+**Rivers changing course.** Three different things:
+
+| Phenomenon | Scale needed | Approach | References |
+|---|---|---|---|
+| Drainage capture and divide migration | Regional | Emerges from stream power with uneven uplift or rock strength; D8 can make it jumpy | Braun & Willett 2013; Whipple et al. 2017 (verify) |
+| Meandering | Sub-grid vector channel, or width of several cells | (a) Centreline migration from curvature, producing oxbows; (b) lateral erosion on the grid; (c) resolved 2D morphodynamics with bank erosion | Ikeda, Parker & Sawai 1981; Howard & Knutson 1984; Coulthard & Van De Wiel 2006; Langston & Tucker 2018; ✓ Paris et al. 2023 |
+| Braiding, avulsion, fans and deltas | Resolved or cellular | Flow splitting plus deposition | Murray & Paola 1994; Slingerland & Smith 2004 |
+
+A centreline model costs about O(channel points) plus neighbour searches. The difficulty is keeping the line and the grid consistent (floodplain, cut-offs, tributary junctions).
+
+**Coastal erosion**
+
+| Approach | Cost | Notes | References |
+|---|---|---|---|
+| Wave exposure from fetch or ray angles, retreat rate by rock strength | About O(coast cells × directions × ray length) | Practical first version; headlands and coves need care | Anderson, Densmore & Ellis 1999 for cliff retreat and marine terraces (verify) |
+| One-line shoreline model | O(coast points) | Sediment moves alongshore; analytic diffusion case; unstable at high wave angles, which creates capes and spits and needs special treatment | Pelnard-Considère 1956; CERC formula (*Shore Protection Manual*); Ashton, Murray & Arnoult 2001 |
+| Cross-shore profile (beach and cliff platform) | O(profiles) | Gives beach and platform shape | Dean's equilibrium profile 1977, 1991; Walkden & Hall 2005 (SCAPE) |
+| Spectral or phase-resolving waves with morphodynamics | Very high | Reference only | Booij et al. 1999 (SWAN); Roelvink et al. 2009 (XBeach) |
+
+### 3.5 Weather
+
+| Approach | Gives | Cost | Notes | References |
+|---|---|---|---|---|
+| Parametric climate: lapse rate, latitude and season, prescribed wind | Temperature fields | O(N) | The necessary first layer | Energy-balance ideas: Budyko 1969; Sellers 1969 |
+| Upslope or moisture-advection rain model | Simple rain shadows | O(N) per sweep | Easy; tuning-heavy | Roe 2005 review |
+| **Linear orographic precipitation** | Realistic mountain rain patterns | O(N log N), a few FFTs | A transfer function in 2D wavenumber space, very natural with a signals background. Assumes uniform incoming flow and linear airflow; weak for very tall or blocking terrain. | Smith & Barstad 2004 |
+| Mass-consistent diagnostic wind | Terrain-adjusted wind | Elliptic solve | Useful for local wind and snow drift | WindNinja (Forthofer et al.) |
+| 2D / few-layer dynamic atmosphere with moisture | Moving weather systems | O(N × solver iterations), CFL or semi-Lagrangian | A "toy atmosphere". Making fronts and storms emerge is not automatic. | Stam 1999 (the solver is diffusive and not conserving as is) |
+| 3D grid atmosphere with cloud microphysics | Convective clouds | O(Nx·Ny·Nz × iterations) | Visually impressive, expensive, hard to tune | Kessler 1969; Harris et al. 2003; Hädrich et al. 2020 (Stormscapes) |
+| Stochastic weather generator | Storm sequences with chosen statistics | Very cheap | Excellent for driving snow and floods without simulating the atmosphere | Richardson 1981; rain pulses in Tucker & Bras 2000 |
+
+Evaporation can start as a temperature-based formula, or Priestley–Taylor 1972 with a radiation estimate.
+
+Suggested ladder: parametric → linear orographic → stochastic variability → (optional) dynamic atmosphere.
+
+### 3.6 Snow
+
+| Piece | Approaches | Cost | References |
+|---|---|---|---|
+| Rain or snow | Temperature threshold or blended range | O(N) | standard hydrology |
+| Melt | **Degree-day** (temperature index); with a radiation term for sun-facing slopes; full energy balance | O(N) (shading adds more) | Hock 2003 review; SNOW-17 (Anderson) |
+| Snowpack state | Single water-equivalent field; add density or cold content; multilayer | O(N) | Anderson 1976 |
+| Avalanches and sliding | Slope-threshold redistribution | Like thermal erosion | Bernhardt & Schulz 2010 (SnowSlide); ✓ Cordonnier et al. 2018 |
+| Wind drift | Transport by the wind field | O(N) per step plus wind | Liston & Sturm 1998 (SnowTran-3D) |
+| Glaciers (not in your vision) | Shallow-ice flow and glacial erosion | Stiff, diffusion-like; costly | ✓ Cordonnier et al. 2023 |
+
+### 3.7 Later: biomes and vegetation
+Start with a lookup from temperature and precipitation (Whittaker or Köppen style). Later add plant competition and feedback on erosion and moisture (Deussen et al. 1998; Cordonnier et al. 2017). Leave room for per-cell vegetation cover that changes erodibility.
+
+---
+
+## 4. Draft roadmap
+
+Session counts are **rough guesses** for 1–2 h sessions and could easily double for the harder items. Each session ends with a building, passing, committed state. Each milestone will later be split into one-session steps.
+
+The order follows the decision log: regional first, terrain before general engine work, and an early 3D view (M1b).
+
+| M | Milestone: what you can use when done | Done when | Sessions | Depends on |
+|---|---|---|---|---|
+| **M0** | **Walking skeleton:** one command builds, tests and runs; writes an image | Clean build from scratch; one test; `STATUS.md` | 2–3 | D4, D15 |
+| **M1** | **Terrain generator** with a 2D shaded view, probe, seeds, save/load, heightmap export | Same seed gives same map; map width and cell count selectable; snapshot round-trips | 4–7 | D5, D9, D10, D14 |
+| **M1b** | **Basic 3D view:** the generated terrain with a camera and lighting, no editing; downsample large maps | Orbit and zoom the terrain from M1; the 2D view still works | 3–6 | D9 |
+| **M2** | **Rivers and lakes on static terrain:** depression handling, flow routing, drainage area, overlays | Hand-made cases pass; water balances; no unexplained sinks; timed at 512²–4096² | 4–6 | Boundaries (D11) |
+| **M3** | **Landscape evolution:** uplift + stream power + hillslope diffusion, time-lapse | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | 6–10 | D1, D3, D6, D7, D12 |
+| **M4** | **Materials and sediment:** bedrock and sediment layers, slope collapse, deposition, rock hardness, ledger | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | 6–10 | D5 |
+| **E1** | **Engine check:** tidy the library API; drive it from a Python script | A script creates, runs, edits and reads a world without the app | 2–4 | D2 |
+| **M5** | **Sandbox:** extend the 3D view; parameter panels, brushes, play/pause/speed | Edit while it runs; edits replay from a log | 6–12 | D9, D12 |
+| **G1** | **Decision gate, benchmark:** one stencil kernel on scalar, SIMD+threads and GPU, timed alone **and in the whole program with simulation and drawing running together** | Measured table at three grid sizes, including frame rate and simulation speed together; GPU compute choice recorded | 2–4 | D8 |
+| **M6** | **Climate v1:** temperature, wind, orographic precipitation feeding discharge | Rain shadows visibly reshape valleys; single-ridge case checked; climate refresh rule works | 5–8 | D6, D11 |
+| **M7** | **Seasons and snow:** accumulation, degree-day melt, meltwater runoff, simple avalanching | Snow ledger closes; seasonal snow line moves; melt reaches rivers | 4–8 | D6 |
+| **M8** | **Live water** on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1) |
+| **M9** | **Local erosion and wandering rivers:** sediment transport, bank erosion, meanders or avulsion | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8 |
+| **M10** | **Coasts:** wave exposure, cliff retreat, longshore transport | Headlands retreat and beaches form; one-line test passes | 8–15 | D11; regional or local variant |
+| **M11** | **Dynamic weather and clouds** (optional ladder step) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8 |
+| **M12+** | Biomes, vegetation, wildlife | — | open | — |
+
+Flexibility:
+- **After M4,** M6–M7 (climate and snow) and M8–M9 (live water) are fairly independent. Pick by interest.
+- **Natural stopping points** that would each be a satisfying project: M2 (map generator), M4/M5 (erosion sandbox), M7 (living mountain landscape).
+
+**General engine work (D2)** is **not yet scoped or included in the session counts.** E1 covers only the first review of the simulation's interface. Rigid bodies, audio, asset handling and other engine features each need their own milestone, added when you decide what the engine must do. Terrain comes first, and parts are pulled out of working code.
+
+**Writing it yourself (D13):** the session counts were rough guesses made before this choice. Treat them as more likely to be too low, especially where you write your own FFT (needed by M6; check it against NumPy), noise and later physics.
+
+**A gap to accept:** under the recommended order, "rivers changing course" appears first only as drainage reorganisation (M3–M4). Visible meandering waits for M9.
+
+---
+
+## 5. Risks and hard parts
+
+| Risk | Why it is harder than it looks | Mitigation |
+|---|---|---|
+| **Resolution-dependent results** | Valley spacing, slope thresholds and flow concentration can change with cell size, so "the same world at higher resolution" looks different. Using physical units is necessary but not sufficient. | Run each process at two or three resolutions from M3; compare statistics; document valid ranges. See Pelletier 2010 on flow-routing resolution dependence. |
+| **The "any scale" requirement** | Effectively two simulators sharing a data model | D1 = B; claim only tested ranges; defer nesting |
+| **Mode and scale coupling** | Handing state between live and geological modes can create or destroy mass and give visible jumps | Define the hand-over and ledger checks before building live mode |
+| **Shallow water stability** | Wet/dry fronts, thin films on steep slopes, stiff friction and waterfalls cause negative depths, oscillation and blow-ups | Use published well-balanced, positivity-preserving methods; analytic tests before erosion |
+| **Water–sediment feedback** | Erosion changes flow, which changes erosion. Can cause checkerboards, one-cell trenches and runaway pits | Add one coupling at a time; limit bed change per step; refine dt to check |
+| **Rivers that really change course** | Carving alone digs rivers in. Wandering needs bank erosion and deposition; on a grid, channels often follow cell axes | Choose which phenomenon you want (§3.4); consider a vector channel for meanders |
+| **Grid direction artefacts** | 45° and 90° rivers, square cones, ridges aligned with axes | Rotation tests; distance-correct diagonals; multi-direction methods where appropriate |
+| **Flats and depressions** | Easy case is short; ties, flats, nested and dry lakes are fiddly, and routing can dominate the run time | Test cases first; use published algorithms; profile at M2 |
+| **Precision loss** | Small increments silently vanish; the ledger drifts | D10; ledger tolerances catch it |
+| **Boundary artefacts** | Edges can dictate drainage; FFT methods wrap rain around the map | Padding; boundary tests; crop margins if needed |
+| **Time-scale compression** | Acceleration or averaged climate can erase flood-driven behaviour | Compare accelerated and unaccelerated runs on short cases; keep forcing distributions |
+| **Weather expectations** | Believable moving storms are much harder than believable *climate*. On small maps, most weather comes from outside. | Climate first; stochastic generator; treat dynamic atmosphere as optional |
+| **Snow that never melts** | Above the permanent snow line it grows without limit unless slides or glaciers move it | Avalanche redistribution; documented cap or sink in the ledger; glaciers out of scope |
+| **Coasts** | Wave refraction, sheltering and a moving, branching shoreline are hard on a grid; long-term validation is thin | Scope as qualitative; start with exposure and retreat |
+| **Calibration and "does it look right?"** | Many interacting, weakly constrained parameters; correct code can still look dull | Dimensionally consistent presets; parameter sweeps in Python; compare with real DEMs |
+| **GPU effort** | Little visibility when debugging, driver quirks, two code versions; limited speed-up on shared memory | Gate at G1; CPU version stays the reference |
+| **3D rendering rabbit hole** | LOD, shadows and water shading can absorb months | Timebox visual work; keep the 2D view first-class |
+| **Over-engineering the engine** | Plugin systems and abstract interfaces before two real processes exist | Extract interfaces from working code; E1 is the first API review |
+| **General engine scope (D2)** | Rigid bodies, audio and assets are each large subjects and can crowd out the terrain work | Terrain first; add one engine feature at a time for a concrete use; give each its own milestone and stopping point |
+| **Writing everything (D13)** | Self-written FFT, noise and physics need their own testing, and subtle errors look like simulation bugs | Test each part on its own first; compare with reference tools; write only what the next milestone needs |
+| **Resuming after breaks** | Forgotten state and half-finished refactors | One-session steps, passing tests, `STATUS.md` with the next action, short-lived branches |
+
+---
+
+## 6. Next step and what is still open
+
+**Next:** follow `IMPLEMENTATION.md`, starting with Step 0. It breaks M0, M1, M1b and M2 into one-session steps, each with a "done when" check. Later milestones stay coarse until they are close. Claude writes the code for each step, and you review it before it is merged.
+
+**Deliberately deferred:**
+- GPU compute interface: at G1.
+- Live-water solver: at M8.
+- What the general engine must do beyond terrain: when there is a concrete need.
