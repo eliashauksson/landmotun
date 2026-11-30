@@ -1,6 +1,7 @@
 # Tests link only engine libraries (core, sim, io), never SDL or GL.
 add_executable(lm_tests
     test_config.cpp
+    test_depressions.cpp
     test_field2d.cpp
     test_hash.cpp
     test_hillshade.cpp

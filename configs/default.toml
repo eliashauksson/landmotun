@@ -13,3 +13,11 @@ relief_m = 1500.0            # heights lie within +/- this; maps typically reach
 octaves = 8                  # 8th octave: 25600 / 2^7 = 200 m = 2 dx at 512 cells
 lacunarity = 2.0             # wavelength ratio between octaves
 gain = 0.5                   # amplitude ratio between octaves
+
+# Each edge is "outlet" (water leaves there, and its cells keep their height)
+# or "closed". At least one edge must be an outlet.
+[boundary]
+west = "outlet"
+east = "outlet"
+south = "outlet"
+north = "outlet"

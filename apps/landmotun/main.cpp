@@ -385,7 +385,7 @@ int run(const Options& options) {
     // Declared after the context, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     const lm::TerrainRenderer terrain(LM_SHADER_DIR);
-    map.upload(controls.map.elevation);
+    map.upload(controls.map.elevation, controls.map.fill.lake_depth);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation);
     }

@@ -26,15 +26,17 @@ namespace {
 constexpr std::array<std::string_view, 3> map_keys = {"width_m", "nx", "ny"};
 constexpr std::array<std::string_view, 6> terrain_keys = {
     "seed", "base_wavelength_m", "relief_m", "octaves", "lacunarity", "gain"};
+constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "south", "north"};
 
 struct TableSchema {
     std::string_view name;
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 2> schema = {{
+constexpr std::array<TableSchema, 3> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
+    {"boundary", boundary_keys},
 }};
 
 const TableSchema* find_schema(std::string_view name) {
@@ -166,6 +168,25 @@ public:
         return v;
     }
 
+    EdgeKind edge_kind(std::string_view key) const {
+        const toml::Value& v = value(key);
+        const std::string* text = std::get_if<std::string>(&v.data);
+        if (text == nullptr) {
+            fail(key, std::string("must be a string, got ") + type_name(v));
+        }
+        for (const EdgeKind kind : {EdgeKind::outlet, EdgeKind::closed}) {
+            if (*text == edge_kind_name(kind)) {
+                return kind;
+            }
+        }
+        fail(key, "must be \"outlet\" or \"closed\", got " + toml_string(*text));
+    }
+
+    // Reports a problem with the table as a whole, at its header line.
+    [[noreturn]] void fail_table(const std::string& problem) const {
+        throw ConfigError(source_, table_.line, "[" + table_.name + "] " + problem);
+    }
+
 private:
     const toml::Value& value(std::string_view key) const {
         const toml::Value* v = table_.find(key);
@@ -226,6 +247,14 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "octaves = " + std::to_string(terrain.octaves) + "\n";
     out += "lacunarity = " + toml_float(terrain.lacunarity) + "\n";
     out += "gain = " + toml_float(terrain.gain) + "\n";
+    out += "\n[boundary]\n";
+    const auto edge = [&out](const char* key, EdgeKind kind) {
+        out += std::string(key) + " = " + toml_string(edge_kind_name(kind)) + "\n";
+    };
+    edge("west", config.boundary.west);
+    edge("east", config.boundary.east);
+    edge("south", config.boundary.south);
+    edge("north", config.boundary.north);
     return out;
 }
 
@@ -277,7 +306,8 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     Config config = fallback;
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
-            "stored config not used (" + problem + "); terrain settings are unchanged"};
+            "stored config not used (" + problem +
+                        "); terrain and boundary settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -300,6 +330,17 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.terrain.octaves = terrain.small_integer("octaves", 1, 32);
     config.terrain.lacunarity = terrain.greater_than_one("lacunarity");
     config.terrain.gain = terrain.positive_up_to_one("gain");
+
+    const TableReader boundary(doc, "boundary", source);
+    config.boundary.west = boundary.edge_kind("west");
+    config.boundary.east = boundary.edge_kind("east");
+    config.boundary.south = boundary.edge_kind("south");
+    config.boundary.north = boundary.edge_kind("north");
+    if (config.boundary == BoundaryConfig{}) {  // all four closed
+        boundary.fail_table(
+            "at least one edge must be \"outlet\": a fully closed map needs evaporation, "
+            "which is planned for M6");
+    }
 
     return config;
 }
