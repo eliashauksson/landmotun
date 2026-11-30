@@ -15,12 +15,16 @@
 
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
+#include "core/units.hpp"
 #include "core/version.hpp"
 #include "io/config.hpp"
 #include "io/pgm16.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
 #include "io/snapshot.hpp"
+#include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
+#include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/noise.hpp"
 #include "sim/terrain.hpp"
@@ -43,6 +47,10 @@ void print_usage(std::ostream& out) {
            "                    generate terrain and write bedrock.pgm (+ bedrock.toml),\n"
            "                    hillshade.png, colour.png and config.toml to <dir>;\n"
            "                    --save adds the snapshot world.lmsnap\n"
+           "  route <config> [--save <file.lmsnap>]\n"
+           "                    generate terrain, route its water and print the water ledger;\n"
+           "                    fails if the ledger's relative residual is above 1e-12;\n"
+           "                    --save writes a snapshot with drainage area and discharge\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -175,6 +183,61 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     return 0;
 }
 
+// The largest relative residual of the water ledger that `route` accepts.
+constexpr double water_tolerance = 1e-12;
+
+int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapshot_path) {
+    const lm::Config config = lm::load_config(config_path);
+    const lm::World world = lm::generate_world(config);
+    const lm::Field2D<double> z = world.elevation();
+    const lm::DepressionFill fill = lm::fill_depressions(z, config.boundary);
+    const lm::FlowRouting routing = lm::route_flow(z, fill);
+    const double rain = config.climate.rain_m_per_yr;
+    const lm::Drainage drainage = lm::accumulate_drainage(routing, fill, rain);
+
+    if (snapshot_path) {
+        lm::Snapshot snapshot =
+            lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
+        lm::add_drainage_fields(snapshot, drainage);
+        if (!snapshot_path->parent_path().empty()) {
+            fs::create_directories(snapshot_path->parent_path());
+        }
+        lm::write_snapshot(*snapshot_path, snapshot);
+        std::cout << "wrote " << snapshot_path->string() << '\n';
+    }
+
+    const auto area = drainage.area_m2.values();
+    const auto discharge = drainage.discharge_m3_s.values();
+    const double largest_area_m2 = *std::max_element(area.begin(), area.end());
+    const double largest_discharge = *std::max_element(discharge.begin(), discharge.end());
+    const lm::Ledger& water = drainage.water;
+    const bool balanced = water.relative_residual() <= water_tolerance;
+
+    std::cout << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m, map "
+              << z.width_m() / 1000.0 << " x " << z.height_m() / 1000.0 << " km\n"
+              << "rain " << rain << " m/yr = " << rain / lm::seconds_per_year << " m/s\n"
+              << "largest routing lift " << routing.max_lift_m * 1000.0 << " mm\n"
+              << std::setprecision(15) << "water ledger, steady state (m3/s)\n"
+              << "  in:  rain on the map     " << water.inputs.value() << '\n'
+              << "  out: to the sea          " << drainage.to_sea_m3_s << '\n'
+              << "  out: at outlet edges     " << drainage.off_edges_m3_s << '\n'
+              << "  out: total               " << water.outputs.value() << '\n'
+              << "  change in storage        "
+              << water.storage_end.value() - water.storage_start.value() << '\n'
+              << std::setprecision(3) << "  residual                 " << water.residual()
+              << '\n'
+              << "  relative residual        " << water.relative_residual() << "  ("
+              << (balanced ? "OK" : "FAILED") << ", limit " << water_tolerance << ")\n"
+              << std::setprecision(6) << "largest drainage area " << largest_area_m2 / 1e6
+              << " km2\n"
+              << "largest discharge " << largest_discharge << " m3/s\n";
+    if (!balanced) {
+        std::cerr << "lmcli: error: the water ledger does not balance\n";
+        return 1;
+    }
+    return 0;
+}
+
 // 16 hex digits.
 std::string hex64(std::uint64_t value) {
     std::ostringstream out;
@@ -262,6 +325,12 @@ int run(int argc, char** argv) {
         if (argc == 5 || save) {
             return cmd_generate(argv[2], argv[4], save);
         }
+    }
+    if (cmd == "route" && argc == 3) {
+        return cmd_route(argv[2], std::nullopt);
+    }
+    if (cmd == "route" && argc == 5 && std::string_view(argv[3]) == "--save") {
+        return cmd_route(argv[2], fs::path(argv[4]));
     }
     if (cmd == "info" && argc == 3) {
         return cmd_info(argv[2]);

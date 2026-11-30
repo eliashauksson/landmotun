@@ -21,3 +21,6 @@ west = "outlet"
 east = "outlet"
 south = "outlet"
 north = "outlet"
+
+[climate]
+rain_m_per_yr = 1.0  # rain, the same everywhere; all of it runs off

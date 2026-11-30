@@ -2,10 +2,12 @@
 add_executable(lm_tests
     test_config.cpp
     test_depressions.cpp
+    test_drainage.cpp
     test_field2d.cpp
     test_flow.cpp
     test_hash.cpp
     test_hillshade.cpp
+    test_ledger.cpp
     test_math.cpp
     test_noise.cpp
     test_pgm16.cpp
