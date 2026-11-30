@@ -1,0 +1,73 @@
+cmake_minimum_required(VERSION 3.28)
+
+project(landmotun
+    VERSION 0.1.0
+    DESCRIPTION "Terrain sandbox simulation"
+    LANGUAGES CXX)
+
+if(NOT PROJECT_IS_TOP_LEVEL)
+    message(FATAL_ERROR "landmotun is meant to be built as the top-level project")
+endif()
+
+# --- Language and output ----------------------------------------------------
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# All executables land in build/<preset>/bin.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+
+option(LM_SANITIZE "Build our targets with AddressSanitizer and UBSan" OFF)
+
+# --- Shared option targets (linked PRIVATE to our own targets only) ---------
+
+# Warnings plus floating-point reproducibility. Never put these in
+# CMAKE_CXX_FLAGS: third-party code fetched later must not get them.
+add_library(lm_warnings INTERFACE)
+target_compile_options(lm_warnings INTERFACE
+    -Wall -Wextra -Wpedantic -Wshadow -Wconversion
+    # No fused multiply-add contraction: results must not depend on
+    # whether the compiler chose to fuse a*b+c.
+    -ffp-contract=off)
+
+add_library(lm_sanitize INTERFACE)
+if(LM_SANITIZE)
+    # -fno-sanitize-recover makes UBSan findings fail the process instead of
+    # printing a warning and exiting 0.
+    set(lm_sanitize_flags
+        -fsanitize=address,undefined
+        -fno-sanitize-recover=undefined
+        -fno-omit-frame-pointer)
+    target_compile_options(lm_sanitize INTERFACE ${lm_sanitize_flags})
+    target_link_options(lm_sanitize INTERFACE ${lm_sanitize_flags})
+endif()
+
+# Everything of ours links this one target.
+add_library(lm_options INTERFACE)
+target_link_libraries(lm_options INTERFACE lm_warnings lm_sanitize)
+
+# --- Git version header ------------------------------------------------------
+
+# Regenerated on every build so the hash never goes stale; configure_file only
+# rewrites the header when its content changes, so a no-op build recompiles
+# nothing.
+find_package(Git QUIET)
+set(LM_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
+add_custom_target(lm_git_version
+    COMMAND "${CMAKE_COMMAND}"
+        "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+        "-DSOURCE_DIR=${PROJECT_SOURCE_DIR}"
+        "-DINPUT=${PROJECT_SOURCE_DIR}/cmake/lm_git_version.h.in"
+        "-DOUTPUT=${LM_GENERATED_DIR}/lm_git_version.h"
+        "-DLM_VERSION=${PROJECT_VERSION}"
+        -P "${PROJECT_SOURCE_DIR}/cmake/GitVersion.cmake"
+    BYPRODUCTS "${LM_GENERATED_DIR}/lm_git_version.h"
+    COMMENT "Checking git version"
+    VERBATIM)
+
+# --- Targets -----------------------------------------------------------------
+
+add_subdirectory(src/core)
+add_subdirectory(apps/lmcli)
