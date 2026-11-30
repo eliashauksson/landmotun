@@ -1,7 +1,12 @@
+#include <algorithm>
+#include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <numbers>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -9,6 +14,7 @@
 #include "core/version.hpp"
 #include "io/pgm16.hpp"
 #include "io/png.hpp"
+#include "sim/noise.hpp"
 
 namespace {
 
@@ -20,7 +26,9 @@ void print_usage(std::ostream& out) {
            "commands:\n"
            "  --version         print version and git hash\n"
            "  --help            show this help\n"
-           "  test-image <dir>  write gradient.png and pattern.pgm (+ pattern.toml) to <dir>\n";
+           "  test-image <dir>  write gradient.png and pattern.pgm (+ pattern.toml) to <dir>\n"
+           "  noise-image <dir> [--seed N]\n"
+           "                    write noise.png, one octave of gradient noise (seed 1)\n";
 }
 
 // 256 x 64 RGB: red rises left to right, green rises top to bottom, blue is
@@ -69,6 +77,59 @@ int cmd_test_image(const fs::path& dir) {
     return 0;
 }
 
+// One octave of gradient noise, for judging by eye: 51.2 km across at a 3200 m
+// wavelength, so 16 lattice cells of 32 pixels each. Mid grey is zero; black
+// and white are -/+ sqrt(2)/2, the largest values the noise can reach.
+int cmd_noise_image(const fs::path& dir, std::uint64_t seed) {
+    constexpr int n = 512;
+    constexpr double dx_m = 100.0;
+    constexpr double wavelength_m = 3200.0;
+    constexpr double amplitude = std::numbers::sqrt2 / 2.0;
+
+    lm::Field2D<double> field(n, n, dx_m);
+    for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < n; ++i) {
+            field(i, j) =
+                lm::gradient_noise2_m(field.cell_x(i), field.cell_y(j), wavelength_m, seed);
+        }
+    }
+
+    std::vector<std::uint8_t> pixels;
+    pixels.reserve(field.size());
+    for (int j = n - 1; j >= 0; --j) {  // north-up
+        for (int i = 0; i < n; ++i) {
+            const double grey = std::round(127.5 + 127.5 * field(i, j) / amplitude);
+            pixels.push_back(static_cast<std::uint8_t>(std::clamp(grey, 0.0, 255.0)));
+        }
+    }
+
+    fs::create_directories(dir);
+    const fs::path path = dir / "noise.png";
+    lm::write_png8(path, n, n, 1, pixels);
+
+    const auto values = field.values();
+    const auto [lo, hi] = std::minmax_element(values.begin(), values.end());
+    double sum = 0.0;
+    for (const double v : values) {
+        sum += v;
+    }
+    std::cout << "wrote " << path.string() << " (seed " << seed << ")\n"
+              << "min " << *lo << "  max " << *hi << "  mean "
+              << sum / static_cast<double>(values.size()) << '\n';
+    return 0;
+}
+
+// The whole text must be an unsigned decimal integer that fits in 64 bits.
+std::optional<std::uint64_t> parse_seed(std::string_view text) {
+    std::uint64_t value = 0;
+    const char* const end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+    if (ec != std::errc{} || ptr != end) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 int run(int argc, char** argv) {
     if (argc < 2) {
         print_usage(std::cerr);
@@ -86,6 +147,14 @@ int run(int argc, char** argv) {
     }
     if (cmd == "test-image" && argc == 3) {
         return cmd_test_image(argv[2]);
+    }
+    if (cmd == "noise-image" && argc == 3) {
+        return cmd_noise_image(argv[2], 1);
+    }
+    if (cmd == "noise-image" && argc == 5 && std::string_view(argv[3]) == "--seed") {
+        if (const auto seed = parse_seed(argv[4])) {
+            return cmd_noise_image(argv[2], *seed);
+        }
     }
 
     std::cerr << "lmcli: unknown command or wrong arguments: '" << cmd << "'\n\n";
