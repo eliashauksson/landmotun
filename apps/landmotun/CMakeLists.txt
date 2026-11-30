@@ -2,7 +2,13 @@
 # drawing. The only target that links SDL.
 add_executable(landmotun main.cpp)
 target_link_libraries(landmotun PRIVATE
-    lm_core lm_render lm_imgui SDL3::SDL3-static lm_options)
+    lm_core lm_sim lm_io lm_render lm_imgui SDL3::SDL3-static lm_options)
+
+# Shaders are read at run time, and the default config lies under the source
+# directory, so both paths work from any working directory.
+target_compile_definitions(landmotun PRIVATE
+    LM_SHADER_DIR="${PROJECT_SOURCE_DIR}/shaders"
+    LM_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 if(LM_SANITIZE)
     # main.cpp hands this file to LeakSanitizer, so it applies however the
