@@ -1,0 +1,12 @@
+add_library(lm_core STATIC
+    version.cpp)
+
+# Include root is src/, so code writes #include "core/version.hpp".
+target_include_directories(lm_core PUBLIC "${PROJECT_SOURCE_DIR}/src")
+
+# The generated header is private: only version.cpp sees it, so a new commit
+# recompiles one file.
+target_include_directories(lm_core PRIVATE "${LM_GENERATED_DIR}")
+add_dependencies(lm_core lm_git_version)
+
+target_link_libraries(lm_core PRIVATE lm_options)
