@@ -27,16 +27,18 @@ constexpr std::array<std::string_view, 3> map_keys = {"width_m", "nx", "ny"};
 constexpr std::array<std::string_view, 6> terrain_keys = {
     "seed", "base_wavelength_m", "relief_m", "octaves", "lacunarity", "gain"};
 constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "south", "north"};
+constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 
 struct TableSchema {
     std::string_view name;
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 3> schema = {{
+constexpr std::array<TableSchema, 4> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
+    {"climate", climate_keys},
 }};
 
 const TableSchema* find_schema(std::string_view name) {
@@ -255,6 +257,8 @@ std::string format_config(const Config& config, std::string_view header_comment)
     edge("east", config.boundary.east);
     edge("south", config.boundary.south);
     edge("north", config.boundary.north);
+    out += "\n[climate]\n";
+    out += "rain_m_per_yr = " + toml_float(config.climate.rain_m_per_yr) + "\n";
     return out;
 }
 
@@ -265,12 +269,13 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 5> numbers = {{
+    const std::array<std::pair<const char*, double>, 6> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
         {"[terrain] lacunarity", config.terrain.lacunarity},
         {"[terrain] gain", config.terrain.gain},
+        {"[climate] rain_m_per_yr", config.climate.rain_m_per_yr},
     }};
     for (const auto& [key, value] : numbers) {
         if (!std::isfinite(value)) {
@@ -307,7 +312,7 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain and boundary settings are unchanged"};
+                        "); terrain, boundary and climate settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -341,6 +346,9 @@ Config parse_config(std::string_view text, std::string_view source) {
             "at least one edge must be \"outlet\": a fully closed map needs evaporation, "
             "which is planned for M6");
     }
+
+    const TableReader climate(doc, "climate", source);
+    config.climate.rain_m_per_yr = climate.non_negative("rain_m_per_yr");
 
     return config;
 }

@@ -1,0 +1,53 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/ledger.hpp"
+
+TEST_CASE("CompensatedSum: keeps what a large term would swallow", "[ledger]") {
+    // The exact sum is 2. Plain summation and Kahan's original method give 0.
+    lm::CompensatedSum sum;
+    for (const double x : {1.0, 1e100, 1.0, -1e100}) {
+        sum.add(x);
+    }
+    CHECK(sum.value() == 2.0);
+}
+
+TEST_CASE("CompensatedSum: many small terms after a large one", "[ledger]") {
+    // 1 is half the spacing of doubles at 2^53, so adding 1 to it one at a time
+    // changes nothing in plain summation.
+    lm::CompensatedSum sum;
+    sum.add(9007199254740992.0);
+    for (int i = 0; i < 1000; ++i) {
+        sum.add(1.0);
+    }
+    CHECK(sum.value() == 9007199254741992.0);
+}
+
+TEST_CASE("Ledger: the residual is what is unaccounted for", "[ledger]") {
+    lm::Ledger ledger;
+    ledger.storage_start.add(100.0);
+    ledger.inputs.add(30.0);
+    ledger.inputs.add(20.0);
+    ledger.outputs.add(40.0);
+    ledger.storage_end.add(106.0);
+    CHECK(ledger.residual() == 4.0);
+    // Relative to the largest total, here the storage at the end.
+    CHECK(ledger.relative_residual() == 4.0 / 106.0);
+
+    // More there at the end than is accounted for.
+    ledger.storage_end.add(14.0);
+    CHECK(ledger.residual() == -10.0);
+    CHECK(ledger.relative_residual() == 10.0 / 120.0);
+}
+
+TEST_CASE("Ledger: an empty ledger balances", "[ledger]") {
+    const lm::Ledger ledger;
+    CHECK(ledger.residual() == 0.0);
+    CHECK(ledger.relative_residual() == 0.0);
+}
+
+TEST_CASE("Ledger: input with nothing to show for it", "[ledger]") {
+    lm::Ledger ledger;
+    ledger.inputs.add(8.0);
+    CHECK(ledger.residual() == 8.0);
+    CHECK(ledger.relative_residual() == 1.0);
+}

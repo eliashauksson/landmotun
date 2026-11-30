@@ -55,10 +55,19 @@ struct BoundaryConfig {
     bool operator==(const BoundaryConfig&) const = default;
 };
 
+// [climate]: for now only rain, the same everywhere and all year. It is the
+// first form of the climate summary (D6).
+struct ClimateConfig {
+    double rain_m_per_yr = 0.0;  // depth of water per year, metres, >= 0
+
+    bool operator==(const ClimateConfig&) const = default;
+};
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
     BoundaryConfig boundary;
+    ClimateConfig climate;
 
     bool operator==(const Config&) const = default;
 };

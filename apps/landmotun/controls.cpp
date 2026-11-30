@@ -307,6 +307,9 @@ void settings_section(lm::Config& settings) {
     edge_combo("south", boundary.south);
     edge_combo("north", boundary.north);
 
+    ImGui::SeparatorText("Climate settings");
+    ImGui::InputDouble("rain_m_per_yr", &settings.climate.rain_m_per_yr, 0.0, 0.0, "%.10g");
+
     ImGui::PopItemWidth();
 }
 

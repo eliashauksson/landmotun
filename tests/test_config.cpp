@@ -37,7 +37,10 @@ const std::string base_text =
     "west = \"outlet\"\n"          // 15
     "east = \"closed\"\n"          // 16
     "south = \"closed\"\n"         // 17
-    "north = \"outlet\"\n";        // 18
+    "north = \"outlet\"\n"         // 18
+    "\n"                           // 19
+    "[climate]\n"                  // 20
+    "rain_m_per_yr = 1.5\n";       // 21
 
 // base_text with `from` (which must occur) replaced by `to`.
 std::string edited(std::string_view from, std::string_view to) {
@@ -82,6 +85,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.terrain.gain == 0.5);
     CHECK(c.boundary == lm::BoundaryConfig{lm::EdgeKind::outlet, lm::EdgeKind::closed,
                                            lm::EdgeKind::closed, lm::EdgeKind::outlet});
+    CHECK(c.climate.rain_m_per_yr == 1.5);
 }
 
 TEST_CASE("config: the shipped default.toml loads", "[config]") {
@@ -98,10 +102,12 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.terrain.gain == 0.5);
     CHECK(c.boundary == lm::BoundaryConfig{lm::EdgeKind::outlet, lm::EdgeKind::outlet,
                                            lm::EdgeKind::outlet, lm::EdgeKind::outlet});
+    CHECK(c.climate.rain_m_per_yr == 1.0);
 }
 
 TEST_CASE("config: table and key order do not matter", "[config]") {
     const Config c = lm::parse_config(
+        "[climate]\nrain_m_per_yr = 2\n"
         "[boundary]\nnorth = \"closed\"\nsouth = \"outlet\"\neast = \"closed\"\n"
         "west = \"closed\"\n"
         "[terrain]\ngain = 1\nlacunarity = 3\noctaves = 1\nrelief_m = 0\n"
@@ -119,6 +125,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.terrain.gain == 1.0);
     CHECK(c.boundary.south == lm::EdgeKind::outlet);
     CHECK(c.boundary.north == lm::EdgeKind::closed);
+    CHECK(c.climate.rain_m_per_yr == 2.0);
 }
 
 TEST_CASE("config: limits that are accepted", "[config]") {
@@ -126,6 +133,9 @@ TEST_CASE("config: limits that are accepted", "[config]") {
               .terrain.seed ==
           static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max()));
     CHECK(lm::parse_config(edited("octaves = 4", "octaves = 32"), "c.toml").terrain.octaves == 32);
+    // No rain is allowed.
+    CHECK(lm::parse_config(edited("rain_m_per_yr = 1.5", "rain_m_per_yr = 0"), "c.toml")
+              .climate.rain_m_per_yr == 0.0);
     // 2^53, the largest integer accepted for a double.
     CHECK(lm::parse_config(edited("relief_m = 100.0", "relief_m = 9007199254740992"), "c.toml")
               .terrain.relief_m == 9007199254740992.0);
@@ -137,10 +147,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 19, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 22, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 19, "unknown key 'nx' in [boundary]");
+    check_error(base_text + "nx = 5\n", 22, "unknown key 'nx' in [climate]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -152,7 +162,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 18, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 21, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -164,6 +174,10 @@ TEST_CASE("config: missing keys and tables", "[config]") {
     check_error(base_text.substr(0, base_text.find("[boundary]")), 0,
                 "c.toml: missing table [boundary]");
     check_error(edited("east = \"closed\"\n", ""), 14, "missing key 'east' in [boundary]");
+    check_error(base_text.substr(0, base_text.find("[climate]")), 0,
+                "c.toml: missing table [climate]");
+    check_error(edited("rain_m_per_yr = 1.5\n", ""), 20,
+                "missing key 'rain_m_per_yr' in [climate]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -215,6 +229,8 @@ TEST_CASE("config: range checks", "[config]") {
                 "gain must be greater than 0 and at most 1");
     check_error(edited("gain = 0.5", "gain = 1.5"), 12,
                 "gain must be greater than 0 and at most 1, got 1.5");
+    check_error(edited("rain_m_per_yr = 1.5", "rain_m_per_yr = -0.5"), 21,
+                "[climate] rain_m_per_yr must be at least 0, got -0.5");
 }
 
 TEST_CASE("config: boundary edges", "[config]") {
@@ -237,6 +253,7 @@ TEST_CASE("config: boundary edges", "[config]") {
             text += std::string(key) + (std::string(key) == edge ? " = \"outlet\"\n"
                                                                 : " = \"closed\"\n");
         }
+        text += base_text.substr(base_text.find("\n[climate]"));
         CAPTURE(text);
         CHECK_NOTHROW(lm::parse_config(text, "c.toml"));
     }
@@ -274,6 +291,7 @@ TEST_CASE("format_config: the written text reads back to an equal config", "[con
                        0.1 + 0.2, 0.0, 32, 1.0000000000000002, 1e-300};
     awkward.boundary = {lm::EdgeKind::closed, lm::EdgeKind::outlet, lm::EdgeKind::closed,
                         lm::EdgeKind::closed};
+    awkward.climate = {0.1 + 0.7};
     round_trips(awkward);
 }
 
@@ -335,6 +353,10 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
     rejects([](Config& c) { c.terrain.gain = 1.5; }, "[terrain] gain must be greater than 0");
     rejects([](Config& c) { c.boundary = lm::BoundaryConfig{}; },
             "[boundary] at least one edge must be");
+    rejects([](Config& c) { c.climate.rain_m_per_yr = -1.0; },
+            "[climate] rain_m_per_yr must be at least 0");
+    rejects([](Config& c) { c.climate.rain_m_per_yr = nan; },
+            "[climate] rain_m_per_yr must be finite");
     rejects([](Config& c) { c.map.width_m = nan; }, "[map] width_m must be finite");
     rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
     rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
@@ -383,7 +405,16 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         const std::string text = lm::format_config(same_grid, "");
         snapshot.config_text = text.substr(0, text.find("\n[boundary]"));
         REQUIRE(snapshot.config_text.find("boundary") == std::string::npos);
-        expected_reason = "missing table [boundary]); terrain and boundary settings are unchanged";
+        expected_reason = "missing table [boundary]); terrain, boundary and climate settings";
+    }
+    SECTION("config from before [climate] existed") {
+        // As every snapshot saved by S16 or S17 has it.
+        Config same_grid = other;
+        same_grid.map = {1500.0, 30, 15};
+        const std::string text = lm::format_config(same_grid, "");
+        snapshot.config_text = text.substr(0, text.find("\n[climate]"));
+        REQUIRE(snapshot.config_text.find("climate") == std::string::npos);
+        expected_reason = "missing table [climate])";
     }
     SECTION("config for a different grid") {
         snapshot.config_text = lm::format_config(other, "");
@@ -393,5 +424,6 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
     CHECK(settings.config.map == lm::MapConfig{1500.0, 30, 15});
     CHECK(settings.config.terrain == fallback.terrain);
     CHECK(settings.config.boundary == fallback.boundary);
+    CHECK(settings.config.climate == fallback.climate);
     CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
 }

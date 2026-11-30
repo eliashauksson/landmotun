@@ -1,0 +1,89 @@
+#include "sim/drainage.hpp"
+
+#include <cmath>
+#include <cstddef>
+#include <limits>
+#include <stdexcept>
+
+#include "core/units.hpp"
+
+namespace lm {
+
+Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& fill,
+                             double rain_m_per_yr) {
+    const Field2D<std::uint32_t>& receivers = routing.receiver;
+    const int nx = receivers.nx();
+    const int ny = receivers.ny();
+    const double dx = receivers.dx();
+    const double x0 = receivers.origin_x();
+    const double y0 = receivers.origin_y();
+
+    if (receivers.empty()) {
+        throw std::invalid_argument("accumulate_drainage: the routing is empty");
+    }
+    // A count can reach the number of cells.
+    if (receivers.size() > std::numeric_limits<std::uint32_t>::max()) {
+        throw std::invalid_argument("accumulate_drainage: the grid has too many cells");
+    }
+    if (routing.stack.size() != receivers.size()) {
+        throw std::invalid_argument("accumulate_drainage: the stack does not have every cell");
+    }
+    if (!(fill.sea.nx() == nx && fill.sea.ny() == ny && fill.sea.dx() == dx &&
+          fill.sea.origin_x() == x0 && fill.sea.origin_y() == y0)) {
+        throw std::invalid_argument("accumulate_drainage: the fill is not on the routing's grid");
+    }
+    if (!(std::isfinite(rain_m_per_yr) && rain_m_per_yr >= 0.0)) {
+        throw std::invalid_argument(
+            "accumulate_drainage: the rain rate must be finite and at least 0");
+    }
+
+    Drainage result;
+    result.upstream_cells = Field2D<std::uint32_t>(nx, ny, dx, x0, y0, 1);
+    const auto receiver = receivers.values();
+    const auto count = result.upstream_cells.values();
+    // Backwards, every cell comes before its receiver, so its count is complete
+    // when it is passed on.
+    for (std::size_t s = routing.stack.size(); s > 0; --s) {
+        const std::uint32_t k = routing.stack[s - 1];
+        if (receiver[k] != k) {
+            count[receiver[k]] += count[k];
+        }
+    }
+
+    const double cell_m2 = dx * dx;
+    const double rain_m_per_s = rain_m_per_yr / seconds_per_year;
+    result.area_m2 = Field2D<double>(nx, ny, dx, x0, y0);
+    result.discharge_m3_s = Field2D<double>(nx, ny, dx, x0, y0);
+    const auto area = result.area_m2.values();
+    const auto discharge = result.discharge_m3_s.values();
+    const auto sea = fill.sea.values();
+    CompensatedSum to_sea;
+    CompensatedSum off_edges;
+    for (std::size_t k = 0; k < receivers.size(); ++k) {
+        area[k] = static_cast<double>(count[k]) * cell_m2;
+        discharge[k] = area[k] * rain_m_per_s;
+        result.water.inputs.add(rain_m_per_s * cell_m2);
+        if (receiver[k] == k) {
+            result.water.outputs.add(discharge[k]);
+            (sea[k] != 0 ? to_sea : off_edges).add(discharge[k]);
+        }
+    }
+    result.to_sea_m3_s = to_sea.value();
+    result.off_edges_m3_s = off_edges.value();
+    return result;
+}
+
+void add_drainage_fields(Snapshot& snapshot, const Drainage& drainage) {
+    for (const Field2D<double>* field : {&drainage.area_m2, &drainage.discharge_m3_s}) {
+        if (!(field->nx() == snapshot.nx && field->ny() == snapshot.ny &&
+              field->dx() == snapshot.dx_m && field->origin_x() == snapshot.origin_x_m &&
+              field->origin_y() == snapshot.origin_y_m)) {
+            throw std::invalid_argument(
+                "add_drainage_fields: the drainage is not on the snapshot's grid");
+        }
+    }
+    snapshot.fields.push_back({"drainage_area_m2", drainage.area_m2});
+    snapshot.fields.push_back({"discharge_m3_s", drainage.discharge_m3_s});
+}
+
+}  // namespace lm

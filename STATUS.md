@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 and S17, the first two steps of M2, are done. Next: S18.
+None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S18, the first three steps of M2, are done. Next: S19.
 
 ## Done
 
@@ -156,11 +156,33 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 and 
   - The lift grew about in step with the cells per side. At 16384² that suggests about 1.6 mm (an estimate, not run).
   - Routing takes about as long as the fill. If Generate runs both on the UI thread, the freeze at 4096² would be about 15 s (S11's 7.8 s plus the two times above, not timed together in the app). This bears on the freeze the user chose to leave for now.
   - Memory: the results take 24 bytes per cell, besides the fill's 18 (about 6 GiB more at 16384²), plus working memory. The temporary program (terrain, fill and routing) peaked at 0.91 GiB at 4096², which scales to about 15 GiB at 16384² (an estimate, not run).
+- S18: drainage area, discharge and water ledger. 230 tests, passing in debug and release. Approved by the user; no separate results of the checks in the app were reported (the rain field in the panel, a negative value disabling Generate, Generate still working).
+  - `lm::accumulate_drainage(routing, fill, rain_m_per_yr)` (`sim/drainage.hpp`, whose header comment states the rules) returns `Drainage`: upstream cell counts, drainage area in m², discharge in m³/s, the water ledger, and the outflow split into sea and other outlet cells. The step text says to accumulate area in m²; instead exact cell counts are accumulated and multiplied by dx² once, so the result does not depend on the order of additions and S20's Python can match it bit for bit.
+  - `lm::Ledger` and `lm::CompensatedSum` (Neumaier), in `core/ledger.hpp`. `lm::seconds_per_year` = 31 557 600 (Julian year), in `core/units.hpp`.
+  - Config `[climate] rain_m_per_yr` (>= 0; 1.0 in `configs/default.toml`). In the app, only the panel's new "Climate settings" field: nothing there computes routing or drainage yet, so snapshots saved by the app hold no area or discharge. The user chose on 2026-11-30 to leave that to S19.
+  - `lmcli route <config> [--save <file.lmsnap>]` prints the ledger (m³/s, steady state) and exits with 1 if the relative residual is above 1e-12. `--save` adds the fields `drainage_area_m2` and `discharge_m3_s` (`lm::add_drainage_fields`). Receivers are not saved: they are integers, which would need snapshot format version 2.
+  - Tests: ramp, symmetric cone, ledger and definitions on 384 x 320 terrain (dx not exact in binary, one closed edge), zero rain, bad input, snapshot round trip. Deliberate breakages that failed tests: roots adding to themselves, the stack walked forwards, one contributing cell's water lost, plain summation in the ledger. Dropping the last stack entry failed only the ramp and cone tests (presumably because on the test terrain it is a root with no donors; not checked).
+  - Release: relative residual 0 on five grids: default settings (51.2 km) at 384², 512², 2048² and 4096², and a 384 x 320 map with the west edge closed and 1.3 m/yr. On that last map, Python found the discharge summed over base-level cells (worked out from the saved bedrock) equal to rain x map area. With plain summation, `route` fails at 512² (2.07e-12) and at 4096² (1.17e-10).
+  - Times and memory (accumulation timed by a temporary program, not committed; `route` is the whole command, with terrain, fill and routing):
+
+    | Grid (51.2 km) | Accumulation | `route` wall time | `route` peak memory |
+    |---|---|---|---|
+    | 512² | 0.006 s | 0.22 s | 25 MiB |
+    | 2048² | 0.09 s | 3.7 s | 342 MiB |
+    | 4096² | 0.37 s | 15.5 s | 1.34 GiB |
+
+  - `Drainage` takes 20 bytes per cell (5 GiB at 16384²). Scaled from 4096², `route` would peak at about 21 GiB at 16384², and more with `--save` (estimates, not run).
+  - Run in the debug app: 10 s with no input, with no sanitizer or GL debug messages.
+  - Known limits: S16 and S17 snapshots have no `[climate]`, so Load keeps the panel's terrain, boundary and climate settings (and says so). Their lakes are then filled with the panel's edges, which may differ from the saved ones. `config.toml` files exported before S18 are rejected by `load_config` until `[climate]` is added by hand. The user decided on 2026-11-30 to leave old configs as they are.
 
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
 - **Noise range:** |n| <= sqrt(2)/2 for a single octave.
+- **A year is 365.25 days** (`lm::seconds_per_year`, `core/units.hpp`). Every per-year rate uses it, S20's Python too.
+- **The drainage definition is frozen** (written out in `src/sim/drainage.hpp`): cell counts, area = count * (dx * dx), discharge = area * (rain_m_per_yr / seconds_per_year), in that order of operations. S20's Python must reproduce it.
+- **Drainage is derived state,** like fill and routing. `drainage_area_m2` and `discharge_m3_s` in a snapshot are records for tools that read it; `world_from_snapshot` ignores them, so anything that needs drainage recomputes it.
+- **Conservation is checked with `lm::Ledger`**, whose sums are compensated; plain summation misses the 1e-12 water target. Add up the two sides separately, so that a residual of 0 means something. Never build with `-ffast-math`.
 - **The fill is derived state:** it follows from the ground and the boundary, is not saved, and belongs to the map (`MapData`), not the panel. Anything that changes the ground must fill again.
 - **Lakes are `lake_depth > 0`**; sea has depth 0. `base_level` is sea plus outlet cells, and M3 must hold those fixed.
 - **The routing definition is frozen** (written out in `src/sim/flow.hpp`): ε, the seeds and queue order, the ε rule, the D8 slope and tie-break, donor order and stack order. S18 sums along the stack, S20's Python must reproduce the rules, and M3's solver uses the stack.
@@ -213,7 +235,7 @@ None in progress. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 and 
 
 ## Next action
 
-S18: drainage area, discharge and water ledger (`IMPLEMENTATION.md`, M2).
+S19: river and lake display (`IMPLEMENTATION.md`, M2).
 
 ## Open questions
 

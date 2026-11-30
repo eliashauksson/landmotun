@@ -3,10 +3,12 @@ add_library(lm_core STATIC
     field2d.hpp
     hash.cpp
     hash.hpp
+    ledger.hpp
     math.cpp
     math.hpp
     rng.hpp
     snapshot.hpp
+    units.hpp
     version.cpp
     version.hpp
     view2d.cpp
