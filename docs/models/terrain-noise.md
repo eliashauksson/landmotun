@@ -33,6 +33,25 @@ Fractal Brownian motion (fBm): a sum of octaves of 2D gradient noise (own implem
 | `lacunarity` | – | Wavelength ratio between octaves, > 1. |
 | `gain` | – | Amplitude ratio between octaves, in (0, 1]. Higher is rougher. |
 
+## Valid range
+
+**Accepted values.** The config reader rejects anything else. The ranges are written only in `parse_config` (`src/io/config.cpp`); this table copies them. Numbers must be finite.
+
+| Key | Accepted |
+|---|---|
+| `[map] width_m` | > 0 |
+| `[map] nx`, `ny` | integers, 2 to 16384 |
+| `[terrain] seed` | integer, 0 to 2^63 − 1 |
+| `[terrain] base_wavelength_m` | > 0 |
+| `[terrain] relief_m` | ≥ 0 (0 gives a flat map) |
+| `[terrain] octaves` | integer, 1 to 32 |
+| `[terrain] lacunarity` | > 1 |
+| `[terrain] gain` | > 0 and ≤ 1 |
+
+The cell size is `dx = width_m / nx`. Cells are square, so the map is `ny * dx` from south to north.
+
+**Accepted is not the same as tried.** There are no upper limits on lengths or `lacunarity`, and extreme values have not been studied. The noise itself throws `std::invalid_argument` if a position divided by an octave's wavelength is not finite or reaches 2^52 in magnitude. `lmcli` has generated a 16384² map (about 5 minutes and 14 GiB of memory, including writing the files).
+
 ## What heights to expect
 
 Measured on 200 seeds (0–199) of `configs/default.toml` at 256², as fractions of `relief_m`. The default 51.2 km map is two base wavelengths across.
@@ -57,6 +76,22 @@ With `relief_m = 1500`, a typical map therefore reaches about ±750 m, with a st
 
 The same config gives bit-identical heights in the `debug` and `release` presets on the development machine. A golden hash test (256², `tests/test_terrain.cpp`) pins this. It and several point values were first computed by a separate Python implementation written from the header definitions, which is not committed. Other compilers and CPU architectures have not been tried.
 
+## Tests
+
+Run with `ctest --preset debug` and `ctest --preset release`.
+
+| What is checked | Test file |
+|---|---|
+| Pinned lattice hashes and noise values | `tests/test_noise.cpp` |
+| Noise: same output in any order, zero at lattice points, bounded by sqrt(2)/2, small steps give small changes, matching first and second derivatives across lattice lines, independent of cell count | `tests/test_noise.cpp` |
+| Gradient table: 16 evenly spaced unit vectors, used about equally; different seeds differ; no x–y symmetry; bad input rejected | `tests/test_noise.cpp` |
+| Pinned octave draws and fBm heights; golden hash of a 256² map (config written in the test) | `tests/test_terrain.cpp` |
+| The seed decides the map; `\|z\| <= relief_m` (5 seeds at 128²); zero relief is flat | `tests/test_terrain.cpp` |
+| Nyquist rule at exactly `2 dx`; height depends on `dx` only through the kept octaves; flat map when `base_wavelength_m < 2 dx` | `tests/test_terrain.cpp` |
+| No forced zeros on the base wavelength grid; grid layout and cell centres; invalid arguments rejected | `tests/test_terrain.cpp` |
+
+No test covers whether the terrain looks right. The noise and terrain images were checked by eye (S4, S6), including the same map width at different cell counts. The height statistics above are measurements, not tests.
+
 ## Limits
 
 - Statistically alike everywhere and in all directions at large scale: no mountain belts, valleys or coastlines with a geological cause.
@@ -72,3 +107,13 @@ The same config gives bit-identical heights in the `debug` and `release` presets
 | `hillshade.png` | Lambert shading with Horn slopes, sun from 315° at 45°, true vertical scale, no cast shadows. Outermost cells are flattened. |
 | `colour.png` | Colour ramp from the map's lowest to highest point, times the hillshade. Colours say nothing about sea level. |
 | `config.toml` | The full config, with the program version in a comment. Running it again reproduces the map with the same program. |
+| `world.lmsnap` | Only with `--save`: the world (`bedrock` and `sediment` as float64, time, RNG state, config text). Format: `src/io/snapshot.hpp`. |
+
+The app's Save writes the same snapshot format. Its Export writes the other five files through the same function as `lmcli` (`write_exports`).
+
+**One difference for later:** `lmcli` exports `bedrock` as `bedrock.pgm`, while the app exports the total elevation (`bedrock + sediment`). The two are equal only while sediment is zero, as it is for all initial terrain. This needs a decision when sediment arrives.
+
+## References
+
+- Ken Perlin, "Improving Noise", SIGGRAPH 2002: the style of the gradient noise. Our lattice hash and gradient table differ (see `src/sim/noise.hpp`).
+- B. K. P. Horn, "Hill shading and the reflectance map", *Proc. IEEE* 69, 1981: the slope method used by the hillshade.

@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S11.
+None in progress. M0 and M1 are complete (tags `m0`, `m1`). Next: S12, the first step of M1b.
 
 ## Done
 
@@ -33,7 +33,7 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S11.
   - `lm_io`: `quantise16`, `write_height_pgm`, `grey_pixels`, `colour_pixels`, `write_grey_png`, `write_colour_png` (`io/preview.hpp`). They take `Field2D`, so the app can reuse them.
   - `lm::format_config(config, header_comment)` writes a config that `parse_config` reads back to an equal `Config`. `toml_float` and `toml_string` are now in `io/toml_write.hpp`.
   - `lmcli generate <config> --out <dir>` writes `bedrock.pgm` (+ `.toml`), `hillshade.png`, `colour.png`, `config.toml`.
-  - Golden bedrock hashes, the same in both presets: 256², seed 7 (inline config in `tests/test_terrain.cpp`) `a485ae217d71aba7`; `configs/default.toml` as of S6 `90f268b890dfa4eb` (not tested). The 256² hash and the pinned point values were reproduced by a separate Python version written from the headers (not committed).
+  - Golden bedrock hashes, the same in both presets: 256², seed 7 (inline config in `tests/test_terrain.cpp`) `a485ae217d71aba7`; `configs/default.toml` as of S6 `90f268b890dfa4eb` (not tested by `ctest`; `lmcli generate` still printed it in S11). The 256² hash and the pinned point values were reproduced by a separate Python version written from the headers (not committed).
   - Model card `docs/models/terrain-noise.md`.
 - S7: snapshots. 120 tests, passing in debug and release. Bedrock plot checked by eye.
   - `lm::Snapshot` / `NamedField` plain data (`core/snapshot.hpp`); `lm::crc32` (zlib's CRC-32) in `core/hash`.
@@ -54,13 +54,30 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S11.
   - `lm::sun_direction` (`sim/hillshade.hpp`), shared by the CPU hillshade and the map renderer. The default config's `colour.png` and `hillshade.png` were byte-identical before and after.
   - App: `landmotun [--config <file>] [--check-shading] [--allow-software-renderer]`, default config `configs/default.toml`. Drag to pan, wheel to zoom, Home to fit. The S8 ImGui demo window is gone. S10's Generate and Load can call `MapRenderer::upload` again.
   - `--check-shading` on the Iris Xe: largest channel difference 1 of 255 (default and 2048² in both presets; 301×157 and a flat map in debug). It failed, as it should, with deliberately wrong edge clamping, north slope sign and one ramp stop.
-  - A fitted 2048² map has several cells per pixel, so it can shimmer while panning: each pixel takes one cell's colour.
+  - A fitted 2048² map has several cells per pixel and shimmered while panning (changed in S11).
 - S10: controls, probe, save and load in the app. 138 tests, passing in debug and release. Approved by the user after running the panel checks in the app.
   - `lm_io` additions: `check_config`, `settings_from_snapshot` and `resolved_config_header` (`io/config.hpp`), `ConfigError::message()`, and `write_exports` (`io/preview.hpp`), which `lmcli generate` now uses too. `lmcli`'s output was unchanged apart from the git version in the header comments of `config.toml` and `bedrock.toml`.
   - `format_config` leaves out the `dx` comment when `dx` is not finite (e.g. `nx = 0`), so `check_config` can report the real problem.
   - App: the panel is in `apps/landmotun/controls.cpp` (config fields, Generate with elapsed time, Save, Load, Export, hover probe). File paths are text fields, chosen by the user over a system file dialog; defaults are `out/world.lmsnap` and `out/export/` in the source directory. A new grid is refitted to the window; the same grid keeps the view. `lm_imgui` now also builds `misc/cpp/imgui_stdlib`.
   - Tests don't link the app. The button handlers were run once under the sanitizers by a temporary program (not committed): Save after unsaved edits, Load restoring map and settings, failed loads changing nothing, Export byte-identical to `lmcli`, and one probe value equal to Python's.
-  - Generate runs on the UI thread, so the window freezes for large maps. The "not enough memory" message is not guaranteed to appear: the system or AddressSanitizer may end the app first. Not tried at 16384².
+  - Generate runs on the UI thread, so the window freezes for large maps. The "not enough memory" message is not guaranteed to appear: the system or AddressSanitizer may end the app first. 16384² was first tried in S11.
+- S11: M1 checks, model card, large maps, less shimmer (closes M1). 138 tests, passing in debug and release. The user approved committing, merging and tagging; no results of the two checks listed as not done below were reported.
+  - A fresh clone built and passed all tests in debug. Its only warnings came from `wayland-scanner` checking an XML file in SDL3.
+  - Zoomed out, the map now averages from a mipmapped copy of the coloured map. `--check-shading` still passes (at most 1 of 255): default and 16384² in release, 2048² in debug. It covers only the one-cell-per-pixel path.
+  - The averaged path was checked with a temporary program (not committed). At 2, 4 and 8 cells per pixel it was within 1 of 255 of a block average at 512² and 2048² (up to 8 at 301², where the sizes do not halve evenly). At 1.3, 2.7 and 5.5 cells per pixel, its RMS error against an area average was 32–62 % lower than one cell per pixel. Crossing 1 cell per pixel changes pixels by up to 17 of 255 when they sit half a cell off.
+  - On the Iris Xe (Mesa 26.1.6), an RGBA8 texture with mipmaps at 16384² fails with `GL_OUT_OF_MEMORY` even when it is the only large texture; one level of that size, and the full chain at 8192², work. The first version of this change therefore could not show a 16384² map. The renderer now falls back to one cell per pixel when the copy cannot be made.
+  - Large maps with `lmcli generate --save`, release, `dx` = 100 m, default seed. Peak is resident memory; time is mostly writing the files.
+
+    | Grid | Time | Peak | Bedrock hash |
+    |---|---|---|---|
+    | 4096² | 19 s | 0.9 GiB | `691887b0f84aeaa8` |
+    | 8192² | 74 s | 3.5 GiB | `50c50497829b088e` |
+    | 16384² | 296 s | 14 GiB | `4c2dd37fdb15ad7d` |
+
+    At all three sizes the south-west 512² block was bit-identical to the default map. At 16384² the snapshot is 4 GiB, `lmcli info` read it with good checksums (30 s, 8 GiB), and both PNGs decoded.
+  - The work behind the app's Generate button, release, timed by a temporary program (not committed): 0.12 s at 512², 0.49 s at 1024², 1.9 s at 2048², 7.8 s at 4096², plus at most 0.14 s of upload. The window is frozen for that long. The user decided to make no change for now (2026-11-30), although 4096² is over S11's limit of about 2 s; look at it again with the S20 timings or in M3.
+  - Not yet checked by eye: the averaged view at 2048² (no shimmer while panning, sharp cells zoomed in, the change across 1 cell per pixel, 30 fps or more).
+  - Not yet tried in the app: Generate, Save, Load and Export at 16384².
 
 ## Conventions (later steps depend on these)
 
@@ -84,18 +101,19 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S11.
 - **Sidecar:** same path with `.toml` (`pgm16_sidecar_path()`), table `[pgm16]` with `file`, `nx`, `ny`, `scale`, `offset`, `dx_m`, `origin_x_m`, `origin_y_m`, `row_order = "north_up"`.
 - **Python `read_pgm16`** returns file order, shape `(ny, nx)`: field cell `(i, j)` is `arr[ny-1-j, i]`.
 - Tests that write files use `LM_TEST_TMP_DIR` (in the build tree), with a unique file name per test case.
-- **Graphics boundary:** `lm_render` links `lm_core`, `lm_sim` (for `sun_direction` and the sun defaults; `IMPLEMENTATION.md`'s layout lists only core and glad) and glad, but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lmcli` and the tests link neither SDL nor GL.
+- **Graphics boundary:** `lm_render` links `lm_core`, `lm_sim` (for `sun_direction` and the sun defaults) and glad, but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lmcli` and the tests link neither SDL nor GL.
 - **Shaders** live in `shaders/` and are read at run time through the `LM_SHADER_DIR` compile definition.
 - **`View2D` is the only screen <-> world transform.** The probe and later overlays use it. Its pixels are framebuffer pixels with y up (as `gl_FragCoord`); SDL/ImGui mouse positions are window units with y down.
+- **Zoomed out, the map shows an average** of nearby cells' colours (`MapRenderer`'s mipmapped colour texture, built at upload). Where the GPU cannot make it (16384² on the Iris Xe), the map shows one cell per pixel and can shimmer.
 - **The colour ramp exists twice**, in `src/io/preview.cpp` and `shaders/map.frag`; change both together. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it).
 - **The GPU elevation copy is float32, for display only.** Anything that reports values reads the double fields.
 - **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
-- **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. This replaces the `LSAN_OPTIONS`-in-preset idea in `IMPLEMENTATION.md`, which would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
+- **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. An `LSAN_OPTIONS` setting in a preset would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
 - **Testing the software-renderer guard:** `LIBGL_ALWAYS_SOFTWARE=1`.
 
 ## Next action
 
-S11: buffer and M1 review (finish any overruns and tidy up; complete the model card; the user reviews the whole milestone, then tag `m1`).
+S12: your own vector and matrix math (`IMPLEMENTATION.md`, M1b).
 
 ## Open questions
 
