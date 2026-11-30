@@ -9,6 +9,7 @@
 #include <iostream>
 #include <numbers>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -21,6 +22,7 @@
 #include "io/pgm16.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
+#include "io/snapshot.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/noise.hpp"
 #include "sim/terrain.hpp"
@@ -39,9 +41,12 @@ void print_usage(std::ostream& out) {
            "  test-image <dir>  write gradient.png and pattern.pgm (+ pattern.toml) to <dir>\n"
            "  noise-image <dir> [--seed N]\n"
            "                    write noise.png, one octave of gradient noise (seed 1)\n"
-           "  generate <config> --out <dir>\n"
+           "  generate <config> --out <dir> [--save]\n"
            "                    generate terrain and write bedrock.pgm (+ bedrock.toml),\n"
-           "                    hillshade.png, colour.png and config.toml to <dir>\n";
+           "                    hillshade.png, colour.png and config.toml to <dir>;\n"
+           "                    --save adds the snapshot world.lmsnap\n"
+           "  info <file.lmsnap>\n"
+           "                    verify a snapshot's checksums and print its contents\n";
 }
 
 // 256 x 64 RGB: red rises left to right, green rises top to bottom, blue is
@@ -141,7 +146,7 @@ void write_text(const fs::path& path, std::string_view text) {
     }
 }
 
-int cmd_generate(const fs::path& config_path, const fs::path& dir) {
+int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     // Load first, so a bad config creates nothing.
     const lm::Config config = lm::load_config(config_path);
     const lm::World world = lm::generate_world(config);
@@ -156,10 +161,17 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir) {
     lm::write_height_pgm(pgm, z);
     lm::write_grey_png(hillshade_png, shade);
     lm::write_colour_png(colour_png, z, shade);
-    write_text(resolved,
-               lm::format_config(config, "Resolved config, written by " + lm::version_string()));
-    for (const fs::path& path :
-         {pgm, lm::pgm16_sidecar_path(pgm), hillshade_png, colour_png, resolved}) {
+    const std::string config_text =
+        lm::format_config(config, "Resolved config, written by " + lm::version_string());
+    write_text(resolved, config_text);
+    std::vector<fs::path> written = {pgm, lm::pgm16_sidecar_path(pgm), hillshade_png, colour_png,
+                                     resolved};
+    if (save) {
+        const fs::path snapshot = dir / "world.lmsnap";
+        lm::write_snapshot(snapshot, lm::to_snapshot(world, config_text));
+        written.push_back(snapshot);
+    }
+    for (const fs::path& path : written) {
         std::cout << "wrote " << path.string() << '\n';
     }
 
@@ -180,6 +192,50 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir) {
               << lm::hash_field(z) << std::dec << '\n';
     if (kept == 0) {
         std::cerr << "lmcli: warning: every octave is shorter than 2 dx; the terrain is flat\n";
+    }
+    return 0;
+}
+
+// 16 hex digits.
+std::string hex64(std::uint64_t value) {
+    std::ostringstream out;
+    out << std::hex << std::setw(16) << std::setfill('0') << value;
+    return out.str();
+}
+
+int cmd_info(const fs::path& path) {
+    // Reading verifies every checksum; anything wrong throws.
+    const lm::Snapshot s = lm::read_snapshot(path);
+
+    std::cout << "format version  " << lm::snapshot_format_version << '\n'
+              << "written by      " << s.program_version << '\n'
+              << "grid            " << s.nx << " x " << s.ny << ", dx " << s.dx_m << " m, map "
+              << s.nx * s.dx_m / 1000.0 << " x " << s.ny * s.dx_m / 1000.0 << " km\n"
+              << "origin          (" << s.origin_x_m << ", " << s.origin_y_m << ") m\n"
+              << "time            " << s.time_s << " s\n"
+              << "rng state      ";
+    for (const std::uint64_t word : s.rng_state) {
+        std::cout << ' ' << hex64(word);
+    }
+    std::cout << "\nchecksums       OK (header and " << s.fields.size() << " fields)\n"
+              << "fields\n";
+    for (const lm::NamedField& field : s.fields) {
+        const auto values = field.data.values();
+        const auto [lo, hi] = std::minmax_element(values.begin(), values.end());
+        double sum = 0.0;
+        for (const double v : values) {
+            sum += v;
+        }
+        std::cout << "  " << field.name << "  f64 " << field.data.nx() << " x " << field.data.ny()
+                  << "  min " << *lo << "  max " << *hi << "  mean "
+                  << sum / static_cast<double>(values.size()) << "  hash "
+                  << hex64(lm::hash_field(field.data)) << '\n';
+    }
+
+    std::cout << "config\n";
+    std::istringstream config(s.config_text);
+    for (std::string line; std::getline(config, line);) {
+        std::cout << "  | " << line << '\n';
     }
     return 0;
 }
@@ -222,8 +278,14 @@ int run(int argc, char** argv) {
         }
     }
 
-    if (cmd == "generate" && argc == 5 && std::string_view(argv[3]) == "--out") {
-        return cmd_generate(argv[2], argv[4]);
+    if (cmd == "generate" && (argc == 5 || argc == 6) && std::string_view(argv[3]) == "--out") {
+        const bool save = argc == 6 && std::string_view(argv[5]) == "--save";
+        if (argc == 5 || save) {
+            return cmd_generate(argv[2], argv[4], save);
+        }
+    }
+    if (cmd == "info" && argc == 3) {
+        return cmd_info(argv[2]);
     }
 
     std::cerr << "lmcli: unknown command or wrong arguments: '" << cmd << "'\n\n";

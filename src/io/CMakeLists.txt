@@ -1,4 +1,4 @@
-# lm_io: file formats (images and config now; snapshots later).
+# lm_io: file formats (images, config and snapshots).
 # Depends on lm_core and vendored stb only, never SDL or GL.
 add_library(lm_io STATIC
     config.cpp
@@ -9,6 +9,8 @@ add_library(lm_io STATIC
     png.hpp
     preview.cpp
     preview.hpp
+    snapshot.cpp
+    snapshot.hpp
     toml_subset.cpp
     toml_subset.hpp
     toml_write.cpp

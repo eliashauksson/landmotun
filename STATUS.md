@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S7.
+None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S8.
 
 ## Done
 
@@ -35,6 +35,13 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S7.
   - `lmcli generate <config> --out <dir>` writes `bedrock.pgm` (+ `.toml`), `hillshade.png`, `colour.png`, `config.toml`.
   - Golden bedrock hashes, the same in both presets: 256², seed 7 (inline config in `tests/test_terrain.cpp`) `a485ae217d71aba7`; `configs/default.toml` as of S6 `90f268b890dfa4eb` (not tested). The 256² hash and the pinned point values were reproduced by a separate Python version written from the headers (not committed).
   - Model card `docs/models/terrain-noise.md`.
+- S7: snapshots. 120 tests, passing in debug and release. Bedrock plot checked by eye.
+  - `lm::Snapshot` / `NamedField` plain data (`core/snapshot.hpp`); `lm::crc32` (zlib's CRC-32) in `core/hash`.
+  - `lm::write_snapshot` / `lm::read_snapshot` (`io/snapshot.hpp`, whose header comment is the format v1 specification). Errors are `lm::SnapshotError`, with the path in the message.
+  - `World` now has `time_s` and `rng`; `to_snapshot` and `world_from_snapshot` (`sim/world.hpp`).
+  - `lmcli generate <config> --out <dir> --save` also writes `world.lmsnap`; `lmcli info <file.lmsnap>`.
+  - Python: `lmio.read_snapshot` (written from the spec) and `inspect_snapshot.py <file> [--plot out.png]`.
+  - The C++ reader holds the whole file while filling the fields, so peak memory is about twice the file size (530 MB at 4096² with two fields). Relevant to Load in S10.
 
 ## Conventions (later steps depend on these)
 
@@ -45,7 +52,11 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S7.
 - **`relief_m` is a bound** (|z| <= relief_m), not the typical height range. With default settings, maps typically reach 0.5·relief_m, with a standard deviation of 0.17·relief_m. The share below 0 m is 49 % at the median but 25–79 % across 200 seeds (matters for sea in S14 and S16). The user kept this mapping after seeing these numbers.
 - **Hillshade:** sun azimuth clockwise from north (default 315°, altitude 45°). Edge cells replicate neighbours. S9's shader should match it.
 - **PGM quantisation:** offset = min, scale = (max − min)/65535; scale 1 for a flat field.
-- **For S7:** the config text embedded in a snapshot is a record only. Loading restores state from the fields and does not re-parse it, so keys added later don't break old snapshots.
+- **Snapshot config text is a record only.** Loading restores state from the header values and fields and does not re-parse it, so keys added later don't break old snapshots.
+- **The world RNG seeding is frozen:** `make_world_rng(seed) = Xoshiro256ss(splitmix64_mix(seed ^ 0x73696d5f726e6721))`. Never seed it with the terrain seed directly, which would reuse the fBm octave draws.
+- **Snapshot compatibility:** a new `f64` field keeps format version 1. A layout change or a new type (e.g. integer receivers in M2) needs version 2. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock` and `sediment` and ignores other fields, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
+- **Snapshot checksums are CRC-32**, which Python checks with `zlib.crc32`. FNV-1a stays for golden hashes. Snapshots allow 1..65536 cells per side (configs allow 2..16384).
+- **Python snapshot arrays are south-up:** `read_snapshot` returns shape `(ny, nx)` with cell `(i, j)` at `arr[j, i]`; plot with `origin="lower"`. This is the opposite of `read_pgm16`.
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
 - **PGM sample meaning:** `value = offset + scale * code`.
 - **Sidecar:** same path with `.toml` (`pgm16_sidecar_path()`), table `[pgm16]` with `file`, `nx`, `ny`, `scale`, `offset`, `dx_m`, `origin_x_m`, `origin_y_m`, `row_order = "north_up"`.
@@ -54,7 +65,7 @@ None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S7.
 
 ## Next action
 
-S7: snapshots (`.lmsnap` format, `lmcli generate --save`, `lmcli info`, Python `read_snapshot()` and `inspect_snapshot.py`).
+S8: window, OpenGL and UI (SDL3, Dear ImGui, glad2, `lm_render`, the `landmotun` app).
 
 ## Open questions
 

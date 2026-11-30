@@ -6,6 +6,9 @@ independent check of what the C++ side writes.
 
 from __future__ import annotations
 
+import struct
+import zlib
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -84,3 +87,150 @@ def read_pgm16(path: str | Path) -> np.ndarray:
     # '>u2': big-endian, most significant byte first, as Netpbm requires.
     arr = np.frombuffer(data, dtype=">u2", count=width * height, offset=pos)
     return arr.reshape(height, width).astype(np.uint16)
+
+
+_SNAPSHOT_MAGIC = b"\x89LMSNAP\n"
+_SNAPSHOT_VERSION = 1
+_TYPE_F64 = 1
+
+
+@dataclass
+class Snapshot:
+    """The contents of a .lmsnap file.
+
+    Every array in `fields` has shape (ny, nx) in memory order: arr[j, i] is
+    field cell (i, j), so row 0 is the SOUTHERN edge. This is the opposite of
+    read_pgm16, which returns rows north-up. Plot with origin="lower".
+    """
+
+    format_version: int
+    program_version: str
+    nx: int
+    ny: int
+    dx_m: float
+    origin_x_m: float
+    origin_y_m: float
+    time_s: float
+    rng_state: tuple[int, int, int, int]
+    config_text: str
+    fields: dict[str, np.ndarray]  # float64, in file order
+
+
+class _HeaderReader:
+    """Reads little-endian header items front to back."""
+
+    def __init__(self, data: bytes, pos: int, path: str | Path):
+        self.data = data
+        self.pos = pos
+        self.path = path
+
+    def take(self, count: int) -> bytes:
+        if count > len(self.data) - self.pos:
+            raise ValueError(f"{self.path}: file is truncated or damaged (header runs past the end)")
+        part = self.data[self.pos : self.pos + count]
+        self.pos += count
+        return part
+
+    def unpack(self, fmt: str) -> tuple:
+        # '<': little-endian, with no padding between items.
+        return struct.unpack("<" + fmt, self.take(struct.calcsize("<" + fmt)))
+
+    def string(self) -> bytes:
+        (length,) = self.unpack("I")
+        return self.take(length)
+
+
+def read_snapshot(path: str | Path) -> Snapshot:
+    """Read a .lmsnap snapshot (format version 1), verifying its checksums.
+
+    Written from the format specification at the top of src/io/snapshot.hpp.
+    See the Snapshot class for the array orientation.
+
+    Raises ValueError if the file is not a valid snapshot.
+    """
+    data = Path(path).read_bytes()
+
+    if len(data) < 16:
+        raise ValueError(f"{path}: not a landmotun snapshot: only {len(data)} bytes long")
+    if data[:8] != _SNAPSHOT_MAGIC:
+        raise ValueError(f"{path}: not a landmotun snapshot: wrong magic word")
+    if data[8:12] == b"\x01\x02\x03\x04":
+        raise ValueError(f"{path}: written big-endian, which is not supported")
+    if data[8:12] != b"\x04\x03\x02\x01":
+        raise ValueError(f"{path}: damaged: bad endian marker")
+    (version,) = struct.unpack_from("<I", data, 12)
+    if version > _SNAPSHOT_VERSION:
+        raise ValueError(
+            f"{path}: format version {version} is newer than this reader supports "
+            f"({_SNAPSHOT_VERSION})"
+        )
+    if version != _SNAPSHOT_VERSION:
+        raise ValueError(f"{path}: invalid format version {version}")
+
+    header = _HeaderReader(data, 16, path)
+    nx, ny, dx_m, origin_x_m, origin_y_m, time_s = header.unpack("iidddd")
+    rng_state = header.unpack("4Q")
+    program_version = header.string()
+    config_text = header.string()
+    (field_count,) = header.unpack("I")
+    if field_count > 1024:
+        raise ValueError(f"{path}: damaged: field count {field_count} is above 1024")
+    table = []
+    for _ in range(field_count):
+        (name_length,) = header.unpack("H")
+        name = header.take(name_length)
+        table.append((name, *header.unpack("IQQI")))
+
+    crc_position = header.pos
+    (header_crc,) = header.unpack("I")
+    if zlib.crc32(data[:crc_position]) != header_crc:
+        raise ValueError(f"{path}: header checksum mismatch: the file is damaged")
+
+    if not (1 <= nx <= 65536 and 1 <= ny <= 65536):
+        raise ValueError(f"{path}: grid size {nx} x {ny} is outside 1..65536")
+    if not (np.isfinite(dx_m) and dx_m > 0 and np.isfinite([origin_x_m, origin_y_m, time_s]).all()):
+        raise ValueError(f"{path}: bad grid geometry or time")
+    if not any(rng_state):
+        raise ValueError(f"{path}: random generator state is all zero")
+
+    # Data starts at the next multiple of 8; the gap is zero bytes.
+    offset = (header.pos + 7) // 8 * 8
+    if data[header.pos : offset] != bytes(offset - header.pos):
+        raise ValueError(f"{path}: damaged: padding after the header is not zero")
+
+    fields: dict[str, np.ndarray] = {}
+    for raw_name, type_code, data_offset, length, data_crc in table:
+        name = raw_name.decode("utf-8")
+        if not 1 <= len(raw_name) <= 255 or name in fields:
+            raise ValueError(f"{path}: empty, too long or duplicate field name {name!r}")
+        if type_code != _TYPE_F64:
+            raise ValueError(f"{path}: field '{name}': unknown type code {type_code}")
+        if length != nx * ny * 8:
+            raise ValueError(f"{path}: field '{name}': data length {length} does not match the grid")
+        if data_offset != offset:
+            raise ValueError(f"{path}: field '{name}': data offset {data_offset}, expected {offset}")
+        if offset + length > len(data):
+            raise ValueError(f"{path}: field '{name}': file is truncated")
+        if zlib.crc32(memoryview(data)[offset : offset + length]) != data_crc:
+            raise ValueError(f"{path}: field '{name}': checksum mismatch, the data is damaged")
+        values = np.frombuffer(data, dtype="<f8", count=nx * ny, offset=offset)
+        # astype copies, so the array is writable and in native byte order.
+        fields[name] = values.reshape(ny, nx).astype(np.float64)
+        offset += length
+
+    if offset != len(data):
+        raise ValueError(f"{path}: {len(data) - offset} unexpected bytes after the last field")
+
+    return Snapshot(
+        format_version=version,
+        program_version=program_version.decode("utf-8"),
+        nx=nx,
+        ny=ny,
+        dx_m=dx_m,
+        origin_x_m=origin_x_m,
+        origin_y_m=origin_y_m,
+        time_s=time_s,
+        rng_state=rng_state,
+        config_text=config_text.decode("utf-8"),
+        fields=fields,
+    )

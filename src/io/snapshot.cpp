@@ -1,0 +1,357 @@
+#include "io/snapshot.hpp"
+
+#include <algorithm>
+#include <array>
+#include <bit>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <fstream>
+#include <span>
+#include <string_view>
+#include <system_error>
+#include <type_traits>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+#include "core/hash.hpp"
+
+namespace lm {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// Values are copied to and from the file as raw bytes.
+static_assert(std::endian::native == std::endian::little, "big-endian not supported");
+static_assert(sizeof(double) == 8);
+
+constexpr std::string_view magic = "\x89LMSNAP\n";
+constexpr std::uint32_t endian_marker = 0x01020304u;
+constexpr std::uint32_t swapped_endian_marker = 0x04030201u;
+constexpr std::size_t fixed_prefix_size = 16;  // magic, endian marker, version
+constexpr std::uint32_t type_f64 = 1;
+constexpr int max_cells_per_side = 65536;
+constexpr std::size_t max_fields = 1024;
+constexpr std::size_t max_name_length = 255;
+constexpr std::uint64_t alignment = 8;
+
+constexpr std::uint64_t align_up(std::uint64_t n) {
+    return (n + alignment - 1) / alignment * alignment;
+}
+
+// Header limits shared by the writer and the reader, so the writer cannot
+// produce a file the reader refuses.
+void check_header_values(const fs::path& path, const Snapshot& s) {
+    if (s.nx < 1 || s.nx > max_cells_per_side || s.ny < 1 || s.ny > max_cells_per_side) {
+        throw SnapshotError(path, "grid size " + std::to_string(s.nx) + " x " +
+                                      std::to_string(s.ny) + " is outside 1..65536");
+    }
+    if (!(std::isfinite(s.dx_m) && s.dx_m > 0.0)) {
+        throw SnapshotError(path, "cell size must be finite and positive");
+    }
+    if (!(std::isfinite(s.origin_x_m) && std::isfinite(s.origin_y_m))) {
+        throw SnapshotError(path, "grid origin must be finite");
+    }
+    if (!std::isfinite(s.time_s)) {
+        throw SnapshotError(path, "simulation time must be finite");
+    }
+    if (std::ranges::all_of(s.rng_state, [](std::uint64_t word) { return word == 0; })) {
+        throw SnapshotError(path, "random generator state is all zero, which is not valid");
+    }
+}
+
+void check_name(const fs::path& path, const std::string& name,
+                std::unordered_set<std::string>& seen) {
+    if (name.empty() || name.size() > max_name_length) {
+        throw SnapshotError(path, "field name must be 1..255 bytes long, got " +
+                                      std::to_string(name.size()));
+    }
+    if (!seen.insert(name).second) {
+        throw SnapshotError(path, "duplicate field name '" + name + "'");
+    }
+}
+
+// --- Writing ----------------------------------------------------------------
+
+// Appends the raw (little-endian) bytes of a number.
+template <typename T>
+void put(std::string& out, T value) {
+    static_assert(std::is_arithmetic_v<T>);
+    std::array<char, sizeof(T)> bytes{};
+    std::memcpy(bytes.data(), &value, sizeof(T));
+    out.append(bytes.data(), bytes.size());
+}
+
+void put_string(const fs::path& path, std::string& out, const std::string& text) {
+    if (text.size() > UINT32_MAX) {
+        throw SnapshotError(path, "a header string is longer than 4 GiB");
+    }
+    put(out, static_cast<std::uint32_t>(text.size()));
+    out += text;
+}
+
+// --- Reading ----------------------------------------------------------------
+
+// Reads the header front to back, never past the end of the file.
+class Cursor {
+public:
+    Cursor(const fs::path& path, std::string_view bytes, std::size_t pos)
+        : path_(path), bytes_(bytes), pos_(pos) {}
+
+    std::string_view take(std::size_t count) {
+        if (count > bytes_.size() - pos_) {
+            throw SnapshotError(path_, "file is truncated or damaged: the header runs past "
+                                       "the end of the file");
+        }
+        const std::string_view part = bytes_.substr(pos_, count);
+        pos_ += count;
+        return part;
+    }
+
+    template <typename T>
+    T get() {
+        static_assert(std::is_arithmetic_v<T>);
+        T value{};
+        std::memcpy(&value, take(sizeof(T)).data(), sizeof(T));
+        return value;
+    }
+
+    std::string get_string() {
+        const auto length = get<std::uint32_t>();
+        return std::string(take(length));
+    }
+
+    std::size_t position() const { return pos_; }
+
+private:
+    const fs::path& path_;
+    std::string_view bytes_;
+    std::size_t pos_;  // <= bytes_.size()
+};
+
+std::string read_whole_file(const fs::path& path) {
+    std::error_code ec;
+    if (!fs::is_regular_file(path, ec)) {
+        throw SnapshotError(path, "cannot read: not a file");
+    }
+    const std::uintmax_t size = fs::file_size(path, ec);
+    std::ifstream in(path, std::ios::binary);
+    if (ec || !in) {
+        throw SnapshotError(path, "cannot open for reading");
+    }
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+    if (!in) {
+        throw SnapshotError(path, "error while reading");
+    }
+    return bytes;
+}
+
+struct TableEntry {
+    std::string name;
+    std::uint32_t type = 0;
+    std::uint64_t offset = 0;
+    std::uint64_t length = 0;
+    std::uint32_t crc = 0;
+};
+
+}  // namespace
+
+void write_snapshot(const fs::path& path, const Snapshot& snapshot) {
+    check_header_values(path, snapshot);
+    if (snapshot.fields.size() > max_fields) {
+        throw SnapshotError(path, "more than 1024 fields");
+    }
+    std::unordered_set<std::string> names;
+    for (const NamedField& field : snapshot.fields) {
+        check_name(path, field.name, names);
+        const Field2D<double>& f = field.data;
+        if (f.nx() != snapshot.nx || f.ny() != snapshot.ny || f.dx() != snapshot.dx_m ||
+            f.origin_x() != snapshot.origin_x_m || f.origin_y() != snapshot.origin_y_m) {
+            throw SnapshotError(path, "field '" + field.name +
+                                          "' is on a different grid from the snapshot");
+        }
+    }
+
+    const std::uint64_t data_length = static_cast<std::uint64_t>(snapshot.nx) *
+                                      static_cast<std::uint64_t>(snapshot.ny) * sizeof(double);
+
+    std::string header(magic);
+    put(header, endian_marker);
+    put(header, snapshot_format_version);
+    put(header, static_cast<std::int32_t>(snapshot.nx));
+    put(header, static_cast<std::int32_t>(snapshot.ny));
+    put(header, snapshot.dx_m);
+    put(header, snapshot.origin_x_m);
+    put(header, snapshot.origin_y_m);
+    put(header, snapshot.time_s);
+    for (const std::uint64_t word : snapshot.rng_state) {
+        put(header, word);
+    }
+    put_string(path, header, snapshot.program_version);
+    put_string(path, header, snapshot.config_text);
+    put(header, static_cast<std::uint32_t>(snapshot.fields.size()));
+
+    // The first data offset depends on the header's length, so work that out
+    // before writing the table. Each entry is its name plus 26 bytes.
+    std::uint64_t header_size = header.size() + sizeof(std::uint32_t);  // + header CRC
+    for (const NamedField& field : snapshot.fields) {
+        header_size += 2 + field.name.size() + 4 + 8 + 8 + 4;
+    }
+    const std::uint64_t data_start = align_up(header_size);
+
+    std::uint64_t offset = data_start;
+    for (const NamedField& field : snapshot.fields) {
+        put(header, static_cast<std::uint16_t>(field.name.size()));
+        header += field.name;
+        put(header, type_f64);
+        put(header, offset);
+        put(header, data_length);
+        put(header, crc32(std::as_bytes(field.data.values())));
+        offset += data_length;  // a multiple of 8, so the next one stays aligned
+    }
+    put(header, crc32(std::as_bytes(std::span(header))));
+    header.resize(static_cast<std::size_t>(data_start), '\0');
+
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    if (!out) {
+        throw SnapshotError(path, "cannot open for writing");
+    }
+    out.write(header.data(), static_cast<std::streamsize>(header.size()));
+    for (const NamedField& field : snapshot.fields) {
+        // An array of doubles has no padding, so this writes only values.
+        const auto bytes = std::as_bytes(field.data.values());
+        out.write(reinterpret_cast<const char*>(bytes.data()),
+                  static_cast<std::streamsize>(bytes.size()));
+    }
+    out.close();
+    if (!out) {
+        throw SnapshotError(path, "error while writing");
+    }
+}
+
+Snapshot read_snapshot(const fs::path& path) {
+    const std::string file = read_whole_file(path);
+    const std::string_view bytes = file;
+
+    if (bytes.size() < fixed_prefix_size) {
+        throw SnapshotError(path, "not a landmotun snapshot: only " +
+                                      std::to_string(bytes.size()) + " bytes long");
+    }
+    if (!bytes.starts_with(magic)) {
+        throw SnapshotError(path, "not a landmotun snapshot: wrong magic word");
+    }
+    Cursor cursor(path, bytes, magic.size());
+    const auto marker = cursor.get<std::uint32_t>();
+    if (marker == swapped_endian_marker) {
+        throw SnapshotError(path, "written big-endian, which is not supported");
+    }
+    if (marker != endian_marker) {
+        throw SnapshotError(path, "damaged: bad endian marker");
+    }
+    const auto version = cursor.get<std::uint32_t>();
+    if (version > snapshot_format_version) {
+        throw SnapshotError(path, "format version " + std::to_string(version) +
+                                      " is newer than this program supports (" +
+                                      std::to_string(snapshot_format_version) + ")");
+    }
+    if (version != snapshot_format_version) {
+        throw SnapshotError(path, "invalid format version " + std::to_string(version));
+    }
+
+    // Parse the whole header, then check its CRC, and only then trust what it
+    // says. Until then, only lengths are used, each checked against the file.
+    Snapshot snapshot;
+    snapshot.nx = cursor.get<std::int32_t>();
+    snapshot.ny = cursor.get<std::int32_t>();
+    snapshot.dx_m = cursor.get<double>();
+    snapshot.origin_x_m = cursor.get<double>();
+    snapshot.origin_y_m = cursor.get<double>();
+    snapshot.time_s = cursor.get<double>();
+    for (std::uint64_t& word : snapshot.rng_state) {
+        word = cursor.get<std::uint64_t>();
+    }
+    snapshot.program_version = cursor.get_string();
+    snapshot.config_text = cursor.get_string();
+    const auto field_count = cursor.get<std::uint32_t>();
+    if (field_count > max_fields) {
+        throw SnapshotError(path, "damaged: field count " + std::to_string(field_count) +
+                                      " is above 1024");
+    }
+    std::vector<TableEntry> table(field_count);
+    for (TableEntry& entry : table) {
+        const auto name_length = cursor.get<std::uint16_t>();
+        entry.name = std::string(cursor.take(name_length));
+        entry.type = cursor.get<std::uint32_t>();
+        entry.offset = cursor.get<std::uint64_t>();
+        entry.length = cursor.get<std::uint64_t>();
+        entry.crc = cursor.get<std::uint32_t>();
+    }
+    const std::size_t crc_position = cursor.position();
+    const auto header_crc = cursor.get<std::uint32_t>();
+    if (crc32(std::as_bytes(std::span(bytes.substr(0, crc_position)))) != header_crc) {
+        throw SnapshotError(path, "header checksum mismatch: the file is damaged");
+    }
+    check_header_values(path, snapshot);
+
+    const std::size_t header_end = cursor.position();
+    const std::uint64_t data_start = align_up(header_end);
+    if (data_start > bytes.size()) {
+        throw SnapshotError(path, "file is truncated");
+    }
+    const auto padding = bytes.substr(header_end, static_cast<std::size_t>(data_start) - header_end);
+    if (padding.find_first_not_of('\0') != std::string_view::npos) {
+        throw SnapshotError(path, "damaged: padding after the header is not zero");
+    }
+
+    // At most 65536 * 65536 * 8 = 2^35, so no overflow.
+    const std::uint64_t data_length = static_cast<std::uint64_t>(snapshot.nx) *
+                                      static_cast<std::uint64_t>(snapshot.ny) * sizeof(double);
+
+    // Check the whole table against the file before allocating any field.
+    std::unordered_set<std::string> names;
+    std::uint64_t offset = data_start;  // always <= bytes.size()
+    for (const TableEntry& entry : table) {
+        check_name(path, entry.name, names);
+        const std::string what = "field '" + entry.name + "'";
+        if (entry.type != type_f64) {
+            throw SnapshotError(path, what + ": unknown type code " + std::to_string(entry.type));
+        }
+        if (entry.length != data_length) {
+            throw SnapshotError(path, what + ": data length " + std::to_string(entry.length) +
+                                          " does not match the grid (" +
+                                          std::to_string(data_length) + " bytes)");
+        }
+        if (entry.offset != offset) {
+            throw SnapshotError(path, what + ": data offset " + std::to_string(entry.offset) +
+                                          ", expected " + std::to_string(offset));
+        }
+        if (entry.length > bytes.size() - offset) {
+            throw SnapshotError(path, what + ": file is truncated");
+        }
+        offset += entry.length;
+    }
+    if (offset != bytes.size()) {
+        throw SnapshotError(path, std::to_string(bytes.size() - offset) +
+                                      " unexpected bytes after the last field");
+    }
+
+    snapshot.fields.reserve(table.size());
+    for (TableEntry& entry : table) {
+        const std::string_view data = bytes.substr(static_cast<std::size_t>(entry.offset),
+                                                   static_cast<std::size_t>(entry.length));
+        if (crc32(std::as_bytes(std::span(data))) != entry.crc) {
+            throw SnapshotError(path, "field '" + entry.name +
+                                          "': checksum mismatch, the data is damaged");
+        }
+        Field2D<double> field(snapshot.nx, snapshot.ny, snapshot.dx_m, snapshot.origin_x_m,
+                              snapshot.origin_y_m);
+        std::memcpy(field.values().data(), data.data(), data.size());
+        snapshot.fields.push_back({std::move(entry.name), std::move(field)});
+    }
+    return snapshot;
+}
+
+}  // namespace lm
