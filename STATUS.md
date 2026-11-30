@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-None in progress. M0 is complete (tag `m0`). Next: S4.
+None in progress. M0 is complete (tag `m0`); M1 is under way. Next: S5.
 
 ## Done
 
@@ -19,9 +19,16 @@ None in progress. M0 is complete (tag `m0`). Next: S4.
   - `lm::toml_float(double)`: shortest round-trip TOML float; adds `.0` only when there is no `.` or `e`. Reusable for S5/S6 config output.
   - `lmcli test-image <dir>`: writes `gradient.png` and `pattern.pgm` (+ `.toml`).
   - Python venv `tools/.venv/` from `tools/python/requirements.txt` (numpy 2.5.5, matplotlib 3.11.2, dependencies pinned). `lmio.read_pgm16`, `check_pgm.py`.
+- S4: gradient noise. 43 tests, passing in debug and release. Noise image checked by eye.
+  - `lm_sim` library (`src/sim/`), linking `lm_core` only.
+  - `lm::gradient_noise2(x, y, seed)` (lattice units) and `lm::gradient_noise2_m(x_m, y_m, wavelength_m, seed)`.
+  - `lmcli noise-image <dir> [--seed N]`.
 
 ## Conventions (later steps depend on these)
 
+- **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
+- **Noise range:** |n| <= sqrt(2)/2 for a single octave.
+- **For S6:** drop or fade out fBm octaves with wavelength below 2·dx (Nyquist).
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
 - **PGM sample meaning:** `value = offset + scale * code`. Quantising doubles to codes (choosing scale and offset) is S6 work.
 - **Sidecar:** same path with `.toml` (`pgm16_sidecar_path()`), table `[pgm16]` with `file`, `nx`, `ny`, `scale`, `offset`, `dx_m`, `origin_x_m`, `origin_y_m`, `row_order = "north_up"`.
@@ -30,7 +37,7 @@ None in progress. M0 is complete (tag `m0`). Next: S4.
 
 ## Next action
 
-S4: gradient noise (own Perlin-style 2D noise, stateless hash of `(ix, iy, seed)`, `lmcli noise-image`).
+S5: config reader (strict TOML subset, errors with line numbers, unknown keys are errors, units in key names, `configs/default.toml`).
 
 ## Open questions
 

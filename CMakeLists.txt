@@ -72,6 +72,7 @@ add_custom_target(lm_git_version
 
 add_subdirectory(third_party/stb)
 add_subdirectory(src/core)
+add_subdirectory(src/sim)
 add_subdirectory(src/io)
 add_subdirectory(apps/lmcli)
 
