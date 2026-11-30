@@ -8,10 +8,12 @@ add_library(lm_imgui STATIC
     "${imgui_SOURCE_DIR}/imgui_tables.cpp"
     "${imgui_SOURCE_DIR}/imgui_widgets.cpp"
     "${imgui_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
-    "${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp")
+    "${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp"
+    "${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp")
 target_include_directories(lm_imgui SYSTEM PUBLIC
     "${imgui_SOURCE_DIR}"
-    "${imgui_SOURCE_DIR}/backends")
+    "${imgui_SOURCE_DIR}/backends"
+    "${imgui_SOURCE_DIR}/misc/cpp")
 target_link_libraries(lm_imgui
     PUBLIC SDL3::SDL3-static
     PRIVATE ${CMAKE_DL_LIBS})

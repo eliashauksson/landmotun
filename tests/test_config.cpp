@@ -244,3 +244,98 @@ TEST_CASE("format_config: a seed too large for TOML is rejected", "[config]") {
     c.terrain.seed = std::uint64_t{1} << 63;
     CHECK_THROWS_AS(lm::format_config(c, ""), std::invalid_argument);
 }
+
+TEST_CASE("ConfigError: message() is the problem without source and line", "[config]") {
+    const ConfigError e = error_of(edited("nx = 20", "nx = 1"));
+    CHECK(e.message() == "[map] nx must be between 2 and 16384, got 1");
+    CHECK_THAT(e.what(), ContainsSubstring("c.toml:3"));
+}
+
+TEST_CASE("check_config: accepts what a config file may hold", "[config]") {
+    CHECK_NOTHROW(lm::check_config(lm::parse_config(base_text, "c.toml")));
+    CHECK_NOTHROW(
+        lm::check_config(lm::load_config(fs::path(LM_SOURCE_DIR) / "configs" / "default.toml")));
+}
+
+TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
+    const Config good = lm::parse_config(base_text, "c.toml");
+    const auto rejects = [&good](auto change, const std::string& message) {
+        Config bad = good;
+        change(bad);
+        CAPTURE(message);
+        try {
+            lm::check_config(bad);
+            FAIL("check_config accepted it");
+        } catch (const ConfigError& e) {
+            CHECK(e.source() == "settings");
+            CHECK(e.line() == 0);
+            CHECK_THAT(e.message(), ContainsSubstring(message));
+        }
+    };
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+
+    rejects([](Config& c) { c.map.width_m = 0.0; }, "[map] width_m must be greater than 0");
+    // nx = 0 makes the derived cell size infinite.
+    rejects([](Config& c) { c.map.nx = 0; }, "[map] nx must be between 2 and 16384, got 0");
+    rejects([](Config& c) { c.map.nx = -5; }, "[map] nx must be between 2 and 16384, got -5");
+    rejects([](Config& c) { c.map.ny = 16385; }, "[map] ny must be between 2 and 16384");
+    rejects([](Config& c) { c.terrain.base_wavelength_m = -1.0; },
+            "[terrain] base_wavelength_m must be greater than 0");
+    rejects([](Config& c) { c.terrain.relief_m = -1.0; },
+            "[terrain] relief_m must be at least 0");
+    rejects([](Config& c) { c.terrain.octaves = 33; },
+            "[terrain] octaves must be between 1 and 32");
+    rejects([](Config& c) { c.terrain.lacunarity = 1.0; },
+            "[terrain] lacunarity must be greater than 1");
+    rejects([](Config& c) { c.terrain.gain = 1.5; }, "[terrain] gain must be greater than 0");
+    rejects([](Config& c) { c.map.width_m = nan; }, "[map] width_m must be finite");
+    rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
+    rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
+            "[terrain] seed must be at most 9223372036854775807");
+}
+
+TEST_CASE("settings_from_snapshot: a matching stored config is taken whole", "[config]") {
+    const Config fallback = lm::parse_config(base_text, "c.toml");
+    Config stored = fallback;
+    // (1000 / 15) * 15 is not 1000 in double, so a width rebuilt from the
+    // grid would differ from the one the map was made with.
+    stored.map = {1000.0, 15, 7};
+    stored.terrain.seed = 99;
+    REQUIRE(15.0 * stored.map.dx_m() != 1000.0);
+
+    lm::Snapshot snapshot;
+    snapshot.nx = 15;
+    snapshot.ny = 7;
+    snapshot.dx_m = stored.map.dx_m();
+    snapshot.config_text = lm::format_config(stored, "");
+
+    const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
+    CHECK(settings.config == stored);
+    CHECK(settings.note.empty());
+}
+
+TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[config]") {
+    const Config fallback = lm::parse_config(base_text, "c.toml");
+    Config other = fallback;
+    other.terrain.seed = 99;
+
+    lm::Snapshot snapshot;
+    snapshot.nx = 30;
+    snapshot.ny = 15;
+    snapshot.dx_m = 50.0;
+
+    std::string expected_reason;
+    SECTION("unreadable config text") {
+        snapshot.config_text = "not a config";
+        expected_reason = "snapshot config:1";
+    }
+    SECTION("config for a different grid") {
+        snapshot.config_text = lm::format_config(other, "");
+        expected_reason = "its grid differs";
+    }
+    const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
+    CHECK(settings.config.map == lm::MapConfig{1500.0, 30, 15});
+    CHECK(settings.config.terrain == fallback.terrain);
+    CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
+}

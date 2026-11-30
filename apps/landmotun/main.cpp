@@ -1,6 +1,8 @@
-// landmotun: the sandbox app. It generates a map from a config and shows it in
-// 2D, with pan and zoom. Start-up follows ImGui's example_sdl3_opengl3.
+// landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, and has
+// a panel (controls.hpp) to generate, probe, save, load and export it.
+// Start-up follows ImGui's example_sdl3_opengl3.
 
+#include "controls.hpp"
 #include "core/field2d.hpp"
 #include "core/version.hpp"
 #include "core/view2d.hpp"
@@ -27,7 +29,9 @@
 #include <exception>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #ifdef LM_LSAN_SUPPRESSIONS
@@ -49,7 +53,8 @@ constexpr const char* usage =
     "  --check-shading            compare the map shader with the CPU preview, print\n"
     "                             the difference and exit (status 1 if they differ)\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
-    "mouse: drag to pan, wheel to zoom; Home fits the map to the window\n";
+    "mouse: drag to pan, wheel to zoom, hover to probe; Home fits the map to the\n"
+    "window\n";
 
 struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
@@ -158,9 +163,26 @@ int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
     return passed ? 0 : 1;
 }
 
-// Mouse and keyboard on the map. ImGui reports the mouse in window units with
-// y down; View2D wants framebuffer pixels with y up. The two units differ on a
-// scaled display, by pixels_per_unit.
+// The mouse position in View2D's framebuffer pixels (y up), or nothing while
+// the mouse is outside the window. ImGui reports it in window units with y
+// down; the two units differ on a scaled display, by pixels_per_unit.
+struct PixelPoint {
+    double x = 0.0;
+    double y = 0.0;
+};
+
+std::optional<PixelPoint> mouse_pixel(lm::ViewportPx viewport, double pixels_per_unit_x,
+                                      double pixels_per_unit_y) {
+    if (!ImGui::IsMousePosValid()) {
+        return std::nullopt;
+    }
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    return PixelPoint{static_cast<double>(mouse.x) * pixels_per_unit_x,
+                      static_cast<double>(viewport.height) -
+                          static_cast<double>(mouse.y) * pixels_per_unit_y};
+}
+
+// Mouse and keyboard on the map.
 void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::ViewportPx viewport,
                       double pixels_per_unit_x, double pixels_per_unit_y, bool& dragging) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -178,45 +200,31 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::Viewpor
         lm::pan_by_pixels(view, static_cast<double>(io.MouseDelta.x) * pixels_per_unit_x,
                           -static_cast<double>(io.MouseDelta.y) * pixels_per_unit_y);
     }
-    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && ImGui::IsMousePosValid()) {
-        const double px = static_cast<double>(io.MousePos.x) * pixels_per_unit_x;
-        const double py = static_cast<double>(viewport.height) -
-                          static_cast<double>(io.MousePos.y) * pixels_per_unit_y;
-        // Each wheel step is the same ratio; a touchpad sends fractions.
-        lm::zoom_about(view, extent, viewport, px, py,
-                       std::pow(1.1, static_cast<double>(io.MouseWheel)));
+    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
+        if (const auto mouse = mouse_pixel(viewport, pixels_per_unit_x, pixels_per_unit_y)) {
+            // Each wheel step is the same ratio; a touchpad sends fractions.
+            lm::zoom_about(view, extent, viewport, mouse->x, mouse->y,
+                           std::pow(1.1, static_cast<double>(io.MouseWheel)));
+        }
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
         view = lm::fit_view(extent, viewport);
     }
 }
 
-void map_panel(const lm::MapRenderer& map, lm::View2D& view, lm::ViewportPx viewport) {
-    const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(
-        ImVec2(main_viewport->WorkPos.x + 10.0f, main_viewport->WorkPos.y + 10.0f),
-        ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        const lm::MapExtent& extent = map.extent();
-        const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
-        ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
-                    fps > 0.0f ? 1000.0 / static_cast<double>(fps) : 0.0);
-        ImGui::Separator();
-        ImGui::Text("%d x %d cells, dx %.6g m", extent.nx, extent.ny, extent.dx);
-        ImGui::Text("elevation %.1f to %.1f m", map.min_elevation_m(), map.max_elevation_m());
-        ImGui::Text("%.4g m per pixel", view.metres_per_pixel);
-        if (ImGui::Button("Fit (Home)")) {
-            view = lm::fit_view(extent, viewport);
-        }
-    }
-    ImGui::End();
+bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
+    return a.nx == b.nx && a.ny == b.ny && a.dx == b.dx && a.origin_x == b.origin_x &&
+           a.origin_y == b.origin_y;
 }
 
 int run(const Options& options) {
     // The map comes first, so a bad config is reported without opening a window.
-    // The same calls as `lmcli generate`.
-    const lm::Field2D<double> elevation =
-        lm::generate_world(lm::load_config(options.config)).elevation();
+    // Any failure up to the first upload ends the program.
+    ControlsState controls;
+    controls.settings = lm::load_config(options.config);
+    controls.map = generate_map(controls.settings);
+    controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
+    controls.export_dir = LM_SOURCE_DIR "/out/export";
 
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         return sdl_failure("SDL_Init");
@@ -285,9 +293,9 @@ int run(const Options& options) {
 
     // Declared after the context, so it is destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
-    map.upload(elevation);
+    map.upload(controls.map.elevation);
     if (options.check_shading) {
-        return check_shading(map, elevation);
+        return check_shading(map, controls.map.elevation);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {
@@ -349,10 +357,24 @@ int run(const Options& options) {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
-        handle_map_input(view, map.extent(), viewport,
-                         static_cast<double>(viewport.width) / window_width,
-                         static_cast<double>(viewport.height) / window_height, dragging);
-        map_panel(map, view, viewport);
+        const double pixels_per_unit_x = static_cast<double>(viewport.width) / window_width;
+        const double pixels_per_unit_y = static_cast<double>(viewport.height) / window_height;
+        handle_map_input(view, map.extent(), viewport, pixels_per_unit_x, pixels_per_unit_y,
+                         dragging);
+        // After the input, so the probe uses the view this frame is drawn with.
+        std::optional<lm::WorldPoint> pointer;
+        if (!ImGui::GetIO().WantCaptureMouse) {
+            if (const auto mouse = mouse_pixel(viewport, pixels_per_unit_x, pixels_per_unit_y)) {
+                pointer = lm::pixel_to_world(view, viewport, mouse->x, mouse->y);
+            }
+        }
+        const lm::MapExtent shown = map.extent();
+        controls_panel(controls, map, view, viewport, pointer);
+        // A new grid is refitted. The same grid keeps the view, so that two
+        // seeds can be compared in place.
+        if (!same_grid(shown, map.extent())) {
+            view = lm::fit_view(map.extent(), viewport);
+        }
         ImGui::Render();
 
         lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,

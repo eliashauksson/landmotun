@@ -48,10 +48,13 @@ public:
 
     const std::string& source() const { return source_; }  // usually the file path
     int line() const { return line_; }  // 1-based; 0 when no line applies
+    // The problem alone; what() also has the source and line.
+    const std::string& message() const { return message_; }
 
 private:
     std::string source_;
     int line_;
+    std::string message_;
 };
 
 namespace toml {
