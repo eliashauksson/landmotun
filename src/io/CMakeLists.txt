@@ -1,10 +1,14 @@
-# lm_io: file formats (images now; config and snapshots later).
+# lm_io: file formats (images and config now; snapshots later).
 # Depends on lm_core and vendored stb only, never SDL or GL.
 add_library(lm_io STATIC
+    config.cpp
+    config.hpp
     pgm16.cpp
     pgm16.hpp
     png.cpp
-    png.hpp)
+    png.hpp
+    toml_subset.cpp
+    toml_subset.hpp)
 
 target_link_libraries(lm_io
     PUBLIC lm_core

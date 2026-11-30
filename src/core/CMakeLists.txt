@@ -1,4 +1,5 @@
 add_library(lm_core STATIC
+    config.hpp
     field2d.hpp
     hash.cpp
     hash.hpp
