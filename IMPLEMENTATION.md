@@ -64,7 +64,7 @@ landmotun/
   src/core/         lm_core: Field2D, RNG, hashing, math, timers, ledger  (no SDL or GL)
   src/sim/          lm_sim: noise, terrain, boundaries, routing          (core only)
   src/io/           lm_io: config reader, PGM/PNG output, snapshots      (core, stb)
-  src/render/       lm_render: OpenGL views and shaders                  (core, glad)
+  src/render/       lm_render: OpenGL views and shaders                  (core, sim, glad)
   apps/lmcli/       headless command-line tool    -> links core, sim, io only
   apps/landmotun/   SDL3 + Dear ImGui sandbox app
   shaders/          GLSL files, loaded at runtime
@@ -220,7 +220,7 @@ landmotun/
   1. `./build/debug/bin/landmotun` opens a window.
   2. The log shows the video driver (`wayland`, or `x11` through XWayland; note which) and the Iris Xe renderer.
   3. Closing the window exits with no sanitizer reports from **our** code.
-- **Watch out for:** LeakSanitizer often reports leaks inside Mesa, D-Bus and other system libraries when an SDL or GL app exits. Add a suppressions file, `tools/lsan.supp`, for those libraries and pass it via `LSAN_OPTIONS` in the debug preset. Never suppress leaks from our own code.
+- **Watch out for:** LeakSanitizer often reports leaks inside Mesa, D-Bus and other system libraries when an SDL or GL app exits. Add a suppressions file, `tools/lsan.supp`, for those libraries. Sanitizer builds of the app point to it through `__lsan_default_options()`, because `LSAN_OPTIONS` in a preset would not apply to a directly run app. Never suppress leaks from our own code.
 
 ### S9: 2D map view
 - **Tasks**
