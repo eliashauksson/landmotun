@@ -20,6 +20,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(LM_SANITIZE "Build our targets with AddressSanitizer and UBSan" OFF)
+option(LM_BUILD_TESTS "Build the Catch2 test suite" ON)
 
 # --- Shared option targets (linked PRIVATE to our own targets only) ---------
 
@@ -71,3 +72,20 @@ add_custom_target(lm_git_version
 
 add_subdirectory(src/core)
 add_subdirectory(apps/lmcli)
+
+# --- Tests -------------------------------------------------------------------
+
+if(LM_BUILD_TESTS)
+    include(FetchContent)
+    # Pinned release tarball with checksum; see THIRD_PARTY.md.
+    # SYSTEM: Catch2's headers do not trigger our warning flags.
+    FetchContent_Declare(Catch2
+        URL https://github.com/catchorg/Catch2/archive/refs/tags/v3.16.1.tar.gz
+        URL_HASH SHA256=d16bd1b8b2364918bd472cb216394acb93bde6784890df0d91bccfb3f28d777d
+        SYSTEM)
+    FetchContent_MakeAvailable(Catch2)
+    list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
+
+    enable_testing()
+    add_subdirectory(tests)
+endif()
