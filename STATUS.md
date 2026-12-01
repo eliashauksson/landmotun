@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-S20 (independent check and timing) is approved and merged into `main`. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S20, the first five steps of M2, are done. Next is S21.
+S21 (buffer and M2 review) is approved and merged into `main`. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S22, the first step of M3.
 
 ## Done
 
@@ -256,6 +256,12 @@ S20 (independent check and timing) is approved and merged into `main`. M0, M1 an
     - Within routing: the epsilon flood 78 %, receivers 10 %, stack 7 %, donors 2 %.
   - Nothing was optimised. Any speed-up must leave results bit for bit the same (golden hashes, tests, `check_routing.py`).
   - Not run: the Python check above 64², and the app (no app code changed).
+- S21: buffer and M2 review (closes M2). Documents only; no code, shader or config changed. The user approved the model card and the M3 steps on 2026-12-01; no results of the checks in the app were reported.
+  - Model card `docs/models/flow-routing.md`. The M3 steps, S22 to S28, are in `IMPLEMENTATION.md`.
+  - Checks on `main` at `03cfd15`: 254 tests pass in debug and release. A fresh clone built in debug and passed them all; its only 2 warnings came from XML checks in the SDL3 build, as in S11. `check_routing.py` printed `OK` on `configs/check-64.toml` in debug and release. `--check-shading` passes (at most 1 of 255, default config, release).
+  - Default map at 512²: all fields of `lmcli route --save --routing` were bit-identical in debug and release (bedrock, sediment, filled and routing surfaces, lake depth, receivers, area, discharge). The ledger's relative residual was 0 in both. Larger grids were not compared across presets.
+  - D8 bias, measured by a temporary program (not committed); tables in the model card. On a cone (512² and 1024²), the 5° sectors centred on the 8 grid directions carried 21 % of the flow (even: 11 %). On the default map at 512², 83 % of lake cells flow N, E, S or W, against 56 % of dry cells. On a flat, ε adds the same rise on straight and diagonal steps, so straight ones win.
+  - Not done: the S19 checks by eye that the S19 entry lists as not yet done.
 
 ## Conventions (later steps depend on these)
 
@@ -322,8 +328,9 @@ S20 (independent check and timing) is approved and merged into `main`. M0, M1 an
 
 ## Next action
 
-S21: buffer and M2 review (`IMPLEMENTATION.md`, M2), on a new `step/s21-...` branch.
+S22: time steps, uplift and the command queue (`IMPLEMENTATION.md`, M3), on a new `step/s22-...` branch.
 
 ## Open questions
 
-- The app's Generate freeze (about 16 s at 4096², S19), left in S11 to be looked at again with the S20 timings: whether to speed up terrain or the floods, move Generate off the UI thread, or leave it, and when (S21 or M3).
+- None waiting for an answer now. S22 asks about older configs once it adds required keys, and S26 starts with a decision about diffusion at lake cells.
+- The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moves Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.

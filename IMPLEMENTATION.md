@@ -367,10 +367,114 @@ landmotun/
 - Tag `m2`.
 - Claude drafts the M3 steps for your approval.
 
-## Later milestones (steps written when M2 is done)
+## M3: Landscape evolution (7 steps)
+
+Written in S21 and approved on 2026-12-01.
+
+PLAN.md's check for M3: steady-state slope–area and knickpoint tests pass, and a time-step and resolution study is written down.
+
+**Decided while drafting (2026-12-01)**
+1. **Lakes:** the lake surface is the local base level. Lake cells don't erode and only rise with uplift. A river entering a lake cuts down no further than the water surface. Spills still erode.
+2. **Uplift:** one uniform rate. Maps of uplift come later.
+3. **Order:** geological mode in the app (S25) comes before hillslope diffusion (S26).
+4. **Sediment:** left to M4. Eroded rock leaves the system and is recorded in the ledger. `sediment` stays zero, and the question of what the exported `bedrock.pgm` holds waits.
+
+**Defaults, approved with the steps**
+- Erosion uses **drainage area**, `E = K·A^m·S^n`, which gives the standard analytic tests. So rain does not affect erosion until M6 switches to discharge.
+- **Base level** (sea and outlet cells) is neither uplifted nor eroded. The sea bed therefore stays still.
+- Each step uses the fill, routing and drainage of the ground **at the start of the step**.
+
+**Speed, from S20 (release, 51.2 km).** Fill, routing and drainage take 0.41 s at 1024² and 1.75 s at 2048², before any erosion or drawing. D10's target, a new picture at least once a second at 1024², therefore looks reachable, but with only about 2 steps per second at most. At 2048², one step alone takes longer than a second. Any speed-up must keep results bit for bit the same.
+
+### S22: Time steps, uplift and the command queue
+- **Tasks**
+  - A function in `lm_sim` that advances a `World` by one step of `dt`. Time stays in seconds as double, with years of 365.25 days.
+  - Config `[time] dt_yr` and `[uplift] rate_m_per_yr`. Follow the "every config key is required" convention in `STATUS.md`.
+  - Uniform uplift of `bedrock` on every cell that is not base level.
+  - A command queue (D12): timestamped commands, applied between steps. The first commands set the uplift rate and the rain.
+  - A rock volume ledger in m³, using `lm::Ledger`: uplift in, erosion out (zero for now).
+  - `lmcli run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap>`.
+- **Watch out for**
+  - Write down what happens when `N` is not a whole number of steps, and when a command's time falls inside a step.
+  - D14 says a snapshot holds the forcing. Once commands can change it, `--from` must not silently take old values from the config. Decide what is saved and which source wins.
+  - The ledger's storage is a large sum, positive and negative heights cancelling, while one step's change is small. Set the residual limit from an error estimate and measurements, and write down why.
+  - `world_from_snapshot` must restore everything a step needs.
+  - New required keys reject older configs. Ask the user whether to leave that as before.
+- **Tests:** uplift alone raises every cell that is not base level by rate × time and leaves base level unchanged; commands act at the stated time; the ledger closes; stopping, saving, loading and continuing gives bit for bit the same result as one run.
+- **Done when:** the tests pass in both presets, and `lmcli run` prints a ledger within its limit.
+
+### S23: Implicit stream power, n = 1
+- **Tasks**
+  - The solver of Braun & Willett (2013) along the S17 stack, downstream cells first:
+    `z_new = (z_up + F·b) / (1 + F)`, with `F = K·dt·A^m / d`.
+    - `z_up` is the height after uplift.
+    - `b` is the receiver's base: its new height if it is dry, or its water surface from the start of the step if it is lake or sea.
+    - `d` is `dx` or `√2·dx`.
+  - No erosion on base-level cells, on lake cells, or where `z_up <= b`.
+  - Config `[erosion]` with `k` and `m`. The unit of `K` depends on `m` (m^(1−2m) per year), so write it down.
+  - Each step fills, routes and accumulates again. Eroded volume goes into the ledger.
+  - Write the exact definition in the header, as for S16–S18.
+- **Watch out for**
+  - **Take slopes from the ground and water levels, never from the routing surface.** Its slopes on flats are made by ε (`docs/models/flow-routing.md`).
+  - Receivers are chosen on the routing surface, so a dry cell may be at or below its receiver's base, e.g. on a plateau, or on a lake shore at the lake's level. Erosion must never raise a cell, so there is none where `z_up <= b`.
+  - A lake's level lags the erosion of its spill by one step. Test what that does with large steps, including a river mouth left below the new lake level.
+- **Tests:** a short channel computed by hand; no cell ends above `z_up`; `K = 0` gives S22's result bit for bit; base level unchanged; the lake rules on hand-made grids; very large steps stay finite and make no new low points on dry channels; the ledger closes.
+- **Done when:** the tests pass, and `lmcli run` on the default map shows a closing ledger. Its hillshade is looked at by eye.
+
+### S24: Analytic checks, then n ≠ 1
+- **Tasks**
+  - **Steady state.** For this scheme, a steady surface satisfies `K·A^m·(z − b)/d = U` on every eroding cell, whatever the step size. So the slopes follow `S = (U/K)^(1/n) · A^(−m/n)`. Test it on 2D terrain, with a stated test for when the run has become steady.
+  - **Knickpoint speed.** On a single channel with constant area, a step in height moves upstream at `K·A^m` (n = 1). The solver must take the area as an input so a test can set it. Show that the error shrinks as `dt` and `dx` shrink. The scheme is first order, so the knickpoint smears.
+  - A second version of one step in Python, written from the header, compared on a 64² snapshot as in S20. Aim for a bit-for-bit match. If `pow` or anything else prevents it, state the tolerance and the cause.
+  - After those pass: config `n`, with a Newton iteration per cell and a safe fallback (for `n < 1` the derivative is unbounded at zero slope). `n = 1` keeps the direct formula, bit for bit.
+- **Watch out for:** D8 receivers can keep switching between steps, so a 2D run may not settle completely. If so, report it, and don't loosen the test until it passes.
+- **Done when:** the steady-state and knickpoint tests pass, and the Python comparison prints `OK`.
+
+### S25: Geological mode in the app
+- **Tasks**
+  - Play, pause, single step and speed controls, with the simulated time on screen.
+  - The simulation runs on a worker thread. The UI draws from its own copy of the map, and changes go through the command queue.
+  - Generate and Load use the worker too, which ends the window freeze (S11, S19). This doesn't make them faster.
+  - Put the thread handover in a library without SDL or GL, so tests can use it.
+- **Watch out for**
+  - All GL calls stay on the UI thread.
+  - Save, Export, Load and quitting during a run need defined behaviour.
+  - Add a ThreadSanitizer preset. It can't be combined with AddressSanitizer.
+  - Measure the time each picture takes: simulation, copy and upload.
+- **Done when:**
+  1. A run through the handover gives bit for bit the same result as `lmcli run`.
+  2. The tests are clean under ThreadSanitizer.
+  3. At 1024² in release, the picture updates at least once a second (measured).
+  4. The window stays responsive during a 4096² Generate (you check).
+
+### S26: Hillslope diffusion
+- **Tasks**
+  - Linear diffusion, `∂z/∂t = D·∇²z`, written as fluxes between neighbouring cells, so that what one cell loses the other gains.
+  - The explicit limit is `dt <= dx² / (4D)`. Choose between substeps and an implicit solver from the number of substeps at realistic `D`, `dx` and `dt`, and show the numbers.
+  - No flux through closed edges. Base-level cells stay fixed, and flux into or out of them goes into the ledger.
+  - Config `[hillslope]` with the diffusivity in m²/yr, also in the app's panel.
+- **Decide at the start of the step**
+  - What happens at lake cells. Flux into them would be deposition, which belongs to M4.
+  - Diffusion raises hollows on dry land too. Until M4, that material goes into `bedrock`.
+- **Tests:** `D = 0` gives the result without diffusion, bit for bit; a sine-shaped surface between fixed ends decays at the known rate; the steady hill under uniform uplift is the parabola `z = U·x·(L − x) / (2D)`; rock volume is conserved; a symmetric start stays symmetric.
+- **Done when:** the tests pass and the ledger closes with uplift, erosion and diffusion together.
+
+### S27: Time-step and resolution study
+- **Tasks**
+  - The same map at several time steps and at 256², 512² and 1024², compared in Python: relief, height distribution, slope–area, lake area, drainage density, eroded volume, and how much receivers change between steps.
+  - Say which time steps and cell sizes give stable statistics and which don't.
+  - Model card `docs/models/stream-power.md`: equations, units, valid range, tests and limits, covering diffusion too.
+- **Watch out for:** stable is not the same as accurate (PLAN.md §3.3). Results that change with cell size are a finding to report (PLAN.md §5).
+- **Done when:** the study and its tables are written down, and the script that makes them runs.
+
+### S28: Buffer and M3 review
+- Finish any overruns and tidy up.
+- You review the whole milestone, then tag `m3`.
+- Claude drafts the M4 steps for your approval.
+
+## Later milestones (steps written when M3 is done)
 
 PLAN.md §4 covers these:
-- **M3:** command queue and time stepping; implicit stream power using the S17 stack.
 - **M4:** sediment and collapse.
 - **E1:** engine interface review.
 - **M5:** sandbox brushes.
@@ -386,5 +490,6 @@ PLAN.md §4 covers these:
 | M1 | Same seed gives same map; width and cells selectable; snapshot round-trips | S6: golden-hash test. S10: UI controls. S7 and S10: round trip, including Python. |
 | M1b | Orbit and zoom; 2D view still works | S13–S15 checks; FPS shown in the app. |
 | M2 | Hand-made cases; water balances; no unexplained sinks; timed at 512²–4096² | S16–S18 tests. S18: ledger residual. S17: every cell reaches an outlet. S20: timing table and the independent Python comparison. |
+| M3 | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | S24: both tests and the Python comparison. S27: the study and model card. S22–S26: ledger. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.
