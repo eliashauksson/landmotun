@@ -1,6 +1,6 @@
 # Terrain sandbox: planning document
 
-Status: **decisions made 2026-11-30.** No step-by-step implementation plan yet.
+Status: **decisions made 2026-11-30.** The step-by-step plan is in `IMPLEMENTATION.md`, and progress is in `STATUS.md`.
 
 How to use it: **the decision log below is authoritative.** §1 and §2 keep the original options and recommendations as the reasoning record, so where they differ from the log, the log wins. §4 and §5 are updated to match the log.
 
