@@ -17,6 +17,7 @@ add_executable(lm_tests
     test_screenshot.cpp
     test_snapshot.cpp
     test_terrain.cpp
+    test_timer.cpp
     test_toml_subset.cpp
     test_view2d.cpp
     test_view3d.cpp)

@@ -2,6 +2,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -9,6 +10,8 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "io/config.hpp"
+#include "io/snapshot.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
 #include "sim/world.hpp"
@@ -506,4 +509,46 @@ TEST_CASE("flow: a receiver that is not a neighbour has no direction", "[flow]")
     CHECK_THROWS_AS(lm::flow_direction(receiver, 0, 0), std::invalid_argument);
     receiver(1, 1) = 12;  // outside the grid
     CHECK_THROWS_AS(lm::flow_direction(receiver, 1, 1), std::invalid_argument);
+}
+
+TEST_CASE("flow: the routing fields survive a snapshot", "[flow]") {
+    lm::Config config;
+    config.map = {6400.0, 64, 48};  // not square, so a swapped index would show
+    config.terrain = {1, 1600.0, 400.0, 5, 2.0, 0.5};
+    config.boundary = only_west;
+    const lm::World world = lm::generate_world(config);
+    const lm::DepressionFill fill = lm::fill_depressions(world.bedrock, config.boundary);
+    const lm::FlowRouting routing = lm::route_flow(world.bedrock, fill);
+
+    lm::Snapshot snapshot = lm::to_snapshot(world, lm::format_config(config, ""));
+    lm::add_routing_fields(snapshot, fill, routing);
+    const std::filesystem::path path =
+        std::filesystem::path(LM_TEST_TMP_DIR) / "routing_fields.lmsnap";
+    lm::write_snapshot(path, snapshot);
+    const lm::Snapshot read = lm::read_snapshot(path);
+
+    const lm::Field2D<double>* filled = read.find("filled_m");
+    const lm::Field2D<double>* surface = read.find("routing_surface_m");
+    const lm::Field2D<double>* receiver = read.find("receiver_index");
+    REQUIRE(filled != nullptr);
+    REQUIRE(surface != nullptr);
+    REQUIRE(receiver != nullptr);
+    CHECK(same(filled->values(), fill.filled.values()));
+    CHECK(same(surface->values(), routing.surface.values()));
+    std::size_t different = 0;
+    for (std::size_t k = 0; k < world.bedrock.size(); ++k) {
+        different += receiver->values()[k] != static_cast<double>(routing.receiver.values()[k]);
+    }
+    CHECK(different == 0);
+    CHECK(lm::world_from_snapshot(read).bedrock.size() == world.bedrock.size());
+
+    // Either input on another grid is refused, and nothing is added.
+    const lm::Field2D<double> other_z(8, 8, 100.0, 0.0, 0.0, 5.0);
+    const lm::DepressionFill other_fill = lm::fill_depressions(other_z, all_open);
+    const lm::FlowRouting other_routing = lm::route_flow(other_z, other_fill);
+    lm::Snapshot target = lm::to_snapshot(world, "");
+    const std::size_t fields = target.fields.size();
+    CHECK_THROWS_AS(lm::add_routing_fields(target, other_fill, routing), std::invalid_argument);
+    CHECK_THROWS_AS(lm::add_routing_fields(target, fill, other_routing), std::invalid_argument);
+    CHECK(target.fields.size() == fields);
 }

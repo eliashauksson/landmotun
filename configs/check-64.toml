@@ -1,0 +1,24 @@
+# A small map for tools/python/check_routing.py (S20): sea, cut-off lakes and a
+# closed edge on 64 x 64 cells. Every key is required; unknown keys are errors.
+
+[map]
+width_m = 51234.567  # dx * dx is not exact in binary, so rounding order shows
+nx = 64
+ny = 64
+
+[terrain]
+seed = 1
+base_wavelength_m = 25600.0
+relief_m = 1500.0
+octaves = 8          # at this dx, the shortest ones are below 2 dx and left out
+lacunarity = 2.0
+gain = 0.5
+
+[boundary]
+west = "closed"
+east = "outlet"
+south = "outlet"
+north = "outlet"
+
+[climate]
+rain_m_per_yr = 1.3

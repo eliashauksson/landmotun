@@ -49,6 +49,7 @@
 #include <vector>
 
 #include "core/field2d.hpp"
+#include "core/snapshot.hpp"
 #include "sim/depressions.hpp"
 
 namespace lm {
@@ -78,6 +79,15 @@ struct FlowRouting {
 // base-level cell, or heights so large that adding routing_epsilon_m leaves
 // them unchanged.
 FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill);
+
+// Appends the fields "filled_m", "routing_surface_m" and "receiver_index" to a
+// snapshot of the same grid as both fill and routing, else
+// std::invalid_argument, leaving the snapshot unchanged. receiver_index is each
+// cell's receiver as a double, which holds every cell index exactly. They are
+// records for tools that check the routing (tools/python/check_routing.py):
+// all three follow from the ground and the boundary, and world_from_snapshot
+// ignores them.
+void add_routing_fields(Snapshot& snapshot, const DepressionFill& fill, const FlowRouting& routing);
 
 // The compass direction from a cell to its receiver (north is towards larger j).
 // none is a cell that is its own receiver: flow ends there.

@@ -8,7 +8,8 @@ match digit for digit. This reads the saved fields only: it checks that the
 probe shows the right cell and units, not that the values are right.
 
 The app's Save and `lmcli route --save` write the fields it needs. Flow
-directions are not saved.
+directions are not among them: only `lmcli route --save FILE --routing` saves
+the receivers, for check_routing.py, and this script does not print them.
 """
 
 from __future__ import annotations
