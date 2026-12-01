@@ -540,7 +540,7 @@ TEST_CASE("flow: the routing fields survive a snapshot", "[flow]") {
         different += receiver->values()[k] != static_cast<double>(routing.receiver.values()[k]);
     }
     CHECK(different == 0);
-    CHECK(lm::world_from_snapshot(read).bedrock.size() == world.bedrock.size());
+    CHECK(lm::world_from_snapshot(read, {}).world.bedrock.size() == world.bedrock.size());
 
     // Either input on another grid is refused, and nothing is added.
     const lm::Field2D<double> other_z(8, 8, 100.0, 0.0, 0.0, 5.0);

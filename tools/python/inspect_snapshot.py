@@ -25,6 +25,10 @@ def describe(s: Snapshot) -> None:
     print(f"time            {s.time_s:g} s")
     print("rng state       " + " ".join(f"{word:016x}" for word in s.rng_state))
     print("checksums       OK")
+    if s.scalars:
+        print("scalars")
+        for name, value in s.scalars.items():
+            print(f"  {name}  {value!r}")
     print("fields")
     for name, a in s.fields.items():
         print(

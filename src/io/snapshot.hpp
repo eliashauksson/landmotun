@@ -2,8 +2,11 @@
 
 // Snapshot files (.lmsnap), decision D14.
 //
-// FILE FORMAT, VERSION 1. This comment is the specification; the Python reader
+// FILE FORMAT, VERSION 2. This comment is the specification; the Python reader
 // (tools/python/lmio.py) is written from it.
+//
+// VERSION 1 is the same without the scalar table: field_count follows
+// config_text directly. It is still read, but no longer written.
 //
 // All integers and floats (IEEE 754) are little-endian. There is no padding
 // between header items.
@@ -12,7 +15,7 @@
 //     offset  size
 //          0     8  magic: 89 4C 4D 53 4E 41 50 0A  ("\x89LMSNAP\n")
 //          8     4  u32 endian marker 0x01020304, i.e. bytes 04 03 02 01
-//         12     4  u32 format version, 1
+//         12     4  u32 format version, 2 (or 1)
 //
 //   Rest of the header:
 //         16     4  i32 nx, 1..65536
@@ -26,6 +29,11 @@
 //                   string config_text
 //                     (a string is a u32 byte count, then that many bytes of
 //                     UTF-8, with no terminator)
+//                   u32 scalar_count, 0..1024                     (version 2)
+//                   scalar_count entries, each:                   (version 2)
+//                     u16 name length, 1..255, then the name bytes (UTF-8),
+//                       different from every other scalar name
+//                     f64 value, finite
 //                   u32 field_count, 0..1024
 //                   field_count table entries, each:
 //                     u16 name length, 1..255, then the name bytes (UTF-8),
@@ -46,8 +54,9 @@
 // The offsets are therefore fully determined; a reader rejects any others.
 // CRC-32 is the one of zlib (core/hash.hpp).
 //
-// Adding a field, or a new field name, does not change the version: readers
-// list fields they do not know. Changing the layout, or adding a type, does.
+// Adding a field or a scalar, under a new name, does not change the version:
+// readers list the ones they do not know. Changing the layout, or adding a
+// type, does.
 
 #include <cstdint>
 #include <filesystem>
@@ -58,7 +67,8 @@
 
 namespace lm {
 
-inline constexpr std::uint32_t snapshot_format_version = 1;
+// The version write_snapshot writes, and the newest read_snapshot reads.
+inline constexpr std::uint32_t snapshot_format_version = 2;
 
 // what() is "<path>: <problem>".
 class SnapshotError : public std::runtime_error {

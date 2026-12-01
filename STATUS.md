@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-S21 (buffer and M2 review) is approved and merged into `main`. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S22, the first step of M3.
+S22 (time steps, uplift and the command queue), the first step of M3, is approved and merged into `main`. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S23.
 
 ## Done
 
@@ -262,6 +262,35 @@ S21 (buffer and M2 review) is approved and merged into `main`. M0, M1, M1b and M
   - Default map at 512²: all fields of `lmcli route --save --routing` were bit-identical in debug and release (bedrock, sediment, filled and routing surfaces, lake depth, receivers, area, discharge). The ledger's relative residual was 0 in both. Larger grids were not compared across presets.
   - D8 bias, measured by a temporary program (not committed); tables in the model card. On a cone (512² and 1024²), the 5° sectors centred on the 8 grid directions carried 21 % of the flow (even: 11 %). On the default map at 512², 83 % of lake cells flow N, E, S or W, against 56 % of dry cells. On a flat, ε adds the same rise on straight and diagonal steps, so straight ones win.
   - Not done: the S19 checks by eye that the S19 entry lists as not yet done.
+- S22: time steps, uplift and the command queue. 270 tests, passing in debug and release. Approved by the user on 2026-12-01; no results of the checks in the app were reported.
+  - `sim/evolution.hpp` (one step, a run, the rock ledger and its limit, `whole_steps`) and `sim/commands.hpp` (`CommandQueue`) hold the exact rules. So far a step only uplifts: bedrock rises on every cell that is not base level. Each step fills the ground to find base level.
+  - `World` has a `Forcing` (uplift and rain). New config keys `[time] dt_yr` (> 0) and `[uplift] rate_m_per_yr` (>= 0; sinking ground would change base level during a run). The user chose to reject configs without them, as for every key.
+  - Snapshot format version 2 adds a table of named f64 scalars, chosen by the user over uniform fields (2026-12-01). The forcing is saved as `uplift_m_per_yr` and `rain_m_per_yr`. Version 1 is still read, by C++ and `lmio.py`.
+  - `lmcli run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap>`. It takes no commands; only the tests and the C++ API queue them. N must be a whole number of steps. With `--from`, the snapshot's forcing wins over the config's; edges and `dt_yr` come from the config; `[map]` must match the snapshot's grid.
+  - Changes from the approved plan:
+    - It said a command is due once the step's start is "at or past" its time minus half a step, and also that a tie goes to the later boundary. These conflict. The rule is strict (`c - t < 0.5 * dt`), so a tie goes later.
+    - Its drift case, 1000 yr in steps of 0.1 yr, does not drift: 0.1 yr is a whole number of seconds. The tests use steps of 0.001 yr (31557.6 s).
+    - `whole_steps` also caps its tolerance at 0.001 of a step.
+    - The ledger's limit has a second part, for rounding while evaluating the ledger. Both parts are worst-case bounds derived in `evolution.hpp`, not tuned.
+  - Ledger, release, |residual| / limit:
+
+    | Run | Ratio |
+    |---|---|
+    | Default map (512²), 100 steps | 0.0078 |
+    | The same, 1000 steps | 0.0009 |
+    | 512², 1000 steps of 700 yr at 0.00033 m/yr (rise not exact in binary) | 0.20 |
+    | Test: flat 64², 1000 steps, every cell rounding alike | 0.63 |
+
+    A cell missing its uplift in each step left a residual of 2e5 m³ in 20 steps on the default map, against a limit of 8e-4 m³.
+  - On the default map, 100 000 yr in one run and as two runs of 50 000 yr gave byte-identical files. A separate NumPy calculation (base level from its definition, then 100 additions of the rise; not committed) matched that run's bedrock bit for bit.
+  - `check_routing.py` printed `OK` on version 2 snapshots of `check-64.toml` from debug and release, and on a version 1 file saved before the change, whose eight fields are byte-identical to the new file's.
+  - Breakages made on purpose and reverted: command ties going earlier, commands waiting for their exact time, one cell missing its uplift, and the saved forcing ignored each failed tests. Dropping the per-cell part of the ledger's limit passed them all until the flat-ground test was added.
+  - Time, release, 512², 100 steps: fill 4.0 s, uplift 0.18 s.
+  - The app shows `dt_yr` and `rate_m_per_yr` but has no time controls (S25). Claude ran the debug app for 12 s with no input (no sanitizer or GL debug messages), and `--check-shading` passed. Save and Load were not exercised in the app.
+  - Known limits:
+    - Snapshots from before S22 have no forcing, and their stored configs no longer parse. `lmcli run --from` takes the forcing from the run config and cannot compare edges. The app takes the panel's edges, rain and uplift, so the water can differ from what was saved. Both say so.
+    - After `lmcli run --from`, the saved config text is the run's config. Its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load; the water uses the saved rain.
+    - `check_routing.py` takes rain from the config text. That is right for `lmcli route` snapshots; if a run ever saves routing fields, it must read the scalar.
 
 ## Conventions (later steps depend on these)
 
@@ -288,7 +317,10 @@ S21 (buffer and M2 review) is approved and merged into `main`. M0, M1, M1b and M
 - **PGM quantisation:** offset = min, scale = (max − min)/65535; scale 1 for a flat field.
 - **Snapshot config text is a record only.** Loading restores state from the header values and fields and does not re-parse it, so keys added later don't break old snapshots.
 - **The world RNG seeding is frozen:** `make_world_rng(seed) = Xoshiro256ss(splitmix64_mix(seed ^ 0x73696d5f726e6721))`. Never seed it with the terrain seed directly, which would reuse the fBm octave draws.
-- **Snapshot compatibility:** a new `f64` field keeps format version 1. A layout change or a new type (e.g. integer receivers in M2) needs version 2. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock` and `sediment` and ignores other fields, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
+- **Snapshot compatibility:** version 2 is written; versions 1 and 2 are read. A new `f64` field or scalar keeps version 2. A layout change or a new type needs version 3. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock`, `sediment` and the forcing scalars, and ignores other fields and scalars, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
+- **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config. A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
+- **The step, command and ledger rules** are written out in `src/sim/evolution.hpp` and `src/sim/commands.hpp`. Time is built up by adding `dt_s`, which is what lets a split run match a single one. Pending commands are not saved: whoever drives the run queues them again.
+- **The rock ledger's limit does not cover erosion yet.** It bounds the rounding of uplift and of evaluating the ledger; S23 must extend it for the rounding in removing rock. Uplift alone never changes base level.
 - **Snapshot checksums are CRC-32**, which Python checks with `zlib.crc32`. FNV-1a stays for golden hashes. Snapshots allow 1..65536 cells per side (configs allow 2..16384).
 - **Python snapshot arrays are south-up:** `read_snapshot` returns shape `(ny, nx)` with cell `(i, j)` at `arr[j, i]`; plot with `origin="lower"`. This is the opposite of `read_pgm16`.
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
@@ -328,9 +360,9 @@ S21 (buffer and M2 review) is approved and merged into `main`. M0, M1, M1b and M
 
 ## Next action
 
-S22: time steps, uplift and the command queue (`IMPLEMENTATION.md`, M3), on a new `step/s22-...` branch.
+S23: implicit stream power, n = 1 (`IMPLEMENTATION.md`, M3), on a new `step/s23-...` branch.
 
 ## Open questions
 
-- None waiting for an answer now. S22 asks about older configs once it adds required keys, and S26 starts with a decision about diffusion at lake cells.
+- None waiting for an answer now. S26 starts with a decision about diffusion at lake cells.
 - The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moves Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.

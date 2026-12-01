@@ -90,7 +90,7 @@ def read_pgm16(path: str | Path) -> np.ndarray:
 
 
 _SNAPSHOT_MAGIC = b"\x89LMSNAP\n"
-_SNAPSHOT_VERSION = 1
+_SNAPSHOT_VERSION = 2  # the newest; version 1 is read too
 _TYPE_F64 = 1
 
 
@@ -113,6 +113,7 @@ class Snapshot:
     time_s: float
     rng_state: tuple[int, int, int, int]
     config_text: str
+    scalars: dict[str, float]  # in file order; empty in a version 1 file
     fields: dict[str, np.ndarray]  # float64, in file order
 
 
@@ -141,7 +142,7 @@ class _HeaderReader:
 
 
 def read_snapshot(path: str | Path) -> Snapshot:
-    """Read a .lmsnap snapshot (format version 1), verifying its checksums.
+    """Read a .lmsnap snapshot (format version 1 or 2), verifying its checksums.
 
     Written from the format specification at the top of src/io/snapshot.hpp.
     See the Snapshot class for the array orientation.
@@ -164,7 +165,7 @@ def read_snapshot(path: str | Path) -> Snapshot:
             f"{path}: format version {version} is newer than this reader supports "
             f"({_SNAPSHOT_VERSION})"
         )
-    if version != _SNAPSHOT_VERSION:
+    if version < 1:
         raise ValueError(f"{path}: invalid format version {version}")
 
     header = _HeaderReader(data, 16, path)
@@ -172,6 +173,15 @@ def read_snapshot(path: str | Path) -> Snapshot:
     rng_state = header.unpack("4Q")
     program_version = header.string()
     config_text = header.string()
+    scalar_table = []
+    if version >= 2:
+        (scalar_count,) = header.unpack("I")
+        if scalar_count > 1024:
+            raise ValueError(f"{path}: damaged: scalar count {scalar_count} is above 1024")
+        for _ in range(scalar_count):
+            (name_length,) = header.unpack("H")
+            name = header.take(name_length)
+            scalar_table.append((name, *header.unpack("d")))
     (field_count,) = header.unpack("I")
     if field_count > 1024:
         raise ValueError(f"{path}: damaged: field count {field_count} is above 1024")
@@ -192,6 +202,15 @@ def read_snapshot(path: str | Path) -> Snapshot:
         raise ValueError(f"{path}: bad grid geometry or time")
     if not any(rng_state):
         raise ValueError(f"{path}: random generator state is all zero")
+
+    scalars: dict[str, float] = {}
+    for raw_name, value in scalar_table:
+        name = raw_name.decode("utf-8")
+        if not 1 <= len(raw_name) <= 255 or name in scalars:
+            raise ValueError(f"{path}: empty, too long or duplicate scalar name {name!r}")
+        if not np.isfinite(value):
+            raise ValueError(f"{path}: scalar '{name}' is not finite")
+        scalars[name] = value
 
     # Data starts at the next multiple of 8; the gap is zero bytes.
     offset = (header.pos + 7) // 8 * 8
@@ -232,5 +251,6 @@ def read_snapshot(path: str | Path) -> Snapshot:
         time_s=time_s,
         rng_state=rng_state,
         config_text=config_text.decode("utf-8"),
+        scalars=scalars,
         fields=fields,
     )

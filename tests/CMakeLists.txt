@@ -3,6 +3,7 @@ add_executable(lm_tests
     test_config.cpp
     test_depressions.cpp
     test_drainage.cpp
+    test_evolution.cpp
     test_field2d.cpp
     test_flow.cpp
     test_hash.cpp

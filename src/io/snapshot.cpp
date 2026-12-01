@@ -34,6 +34,7 @@ constexpr std::size_t fixed_prefix_size = 16;  // magic, endian marker, version
 constexpr std::uint32_t type_f64 = 1;
 constexpr int max_cells_per_side = 65536;
 constexpr std::size_t max_fields = 1024;
+constexpr std::size_t max_scalars = 1024;
 constexpr std::size_t max_name_length = 255;
 constexpr std::uint64_t alignment = 8;
 
@@ -62,14 +63,26 @@ void check_header_values(const fs::path& path, const Snapshot& s) {
     }
 }
 
-void check_name(const fs::path& path, const std::string& name,
+// what is "field" or "scalar"; each kind has its own set of names.
+void check_name(const fs::path& path, const char* what, const std::string& name,
                 std::unordered_set<std::string>& seen) {
     if (name.empty() || name.size() > max_name_length) {
-        throw SnapshotError(path, "field name must be 1..255 bytes long, got " +
+        throw SnapshotError(path, std::string(what) + " name must be 1..255 bytes long, got " +
                                       std::to_string(name.size()));
     }
     if (!seen.insert(name).second) {
-        throw SnapshotError(path, "duplicate field name '" + name + "'");
+        throw SnapshotError(path,
+                            "duplicate " + std::string(what) + " name '" + name + "'");
+    }
+}
+
+void check_scalars(const fs::path& path, const std::vector<NamedScalar>& scalars) {
+    std::unordered_set<std::string> names;
+    for (const NamedScalar& scalar : scalars) {
+        check_name(path, "scalar", scalar.name, names);
+        if (!std::isfinite(scalar.value)) {
+            throw SnapshotError(path, "scalar '" + scalar.name + "' is not finite");
+        }
     }
 }
 
@@ -161,12 +174,16 @@ struct TableEntry {
 
 void write_snapshot(const fs::path& path, const Snapshot& snapshot) {
     check_header_values(path, snapshot);
+    if (snapshot.scalars.size() > max_scalars) {
+        throw SnapshotError(path, "more than 1024 scalars");
+    }
+    check_scalars(path, snapshot.scalars);
     if (snapshot.fields.size() > max_fields) {
         throw SnapshotError(path, "more than 1024 fields");
     }
     std::unordered_set<std::string> names;
     for (const NamedField& field : snapshot.fields) {
-        check_name(path, field.name, names);
+        check_name(path, "field", field.name, names);
         const Field2D<double>& f = field.data;
         if (f.nx() != snapshot.nx || f.ny() != snapshot.ny || f.dx() != snapshot.dx_m ||
             f.origin_x() != snapshot.origin_x_m || f.origin_y() != snapshot.origin_y_m) {
@@ -192,6 +209,12 @@ void write_snapshot(const fs::path& path, const Snapshot& snapshot) {
     }
     put_string(path, header, snapshot.program_version);
     put_string(path, header, snapshot.config_text);
+    put(header, static_cast<std::uint32_t>(snapshot.scalars.size()));
+    for (const NamedScalar& scalar : snapshot.scalars) {
+        put(header, static_cast<std::uint16_t>(scalar.name.size()));
+        header += scalar.name;
+        put(header, scalar.value);
+    }
     put(header, static_cast<std::uint32_t>(snapshot.fields.size()));
 
     // The first data offset depends on the header's length, so work that out
@@ -257,13 +280,14 @@ Snapshot read_snapshot(const fs::path& path) {
                                       " is newer than this program supports (" +
                                       std::to_string(snapshot_format_version) + ")");
     }
-    if (version != snapshot_format_version) {
+    if (version == 0) {
         throw SnapshotError(path, "invalid format version " + std::to_string(version));
     }
 
     // Parse the whole header, then check its CRC, and only then trust what it
     // says. Until then, only lengths are used, each checked against the file.
     Snapshot snapshot;
+    snapshot.format_version = version;
     snapshot.nx = cursor.get<std::int32_t>();
     snapshot.ny = cursor.get<std::int32_t>();
     snapshot.dx_m = cursor.get<double>();
@@ -275,6 +299,19 @@ Snapshot read_snapshot(const fs::path& path) {
     }
     snapshot.program_version = cursor.get_string();
     snapshot.config_text = cursor.get_string();
+    if (version >= 2) {
+        const auto scalar_count = cursor.get<std::uint32_t>();
+        if (scalar_count > max_scalars) {
+            throw SnapshotError(path, "damaged: scalar count " + std::to_string(scalar_count) +
+                                          " is above 1024");
+        }
+        snapshot.scalars.resize(scalar_count);
+        for (NamedScalar& scalar : snapshot.scalars) {
+            const auto name_length = cursor.get<std::uint16_t>();
+            scalar.name = std::string(cursor.take(name_length));
+            scalar.value = cursor.get<double>();
+        }
+    }
     const auto field_count = cursor.get<std::uint32_t>();
     if (field_count > max_fields) {
         throw SnapshotError(path, "damaged: field count " + std::to_string(field_count) +
@@ -295,6 +332,7 @@ Snapshot read_snapshot(const fs::path& path) {
         throw SnapshotError(path, "header checksum mismatch: the file is damaged");
     }
     check_header_values(path, snapshot);
+    check_scalars(path, snapshot.scalars);
 
     const std::size_t header_end = cursor.position();
     const std::uint64_t data_start = align_up(header_end);
@@ -314,7 +352,7 @@ Snapshot read_snapshot(const fs::path& path) {
     std::unordered_set<std::string> names;
     std::uint64_t offset = data_start;  // always <= bytes.size()
     for (const TableEntry& entry : table) {
-        check_name(path, entry.name, names);
+        check_name(path, "field", entry.name, names);
         const std::string what = "field '" + entry.name + "'";
         if (entry.type != type_f64) {
             throw SnapshotError(path, what + ": unknown type code " + std::to_string(entry.type));

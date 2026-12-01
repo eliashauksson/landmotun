@@ -56,11 +56,29 @@ struct BoundaryConfig {
 };
 
 // [climate]: for now only rain, the same everywhere and all year. It is the
-// first form of the climate summary (D6).
+// first form of the climate summary (D6). It is the rain a new world starts
+// with; a world carries its own from then on (sim/world.hpp, Forcing).
 struct ClimateConfig {
     double rain_m_per_yr = 0.0;  // depth of water per year, metres, >= 0
 
     bool operator==(const ClimateConfig&) const = default;
+};
+
+// [time]: how a run advances (sim/evolution.hpp).
+struct TimeConfig {
+    double dt_yr = 0.0;  // length of one step, years, > 0
+
+    bool operator==(const TimeConfig&) const = default;
+};
+
+// [uplift]: the rate at which all ground that is not base level rises, the same
+// everywhere. Like the rain, it is the rate a new world starts with. Negative
+// rates are not allowed: sinking ground would reach the sea, and so change
+// which cells are base level during a run.
+struct UpliftConfig {
+    double rate_m_per_yr = 0.0;  // metres per year, >= 0
+
+    bool operator==(const UpliftConfig&) const = default;
 };
 
 struct Config {
@@ -68,6 +86,8 @@ struct Config {
     TerrainConfig terrain;
     BoundaryConfig boundary;
     ClimateConfig climate;
+    TimeConfig time;
+    UpliftConfig uplift;
 
     bool operator==(const Config&) const = default;
 };

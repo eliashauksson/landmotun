@@ -252,7 +252,7 @@ TEST_CASE("drainage: the fields go into a snapshot, which loading ignores", "[dr
         different += discharge->values()[k] != r.drainage.discharge_m3_s.values()[k];
     }
     CHECK(different == 0);
-    const lm::World loaded = lm::world_from_snapshot(read);
+    const lm::World loaded = lm::world_from_snapshot(read, {}).world;
     CHECK(loaded.bedrock.size() == world.bedrock.size());
 
     lm::Snapshot wrong_grid = lm::to_snapshot(world, "");

@@ -9,7 +9,9 @@
 #include <numbers>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
+#include <utility>
 #include <string_view>
 #include <vector>
 
@@ -23,8 +25,11 @@
 #include "io/png.hpp"
 #include "io/preview.hpp"
 #include "io/snapshot.hpp"
+#include "io/toml_write.hpp"
+#include "sim/commands.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
+#include "sim/evolution.hpp"
 #include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/noise.hpp"
@@ -55,6 +60,13 @@ void print_usage(std::ostream& out) {
            "                    --save writes a snapshot with drainage area, discharge and\n"
            "                    lake depth; --routing adds the filled surface, routing\n"
            "                    surface and receivers, for tools/python/check_routing.py\n"
+           "  run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap>\n"
+           "                    step a world N years on, in steps of [time] dt_yr (N must\n"
+           "                    be a whole number of them), save it and print the rock\n"
+           "                    ledger; fails if its residual is above its rounding limit.\n"
+           "                    Without --from the world is generated from the config.\n"
+           "                    With it, the snapshot's ground, time and forcing are used;\n"
+           "                    [map] must match its grid and [terrain] is not used\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -263,6 +275,122 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
     return 0;
 }
 
+// The world of a snapshot, to run on with this config. Prints what the config
+// and the snapshot disagree about.
+lm::LoadedWorld load_run_world(const fs::path& path, const lm::Config& config) {
+    const lm::Snapshot snapshot = lm::read_snapshot(path);
+    if (snapshot.nx != config.map.nx || snapshot.ny != config.map.ny ||
+        snapshot.dx_m != config.map.dx_m()) {
+        throw std::runtime_error(
+            path.string() + ": its grid, " + std::to_string(snapshot.nx) + " x " +
+            std::to_string(snapshot.ny) + " cells of " + lm::toml_float(snapshot.dx_m) +
+            " m, differs from the config's [map], " + std::to_string(config.map.nx) + " x " +
+            std::to_string(config.map.ny) + " cells of " + lm::toml_float(config.map.dx_m()) +
+            " m");
+    }
+    lm::LoadedWorld loaded =
+        lm::world_from_snapshot(snapshot, lm::forcing_from_config(config));
+    // The edges decide which cells are base level, and a snapshot records them
+    // only in its config text.
+    try {
+        const lm::Config stored = lm::parse_config(snapshot.config_text, "stored config");
+        if (stored.boundary != config.boundary) {
+            std::cerr << "lmcli: warning: the config's [boundary] differs from the one stored "
+                         "in the snapshot; the config's is used\n";
+        }
+    } catch (const lm::ConfigError& error) {
+        std::cout << "note: [boundary] not compared with the snapshot's: its stored config "
+                     "does not parse ("
+                  << error.what() << ")\n";
+    }
+    return loaded;
+}
+
+// One line of `run`'s forcing report.
+void print_forcing(const char* name, double value, double config_value, bool from_snapshot,
+                   bool from_fallback) {
+    std::cout << "  " << std::left << std::setw(17) << name << std::right
+              << lm::toml_float(value);
+    if (!from_snapshot) {
+        std::cout << "  (from the config)\n";
+    } else if (from_fallback) {
+        std::cout << "  (from the config: the snapshot has no forcing)\n";
+    } else {
+        std::cout << "  (from the snapshot";
+        if (value != config_value) {
+            std::cout << "; the config's " << lm::toml_float(config_value) << " is not used";
+        }
+        std::cout << ")\n";
+    }
+}
+
+int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, double years,
+            const fs::path& save_path) {
+    const lm::Config config = lm::load_config(config_path);
+    // Both checked before any work is done.
+    const std::int64_t steps = lm::whole_steps(years, config.time.dt_yr);
+    const double dt_s = config.time.dt_yr * lm::seconds_per_year;
+
+    lm::World world;
+    bool from_fallback = false;
+    if (from) {
+        lm::LoadedWorld loaded = load_run_world(*from, config);
+        world = std::move(loaded.world);
+        from_fallback = loaded.forcing_from_fallback;
+    } else {
+        world = lm::generate_world(config);
+    }
+    // The command has no commands to queue, so the forcing stays as it is now.
+    const lm::Forcing forcing = world.forcing;
+    const double start_s = world.time_s;
+    lm::CommandQueue commands;
+    const lm::RunResult result = lm::run(world, commands, config.boundary, dt_s, steps);
+
+    if (!save_path.parent_path().empty()) {
+        fs::create_directories(save_path.parent_path());
+    }
+    lm::write_snapshot(save_path, lm::to_snapshot(world, lm::format_config(
+                                                             config,
+                                                             lm::resolved_config_header())));
+
+    const lm::Ledger& rock = result.rock;
+    const bool balanced = result.rock_balances();
+    const lm::Field2D<double>& z = world.bedrock;
+    std::cout << "wrote " << save_path.string() << '\n'
+              << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m\n"
+              << std::setprecision(15) << result.steps << " steps of "
+              << config.time.dt_yr << " yr, from " << start_s / lm::seconds_per_year
+              << " yr to " << world.time_s / lm::seconds_per_year << " yr\n"
+              << "forcing\n";
+    const lm::Forcing configured = lm::forcing_from_config(config);
+    print_forcing(lm::uplift_scalar_name, forcing.uplift_m_per_yr, configured.uplift_m_per_yr,
+                  from.has_value(), from_fallback);
+    print_forcing(lm::rain_scalar_name, forcing.rain_m_per_yr, configured.rain_m_per_yr,
+                  from.has_value(), from_fallback);
+    std::cout << "rock ledger (m3)\n"
+              << "  storage at the start     " << rock.storage_start.value() << '\n'
+              << "  in:  uplift              " << rock.inputs.value() << '\n'
+              << "  out: erosion             " << rock.outputs.value() << '\n'
+              << "  storage at the end       " << rock.storage_end.value() << '\n'
+              << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'
+              << "  rounding limit           " << result.rock_limit_m3 << "  ("
+              << (balanced ? "OK" : "FAILED") << ")\n";
+    if (result.rock_limit_m3 > 0.0) {
+        std::cout << "  |residual| / limit       "
+                  << std::abs(rock.residual()) / result.rock_limit_m3 << '\n';
+    }
+    std::cout << "time per stage (s), all steps\n" << std::fixed << std::setprecision(3);
+    for (const lm::Timing& timing : result.timings) {
+        std::cout << "  " << std::left << std::setw(10) << timing.name << std::right
+                  << timing.seconds << '\n';
+    }
+    if (!balanced) {
+        std::cerr << "lmcli: error: the rock ledger does not balance\n";
+        return 1;
+    }
+    return 0;
+}
+
 // 16 hex digits.
 std::string hex64(std::uint64_t value) {
     std::ostringstream out;
@@ -274,7 +402,7 @@ int cmd_info(const fs::path& path) {
     // Reading verifies every checksum; anything wrong throws.
     const lm::Snapshot s = lm::read_snapshot(path);
 
-    std::cout << "format version  " << lm::snapshot_format_version << '\n'
+    std::cout << "format version  " << s.format_version << '\n'
               << "written by      " << s.program_version << '\n'
               << "grid            " << s.nx << " x " << s.ny << ", dx " << s.dx_m << " m, map "
               << s.nx * s.dx_m / 1000.0 << " x " << s.ny * s.dx_m / 1000.0 << " km\n"
@@ -284,8 +412,14 @@ int cmd_info(const fs::path& path) {
     for (const std::uint64_t word : s.rng_state) {
         std::cout << ' ' << hex64(word);
     }
-    std::cout << "\nchecksums       OK (header and " << s.fields.size() << " fields)\n"
-              << "fields\n";
+    std::cout << "\nchecksums       OK (header and " << s.fields.size() << " fields)\n";
+    if (!s.scalars.empty()) {
+        std::cout << "scalars\n";
+        for (const lm::NamedScalar& scalar : s.scalars) {
+            std::cout << "  " << scalar.name << "  " << lm::toml_float(scalar.value) << '\n';
+        }
+    }
+    std::cout << "fields\n";
     for (const lm::NamedField& field : s.fields) {
         const auto values = field.data.values();
         const auto [lo, hi] = std::minmax_element(values.begin(), values.end());
@@ -305,6 +439,17 @@ int cmd_info(const fs::path& path) {
         std::cout << "  | " << line << '\n';
     }
     return 0;
+}
+
+// The whole text must be a number; whole_steps checks which are allowed.
+std::optional<double> parse_years(std::string_view text) {
+    double value = 0.0;
+    const char* const end = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), end, value);
+    if (ec != std::errc{} || ptr != end) {
+        return std::nullopt;
+    }
+    return value;
 }
 
 // The whole text must be an unsigned decimal integer that fits in 64 bits.
@@ -358,6 +503,23 @@ int run(int argc, char** argv) {
         const bool routing = argc == 6 && std::string_view(argv[5]) == "--routing";
         if (argc == 5 || routing) {
             return cmd_route(argv[2], fs::path(argv[4]), routing);
+        }
+    }
+    if (cmd == "run" && (argc == 7 || argc == 9)) {
+        // The options in the order shown by --help.
+        std::optional<fs::path> from;
+        int next = 3;
+        bool ok = true;
+        if (argc == 9) {
+            ok = std::string_view(argv[next]) == "--from";
+            from = fs::path(argv[next + 1]);
+            next += 2;
+        }
+        if (ok && std::string_view(argv[next]) == "--years" &&
+            std::string_view(argv[next + 2]) == "--save") {
+            if (const auto years = parse_years(argv[next + 1])) {
+                return cmd_run(argv[2], from, *years, argv[next + 3]);
+            }
         }
     }
     if (cmd == "info" && argc == 3) {
