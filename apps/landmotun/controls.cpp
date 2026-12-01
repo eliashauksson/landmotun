@@ -98,6 +98,7 @@ std::string load(ControlsState& state, lm::MapRenderer& renderer) {
     const fs::path path = state.snapshot_path;
     MapData next;
     lm::SnapshotSettings settings;
+    bool forcing_from_panel = false;
     {
         // Freed before the upload: it holds a second copy of the fields.
         lm::Snapshot snapshot = lm::read_snapshot(path);
@@ -115,18 +116,28 @@ std::string load(ControlsState& state, lm::MapRenderer& renderer) {
                                      ". Set at least one edge in the panel to outlet, then "
                                      "load again");
         }
-        next.world = lm::world_from_snapshot(snapshot);
+        // The fallback is for a version 1 file, which holds no forcing.
+        lm::LoadedWorld loaded =
+            lm::world_from_snapshot(snapshot, lm::forcing_from_config(state.settings));
+        next.world = std::move(loaded.world);
+        forcing_from_panel = loaded.forcing_from_fallback;
         next.config_text = std::move(snapshot.config_text);
     }
     next.elevation = next.world.elevation();
     // Any water fields in the snapshot are not read: the water follows from the
-    // ground, the edges and the rain.
-    hydrology_map(next, settings.config.boundary, settings.config.climate.rain_m_per_yr);
+    // ground, the edges and the rain. The rain is the world's, which the stored
+    // config's need not be once commands have changed it.
+    hydrology_map(next, settings.config.boundary, next.world.forcing.rain_m_per_yr);
     show_map(state, renderer, std::move(next));
     state.settings = settings.config;
     state.generate_seconds.reset();
+    const lm::Forcing& forcing = state.map.world.forcing;
     std::string message = "loaded " + path.string() +
-                          "\nboundary: " + boundary_text(state.map.boundary);
+                          "\nboundary: " + boundary_text(state.map.boundary) +
+                          "\nuplift " + lm::toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
+                          lm::toml_float(forcing.rain_m_per_yr) + " m/yr" +
+                          (forcing_from_panel ? " (from the panel: the snapshot has no forcing)"
+                                              : " (from the snapshot)");
     if (!settings.note.empty()) {
         message += "\n" + settings.note;
     }
@@ -413,6 +424,13 @@ void settings_section(lm::Config& settings) {
     ImGui::SeparatorText("Climate settings");
     ImGui::InputDouble("rain_m_per_yr", &settings.climate.rain_m_per_yr, 0.0, 0.0, "%.10g");
 
+    // The app does not step through time yet. A generated world takes the rate
+    // as its uplift forcing, which Save keeps and `lmcli run --from` uses;
+    // dt_yr only goes into the map's config text.
+    ImGui::SeparatorText("Time and uplift settings");
+    ImGui::InputDouble("dt_yr", &settings.time.dt_yr, 0.0, 0.0, "%.10g");
+    ImGui::InputDouble("rate_m_per_yr", &settings.uplift.rate_m_per_yr, 0.0, 0.0, "%.10g");
+
     ImGui::PopItemWidth();
 }
 
@@ -499,7 +517,7 @@ MapData generate_map(const lm::Config& config) {
     map.world = lm::generate_world(config);
     map.elevation = map.world.elevation();
     map.config_text = lm::format_config(config, lm::resolved_config_header());
-    hydrology_map(map, config.boundary, config.climate.rain_m_per_yr);
+    hydrology_map(map, config.boundary, map.world.forcing.rain_m_per_yr);
     return map;
 }
 

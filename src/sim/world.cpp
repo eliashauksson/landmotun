@@ -1,6 +1,7 @@
 #include "sim/world.hpp"
 
 #include <cassert>
+#include <cmath>
 #include <cstddef>
 #include <stdexcept>
 #include <string>
@@ -49,11 +50,28 @@ Xoshiro256ss make_world_rng(std::uint64_t seed) {
     return Xoshiro256ss(splitmix64_mix(seed ^ stream_tag));
 }
 
+void check_forcing(const Forcing& forcing) {
+    const auto check = [](const char* name, double rate) {
+        if (!(std::isfinite(rate) && rate >= 0.0)) {
+            throw std::invalid_argument(std::string("forcing: ") + name +
+                                        " must be finite and at least 0, got " +
+                                        std::to_string(rate));
+        }
+    };
+    check(uplift_scalar_name, forcing.uplift_m_per_yr);
+    check(rain_scalar_name, forcing.rain_m_per_yr);
+}
+
+Forcing forcing_from_config(const Config& config) {
+    return {config.uplift.rate_m_per_yr, config.climate.rain_m_per_yr};
+}
+
 Snapshot to_snapshot(const World& world, std::string config_text) {
     const Field2D<double>& grid = world.bedrock;
     if (!same_grid(grid, world.sediment)) {
         throw std::invalid_argument("to_snapshot: bedrock and sediment are on different grids");
     }
+    check_forcing(world.forcing);
     Snapshot snapshot;
     snapshot.nx = grid.nx();
     snapshot.ny = grid.ny();
@@ -64,17 +82,34 @@ Snapshot to_snapshot(const World& world, std::string config_text) {
     snapshot.rng_state = world.rng.state();
     snapshot.program_version = version_string();
     snapshot.config_text = std::move(config_text);
+    snapshot.scalars = {{uplift_scalar_name, world.forcing.uplift_m_per_yr},
+                        {rain_scalar_name, world.forcing.rain_m_per_yr}};
     snapshot.fields = {{"bedrock", world.bedrock}, {"sediment", world.sediment}};
     return snapshot;
 }
 
-World world_from_snapshot(const Snapshot& snapshot) {
-    World world;
+LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallback_forcing) {
+    LoadedWorld loaded;
+    World& world = loaded.world;
+    const double* uplift = snapshot.find_scalar(uplift_scalar_name);
+    const double* rain = snapshot.find_scalar(rain_scalar_name);
+    if (uplift != nullptr && rain != nullptr) {
+        world.forcing = {*uplift, *rain};
+    } else if (uplift == nullptr && rain == nullptr) {
+        world.forcing = fallback_forcing;
+        loaded.forcing_from_fallback = true;
+    } else {
+        throw std::invalid_argument(
+            std::string("snapshot has no scalar '") +
+            (uplift == nullptr ? uplift_scalar_name : rain_scalar_name) +
+            "', though it has the other part of the forcing");
+    }
+    check_forcing(world.forcing);
     world.bedrock = required_field(snapshot, "bedrock");
     world.sediment = required_field(snapshot, "sediment");
     world.time_s = snapshot.time_s;
     world.rng = Xoshiro256ss::from_state(snapshot.rng_state);
-    return world;
+    return loaded;
 }
 
 World generate_world(const Config& config) {
@@ -82,6 +117,7 @@ World generate_world(const Config& config) {
     world.bedrock = generate_bedrock(config);
     world.sediment = Field2D<double>(world.bedrock.nx(), world.bedrock.ny(), world.bedrock.dx(),
                                      world.bedrock.origin_x(), world.bedrock.origin_y());
+    world.forcing = forcing_from_config(config);
     world.rng = make_world_rng(config.terrain.seed);
     return world;
 }

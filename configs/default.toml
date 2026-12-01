@@ -24,3 +24,9 @@ north = "outlet"
 
 [climate]
 rain_m_per_yr = 1.0  # rain, the same everywhere; all of it runs off
+
+[time]
+dt_yr = 1000.0           # length of one step of `lmcli run`, years
+
+[uplift]
+rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast

@@ -5,6 +5,7 @@
 //   lm::to_snapshot, lm::world_from_snapshot    sim/world.hpp
 //   lm::write_snapshot, lm::read_snapshot       io/snapshot.hpp (file format)
 
+#include <cstdint>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,7 +20,17 @@ struct NamedField {
     Field2D<double> data;
 };
 
+// A single number saved with the state, such as a forcing rate.
+struct NamedScalar {
+    std::string name;
+    double value = 0.0;
+};
+
 struct Snapshot {
+    // The version of the file this was read from, or 0 if it was not read from
+    // one. A record: write_snapshot ignores it.
+    std::uint32_t format_version = 0;
+
     // The grid, shared by every field (see core/field2d.hpp).
     int nx = 0;
     int ny = 0;
@@ -35,7 +46,18 @@ struct Snapshot {
     std::string program_version;
     std::string config_text;
 
-    std::vector<NamedField> fields;  // names are unique; order is kept
+    std::vector<NamedScalar> scalars;  // names are unique; order is kept
+    std::vector<NamedField> fields;    // names are unique; order is kept
+
+    // The value of the scalar with this name, or nullptr.
+    const double* find_scalar(std::string_view name) const {
+        for (const NamedScalar& scalar : scalars) {
+            if (scalar.name == name) {
+                return &scalar.value;
+            }
+        }
+        return nullptr;
+    }
 
     // The field with this name, or nullptr.
     const Field2D<double>* find(std::string_view name) const {

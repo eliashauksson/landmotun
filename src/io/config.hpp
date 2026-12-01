@@ -59,9 +59,9 @@ struct SnapshotSettings {
 // If the snapshot's config_text parses and its nx, ny and dx_m() equal the
 // header's exactly, that config. Generating from it then gives the saved grid
 // to the last bit, which nx * dx as a width does not always do.
-// Otherwise the map settings come from the header (width_m = nx * dx), the
-// terrain, boundary and climate settings from fallback, and note says why. That
-// covers every snapshot saved before [climate] existed.
+// Otherwise the map settings come from the header (width_m = nx * dx), all the
+// other settings from fallback, and note says why. That covers every snapshot
+// saved before [time] and [uplift] existed.
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

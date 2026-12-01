@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
@@ -77,6 +78,8 @@ Snapshot sample_snapshot() {
     s.program_version = "test version";
     s.config_text = "# not parsed on load\nkey = \"\xc3\xbe\"\n";
 
+    s.scalars = {{"first", -0.0}, {"second", 1.0 / 3.0}};
+
     const auto make = [&s](double base) {
         Field2D<double> f(s.nx, s.ny, s.dx_m, s.origin_x_m, s.origin_y_m);
         double v = base;
@@ -115,10 +118,12 @@ std::string sample_bytes(const std::string& name) {
     return read_file(path);
 }
 
-// Where things are in a version 1 file, worked out from the spec in
+// Where things are in a version 2 file, worked out from the spec in
 // io/snapshot.hpp for sample_snapshot().
 struct Layout {
-    std::size_t first_entry;  // start of the first table entry
+    std::size_t scalar_count;  // position of the scalar count
+    std::size_t first_scalar;  // start of the first scalar entry
+    std::size_t first_entry;   // start of the first field table entry
     std::size_t header_crc;   // position of the header CRC
     std::size_t data_start;
 };
@@ -126,8 +131,14 @@ struct Layout {
 Layout sample_layout() {
     const Snapshot s = sample_snapshot();
     Layout layout{};
-    layout.first_entry = 88 + 4 + s.program_version.size() + 4 + s.config_text.size() + 4;
-    std::size_t pos = layout.first_entry;
+    layout.scalar_count = 88 + 4 + s.program_version.size() + 4 + s.config_text.size();
+    layout.first_scalar = layout.scalar_count + 4;
+    std::size_t pos = layout.first_scalar;
+    for (const auto& scalar : s.scalars) {
+        pos += 2 + scalar.name.size() + 8;
+    }
+    layout.first_entry = pos + 4;
+    pos = layout.first_entry;
     for (const auto& field : s.fields) {
         pos += 2 + field.name.size() + 4 + 8 + 8 + 4;
     }
@@ -168,6 +179,13 @@ TEST_CASE("a snapshot round-trips bit-exactly", "[io][snapshot]") {
     CHECK(got.rng_state == want.rng_state);
     CHECK(got.program_version == want.program_version);
     CHECK(got.config_text == want.config_text);
+    CHECK(got.format_version == 2);
+    REQUIRE(got.scalars.size() == want.scalars.size());
+    for (std::size_t n = 0; n < want.scalars.size(); ++n) {
+        CHECK(got.scalars[n].name == want.scalars[n].name);
+        CHECK(std::bit_cast<std::uint64_t>(got.scalars[n].value) ==
+              std::bit_cast<std::uint64_t>(want.scalars[n].value));
+    }
     REQUIRE(got.fields.size() == want.fields.size());
     for (std::size_t f = 0; f < want.fields.size(); ++f) {
         CHECK(got.fields[f].name == want.fields[f].name);
@@ -175,12 +193,14 @@ TEST_CASE("a snapshot round-trips bit-exactly", "[io][snapshot]") {
     }
 }
 
-TEST_CASE("a snapshot with no fields round-trips", "[io][snapshot]") {
+TEST_CASE("a snapshot with no fields or scalars round-trips", "[io][snapshot]") {
     const fs::path path = tmp_path("snapshot_no_fields.lmsnap");
     Snapshot s = sample_snapshot();
     s.fields.clear();
+    s.scalars.clear();
     lm::write_snapshot(path, s);
     CHECK(lm::read_snapshot(path).fields.empty());
+    CHECK(lm::read_snapshot(path).scalars.empty());
 }
 
 TEST_CASE("the same snapshot always gives the same bytes", "[io][snapshot]") {
@@ -193,14 +213,24 @@ TEST_CASE("a snapshot file has the documented layout", "[io][snapshot]") {
 
     CHECK(bytes.substr(0, 8) == std::string("\x89LMSNAP\n", 8));
     CHECK(bytes.substr(8, 4) == std::string("\x04\x03\x02\x01", 4));
-    CHECK(get_at<std::uint32_t>(bytes, 12) == 1);
+    CHECK(get_at<std::uint32_t>(bytes, 12) == 2);
     CHECK(get_at<std::int32_t>(bytes, 16) == 7);
     CHECK(get_at<std::int32_t>(bytes, 20) == 5);
     CHECK(get_at<double>(bytes, 24) == 33.3);
     CHECK(get_at<double>(bytes, 48) == 0.1);
     CHECK(get_at<std::uint64_t>(bytes, 56) == sample_snapshot().rng_state[0]);
 
-    // First table entry: name length, "bedrock", type, offset, length, CRC.
+    // The scalar table: the count, then name length, name and value.
+    CHECK(get_at<std::uint32_t>(bytes, layout.scalar_count) == 2);
+    CHECK(get_at<std::uint16_t>(bytes, layout.first_scalar) == 5);
+    CHECK(bytes.substr(layout.first_scalar + 2, 5) == "first");
+    CHECK(std::signbit(get_at<double>(bytes, layout.first_scalar + 7)));
+    CHECK(get_at<std::uint16_t>(bytes, layout.first_scalar + 15) == 6);
+    CHECK(bytes.substr(layout.first_scalar + 17, 6) == "second");
+    CHECK(get_at<double>(bytes, layout.first_scalar + 23) == 1.0 / 3.0);
+    CHECK(get_at<std::uint32_t>(bytes, layout.first_entry - 4) == 3);
+
+    // First field table entry: name length, "bedrock", type, offset, length, CRC.
     const std::size_t entry = layout.first_entry;
     CHECK(get_at<std::uint16_t>(bytes, entry) == 7);
     CHECK(bytes.substr(entry + 2, 7) == "bedrock");
@@ -226,10 +256,10 @@ TEST_CASE("a wrong magic word is reported", "[io][snapshot]") {
 
 TEST_CASE("a newer format version is reported, whatever else the file holds", "[io][snapshot]") {
     std::string bytes = sample_bytes("snapshot_version_src.lmsnap");
-    set_at<std::uint32_t>(bytes, 12, 2);
+    set_at<std::uint32_t>(bytes, 12, 3);
     // The header CRC is now wrong too; the version must win.
     check_rejected("snapshot_version.lmsnap", bytes,
-                   "format version 2 is newer than this program supports (1)");
+                   "format version 3 is newer than this program supports (2)");
     check_rejected("snapshot_version_short.lmsnap", bytes.substr(0, 16), "newer");
 
     set_at<std::uint32_t>(bytes, 12, 0);
@@ -325,6 +355,103 @@ TEST_CASE("invalid header values are rejected even with a correct CRC", "[io][sn
     check_rejected("snapshot_bad_length.lmsnap", bytes, "field 'bedrock': data length");
 }
 
+namespace {
+
+template <typename T>
+void append(std::string& out, T value) {
+    char bytes[sizeof(T)];
+    std::memcpy(bytes, &value, sizeof(T));
+    out.append(bytes, sizeof(T));
+}
+
+// A version 1 file with one field, put together from the spec, since the
+// program no longer writes that version.
+std::string version_1_bytes(const Snapshot& s) {
+    const lm::NamedField& field = s.fields.at(0);
+    const auto data = std::as_bytes(field.data.values());
+    std::string out("\x89LMSNAP\n", 8);
+    append<std::uint32_t>(out, 0x01020304u);
+    append<std::uint32_t>(out, 1);
+    append<std::int32_t>(out, s.nx);
+    append<std::int32_t>(out, s.ny);
+    append(out, s.dx_m);
+    append(out, s.origin_x_m);
+    append(out, s.origin_y_m);
+    append(out, s.time_s);
+    for (const std::uint64_t word : s.rng_state) {
+        append(out, word);
+    }
+    for (const std::string& text : {s.program_version, s.config_text}) {
+        append(out, static_cast<std::uint32_t>(text.size()));
+        out += text;
+    }
+    append<std::uint32_t>(out, 1);  // field count: no scalar table before it
+    append(out, static_cast<std::uint16_t>(field.name.size()));
+    out += field.name;
+    append<std::uint32_t>(out, 1);  // f64
+    const std::size_t header_size = out.size() + 8 + 8 + 4 + 4;
+    const std::size_t data_start = (header_size + 7) / 8 * 8;
+    append<std::uint64_t>(out, data_start);
+    append<std::uint64_t>(out, data.size());
+    append(out, lm::crc32(data));
+    append(out, lm::crc32(std::as_bytes(std::span(out))));
+    out.resize(data_start, '\0');
+    out.append(reinterpret_cast<const char*>(data.data()), data.size());
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("a version 1 file is still read", "[io][snapshot]") {
+    const Snapshot want = sample_snapshot();
+    const fs::path path = tmp_path("snapshot_version_1.lmsnap");
+    write_file(path, version_1_bytes(want));
+    const Snapshot got = lm::read_snapshot(path);
+    CHECK(got.format_version == 1);
+    CHECK(got.nx == want.nx);
+    CHECK(got.ny == want.ny);
+    CHECK(got.time_s == want.time_s);
+    CHECK(got.rng_state == want.rng_state);
+    CHECK(got.config_text == want.config_text);
+    CHECK(got.scalars.empty());
+    REQUIRE(got.fields.size() == 1);
+    CHECK(got.fields[0].name == "bedrock");
+    check_bit_exact(got.fields[0].data, want.fields[0].data);
+}
+
+TEST_CASE("invalid scalars in a file are rejected even with a correct CRC", "[io][snapshot]") {
+    const std::string valid = sample_bytes("snapshot_scalar_src.lmsnap");
+    const Layout layout = sample_layout();
+    // The second scalar: its name is 17 bytes after the first entry.
+    const std::size_t second_name = layout.first_scalar + 17;
+
+    std::string bytes = valid;
+    set_at(bytes, layout.first_scalar + 7, std::numeric_limits<double>::quiet_NaN());
+    fix_header_crc(bytes);
+    check_rejected("snapshot_scalar_nan.lmsnap", bytes, "scalar 'first' is not finite");
+
+    bytes = valid;
+    set_at(bytes, layout.first_scalar + 7, -std::numeric_limits<double>::infinity());
+    fix_header_crc(bytes);
+    check_rejected("snapshot_scalar_inf.lmsnap", bytes, "scalar 'first' is not finite");
+
+    bytes = valid;
+    set_at<std::uint32_t>(bytes, layout.scalar_count, 1025);
+    check_rejected("snapshot_scalar_count.lmsnap", bytes, "scalar count 1025 is above 1024");
+
+    // Two names of five bytes, then made equal.
+    Snapshot s = sample_snapshot();
+    s.scalars[1].name = "firsX";
+    const fs::path path = tmp_path("snapshot_scalar_duplicate_src.lmsnap");
+    lm::write_snapshot(path, s);
+    bytes = read_file(path);
+    REQUIRE(bytes.substr(second_name, 5) == "firsX");
+    bytes[second_name + 4] = 't';
+    const std::size_t crc_pos = layout.header_crc - 1;  // one byte shorter than "second"
+    set_at(bytes, crc_pos, lm::crc32(std::as_bytes(std::span(bytes.data(), crc_pos))));
+    check_rejected("snapshot_scalar_duplicate.lmsnap", bytes, "duplicate scalar name 'first'");
+}
+
 TEST_CASE("duplicate field names in a file are rejected", "[io][snapshot]") {
     // Write two names of equal length, then make them equal.
     const fs::path path = tmp_path("snapshot_duplicate_src.lmsnap");
@@ -382,6 +509,29 @@ TEST_CASE("write_snapshot refuses what read_snapshot would reject", "[io][snapsh
     s = sample_snapshot();
     s.time_s = std::numeric_limits<double>::infinity();
     refused(s);
+
+    s = sample_snapshot();
+    s.scalars[1].name = "first";
+    refused(s);
+
+    s = sample_snapshot();
+    s.scalars[0].name = "";
+    refused(s);
+
+    s = sample_snapshot();
+    s.scalars[0].name = std::string(256, 'a');
+    refused(s);
+
+    s = sample_snapshot();
+    s.scalars[0].value = std::numeric_limits<double>::quiet_NaN();
+    refused(s);
+
+    s = sample_snapshot();
+    s.scalars.assign(1025, {"x", 0.0});
+    for (std::size_t n = 0; n < s.scalars.size(); ++n) {
+        s.scalars[n].name += std::to_string(n);
+    }
+    refused(s);
 }
 
 // --- World ------------------------------------------------------------------
@@ -391,6 +541,8 @@ namespace {
 lm::Config small_config() {
     lm::Config config;
     config.map = {.width_m = 12800.0, .nx = 64, .ny = 48};
+    config.uplift.rate_m_per_yr = 0.002;
+    config.climate.rain_m_per_yr = 0.75;
     config.terrain = {.seed = 7,
                       .base_wavelength_m = 6400.0,
                       .relief_m = 800.0,
@@ -415,6 +567,9 @@ TEST_CASE("the world's random stream follows its frozen definition", "[sim][worl
 
 TEST_CASE("a world survives saving and loading", "[sim][world][snapshot]") {
     lm::World world = lm::generate_world(small_config());
+    // As a new world of this config, then changed, as by commands.
+    CHECK(world.forcing == lm::Forcing{0.002, 0.75});
+    world.forcing = {0.25, 0.5};
     world.time_s = 0.1;
     world.rng.next();
     for (double& value : world.sediment.values()) {
@@ -429,7 +584,11 @@ TEST_CASE("a world survives saving and loading", "[sim][world][snapshot]") {
     // A field the loader does not know is ignored.
     snapshot.fields.push_back({"unknown", world.bedrock});
 
-    lm::World loaded = lm::world_from_snapshot(snapshot);
+    // A fallback that differs, to show it is not used.
+    lm::LoadedWorld result = lm::world_from_snapshot(snapshot, {9.0, 9.0});
+    CHECK_FALSE(result.forcing_from_fallback);
+    lm::World& loaded = result.world;
+    CHECK(loaded.forcing == lm::Forcing{0.25, 0.5});
     CHECK(lm::hash_field(loaded.bedrock) == lm::hash_field(world.bedrock));
     CHECK(lm::hash_field(loaded.sediment) == lm::hash_field(world.sediment));
     CHECK(loaded.bedrock.dx() == world.bedrock.dx());
@@ -444,16 +603,47 @@ TEST_CASE("loading a world needs both terrain layers", "[sim][world]") {
         Snapshot s = lm::to_snapshot(world, "");
         const std::string name = s.fields[missing].name;
         s.fields.erase(s.fields.begin() + static_cast<std::ptrdiff_t>(missing));
-        CHECK_THROWS_MATCHES(lm::world_from_snapshot(s), std::invalid_argument,
+        CHECK_THROWS_MATCHES(lm::world_from_snapshot(s, {}), std::invalid_argument,
                              MessageMatches(ContainsSubstring("no field '" + name + "'")));
     }
+}
+
+TEST_CASE("a snapshot without forcing gets the fallback, and says so", "[sim][world]") {
+    Snapshot s = lm::to_snapshot(lm::generate_world(small_config()), "");
+    s.scalars.clear();  // as every version 1 file
+    const lm::LoadedWorld loaded = lm::world_from_snapshot(s, {0.125, 2.0});
+    CHECK(loaded.forcing_from_fallback);
+    CHECK(loaded.world.forcing == lm::Forcing{0.125, 2.0});
+    CHECK_THROWS_AS(lm::world_from_snapshot(s, {-1.0, 2.0}), std::invalid_argument);
+}
+
+TEST_CASE("half a forcing or a bad one is refused", "[sim][world]") {
+    const lm::World world = lm::generate_world(small_config());
+    for (const std::size_t missing : {std::size_t{0}, std::size_t{1}}) {
+        Snapshot s = lm::to_snapshot(world, "");
+        const std::string name = s.scalars.at(missing).name;
+        s.scalars.erase(s.scalars.begin() + static_cast<std::ptrdiff_t>(missing));
+        CHECK_THROWS_MATCHES(lm::world_from_snapshot(s, {}), std::invalid_argument,
+                             MessageMatches(ContainsSubstring("no scalar '" + name + "'")));
+    }
+
+    Snapshot s = lm::to_snapshot(world, "");
+    s.scalars.at(1).value = -0.5;
+    CHECK_THROWS_MATCHES(lm::world_from_snapshot(s, {}), std::invalid_argument,
+                         MessageMatches(ContainsSubstring("rain_m_per_yr must be")));
+    // A bad fallback does not matter when the snapshot has its own forcing.
+    CHECK_NOTHROW(lm::world_from_snapshot(lm::to_snapshot(world, ""), {-1.0, -1.0}));
+
+    lm::World bad = world;
+    bad.forcing.uplift_m_per_yr = std::numeric_limits<double>::quiet_NaN();
+    CHECK_THROWS_AS(lm::to_snapshot(bad, ""), std::invalid_argument);
 }
 
 TEST_CASE("worlds with mismatched grids are refused", "[sim][world]") {
     lm::World world = lm::generate_world(small_config());
     Snapshot s = lm::to_snapshot(world, "");
     s.dx_m *= 2.0;
-    CHECK_THROWS_AS(lm::world_from_snapshot(s), std::invalid_argument);
+    CHECK_THROWS_AS(lm::world_from_snapshot(s, {}), std::invalid_argument);
 
     world.sediment = Field2D<double>(2, 2, 1.0);
     CHECK_THROWS_AS(lm::to_snapshot(world, ""), std::invalid_argument);

@@ -26,7 +26,8 @@ struct MapData {
     // Not the panel's settings, which may have been edited since.
     std::string config_text;
     // The edges and rain the water was computed with: those of the config the
-    // map was generated from, or of the settings a loaded snapshot gave. Like
+    // map was generated from, or, after Load, the edges of the settings the
+    // snapshot gave and the rain of the loaded world's forcing. Like
     // config_text, not changed by editing the panel.
     lm::BoundaryConfig boundary;
     double rain_m_per_yr = 0.0;

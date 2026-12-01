@@ -1,7 +1,7 @@
 #pragma once
 
-// The simulation state: for now the two terrain layers, the time and the
-// random generator.
+// The simulation state: for now the two terrain layers, the forcing, the time
+// and the random generator.
 
 #include <cstdint>
 #include <string>
@@ -13,11 +13,33 @@
 
 namespace lm {
 
+// What drives a world from outside, the same everywhere. It is part of the
+// state, and saved with it (D14), because commands change it during a run
+// (sim/commands.hpp). The config's [uplift] and [climate] give only the values
+// a new world starts with.
+struct Forcing {
+    double uplift_m_per_yr = 0.0;  // rise of ground that is not base level, >= 0
+    double rain_m_per_yr = 0.0;    // depth of water per year, >= 0
+
+    bool operator==(const Forcing&) const = default;
+};
+
+// Throws std::invalid_argument unless both rates are finite and at least 0.
+void check_forcing(const Forcing& forcing);
+
+// The forcing a new world of this config starts with.
+Forcing forcing_from_config(const Config& config);
+
+// The names of the forcing among a snapshot's scalars.
+inline constexpr const char* uplift_scalar_name = "uplift_m_per_yr";
+inline constexpr const char* rain_scalar_name = "rain_m_per_yr";
+
 // Layered heightfield (D5). Both fields have the same grid.
 struct World {
     Field2D<double> bedrock;   // top of the rock, metres
     Field2D<double> sediment;  // thickness of loose material on the rock, metres, >= 0
-    double time_s = 0.0;       // simulation time, seconds
+    Forcing forcing;
+    double time_s = 0.0;  // simulation time, seconds
     // Random stream for simulation processes (none draws from it yet).
     // generate_world seeds it with make_world_rng.
     Xoshiro256ss rng{0};
@@ -37,18 +59,31 @@ struct World {
 Xoshiro256ss make_world_rng(std::uint64_t seed);
 
 // Initial state for a config: fBm bedrock (sim/terrain.hpp), no sediment,
-// time 0, and make_world_rng(config.terrain.seed).
+// forcing_from_config(config), time 0, and make_world_rng(config.terrain.seed).
 World generate_world(const Config& config);
 
-// The whole state as a snapshot, with fields "bedrock" and "sediment".
-// config_text is stored as a record (lm::format_config gives suitable text);
-// the program version is this build's. Both layers must be on the same grid,
-// else std::invalid_argument.
+// The whole state as a snapshot, with fields "bedrock" and "sediment" and the
+// forcing as scalars. config_text is stored as a record (lm::format_config
+// gives suitable text); the program version is this build's. Both layers must
+// be on the same grid and the forcing must pass check_forcing, else
+// std::invalid_argument.
 Snapshot to_snapshot(const World& world, std::string config_text);
 
+struct LoadedWorld {
+    World world;
+    // The snapshot held no forcing, so world.forcing is the fallback.
+    bool forcing_from_fallback = false;
+};
+
 // The state saved in a snapshot. Needs the fields "bedrock" and "sediment", on
-// the snapshot's grid; other fields are ignored. config_text is not read.
-// Throws std::invalid_argument.
-World world_from_snapshot(const Snapshot& snapshot);
+// the snapshot's grid; other fields and scalars are ignored. config_text is not
+// read.
+//
+// The forcing is the two scalars. A snapshot with neither, as every version 1
+// file is, says nothing about its forcing: the world gets fallback_forcing and
+// forcing_from_fallback is set, so that the caller can say so. One without the
+// other is an error. Throws std::invalid_argument, also for a forcing, saved or
+// fallback, that fails check_forcing (the fallback only when it is used).
+LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallback_forcing);
 
 }  // namespace lm
