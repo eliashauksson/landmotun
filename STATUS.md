@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-S19 (river and lake display) is approved and merged into `main`. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S19, the first four steps of M2, are done. Next is S20.
+S20 (independent check and timing) is approved and merged into `main`. M0, M1 and M1b are complete (tags `m0`, `m1`, `m1b`). S16 to S20, the first five steps of M2, are done. Next is S21.
 
 ## Done
 
@@ -227,6 +227,35 @@ S19 (river and lake display) is approved and merged into `main`. M0, M1 and M1b 
   - The user reported 60 FPS in the app with a 4096² map (2026-12-01; window size, build, view and river setting not recorded).
   - Not yet checked by eye in the app: rivers in 2D and 3D; for the 3D lines, a diagonal stretch close up, rivers entering a lake and the sea, a river leaving a lake, panning a fitted view at 2048² and 4096² (shimmer); the slider and combo, the log-area view, lakes and sea in 2D, a closed edge, the probe, the panel's height. Claude looked at offscreen pictures of the default map (fitted rivers and log area, 3D at 3x).
   - Known limits: in 2D, zoomed out, rivers one cell wide are averaged and fade. 3D river lines: far away they are thin, partly broken and can shimmer, and a frame with rivers takes up to 16.7 ms (tables above). Lake-to-lake and lake-to-sea steps have no segment, so where the water breaks at a diagonal step the river does too, as before: 47, 38 and 28 steps with an area of 1 km2 or more have land on them (512², 2048², 4096²), all diagonal, none along the mesh's own diagonal split. A cell at base level with enough area but no donor with enough is a river in 2D and not in 3D. If the GPU cannot hold the link texture, 3D has no rivers although the panel still shows the controls (not tried). Dragging the river slider in 3D still rebuilds the 2D colour copy (22 ms at 4096²). With a stride above 1, rivers are placed per cell but lie on the coarser mesh, so they may miss its valley floors. In 3D, water on shore triangles slopes up towards the land; beside two water levels it slopes towards the lower; with a stride above 1, water lying wholly between mesh vertices is not drawn, and a lake's surface can slope down to lower dry ground. The river threshold stays at its value across Generate and Load: where one cell is at least that large (1 km2: dx of 1000 m or more), every land cell is a river, and above the largest area there are none. In 2D, sea and shallow lakes look much alike.
+- S20: independent check and timing. 254 tests, passing in debug and release. Approved by the user on 2026-12-01.
+  - `tools/python/check_routing.py <file.lmsnap>`: a second version of the fill, routing and drainage in pure Python, with no priority queue and no stack (its docstring says why relaxing to a fixed point gives the same surfaces). It compares `filled_m`, `lake_depth_m`, `routing_surface_m`, `receiver_index`, `drainage_area_m2` and `discharge_m3_s` bit for bit. It was written from the header comments of `depressions.hpp`, `flow.hpp` and `drainage.hpp`, before `flow.cpp` and `test_flow.cpp` were opened to add the export (`depressions.cpp`, `drainage.cpp` and their tests had not been opened either). The internal `sim/neighbours.hpp` had been read during planning. The first run printed `OK`, and the script was not edited after it was written.
+  - `lmcli route <config> --save <file> --routing` adds `filled_m`, `routing_surface_m` and `receiver_index` (`lm::add_routing_fields`, `sim/flow.hpp`), chosen by the user (2026-12-01). Format stays v1. Without `--routing`, and in the app, snapshots are as before.
+  - `OK` in debug and release on both 64² maps. What they exercise:
+
+    | Map | Sea cells | Lake cells | Below 0 m, not sea | Closed edge cells | D8 ties |
+    |---|---|---|---|---|---|
+    | `configs/check-64.toml` (west closed, 1.3 m/yr) | 1095 | 553 | 278 | 62 | 83 |
+    | default settings at 64² | 1391 | 134 | 5 | 0 | 107 |
+
+    `check-64.toml` has a width that makes `dx * dx` inexact: for 1057 of the counts 1..4096, `(count * dx) * dx` differs from `count * (dx * dx)`. On both maps the cells raised above the fill by epsilon are as many as the lake cells (553 and 134). Presumably neither has a dry flat; the rule for ground less than epsilon above a flat is covered by a C++ test, not by this check.
+  - Deliberate breakages, reverted afterwards, each made the check fail on `check-64`: D8 ties to the highest index (83 receivers differ, the number of ties; area and discharge in 135 cells), and area as `(count * dx) * dx` (area in 282 cells, discharge in 231); and a routing flood that rises by 2 epsilon (`routing_surface_m` differs in 553 cells, as many as epsilon raises, and no other field). No breakage was aimed at the filled surface; S16's C++ test compares it with a slow version.
+  - `lm::ScopedTimer` and `lm::Timing` (`core/timer.hpp`). `lmcli route` prints the time of each stage.
+  - Times, release, i7-1165G7 on mains power, `powersave` governor, `lmcli route` without `--save`, default settings (51.2 km), median of 3 runs. No stage varied by more than 0.05 s between runs. Seconds:
+
+    | Grid | Terrain | Fill | Routing | Drainage | Sum of stages | `route` wall time | Peak memory |
+    |---|---|---|---|---|---|---|---|
+    | 512² | 0.12 | 0.04 | 0.05 | 0.005 | 0.22 | 0.22 | 25 MiB |
+    | 1024² | 0.48 | 0.17 | 0.22 | 0.022 | 0.89 | 0.90 | 89 MiB |
+    | 2048² | 1.91 | 0.75 | 0.91 | 0.089 | 3.65 | 3.72 | 342 MiB |
+    | 4096² | 7.66 | 3.29 | 3.87 | 0.38 | 15.20 | 15.46 | 1.34 GiB |
+
+    Generate exceeds S11's limit of about 2 s at 2048² and 4096² (in the app, upload comes on top: S19 measured 0.10 and 0.42 s). PLAN.md's proposed once a second at 1024² for geological mode: fill, routing and drainage take 0.41 s there, before any erosion or drawing.
+  - `perf` at 4096² (999 Hz, 15 568 samples, frame pointers; a throwaway `-O2 -g -fno-omit-frame-pointer` build whose stage times matched release within 0.1 s). Shares of the whole run: terrain 49.7 %, routing 24.4 %, fill 21.3 %, drainage 2.4 %, other 2.1 %.
+    - Terrain is noise: `gradient_noise2` 23.3 %, `noise_lattice_hash` 18.5 % and `fbm_height_m` 6.8 % of the run, each its own samples.
+    - The priority queue (samples with a heap function on the stack) is 43 % of the fill and 38 % of routing.
+    - Within routing: the epsilon flood 78 %, receivers 10 %, stack 7 %, donors 2 %.
+  - Nothing was optimised. Any speed-up must leave results bit for bit the same (golden hashes, tests, `check_routing.py`).
+  - Not run: the Python check above 64², and the app (no app code changed).
 
 ## Conventions (later steps depend on these)
 
@@ -241,6 +270,7 @@ S19 (river and lake display) is approved and merged into `main`. M0, M1 and M1b 
 - **The routing definition is frozen** (written out in `src/sim/flow.hpp`): ε, the seeds and queue order, the ε rule, the D8 slope and tie-break, donor order and stack order. S18 sums along the stack, S20's Python must reproduce the rules, and M3's solver uses the stack.
 - **Roots of the stack are exactly the base-level cells.** The stack goes upstream when walked forwards; S18 accumulates by walking it backwards.
 - **`FlowRouting::surface` is for routing only.** Its slopes across lakes and flats are made by ε (ε per cell, so 1e-8 at `dx` = 100 m) and are not physical, so M3 must not take erosion slopes from it.
+- **`tools/python/check_routing.py` is the second definition** of the fill, routing and drainage. After any change to them, run it on a `lmcli route configs/check-64.toml --save <file> --routing` snapshot (`ctest` does not run it). A change of definition goes into the headers first, then into the script from the headers.
 - **Routing is derived state,** like the fill: it follows from the ground and the boundary. `route_flow` needs the fill of the same ground, and checks only that the grids match.
 - **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config` and in the app's panel (`settings_section`); a new `f64` key also goes in `check_config`'s finite check.
 - **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load` in `controls.cpp`).
@@ -292,8 +322,8 @@ S19 (river and lake display) is approved and merged into `main`. M0, M1 and M1b 
 
 ## Next action
 
-S20: independent check and timing (`IMPLEMENTATION.md`, M2), on a new `step/s20-...` branch.
+S21: buffer and M2 review (`IMPLEMENTATION.md`, M2), on a new `step/s21-...` branch.
 
 ## Open questions
 
-None.
+- The app's Generate freeze (about 16 s at 4096², S19), left in S11 to be looked at again with the S20 timings: whether to speed up terrain or the floods, move Generate off the UI thread, or leave it, and when (S21 or M3).

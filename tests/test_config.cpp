@@ -427,3 +427,12 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
     CHECK(settings.config.climate == fallback.climate);
     CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
 }
+
+TEST_CASE("config: the routing check's config loads", "[config]") {
+    // Only tools/python/check_routing.py is run on it, which ctest does not do,
+    // so without this a new key could leave it behind unnoticed.
+    const Config c = lm::load_config(fs::path(LM_SOURCE_DIR) / "configs" / "check-64.toml");
+    CHECK(c.map.nx == 64);
+    CHECK(c.map.ny == 64);
+    CHECK(c.boundary.west == lm::EdgeKind::closed);
+}

@@ -15,6 +15,7 @@
 
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
+#include "core/timer.hpp"
 #include "core/units.hpp"
 #include "core/version.hpp"
 #include "io/config.hpp"
@@ -47,11 +48,13 @@ void print_usage(std::ostream& out) {
            "                    generate terrain and write bedrock.pgm (+ bedrock.toml),\n"
            "                    hillshade.png, colour.png and config.toml to <dir>;\n"
            "                    --save adds the snapshot world.lmsnap\n"
-           "  route <config> [--save <file.lmsnap>]\n"
-           "                    generate terrain, route its water and print the water ledger;\n"
+           "  route <config> [--save <file.lmsnap> [--routing]]\n"
+           "                    generate terrain, route its water and print the water ledger\n"
+           "                    and the time each stage took;\n"
            "                    fails if the ledger's relative residual is above 1e-12;\n"
            "                    --save writes a snapshot with drainage area, discharge and\n"
-           "                    lake depth\n"
+           "                    lake depth; --routing adds the filled surface, routing\n"
+           "                    surface and receivers, for tools/python/check_routing.py\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -187,20 +190,34 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
 // The largest relative residual of the water ledger that `route` accepts.
 constexpr double water_tolerance = 1e-12;
 
-int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapshot_path) {
+int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapshot_path,
+              bool save_routing) {
     const lm::Config config = lm::load_config(config_path);
-    const lm::World world = lm::generate_world(config);
+
+    std::vector<lm::Timing> timings;
+    const auto timed = [&timings](const char* stage, auto work) {
+        const lm::ScopedTimer timer(stage, timings);
+        return work();
+    };
+    const lm::World world = timed("terrain", [&] { return lm::generate_world(config); });
+    // A copy of the bedrock while there is no sediment; too short to time apart.
     const lm::Field2D<double> z = world.elevation();
-    const lm::DepressionFill fill = lm::fill_depressions(z, config.boundary);
-    const lm::FlowRouting routing = lm::route_flow(z, fill);
+    const lm::DepressionFill fill =
+        timed("fill", [&] { return lm::fill_depressions(z, config.boundary); });
+    const lm::FlowRouting routing = timed("routing", [&] { return lm::route_flow(z, fill); });
     const double rain = config.climate.rain_m_per_yr;
-    const lm::Drainage drainage = lm::accumulate_drainage(routing, fill, rain);
+    const lm::Drainage drainage =
+        timed("drainage", [&] { return lm::accumulate_drainage(routing, fill, rain); });
 
     if (snapshot_path) {
+        const lm::ScopedTimer timer("save", timings);
         lm::Snapshot snapshot =
             lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
         lm::add_drainage_fields(snapshot, drainage);
         lm::add_lake_depth_field(snapshot, fill);
+        if (save_routing) {
+            lm::add_routing_fields(snapshot, fill, routing);
+        }
         if (!snapshot_path->parent_path().empty()) {
             fs::create_directories(snapshot_path->parent_path());
         }
@@ -232,7 +249,13 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
               << (balanced ? "OK" : "FAILED") << ", limit " << water_tolerance << ")\n"
               << std::setprecision(6) << "largest drainage area " << largest_area_m2 / 1e6
               << " km2\n"
-              << "largest discharge " << largest_discharge << " m3/s\n";
+              << "largest discharge " << largest_discharge << " m3/s\n"
+              << "time per stage (s)\n"
+              << std::fixed << std::setprecision(3);
+    for (const lm::Timing& timing : timings) {
+        std::cout << "  " << std::left << std::setw(10) << timing.name << std::right
+                  << timing.seconds << '\n';
+    }
     if (!balanced) {
         std::cerr << "lmcli: error: the water ledger does not balance\n";
         return 1;
@@ -329,10 +352,13 @@ int run(int argc, char** argv) {
         }
     }
     if (cmd == "route" && argc == 3) {
-        return cmd_route(argv[2], std::nullopt);
+        return cmd_route(argv[2], std::nullopt, false);
     }
-    if (cmd == "route" && argc == 5 && std::string_view(argv[3]) == "--save") {
-        return cmd_route(argv[2], fs::path(argv[4]));
+    if (cmd == "route" && (argc == 5 || argc == 6) && std::string_view(argv[3]) == "--save") {
+        const bool routing = argc == 6 && std::string_view(argv[5]) == "--routing";
+        if (argc == 5 || routing) {
+            return cmd_route(argv[2], fs::path(argv[4]), routing);
+        }
     }
     if (cmd == "info" && argc == 3) {
         return cmd_info(argv[2]);

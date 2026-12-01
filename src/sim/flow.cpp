@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <utility>
 
 #include "core/sea_level.hpp"
 #include "sim/neighbours.hpp"
@@ -213,6 +214,27 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
     list_donors(routing);
     order_stack(routing);
     return routing;
+}
+
+void add_routing_fields(Snapshot& snapshot, const DepressionFill& fill,
+                        const FlowRouting& routing) {
+    const auto on_grid = [&snapshot](const auto& field) {
+        return field.nx() == snapshot.nx && field.ny() == snapshot.ny &&
+               field.dx() == snapshot.dx_m && field.origin_x() == snapshot.origin_x_m &&
+               field.origin_y() == snapshot.origin_y_m;
+    };
+    if (!(on_grid(fill.filled) && on_grid(routing.surface) && on_grid(routing.receiver))) {
+        throw std::invalid_argument(
+            "add_routing_fields: the routing is not on the snapshot's grid");
+    }
+    const Field2D<std::uint32_t>& receiver = routing.receiver;
+    Field2D<double> index(receiver.nx(), receiver.ny(), receiver.dx(), receiver.origin_x(),
+                          receiver.origin_y());
+    // Exact: a double holds every 32-bit integer.
+    std::copy(receiver.values().begin(), receiver.values().end(), index.values().begin());
+    snapshot.fields.push_back({"filled_m", fill.filled});
+    snapshot.fields.push_back({"routing_surface_m", routing.surface});
+    snapshot.fields.push_back({"receiver_index", std::move(index)});
 }
 
 FlowDirection flow_direction(const Field2D<std::uint32_t>& receiver, int i, int j) {
