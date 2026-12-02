@@ -81,6 +81,19 @@ struct UpliftConfig {
     bool operator==(const UpliftConfig&) const = default;
 };
 
+// [erosion]: the stream power law E = k * A^m * S (sim/evolution.hpp), with A
+// the drainage area in m^2 and S the slope. These describe the rock, not what
+// drives the world, so they are not saved as forcing: a run takes them from its
+// config.
+struct ErosionConfig {
+    // Erodibility. Its unit depends on m: E is in m/yr and S has none, so k is
+    // in m^(1 - 2m) per year. For m = 0.5 that is 1/yr. At most m = 2 is allowed.
+    double k = 0.0;  // >= 0; 0 switches erosion off
+    double m = 0.0;  // area exponent, 0..2
+
+    bool operator==(const ErosionConfig&) const = default;
+};
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
@@ -88,6 +101,7 @@ struct Config {
     ClimateConfig climate;
     TimeConfig time;
     UpliftConfig uplift;
+    ErosionConfig erosion;
 
     bool operator==(const Config&) const = default;
 };

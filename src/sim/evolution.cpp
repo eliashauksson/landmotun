@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <iomanip>
 #include <limits>
 #include <sstream>
@@ -11,6 +12,8 @@
 
 #include "core/units.hpp"
 #include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
+#include "sim/flow.hpp"
 
 namespace lm {
 
@@ -45,8 +48,76 @@ std::string steps_text(double steps) {
 
 }  // namespace
 
-StepReport advance(World& world, const BoundaryConfig& boundary, double dt_s,
-                   std::vector<Timing>& timings) {
+ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill& fill,
+                                 const FlowRouting& routing, const Field2D<double>& area_m2,
+                                 double k_dt, double m) {
+    const auto same_grid = [&bedrock](const auto& field) {
+        return field.nx() == bedrock.nx() && field.ny() == bedrock.ny();
+    };
+    if (!(same_grid(fill.filled) && same_grid(fill.lake_depth) && same_grid(fill.base_level) &&
+          same_grid(routing.receiver) && same_grid(area_m2) &&
+          routing.stack.size() == bedrock.size())) {
+        throw std::invalid_argument("erode_stream_power: the layers are on different grids");
+    }
+    if (!(std::isfinite(k_dt) && k_dt >= 0.0)) {
+        throw std::invalid_argument("erode_stream_power: k_dt must be finite and at least 0");
+    }
+    if (!(m >= 0.0 && m <= 2.0)) {
+        throw std::invalid_argument("erode_stream_power: m must be between 0 and 2");
+    }
+
+    const auto width = static_cast<std::uint32_t>(bedrock.nx());
+    const double dx = bedrock.dx();
+    const double diagonal_m = std::sqrt(2.0) * dx;
+    const auto heights = bedrock.values();
+    const auto filled = fill.filled.values();
+    const auto lake_depth = fill.lake_depth.values();
+    const auto base = fill.base_level.values();
+    const auto receiver = routing.receiver.values();
+    const auto area = area_m2.values();
+
+    ErosionReport report;
+    CompensatedSum eroded_m;
+    CompensatedSum rounding_m;
+    for (const std::uint32_t c : routing.stack) {
+        if (base[c] != 0 || lake_depth[c] > 0.0) {
+            continue;
+        }
+        const std::uint32_t r = receiver[c];
+        const double b = (base[r] != 0 || lake_depth[r] > 0.0) ? filled[r] : heights[r];
+        const double z_up = heights[c];
+        if (!(z_up > b)) {
+            continue;
+        }
+        const bool diagonal = c % width != r % width && c / width != r / width;
+        const double f = (k_dt * std::pow(area[c], m)) / (diagonal ? diagonal_m : dx);
+        double z = (z_up + f * b) / (1.0 + f);
+        bool clamped = false;
+        if (z < b) {
+            z = b;
+            clamped = true;
+        }
+        if (z > z_up) {
+            z = z_up;
+            clamped = true;
+        }
+        heights[c] = z;
+        const double erosion_m = z_up - z;
+        if (erosion_m > 0.0) {
+            eroded_m.add(erosion_m);
+            rounding_m.add(half_spacing(erosion_m));
+            ++report.eroded_cells;
+        }
+        report.clamped_cells += clamped ? 1 : 0;
+    }
+    const double dx2 = dx * dx;
+    report.volume_m3 = eroded_m.value() * dx2;
+    report.rounding_m3 = rounding_m.value() * dx2;
+    return report;
+}
+
+StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
+                   double dt_s, std::vector<Timing>& timings) {
     if (!(std::isfinite(dt_s) && dt_s > 0.0)) {
         throw std::invalid_argument("advance: the step length must be finite and positive");
     }
@@ -59,13 +130,64 @@ StepReport advance(World& world, const BoundaryConfig& boundary, double dt_s,
     if (world.sediment.nx() != bedrock.nx() || world.sediment.ny() != bedrock.ny()) {
         throw std::invalid_argument("advance: bedrock and sediment are on different grids");
     }
+    if (!(std::isfinite(erosion.k) && erosion.k >= 0.0)) {
+        throw std::invalid_argument("advance: erosion k must be finite and at least 0");
+    }
+    if (!(erosion.m >= 0.0 && erosion.m <= 2.0)) {
+        throw std::invalid_argument("advance: erosion m must be between 0 and 2");
+    }
+    const double k_dt = erosion.k * (dt_s / seconds_per_year);
+    if (!std::isfinite(k_dt)) {
+        throw std::invalid_argument("advance: erosion in one step is not finite");
+    }
+    const bool erodes = k_dt != 0.0;
+    if (erodes) {
+        for (const double thickness : world.sediment.values()) {
+            if (thickness != 0.0) {
+                throw std::invalid_argument(
+                    "advance: erosion needs a world without sediment, until M4 handles it");
+            }
+        }
+    }
 
+    const Field2D<double> ground = world.elevation();
     DepressionFill fill;
     {
         const ScopedTimer timer("fill", timings);
-        fill = fill_depressions(world.elevation(), boundary);
+        fill = fill_depressions(ground, boundary);
+    }
+    FlowRouting routing;
+    Drainage drainage;
+    if (erodes) {
+        {
+            const ScopedTimer timer("routing", timings);
+            routing = route_flow(ground, fill);
+        }
+        {
+            const ScopedTimer timer("drainage", timings);
+            drainage = accumulate_drainage(routing, fill, world.forcing.rain_m_per_yr);
+        }
+        // F grows with the area and with 1 / d, and the heights stay within the
+        // largest one, so if the biggest F is safe, so is every cell.
+        double largest_area_m2 = 0.0;
+        for (const double area : drainage.area_m2.values()) {
+            largest_area_m2 = std::max(largest_area_m2, area);
+        }
+        double largest_height_m = 0.0;
+        for (const double z : bedrock.values()) {
+            largest_height_m = std::max(largest_height_m, std::abs(z));
+        }
+        largest_height_m += rise;
+        const double largest_f =
+            (k_dt * std::pow(largest_area_m2, erosion.m)) / bedrock.dx();
+        if (!(std::isfinite(largest_f) && std::isfinite((1.0 + largest_f) * largest_height_m))) {
+            throw std::invalid_argument(
+                "advance: erosion in one step would overflow (k, the step and the drainage area "
+                "are too large)");
+        }
     }
 
+    // From here on nothing throws, so the world is changed whole or not at all.
     StepReport report;
     {
         const ScopedTimer timer("uplift", timings);
@@ -89,20 +211,30 @@ StepReport advance(World& world, const BoundaryConfig& boundary, double dt_s,
             report.uplift_m3 = (static_cast<double>(cells) * rise) * dx2;
             report.rounding_m3 = rounding_m.value() * dx2;
         }
-        world.time_s += dt_s;
     }
+    if (erodes) {
+        const ScopedTimer timer("erosion", timings);
+        const ErosionReport eroded =
+            erode_stream_power(bedrock, fill, routing, drainage.area_m2, k_dt, erosion.m);
+        report.erosion_m3 = eroded.volume_m3;
+        report.rounding_m3 += eroded.rounding_m3;
+        report.eroded_cells = eroded.eroded_cells;
+        report.clamped_cells = eroded.clamped_cells;
+    }
+    world.time_s += dt_s;
     return report;
 }
 
 bool RunResult::rock_balances() const { return std::abs(rock.residual()) <= rock_limit_m3; }
 
-RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary, double dt_s,
-              std::int64_t steps) {
+RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
+              const ErosionConfig& erosion, double dt_s, std::int64_t steps) {
     if (steps < 0) {
         throw std::invalid_argument("run: the number of steps must not be negative");
     }
     RunResult result;
-    result.timings = {{"fill", 0.0}, {"uplift", 0.0}};
+    result.timings = {
+        {"fill", 0.0}, {"routing", 0.0}, {"drainage", 0.0}, {"uplift", 0.0}, {"erosion", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);
 
@@ -111,8 +243,11 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
     for (std::int64_t n = 0; n < steps; ++n) {
         commands.apply_due(world.forcing, world.time_s, dt_s);
         step_timings.clear();
-        const StepReport step = advance(world, boundary, dt_s, step_timings);
+        const StepReport step = advance(world, boundary, erosion, dt_s, step_timings);
         result.rock.inputs.add(step.uplift_m3);
+        result.rock.outputs.add(step.erosion_m3);
+        result.eroded_cells += step.eroded_cells;
+        result.clamped_cells += step.clamped_cells;
         rounding_m3.add(step.rounding_m3);
         for (const Timing& timing : step_timings) {
             for (Timing& total : result.timings) {
@@ -130,6 +265,7 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
     result.rock_limit_m3 =
         rounding_m3.value() + 4.0 * u *
                                   (std::abs(storage_start) + std::abs(result.rock.inputs.value()) +
+                                   std::abs(result.rock.outputs.value()) +
                                    std::abs(storage_end));
     return result;
 }

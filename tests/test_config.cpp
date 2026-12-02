@@ -46,7 +46,11 @@ const std::string base_text =
     "dt_yr = 250.0\n"              // 24
     "\n"                           // 25
     "[uplift]\n"                   // 26
-    "rate_m_per_yr = 0.002\n";     // 27
+    "rate_m_per_yr = 0.002\n"     // 27
+    "\n"                           // 28
+    "[erosion]\n"                  // 29
+    "k = 1e-5\n"                   // 30
+    "m = 0.5\n";                   // 31
 
 // base_text with `from` (which must occur) replaced by `to`.
 std::string edited(std::string_view from, std::string_view to) {
@@ -94,6 +98,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.climate.rain_m_per_yr == 1.5);
     CHECK(c.time.dt_yr == 250.0);
     CHECK(c.uplift.rate_m_per_yr == 0.002);
+    CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5});
 }
 
 TEST_CASE("config: the shipped default.toml loads", "[config]") {
@@ -113,10 +118,12 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.climate.rain_m_per_yr == 1.0);
     CHECK(c.time.dt_yr == 1000.0);
     CHECK(c.uplift.rate_m_per_yr == 0.001);
+    CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5});
 }
 
 TEST_CASE("config: table and key order do not matter", "[config]") {
     const Config c = lm::parse_config(
+        "[erosion]\nm = 1\nk = 2\n"
         "[uplift]\nrate_m_per_yr = 3\n"
         "[climate]\nrain_m_per_yr = 2\n"
         "[time]\ndt_yr = 7\n"
@@ -140,6 +147,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.climate.rain_m_per_yr == 2.0);
     CHECK(c.time.dt_yr == 7.0);
     CHECK(c.uplift.rate_m_per_yr == 3.0);
+    CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0});
 }
 
 TEST_CASE("config: limits that are accepted", "[config]") {
@@ -153,6 +161,10 @@ TEST_CASE("config: limits that are accepted", "[config]") {
     // Nor any uplift.
     CHECK(lm::parse_config(edited("rate_m_per_yr = 0.002", "rate_m_per_yr = 0"), "c.toml")
               .uplift.rate_m_per_yr == 0.0);
+    // No erosion is allowed, and the exponent may be 0 or 2.
+    CHECK(lm::parse_config(edited("k = 1e-5", "k = 0"), "c.toml").erosion.k == 0.0);
+    CHECK(lm::parse_config(edited("m = 0.5", "m = 0"), "c.toml").erosion.m == 0.0);
+    CHECK(lm::parse_config(edited("m = 0.5", "m = 2"), "c.toml").erosion.m == 2.0);
     // 2^53, the largest integer accepted for a double.
     CHECK(lm::parse_config(edited("relief_m = 100.0", "relief_m = 9007199254740992"), "c.toml")
               .terrain.relief_m == 9007199254740992.0);
@@ -164,10 +176,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 28, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 32, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 28, "unknown key 'nx' in [uplift]");
+    check_error(base_text + "nx = 5\n", 32, "unknown key 'nx' in [erosion]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -179,7 +191,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 27, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 31, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -201,6 +213,10 @@ TEST_CASE("config: missing keys and tables", "[config]") {
                 "c.toml: missing table [uplift]");
     check_error(edited("rate_m_per_yr = 0.002\n", ""), 26,
                 "missing key 'rate_m_per_yr' in [uplift]");
+    check_error(base_text.substr(0, base_text.find("[erosion]")), 0,
+                "c.toml: missing table [erosion]");
+    check_error(edited("k = 1e-5\n", ""), 29, "missing key 'k' in [erosion]");
+    check_error(edited("m = 0.5\n", ""), 29, "missing key 'm' in [erosion]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -258,6 +274,11 @@ TEST_CASE("config: range checks", "[config]") {
                 "[time] dt_yr must be greater than 0, got 0.0");
     check_error(edited("rate_m_per_yr = 0.002", "rate_m_per_yr = -0.001"), 27,
                 "[uplift] rate_m_per_yr must be at least 0, got -0.001");
+    check_error(edited("k = 1e-5", "k = -1e-5"), 30, "[erosion] k must be at least 0, got -1e-05");
+    check_error(edited("m = 0.5", "m = -0.1"), 31,
+                "[erosion] m must be at least 0.0 and at most 2.0, got -0.1");
+    check_error(edited("m = 0.5", "m = 2.5"), 31,
+                "[erosion] m must be at least 0.0 and at most 2.0, got 2.5");
 }
 
 TEST_CASE("config: boundary edges", "[config]") {
@@ -321,6 +342,7 @@ TEST_CASE("format_config: the written text reads back to an equal config", "[con
     awkward.climate = {0.1 + 0.7};
     awkward.time = {0.1 + 0.2};
     awkward.uplift = {1e-300};
+    awkward.erosion = {1e-300, 0.1 + 0.2};
     round_trips(awkward);
 }
 
@@ -392,6 +414,10 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
             "[uplift] rate_m_per_yr must be at least 0");
     rejects([](Config& c) { c.uplift.rate_m_per_yr = nan; },
             "[uplift] rate_m_per_yr must be finite");
+    rejects([](Config& c) { c.erosion.k = -1.0; }, "[erosion] k must be at least 0");
+    rejects([](Config& c) { c.erosion.k = nan; }, "[erosion] k must be finite");
+    rejects([](Config& c) { c.erosion.m = 2.5; }, "[erosion] m must be at least 0");
+    rejects([](Config& c) { c.erosion.m = inf; }, "[erosion] m must be finite");
     rejects([](Config& c) { c.map.width_m = nan; }, "[map] width_m must be finite");
     rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
     rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
@@ -440,7 +466,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         const std::string text = lm::format_config(same_grid, "");
         snapshot.config_text = text.substr(0, text.find("\n[boundary]"));
         REQUIRE(snapshot.config_text.find("boundary") == std::string::npos);
-        expected_reason = "missing table [boundary]); terrain, boundary, climate, time and uplift";
+        expected_reason = "missing table [boundary]); terrain, boundary, climate, time, uplift and erosion";
     }
     SECTION("config from before [climate] existed") {
         // As every snapshot saved by S16 or S17 has it.
@@ -460,6 +486,15 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         REQUIRE(snapshot.config_text.find("uplift") == std::string::npos);
         expected_reason = "missing table [time])";
     }
+    SECTION("config from before [erosion] existed") {
+        // As every snapshot saved by S22 has it.
+        Config same_grid = other;
+        same_grid.map = {1500.0, 30, 15};
+        const std::string text = lm::format_config(same_grid, "");
+        snapshot.config_text = text.substr(0, text.find("\n[erosion]"));
+        REQUIRE(snapshot.config_text.find("erosion") == std::string::npos);
+        expected_reason = "missing table [erosion])";
+    }
     SECTION("config for a different grid") {
         snapshot.config_text = lm::format_config(other, "");
         expected_reason = "its grid differs";
@@ -471,6 +506,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
     CHECK(settings.config.climate == fallback.climate);
     CHECK(settings.config.time == fallback.time);
     CHECK(settings.config.uplift == fallback.uplift);
+    CHECK(settings.config.erosion == fallback.erosion);
     CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
 }
 

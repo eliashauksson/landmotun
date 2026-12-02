@@ -30,19 +30,21 @@ constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "sout
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 1> uplift_keys = {"rate_m_per_yr"};
+constexpr std::array<std::string_view, 2> erosion_keys = {"k", "m"};
 
 struct TableSchema {
     std::string_view name;
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 6> schema = {{
+constexpr std::array<TableSchema, 7> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
     {"climate", climate_keys},
     {"time", time_keys},
     {"uplift", uplift_keys},
+    {"erosion", erosion_keys},
 }};
 
 const TableSchema* find_schema(std::string_view name) {
@@ -162,6 +164,13 @@ public:
         return v;
     }
 
+    double between(std::string_view key, double lo, double hi) const {
+        const double v = number(key);
+        require(v >= lo && v <= hi, key,
+                ("at least " + toml_float(lo) + " and at most " + toml_float(hi)).c_str(), v);
+        return v;
+    }
+
     double greater_than_one(std::string_view key) const {
         const double v = number(key);
         require(v > 1.0, key, "greater than 1", v);
@@ -267,6 +276,9 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "dt_yr = " + toml_float(config.time.dt_yr) + "\n";
     out += "\n[uplift]\n";
     out += "rate_m_per_yr = " + toml_float(config.uplift.rate_m_per_yr) + "\n";
+    out += "\n[erosion]\n";
+    out += "k = " + toml_float(config.erosion.k) + "\n";
+    out += "m = " + toml_float(config.erosion.m) + "\n";
     return out;
 }
 
@@ -277,7 +289,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 8> numbers = {{
+    const std::array<std::pair<const char*, double>, 10> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -286,6 +298,8 @@ void check_config(const Config& config) {
         {"[climate] rain_m_per_yr", config.climate.rain_m_per_yr},
         {"[time] dt_yr", config.time.dt_yr},
         {"[uplift] rate_m_per_yr", config.uplift.rate_m_per_yr},
+        {"[erosion] k", config.erosion.k},
+        {"[erosion] m", config.erosion.m},
     }};
     for (const auto& [key, value] : numbers) {
         if (!std::isfinite(value)) {
@@ -322,7 +336,7 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time and uplift settings are unchanged"};
+                        "); terrain, boundary, climate, time, uplift and erosion settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -365,6 +379,10 @@ Config parse_config(std::string_view text, std::string_view source) {
 
     const TableReader uplift(doc, "uplift", source);
     config.uplift.rate_m_per_yr = uplift.non_negative("rate_m_per_yr");
+
+    const TableReader erosion(doc, "erosion", source);
+    config.erosion.k = erosion.non_negative("k");
+    config.erosion.m = erosion.between("m", 0.0, 2.0);
 
     return config;
 }
