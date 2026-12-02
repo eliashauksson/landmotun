@@ -30,3 +30,9 @@ dt_yr = 1000.0           # length of one step of `lmcli run`, years
 
 [uplift]
 rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast
+
+# Stream power erosion, E = k * A^m * S with A in m^2: k is in m^(1 - 2m) per
+# year, so 1/yr at m = 0.5. k = 0 switches erosion off.
+[erosion]
+k = 1.0e-5
+m = 0.5

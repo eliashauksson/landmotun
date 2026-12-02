@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-S22 (time steps, uplift and the command queue), the first step of M3, is approved and merged into `main`. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S23.
+S23 (implicit stream power, n = 1) is approved and merged into `main`; S22 was the first step of M3. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S24.
 
 ## Done
 
@@ -292,6 +292,25 @@ S22 (time steps, uplift and the command queue), the first step of M3, is approve
     - After `lmcli run --from`, the saved config text is the run's config. Its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load; the water uses the saved rain.
     - `check_routing.py` takes rain from the config text. That is right for `lmcli route` snapshots; if a run ever saves routing fields, it must read the scalar.
 
+- S23: implicit stream power, n = 1. 281 tests, passing in debug and release. Approved by the user on 2026-12-02; the hillshade and rivers of an eroded map were not yet looked at by eye (`out/s23/rel.lmsnap`, not committed), and no results of the checks in the app were reported.
+  - `erode_stream_power` and the step's exact rules are in `sim/evolution.hpp`: Braun & Willett's solver along the routing stack, `z = (z_up + F*b) / (1 + F)` with `F = k_dt * A^m / d`, then clamped to `[b, z_up]` in that order. Base-level cells and lake cells do not erode. The base `b` of a cell is its receiver's water surface at the start of the step if that is base level or lake, else the receiver's new height. Slopes never come from the routing surface.
+  - New config `[erosion]` with `k` (>= 0, m^(1-2m)/yr) and `m` (0..2), required in every config (older ones are rejected, as the user chose). Both configs have `k = 1e-5`, `m = 0.5`. K and m are not saved in snapshots: `lmcli run --from` takes them from the run config, like `dt_yr` and the edges. The app's panel has the two inputs but the app does not step yet.
+  - `advance` and `run` take an `ErosionConfig`. All refusals come before any height changes: `k` and `m` range, `k_dt` finite, `F * (largest |height|)` finite at the largest drainage area, and sediment all 0 while erosion runs. With `k_dt == 0` a step does no routing or drainage and refuses what S22's step refused.
+  - The rock ledger now has outputs (erosion). The limit gains `half_spacing(z_up - z)` per eroded cell and `|outputs|` in the evaluation part.
+  - Changes from the approved plan:
+    - The draft header said uplift and erosion never change which cells are base level. That holds within a step only: a cell eroded to exactly sea level (rounding, or a very large F) is sea from the next step on.
+    - The sediment check applies only while erosion runs.
+  - Checks:
+    - A test pins the bedrock hash of a few uplift-only steps on random terrain, taken from S22's code before any change: `k = 0` reproduces it bit for bit (debug and release).
+    - Default map (512²), 100 000 yr in 100 steps, release: 16 878 566 cell-steps eroded, 0 clamped; erosion removed 5.36e10 m³ against 1.72e11 m³ of uplift; ledger residual 2.3e-5 m³ against a limit of 3.75e-3 (ratio 0.0061).
+    - The same run in two halves with `--from`: byte-identical file. The same run in debug: byte-identical file (4 min 22 s).
+    - `check_routing.py` printed `OK` on `configs/check-64.toml`.
+    - Time per stage, release, 512², 100 steps: fill 4.15 s, routing 5.58 s, drainage 0.54 s, uplift 0.17 s, erosion 1.16 s. So one step with erosion takes about 0.1 s at 512².
+    - Breakages made on purpose and reverted: one cell's erosion left out of the ledger (the ledger tests fail), lake cells eroding (the lake tests fail), the base taken from the routing surface (nine tests fail).
+    - The debug app ran 12 s with no input and no sanitizer or GL messages; the panel was not looked at.
+  - Not tested: the lag case where a river mouth is left below a lake level raised by uplift. At n = 1 with one K it could not be built: the spill has at least the mouth's F, so the mouth ends at or above the spill. The case where the lake level drops is tested by hand over two steps.
+  - Known limits: lake cells never erode, so under uplift a lake whose spill erodes faster than uplift raises it disappears (the lake bed rises, the spill does not). K and m are the same everywhere. n is fixed at 1 until S24.
+
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
@@ -320,7 +339,9 @@ S22 (time steps, uplift and the command queue), the first step of M3, is approve
 - **Snapshot compatibility:** version 2 is written; versions 1 and 2 are read. A new `f64` field or scalar keeps version 2. A layout change or a new type needs version 3. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock`, `sediment` and the forcing scalars, and ignores other fields and scalars, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
 - **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config. A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
 - **The step, command and ledger rules** are written out in `src/sim/evolution.hpp` and `src/sim/commands.hpp`. Time is built up by adding `dt_s`, which is what lets a split run match a single one. Pending commands are not saved: whoever drives the run queues them again.
-- **The rock ledger's limit does not cover erosion yet.** It bounds the rounding of uplift and of evaluating the ledger; S23 must extend it for the rounding in removing rock. Uplift alone never changes base level.
+- **The erosion rules are in `sim/evolution.hpp`**, clamp order included. S24's Python version must reproduce them from the header. `erode_stream_power` takes the area as an argument so that S24's knickpoint test can supply its own.
+- **The rock ledger's limit covers uplift and erosion:** per cell, half the spacing of doubles at the stored height after uplift and at each erosion; plus `4u` times the four totals' sizes. A cell changed but not recorded shows up; a wrong formula does not (the tests catch that).
+- **K and m belong to the run's config,** not to the world: they are not saved in snapshots, and `lmcli run --from` reads them from its config. Base level is found again at the start of every step.
 - **Snapshot checksums are CRC-32**, which Python checks with `zlib.crc32`. FNV-1a stays for golden hashes. Snapshots allow 1..65536 cells per side (configs allow 2..16384).
 - **Python snapshot arrays are south-up:** `read_snapshot` returns shape `(ny, nx)` with cell `(i, j)` at `arr[j, i]`; plot with `origin="lower"`. This is the opposite of `read_pgm16`.
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
@@ -360,7 +381,7 @@ S22 (time steps, uplift and the command queue), the first step of M3, is approve
 
 ## Next action
 
-S23: implicit stream power, n = 1 (`IMPLEMENTATION.md`, M3), on a new `step/s23-...` branch.
+S24: analytic checks, then n ≠ 1 (`IMPLEMENTATION.md`, M3), on a new `step/s24-...` branch.
 
 ## Open questions
 
