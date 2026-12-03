@@ -1,13 +1,12 @@
 #include "controls.hpp"
 
-#include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
 #include <exception>
 #include <filesystem>
-#include <new>
+#include <functional>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -23,6 +22,8 @@
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
 #include "render/gl_context.hpp"
+#include "session/failure.hpp"
+#include "sim/drainage.hpp"
 #include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
 
@@ -32,54 +33,12 @@ namespace fs = std::filesystem;
 
 constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 
-// Widths in font sizes, so they follow the display scale. They are fixed
-// because the window sizes itself to its contents.
-constexpr float input_width = 11.0f;
+// In font sizes, like input_width.
 constexpr float path_width = 24.0f;
 constexpr float text_width = 30.0f;
 
 constexpr double min_exaggeration = 1.0;
 constexpr double max_exaggeration = 20.0;
-
-// Uploads next and only then makes it the state's map, so a throw leaves both
-// as they were.
-void show_map(ControlsState& state, lm::MapRenderer& renderer, MapData&& next) {
-    renderer.upload(next.elevation, next.fill, next.drainage.area_m2, next.receiver);
-    state.map = std::move(next);
-}
-
-std::string boundary_text(const lm::BoundaryConfig& boundary) {
-    return std::string("west ") + lm::edge_kind_name(boundary.west) + ", east " +
-           lm::edge_kind_name(boundary.east) + ", south " +
-           lm::edge_kind_name(boundary.south) + ", north " +
-           lm::edge_kind_name(boundary.north);
-}
-
-// Runs a button's action. A failure goes to the panel and to stderr.
-template <typename Action>
-void run_action(ControlsState& state, const char* name, Action action) {
-    try {
-        state.status = action();
-        state.status_is_error = false;
-    } catch (const std::bad_alloc&) {
-        state.status = std::string(name) + " failed: not enough memory";
-        state.status_is_error = true;
-    } catch (const std::exception& error) {
-        state.status = std::string(name) + " failed: " + error.what();
-        state.status_is_error = true;
-    }
-    if (state.status_is_error) {
-        std::fprintf(stderr, "landmotun: %s\n", state.status.c_str());
-    }
-}
-
-std::string generate(ControlsState& state, lm::MapRenderer& renderer) {
-    const auto start = std::chrono::steady_clock::now();
-    show_map(state, renderer, generate_map(state.settings));
-    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
-    state.generate_seconds = elapsed.count();
-    return "generated";
-}
 
 std::string save(const ControlsState& state) {
     const fs::path path = state.snapshot_path;
@@ -91,57 +50,9 @@ std::string save(const ControlsState& state) {
     lm::add_drainage_fields(snapshot, state.map.drainage);
     lm::add_lake_depth_field(snapshot, state.map.fill);
     lm::write_snapshot(path, snapshot);
-    return "saved " + path.string();
-}
-
-std::string load(ControlsState& state, lm::MapRenderer& renderer) {
-    const fs::path path = state.snapshot_path;
-    MapData next;
-    lm::SnapshotSettings settings;
-    bool forcing_from_panel = false;
-    {
-        // Freed before the upload: it holds a second copy of the fields.
-        lm::Snapshot snapshot = lm::read_snapshot(path);
-        // Snapshots allow grids that configs, and so this app, do not.
-        if (snapshot.nx < 2 || snapshot.ny < 2 || snapshot.nx > 16384 || snapshot.ny > 16384) {
-            throw std::runtime_error(
-                path.string() + ": grid " + std::to_string(snapshot.nx) + " x " +
-                std::to_string(snapshot.ny) + " is outside the app's 2..16384 cells per side");
-        }
-        settings = lm::settings_from_snapshot(snapshot, state.settings);
-        // Only possible with the panel's edges, used when the stored config is
-        // not: parse_config accepts no config with all four closed.
-        if (settings.config.boundary == lm::BoundaryConfig{}) {
-            throw std::runtime_error(path.string() + ": " + settings.note +
-                                     ". Set at least one edge in the panel to outlet, then "
-                                     "load again");
-        }
-        // The fallback is for a version 1 file, which holds no forcing.
-        lm::LoadedWorld loaded =
-            lm::world_from_snapshot(snapshot, lm::forcing_from_config(state.settings));
-        next.world = std::move(loaded.world);
-        forcing_from_panel = loaded.forcing_from_fallback;
-        next.config_text = std::move(snapshot.config_text);
-    }
-    next.elevation = next.world.elevation();
-    // Any water fields in the snapshot are not read: the water follows from the
-    // ground, the edges and the rain. The rain is the world's, which the stored
-    // config's need not be once commands have changed it.
-    hydrology_map(next, settings.config.boundary, next.world.forcing.rain_m_per_yr);
-    show_map(state, renderer, std::move(next));
-    state.settings = settings.config;
-    state.generate_seconds.reset();
-    const lm::Forcing& forcing = state.map.world.forcing;
-    std::string message = "loaded " + path.string() +
-                          "\nboundary: " + boundary_text(state.map.boundary) +
-                          "\nuplift " + lm::toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
-                          lm::toml_float(forcing.rain_m_per_yr) + " m/yr" +
-                          (forcing_from_panel ? " (from the panel: the snapshot has no forcing)"
-                                              : " (from the snapshot)");
-    if (!settings.note.empty()) {
-        message += "\n" + settings.note;
-    }
-    return message;
+    // While a run plays, the map is the last picture of it.
+    return "saved " + path.string() + " (at " +
+           lm::toml_float(state.map.world.time_s / lm::seconds_per_year) + " yr)";
 }
 
 std::string export_files(const ControlsState& state) {
@@ -198,7 +109,7 @@ const char* overlay_name(lm::DrainageOverlay overlay) {
 
 // The smallest area that counts as a river, on a logarithmic slider from one
 // cell to the map's largest area, with the discharge that area has.
-void river_threshold_row(lm::MapRenderer& renderer, const MapData& map) {
+void river_threshold_row(lm::MapRenderer& renderer, const lm::MapData& map) {
     const double cell_km2 = renderer.extent().dx * renderer.extent().dx / 1e6;
     const double largest_km2 = renderer.max_drainage_area_m2() / 1e6;
     double threshold_km2 = renderer.river_threshold_m2() / 1e6;
@@ -212,12 +123,12 @@ void river_threshold_row(lm::MapRenderer& renderer, const MapData& map) {
         renderer.set_river_threshold_m2(threshold_km2 * 1e6);
     }
     ImGui::Text("rivers carry at least %.3g m3/s",
-                renderer.river_threshold_m2() * (map.rain_m_per_yr / lm::seconds_per_year));
+                renderer.river_threshold_m2() * (map.world.forcing.rain_m_per_yr / lm::seconds_per_year));
 }
 
 // Whether the 2D view paints sea and lakes, and a summary of the lakes. The 3D
 // view always draws them.
-void water_rows(lm::MapRenderer& renderer, const MapData& map) {
+void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
     ImGui::BeginDisabled(!renderer.has_water_overlay());
     bool show = renderer.show_water();
     if (ImGui::Checkbox("Show sea and lakes", &show)) {
@@ -237,7 +148,7 @@ void water_rows(lm::MapRenderer& renderer, const MapData& map) {
 
 // The drainage overlay and its settings, for both views. The 3D view draws only
 // the rivers.
-void drainage_rows(lm::MapRenderer& renderer, const MapData& map, ViewMode mode) {
+void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode mode) {
     ImGui::BeginDisabled(!renderer.has_drainage_overlay());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
     if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
@@ -267,7 +178,7 @@ void drainage_rows(lm::MapRenderer& renderer, const MapData& map, ViewMode mode)
     }
 }
 
-void info_section(lm::MapRenderer& renderer, const MapData& map, ViewState& views,
+void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& views,
                   lm::ViewportPx viewport, bool& screenshot_requested) {
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
@@ -314,8 +225,7 @@ void info_section(lm::MapRenderer& renderer, const MapData& map, ViewState& view
     exaggeration_row(views.exaggeration);
     drainage_rows(renderer, map, views.mode);
     if (ImGui::Button("Fit (Home)")) {
-        views.camera = fit_camera(map.fill.filled, renderer, viewport, views.exaggeration);
-        views.camera_fitted = true;
+        fit_camera(views, map.fill.filled, renderer, viewport);
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
@@ -329,7 +239,7 @@ void probe_value(const char* label, double shown, const char* unit, double exact
 }
 
 // Always seven lines, so the panel does not jump as the mouse moves.
-void probe_section(const lm::MapExtent& extent, const MapData& map, ViewMode mode,
+void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode mode,
                    std::optional<lm::WorldPoint> pointer) {
     ImGui::SeparatorText("Probe");
     std::optional<lm::CellIndex> cell;
@@ -388,7 +298,8 @@ void edge_combo(const char* label, lm::EdgeKind& kind) {
     }
 }
 
-void settings_section(lm::Config& settings) {
+// run_locked: the settings a run reads when it starts cannot be edited.
+void settings_section(lm::Config& settings, bool run_locked) {
     lm::MapConfig& map = settings.map;
     lm::TerrainConfig& terrain = settings.terrain;
     ImGui::PushItemWidth(ImGui::GetFontSize() * input_width);
@@ -424,33 +335,39 @@ void settings_section(lm::Config& settings) {
     ImGui::SeparatorText("Climate settings");
     ImGui::InputDouble("rain_m_per_yr", &settings.climate.rain_m_per_yr, 0.0, 0.0, "%.10g");
 
-    // The app does not step through time yet. A generated world takes the rate
-    // as its uplift forcing, which Save keeps and `lmcli run --from` uses;
-    // dt_yr only goes into the map's config text.
+    // Play and Step read dt_yr and [erosion]. A generated world takes the
+    // uplift rate and the rain as its forcing; for a world already there, the
+    // Run section's Apply buttons queue them. k is in m^(1 - 2m) per year, for
+    // any n.
     ImGui::SeparatorText("Time and uplift settings");
+    ImGui::BeginDisabled(run_locked);
     ImGui::InputDouble("dt_yr", &settings.time.dt_yr, 0.0, 0.0, "%.10g");
+    ImGui::EndDisabled();
     ImGui::InputDouble("rate_m_per_yr", &settings.uplift.rate_m_per_yr, 0.0, 0.0, "%.10g");
 
-    // Erosion, too, is only used by `lmcli run` so far (S25 adds stepping to the
-    // app). It goes into the map's config text; k is in m^(1 - 2m) per year, for any n.
     ImGui::SeparatorText("Erosion settings");
+    ImGui::BeginDisabled(run_locked);
     ImGui::InputDouble("k", &settings.erosion.k, 0.0, 0.0, "%.10g");
     ImGui::InputDouble("m", &settings.erosion.m, 0.0, 0.0, "%.10g");
     ImGui::InputDouble("n", &settings.erosion.n, 0.0, 0.0, "%.10g");
+    ImGui::EndDisabled();
 
     ImGui::PopItemWidth();
 }
 
-void generate_row(ControlsState& state, lm::MapRenderer& renderer) {
+void generate_row(ControlsState& state) {
     std::string problem;
     try {
         lm::check_config(state.settings);
     } catch (const lm::ConfigError& error) {
         problem = error.message();
     }
-    ImGui::BeginDisabled(!problem.empty());
+    ImGui::BeginDisabled(!problem.empty() || state.run.status.busy);
     if (ImGui::Button("Generate")) {
-        run_action(state, "Generate", [&] { return generate(state, renderer); });
+        run_action(state, "Generate", [&] {
+            state.sim.generate(state.settings);
+            return std::string("generating...");
+        });
     }
     ImGui::EndDisabled();
     if (state.generate_seconds) {
@@ -462,17 +379,23 @@ void generate_row(ControlsState& state, lm::MapRenderer& renderer) {
     }
 }
 
-void files_section(ControlsState& state, lm::MapRenderer& renderer) {
+void files_section(ControlsState& state) {
     ImGui::SeparatorText("Files");
     ImGui::PushItemWidth(ImGui::GetFontSize() * path_width);
     ImGui::InputText("snapshot", &state.snapshot_path);
+    // Not while a new map is made: Save could overwrite the file being loaded.
+    ImGui::BeginDisabled(state.run.status.busy);
     if (ImGui::Button("Save")) {
         run_action(state, "Save", [&] { return save(state); });
     }
     ImGui::SameLine();
     if (ImGui::Button("Load")) {
-        run_action(state, "Load", [&] { return load(state, renderer); });
+        run_action(state, "Load", [&] {
+            state.sim.load(state.snapshot_path, state.settings);
+            return "loading " + state.snapshot_path + "...";
+        });
     }
+    ImGui::EndDisabled();
     ImGui::InputText("export folder", &state.export_dir);
     if (ImGui::Button("Export")) {
         run_action(state, "Export", [&] { return export_files(state); });
@@ -491,41 +414,57 @@ void files_section(ControlsState& state, lm::MapRenderer& renderer) {
     }
 }
 
-}  // namespace
-
+// The value of heights under a point, or under the nearest cell for a point
+// outside the map. From the double field.
 double height_at(const lm::Field2D<double>& heights, const lm::MapExtent& extent,
                  lm::WorldPoint point) {
     const lm::CellIndex cell = lm::anchor_cell(extent, point);
     return heights.at(cell.i, cell.j);
 }
 
-lm::OrbitCamera fit_camera(const lm::Field2D<double>& surface, const lm::MapRenderer& renderer,
-                           lm::ViewportPx viewport, double exaggeration) {
+}  // namespace
+
+void seat_target(ViewState& views, const lm::Field2D<double>& surface,
+                 const lm::MapExtent& extent) {
+    views.target_level_m =
+        height_at(surface, extent, {views.camera.target.x, views.camera.target.y});
+}
+
+void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
+                const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
     const lm::MapExtent& extent = renderer.extent();
-    return lm::fit_orbit(
+    // The ground at the map centre, where fit_orbit puts the target.
+    const double level = height_at(surface, extent, lm::map_centre(extent));
+    views.camera = lm::fit_orbit(
         extent,
-        lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()}, exaggeration),
-        lm::shown_height(height_at(surface, extent, lm::map_centre(extent)), exaggeration),
+        lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()},
+                          views.exaggeration),
+        lm::shown_height(level, views.exaggeration),
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
+    views.camera_fitted = true;
+    views.target_level_m = level;
 }
 
-void hydrology_map(MapData& map, const lm::BoundaryConfig& boundary, double rain_m_per_yr) {
-    map.boundary = boundary;
-    map.rain_m_per_yr = rain_m_per_yr;
-    map.fill = lm::fill_depressions(map.elevation, boundary);
-    map.lakes = lm::summarise_lakes(map.fill);
-    lm::FlowRouting routing = lm::route_flow(map.elevation, map.fill);
-    map.drainage = lm::accumulate_drainage(routing, map.fill, rain_m_per_yr);
-    map.receiver = std::move(routing.receiver);
+void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
+    renderer.upload(next.elevation, next.fill, next.drainage.area_m2, next.receiver);
+    state.map = std::move(next);
 }
 
-MapData generate_map(const lm::Config& config) {
-    MapData map;
-    map.world = lm::generate_world(config);
-    map.elevation = map.world.elevation();
-    map.config_text = lm::format_config(config, lm::resolved_config_header());
-    hydrology_map(map, config.boundary, map.world.forcing.rain_m_per_yr);
-    return map;
+void report_error(ControlsState& state, std::string message) {
+    std::fprintf(stderr, "landmotun: %s\n", message.c_str());
+    state.status = std::move(message);
+    state.status_is_error = true;
+}
+
+void run_action(ControlsState& state, const char* name,
+                const std::function<std::string()>& action) {
+    std::string outcome;
+    if (const auto failure = lm::failure_of(name, [&] { outcome = action(); })) {
+        report_error(state, *failure);
+        return;
+    }
+    state.status = std::move(outcome);
+    state.status_is_error = false;
 }
 
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport) {
@@ -546,10 +485,14 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
         info_section(renderer, state.map, views, viewport, state.screenshot_requested);
+        run_section(state);
         probe_section(renderer.extent(), state.map, views.mode, pointer);
-        settings_section(state.settings);
-        generate_row(state, renderer);
-        files_section(state, renderer);
+        // Not while a new map is made: Load replaces them when it is done.
+        ImGui::BeginDisabled(state.run.status.busy);
+        settings_section(state.settings, state.run.status.playing);
+        ImGui::EndDisabled();
+        generate_row(state);
+        files_section(state);
         ImGui::PopTextWrapPos();
     }
     ImGui::End();

@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was the first step of M3. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S25.
+S25 (geological mode in the app) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S26.
 
 ## Done
 
@@ -34,6 +34,7 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - S23: implicit stream power, n = 1. 281 tests. Approved 2026-12-02.
 - S24: analytic checks, then n ≠ 1. 293 tests. Approved 2026-12-03.
 - Stricter checks (between S24 and S25): warnings are errors in debug, and `ctest` runs the Python checks. 301 tests. Approved 2026-12-03.
+- S25: geological mode in the app (a worker thread, `lm_session`, ThreadSanitizer preset). 309 tests. Approved 2026-12-03.
 
 ## Not yet checked
 
@@ -44,6 +45,7 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - The paths where the GPU cannot make the lake, water, drainage or river link texture (S16, S19).
 - The lag case: a river mouth left below a lake level raised by uplift (S23; at n ≠ 1, S24).
 - A step with a clamp or with `z_up <= b` in the Python check: on `check-64` neither occurs, so only the C++ tests cover them (S24).
+- S25 in the app: the user reported the checks as good, without results per item. Not tried by eye: right-dragging against the map edge during a run (changed after those checks). Not measured: memory during a Generate on the worker at 4096²; anything at 16384² (S25).
 
 ## Known limits
 
@@ -53,6 +55,9 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
 - `check_routing.py` takes the rain from the config text. That is right for `lmcli route` snapshots; if a run ever saves routing fields, it must read the saved scalar (S22).
 - The 3D view's drawing limits: no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
+- Quitting waits for the step, picture or new map in progress (about 5 s at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.8 s at 4096²). At 4096² a run shows a picture about every 18 s, with a peak memory of 3.05 GB (S25).
+- Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
 
 ## Conventions (later steps depend on these)
 
@@ -70,8 +75,9 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - **`tools/python/check_routing.py` is the second definition** of the fill, routing and drainage. `ctest` runs it on a `lmcli route configs/check-64.toml --save <file> --routing` snapshot (test `python: check_routing.py on check-64`); for any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
 - **Routing is derived state,** like the fill: it follows from the ground and the boundary. `route_flow` needs the fill of the same ground, and checks only that the grids match.
 - **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config` and in the app's panel (`settings_section`); a new `f64` key also goes in `check_config`'s finite check.
-- **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load` in `controls.cpp`).
-- **The app's map is one unit** (`MapData`: world, elevation, config text). Generate and Load upload the new elevation first and replace it only if that succeeds. Save and Export write the map's own config text, never the panel's settings.
+- **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load_map` in `src/session/map_data.cpp`).
+- **The app's map is one unit** (`lm::MapData`, `session/map_data.hpp`: world, elevation, config text and water). A new one is uploaded first and replaces the shown one only if that succeeds. Save and Export write the shown map and its own config text, never the panel's settings; once a world has been stepped, that text is the run's config (`lm::run_config`).
+- **The simulation thread's rules** are written out in `src/session/sim_thread.hpp`: the worker owns the world it steps, each step is `lm::run` with one step, and a new map's world is stepped only after the app has it on screen (`adopt`). All GL calls stay on the UI thread. The stop hook does not run ThreadSanitizer: after a change in `src/session/` or in how the app talks to it, run `cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan`.
 - **Exported `bedrock.pgm` needs a decision when sediment arrives:** `lmcli generate` passes `world.bedrock` to `write_exports`, the app passes the total elevation. They are equal only while sediment is zero.
 - **The fBm definition is frozen** (written out in `src/sim/terrain.hpp`): octave draws, offsets, the Nyquist rule (octaves with wavelength < 2·dx are left out), and normalisation over all configured octaves. Changing it changes all generated terrain.
 - **`relief_m` is a bound** (|z| <= relief_m), not the typical height range. With default settings, maps typically reach 0.5·relief_m, with a standard deviation of 0.17·relief_m. The share below 0 m is 49 % at the median but 25–79 % across 200 seeds (matters for sea in S14 and S16). The user kept this mapping after seeing these numbers.
@@ -80,7 +86,7 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - **Snapshot config text is a record only.** Loading restores state from the header values and fields and does not re-parse it, so keys added later don't break old snapshots.
 - **The world RNG seeding is frozen:** `make_world_rng(seed) = Xoshiro256ss(splitmix64_mix(seed ^ 0x73696d5f726e6721))`. Never seed it with the terrain seed directly, which would reuse the fBm octave draws.
 - **Snapshot compatibility:** version 2 is written; versions 1 and 2 are read. A new `f64` field or scalar keeps version 2. A layout change or a new type needs version 3. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock`, `sediment` and the forcing scalars, and ignores other fields and scalars, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
-- **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config. A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
+- **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config; the app changes it only by queueing commands ("Apply uplift", "Apply rain"). A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
 - **The step, command and ledger rules** are written out in `src/sim/evolution.hpp` and `src/sim/commands.hpp`. Time is built up by adding `dt_s`, which is what lets a split run match a single one. Pending commands are not saved: whoever drives the run queues them again.
 - **The erosion rules are in `sim/evolution.hpp`**, clamp order and the Newton iteration for n ≠ 1 included. `tools/python/check_step.py` is the second version of one step and reproduces them bit for bit. `ctest` runs it on one step of `check-64` at n = 1, 2 and 0.5 (tests `python: check_step.py at n = ...`; `tests/CMakeLists.txt` makes those configs from `check-64.toml`). For any other case, run it by hand on `lmcli route <config> --save A --routing` and `lmcli run <config> --from A --years <one step> --save B`. `erode_stream_power` takes the area as an argument so that a test can supply its own.
 - **`[erosion] n` is 0.5 to 4 and required.** n = 1 (exactly) is the direct formula and must stay bit for bit (a pinned hash). The stopping test comes before the bracket test in the Newton loop; do not swap them (see S24). K's unit is m^(1 - 2m) per year for every n.
@@ -94,13 +100,14 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - **Python `read_pgm16`** returns file order, shape `(ny, nx)`: field cell `(i, j)` is `arr[ny-1-j, i]`.
 - **The debug build treats our warnings as errors** (`LM_WERROR`, on in the debug preset only; third-party code never gets our flags). `ctest` includes the Python checks, so it needs `tools/.venv` (`tools/python/requirements.txt`).
 - Tests that write files use `LM_TEST_TMP_DIR` (in the build tree), with a unique file name per test case.
-- **Graphics boundary:** `lm_render` links `lm_core`, `lm_sim` (for `sun_direction` and the sun defaults) and glad, but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lmcli` and the tests link neither SDL nor GL.
+- **Graphics boundary:** `lm_render` links `lm_core`, `lm_sim` (for `sun_direction` and the sun defaults) and glad, but not SDL, and its headers expose no GL types. Only `apps/landmotun` (and `lm_imgui`) link SDL. `lm_core`, `lm_sim`, `lm_io`, `lm_session`, `lmcli` and the tests link neither SDL nor GL.
 - **Shaders** live in `shaders/` and are read at run time through the `LM_SHADER_DIR` compile definition.
 - **`View2D` is the only screen <-> world transform.** The probe and later overlays use it. Its pixels are framebuffer pixels with y up (as `gl_FragCoord`); SDL/ImGui mouse positions are window units with y down.
 - **Zoomed out, the map shows an average** of nearby cells' colours (`MapRenderer`'s mipmapped colour texture, built at upload). Where the GPU cannot make it (16384² on the Iris Xe), the map shows one cell per pixel and can shimmer.
 - **The colour ramp exists three times**, in `src/io/preview.cpp`, `shaders/map.frag` and `shaders/terrain.frag`; change all together. The preview spans the lowest to the highest ground, and so does the 2D map with water hidden; the 2D map with water shown, and the 3D view, span sea level to the highest. `terrain.frag` uses the ramp's grey for rock. After any change to the map shader, the ramp or the hillshade, run `landmotun --check-shading` (needs a GPU; `ctest` doesn't cover it, and it does not cover the 3D shaders).
 - **The GPU elevation copy is float32, for display only.** Anything that reports values reads the double fields.
 - **ImGui's GLSL version** is passed explicitly as `#version 460 core`.
+- **The `tsan` preset runs our executables under `setarch`** with address randomisation off, since GCC 13's ThreadSanitizer aborts on this kernel otherwise. The app too: `setarch -R build/tsan/bin/landmotun`. Run that way it reports two findings inside system libraries (Mesa's shader thread, libdbus), seen in S25.
 - **LeakSanitizer suppressions:** `LM_SANITIZE` builds of the app compile in `__lsan_default_options()`, which points at `tools/lsan.supp`. An `LSAN_OPTIONS` setting in a preset would not apply to a directly run app. Only `LSAN_OPTIONS=suppressions=...` replaces the file; other flags keep it. System libraries only, and only for leaks actually reported.
 - **Testing the software-renderer guard:** `LIBGL_ALWAYS_SOFTWARE=1`.
 - **Matrices** (`core/math.hpp`): column vectors (`M * v`), column-major storage (row r, column c is `m[c*4 + r]`), upload with `transpose = GL_FALSE`. World z is up (x east, y north, as in `View2D`). Eye space looks along −z with y up. `perspective` gives GL's default NDC z in [−1, 1]; if S13 needs reversed-Z, add a separate function.
@@ -109,7 +116,7 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 - **`inverse` rejects only an exactly zero determinant** or a non-finite result. A matrix singular only up to rounding gives meaningless numbers.
 - **Orbit camera angles:** `azimuth_deg` is the compass bearing the camera looks along, clockwise from north (0 looks north from the south). `elevation_deg` stays in 1..89. The app's `ViewState` keeps the 2D view and the 3D camera apart.
 - **Keep the camera within its limits** (`core/view3d.hpp`): an exception ends the app, and `look_at` and `perspective` throw on bad input.
-- **The 3D target's height** is set by the app every frame from the double field, as `shown_height` of the ground there; the camera functions never read the elevation field.
+- **The 3D target's height** is `ViewState::target_level_m` (true metres), which the app sets from the double field (`seat_target`) only when the camera is fitted or panned and when Generate or Load shows a new map. A run's pictures must not move it: a camera rising with the land makes the sea seem to sink. Each frame the camera is given its `shown_height`; the camera functions never read the elevation field.
 - **Drawn heights:** the 3D view draws each cell's `drawn_level` (sea level on sea, `z + lake_depth` on lakes, else `z`) times the exaggeration. Every height given to the camera functions (`HeightRange`, `ground_z_m`, `target.z`) must be a drawn one: `shown_height` of the **filled** height, and `shown_heights` of the ground's range, which bounds it. `shown_height` assumes sea level is 0 (a `static_assert` holds it). Exaggeration is a view setting, kept in `ViewState`; it is not saved in configs or snapshots.
 - **The lighting normal exists twice**, in `mesh_normal` (`core/view3d.cpp`) and `shaders/terrain.vert`, and so do `drawn_level` and `vertex_water_depth` (with `shown_height`'s sea lift as the fallback without a water texture); change both together. `ctest` covers only the C++ ones.
 - **Sea and lakes reach the GPU as one texture** of water values (`core/view3d.hpp`: -1 sea, depth on lakes, 0 dry), which both views read. Do not guess sea from the float elevation.
@@ -126,9 +133,12 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 
 ## Next action
 
-S25: geological mode in the app (`IMPLEMENTATION.md`, M3), on a new `step/s25-...` branch.
+S26: hillslope diffusion (`IMPLEMENTATION.md`, M3), on a new `step/s26-...` branch.
 
 ## Open questions
 
 - None waiting for an answer now. S26 starts with a decision about diffusion at lake cells.
-- The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moves Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.
+- The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moved Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.
+- Deltas and moving coasts (asked for by the user, 2026-12-03): after M3, M4 opens with river deposition (the G term of Yuan et al. 2019), then lake filling, then filling the sea from each river mouth. Research notes are in `out/research/` (not committed, claims not re-checked). Decide in S28, one at a time: the sea bed (it must take deposits, and new land would rise while the sea bed beside it stays still), then whether sediment leaves through open map edges.
+- For S28: `run()` in `apps/landmotun/main.cpp` is 217 lines (206 before S25).
+- Noticed in S25 and left: the app never reads `Drainage::upstream_cells`; `lm::run` applies due commands before a step that may then be refused (the worker restores the forcing itself); the worker keeps extra copies of the world (a new map carries two).

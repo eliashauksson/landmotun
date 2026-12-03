@@ -23,6 +23,20 @@
       }
     },
     {
+      "name": "tsan",
+      "displayName": "Debug with ThreadSanitizer",
+      "description": "Our executables run under setarch with address randomisation off: GCC 13's ThreadSanitizer aborts with 'unexpected memory mapping' on kernels that randomise more bits than it expects. Run the app the same way: setarch -R build/tsan/bin/landmotun.",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_CXX_FLAGS_DEBUG": "-O1 -g",
+        "LM_SANITIZE": "OFF",
+        "LM_TSAN": "ON",
+        "LM_WERROR": "ON",
+        "CMAKE_CROSSCOMPILING_EMULATOR": "setarch;--addr-no-randomize"
+      }
+    },
+    {
       "name": "release",
       "displayName": "Release (-O2)",
       "inherits": "base",
@@ -35,7 +49,8 @@
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
-    { "name": "release", "configurePreset": "release" }
+    { "name": "release", "configurePreset": "release" },
+    { "name": "tsan", "configurePreset": "tsan" }
   ],
   "testPresets": [
     {
@@ -50,6 +65,7 @@
       "configurePreset": "debug",
       "environment": { "UBSAN_OPTIONS": "print_stacktrace=1" }
     },
-    { "name": "release", "inherits": "base", "configurePreset": "release" }
+    { "name": "release", "inherits": "base", "configurePreset": "release" },
+    { "name": "tsan", "inherits": "base", "configurePreset": "tsan" }
   ]
 }

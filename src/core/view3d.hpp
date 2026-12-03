@@ -188,8 +188,8 @@ double haze_amount(double distance_m, double height_a_m, double height_b_m);
 // elevation_deg is how far the camera is above the horizontal through the
 // target: near 0 looks along the ground, near 90 straight down.
 //
-// target.z is meant to be the drawn height at the target (shown_height of the
-// ground there). The caller sets it; the camera functions never read the
+// target.z is a drawn height (shown_height), meant to be at or near the ground
+// at the target. The caller sets it; the camera functions never read the
 // elevation field.
 struct OrbitCamera {
     vec3 target;

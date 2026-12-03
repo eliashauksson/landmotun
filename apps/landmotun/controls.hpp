@@ -1,10 +1,11 @@
-// The settings panel: the 2D/3D switch, the water and drainage overlays, the
-// map's config, Generate, Save, Load, Export, the screenshot button and the cell
-// probe. The terrain, water and file work is done by the same lm_sim and lm_io
-// functions that lmcli calls.
+// The settings panel: the 2D/3D switch, the water and drainage overlays, the run
+// controls (run_controls.hpp), the map's config, Generate, Save, Load, Export,
+// the screenshot button and the cell probe. The terrain, water and file work is
+// done by the same lm_sim and lm_io functions that lmcli calls, through
+// lm_session where it runs on the worker thread.
 #pragma once
 
-#include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -13,42 +14,17 @@
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
 #include "render/map_view.hpp"
-#include "sim/depressions.hpp"
-#include "sim/drainage.hpp"
-#include "sim/world.hpp"
+#include "run_controls.hpp"
+#include "session/map_data.hpp"
+#include "session/sim_thread.hpp"
 
-// The map on screen. Its parts always belong together.
-struct MapData {
-    lm::World world;
-    lm::Field2D<double> elevation;  // world.elevation(), what the probe reads
-    // The record of how the world was made, written by Save and Export: the
-    // resolved config from Generate, or the text stored in a loaded snapshot.
-    // Not the panel's settings, which may have been edited since.
-    std::string config_text;
-    // The edges and rain the water was computed with: those of the config the
-    // map was generated from, or, after Load, the edges of the settings the
-    // snapshot gave and the rain of the loaded world's forcing. Like
-    // config_text, not changed by editing the panel.
-    lm::BoundaryConfig boundary;
-    double rain_m_per_yr = 0.0;
-    lm::DepressionFill fill;  // of elevation, with boundary
-    lm::LakeSummary lakes;    // of fill
-    lm::Field2D<std::uint32_t> receiver;  // lm::FlowRouting::receiver, of fill
-    lm::Drainage drainage;                // of that routing, with rain_m_per_yr
-};
-
-// Computes the map's water from map.elevation: sets boundary, rain_m_per_yr,
-// fill, lakes, receiver and drainage. The rest of the routing (surface, donors,
-// stack) is only needed for the drainage and is not kept.
-void hydrology_map(MapData& map, const lm::BoundaryConfig& boundary, double rain_m_per_yr);
-
-// The same world and config text as `lmcli generate`, with its water computed.
-// config must pass lm::check_config.
-MapData generate_map(const lm::Config& config);
+// Widths in font sizes, so they follow the display scale. They are fixed
+// because the panel sizes itself to its contents.
+inline constexpr float input_width = 11.0f;
 
 struct ControlsState {
     lm::Config settings;  // what the panel shows and edits
-    MapData map;          // must be the map last uploaded to the renderer
+    lm::MapData map;      // must be the map last uploaded to the renderer
     std::string snapshot_path;
     std::string export_dir;
     std::string screenshot_dir;
@@ -58,6 +34,10 @@ struct ControlsState {
     std::optional<double> generate_seconds;  // set while the map is the generated one
     std::string status;                      // outcome of the last button
     bool status_is_error = false;
+    RunState run;
+    // Steps its own copy of the world: that of map, or one it has stepped on
+    // from there and not yet shown.
+    lm::SimThread sim;
 };
 
 enum class ViewMode { map_2d, terrain_3d };
@@ -69,20 +49,25 @@ struct ViewState {
     lm::View2D flat;
     lm::OrbitCamera camera;
     double exaggeration = 1.0;  // 3D heights times this; 1 is true scale
+    // The height of the 3D camera's target in true metres, before exaggeration,
+    // taken from the ground there (seat_target). A run's pictures leave it
+    // alone: a camera rising with the land would make the sea seem to sink.
+    double target_level_m = 0.0;
     bool camera_fitted = false;  // false until camera shows the current grid
     bool has_depth = false;      // the window has a depth buffer, so 3D works
 };
 
-// The value of heights under a point, or under the nearest cell for a point
-// outside the map. From the double field.
-double height_at(const lm::Field2D<double>& heights, const lm::MapExtent& extent,
-                 lm::WorldPoint point);
+// Sets views.target_level_m to the height of surface under the camera's target,
+// or under the nearest cell for a target outside the map. surface is the map's
+// filled height (MapData::fill), whose lm::shown_height is where the 3D view
+// draws each cell.
+void seat_target(ViewState& views, const lm::Field2D<double>& surface,
+                 const lm::MapExtent& extent);
 
-// lm::fit_orbit for the map on screen, as drawn with this exaggeration. surface
-// is the map's filled height (MapData::fill), whose lm::shown_height is where
-// the 3D view draws each cell.
-lm::OrbitCamera fit_camera(const lm::Field2D<double>& surface, const lm::MapRenderer& renderer,
-                           lm::ViewportPx viewport, double exaggeration);
+// Points the camera at the whole map as drawn with views.exaggeration
+// (lm::fit_orbit), with the target on surface, as for seat_target.
+void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
+                const lm::MapRenderer& renderer, lm::ViewportPx viewport);
 
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
 // outcome in state.status and clears state.screenshot_requested. Call it after
@@ -90,9 +75,20 @@ lm::OrbitCamera fit_camera(const lm::Field2D<double>& surface, const lm::MapRend
 // neither the panel nor the exaggeration notice.
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
+// Uploads next and only then makes it the state's map, so a throw leaves both
+// as they were.
+void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next);
+
+// Shows a failure in the panel and prints it to stderr.
+void report_error(ControlsState& state, std::string message);
+
+// Runs a button's action, whose result becomes the panel's status. What it
+// throws is reported as "<name> failed: ...".
+void run_action(ControlsState& state, const char* name,
+                const std::function<std::string()>& action);
+
 // Draws the panel and carries out its buttons. pointer is the world point under
 // the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
-// replace state.map and the renderer's map together, or, if anything fails,
-// neither; they leave views alone.
+// are handed to the worker; apply_sim_update shows what they make.
 void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer);

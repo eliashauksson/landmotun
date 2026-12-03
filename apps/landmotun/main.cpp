@@ -1,6 +1,7 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
-// with an orbit camera, and has a panel (controls.hpp) to generate, probe, save,
-// load, export and take screenshots of it.
+// with an orbit camera, and has a panel (controls.hpp) to step it through time,
+// generate, probe, save, load, export and take screenshots of it. The stepping
+// runs on a worker thread (session/sim_thread.hpp).
 // Start-up follows ImGui's example_sdl3_opengl3.
 
 #include "controls.hpp"
@@ -13,6 +14,8 @@
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
+#include "run_controls.hpp"
+#include "session/map_data.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/world.hpp"
 
@@ -49,10 +52,11 @@ extern "C" const char* __lsan_default_options() {
 namespace {
 
 constexpr const char* usage =
-    "usage: landmotun [--config <file>] [--check-shading]\n"
+    "usage: landmotun [--config <file>] [--play] [--check-shading]\n"
     "                 [--allow-software-renderer] [--help]\n"
     "  --config <file>            terrain config to show\n"
     "                             (default: the project's configs/default.toml)\n"
+    "  --play                     start stepping the map at once\n"
     "  --check-shading            compare the map shader with the CPU preview, print\n"
     "                             the difference and exit (status 1 if they differ)\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
@@ -63,6 +67,7 @@ constexpr const char* usage =
 
 struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
+    bool play = false;
     bool check_shading = false;
     bool allow_software_renderer = false;
 };
@@ -249,7 +254,13 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
         lm::orbit_by_pixels(views.camera, viewport, dx, dy);
     }
     if (update_drag(drags.pan, ImGuiMouseButton_Right)) {
+        const auto before = views.camera.target;
         lm::pan_orbit(views.camera, map.extent(), viewport, dx, dy);
+        // Not for a button held still or pushing against the map's edge, where
+        // the target would follow a run.
+        if (views.camera.target != before) {
+            seat_target(views, surface, map.extent());
+        }
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         const double aspect = static_cast<double>(viewport.width) / viewport.height;
@@ -261,44 +272,33 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
                        std::pow(1.1, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        views.camera = fit_camera(surface, map, viewport, views.exaggeration);
+        fit_camera(views, surface, map, viewport);
     }
 }
 
 // Readies the camera for a frame: fits it if it does not yet show this grid, and
-// keeps its target on the drawn surface (ground or water), which panning, the
-// exaggeration, Generate and Load all change. surface is the filled height.
+// draws its target's height (views.target_level_m) with the exaggeration.
+// surface is the filled height.
 void update_camera(ViewState& views, const lm::Field2D<double>& surface,
                    const lm::MapRenderer& map, lm::ViewportPx viewport) {
     if (views.mode != ViewMode::terrain_3d) {
         return;
     }
     if (!views.camera_fitted) {
-        views.camera = fit_camera(surface, map, viewport, views.exaggeration);
-        views.camera_fitted = true;
+        fit_camera(views, surface, map, viewport);
     }
-    const double level =
-        height_at(surface, map.extent(), {views.camera.target.x, views.camera.target.y});
-    views.camera.target.z = lm::shown_height(level, views.exaggeration);
+    views.camera.target.z = lm::shown_height(views.target_level_m, views.exaggeration);
 }
 
 // Says on screen that the 3D heights are not to scale, in the lower right
-// corner, so it shows with the panel collapsed too.
+// corner.
 void exaggeration_notice(const ViewState& views) {
     if (views.mode != ViewMode::terrain_3d || views.exaggeration == 1.0) {
         return;
     }
     char text[64];
     std::snprintf(text, sizeof text, "vertical exaggeration %.1fx", views.exaggeration);
-    const ImVec2 size = ImGui::CalcTextSize(text);
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const float pad = 0.4f * ImGui::GetFontSize();
-    const ImVec2 corner(window->WorkPos.x + window->WorkSize.x - pad,
-                        window->WorkPos.y + window->WorkSize.y - pad);
-    const ImVec2 at(corner.x - size.x - pad, corner.y - size.y - pad);
-    ImDrawList* draw = ImGui::GetForegroundDrawList();
-    draw->AddRectFilled(ImVec2(at.x - pad, at.y - pad), corner, IM_COL32(0, 0, 0, 180));
-    draw->AddText(at, IM_COL32(255, 220, 90, 255), text);
+    corner_notice(text, false);
 }
 
 bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
@@ -311,7 +311,7 @@ int run(const Options& options) {
     // Any failure up to the first upload ends the program.
     ControlsState controls;
     controls.settings = lm::load_config(options.config);
-    controls.map = generate_map(controls.settings);
+    controls.map = lm::generate_map(controls.settings);
     controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
     controls.export_dir = LM_SOURCE_DIR "/out/export";
     controls.screenshot_dir = LM_SOURCE_DIR "/out/screenshots";
@@ -418,6 +418,11 @@ int run(const Options& options) {
     // Wait for the window system to settle the size before the first fit.
     SDL_SyncWindow(window.get());
 
+    controls.sim.adopt(controls.map.world);
+    if (options.play) {
+        start_run(controls);
+    }
+
     ViewState views;
     views.has_depth = info.depth_bits > 0;
     bool view_fitted = false;
@@ -452,6 +457,11 @@ int run(const Options& options) {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
+        // First, so that the whole frame sees one map.
+        const lm::MapExtent shown = map.extent();
+        if (apply_sim_update(controls, map)) {
+            seat_target(views, controls.map.fill.filled, map.extent());
+        }
         const double pixels_per_unit_x = static_cast<double>(viewport.width) / window_width;
         const double pixels_per_unit_y = static_cast<double>(viewport.height) / window_height;
         if (views.has_depth && !ImGui::GetIO().WantTextInput &&
@@ -481,7 +491,6 @@ int run(const Options& options) {
             handle_orbit_input(views, controls.map.fill.filled, map, viewport, pixels_per_unit_x,
                                pixels_per_unit_y, orbit_drags);
         }
-        const lm::MapExtent shown = map.extent();
         controls_panel(controls, map, views, viewport, pointer);
         // A new grid is refitted. The same grid keeps the view, so that two
         // seeds can be compared in place.
@@ -491,6 +500,7 @@ int run(const Options& options) {
         }
         update_camera(views, controls.map.fill.filled, map, viewport);
         exaggeration_notice(views);
+        time_notice(controls);
         ImGui::Render();
 
         lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
@@ -510,6 +520,7 @@ int run(const Options& options) {
             return sdl_failure("SDL_GL_SwapWindow");
         }
     }
+    print_picture_stats(controls.run.stats);
     return 0;
 }
 
@@ -521,6 +532,8 @@ int main(int argc, char** argv) {
         const std::string_view arg = argv[i];
         if (arg == "--allow-software-renderer") {
             options.allow_software_renderer = true;
+        } else if (arg == "--play") {
+            options.play = true;
         } else if (arg == "--check-shading") {
             options.check_shading = true;
         } else if (arg == "--config") {
