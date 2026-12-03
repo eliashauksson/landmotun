@@ -18,7 +18,8 @@
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug",
         "CMAKE_CXX_FLAGS_DEBUG": "-O0 -g",
-        "LM_SANITIZE": "ON"
+        "LM_SANITIZE": "ON",
+        "LM_WERROR": "ON"
       }
     },
     {
