@@ -1,6 +1,6 @@
 # Status
 
-Read this first after a break. Claude updates it at the end of every step.
+Read this first after a break. Claude updates it at the end of every step. Step numbers refer to the entries in `HISTORY.md`, the full record of each step.
 
 ## Current step
 
@@ -9,338 +9,50 @@ S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was 
 ## Done
 
 - Step 0: build tools and SDL3 dependencies installed (CMake 4.2.3, Ninja 1.11.1, GCC 13.3).
-- S1: repository and build skeleton. Presets `debug` (ASan + UBSan) and `release` (`-O2`), option targets `lm_warnings` / `lm_sanitize` / `lm_options`, `lm_core` with a per-build git version header, `lmcli --version`. Include root is `src/` (`#include "core/version.hpp"`). `.claude/` is gitignored.
-- S2: Catch2 v3.16.1 (pinned tarball + SHA-256) with `ctest --preset debug|release`; `Field2D<T>` (row-major, i east/fastest, j north, origin = outer corner of cell (0,0), signed int indices, `Field2D<bool>` blocked); `SplitMix64`, `splitmix64_mix`, `Xoshiro256ss` with `uniform01` (top 53 bits) and state save/restore; FNV-1a 64 and `hash_field` (hashes nx, ny, then raw LE values; excludes dx and origin). Known-answer values come from Vigna's reference C code. 20 tests.
-- S3: image output and Python check (closes M0). 29 tests.
-  - `lm_io` library (`src/io/`), linking `lm_core` and the vendored stb only.
-  - Vendored stb_image_write v1.19 (`third_party/stb/`, target `lm_stb`, built without our warnings, `STBI_WRITE_NO_STDIO`).
-  - `lm::write_png8(path, w, h, channels, pixels)`: raw buffer, rows top to bottom, 1–4 interleaved channels.
-  - `lm::write_pgm16(path, Field2D<uint16_t>, scale, offset)`: P5, maxval 65535, big-endian, plus a sidecar.
-  - `lm::toml_float(double)`: shortest round-trip TOML float; adds `.0` only when there is no `.` or `e`. Reusable for S5/S6 config output.
-  - `lmcli test-image <dir>`: writes `gradient.png` and `pattern.pgm` (+ `.toml`).
-  - Python venv `tools/.venv/` from `tools/python/requirements.txt` (numpy 2.5.5, matplotlib 3.11.2, dependencies pinned). `lmio.read_pgm16`, `check_pgm.py`.
-- S4: gradient noise. 43 tests, passing in debug and release. Noise image checked by eye.
-  - `lm_sim` library (`src/sim/`), linking `lm_core` only.
-  - `lm::gradient_noise2(x, y, seed)` (lattice units) and `lm::gradient_noise2_m(x_m, y_m, wavelength_m, seed)`.
-  - `lmcli noise-image <dir> [--seed N]`.
-- S5: config reader. 72 tests, passing in debug and release.
-  - `lm::toml::parse(text, source)` (`src/io/toml_subset.hpp`, which lists the subset). Everything it accepts is valid TOML 1.0 that Python's `tomllib` reads identically; checked once with about 300,000 random inputs (script not committed).
-  - `lm::Config` (`MapConfig` with `dx_m()`, `TerrainConfig`) as plain structs in `src/core/config.hpp`.
-  - `lm::parse_config(text, source)` and `lm::load_config(path)` (`src/io/config.hpp`). Errors are `lm::ConfigError` with `source()` and `line()` (0 = no line).
-  - `configs/default.toml`.
-- S6: terrain generation. 99 tests, passing in debug and release. Images checked by eye.
-  - `lm_sim`: `fbm_octaves`, `fbm_kept_octaves`, `fbm_height_m`, `generate_bedrock` (`sim/terrain.hpp`); `World { bedrock, sediment }` with `elevation()`, and `generate_world(config)` (`sim/world.hpp`); `hillshade` (`sim/hillshade.hpp`).
-  - `lm_io`: `quantise16`, `write_height_pgm`, `grey_pixels`, `colour_pixels`, `write_grey_png`, `write_colour_png` (`io/preview.hpp`). They take `Field2D`, so the app can reuse them.
-  - `lm::format_config(config, header_comment)` writes a config that `parse_config` reads back to an equal `Config`. `toml_float` and `toml_string` are now in `io/toml_write.hpp`.
-  - `lmcli generate <config> --out <dir>` writes `bedrock.pgm` (+ `.toml`), `hillshade.png`, `colour.png`, `config.toml`.
-  - Golden bedrock hashes, the same in both presets: 256², seed 7 (inline config in `tests/test_terrain.cpp`) `a485ae217d71aba7`; `configs/default.toml` as of S6 `90f268b890dfa4eb` (not tested by `ctest`; `lmcli generate` still printed it in S11). The 256² hash and the pinned point values were reproduced by a separate Python version written from the headers (not committed).
-  - Model card `docs/models/terrain-noise.md`.
-- S7: snapshots. 120 tests, passing in debug and release. Bedrock plot checked by eye.
-  - `lm::Snapshot` / `NamedField` plain data (`core/snapshot.hpp`); `lm::crc32` (zlib's CRC-32) in `core/hash`.
-  - `lm::write_snapshot` / `lm::read_snapshot` (`io/snapshot.hpp`, whose header comment is the format v1 specification). Errors are `lm::SnapshotError`, with the path in the message.
-  - `World` now has `time_s` and `rng`; `to_snapshot` and `world_from_snapshot` (`sim/world.hpp`).
-  - `lmcli generate <config> --out <dir> --save` also writes `world.lmsnap`; `lmcli info <file.lmsnap>`.
-  - Python: `lmio.read_snapshot` (written from the spec) and `inspect_snapshot.py <file> [--plot out.png]`.
-  - The C++ reader holds the whole file while filling the fields, so peak memory is about twice the file size (530 MB at 4096² with two fields). Relevant to Load in S10.
-- S8: window, OpenGL and UI. 120 tests, passing in debug and release (no new ones: tests don't link `lm_render`). Approved by the user.
-  - SDL3 3.4.20 (static) and Dear ImGui 1.93.1 via FetchContent; glad2 2.0.8 GL 4.6 core loader committed in `third_party/glad/` (regeneration command in `THIRD_PARTY.md`).
-  - `lm_render` (`src/render/gl_context.hpp`): `load_gl`, `query_gl_info`, `is_software_renderer`, `install_debug_callback`, `clear_framebuffer`.
-  - App `landmotun [--allow-software-renderer]`: shows the ImGui demo, vsync on, debug context and callback in debug builds.
-  - Observed: video driver `wayland`, Mesa 26.1.6 Iris Xe, 4.6 core. Runs ended with SIGINT had no sanitizer reports, on Wayland and on X11 (`SDL_VIDEO_DRIVER=x11`).
-  - With llvmpipe and the override flag, the debug build exits 1: LeakSanitizer reports 112 bytes from Mesa's libraries. Not suppressed; details in `tools/lsan.supp`.
-- S9: 2D map view. 131 tests, passing in debug and release. Approved by the user after checking the map against `colour.png`, the controls, and the frame rate at 2048².
-  - `lm::View2D` and free functions (`core/view2d.hpp`): `fit_view`, `pixel_to_world`, `pan_by_pixels`, `zoom_about`, `scale_limits`, `cell_at` (with `MapExtent`, `CellIndex`; usable by the S10 probe). Zoom runs from 16 pixels per cell out to 8× the fitted metres per pixel.
-  - `lm_render`: `ShaderProgram` (`render/shader.hpp`) and `MapRenderer` (`render/map_view.hpp`: `upload`, `draw`, `render_one_pixel_per_cell`). `shaders/map.vert`, `shaders/map.frag`.
-  - `lm::sun_direction` (`sim/hillshade.hpp`), shared by the CPU hillshade and the map renderer. The default config's `colour.png` and `hillshade.png` were byte-identical before and after.
-  - App: `landmotun [--config <file>] [--check-shading] [--allow-software-renderer]`, default config `configs/default.toml`. Drag to pan, wheel to zoom, Home to fit. The S8 ImGui demo window is gone. S10's Generate and Load can call `MapRenderer::upload` again.
-  - `--check-shading` on the Iris Xe: largest channel difference 1 of 255 (default and 2048² in both presets; 301×157 and a flat map in debug). It failed, as it should, with deliberately wrong edge clamping, north slope sign and one ramp stop.
-  - A fitted 2048² map has several cells per pixel and shimmered while panning (changed in S11).
-- S10: controls, probe, save and load in the app. 138 tests, passing in debug and release. Approved by the user after running the panel checks in the app.
-  - `lm_io` additions: `check_config`, `settings_from_snapshot` and `resolved_config_header` (`io/config.hpp`), `ConfigError::message()`, and `write_exports` (`io/preview.hpp`), which `lmcli generate` now uses too. `lmcli`'s output was unchanged apart from the git version in the header comments of `config.toml` and `bedrock.toml`.
-  - `format_config` leaves out the `dx` comment when `dx` is not finite (e.g. `nx = 0`), so `check_config` can report the real problem.
-  - App: the panel is in `apps/landmotun/controls.cpp` (config fields, Generate with elapsed time, Save, Load, Export, hover probe). File paths are text fields, chosen by the user over a system file dialog; defaults are `out/world.lmsnap` and `out/export/` in the source directory. A new grid is refitted to the window; the same grid keeps the view. `lm_imgui` now also builds `misc/cpp/imgui_stdlib`.
-  - Tests don't link the app. The button handlers were run once under the sanitizers by a temporary program (not committed): Save after unsaved edits, Load restoring map and settings, failed loads changing nothing, Export byte-identical to `lmcli`, and one probe value equal to Python's.
-  - Generate runs on the UI thread, so the window freezes for large maps. The "not enough memory" message is not guaranteed to appear: the system or AddressSanitizer may end the app first. 16384² was first tried in S11.
-- S11: M1 checks, model card, large maps, less shimmer (closes M1). 138 tests, passing in debug and release. The user approved committing, merging and tagging; no results of the two checks listed as not done below were reported.
-  - A fresh clone built and passed all tests in debug. Its only warnings came from `wayland-scanner` checking an XML file in SDL3.
-  - Zoomed out, the map now averages from a mipmapped copy of the coloured map. `--check-shading` still passes (at most 1 of 255): default and 16384² in release, 2048² in debug. It covers only the one-cell-per-pixel path.
-  - The averaged path was checked with a temporary program (not committed). At 2, 4 and 8 cells per pixel it was within 1 of 255 of a block average at 512² and 2048² (up to 8 at 301², where the sizes do not halve evenly). At 1.3, 2.7 and 5.5 cells per pixel, its RMS error against an area average was 32–62 % lower than one cell per pixel. Crossing 1 cell per pixel changes pixels by up to 17 of 255 when they sit half a cell off.
-  - On the Iris Xe (Mesa 26.1.6), an RGBA8 texture with mipmaps at 16384² fails with `GL_OUT_OF_MEMORY` even when it is the only large texture; one level of that size, and the full chain at 8192², work. The first version of this change therefore could not show a 16384² map. The renderer now falls back to one cell per pixel when the copy cannot be made.
-  - Large maps with `lmcli generate --save`, release, `dx` = 100 m, default seed. Peak is resident memory; time is mostly writing the files.
+- S1: repository and build skeleton.
+- S2: tests, grid type, random numbers. 20 tests.
+- S3: image output and a Python check. 29 tests. Closes M0.
+- S4: gradient noise. 43 tests.
+- S5: config reader. 72 tests.
+- S6: terrain generation. 99 tests.
+- S7: snapshots. 120 tests.
+- S8: window, OpenGL and UI. 120 tests.
+- S9: 2D map view. 131 tests.
+- S10: controls, probe, save and load in the app. 138 tests.
+- S11: M1 checks, model card, large maps, less shimmer. 138 tests. Closes M1.
+- S12: vector and matrix math. 155 tests.
+- S13: terrain mesh and orbit camera. 167 tests.
+- S14: lighting and true scale. 172 tests.
+- S15: haze, sky and screenshot. 181 tests. Closes M1b.
+- S16: boundaries and depression filling. 198 tests.
+- S17: flow directions and drainage order. 217 tests.
+- S18: drainage area, discharge and water ledger. 230 tests.
+- S19: river and lake display. 250 tests. Approved 2026-12-01.
+- S20: independent check and timing. 254 tests. Approved 2026-12-01.
+- S21: buffer and M2 review (documents only). 254 tests. Closes M2. Approved 2026-12-01.
+- S22: time steps, uplift and the command queue. 270 tests. Approved 2026-12-01.
+- S23: implicit stream power, n = 1. 281 tests. Approved 2026-12-02.
+- S24: analytic checks, then n ≠ 1. 293 tests. Approved 2026-12-03.
+- Stricter checks (between S24 and S25): warnings are errors in debug, and `ctest` runs the Python checks. 301 tests. Approved 2026-12-03.
 
-    | Grid | Time | Peak | Bedrock hash |
-    |---|---|---|---|
-    | 4096² | 19 s | 0.9 GiB | `691887b0f84aeaa8` |
-    | 8192² | 74 s | 3.5 GiB | `50c50497829b088e` |
-    | 16384² | 296 s | 14 GiB | `4c2dd37fdb15ad7d` |
+## Not yet checked
 
-    At all three sizes the south-west 512² block was bit-identical to the default map. At 16384² the snapshot is 4 GiB, `lmcli info` read it with good checksums (30 s, 8 GiB), and both PNGs decoded.
-  - The work behind the app's Generate button, release, timed by a temporary program (not committed): 0.12 s at 512², 0.49 s at 1024², 1.9 s at 2048², 7.8 s at 4096², plus at most 0.14 s of upload. The window is frozen for that long. The user decided to make no change for now (2026-11-30), although 4096² is over S11's limit of about 2 s; look at it again with the S20 timings or in M3.
-  - Not yet checked by eye: the averaged view at 2048² (no shimmer while panning, sharp cells zoomed in, the change across 1 cell per pixel, 30 fps or more).
-  - Not yet tried in the app: Generate, Save, Load and Export at 16384².
-- S12: vector and matrix math. 155 tests, passing in debug and release. Approved by the user.
-  - `vec2`, `vec3`, `vec4`, `mat4`, `dot`, `cross`, `length`, `normalize`, `transpose`, `inverse`, `translation`, `perspective`, `look_at`, `to_float_array` (`core/math.hpp`, whose header comment states the conventions). Nothing in the app or `lm_render` uses it yet.
-  - Checked by temporary programs (not committed) on the test's 100 km camera and 1999 random ones. Against numpy versions of the gluPerspective and gluLookAt formulas, the largest differences (relative, or absolute below 1) were 2.5e-16 and 3.7e-13. Against an inverse in exact rational arithmetic, `inverse` of the view-projection matrix was off by at most 1.3e-11 of the largest value in the column.
-  - The identity check in `tests/test_math.cpp` first failed with a limit of 1e-12 (error 2.5e-12, allowed 1.7e-12), which ignored the error of the inverse itself. The limit is now 1e-10 + 1e-10 · size; the scaled error reached 6.1e-12 on those cameras.
-  - With `mat4` deliberately changed to row-by-row storage, only the storage layout test failed.
-- S13: terrain mesh and orbit camera. 167 tests, passing in debug and release. Approved by the user; no separate results of the checks by eye (movement, flicker, 2D view, frame rate) were reported.
-  - `lm::OrbitCamera`, mesh layout and anchor functions (`core/view3d.hpp`), `lm::TerrainRenderer` (`render/terrain_view.hpp`), `shaders/terrain.vert` and `terrain.frag`. `MapRenderer` has `elevation_texture()` and `colour_texture()`; `GlInfo` has `depth_bits` (24 on the Iris Xe under Wayland).
-  - App: V or the panel switches between 2D and 3D. In 3D: drag to orbit, right-drag to pan, wheel to zoom, Home to fit. The probe works in 2D only. `--check-shading` still passes (at most 1 of 255, default config, release).
-  - The surface is coloured with the 2D map's coloured, hillshaded texture, chosen by the user; there is no 3D lighting yet. Where that texture cannot be made, the surface is plain grey. The grey path has not been run.
-  - The debug app ran for 8 s, temporarily set to start in 3D, with no sanitizer or GL debug messages. No mouse input, key press or button was tested that way.
-  - Checked by a temporary release-build program (not committed) that drew offscreen at 1600 × 1000 with `TerrainRenderer` and a 24-bit depth buffer, on 100 km maps at 1024², 2048² and 4096² and on 301 × 157 (30.1 km). No GL errors. Close top-down views that should fill the screen showed no background pixels. At 301 × 157, the view from above had the orientation of `colour.png`.
-  - Depth: the same frames were also drawn with linear depth in a 32-bit float buffer. In the worst view (4096², 250 m away, 15° elevation) 47 pixels differed by more than 1 of 255 and 4 by more than 16, so reversed-Z was not added. These were still frames compared by colour, which can miss overlaps of similar colour.
-  - Known limits: there is no ground collision, so close up and low the camera can be inside a hill, which looks like a hole. A stride above 1 picks every s-th cell without averaging, so very large maps can alias. A fitted view leaves a wide margin, because it keeps the whole map in view from every angle.
-- S14: lighting and true scale. 172 tests, passing in debug and release. Approved by the user; no separate results of the checks by eye were reported (matching slope sides on V, coastline in motion, slider and notice, frame rate in the app at 2048², a 4096² map).
-  - `lm::mesh_normal`, `sea_level_m`, `shown_height` and `shown_heights` (`core/view3d.hpp`). `terrain.vert` and `terrain.frag` light the surface (Lambert with the 2D hillshade's sun, ambient 0.25, no cast shadows) and colour land by true elevation, from sea level to the map's highest point (the user's choice).
-  - Sea is part of the mesh, with no separate geometry: vertices below 0 m are lifted to 0, and fragments whose interpolated true elevation is below 0 are water, lit as flat ground.
-  - Vertical exaggeration, 1 to 20, default 1, rounded to one decimal. A notice in the lower right corner shows it when it is not 1.
-  - The 3D view no longer uses the coloured texture. S13's plain grey fallback and `MapRenderer::colour_texture()` are gone.
-  - Rock fades in from 30° to 45° of true slope. On the default map the slope away from the edges has a median of 4.5°, a 99th percentile of 11.0° and a maximum of 17.3° (Horn, 100 m cells), and the mesh normals give no cell above 30°, so no rock shows. The user decided to keep 30–45°.
-  - `--check-shading` passes (at most 1 of 255, default config, release). The debug app ran without sanitizer or GL debug messages, for 8 s set to start in 3D at 5× (before the exaggeration rounding and the final rock colour) and for 5 s starting in 2D with the final code. No mouse input, key press or button was tested that way.
-  - Checked by a temporary release-build program (not committed), offscreen at 1600 × 1000 on the Iris Xe:
-    - Shader against C++: about 500 mesh vertices in each of four straight-down views (stride 1 and 3, exaggeration 1 and 2, with sea, rock and edge vertices, away from the coast) differed from colours computed with `mesh_normal` by at most 1.6 of 255. An earlier run caught a flipped north slope, a fixed divisor at the edges and an ignored stride (the last at stride 3 only).
-    - Fine detail in a top view of the default map correlated 0.58 with `hillshade.png`, and about 0 with that image flipped either way.
-    - Frame time with `glFinish`: 3.3–4.1 ms at 2048², 2.3–2.5 ms at 4096² (exaggeration 1 and 5). Not measured in the app with vsync.
-    - Coastline: at 15° elevation and 250 m, 2.5 km and 25 km, changing the distance by 0.001 % changed at most 41 pixels by more than 1 of 255.
-  - Known limits: on a triangle that crosses the coast, the water slopes up towards the land. Lighting uses only the mesh's cells, so large maps zoomed out may shimmer (not tried in motion); S15's haze may soften it. At the map's edge the 3D slopes differ from the 2D hillshade's.
+- By eye in the app, S19: rivers in 2D and 3D, the water and overlay controls, the log-area view, a closed edge, the probe (full list in S19).
+- By eye, S23 and S24: the hillshade and rivers of an eroded map (`out/s23/rel.lmsnap`, `out/s24/def.lmsnap`, `def2.lmsnap`, not committed).
+- In the app, with no result reported: S16 (the all-closed message, loading an older snapshot), S18 (the rain field), S22 to S24 (the new fields; Save and Load were not exercised in S22 and S24).
+- Generate, Save, Load and Export at 16384² in the app (S11, S15); memory in the app was not measured (S19).
+- The paths where the GPU cannot make the lake, water, drainage or river link texture (S16, S19).
+- The lag case: a river mouth left below a lake level raised by uplift (S23; at n ≠ 1, S24).
+- A step with a clamp or with `z_up <= b` in the Python check: on `check-64` neither occurs, so only the C++ tests cover them (S24).
 
-- S15: haze, sky and screenshot (last step of M1b). 181 tests, passing in debug and release (closes M1b). Approved by the user.
-  - `lm::haze_amount`, `haze_distance_m` (40 km), `haze_scale_height_m` (2 km) and `lm::camera_basis` (`core/view3d.hpp`). `shaders/sky.vert` and `sky.frag`; `TerrainRenderer` draws the sky, then the terrain faded into the horizon colour.
-  - Haze thins with height, chosen by the user. The plan first had uniform haze with 40 km, but that would have replaced 85-95 % of the default map's colour in the fitted view (97-100 % at 100 km). With the height rule, the target of a fitted camera gets less than 10 % on 10, 51.2 and 100 km maps (tested).
-  - `lm::read_framebuffer_rgb` (`render/gl_context.hpp`); `lm::flip_rows`, `screenshot_file_name` and `unused_path` (`io/screenshot.hpp`). App: F12 or the panel button saves the 2D map or 3D view, without the panel or the exaggeration notice, to `out/screenshots/`. The 3D name ends in `-3d`, plus `-ve5.0` when the exaggeration is not 1.
-  - Camera reset needed no work: Home in 3D has fitted the whole camera since S13.
-  - `--check-shading` passes (at most 1 of 255, default config, release).
-  - The debug app was temporarily set to start in 3D, take screenshots in 3D and 2D, and quit. No sanitizer or GL debug messages; the 3D and 2D pictures opened showed the scene only, north-up. F12 and the button themselves were not pressed that way (the user checked them by eye, below).
-  - Checked by a temporary release-build program (not committed), offscreen at 1600 x 1000 on the Iris Xe, on 10, 51.2 and 100 km maps, each in five views (fitted, from above, low, low at 5x, 250 m away). At mesh vertices visible in the depth buffer (about 200 to 21,000 per view), the colour was within 1.4 of 255 of S14's shaders' colour with the C++ `haze_amount` mixed in. Uniform 40 km haze was off by a median of 26 to 141 in the fitted, top and 51/100 km low views. No uncovered pixels and no GL errors.
-  - Checked by eye by the user in the app (2026-11-30), all reported as working; no frame rates or other numbers were reported:
-    - M1b: orbit, pan and zoom in 3D; pan, zoom and probe in 2D.
-    - S15: haze while moving, the sky at low elevation, F12 and the button in 2D and 3D, Home as camera reset.
-    - From S13 and S14: 3D at 2048² at 30 fps or more without flicker or shimmer, coastlines in motion, the exaggeration notice, matching lit slopes in 2D and 3D, a 4096² map in 3D.
-    - From S11: the averaged 2D view at 2048² (no shimmer while panning, sharp cells zoomed in, the change across 1 cell per pixel, 30 fps or more).
-    - This covers the checks by eye that the S11, S13 and S14 entries list as not done or not reported. Generate, Save, Load and Export at 16384² have still not been tried in the app.
-  - Known limits: haze never quite reaches 100 %, so the map's far edge can be seen against the sky. With an exaggeration other than 1, the haze is that of the stretched scene. The 2D map has no haze.
-- S16: boundaries and depression filling (first step of M2). 198 tests, passing in debug and release. Approved by the user; no separate results of the checks in the app were reported (lakes in basins and sea not tinted, the toggle zoomed in and out, closing edges, the all-closed message, loading an older snapshot).
-  - Config `[boundary]`: `west`, `east`, `south`, `north`, each `"outlet"` or `"closed"`, at least one outlet. `configs/default.toml` has four outlets. The app has a combo box per edge. The default map's bedrock hash is still `90f268b890dfa4eb`.
-  - `lm::fill_depressions`, `lm::is_outlet_cell` and `lm::summarise_lakes` (`sim/depressions.hpp`, whose header comment states the rules). `lm::sea_level_m` moved to `core/sea_level.hpp`. Nothing from the fill is saved in snapshots.
-  - `lake_depth` is `filled - z`, but 0 on sea cells. This differs from the step text, so that "depth above 0" means lake.
-  - App: the fill is part of `MapData`, made by Generate and Load with that map's boundary. The 2D view has a flat blue lake overlay, a "Show lakes" box and a summary line. `MapRenderer::upload` takes the lake depth too.
-  - `--check-shading` passes (at most 1 of 255, default config, debug and release). The debug app ran for 10 s with no input, with no sanitizer or GL debug messages. No button, box or combo was used that way.
-  - Tests compare the fill on 64 x 64 terrain, bit for bit, with a slow reference computed from the definition. Four deliberate breakages (4 neighbours, sea depth kept, shore not seeded, highest level first), tried before that comparison was added, each failed tests. The index tie-break cannot be tested through `filled`, which does not depend on the order.
-  - Default map, release, fill only (temporary program, not committed). Sea is 33.8 % at all three sizes, and filling twice changed nothing.
+## Known limits
 
-    | Grid (51.2 km) | Lake cells | Lake area | Largest depth | Fill time |
-    |---|---|---|---|---|
-    | 512² | 5.82 % | 152.5 km² | 81.4 m | 0.04 s |
-    | 2048² | 6.40 % | 167.9 km² | 85.1 m | 0.74 s |
-    | 4096² | 6.44 % | 168.9 km² | 85.2 m | 3.3 s |
-
-    Generate runs on the UI thread, so the fill adds to the freeze: at 4096², S11's 7.8 s plus about 3.3 s (the sum was not timed in the app).
-  - Overlay checked offscreen on the Iris Xe by the same program at those sizes. At one cell per pixel, lake pixels were within 1 of 255 of the intended colour and all others equal to the picture without lakes. At 4 cells per pixel, before and after toggling, within 1 of 255 of a block average. Toggle kept across uploads, no GL errors.
-  - At 16384², renderer only with made-up fields: the lake texture was made, a second upload replaced the first, and a zoomed-out draw and a toggle gave no GL errors. Peak resident memory 5.1 GiB. The whole app was not run at that size; the fill needs 18 bytes per cell for its results (4.5 GiB) plus working memory.
-  - Not run: the path where the GPU cannot make the lake texture.
-  - Known limits: the 3D view has no lakes. It shows all ground below 0 m as water at 0 m, so in a cut-off lake only the part below 0 m looks wet, lower than the lake's real level; lake beds above 0 m look dry. The 2D map does not mark sea. Both are left to S19 (the user decided on 2026-11-30 to leave 3D lakes there). A snapshot saved before S16 has no `[boundary]`, so Load keeps the panel's terrain and boundary settings (and says so), and Save or Export of that map writes its old config text, which `parse_config` now rejects. The user decided on 2026-11-30 to leave this as it is; adding `[boundary]` to an exported file by hand makes it run again.
-- S17: flow directions and drainage order. 217 tests, passing in debug and release. Approved by the user. Only `lm_sim` and the tests changed: nothing in the app, `lmcli` or snapshots uses the routing yet.
-  - `lm::route_flow(z, fill)` (`sim/flow.hpp`, whose header comment states the rules) returns `FlowRouting`: routing surface, D8 receivers, donor lists, stack order and `max_lift_m`. `lm::routing_epsilon_m` = 1e-6.
-  - Flow ends at every base-level cell (sea and outlet cells), each its own receiver. The step text says only outlet edge cells; the user chose this on 2026-11-30.
-  - `for_neighbours` and the queue order moved, with their code unchanged, from `depressions.cpp` to the internal `sim/neighbours.hpp`, which both floods use.
-  - Tests compare the routing surface, bit for bit, on 64 x 64 terrain with a slow version that uses no queue, and the stack with a recursive version. Seven deliberate breakages each failed tests: no √2, √2 without `dx`, receivers chosen on `z`, sea not seeded, ties to the highest index, donors reversed in the stack, a recursive stack. The `std::logic_error` for a cell with no lower neighbour is a safeguard that no test reaches.
-  - Default map, release (temporary program, not committed). At all three sizes the stack had one entry per cell, every cell that is not a root had a lower receiver, and every root was base level. Fill times match S16's.
-
-    | Grid (51.2 km) | Fill time | Routing time | Largest ε lift | Longest flow path | Roots |
-    |---|---|---|---|---|---|
-    | 512² | 0.04 s | 0.05 s | 0.05 mm | 232 cells | 34.2 % |
-    | 2048² | 0.74 s | 0.89 s | 0.20 mm | 927 cells | 33.9 % |
-    | 4096² | 3.30 s | 3.87 s | 0.40 mm | 1847 cells | 33.9 % |
-
-  - The lift grew about in step with the cells per side. At 16384² that suggests about 1.6 mm (an estimate, not run).
-  - Routing takes about as long as the fill. If Generate runs both on the UI thread, the freeze at 4096² would be about 15 s (S11's 7.8 s plus the two times above, not timed together in the app). This bears on the freeze the user chose to leave for now.
-  - Memory: the results take 24 bytes per cell, besides the fill's 18 (about 6 GiB more at 16384²), plus working memory. The temporary program (terrain, fill and routing) peaked at 0.91 GiB at 4096², which scales to about 15 GiB at 16384² (an estimate, not run).
-- S18: drainage area, discharge and water ledger. 230 tests, passing in debug and release. Approved by the user; no separate results of the checks in the app were reported (the rain field in the panel, a negative value disabling Generate, Generate still working).
-  - `lm::accumulate_drainage(routing, fill, rain_m_per_yr)` (`sim/drainage.hpp`, whose header comment states the rules) returns `Drainage`: upstream cell counts, drainage area in m², discharge in m³/s, the water ledger, and the outflow split into sea and other outlet cells. The step text says to accumulate area in m²; instead exact cell counts are accumulated and multiplied by dx² once, so the result does not depend on the order of additions and S20's Python can match it bit for bit.
-  - `lm::Ledger` and `lm::CompensatedSum` (Neumaier), in `core/ledger.hpp`. `lm::seconds_per_year` = 31 557 600 (Julian year), in `core/units.hpp`.
-  - Config `[climate] rain_m_per_yr` (>= 0; 1.0 in `configs/default.toml`). In the app, only the panel's new "Climate settings" field: nothing there computes routing or drainage yet, so snapshots saved by the app hold no area or discharge. The user chose on 2026-11-30 to leave that to S19.
-  - `lmcli route <config> [--save <file.lmsnap>]` prints the ledger (m³/s, steady state) and exits with 1 if the relative residual is above 1e-12. `--save` adds the fields `drainage_area_m2` and `discharge_m3_s` (`lm::add_drainage_fields`). Receivers are not saved: they are integers, which would need snapshot format version 2.
-  - Tests: ramp, symmetric cone, ledger and definitions on 384 x 320 terrain (dx not exact in binary, one closed edge), zero rain, bad input, snapshot round trip. Deliberate breakages that failed tests: roots adding to themselves, the stack walked forwards, one contributing cell's water lost, plain summation in the ledger. Dropping the last stack entry failed only the ramp and cone tests (presumably because on the test terrain it is a root with no donors; not checked).
-  - Release: relative residual 0 on five grids: default settings (51.2 km) at 384², 512², 2048² and 4096², and a 384 x 320 map with the west edge closed and 1.3 m/yr. On that last map, Python found the discharge summed over base-level cells (worked out from the saved bedrock) equal to rain x map area. With plain summation, `route` fails at 512² (2.07e-12) and at 4096² (1.17e-10).
-  - Times and memory (accumulation timed by a temporary program, not committed; `route` is the whole command, with terrain, fill and routing):
-
-    | Grid (51.2 km) | Accumulation | `route` wall time | `route` peak memory |
-    |---|---|---|---|
-    | 512² | 0.006 s | 0.22 s | 25 MiB |
-    | 2048² | 0.09 s | 3.7 s | 342 MiB |
-    | 4096² | 0.37 s | 15.5 s | 1.34 GiB |
-
-  - `Drainage` takes 20 bytes per cell (5 GiB at 16384²). Scaled from 4096², `route` would peak at about 21 GiB at 16384², and more with `--save` (estimates, not run).
-  - Run in the debug app: 10 s with no input, with no sanitizer or GL debug messages.
-  - Known limits: S16 and S17 snapshots have no `[climate]`, so Load keeps the panel's terrain, boundary and climate settings (and says so). Their lakes are then filled with the panel's edges, which may differ from the saved ones. `config.toml` files exported before S18 are rejected by `load_config` until `[climate]` is added by hand. The user decided on 2026-11-30 to leave old configs as they are.
-- S19: river and lake display. 250 tests, passing in debug and release. Approved by the user on 2026-12-01.
-  - App: `hydrology_map` computes fill, routing and drainage for Generate and Load; `MapData` keeps the receivers and `Drainage` (24 bytes per cell). Save now adds `drainage_area_m2`, `discharge_m3_s` and `lake_depth_m` (`lm::add_lake_depth_field`; `lmcli route --save` adds it too). Format stays v1.
-  - 2D: "Show sea and lakes" box (sea is now marked) and an overlay combo: off, rivers (default, from 1 km2, logarithmic slider, with the matching discharge) or log drainage area (viridis, half hillshade). With water hidden, the overlay runs across lake beds, never onto sea.
-  - 3D: sea and lakes at their water surfaces. This fixes S16's cut-off lakes. The user checked the lakes in 3D by eye on 2026-11-30: they look alright.
-  - 3D rivers: the approved plan left rivers 2D only; the user asked for them in 3D after trying it (2026-11-30). They are drawn in `terrain.frag` as segments from each river cell's centre to its receiver's, on dry ground only, in the 3D water colour, flat lit and hazed (not the 2D size gradient). Water is unchanged. The overlay combo and threshold slider show in 3D too; log drainage area is 2D only (the panel says so). The threshold is a uniform in 3D, but the slider still rebuilds the 2D colour copy.
-  - Earlier versions painted cells. Painting any cell with enough area, lakes and sea included, made lake edges blocky (about 9-36% of land pixels in lake cells repainted, six views at 512² and 2048²). Painting dry cells only gave dashed diagonals and gaps at water. On 2026-12-01 the user chose lines to receivers, one cell wide, with a minimum width on screen. The rule is RIVERS in `core/view3d.hpp`: at least 1.5 px wide up to 1.2 cells per pixel, beyond which the shape stays as at 1.2 and so narrows on screen, searching at most about 5x5 cells. `MapRenderer` uploads one more texture, a link byte per cell (R8UI). **The plan was wrong about the far fade (corrected, below) and about the cost.**
-  - 2D height colours (the user's choice, 2026-12-01): with sea and lakes shown they run from sea level to the highest ground, as in 3D, because with the sea painted over, land had lost the greens. With water hidden, and in the preview images, they still run from the lowest ground, so `--check-shading`, which draws without water, compares as before. Checked offscreen at 512² and 2048², all 6 combinations of water and overlay: one cell per pixel within 0.51 of 255 of independently computed colours, 4 cells per pixel within 1.3 of a block average; with water shown, the old ramp disagrees on over 10 % of cells. `--check-shading` passes and a 12 s debug run was clean.
-  - Shoreline rule changed from the approved plan: only **wet** neighbours lower a dry vertex's water level. With the planned rule (any neighbour), ground falling away beyond a rim pulled the shore inward. Two tests failed on it, and put back into a copy of the shader it gave 2,600-4,500 wrong pixels per view. Sea coasts are as in S14.
-  - Probe: also lake depth (or sea/none), area, discharge and flow direction. Numbers in brackets are written as Python's `repr` does (`lm::python_float`, since `toml_float` writes 1000000 as `1e+06`); 299,953 values matched Python, after a first run found large values written in plain notation.
-  - `tools/python/probe_snapshot.py <file> i j` prints a cell's saved values. It checks cell indexing and units, not the computation (S20). Flow direction is not saved.
-  - `--check-shading` passes (at most 1 of 255, default config, release). The debug app ran for 12 s with no input, and again, with 3D rivers, temporarily set to start in 3D, with no sanitizer or GL debug messages.
-  - Checked by a temporary program (not committed) that includes `controls.cpp`, on the Iris Xe, offscreen, release at 512², 2048² and 4096², and at 512² also with debug libraries, sanitizers and the GL debug callback (clean):
-    - 2D, all 6 combinations of water and overlay: one cell per pixel within 0.51 of 255 of the intended colour; 4 cells per pixel within 1.4 of a block average, so the mipmapped copy follows each change.
-    - 3D, near-vertical views at a lake and a coast, exaggeration 1 and 3, stride 1, 2 and 4: at every pixel centre inside the mesh triangles (away from their edges, and where the C++ water depth is over 1 cm), water or land as `vertex_water_depth` says, none wrong. Water pixels within 0.5 of 255.
-    - At 512²: the app's Save and Load gave back the same drainage and receivers; the probe's text at a river, lake, sea, land and outlet cell matched `probe_snapshot.py` (16 numbers, none differ).
-  - 3D river lines, checked on 2026-12-01 by a second temporary program (not committed), same GPU, offscreen, release, 512², 2048² and 4096² (stride 1, 2, 4):
-    - Shader against `river_coverage` (a temporary shader copy that outputs coverage), at pixel centres on visible land: near-vertical views, exaggeration 1 and 3, three thresholds and a view 8x farther out, worst difference 1.6 of 255. In a 25° view (512², 2048², 4096²), 0, 1 and 0 pixels differ by more than 8 (worst 6.3, 60, 5.2); the cause was not examined. With the C++ position shifted by 0.25 cells, 435 to 30,260 pixels per view differ by more than 8. Water pixels are the same with rivers on and off; so are land pixels with no coverage, but for one in each of two views (by 1 of 255).
-    - Steps with unpainted land along them (stride-1 mesh rule, 1 km2), old cell painting -> lines: dry to lake 54-60% -> 0; dry to sea 47-57% -> 0; lake to dry 19-25% -> 0; dry diagonal 100% (corner contact) -> 0.
-    - Pictures (512², `out/s19-lines/`): diagonals are continuous, and the channel through a one-cell lake is joined.
-    - Fitted view, 2560x1600, 3x. "Mean" is river coverage averaged over land pixels. "Swing" is the share of land pixels whose coverage changes by more than half while the view pans across one pixel in 8 steps.
-
-      | Grid | Mean: old / lines | Swing: old / lines |
-      |---|---|---|
-      | 512² | 3.74 / 5.24 % | 1.62 / 1.69 % |
-      | 2048² | 0.88 / 1.91 % | 0.47 / 2.17 % |
-      | 4096² | 0.43 / 0.95 % | 0.04 / 1.90 % |
-
-      The plan also multiplied the coverage by 1.2 / k beyond the cap (k cells per pixel). That was a mistake: the capped shape already narrows on screen. With the factor, mean coverage was 5.20, 1.01 and 0.25 % (swing 1.69, 0.83, 0.00 %), and rivers nearly vanished at 4096². Shown the pictures and counts, the user chose to remove it (2026-12-01). Far rivers are now thin, partly broken lines that shimmer more than the old painting did (judged from still pictures and the counts; motion not watched).
-    - GPU time per 3D frame at 2560x1600, ms, rivers off / lines / old painting. The plan expected lines to be cheaper close up; mostly they are not.
-
-      | Grid | Fitted | 5x closer | The same at 8° elevation |
-      |---|---|---|---|
-      | 512² | 1.2 / 4.9 / 3.1 | 2.4 / 4.3 / 4.1 | 2.1 / 4.3 / 3.8 |
-      | 2048² | 3.5 / 12.2 / 6.5 | 4.0 / 12.1 / 7.6 | 3.5 / 8.4 / 5.7 |
-      | 4096² | 4.6 / 15.6 / 8.1 | 5.1 / 16.7 / 9.4 | 4.7 / 11.2 / 7.2 |
-
-      Closer still (60 mesh steps from the target): lines 3.2, 5.3, 7.0; old 3.7, 5.0, 6.3. Reading the area only for segments that could raise the coverage gave the same picture and was slower, so it was dropped.
-    - Upload with the link bytes: 0.02, 0.15 and 0.64 s (the table below is from before them).
-    - `--check-shading` passes (at most 1 of 255). The debug app ran 12 s in 2D, and 12 s temporarily starting in 3D, with no sanitizer or GL debug messages.
-  - Times, release, the first temporary program, not in the app:
-
-    | Grid (51.2 km) | Generate (terrain, fill, routing, drainage) | Upload | River threshold change |
-    |---|---|---|---|
-    | 512² | 0.22 s | 0.01 s | 1 ms |
-    | 2048² | 3.7 s | 0.10 s | 3 ms |
-    | 4096² | 15.4 s | 0.42 s | 22 ms |
-
-    The window is frozen for Generate plus upload, now about 16 s at 4096² (S11: 7.8 s). No threading yet. The slider redraws while dragged.
-  - Snapshots from Save and `route --save` now have five f64 fields instead of two, 2.5x the size: 10.5 MB at 512², 671 MB at 4096². At 4096², `lmcli route --save` took 18.6 s with a 1.97 GiB peak, and `lmcli info`, with the same whole-file reader as Load (S7), 4.7 s with a 1.25 GiB peak. Load reads the three water fields, then ignores them and recomputes.
-  - Memory in the app was not measured. 16384² was not tried, nor the paths where the GPU cannot hold the water or drainage texture.
-  - The user reported 60 FPS in the app with a 4096² map (2026-12-01; window size, build, view and river setting not recorded).
-  - Not yet checked by eye in the app: rivers in 2D and 3D; for the 3D lines, a diagonal stretch close up, rivers entering a lake and the sea, a river leaving a lake, panning a fitted view at 2048² and 4096² (shimmer); the slider and combo, the log-area view, lakes and sea in 2D, a closed edge, the probe, the panel's height. Claude looked at offscreen pictures of the default map (fitted rivers and log area, 3D at 3x).
-  - Known limits: in 2D, zoomed out, rivers one cell wide are averaged and fade. 3D river lines: far away they are thin, partly broken and can shimmer, and a frame with rivers takes up to 16.7 ms (tables above). Lake-to-lake and lake-to-sea steps have no segment, so where the water breaks at a diagonal step the river does too, as before: 47, 38 and 28 steps with an area of 1 km2 or more have land on them (512², 2048², 4096²), all diagonal, none along the mesh's own diagonal split. A cell at base level with enough area but no donor with enough is a river in 2D and not in 3D. If the GPU cannot hold the link texture, 3D has no rivers although the panel still shows the controls (not tried). Dragging the river slider in 3D still rebuilds the 2D colour copy (22 ms at 4096²). With a stride above 1, rivers are placed per cell but lie on the coarser mesh, so they may miss its valley floors. In 3D, water on shore triangles slopes up towards the land; beside two water levels it slopes towards the lower; with a stride above 1, water lying wholly between mesh vertices is not drawn, and a lake's surface can slope down to lower dry ground. The river threshold stays at its value across Generate and Load: where one cell is at least that large (1 km2: dx of 1000 m or more), every land cell is a river, and above the largest area there are none. In 2D, sea and shallow lakes look much alike.
-- S20: independent check and timing. 254 tests, passing in debug and release. Approved by the user on 2026-12-01.
-  - `tools/python/check_routing.py <file.lmsnap>`: a second version of the fill, routing and drainage in pure Python, with no priority queue and no stack (its docstring says why relaxing to a fixed point gives the same surfaces). It compares `filled_m`, `lake_depth_m`, `routing_surface_m`, `receiver_index`, `drainage_area_m2` and `discharge_m3_s` bit for bit. It was written from the header comments of `depressions.hpp`, `flow.hpp` and `drainage.hpp`, before `flow.cpp` and `test_flow.cpp` were opened to add the export (`depressions.cpp`, `drainage.cpp` and their tests had not been opened either). The internal `sim/neighbours.hpp` had been read during planning. The first run printed `OK`, and the script was not edited after it was written.
-  - `lmcli route <config> --save <file> --routing` adds `filled_m`, `routing_surface_m` and `receiver_index` (`lm::add_routing_fields`, `sim/flow.hpp`), chosen by the user (2026-12-01). Format stays v1. Without `--routing`, and in the app, snapshots are as before.
-  - `OK` in debug and release on both 64² maps. What they exercise:
-
-    | Map | Sea cells | Lake cells | Below 0 m, not sea | Closed edge cells | D8 ties |
-    |---|---|---|---|---|---|
-    | `configs/check-64.toml` (west closed, 1.3 m/yr) | 1095 | 553 | 278 | 62 | 83 |
-    | default settings at 64² | 1391 | 134 | 5 | 0 | 107 |
-
-    `check-64.toml` has a width that makes `dx * dx` inexact: for 1057 of the counts 1..4096, `(count * dx) * dx` differs from `count * (dx * dx)`. On both maps the cells raised above the fill by epsilon are as many as the lake cells (553 and 134). Presumably neither has a dry flat; the rule for ground less than epsilon above a flat is covered by a C++ test, not by this check.
-  - Deliberate breakages, reverted afterwards, each made the check fail on `check-64`: D8 ties to the highest index (83 receivers differ, the number of ties; area and discharge in 135 cells), and area as `(count * dx) * dx` (area in 282 cells, discharge in 231); and a routing flood that rises by 2 epsilon (`routing_surface_m` differs in 553 cells, as many as epsilon raises, and no other field). No breakage was aimed at the filled surface; S16's C++ test compares it with a slow version.
-  - `lm::ScopedTimer` and `lm::Timing` (`core/timer.hpp`). `lmcli route` prints the time of each stage.
-  - Times, release, i7-1165G7 on mains power, `powersave` governor, `lmcli route` without `--save`, default settings (51.2 km), median of 3 runs. No stage varied by more than 0.05 s between runs. Seconds:
-
-    | Grid | Terrain | Fill | Routing | Drainage | Sum of stages | `route` wall time | Peak memory |
-    |---|---|---|---|---|---|---|---|
-    | 512² | 0.12 | 0.04 | 0.05 | 0.005 | 0.22 | 0.22 | 25 MiB |
-    | 1024² | 0.48 | 0.17 | 0.22 | 0.022 | 0.89 | 0.90 | 89 MiB |
-    | 2048² | 1.91 | 0.75 | 0.91 | 0.089 | 3.65 | 3.72 | 342 MiB |
-    | 4096² | 7.66 | 3.29 | 3.87 | 0.38 | 15.20 | 15.46 | 1.34 GiB |
-
-    Generate exceeds S11's limit of about 2 s at 2048² and 4096² (in the app, upload comes on top: S19 measured 0.10 and 0.42 s). PLAN.md's proposed once a second at 1024² for geological mode: fill, routing and drainage take 0.41 s there, before any erosion or drawing.
-  - `perf` at 4096² (999 Hz, 15 568 samples, frame pointers; a throwaway `-O2 -g -fno-omit-frame-pointer` build whose stage times matched release within 0.1 s). Shares of the whole run: terrain 49.7 %, routing 24.4 %, fill 21.3 %, drainage 2.4 %, other 2.1 %.
-    - Terrain is noise: `gradient_noise2` 23.3 %, `noise_lattice_hash` 18.5 % and `fbm_height_m` 6.8 % of the run, each its own samples.
-    - The priority queue (samples with a heap function on the stack) is 43 % of the fill and 38 % of routing.
-    - Within routing: the epsilon flood 78 %, receivers 10 %, stack 7 %, donors 2 %.
-  - Nothing was optimised. Any speed-up must leave results bit for bit the same (golden hashes, tests, `check_routing.py`).
-  - Not run: the Python check above 64², and the app (no app code changed).
-- S21: buffer and M2 review (closes M2). Documents only; no code, shader or config changed. The user approved the model card and the M3 steps on 2026-12-01; no results of the checks in the app were reported.
-  - Model card `docs/models/flow-routing.md`. The M3 steps, S22 to S28, are in `IMPLEMENTATION.md`.
-  - Checks on `main` at `03cfd15`: 254 tests pass in debug and release. A fresh clone built in debug and passed them all; its only 2 warnings came from XML checks in the SDL3 build, as in S11. `check_routing.py` printed `OK` on `configs/check-64.toml` in debug and release. `--check-shading` passes (at most 1 of 255, default config, release).
-  - Default map at 512²: all fields of `lmcli route --save --routing` were bit-identical in debug and release (bedrock, sediment, filled and routing surfaces, lake depth, receivers, area, discharge). The ledger's relative residual was 0 in both. Larger grids were not compared across presets.
-  - D8 bias, measured by a temporary program (not committed); tables in the model card. On a cone (512² and 1024²), the 5° sectors centred on the 8 grid directions carried 21 % of the flow (even: 11 %). On the default map at 512², 83 % of lake cells flow N, E, S or W, against 56 % of dry cells. On a flat, ε adds the same rise on straight and diagonal steps, so straight ones win.
-  - Not done: the S19 checks by eye that the S19 entry lists as not yet done.
-- S22: time steps, uplift and the command queue. 270 tests, passing in debug and release. Approved by the user on 2026-12-01; no results of the checks in the app were reported.
-  - `sim/evolution.hpp` (one step, a run, the rock ledger and its limit, `whole_steps`) and `sim/commands.hpp` (`CommandQueue`) hold the exact rules. So far a step only uplifts: bedrock rises on every cell that is not base level. Each step fills the ground to find base level.
-  - `World` has a `Forcing` (uplift and rain). New config keys `[time] dt_yr` (> 0) and `[uplift] rate_m_per_yr` (>= 0; sinking ground would change base level during a run). The user chose to reject configs without them, as for every key.
-  - Snapshot format version 2 adds a table of named f64 scalars, chosen by the user over uniform fields (2026-12-01). The forcing is saved as `uplift_m_per_yr` and `rain_m_per_yr`. Version 1 is still read, by C++ and `lmio.py`.
-  - `lmcli run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap>`. It takes no commands; only the tests and the C++ API queue them. N must be a whole number of steps. With `--from`, the snapshot's forcing wins over the config's; edges and `dt_yr` come from the config; `[map]` must match the snapshot's grid.
-  - Changes from the approved plan:
-    - It said a command is due once the step's start is "at or past" its time minus half a step, and also that a tie goes to the later boundary. These conflict. The rule is strict (`c - t < 0.5 * dt`), so a tie goes later.
-    - Its drift case, 1000 yr in steps of 0.1 yr, does not drift: 0.1 yr is a whole number of seconds. The tests use steps of 0.001 yr (31557.6 s).
-    - `whole_steps` also caps its tolerance at 0.001 of a step.
-    - The ledger's limit has a second part, for rounding while evaluating the ledger. Both parts are worst-case bounds derived in `evolution.hpp`, not tuned.
-  - Ledger, release, |residual| / limit:
-
-    | Run | Ratio |
-    |---|---|
-    | Default map (512²), 100 steps | 0.0078 |
-    | The same, 1000 steps | 0.0009 |
-    | 512², 1000 steps of 700 yr at 0.00033 m/yr (rise not exact in binary) | 0.20 |
-    | Test: flat 64², 1000 steps, every cell rounding alike | 0.63 |
-
-    A cell missing its uplift in each step left a residual of 2e5 m³ in 20 steps on the default map, against a limit of 8e-4 m³.
-  - On the default map, 100 000 yr in one run and as two runs of 50 000 yr gave byte-identical files. A separate NumPy calculation (base level from its definition, then 100 additions of the rise; not committed) matched that run's bedrock bit for bit.
-  - `check_routing.py` printed `OK` on version 2 snapshots of `check-64.toml` from debug and release, and on a version 1 file saved before the change, whose eight fields are byte-identical to the new file's.
-  - Breakages made on purpose and reverted: command ties going earlier, commands waiting for their exact time, one cell missing its uplift, and the saved forcing ignored each failed tests. Dropping the per-cell part of the ledger's limit passed them all until the flat-ground test was added.
-  - Time, release, 512², 100 steps: fill 4.0 s, uplift 0.18 s.
-  - The app shows `dt_yr` and `rate_m_per_yr` but has no time controls (S25). Claude ran the debug app for 12 s with no input (no sanitizer or GL debug messages), and `--check-shading` passed. Save and Load were not exercised in the app.
-  - Known limits:
-    - Snapshots from before S22 have no forcing, and their stored configs no longer parse. `lmcli run --from` takes the forcing from the run config and cannot compare edges. The app takes the panel's edges, rain and uplift, so the water can differ from what was saved. Both say so.
-    - After `lmcli run --from`, the saved config text is the run's config. Its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load; the water uses the saved rain.
-    - `check_routing.py` takes rain from the config text. That is right for `lmcli route` snapshots; if a run ever saves routing fields, it must read the scalar.
-
-- S23: implicit stream power, n = 1. 281 tests, passing in debug and release. Approved by the user on 2026-12-02; the hillshade and rivers of an eroded map were not yet looked at by eye (`out/s23/rel.lmsnap`, not committed), and no results of the checks in the app were reported.
-  - `erode_stream_power` and the step's exact rules are in `sim/evolution.hpp`: Braun & Willett's solver along the routing stack, `z = (z_up + F*b) / (1 + F)` with `F = k_dt * A^m / d`, then clamped to `[b, z_up]` in that order. Base-level cells and lake cells do not erode. The base `b` of a cell is its receiver's water surface at the start of the step if that is base level or lake, else the receiver's new height. Slopes never come from the routing surface.
-  - New config `[erosion]` with `k` (>= 0, m^(1-2m)/yr) and `m` (0..2), required in every config (older ones are rejected, as the user chose). Both configs have `k = 1e-5`, `m = 0.5`. K and m are not saved in snapshots: `lmcli run --from` takes them from the run config, like `dt_yr` and the edges. The app's panel has the two inputs but the app does not step yet.
-  - `advance` and `run` take an `ErosionConfig`. All refusals come before any height changes: `k` and `m` range, `k_dt` finite, `F * (largest |height|)` finite at the largest drainage area, and sediment all 0 while erosion runs. With `k_dt == 0` a step does no routing or drainage and refuses what S22's step refused.
-  - The rock ledger now has outputs (erosion). The limit gains `half_spacing(z_up - z)` per eroded cell and `|outputs|` in the evaluation part.
-  - Changes from the approved plan:
-    - The draft header said uplift and erosion never change which cells are base level. That holds within a step only: a cell eroded to exactly sea level (rounding, or a very large F) is sea from the next step on.
-    - The sediment check applies only while erosion runs.
-  - Checks:
-    - A test pins the bedrock hash of a few uplift-only steps on random terrain, taken from S22's code before any change: `k = 0` reproduces it bit for bit (debug and release).
-    - Default map (512²), 100 000 yr in 100 steps, release: 16 878 566 cell-steps eroded, 0 clamped; erosion removed 5.36e10 m³ against 1.72e11 m³ of uplift; ledger residual 2.3e-5 m³ against a limit of 3.75e-3 (ratio 0.0061).
-    - The same run in two halves with `--from`: byte-identical file. The same run in debug: byte-identical file (4 min 22 s).
-    - `check_routing.py` printed `OK` on `configs/check-64.toml`.
-    - Time per stage, release, 512², 100 steps: fill 4.15 s, routing 5.58 s, drainage 0.54 s, uplift 0.17 s, erosion 1.16 s. So one step with erosion takes about 0.1 s at 512².
-    - Breakages made on purpose and reverted: one cell's erosion left out of the ledger (the ledger tests fail), lake cells eroding (the lake tests fail), the base taken from the routing surface (nine tests fail).
-    - The debug app ran 12 s with no input and no sanitizer or GL messages; the panel was not looked at.
-  - Not tested: the lag case where a river mouth is left below a lake level raised by uplift. At n = 1 with one K it could not be built: the spill has at least the mouth's F, so the mouth ends at or above the spill. The case where the lake level drops is tested by hand over two steps.
-  - Known limits: lake cells never erode, so under uplift a lake whose spill erodes faster than uplift raises it disappears (the lake bed rises, the spill does not). K and m are the same everywhere. n is fixed at 1 until S24.
-
-- S24: analytic checks, then n ≠ 1. 293 tests, passing in debug and release. Approved by the user on 2026-12-03; no separate results of the checks in the app (the `n` field in the panel, Generate) were reported.
-  - **Knickpoint** (`tests/test_evolution.cpp`): a straight channel of 3 rows, m = 1, a made-up area, steady start, outlet lowered by 10 m. The step is linear in the deficit e = background − z, so the cut length dx·Σe/Δ grows by exactly F·dx = k·A^m·dt per step less F·dx·e_last/Δ, the little the implicit step carries to the end of the channel (the plan left that term out; the test asserts e_last/Δ < 1e-3 at every step). The test asserts it to 1e-9·dx per step for dx in {100, 37.5} and F in {0.25, 1, 4}. Halving dx and dt together (F = 0.5, 4 levels): the L1 error shrinks at order 0.49–0.50 (a step is smeared with a width that grows like √dx) and the half-height offset at order 1.00–1.02 (about 0.17 cells at every level). The test asserts only that both shrink, by at least 1.2× and 1.5× per halving.
-  - **Steady state** (`run_to_steady`, `check_steady`): `advance` on a 32 × 24 map (200 m cells, seed 7, closed west edge, sea and lakes) until receivers are the same in two steps and no cell moves by more than 4 half-spacings, then `k·A^m·((z−b)/d)^n = U` for each of the 431 eroding cells on the last routing, within a rounding allowance. The allowance is (8u + 4u(1+F))·max(|z|,|b|)/(F·(z−b)) times n, from F(z−b) = U·dt + (z_old − z_new) + e(1+F). A first allowance of a fixed multiple of u failed for the smaller step, because rounding at a fixed point is amplified by (1+F)/F. Worst deviation over allowance, and steps to settle:
-
-    | k | m | n | dt (yr) | Steps | Worst ratio |
-    |---|---|---|---|---|---|
-    | 1e-4 | 0.5 | 1 | 10000 | 98 | 0.45 |
-    | 1e-4 | 0.5 | 1 | 4000 | 188 | 0.38 |
-    | 1e-6 | 1 | 1 | 10000 | 58 | 0.62 |
-    | 1e-4 | 0.5 | 2 | 10000 | 166 | 2e-4 |
-    | 1e-4 | 0.5 | 0.5 | 10000 | 25 | 3e-4 |
-    | 1e-3 | 0.4 | 1.5 | 10000 | 108 | 2e-4 |
-
-    The test reports the receiver changes of every 10th step: they were a few to a dozen early on and 0 from about step 60 on (one change at step 51 at n = 2), and all six cases settled. For n ≠ 1 the allowance adds the Newton stopping term, which dominates, so those ratios are small: the real error is far below it. The two surfaces from the two dt values are not compared.
-  - **Python one-step check** `tools/python/check_step.py BEFORE AFTER` (BEFORE from `lmcli route <config> --save --routing`, AFTER from `lmcli run <config> --from BEFORE --years <one step> --save`). It reuses the fill, routing and drainage functions of `check_routing.py`, takes the step length as the difference of the two times, forcing from AFTER's scalars, and erodes in ascending order of the routing surface (no stack). `OK` in debug and release on `configs/check-64.toml` at n = 1, 2 and 0.5, on variants with k up to 3e-2 and dt up to 20000 yr (F up to 2e4) and on n = 3.5 and 4. The C++ and Python counts of bisected cells and Newton iterations agreed where compared (n = 0.5: 4 bisected cells, 8471 iterations; n = 2: 6996; n = 3.5: 4838); with n = 0.5 and k = 1e-2, all 2348 cells bisect and the heights still match bit for bit.
-    - **Independence is limited.** `evolution.cpp` had been read in this session before the script was written, and the SLOPE EXPONENT text in `evolution.hpp` and the Python were written by the same session, so the script checks that the header and the code say the same thing, not the header's soundness. The Newton algorithm itself is checked by the tests (hand case, sweep, agreement with the direct formula, steady relation).
-    - On this map one step never has a cell with `z_up <= b` or a clamp (both counts 0, at every strength tried), so those rules are covered only by the C++ tests.
-    - Breakages made on purpose in the C++ and reverted, each making it fail: d = dx on diagonals (1331 cells differ), the receiver's area (2348), b from the routing surface (1861), the stack walked backwards (1861); and in the Newton path: tolerance 1e-6 (985), pow(d, n) replaced by d (2348), the bracket update swapped (2348), the derivative without n (2271), the bracket test before the stopping test (331). Among the C++ tests, a 1 % error in F failed all three analytic tests, and d = dx on diagonals failed only the steady-state test (a straight channel has no diagonals).
-  - **n ≠ 1** (rules in `sim/evolution.hpp`, SLOPE EXPONENT): x + G·xⁿ = x_up with G = k_dt·A^m / d^n, solved by Newton inside a bracket [0, x_up]. n = 1 keeps the direct formula, and the default map's 100 000 yr run at n = 1 is bit for bit what S23 gave (bedrock compared against `out/s23/rel.lmsnap`, 16 878 566 cell-steps eroded, ledger ratio 0.0061); a test pins the bedrock hash `51cc1f5029ebd590` of six steps from S23's code, taken before the solver was changed. Reports now count bisected and not converged cells and iterations; `lmcli run` prints them for n ≠ 1.
-  - New required config key `[erosion] n`, 0.5 to 4 (the user chose the range); `ErosionConfig::n` starts at 0 so that one built in code without it is refused. Older configs are rejected, as before. The app's panel has an `n` input. **The unit of K does not depend on n** (S has no unit), against what the approved plan said; the comments say so.
-  - Changes from the approved plan and what the checks found:
-    - `check_step.py` takes the uplift and rain from AFTER's saved forcing, not BEFORE's (the plan said BEFORE's), because `lmcli route` snapshots carry the same scalars and no command ran, so they are equal; BEFORE's time must be exactly 0.
-    - The first version tested the bracket before the stopping test. Near convergence rounding can make `next == x`, which is not inside the open bracket, so the cell was thrown back to the middle of a wide bracket and ended on a bisection, with an error of order the tolerance. In the steady-state test at n = 1.5 about 33 cells then kept moving by 100–6000 half-spacings in a cycle and it never settled in 800 steps. The stopping test now comes first (written in the header). The case settles in 108 steps.
-    - The sweep (6 exponents, 4 values of x_up from 1e-10 to 1e3, 9 values of G from 1e-12 to 1e12) found a cell that needed 118 iterations (n = 0.5, x_up = 1e-10, G = 1e12, root about 1e-44, reached by halving). The cap went from 100 to 200. Any cell hitting the cap is counted and keeps its last x, which is inside the bracket; none did in any test or run here.
-  - Checks:
-    - Default map (512²), 100 000 yr in 100 steps, release: at n = 2 with k = 1e-4, 16 473 260 cell-steps eroded, 56 100 338 Newton iterations (3.4 per cell), none bisected or unconverged, ledger ratio 0.0021; erosion stage 5.4 s against 1.2 s at n = 1. The hillshade and rivers of these maps were not looked at (`out/s24/def.lmsnap`, `def2.lmsnap`, not committed).
-    - `check_routing.py` printed `OK` on `check-64` in debug and release. `--check-shading` passes (at most 1 of 255). The debug app ran 14 s with no input and no sanitizer or GL messages; the panel and the new field were not looked at.
-  - Not tested: Save and Load in the app with the new key. The behaviour of the lag case at n ≠ 1 (see S23).
-  - Known limits: `lmcli run` takes K, m and n from the run's config, not from the snapshot. Configs exported before S24 are rejected until `n = 1.0` is added by hand. Newton makes the erosion stage about 4× slower at n = 2. For n < 1 the first Newton step overshoots below zero when G is large and the cell then bisects: 4 of 2348 cells at n = 0.5 with k = 1e-5, all 2348 with k = 1e-2 (check-64, one step); the rest is fast. The knickpoint test has no diagonal steps and the Python check no step with a clamp.
-- Stricter checks (between S24 and S25, approved 2026-12-03): the debug preset turns warnings into errors (`LM_WERROR`), and `ctest` runs `check_routing.py` and `check_step.py` on `check-64` (n = 1, 2, 0.5). 301 tests pass in debug; in release only the 8 Python tests were run. `main()` in `check_step.py` (144 lines) is left for S28.
+- Lake cells never erode: under uplift, a lake whose spill erodes faster than uplift raises it disappears, because the lake bed rises and the spill does not (S23).
+- Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
+- The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
+- After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
+- `check_routing.py` takes the rain from the config text. That is right for `lmcli route` snapshots; if a run ever saves routing fields, it must read the saved scalar (S22).
+- The 3D view's drawing limits: no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
 
 ## Conventions (later steps depend on these)
 

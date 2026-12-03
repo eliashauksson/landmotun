@@ -45,7 +45,7 @@ Step 0 starts only when you say so.
 - Claude summarises the change and points out what most deserves close reading: numerics, units, conservation, anything surprising.
 - You read the diff (`git diff main`), run the app, ask questions and request changes.
 - When you approve, Claude:
-  1. updates `STATUS.md` (what's done, the next step, open questions)
+  1. updates `STATUS.md` (one line in Done, what is not yet checked, known limits, the next step, open questions) and adds the step's full record to the end of `HISTORY.md`
   2. commits on the step branch
   3. merges into `main`
   4. pushes `main` to `origin` (the private GitHub repo), plus the new tag if the step ends a milestone. Step branches stay local.
@@ -60,7 +60,7 @@ Step 0 starts only when you say so.
 
 ```
 landmotun/
-  CMakeLists.txt  CMakePresets.json  PLAN.md  IMPLEMENTATION.md  STATUS.md  THIRD_PARTY.md
+  CMakeLists.txt  CMakePresets.json  PLAN.md  IMPLEMENTATION.md  STATUS.md  HISTORY.md  THIRD_PARTY.md
   configs/          default.toml and test configs
   src/core/         lm_core: Field2D, RNG, hashing, math, timers, ledger  (no SDL or GL)
   src/sim/          lm_sim: noise, terrain, boundaries, routing          (core only)
