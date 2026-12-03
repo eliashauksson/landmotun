@@ -32,3 +32,4 @@ rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast
 [erosion]
 k = 1.0e-5
 m = 0.5
+n = 1.0

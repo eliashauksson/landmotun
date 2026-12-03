@@ -370,8 +370,15 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     print_forcing(lm::rain_scalar_name, forcing.rain_m_per_yr, configured.rain_m_per_yr,
                   from.has_value(), from_fallback);
     std::cout << "erosion: k " << lm::toml_float(config.erosion.k) << ", m "
-              << lm::toml_float(config.erosion.m) << "; " << result.eroded_cells
-              << " cell-steps eroded, " << result.clamped_cells << " of them clamped\n"
+              << lm::toml_float(config.erosion.m) << ", n " << lm::toml_float(config.erosion.n)
+              << "; " << result.eroded_cells << " cell-steps eroded, " << result.clamped_cells
+              << " of them clamped\n";
+    if (config.erosion.n != 1.0) {
+        std::cout << "  slope exponent solver: " << result.iterations << " Newton iterations, "
+                  << result.bisected_cells << " cell-steps bisected, "
+                  << result.unconverged_cells << " not converged\n";
+    }
+    std::cout
               << "rock ledger (m3)\n"
               << "  storage at the start     " << rock.storage_start.value() << '\n'
               << "  in:  uplift              " << rock.inputs.value() << '\n'
