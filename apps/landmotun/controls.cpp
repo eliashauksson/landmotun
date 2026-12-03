@@ -432,10 +432,11 @@ void settings_section(lm::Config& settings) {
     ImGui::InputDouble("rate_m_per_yr", &settings.uplift.rate_m_per_yr, 0.0, 0.0, "%.10g");
 
     // Erosion, too, is only used by `lmcli run` so far (S25 adds stepping to the
-    // app). It goes into the map's config text; k is in m^(1 - 2m) per year.
+    // app). It goes into the map's config text; k is in m^(1 - 2m) per year, for any n.
     ImGui::SeparatorText("Erosion settings");
     ImGui::InputDouble("k", &settings.erosion.k, 0.0, 0.0, "%.10g");
     ImGui::InputDouble("m", &settings.erosion.m, 0.0, 0.0, "%.10g");
+    ImGui::InputDouble("n", &settings.erosion.n, 0.0, 0.0, "%.10g");
 
     ImGui::PopItemWidth();
 }

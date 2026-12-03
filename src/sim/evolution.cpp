@@ -46,11 +46,53 @@ std::string steps_text(double steps) {
     return number(steps) + (steps == 1.0 ? " step" : " steps");
 }
 
+// The root of x + g * x^n = x_up in (0, x_up], by SLOPE EXPONENT of evolution.hpp.
+struct Root {
+    double x = 0.0;
+    int iterations = 0;
+    bool bisected = false;
+    bool converged = false;
+};
+
+Root solve_slope_exponent(double g, double n, double x_up) {
+    Root root;
+    double lo = 0.0;
+    double hi = x_up;
+    double x = x_up;
+    for (int iteration = 1; iteration <= newton_max_iterations; ++iteration) {
+        root.iterations = iteration;
+        const double f = (x + g * std::pow(x, n)) - x_up;
+        if (f == 0.0) {
+            root.converged = true;
+            break;
+        }
+        if (f > 0.0) {
+            hi = x;
+        } else {
+            lo = x;
+        }
+        const double slope = 1.0 + (g * n) * std::pow(x, n - 1.0);
+        double next = x - f / slope;
+        const bool done = std::isfinite(slope) && std::abs(next - x) <= newton_tolerance * next;
+        if (!done && (!std::isfinite(slope) || !(next > lo && next < hi))) {
+            next = 0.5 * (lo + hi);
+            root.bisected = true;
+        }
+        x = next;
+        if (done) {
+            root.converged = true;
+            break;
+        }
+    }
+    root.x = x;
+    return root;
+}
+
 }  // namespace
 
 ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill& fill,
                                  const FlowRouting& routing, const Field2D<double>& area_m2,
-                                 double k_dt, double m) {
+                                 double k_dt, double m, double n) {
     const auto same_grid = [&bedrock](const auto& field) {
         return field.nx() == bedrock.nx() && field.ny() == bedrock.ny();
     };
@@ -65,6 +107,10 @@ ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill&
     if (!(m >= 0.0 && m <= 2.0)) {
         throw std::invalid_argument("erode_stream_power: m must be between 0 and 2");
     }
+    if (!(n >= 0.5 && n <= 4.0)) {
+        throw std::invalid_argument("erode_stream_power: n must be between 0.5 and 4");
+    }
+    const bool direct = n == 1.0;
 
     const auto width = static_cast<std::uint32_t>(bedrock.nx());
     const double dx = bedrock.dx();
@@ -90,8 +136,19 @@ ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill&
             continue;
         }
         const bool diagonal = c % width != r % width && c / width != r / width;
-        const double f = (k_dt * std::pow(area[c], m)) / (diagonal ? diagonal_m : dx);
-        double z = (z_up + f * b) / (1.0 + f);
+        const double d = diagonal ? diagonal_m : dx;
+        double z;
+        if (direct) {
+            const double f = (k_dt * std::pow(area[c], m)) / d;
+            z = (z_up + f * b) / (1.0 + f);
+        } else {
+            const double g = (k_dt * std::pow(area[c], m)) / std::pow(d, n);
+            const Root root = solve_slope_exponent(g, n, z_up - b);
+            z = b + root.x;
+            report.iterations += static_cast<std::size_t>(root.iterations);
+            report.bisected_cells += root.bisected ? 1 : 0;
+            report.unconverged_cells += root.converged ? 0 : 1;
+        }
         bool clamped = false;
         if (z < b) {
             z = b;
@@ -136,6 +193,9 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionCo
     if (!(erosion.m >= 0.0 && erosion.m <= 2.0)) {
         throw std::invalid_argument("advance: erosion m must be between 0 and 2");
     }
+    if (!(erosion.n >= 0.5 && erosion.n <= 4.0)) {
+        throw std::invalid_argument("advance: erosion n must be between 0.5 and 4");
+    }
     const double k_dt = erosion.k * (dt_s / seconds_per_year);
     if (!std::isfinite(k_dt)) {
         throw std::invalid_argument("advance: erosion in one step is not finite");
@@ -178,9 +238,16 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionCo
             largest_height_m = std::max(largest_height_m, std::abs(z));
         }
         largest_height_m += rise;
-        const double largest_f =
-            (k_dt * std::pow(largest_area_m2, erosion.m)) / bedrock.dx();
-        if (!(std::isfinite(largest_f) && std::isfinite((1.0 + largest_f) * largest_height_m))) {
+        const double largest_f = erosion.n == 1.0
+                                     ? (k_dt * std::pow(largest_area_m2, erosion.m)) / bedrock.dx()
+                                     : (k_dt * std::pow(largest_area_m2, erosion.m)) /
+                                           std::pow(bedrock.dx(), erosion.n);
+        const bool safe =
+            erosion.n == 1.0
+                ? std::isfinite(largest_f) && std::isfinite((1.0 + largest_f) * largest_height_m)
+                : std::isfinite(largest_f) &&
+                      std::isfinite(largest_f * std::pow(2.0 * largest_height_m, erosion.n));
+        if (!safe) {
             throw std::invalid_argument(
                 "advance: erosion in one step would overflow (k, the step and the drainage area "
                 "are too large)");
@@ -215,11 +282,14 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionCo
     if (erodes) {
         const ScopedTimer timer("erosion", timings);
         const ErosionReport eroded =
-            erode_stream_power(bedrock, fill, routing, drainage.area_m2, k_dt, erosion.m);
+            erode_stream_power(bedrock, fill, routing, drainage.area_m2, k_dt, erosion.m, erosion.n);
         report.erosion_m3 = eroded.volume_m3;
         report.rounding_m3 += eroded.rounding_m3;
         report.eroded_cells = eroded.eroded_cells;
         report.clamped_cells = eroded.clamped_cells;
+        report.bisected_cells = eroded.bisected_cells;
+        report.unconverged_cells = eroded.unconverged_cells;
+        report.iterations = eroded.iterations;
     }
     world.time_s += dt_s;
     return report;
@@ -248,6 +318,9 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         result.rock.outputs.add(step.erosion_m3);
         result.eroded_cells += step.eroded_cells;
         result.clamped_cells += step.clamped_cells;
+        result.bisected_cells += step.bisected_cells;
+        result.unconverged_cells += step.unconverged_cells;
+        result.iterations += step.iterations;
         rounding_m3.add(step.rounding_m3);
         for (const Timing& timing : step_timings) {
             for (Timing& total : result.timings) {

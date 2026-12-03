@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step.
 
 ## Current step
 
-S23 (implicit stream power, n = 1) is approved and merged into `main`; S22 was the first step of M3. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S24.
+S24 (analytic checks, then n ≠ 1) is approved and merged into `main`; S22 was the first step of M3. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S25.
 
 ## Done
 
@@ -311,6 +311,36 @@ S23 (implicit stream power, n = 1) is approved and merged into `main`; S22 was t
   - Not tested: the lag case where a river mouth is left below a lake level raised by uplift. At n = 1 with one K it could not be built: the spill has at least the mouth's F, so the mouth ends at or above the spill. The case where the lake level drops is tested by hand over two steps.
   - Known limits: lake cells never erode, so under uplift a lake whose spill erodes faster than uplift raises it disappears (the lake bed rises, the spill does not). K and m are the same everywhere. n is fixed at 1 until S24.
 
+- S24: analytic checks, then n ≠ 1. 293 tests, passing in debug and release. Approved by the user on 2026-12-03; no separate results of the checks in the app (the `n` field in the panel, Generate) were reported.
+  - **Knickpoint** (`tests/test_evolution.cpp`): a straight channel of 3 rows, m = 1, a made-up area, steady start, outlet lowered by 10 m. The step is linear in the deficit e = background − z, so the cut length dx·Σe/Δ grows by exactly F·dx = k·A^m·dt per step less F·dx·e_last/Δ, the little the implicit step carries to the end of the channel (the plan left that term out; the test asserts e_last/Δ < 1e-3 at every step). The test asserts it to 1e-9·dx per step for dx in {100, 37.5} and F in {0.25, 1, 4}. Halving dx and dt together (F = 0.5, 4 levels): the L1 error shrinks at order 0.49–0.50 (a step is smeared with a width that grows like √dx) and the half-height offset at order 1.00–1.02 (about 0.17 cells at every level). The test asserts only that both shrink, by at least 1.2× and 1.5× per halving.
+  - **Steady state** (`run_to_steady`, `check_steady`): `advance` on a 32 × 24 map (200 m cells, seed 7, closed west edge, sea and lakes) until receivers are the same in two steps and no cell moves by more than 4 half-spacings, then `k·A^m·((z−b)/d)^n = U` for each of the 431 eroding cells on the last routing, within a rounding allowance. The allowance is (8u + 4u(1+F))·max(|z|,|b|)/(F·(z−b)) times n, from F(z−b) = U·dt + (z_old − z_new) + e(1+F). A first allowance of a fixed multiple of u failed for the smaller step, because rounding at a fixed point is amplified by (1+F)/F. Worst deviation over allowance, and steps to settle:
+
+    | k | m | n | dt (yr) | Steps | Worst ratio |
+    |---|---|---|---|---|---|
+    | 1e-4 | 0.5 | 1 | 10000 | 98 | 0.45 |
+    | 1e-4 | 0.5 | 1 | 4000 | 188 | 0.38 |
+    | 1e-6 | 1 | 1 | 10000 | 58 | 0.62 |
+    | 1e-4 | 0.5 | 2 | 10000 | 166 | 2e-4 |
+    | 1e-4 | 0.5 | 0.5 | 10000 | 25 | 3e-4 |
+    | 1e-3 | 0.4 | 1.5 | 10000 | 108 | 2e-4 |
+
+    The test reports the receiver changes of every 10th step: they were a few to a dozen early on and 0 from about step 60 on (one change at step 51 at n = 2), and all six cases settled. For n ≠ 1 the allowance adds the Newton stopping term, which dominates, so those ratios are small: the real error is far below it. The two surfaces from the two dt values are not compared.
+  - **Python one-step check** `tools/python/check_step.py BEFORE AFTER` (BEFORE from `lmcli route <config> --save --routing`, AFTER from `lmcli run <config> --from BEFORE --years <one step> --save`). It reuses the fill, routing and drainage functions of `check_routing.py`, takes the step length as the difference of the two times, forcing from AFTER's scalars, and erodes in ascending order of the routing surface (no stack). `OK` in debug and release on `configs/check-64.toml` at n = 1, 2 and 0.5, on variants with k up to 3e-2 and dt up to 20000 yr (F up to 2e4) and on n = 3.5 and 4. The C++ and Python counts of bisected cells and Newton iterations agreed where compared (n = 0.5: 4 bisected cells, 8471 iterations; n = 2: 6996; n = 3.5: 4838); with n = 0.5 and k = 1e-2, all 2348 cells bisect and the heights still match bit for bit.
+    - **Independence is limited.** `evolution.cpp` had been read in this session before the script was written, and the SLOPE EXPONENT text in `evolution.hpp` and the Python were written by the same session, so the script checks that the header and the code say the same thing, not the header's soundness. The Newton algorithm itself is checked by the tests (hand case, sweep, agreement with the direct formula, steady relation).
+    - On this map one step never has a cell with `z_up <= b` or a clamp (both counts 0, at every strength tried), so those rules are covered only by the C++ tests.
+    - Breakages made on purpose in the C++ and reverted, each making it fail: d = dx on diagonals (1331 cells differ), the receiver's area (2348), b from the routing surface (1861), the stack walked backwards (1861); and in the Newton path: tolerance 1e-6 (985), pow(d, n) replaced by d (2348), the bracket update swapped (2348), the derivative without n (2271), the bracket test before the stopping test (331). Among the C++ tests, a 1 % error in F failed all three analytic tests, and d = dx on diagonals failed only the steady-state test (a straight channel has no diagonals).
+  - **n ≠ 1** (rules in `sim/evolution.hpp`, SLOPE EXPONENT): x + G·xⁿ = x_up with G = k_dt·A^m / d^n, solved by Newton inside a bracket [0, x_up]. n = 1 keeps the direct formula, and the default map's 100 000 yr run at n = 1 is bit for bit what S23 gave (bedrock compared against `out/s23/rel.lmsnap`, 16 878 566 cell-steps eroded, ledger ratio 0.0061); a test pins the bedrock hash `51cc1f5029ebd590` of six steps from S23's code, taken before the solver was changed. Reports now count bisected and not converged cells and iterations; `lmcli run` prints them for n ≠ 1.
+  - New required config key `[erosion] n`, 0.5 to 4 (the user chose the range); `ErosionConfig::n` starts at 0 so that one built in code without it is refused. Older configs are rejected, as before. The app's panel has an `n` input. **The unit of K does not depend on n** (S has no unit), against what the approved plan said; the comments say so.
+  - Changes from the approved plan and what the checks found:
+    - `check_step.py` takes the uplift and rain from AFTER's saved forcing, not BEFORE's (the plan said BEFORE's), because `lmcli route` snapshots carry the same scalars and no command ran, so they are equal; BEFORE's time must be exactly 0.
+    - The first version tested the bracket before the stopping test. Near convergence rounding can make `next == x`, which is not inside the open bracket, so the cell was thrown back to the middle of a wide bracket and ended on a bisection, with an error of order the tolerance. In the steady-state test at n = 1.5 about 33 cells then kept moving by 100–6000 half-spacings in a cycle and it never settled in 800 steps. The stopping test now comes first (written in the header). The case settles in 108 steps.
+    - The sweep (6 exponents, 4 values of x_up from 1e-10 to 1e3, 9 values of G from 1e-12 to 1e12) found a cell that needed 118 iterations (n = 0.5, x_up = 1e-10, G = 1e12, root about 1e-44, reached by halving). The cap went from 100 to 200. Any cell hitting the cap is counted and keeps its last x, which is inside the bracket; none did in any test or run here.
+  - Checks:
+    - Default map (512²), 100 000 yr in 100 steps, release: at n = 2 with k = 1e-4, 16 473 260 cell-steps eroded, 56 100 338 Newton iterations (3.4 per cell), none bisected or unconverged, ledger ratio 0.0021; erosion stage 5.4 s against 1.2 s at n = 1. The hillshade and rivers of these maps were not looked at (`out/s24/def.lmsnap`, `def2.lmsnap`, not committed).
+    - `check_routing.py` printed `OK` on `check-64` in debug and release. `--check-shading` passes (at most 1 of 255). The debug app ran 14 s with no input and no sanitizer or GL messages; the panel and the new field were not looked at.
+  - Not tested: Save and Load in the app with the new key. The behaviour of the lag case at n ≠ 1 (see S23).
+  - Known limits: `lmcli run` takes K, m and n from the run's config, not from the snapshot. Configs exported before S24 are rejected until `n = 1.0` is added by hand. Newton makes the erosion stage about 4× slower at n = 2. For n < 1 the first Newton step overshoots below zero when G is large and the cell then bisects: 4 of 2348 cells at n = 0.5 with k = 1e-5, all 2348 with k = 1e-2 (check-64, one step); the rest is fast. The knickpoint test has no diagonal steps and the Python check no step with a clamp.
+
 ## Conventions (later steps depend on these)
 
 - **The noise definition is frozen** (written out in `src/sim/noise.hpp`): lattice hash, 16-entry gradient table, quintic fade, blend order. Changing any of it changes all generated terrain and breaks golden hashes. Pinned values in `tests/test_noise.cpp` come from a separate Python version written from the header (not committed).
@@ -339,9 +369,10 @@ S23 (implicit stream power, n = 1) is approved and merged into `main`; S22 was t
 - **Snapshot compatibility:** version 2 is written; versions 1 and 2 are read. A new `f64` field or scalar keeps version 2. A layout change or a new type needs version 3. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock`, `sediment` and the forcing scalars, and ignores other fields and scalars, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
 - **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config. A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
 - **The step, command and ledger rules** are written out in `src/sim/evolution.hpp` and `src/sim/commands.hpp`. Time is built up by adding `dt_s`, which is what lets a split run match a single one. Pending commands are not saved: whoever drives the run queues them again.
-- **The erosion rules are in `sim/evolution.hpp`**, clamp order included. S24's Python version must reproduce them from the header. `erode_stream_power` takes the area as an argument so that S24's knickpoint test can supply its own.
+- **The erosion rules are in `sim/evolution.hpp`**, clamp order and the Newton iteration for n ≠ 1 included. `tools/python/check_step.py` is the second version of one step and reproduces them bit for bit; after any change to the rules, run it (it is not part of `ctest`) on `lmcli route <config> --save A --routing` and `lmcli run <config> --from A --years <one step> --save B`, at n = 1 and at another n. `erode_stream_power` takes the area as an argument so that a test can supply its own.
+- **`[erosion] n` is 0.5 to 4 and required.** n = 1 (exactly) is the direct formula and must stay bit for bit (a pinned hash). The stopping test comes before the bracket test in the Newton loop; do not swap them (see S24). K's unit is m^(1 - 2m) per year for every n.
 - **The rock ledger's limit covers uplift and erosion:** per cell, half the spacing of doubles at the stored height after uplift and at each erosion; plus `4u` times the four totals' sizes. A cell changed but not recorded shows up; a wrong formula does not (the tests catch that).
-- **K and m belong to the run's config,** not to the world: they are not saved in snapshots, and `lmcli run --from` reads them from its config. Base level is found again at the start of every step.
+- **K, m and n belong to the run's config,** not to the world: they are not saved in snapshots, and `lmcli run --from` reads them from its config. Base level is found again at the start of every step.
 - **Snapshot checksums are CRC-32**, which Python checks with `zlib.crc32`. FNV-1a stays for golden hashes. Snapshots allow 1..65536 cells per side (configs allow 2..16384).
 - **Python snapshot arrays are south-up:** `read_snapshot` returns shape `(ny, nx)` with cell `(i, j)` at `arr[j, i]`; plot with `origin="lower"`. This is the opposite of `read_pgm16`.
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
@@ -381,7 +412,7 @@ S23 (implicit stream power, n = 1) is approved and merged into `main`; S22 was t
 
 ## Next action
 
-S24: analytic checks, then n ≠ 1 (`IMPLEMENTATION.md`, M3), on a new `step/s24-...` branch.
+S25: geological mode in the app (`IMPLEMENTATION.md`, M3), on a new `step/s25-...` branch.
 
 ## Open questions
 

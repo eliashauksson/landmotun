@@ -6,10 +6,14 @@
 // (no fused multiply-add):
 //   0. Everything that can be refused is checked before any height changes, so
 //      a refused step leaves the world as it was: dt_s, the forcing, the rise
-//      (below), the grids, erosion.k finite and >= 0, erosion.m in 0..2, k_dt (below) finite and, when erosion runs, F (below) finite and
-//      F * (the largest |height| after uplift) finite at the largest drainage
-//      area, with d = dx. F grows with the area and with 1 / d, and every
-//      height lies within that largest one, so nothing later can overflow.
+//      (below), the grids, erosion.k finite and >= 0, erosion.m in 0..2,
+//      erosion.n in 0.5..4, k_dt (below) finite and, when erosion runs, F (below)
+//      finite and F * (the largest |height| after uplift) finite at the largest
+//      drainage area, with d = dx. F grows with the area and with 1 / d, and every
+//      height lies within that largest one, so nothing later can overflow. For
+//      n != 1, the same with G (below) in place of F: G finite and
+//      G * (2 * the largest |height after uplift|)^n finite, with d = dx. A height
+//      above a base is at most twice the largest |height|.
 //      When erosion runs (k_dt != 0), sediment must also be 0 everywhere until
 //      M4, since erosion lowers bedrock only. With k_dt == 0 it may be anything.
 //   1. Base level is found from the ground at the start of the step: the
@@ -35,8 +39,8 @@
 // brought down to sea level (only by rounding, or with a very large F, since the
 // formula stays above its base) is sea from the next step on.
 //
-// STREAM POWER, E = k * A^m * S (n = 1), solved implicitly (Braun & Willett
-// 2013) along the routing stack, so a cell sees its receiver's new height.
+// STREAM POWER, E = k * A^m * S^n, solved implicitly (Braun & Willett 2013)
+// along the routing stack, so a cell sees its receiver's new height.
 // erode_stream_power walks routing.stack forwards (receivers first). For each
 // cell c:
 //   - A base-level cell and a lake cell (lake_depth > 0) do not erode. A lake
@@ -53,15 +57,48 @@
 //     and where receivers were chosen on the routing surface.
 //   - d = dx if r is in the same row or column, and std::sqrt(2.0) * dx if not
 //     (the expression of flow.hpp).
-//   - F = (k_dt * std::pow(area_m2[c], m)) / d
-//   - z = (z_up + F * b) / (1.0 + F)
-//     then z = std::max(z, b), then z = std::min(z, z_up), in that order. The
-//     two clamps can change a result only by rounding: they make sure that a
-//     cell is never raised and never lowered below its base. Cells for which a
-//     clamp changed z are counted.
+//   - n = 1 (exactly): F = (k_dt * std::pow(area_m2[c], m)) / d and
+//     z = (z_up + F * b) / (1.0 + F).
+//   - Any other n: SLOPE EXPONENT below gives x, and z = b + x.
+//   Then z = std::max(z, b), then z = std::min(z, z_up), in that order. The
+//   two clamps can change a result only by rounding: they make sure that a
+//   cell is never raised and never lowered below its base. Cells for which a
+//   clamp changed z are counted.
 //   - bedrock[c] = z. The erosion of the cell is the double z_up - z.
-// K is in m^(1 - 2m) per year (m = 0.5: 1/yr), A in m^2, S has no unit. With
-// k_dt == 0, F is 0 and z is z_up exactly, but the step does not call it.
+// K is in m^(1 - 2m) per year (m = 0.5: 1/yr), A in m^2, S has no unit, so n
+// does not change K's unit. With k_dt == 0, F is 0 and z is z_up exactly, but the
+// step does not call it.
+//
+// SLOPE EXPONENT. With x = z - b, x_up = z_up - b > 0 and
+//   G = (k_dt * std::pow(area_m2[c], m)) / std::pow(d, n),
+// the implicit step z = z_up - k_dt * A^m * ((z - b) / d)^n is
+//   x + G * x^n = x_up.
+// The left side grows with x, is 0 at x = 0 and G * x_up^n above x_up at
+// x = x_up, so there is exactly one root, in (0, x_up]. It is found by Newton's
+// method kept inside a bracket (newton_tolerance and newton_max_iterations are
+// below):
+//   lo = 0, hi = x_up, x = x_up
+//   for iteration = 1 ... newton_max_iterations:
+//     f = (x + G * pow(x, n)) - x_up
+//     if f == 0: the root is x; stop
+//     if f > 0: hi = x, else lo = x
+//     slope = 1.0 + (G * n) * pow(x, n - 1.0)
+//     next = x - f / slope
+//     done = slope is finite and |next - x| <= newton_tolerance * next
+//     if not done and (slope is not finite or not (lo < next < hi)):
+//       next = 0.5 * (lo + hi), and the cell is counted as bisected
+//     x = next
+//     if done: stop
+//   The stopping test comes before the bracket test, so that a step smaller than
+//   the rounding of x (where next == x, which is not inside the open bracket) ends
+//   the loop, instead of throwing x back to the middle of a wide bracket. A cell
+//   therefore always ends on a small Newton step or on f == 0, never on a bisection.
+//   If the loop ends without a stop, the cell is counted as not converged and
+//   keeps the last x. Newton from x_up never leaves the bracket for n > 1 (the
+//   left side is convex there), and for n < 1 it can, in the first step, since
+//   the slope is unbounded at 0; the bracket then bisects. After a stopping step
+//   of at most newton_tolerance * x, the root's error is far smaller still (Newton
+//   is quadratic), so it does not show above the rounding of the heights.
 //
 // A lake's level follows the erosion of its spill one step late, since each
 // step uses the water of the start of the step. A river mouth can therefore be
@@ -125,6 +162,9 @@ struct StepReport {
     double rounding_m3 = 0.0;  // the step's part "Cells" of the ledger's limit, m^3
     std::size_t eroded_cells = 0;
     std::size_t clamped_cells = 0;  // eroded cells where a clamp changed the result
+    std::size_t bisected_cells = 0;     // eroded cells where SLOPE EXPONENT bisected (n != 1)
+    std::size_t unconverged_cells = 0;  // eroded cells that did not converge (n != 1)
+    std::size_t iterations = 0;         // Newton iterations over all cells (n != 1)
 };
 
 // What erode_stream_power did.
@@ -133,19 +173,26 @@ struct ErosionReport {
     double rounding_m3 = 0.0;  // its part "Cells" of the ledger's limit, m^3
     std::size_t eroded_cells = 0;
     std::size_t clamped_cells = 0;
+    std::size_t bisected_cells = 0;
+    std::size_t unconverged_cells = 0;
+    std::size_t iterations = 0;
 };
+
+// The stopping rule and the cap of SLOPE EXPONENT.
+inline constexpr double newton_tolerance = 1e-12;
+inline constexpr int newton_max_iterations = 200;
 
 // The erosion of STREAM POWER, in place on bedrock, which must already hold
 // the heights after uplift. fill and routing are those of the ground at the
 // start of the step, and area_m2 is on their grid: a drainage area in m^2 for
 // each cell, from accumulate_drainage or, in a test, made up. k_dt is
-// k * (dt in years) and m the exponent. Throws std::invalid_argument, before
-// any height changes, for grids that differ, a k_dt that is not finite or is
-// negative, or an m outside 0..2. Overflow of F is not checked here: advance
+// k * (dt in years), m the area exponent and n the slope exponent. Throws
+// std::invalid_argument, before any height changes, for grids that differ, a k_dt
+// that is not finite or is negative, an m outside 0..2 or an n outside 0.5..4. Overflow of F is not checked here: advance
 // does it, with the numbers of this step.
 ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill& fill,
                                  const FlowRouting& routing, const Field2D<double>& area_m2,
-                                 double k_dt, double m);
+                                 double k_dt, double m, double n);
 
 // One step, with the world's forcing as it is: no commands. Appends the times
 // of the stages "fill", "routing" and "drainage" (the last two only if erosion
@@ -164,6 +211,9 @@ struct RunResult {
     double rock_limit_m3 = 0.0;  // see ITS LIMIT
     std::size_t eroded_cells = 0;   // cell-steps that eroded, over all steps
     std::size_t clamped_cells = 0;  // of those, where a clamp changed the result
+    std::size_t bisected_cells = 0;     // of those, bisected (n != 1)
+    std::size_t unconverged_cells = 0;  // of those, not converged (n != 1)
+    std::size_t iterations = 0;         // Newton iterations over all of them (n != 1)
     // The time of each stage, added up over the steps: "fill", "routing",
     // "drainage", "uplift", "erosion". Stages that did not run are 0.
     std::vector<Timing> timings;

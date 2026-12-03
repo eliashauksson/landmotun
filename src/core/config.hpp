@@ -86,10 +86,14 @@ struct UpliftConfig {
 // drives the world, so they are not saved as forcing: a run takes them from its
 // config.
 struct ErosionConfig {
-    // Erodibility. Its unit depends on m: E is in m/yr and S has none, so k is
-    // in m^(1 - 2m) per year. For m = 0.5 that is 1/yr. At most m = 2 is allowed.
+    // E = k * A^m * S^n. E is in m/yr, A in m^2 and S (a slope) has no unit, so
+    // k is in m^(1 - 2m) per year whatever n is. For m = 0.5 that is 1/yr.
     double k = 0.0;  // >= 0; 0 switches erosion off
     double m = 0.0;  // area exponent, 0..2
+    // Slope exponent, 0.5..4. It starts at 0, which every range check refuses, so
+    // that a config built in code without it fails loudly. n = 1 uses a direct
+    // formula, any other n a Newton iteration (sim/evolution.hpp).
+    double n = 0.0;
 
     bool operator==(const ErosionConfig&) const = default;
 };
