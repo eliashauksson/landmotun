@@ -1,0 +1,38 @@
+# Working on landmotun
+
+This file is loaded every session. The session routine (start, branch, review, approval, merge, push) is in `IMPLEMENTATION.md` under "How every session runs". Follow it. This file adds the checks that routine relies on. `STATUS.md` says where things stand. Read its Current step, Conventions and Open questions before starting.
+
+## Before writing code
+
+- In the first message, name the Conventions this step touches: frozen definitions, rules that exist twice, config keys, the snapshot version, the Python second definitions.
+- Build only what the step asks for. Add no options, abstractions or extension points for later steps. An abstraction needs a second user now, not later.
+- Anything noticed but out of scope goes into Open questions in `STATUS.md`, not into the code.
+
+## Checks before the user reviews
+
+Do all of these before showing the step. The summary lists each one with its result. Write "not affected" where a check doesn't apply; never leave one out.
+
+1. **Build and tests.** Run `echo '{}' | .claude/hooks/test-on-stop.sh` (the stop hook's script: debug build plus `ctest`; it records a pass so the hook doesn't repeat it). Show the end of `build/debug/claude-stop-hook.log`. Run the step's "done when" commands and show their output.
+2. **Second definitions.** `ctest` runs `check_routing.py` and `check_step.py` on `check-64` at n = 1, 2 and 0.5. If the step changed the fill, routing, drainage or erosion in a way those cases don't reach, also run them by hand on a config that does.
+3. **Rules that exist twice.** If the step touched one copy of a rule Conventions lists as existing twice or three times (colour ramp, lighting normal, river coverage, mesh vertices, haze), change every copy and say so.
+4. **Self-review.** Read all of `git diff main` as a reviewer would: correctness, edge cases, units, conservation, error paths. Then run `/code-review high` on the diff and fix the findings that hold up.
+5. **Simplify.** Run `/simplify` on the step's diff. Remove any debug output, dead code, unused parameters or duplication the step added.
+6. **Size.** Name every function the step created or lengthened that is now over 60 lines, and every non-test source file now over 600 lines, with a reason for each. Don't refactor existing long functions mid-step. List them for the next buffer step.
+7. **Docs.** A new rule that later steps rely on goes into Conventions, or into a header comment that Conventions points to. When a rule changes, search the repo for older statements of it (`STATUS.md`, `docs/`, comments) and update them all. A new config key goes into every file in `configs/`. Update the model card if a process changed.
+
+Then say what most deserves close reading (numerics, units, conservation, anything surprising) and what wasn't checked, and why.
+
+## Buffer steps (milestone review)
+
+These come on top of what `IMPLEMENTATION.md` lists for the step:
+
+- **Complexity.** Review the largest files and functions, duplication across files, and dead code. Propose refactors and do the ones the user approves. Already long: `run()` in `apps/landmotun/main.cpp` (about 200 lines) and `advance()` in `src/sim/evolution.cpp` (about 120).
+- **Rules that exist twice.** For each one, check whether a copy can go or a test can check that the copies match.
+- **Conventions.** Remove entries that no longer hold and merge overlaps. Shorten an entry that a test now enforces to a pointer to that test.
+- **Plan.** Check that what was built still matches the decision log in `PLAN.md`, and raise any drift.
+
+## Not forgetting as the project grows
+
+- If a test or script can check a rule, add the check. A written rule is the fallback.
+- Put a rule next to the code it governs, as a header comment, and point to it from Conventions.
+- Keep this file under about 60 lines. Anything that belongs to one step or one area goes into `STATUS.md` or the code.
