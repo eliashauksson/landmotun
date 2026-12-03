@@ -141,7 +141,7 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 | Area grows linearly down a ramp; a symmetric cone drains symmetrically; the ledger closes on terrain; every field follows its definition; zero rain; bad input; snapshots | `tests/test_drainage.cpp` |
 | Compensated sums and the ledger's residual | `tests/test_ledger.cpp` |
 
-`check_routing.py` is not run by `ctest`. Run it after any change to the fill, routing or drainage. A change of definition goes into the headers first, then into the script from the headers.
+`ctest` runs `check_routing.py` on `configs/check-64.toml` (test `python: check_routing.py on check-64`). For any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
 
 ## Cost
 

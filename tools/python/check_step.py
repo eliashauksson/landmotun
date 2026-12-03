@@ -1,6 +1,6 @@
 """Check one C++ erosion step against a naive Python version.
 
-Usage: tools/.venv/bin/python tools/python/check_step.py BEFORE AFTER
+Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection] BEFORE AFTER
 
 BEFORE must come from `lmcli route <config> --save BEFORE --routing` (time 0).
 AFTER must come from `lmcli run <config> --from BEFORE --years <one step> --save AFTER`,
@@ -108,6 +108,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("before", type=Path)
     parser.add_argument("after", type=Path)
+    parser.add_argument(
+        "--expect-bisection",
+        action="store_true",
+        help="also fail if no cell bisected, for a case meant to check the bisection",
+    )
     args = parser.parse_args()
 
     try:
@@ -237,6 +242,9 @@ def main() -> int:
         wrong += 1
     if wrong:
         print("FAIL: the step differs")
+        return 1
+    if args.expect_bisection and stats["cells where the solver bisected"] == 0:
+        print("FAIL: the step matches, but no cell bisected, so the bisection was not checked")
         return 1
     print("OK: bedrock and sediment match bit for bit")
     return 0

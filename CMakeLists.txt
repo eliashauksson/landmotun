@@ -20,6 +20,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(LM_SANITIZE "Build our targets with AddressSanitizer and UBSan" OFF)
+option(LM_WERROR "Treat warnings in our own code as errors" OFF)
 option(LM_BUILD_TESTS "Build the Catch2 test suite" ON)
 
 # --- Shared option targets (linked PRIVATE to our own targets only) ---------
@@ -32,6 +33,11 @@ target_compile_options(lm_warnings INTERFACE
     # No fused multiply-add contraction: results must not depend on
     # whether the compiler chose to fuse a*b+c.
     -ffp-contract=off)
+# On in the debug preset, which every step builds and tests. Off in release:
+# GCC's optimiser adds flow-based warnings there that can be false alarms.
+if(LM_WERROR)
+    target_compile_options(lm_warnings INTERFACE -Werror)
+endif()
 
 add_library(lm_sanitize INTERFACE)
 if(LM_SANITIZE)
