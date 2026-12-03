@@ -1,0 +1,292 @@
+#include "session/sim_thread.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+#include <utility>
+
+#include "core/timer.hpp"
+#include "core/units.hpp"
+#include "io/config.hpp"
+#include "session/failure.hpp"
+#include "sim/evolution.hpp"
+
+namespace lm {
+namespace {
+
+using Clock = std::chrono::steady_clock;
+
+// The longest wait between two limited steps, far beyond any use and well
+// within what the clock's integers hold.
+constexpr double longest_wait_s = 1e9;
+
+}  // namespace
+
+RunSettings run_settings(const Config& config) {
+    return {config.boundary, config.erosion, config.time.dt_yr * seconds_per_year,
+            format_config(config, resolved_config_header())};
+}
+
+SimThread::SimThread() : thread_([this] { work(); }) {}
+
+SimThread::~SimThread() {
+    {
+        const std::lock_guard lock(mutex_);
+        quit_ = true;
+    }
+    wake_.notify_all();
+    thread_.join();
+}
+
+void SimThread::adopt(World world) {
+    {
+        const std::lock_guard lock(mutex_);
+        adopted_ = std::move(world);
+        has_world_ = true;
+        stop();
+        changes_.clear();
+        picture_.reset();
+        steps_ = 0;
+    }
+    wake_.notify_all();
+}
+
+void SimThread::play(RunSettings settings) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (!has_world_ || job_) {
+            return;
+        }
+        settings_ = std::move(settings);
+        playing_ = true;
+        single_steps_ = 0;
+    }
+    wake_.notify_all();
+}
+
+void SimThread::pause() {
+    {
+        const std::lock_guard lock(mutex_);
+        stop();
+    }
+    wake_.notify_all();
+}
+
+void SimThread::step(RunSettings settings) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (!has_world_ || playing_ || job_) {
+            return;
+        }
+        settings_ = std::move(settings);
+        ++single_steps_;
+    }
+    wake_.notify_all();
+}
+
+void SimThread::set_max_steps_per_second(double rate) {
+    {
+        const std::lock_guard lock(mutex_);
+        max_rate_ = rate;
+    }
+    wake_.notify_all();
+}
+
+void SimThread::set_forcing_now(CommandKind kind, double value) {
+    CommandQueue().push({0.0, kind, value});  // refuses a bad value here, not later
+    {
+        const std::lock_guard lock(mutex_);
+        changes_.push_back({0.0, kind, value});
+    }
+    wake_.notify_all();
+}
+
+void SimThread::generate(Config config) {
+    start_job({"Generate", [config = std::move(config)] {
+                   NewMap made;
+                   made.map = generate_map(config);
+                   made.message = "generated";
+                   return made;
+               }});
+}
+
+void SimThread::load(std::filesystem::path path, Config panel_settings) {
+    start_job({"Load", [path = std::move(path), panel = std::move(panel_settings)] {
+                   LoadedMap loaded = load_map(path, panel);
+                   NewMap made;
+                   made.map = std::move(loaded.map);
+                   made.settings = std::move(loaded.settings);
+                   made.message = std::move(loaded.message);
+                   return made;
+               }});
+}
+
+void SimThread::start_job(Job job) {
+    {
+        const std::lock_guard lock(mutex_);
+        if (job_) {
+            return;
+        }
+        job_ = std::move(job);
+        stop();
+    }
+    wake_.notify_all();
+}
+
+SimUpdate SimThread::poll() {
+    SimUpdate update;
+    {
+        const std::lock_guard lock(mutex_);
+        update.picture = std::exchange(picture_, std::nullopt);
+        update.new_map = std::exchange(new_map_, std::nullopt);
+        update.error = std::exchange(error_, std::nullopt);
+        SimStatus& status = update.status;
+        status.playing = playing_;
+        status.busy = job_.has_value();
+        status.idle =
+            waiting_ && !status.playing && !status.busy && single_steps_ == 0 && !adopted_;
+        status.steps = steps_;
+        status.pending_changes = changes_.size();
+    }
+    // The picture slot is free again.
+    if (update.picture) {
+        wake_.notify_all();
+    }
+    return update;
+}
+
+void SimThread::work() {
+    std::unique_lock lock(mutex_);
+    while (!quit_) {
+        waiting_ = false;
+        if (adopted_) {
+            world_ = std::exchange(adopted_, std::nullopt);
+            stale_ = false;
+        } else if (job_) {
+            // Before a picture of the run it stops, so that it is not kept waiting.
+            make_new_map(lock);
+        } else if (stale_ && (!picture_ || !stepping())) {
+            make_picture(lock);
+        } else if (stepping()) {
+            if (single_steps_ == 0 && max_rate_ > 0.0 && step_start_) {
+                const std::chrono::duration<double> wait(
+                    std::min(1.0 / max_rate_, longest_wait_s));
+                const auto due =
+                    *step_start_ + std::chrono::duration_cast<Clock::duration>(wait);
+                if (Clock::now() < due) {
+                    // Pause, quit and a new rate wake this early.
+                    wake_.wait_until(lock, due);
+                    continue;
+                }
+            }
+            take_step(lock);
+        } else {
+            waiting_ = true;
+            wake_.wait(lock);
+        }
+    }
+}
+
+void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
+    stale_ = false;  // also after a failure, which would only repeat
+    lock.unlock();
+    Picture picture;
+    const auto failure = failure_of("Picture", [&] {
+        const auto start = Clock::now();
+        MapData& map = picture.map;
+        map.world = *world_;
+        map.elevation = map.world.elevation();
+        map.config_text = stepped_with_.config_text;
+        picture.copy_s = seconds_since(start);
+        const auto water = Clock::now();
+        hydrology_map(map, stepped_with_.boundary);
+        picture.water_s = seconds_since(water);
+    });
+    picture.step_s = step_s_;
+    lock.lock();
+    if (failure) {
+        fail(*failure);
+    } else if (!adopted_) {  // else it shows a world that has been replaced
+        picture.steps = steps_;
+        picture_ = std::move(picture);
+    }
+}
+
+void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
+    const Job job = std::move(*job_);  // job_ stays set, so that the caller sees busy
+    lock.unlock();
+    NewMap made;
+    const auto failure = failure_of(job.name, [&] {
+        const auto start = Clock::now();
+        made = job.make();
+        made.world = made.map.world;
+        made.seconds = seconds_since(start);
+    });
+    lock.lock();
+    job_.reset();
+    if (failure) {
+        fail(*failure);
+    } else {
+        new_map_ = std::move(made);
+    }
+}
+
+void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
+    if (single_steps_ > 0) {
+        --single_steps_;
+    }
+    RunSettings settings;
+    std::vector<Command> changes;
+    std::optional<std::string> failure = failure_of("Step", [&] {
+        settings = settings_;
+        changes = changes_;
+    });
+    lock.unlock();
+    bool stepped = false;
+    if (!failure) {
+        // lm::run applies the changes before a step that may be refused.
+        const Forcing forcing = world_->forcing;
+        step_start_ = Clock::now();
+        failure = failure_of("Step", [&] {
+            CommandQueue commands;
+            for (Command change : changes) {
+                change.time_s = world_->time_s;
+                commands.push(change);
+            }
+            const RunResult result = run(*world_, commands, settings.boundary, settings.erosion,
+                                         settings.dt_s, 1);
+            stepped = true;
+            if (!result.rock_balances()) {
+                throw std::runtime_error("the rock ledger does not balance");
+            }
+        });
+        if (stepped) {
+            step_s_ = seconds_since(*step_start_);
+            stepped_with_ = std::move(settings);
+            stale_ = true;
+        } else {
+            world_->forcing = forcing;
+        }
+    }
+    lock.lock();
+    // A world adopted meanwhile has its own count and changes.
+    if (stepped && !adopted_) {
+        ++steps_;
+        changes_.erase(changes_.begin(),
+                       changes_.begin() + static_cast<std::ptrdiff_t>(changes.size()));
+    }
+    if (failure) {
+        fail(*failure);
+    }
+}
+
+void SimThread::stop() {
+    playing_ = false;
+    single_steps_ = 0;
+}
+
+void SimThread::fail(std::string message) {
+    error_ = std::move(message);
+    stop();
+}
+
+}  // namespace lm

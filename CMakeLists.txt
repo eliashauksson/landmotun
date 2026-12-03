@@ -21,6 +21,7 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
 
 option(LM_SANITIZE "Build our targets with AddressSanitizer and UBSan" OFF)
 option(LM_WERROR "Treat warnings in our own code as errors" OFF)
+option(LM_TSAN "Build our targets with ThreadSanitizer (not with LM_SANITIZE)" OFF)
 option(LM_BUILD_TESTS "Build the Catch2 test suite" ON)
 
 # --- Shared option targets (linked PRIVATE to our own targets only) ---------
@@ -39,7 +40,15 @@ if(LM_WERROR)
     target_compile_options(lm_warnings INTERFACE -Werror)
 endif()
 
+if(LM_SANITIZE AND LM_TSAN)
+    message(FATAL_ERROR "LM_SANITIZE and LM_TSAN cannot be combined")
+endif()
+
 add_library(lm_sanitize INTERFACE)
+if(LM_TSAN)
+    target_compile_options(lm_sanitize INTERFACE -fsanitize=thread -fno-omit-frame-pointer)
+    target_link_options(lm_sanitize INTERFACE -fsanitize=thread)
+endif()
 if(LM_SANITIZE)
     # -fno-sanitize-recover makes UBSan findings fail the process instead of
     # printing a warning and exiting 0.
@@ -108,6 +117,7 @@ add_subdirectory(third_party/imgui)
 add_subdirectory(src/core)
 add_subdirectory(src/sim)
 add_subdirectory(src/io)
+add_subdirectory(src/session)
 add_subdirectory(src/render)
 add_subdirectory(apps/lmcli)
 add_subdirectory(apps/landmotun)

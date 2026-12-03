@@ -1,0 +1,186 @@
+#pragma once
+
+// The simulation's worker thread, and the handover between it and the thread
+// that shows the map (the "caller"). No SDL or GL.
+//
+// OWNERSHIP. The worker owns the world it steps; the caller never touches it.
+// The caller owns the maps it has taken with poll(). Everything that passes
+// between the two is moved or copied under one mutex. Each public function is
+// for the caller's thread, returns without waiting for the worker, and takes
+// effect between two steps, never during one.
+//
+// STEPPING. Each step is lm::run with one step (sim/evolution.hpp), the same
+// call `lmcli run` makes: due commands, then the step. A forcing change waits
+// until the next step, which uses it as a command for the world's time then. A
+// refused step changes nothing, so the change keeps waiting. It pauses the run
+// and is reported, and so is a step whose rock ledger does not balance.
+//
+// PICTURES. A Picture is a copy of the world after a step, with its water
+// computed. While the run plays, one is made only when the last one has been
+// taken, so that steps are not slowed by pictures nobody sees. Once the run has
+// stopped, the latest state is always published. A newer picture replaces an
+// untaken one.
+//
+// NEW MAPS. generate and load stop the run and build a map on the worker. The
+// worker does not step that map's world until the caller hands it back with
+// adopt, which it does only once the map is on screen. So the world being
+// stepped is always the one shown.
+//
+// ERRORS. Nothing thrown on the worker escapes it. It is reported once by
+// poll(), and the run is paused.
+//
+// QUITTING. The destructor waits for the step, picture or new map in progress;
+// none of them can be interrupted.
+
+#include <chrono>
+#include <condition_variable>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "core/config.hpp"
+#include "session/map_data.hpp"
+#include "sim/commands.hpp"
+#include "sim/world.hpp"
+
+namespace lm {
+
+// What a run needs besides the world.
+struct RunSettings {
+    BoundaryConfig boundary;
+    ErosionConfig erosion;
+    double dt_s = 0.0;        // length of a step, seconds
+    std::string config_text;  // the record that goes into the maps of the run
+};
+
+// The settings of a run of this config, with the step length and the record
+// as `lmcli run` makes them.
+RunSettings run_settings(const Config& config);
+
+struct Picture {
+    MapData map;
+    std::int64_t steps = 0;  // steps of this world since it was adopted
+    double step_s = 0.0;     // wall-clock time of the last step
+    double copy_s = 0.0;     // of copying the world
+    double water_s = 0.0;    // of computing the copy's water
+};
+
+struct NewMap {
+    MapData map;
+    World world;  // a copy of map.world, to hand back with adopt
+    std::optional<Config> settings;  // after load: what the panel should show
+    std::string message;             // the outcome, for the user
+    double seconds = 0.0;            // wall-clock time of making it
+};
+
+struct SimStatus {
+    bool playing = false;
+    bool busy = false;  // a new map has been asked for and is not yet made
+    // Nothing left to do: not playing or busy, and no step or new world waiting.
+    // Forcing changes may still be waiting for a step.
+    bool idle = false;
+    std::int64_t steps = 0;           // steps of the adopted world
+    std::size_t pending_changes = 0;  // forcing changes waiting for a step
+};
+
+struct SimUpdate {
+    std::optional<Picture> picture;  // show this before new_map
+    std::optional<NewMap> new_map;
+    std::optional<std::string> error;
+    SimStatus status;  // consistent with what is handed over here
+};
+
+class SimThread {
+public:
+    // Starts the worker, which has no world yet: play and step do nothing.
+    SimThread();
+    ~SimThread();
+    SimThread(const SimThread&) = delete;
+    SimThread& operator=(const SimThread&) = delete;
+
+    // Replaces the world to be stepped. Pauses, drops pending forcing changes
+    // and any picture of the earlier world, and counts steps from 0.
+    void adopt(World world);
+
+    // Steps until pause. While playing, calling it again changes the settings.
+    // Ignored while busy.
+    void play(RunSettings settings);
+    // Stops after the step in progress, and drops single steps not yet begun.
+    void pause();
+    // One more step. Ignored while playing or busy.
+    void step(RunSettings settings);
+
+    // At most this many steps a second while playing; 0 or less: no limit.
+    // Single steps are not held back.
+    void set_max_steps_per_second(double rate);
+
+    // Changes the forcing from the next step on (see STEPPING). Throws
+    // std::invalid_argument for a value that CommandQueue::push refuses.
+    void set_forcing_now(CommandKind kind, double value);
+
+    // Stops the run and makes a new map; see NEW MAPS. Ignored while busy.
+    // config must pass check_config.
+    void generate(Config config);
+    void load(std::filesystem::path path, Config panel_settings);
+
+    // Takes whatever the worker has made since the last call.
+    SimUpdate poll();
+
+private:
+    struct Job {
+        std::string name;  // for error messages
+        std::function<NewMap()> make;
+    };
+
+    void start_job(Job job);
+
+    // The worker's loop and its parts. Each part is called with lock held and
+    // returns with it held, releasing it while it works.
+    void work();
+    void make_picture(std::unique_lock<std::mutex>& lock);
+    void make_new_map(std::unique_lock<std::mutex>& lock);
+    void take_step(std::unique_lock<std::mutex>& lock);
+    void stop();                     // with the lock held
+    void fail(std::string message);  // with the lock held
+
+    // Whether a step is wanted. With the lock held.
+    bool stepping() const { return world_ && (playing_ || single_steps_ > 0); }
+
+    std::mutex mutex_;
+    std::condition_variable wake_;
+
+    // Guarded by mutex_.
+    bool quit_ = false;
+    bool has_world_ = false;  // adopt has been called
+    bool playing_ = false;
+    bool waiting_ = false;  // the worker has nothing to do
+    std::int64_t single_steps_ = 0;
+    double max_rate_ = 0.0;
+    RunSettings settings_;
+    std::optional<World> adopted_;
+    // Forcing changes no step has used yet; the step that does sets their time.
+    std::vector<Command> changes_;
+    std::optional<Job> job_;  // set until its map is made
+    std::optional<Picture> picture_;
+    std::optional<NewMap> new_map_;
+    std::optional<std::string> error_;
+    std::int64_t steps_ = 0;
+
+    // The worker's alone.
+    std::optional<World> world_;
+    RunSettings stepped_with_;  // the settings of the last step made
+    bool stale_ = false;        // the world has been stepped since the last picture
+    double step_s_ = 0.0;       // how long the last step made took
+    // When the last step was begun; unset before the first.
+    std::optional<std::chrono::steady_clock::time_point> step_start_;
+
+    std::thread thread_;  // last, so that it starts when everything else exists
+};
+
+}  // namespace lm

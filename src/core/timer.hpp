@@ -15,6 +15,11 @@ struct Timing {
     double seconds = 0.0;
 };
 
+// Wall-clock seconds since start, by a clock that never goes backwards.
+inline double seconds_since(std::chrono::steady_clock::time_point start) {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+}
+
 // Appends one Timing to timings when it goes out of scope: the time since it
 // was made, by a clock that never goes backwards. timings must outlive it.
 // Where timers are nested, the inner one's entry comes first.
@@ -24,9 +29,9 @@ public:
         : name_(std::move(name)), timings_(timings), start_(std::chrono::steady_clock::now()) {}
 
     ~ScopedTimer() {
-        const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start_;
+        const double elapsed = seconds_since(start_);
         try {
-            timings_.push_back({std::move(name_), elapsed.count()});
+            timings_.push_back({std::move(name_), elapsed});
         } catch (...) {
             // Out of memory: the time is lost, but a destructor must not throw.
         }

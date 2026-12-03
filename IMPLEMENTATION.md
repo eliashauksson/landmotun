@@ -66,16 +66,17 @@ landmotun/
   src/sim/          lm_sim: noise, terrain, boundaries, routing          (core only)
   src/io/           lm_io: config reader, PGM/PNG output, snapshots      (core, stb)
   src/render/       lm_render: OpenGL views and shaders                  (core, sim, glad)
+  src/session/      lm_session: the app's map and simulation thread      (core, sim, io)
   apps/lmcli/       headless command-line tool    -> links core, sim, io only
   apps/landmotun/   SDL3 + Dear ImGui sandbox app
   shaders/          GLSL files, loaded at runtime
-  tests/            Catch2 tests                  -> link core, sim, io only
+  tests/            Catch2 tests                  -> link core, sim, io, session only
   tools/python/     lmio.py, check scripts, plots; requirements.txt; .venv/ (gitignored)
   third_party/      glad/, stb/ (vendored, committed); SDL3, ImGui, Catch2 via FetchContent
   docs/models/      one model card per process
 ```
 
-**The D2 engine boundary is enforced by the build.** `lm_core`, `lm_sim` and `lm_io` have no SDL or GL dependency. `lmcli` and the tests link only those libraries, so a stray GL include fails the build. All executables go to `build/<preset>/bin/`.
+**The D2 engine boundary is enforced by the build.** `lm_core`, `lm_sim`, `lm_io` and `lm_session` have no SDL or GL dependency. `lmcli` and the tests link only those libraries, so a stray GL include fails the build. All executables go to `build/<preset>/bin/`.
 
 ## Defaults I chose (say if you want otherwise)
 

@@ -1,8 +1,8 @@
 # The sandbox app: SDL3 window and input, Dear ImGui controls, lm_render
 # drawing. The only target that links SDL.
-add_executable(landmotun controls.cpp controls.hpp main.cpp)
+add_executable(landmotun controls.cpp controls.hpp main.cpp run_controls.cpp run_controls.hpp)
 target_link_libraries(landmotun PRIVATE
-    lm_core lm_sim lm_io lm_render lm_imgui SDL3::SDL3-static lm_options)
+    lm_core lm_sim lm_io lm_session lm_render lm_imgui SDL3::SDL3-static lm_options)
 
 # Shaders are read at run time, and the default config lies under the source
 # directory, so both paths work from any working directory.

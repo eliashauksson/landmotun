@@ -16,6 +16,7 @@
 #include "core/ledger.hpp"
 #include "core/units.hpp"
 #include "io/snapshot.hpp"
+#include "same_world.hpp"
 #include "sim/commands.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
@@ -104,14 +105,6 @@ int step_of_command(double command_yr, double dt_yr, int steps) {
         }
     }
     return 0;
-}
-
-void check_same(const World& a, const World& b) {
-    CHECK(lm::hash_field(a.bedrock) == lm::hash_field(b.bedrock));
-    CHECK(lm::hash_field(a.sediment) == lm::hash_field(b.sediment));
-    CHECK(a.time_s == b.time_s);
-    CHECK(a.forcing == b.forcing);
-    CHECK(a.rng.state() == b.rng.state());
 }
 
 World save_and_load(const World& world, const std::string& name) {
