@@ -175,7 +175,7 @@ All of these are **derived state**: they follow from the ground, the boundary an
 - Lakes are always full. No evaporation, infiltration, groundwater or storage.
 - Rain is uniform and steady, so there are no floods or seasons. Average rain does not give average erosion (D6 in `PLAN.md`), which matters from M3.
 - Sea level is fixed at 0 m.
-- The 3D view's way of drawing rivers and shores has its own limits (`STATUS.md`, S19).
+- The 3D view's way of drawing rivers and shores has its own limits (`HISTORY.md`, S19).
 - Snapshots saved before S16 hold no `[boundary]`, and those before S18 no `[climate]`: Load then keeps the panel's terrain, boundary and climate settings and says so. Config files exported before then are rejected until the missing tables are added by hand. The user decided to leave this as it is (2026-11-30).
 - The app was not run at 16384² with routing.
 

@@ -1,6 +1,6 @@
 # Working on landmotun
 
-This file is loaded every session. The session routine (start, branch, review, approval, merge, push) is in `IMPLEMENTATION.md` under "How every session runs". Follow it. This file adds the checks that routine relies on. `STATUS.md` says where things stand. Read its Current step, Conventions and Open questions before starting.
+This file is loaded every session. The session routine (start, branch, review, approval, merge, push) is in `IMPLEMENTATION.md` under "How every session runs". Follow it. This file adds the checks that routine relies on. `STATUS.md` says where things stand. Read its Current step, Not yet checked, Known limits, Conventions and Open questions before starting. `HISTORY.md` holds each step's full record.
 
 ## Before writing code
 
@@ -18,7 +18,7 @@ Do all of these before showing the step. The summary lists each one with its res
 4. **Self-review.** Read all of `git diff main` as a reviewer would: correctness, edge cases, units, conservation, error paths. Then run `/code-review high` on the diff and fix the findings that hold up.
 5. **Simplify.** Run `/simplify` on the step's diff. Remove any debug output, dead code, unused parameters or duplication the step added.
 6. **Size.** Name every function the step created or lengthened that is now over 60 lines, and every non-test source file now over 600 lines, with a reason for each. Don't refactor existing long functions mid-step. List them for the next buffer step.
-7. **Docs.** A new rule that later steps rely on goes into Conventions, or into a header comment that Conventions points to. When a rule changes, search the repo for older statements of it (`STATUS.md`, `docs/`, comments) and update them all. A new config key goes into every file in `configs/`. Update the model card if a process changed.
+7. **Docs.** A new rule that later steps rely on goes into Conventions, or into a header comment that Conventions points to. When a rule changes, search the repo for older statements of it (`STATUS.md`, `docs/`, comments) and update them all; `HISTORY.md` is a record and stays as written. A new config key goes into every file in `configs/`. Update the model card if a process changed.
 
 Then say what most deserves close reading (numerics, units, conservation, anything surprising) and what wasn't checked, and why.
 
