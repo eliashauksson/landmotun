@@ -17,7 +17,7 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | D7 | Flow routing now; **live-water method chosen at M8** | Test local-inertial first |
 | D8 | **CPU first**, GPU-ready data layout | GPU compute interface chosen at G1 |
 | D9 | 2D map, then **basic 3D view right after M1**; **SDL3**; **OpenGL 4.6** for drawing; Dear ImGui for controls | |
-| D10 | **Mixed precision**, SI units, square cells | Targets: develop at 512², mainly 2048², stretch 4096². UI at 30 fps or more; geological mode updates the picture at least once a second at 1024². Picture once a second at 1024²: met, mean 0.80 s (S25) and 0.90 s with hillslope diffusion (S28), default map, release. The other targets are not measured. A numeric target for live water is set at M8. |
+| D10 | **Mixed precision**, SI units, square cells | Targets: develop at 512², mainly 2048², stretch 4096². UI at 30 fps or more; geological mode updates the picture at least once a second at 1024². Picture once a second at 1024²: met, default settings over 51.2 km at 1024 cells (dx = 50 m), release: mean 0.80 s (S25) and 0.90 s with hillslope diffusion (S28). The other targets are not measured. A numeric target for live water is set at M8. |
 | D11 | **Per-edge settings** | Fixed-height outlets first |
 | D12 | **Command queue** | |
 | D13 | **Write all simulation and engine code**, including noise, FFT and physics | Differs from the recommendation (more is self-written). Borrowed: SDL3, system tools and plumbing (UI, image output, tests, OpenGL function loading). Research tools may be used to check results. |

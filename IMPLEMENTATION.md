@@ -480,11 +480,12 @@ Drafted in S28. Waiting for approval.
 PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and the collapse test is not grid-patterned.
 
 **Decided while drafting (2026-12-04)**
-1. **Order:** river deposition, lake filling, an uplift map, then the sea. Land made by a delta stays flat at sea level unless rivers can also deposit on land.
-2. **Sea bed:** uplift comes from a map that fades offshore (S31). Until then base level stays still, as in M3.
+1. **Order of the sediment work:** river deposition, then lake filling, then the sea (decided 2026-12-03). Land made by a delta stays flat at sea level unless rivers can also deposit on land.
+2. **Sea bed:** uplift comes from a map that fades offshore. Until then base level stays still, as in M3.
 3. **Map edges:** sediment that reaches an outlet cell on the map edge leaves the map and is counted in the rock ledger.
 
 **Defaults, approved with the steps**
+- **Where the other steps go:** the uplift map just before the sea (S31), then two materials, rock hardness and slope collapse (S33 to S35).
 - Deposition uses **cell counts** (`G / N` times the upstream net erosion, `N` the cells in the catchment), as erosion uses area. Rain enters both at M6.
 - **No porosity:** a volume of sediment equals the volume of rock it came from.
 - **Layers:** erosion and creep take sediment first, then bedrock. Whatever they put down is sediment. Only uplift raises bedrock.
