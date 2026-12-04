@@ -94,7 +94,6 @@ void exaggeration_row(double& exaggeration) {
     if (ImGui::Button("True scale (1x)")) {
         exaggeration = 1.0;
     }
-    ImGui::SameLine();
 }
 
 // The drainage overlay's name in the combo.

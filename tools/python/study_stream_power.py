@@ -8,8 +8,8 @@ segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second
 call only repeats the analysis (and the one-step probes). A case whose config
-changed is run again from the start; after a change to lmcli or the simulation,
-delete OUT.
+changed is run again from the start; after a change to lmcli, the simulation or
+SEGMENT_YR, delete OUT.
 
 The statistics are of DRY LAND: cells that are neither base level (sea and outlet
 cells) nor lake.

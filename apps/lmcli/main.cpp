@@ -325,20 +325,11 @@ int cmd_info(const fs::path& path) {
     return 0;
 }
 
-// The whole text must be a number; whole_steps checks which are allowed.
-std::optional<double> parse_years(std::string_view text) {
-    double value = 0.0;
-    const char* const end = text.data() + text.size();
-    const auto [ptr, ec] = std::from_chars(text.data(), end, value);
-    if (ec != std::errc{} || ptr != end) {
-        return std::nullopt;
-    }
-    return value;
-}
-
-// The whole text must be an unsigned decimal integer that fits in 64 bits.
-std::optional<std::uint64_t> parse_seed(std::string_view text) {
-    std::uint64_t value = 0;
+// The whole text must be a number that fits in T; for an unsigned T, a decimal
+// integer without a sign.
+template <typename T>
+std::optional<T> parse_number(std::string_view text) {
+    T value{};
     const char* const end = text.data() + text.size();
     const auto [ptr, ec] = std::from_chars(text.data(), end, value);
     if (ec != std::errc{} || ptr != end) {
@@ -368,7 +359,8 @@ std::optional<int> parse_run(int argc, char** argv) {
         std::string_view(argv[next + 2]) != "--save") {
         return std::nullopt;
     }
-    const auto years = parse_years(argv[next + 1]);
+    // whole_steps checks which numbers of years are allowed.
+    const auto years = parse_number<double>(argv[next + 1]);
     if (!years) {
         return std::nullopt;
     }
@@ -397,7 +389,7 @@ int run(int argc, char** argv) {
         return cmd_noise_image(argv[2], 1);
     }
     if (cmd == "noise-image" && argc == 5 && std::string_view(argv[3]) == "--seed") {
-        if (const auto seed = parse_seed(argv[4])) {
+        if (const auto seed = parse_number<std::uint64_t>(argv[4])) {
             return cmd_noise_image(argv[2], *seed);
         }
     }

@@ -27,21 +27,25 @@ std::optional<PixelPoint> mouse_pixel(lm::ViewportPx viewport, double pixels_per
                           static_cast<double>(mouse.y) * pixels_per_unit_y};
 }
 
+// Whether a drag with button moves the view this frame. It starts on the map,
+// not on a panel, and then carries on wherever the mouse goes. Also false on the
+// first frame, whose movement came before the button went down.
+bool update_drag(bool& dragging, ImGuiMouseButton button) {
+    const bool pressed = ImGui::IsMouseClicked(button);
+    if (pressed && !ImGui::GetIO().WantCaptureMouse) {
+        dragging = true;
+    }
+    if (!ImGui::IsMouseDown(button)) {
+        dragging = false;
+    }
+    return dragging && !pressed;
+}
+
 // Mouse and keyboard on the 2D map.
 void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::ViewportPx viewport,
                       double pixels_per_unit_x, double pixels_per_unit_y, bool& dragging) {
     const ImGuiIO& io = ImGui::GetIO();
-    // WantCaptureMouse: the mouse belongs to a panel. A drag that began on the
-    // map carries on wherever the mouse goes.
-    const bool pressed = ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-    if (pressed && !io.WantCaptureMouse) {
-        dragging = true;
-    }
-    if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        dragging = false;
-    }
-    // Not on the first frame: that movement came before the button went down.
-    if (dragging && !pressed) {
+    if (update_drag(dragging, ImGuiMouseButton_Left)) {
         lm::pan_by_pixels(view, static_cast<double>(io.MouseDelta.x) * pixels_per_unit_x,
                           -static_cast<double>(io.MouseDelta.y) * pixels_per_unit_y);
     }
@@ -55,20 +59,6 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, lm::Viewpor
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
         view = lm::fit_view(extent, viewport);
     }
-}
-
-// Whether a drag with button is going on. As in 2D: it starts on the map, not on
-// a panel, and then carries on wherever the mouse goes. Also false on the first
-// frame, whose movement came before the button went down.
-bool update_drag(bool& dragging, ImGuiMouseButton button) {
-    const bool pressed = ImGui::IsMouseClicked(button);
-    if (pressed && !ImGui::GetIO().WantCaptureMouse) {
-        dragging = true;
-    }
-    if (!ImGui::IsMouseDown(button)) {
-        dragging = false;
-    }
-    return dragging && !pressed;
 }
 
 // Mouse and keyboard on the 3D view.
