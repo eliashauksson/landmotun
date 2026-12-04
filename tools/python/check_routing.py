@@ -2,8 +2,10 @@
 
 Usage: tools/.venv/bin/python tools/python/check_routing.py FILE
 
-FILE must come from `lmcli route <config> --save FILE --routing`. Prints OK and
-exits with 0 if every compared value matches bit for bit, else prints the first
+FILE must come from `lmcli route <config> --save FILE --routing` or
+`lmcli run ... --save FILE --routing`. The rain is the snapshot's rain_m_per_yr
+scalar, or the config text's in a file without it; the edges are the config
+text's. Prints OK and exits with 0 if every compared value matches bit for bit, else prints the first
 differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
 This is a second implementation, written from the header comments of
@@ -171,7 +173,11 @@ def main() -> int:
         snapshot = read_snapshot(args.file)
         config = tomllib.loads(snapshot.config_text)
         boundary = config["boundary"]
-        rain = float(config["climate"]["rain_m_per_yr"])
+        # A world that has been run carries its rain; the config text of a run
+        # need not describe it.
+        rain = snapshot.scalars.get("rain_m_per_yr")
+        if rain is None:
+            rain = float(config["climate"]["rain_m_per_yr"])
     except (OSError, ValueError, KeyError) as e:
         print(f"FAIL: {args.file}: cannot read the snapshot or its settings: {e!r}", file=sys.stderr)
         return 1
@@ -179,7 +185,7 @@ def main() -> int:
     if missing:
         print(
             f"FAIL: the snapshot has no field {', '.join(missing)} "
-            "(write it with lmcli route --save FILE --routing)",
+            "(write it with lmcli route or run, --save FILE --routing)",
             file=sys.stderr,
         )
         return 1

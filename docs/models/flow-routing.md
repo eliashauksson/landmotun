@@ -100,7 +100,7 @@ Multiple-flow-direction methods (e.g. Freeman 1991) and D∞ (Tarboton 1997) spr
 
 **Accepted** is any grid the config accepts: 2 to 16384 cells per side, with any positive width.
 
-**Claimed meaningful: cells of about 25 to 200 m** (the regional range, D1). There a river is narrower than a cell, and a line carrying discharge is a reasonable picture of it. Below that, hillslope flow that does not spread, one-cell rivers and permanently full lakes become poor approximations. This range is a judgement from `PLAN.md`: results have **not been compared with real landscapes** at any cell size, and drainage areas have not been compared between cell sizes.
+**Claimed meaningful: cells of about 25 to 200 m** (the regional range, D1). There a river is narrower than a cell, and a line carrying discharge is a reasonable picture of it. Below that, hillslope flow that does not spread, one-cell rivers and permanently full lakes become poor approximations. This range is a judgement from `PLAN.md`: results have **not been compared with real landscapes** at any cell size. Drainage areas of static terrain have not been compared between cell sizes. For eroded maps, S27 compared drainage density and other statistics at 200, 100 and 50 m and found no convergence (`docs/studies/s27-timestep-resolution.md`).
 
 On the default 51.2 km map, 512² has 100 m cells and 2048² has 25 m cells, the lower end of the range. The 4096² grids that were timed have 12.5 m cells, outside it: they test cost, not realism.
 
@@ -141,7 +141,7 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 | Area grows linearly down a ramp; a symmetric cone drains symmetrically; the ledger closes on terrain; every field follows its definition; zero rain; bad input; snapshots | `tests/test_drainage.cpp` |
 | Compensated sums and the ledger's residual | `tests/test_ledger.cpp` |
 
-`ctest` runs `check_routing.py` on `configs/check-64.toml` (test `python: check_routing.py on check-64`). For any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
+`ctest` runs `check_routing.py` on `configs/check-64.toml`, as generated and after a 10 000 yr run (tests `python: check_routing.py on check-64` and `... on a run of check-64`). For any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
 
 ## Cost
 
@@ -164,6 +164,7 @@ Release on the development machine (i7-1165G7, mains power, `powersave` governor
 | `lmcli route <config>` | The largest ε lift, the water ledger (with the outflow split into sea and other outlet cells), the largest area and discharge, and the time per stage. Exits with 1 if the ledger does not balance. |
 | `--save <file>` | A snapshot with `drainage_area_m2`, `discharge_m3_s` and `lake_depth_m` |
 | `--save <file> --routing` | Also `filled_m`, `routing_surface_m` and `receiver_index` (a cell's receiver as `j * nx + i`) |
+| `lmcli run ... --save <file> --routing` | All six water fields, for the ground and rain at the end of the run |
 | The app | Sea and lakes in 2D and 3D, rivers above a drainage-area threshold in both, log drainage area in 2D, and the probe (lake depth, area, discharge, flow direction). Save writes the same three fields as `--save`. |
 
 All of these are **derived state**: they follow from the ground, the boundary and the rain. Loading a snapshot ignores the saved fields and computes them again.

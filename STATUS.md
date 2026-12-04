@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S26 (hillslope diffusion) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S27.
+S27 (time-step and resolution study) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S28.
 
 ## Done
 
@@ -37,6 +37,7 @@ S26 (hillslope diffusion) is approved and merged into `main`; M3 is under way (S
 - S25: geological mode in the app (a worker thread, `lm_session`, ThreadSanitizer preset). 309 tests. Approved 2026-12-03.
 - Settings help (between S25 and S26): a (?) beside every setting and an F1 Help window; CLAUDE.md's review checks changed. 313 tests. Approved 2026-12-04.
 - S26: hillslope diffusion (`[hillslope] diffusivity_m2_per_yr`, explicit substeps; lake, sea and outlet cells fixed). 331 tests. Approved 2026-12-04.
+- S27: time-step and resolution study (`docs/studies/s27-timestep-resolution.md`), the model card `docs/models/stream-power.md` and `lmcli run --routing`. 333 tests. Approved 2026-12-04.
 
 ## Not yet checked
 
@@ -52,14 +53,15 @@ S26 (hillslope diffusion) is approved and merged into `main`; M3 is under way (S
 - S26 in the app: the Hillslope row, its (?) and F1 entry, and its lock while playing.
 - By eye, S26: the hillshade of `out/s26/def.lmsnap` (not committed).
 - S26: nothing run at 16384². How much of diffusion's input comes from dry outlet cells and how much from water surfaces was not measured.
+- S27: no time step below 1000 yr at 1024², and its runs not steady at 1 Myr; one seed and one set of rates; the slope-area plot (`out/s27/slope-area.png`, not committed) not looked at by the user as far as reported.
 
 ## Known limits
 
+- Results depend on cell size and are not converged at 200, 100 or 50 m: with creep, channels get steeper as cells shrink, and without it heights still grow. Large steps (10 000 yr at 100 m or finer) give clearly different maps. No step below 1000 yr was run at 50 m, and its runs were not steady at 1 Myr (S27, `docs/studies/s27-timestep-resolution.md`).
 - Lake cells never erode: under uplift, a lake whose spill erodes faster than uplift raises it disappears, because the lake bed rises and the spill does not (S23).
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
-- `check_routing.py` takes the rain from the config text. That is right for `lmcli route` snapshots; if a run ever saves routing fields, it must read the saved scalar (S22).
 - The 3D view's drawing limits: no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (about 5 s at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.8 s at 4096²). At 4096² a run shows a picture about every 18 s, with a peak memory of 3.05 GB (S25).
@@ -80,7 +82,7 @@ S26 (hillslope diffusion) is approved and merged into `main`; M3 is under way (S
 - **The routing definition is frozen** (written out in `src/sim/flow.hpp`): ε, the seeds and queue order, the ε rule, the D8 slope and tie-break, donor order and stack order. S18 sums along the stack, S20's Python must reproduce the rules, and M3's solver uses the stack.
 - **Roots of the stack are exactly the base-level cells.** The stack goes upstream when walked forwards; S18 accumulates by walking it backwards.
 - **`FlowRouting::surface` is for routing only.** Its slopes across lakes and flats are made by ε (ε per cell, so 1e-8 at `dx` = 100 m) and are not physical, so M3 must not take erosion slopes from it.
-- **`tools/python/check_routing.py` is the second definition** of the fill, routing and drainage. `ctest` runs it on a `lmcli route configs/check-64.toml --save <file> --routing` snapshot (test `python: check_routing.py on check-64`); for any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
+- **`tools/python/check_routing.py` is the second definition** of the fill, routing and drainage. `ctest` runs it on a `lmcli route configs/check-64.toml --save <file> --routing` snapshot and on the same map after a 10 000 yr `lmcli run ... --routing` (tests `python: check_routing.py on check-64` and `... on a run of check-64`); for any other config, run it by hand. It takes the rain from the snapshot's scalar, and from the config text only in a file without one. A change of definition goes into the headers first, then into the script from the headers.
 - **Routing is derived state,** like the fill: it follows from the ground and the boundary. `route_flow` needs the fill of the same ground, and checks only that the grids match.
 - **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config`, in the app's panel (`settings_section`) and in the help table (`src/io/settings_help.cpp`; test `settings help covers every config key`); a new `f64` key also goes in `check_config`'s finite check.
 - **The accepted config values are defined in `parse_config`** (some `lm_sim` functions check their own arguments again). The help table restates them as data (test `settings help ranges match parse_config`); its texts, the model cards' tables and the comments in `core/config.hpp` copy them by hand. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load_map` in `src/session/map_data.cpp`).
@@ -143,7 +145,7 @@ S26 (hillslope diffusion) is approved and merged into `main`; M3 is under way (S
 
 ## Next action
 
-S27: time-step and resolution study (`IMPLEMENTATION.md`, M3), on a new `step/s27-...` branch. Its model card covers diffusion too.
+S28: buffer and M3 review (`IMPLEMENTATION.md`, M3, and CLAUDE.md's "Buffer steps"), on a new `step/s28-...` branch. It ends with the tag `m3` and drafted M4 steps.
 
 ## Open questions
 
@@ -154,4 +156,6 @@ S27: time-step and resolution study (`IMPLEMENTATION.md`, M3), on a new `step/s2
 - Noticed in S25 and left: the app never reads `Drainage::upstream_cells`; `lm::run` applies due commands before a step that may then be refused (the worker restores the forcing itself); the worker keeps extra copies of the world (a new map carries two).
 - Noticed in the settings help step and left: in 3D, `exaggeration_row` ends with `SameLine`, so the overlay combo shares the row of "True scale (1x)" (since S19). `parse_config` and the help table state the config ranges separately; the user chose to keep it so, guarded by the test (2026-12-04). For S28: the F1 key is handled in `help_window`, the other keys in `run()`; three Conventions about the help table and config values overlap.
 - For S28, long after S26: `advance()` (147 lines), `cmd_run` in `apps/lmcli/main.cpp` (84), `diffuse_hillslope` (63), `main()` in `check_step.py` (163).
+- For S28, also long after S27: `apps/lmcli/main.cpp` (601 lines), its `cmd_run` (now 87), `cmd_route` (68) and `run()` (69), and `main()` in `check_routing.py` (88).
+- Skipped by `/simplify` in S27: the study runs its cases one at a time (about 55 min; in parallel about a third of that), repeats its 176 one-step probes on every analysis, and does not notice a changed `SEGMENT_YR` in cached runs.
 - For S28, skipped by `/simplify` in S26: one struct for a run's settings in `run`/`advance`; a shared same-grid helper; building the "stored config not used" list from the schema; comments that list [time], [erosion] and [hillslope] could point to `RunSettings`; diffusion's full copy of the heights (8 bytes a cell, 2 GiB at 16384², allocated every step) could be a two-row buffer (bit identical in a throwaway benchmark), and a byte mask for fixed cells gained about 8 % there.

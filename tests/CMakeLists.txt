@@ -47,7 +47,7 @@ catch_discover_tests(lm_tests)
 # tools/python/check_routing.py and check_step.py are second implementations of
 # the fill, routing and drainage, and of one erosion step, written from the
 # header comments. They check snapshots that lmcli writes from
-# configs/check-64.toml: the routing once, then one step at n = 1 (the direct
+# configs/check-64.toml: the routing of the generated map and of a run, then one step at n = 1 (the direct
 # formula), n = 2 (Newton) and n = 0.5 (where some cells bisect), and one at a
 # diffusivity large enough to need several diffusion substeps. The config of
 # each step is a copy of check-64 with only one line changed.
@@ -75,9 +75,9 @@ add_test(NAME "${test}"
     COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py" "${before}")
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_before)
 
-# One step of check-64 with the line of `key` changed to `value`, then
-# check_step.py on it, with any further arguments of the function.
-function(add_step_check key value)
+# A copy of check-64 with the line of `key` changed to `value`; its path is put in
+# the variable named by `out`.
+function(write_check_variant key value out)
     string(REGEX MATCHALL "\n${key} = " key_lines "${check_text}")
     list(LENGTH key_lines key_line_count)
     if(NOT key_line_count EQUAL 1)
@@ -86,6 +86,13 @@ function(add_step_check key value)
     string(REGEX REPLACE "\n${key} = [^\n]*" "\n${key} = ${value}" text "${check_text}")
     set(config "${lm_py_tmp}/check-64-${key}-${value}.toml")
     file(WRITE "${config}" "${text}")
+    set(${out} "${config}" PARENT_SCOPE)
+endfunction()
+
+# One step of check-64 with the line of `key` changed to `value`, then
+# check_step.py on it, with any further arguments of the function.
+function(add_step_check key value)
+    write_check_variant(${key} ${value} config)
     set(after "${lm_py_tmp}/after-${key}-${value}.lmsnap")
 
     set(test "python: one step of check-64 at ${key} = ${value}")
@@ -102,6 +109,25 @@ function(add_step_check key value)
     set_tests_properties("${test}" PROPERTIES
         FIXTURES_REQUIRED "lm_py_before;lm_py_after_${key}_${value}")
 endfunction()
+
+# The routing of a run's saved ground, with a rain the run's config text does not
+# hold: the world comes from `before` (check-64's rain) and is run on with a config
+# of 2.5 m/yr, which only the snapshot's rain scalar overrules.
+if(check_text MATCHES "\nrain_m_per_yr = 2\\.5")
+    message(FATAL_ERROR "${check_config} must not have its rain at 2.5 m/yr")
+endif()
+write_check_variant(rain_m_per_yr 2.5 rain_config)
+set(ran "${lm_py_tmp}/ran.lmsnap")
+set(test "python: a run of check-64 with routing")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${rain_config}" --from "${before}" --years 10000 --save "${ran}" --routing)
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_before
+    FIXTURES_SETUP lm_py_ran)
+set(test "python: check_routing.py on a run of check-64")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py" "${ran}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_ran)
 
 add_step_check(n 1.0)
 add_step_check(n 2.0)
