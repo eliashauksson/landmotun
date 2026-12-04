@@ -144,13 +144,13 @@ S28 (buffer and M3 review) is built on `step/s28-buffer` and waits for review. M
 
 ## Next action
 
-Review S28. On approval: record it in `HISTORY.md`, merge into `main`, tag `m3`, push. Then the first M4 step (`IMPLEMENTATION.md`).
+Review S28. On approval: record it in `HISTORY.md`, merge into `main`, tag `m3`, push. Then S29 (`IMPLEMENTATION.md`, M4), once the M4 steps are approved.
 
 ## Open questions
 
 - None waiting for an answer now.
 - The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moved Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.
-- Deltas and moving coasts (asked for by the user, 2026-12-03) open M4. Research notes are in `out/research/` (not committed, claims not re-checked).
+- Deltas and moving coasts (asked for by the user, 2026-12-03) are M4 (`IMPLEMENTATION.md`; decisions in `PLAN.md`). Research notes are in `out/research/` (not committed, claims not re-checked). Choices left open are listed under each step.
 - Long on purpose (S28), one reason per group: `write_snapshot`, `read_snapshot` and `lmio.read_snapshot` follow the file format top to bottom; `MapRenderer::upload` and `draw_pass` and `TerrainRenderer::draw` are straight-line GL setup; `fill_depressions`, `accumulate_drainage`, `erode_stream_power` and `diffuse_hillslope` each follow one written definition; `main` in `check_routing.py` reads against the headers.
 - Kept (S28): `Drainage::upstream_cells` (the drainage definition's count, read by tests); no shared settings struct for `run`/`advance` and no shared same-grid helper (no need yet; the copies compare different things); `check_step.py` repeats `check_routing.py`'s fill-to-drainage calls; test files each read files their own way.
 - Not done, if wanted: the worker keeps extra copies of the world (a new map carries two); diffusion's full copy of the heights (8 bytes a cell, 2 GiB at 16384², every step) could be a two-row buffer (bit identical in a throwaway benchmark), and a byte mask for fixed cells gained about 8 % there; the "stored config not used" list could come from the schema; the study runs one case at a time (about 55 min) and repeats its 176 one-step probes on every analysis.
