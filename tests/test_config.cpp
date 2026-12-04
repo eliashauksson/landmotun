@@ -551,8 +551,8 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
 }
 
 TEST_CASE("config: the routing check's config loads", "[config]") {
-    // Only tools/python/check_routing.py is run on it, which ctest does not do,
-    // so without this a new key could leave it behind unnoticed.
+    // The Python checks of ctest run on it. This also pins what they rely on: its
+    // size and its closed edge.
     const Config c = lm::load_config(fs::path(LM_SOURCE_DIR) / "configs" / "check-64.toml");
     CHECK(c.map.nx == 64);
     CHECK(c.map.ny == 64);

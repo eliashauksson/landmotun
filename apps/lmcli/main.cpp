@@ -60,7 +60,7 @@ void print_usage(std::ostream& out) {
            "                    --save writes a snapshot with drainage area, discharge and\n"
            "                    lake depth; --routing adds the filled surface, routing\n"
            "                    surface and receivers, for tools/python/check_routing.py\n"
-           "  run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap>\n"
+           "  run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap> [--routing]\n"
            "                    step a world N years on, in steps of [time] dt_yr (N must\n"
            "                    be a whole number of them), save it and print the rock\n"
            "                    ledger; fails if its residual is above its rounding limit.\n"
@@ -70,7 +70,9 @@ void print_usage(std::ostream& out) {
            "                    With it, the snapshot's ground, time and forcing are used;\n"
            "                    [map], [boundary], [time], [erosion] and [hillslope] come\n"
            "                    from the config ([map] must match the snapshot's grid),\n"
-           "                    [terrain] is not used\n"
+           "                    [terrain] is not used.\n"
+           "                    --routing adds route's fields, drainage and routing, for\n"
+           "                    the saved ground and the world's rain\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -203,8 +205,23 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     return 0;
 }
 
-// The largest relative residual of the water ledger that `route` accepts.
+// The largest relative residual of a water ledger that is accepted.
 constexpr double water_tolerance = 1e-12;
+
+bool water_balances(const lm::Drainage& drainage) {
+    return drainage.water.relative_residual() <= water_tolerance;
+}
+
+// The drainage and lake depth of a snapshot's ground and, with `routing`, what
+// tools/python/check_routing.py also compares.
+void add_water_fields(lm::Snapshot& snapshot, const lm::DepressionFill& fill,
+                      const lm::FlowRouting& flow, const lm::Drainage& drainage, bool routing) {
+    lm::add_drainage_fields(snapshot, drainage);
+    lm::add_lake_depth_field(snapshot, fill);
+    if (routing) {
+        lm::add_routing_fields(snapshot, fill, flow);
+    }
+}
 
 int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapshot_path,
               bool save_routing) {
@@ -229,11 +246,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
         const lm::ScopedTimer timer("save", timings);
         lm::Snapshot snapshot =
             lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
-        lm::add_drainage_fields(snapshot, drainage);
-        lm::add_lake_depth_field(snapshot, fill);
-        if (save_routing) {
-            lm::add_routing_fields(snapshot, fill, routing);
-        }
+        add_water_fields(snapshot, fill, routing, drainage, save_routing);
         if (!snapshot_path->parent_path().empty()) {
             fs::create_directories(snapshot_path->parent_path());
         }
@@ -246,7 +259,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
     const double largest_area_m2 = *std::max_element(area.begin(), area.end());
     const double largest_discharge = *std::max_element(discharge.begin(), discharge.end());
     const lm::Ledger& water = drainage.water;
-    const bool balanced = water.relative_residual() <= water_tolerance;
+    const bool balanced = water_balances(drainage);
 
     std::cout << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m, map "
               << z.width_m() / 1000.0 << " x " << z.height_m() / 1000.0 << " km\n"
@@ -328,8 +341,26 @@ void print_forcing(const char* name, double value, double config_value, bool fro
     }
 }
 
+// The world as a snapshot; with `routing`, with the water of its ground too, and
+// water_balanced says whether that water's ledger balances.
+lm::Snapshot run_snapshot(const lm::World& world, const lm::Config& config, bool routing,
+                          bool& water_balanced) {
+    lm::Snapshot snapshot =
+        lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
+    if (routing) {
+        const lm::Field2D<double> z = world.elevation();
+        const lm::DepressionFill fill = lm::fill_depressions(z, config.boundary);
+        const lm::FlowRouting flow = lm::route_flow(z, fill);
+        const lm::Drainage drainage =
+            lm::accumulate_drainage(flow, fill, world.forcing.rain_m_per_yr);
+        water_balanced = water_balances(drainage);
+        add_water_fields(snapshot, fill, flow, drainage, true);
+    }
+    return snapshot;
+}
+
 int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, double years,
-            const fs::path& save_path) {
+            const fs::path& save_path, bool save_routing) {
     const lm::Config config = lm::load_config(config_path);
     // Both checked before any work is done.
     const std::int64_t steps = lm::whole_steps(years, config.time.dt_yr);
@@ -354,9 +385,8 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     if (!save_path.parent_path().empty()) {
         fs::create_directories(save_path.parent_path());
     }
-    lm::write_snapshot(save_path, lm::to_snapshot(world, lm::format_config(
-                                                             config,
-                                                             lm::resolved_config_header())));
+    bool water_balanced = true;
+    lm::write_snapshot(save_path, run_snapshot(world, config, save_routing, water_balanced));
 
     const lm::Ledger& rock = result.rock;
     const bool balanced = result.rock_balances();
@@ -408,6 +438,10 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     }
     if (!balanced) {
         std::cerr << "lmcli: error: the rock ledger does not balance\n";
+        return 1;
+    }
+    if (!water_balanced) {
+        std::cerr << "lmcli: error: the water ledger of the saved ground does not balance\n";
         return 1;
     }
     return 0;
@@ -527,12 +561,14 @@ int run(int argc, char** argv) {
             return cmd_route(argv[2], fs::path(argv[4]), routing);
         }
     }
-    if (cmd == "run" && (argc == 7 || argc == 9)) {
+    const bool last_is_routing = std::string_view(argv[argc - 1]) == "--routing";
+    const int run_args = last_is_routing ? argc - 1 : argc;
+    if (cmd == "run" && (run_args == 7 || run_args == 9)) {
         // The options in the order shown by --help.
         std::optional<fs::path> from;
         int next = 3;
         bool ok = true;
-        if (argc == 9) {
+        if (run_args == 9) {
             ok = std::string_view(argv[next]) == "--from";
             from = fs::path(argv[next + 1]);
             next += 2;
@@ -540,7 +576,7 @@ int run(int argc, char** argv) {
         if (ok && std::string_view(argv[next]) == "--years" &&
             std::string_view(argv[next + 2]) == "--save") {
             if (const auto years = parse_years(argv[next + 1])) {
-                return cmd_run(argv[2], from, *years, argv[next + 3]);
+                return cmd_run(argv[2], from, *years, argv[next + 3], last_is_routing);
             }
         }
     }

@@ -381,3 +381,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Older configs are rejected until `[hillslope]` is added; snapshots from S23 to S25 load their world, but not their stored settings.
   - Size: `advance()` about 147 lines, `cmd_run` 84, `diffuse_hillslope` 63, `main()` in `check_step.py` 163; no non-test source file over 600.
   - Not tried: the app's new row by eye; the hillshade of `out/s26/def.lmsnap`; anything at 16384².
+- S27: time-step and resolution study. 333 tests, passing in debug and release. Approved by the user on 2026-12-04.
+  - **What it made:** `tools/python/study_stream_power.py`, `docs/studies/s27-timestep-resolution.md` (method, findings, tables), the model card `docs/models/stream-power.md` (diffusion included) and `lmcli run ... --routing`, which saves the water fields of the saved ground with the world's rain. `check_routing.py` now takes the rain from the snapshot's scalar, and from the config text only in a file without one. A new `ctest` case checks a run's routing with a rain its config text does not hold (the script from `main` fails on it).
+  - **Cases** (chosen by the user): default rates, 1 Myr; dt 100 to 10000 yr at 256² and 512², 1000 and 10000 yr at 1024². About 55 min in release.
+  - **Time step:** at 1 Myr, within about 1 % of dt = 100 yr up to 5000 yr at 200 m and 2000 yr at 100 m. 10000 yr at 100 m: mean height +9 %, p95 +23 %. At 50 m, 10000 against 1000 yr: mean +20 %. All runs were stable.
+  - **Cell size: not converged.** At dt = 1000 yr: mean dry height 305, 393, 558 m (the last not steady) and channel S*sqrt(A) 106, 121, 165 m at 200, 100, 50 m. theta stays about 0.5.
+  - **Added beyond the plan:** the same three sizes without creep. S*sqrt(A) is then 100.0, 99.9, 100.0 m, so creep makes the steepness depend on cell size; height still grows (mean 295, 346, 399 m). That steep one-cell walls feed the channels is an explanation, not measured.
+  - **Reviews:** `/code-review medium`, 8 findings, all addressed (the 256² start's missing octave is documented, not removed). `/simplify`: one config-variant helper in `tests/CMakeLists.txt`, simpler `--routing` argument handling, and a water-ledger failure in `run --routing` now saves the run and then exits 1. These edits were not re-reviewed.
+  - Size: `apps/lmcli/main.cpp` 601 lines, `cmd_run` 87, `run()` 69, `main()` in `check_routing.py` 88.
+  - Not tried: steps below 1000 yr at 1024²; other seeds, rates, exponents, diffusivities or boundaries; ThreadSanitizer (nothing in the app or session code changed).
