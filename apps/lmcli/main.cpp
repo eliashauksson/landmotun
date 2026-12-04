@@ -11,7 +11,6 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <string_view>
 #include <vector>
 
@@ -26,10 +25,10 @@
 #include "io/preview.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
-#include "sim/commands.hpp"
+#include "report.hpp"
+#include "run_command.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
-#include "sim/evolution.hpp"
 #include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/noise.hpp"
@@ -205,22 +204,36 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     return 0;
 }
 
-// The largest relative residual of a water ledger that is accepted.
-constexpr double water_tolerance = 1e-12;
+void print_route_report(const lm::Field2D<double>& z, double rain,
+                        const lm::FlowRouting& routing, const lm::Drainage& drainage,
+                        const std::vector<lm::Timing>& timings) {
+    const auto area = drainage.area_m2.values();
+    const auto discharge = drainage.discharge_m3_s.values();
+    const double largest_area_m2 = *std::max_element(area.begin(), area.end());
+    const double largest_discharge = *std::max_element(discharge.begin(), discharge.end());
+    const lm::Ledger& water = drainage.water;
 
-bool water_balances(const lm::Drainage& drainage) {
-    return drainage.water.relative_residual() <= water_tolerance;
-}
-
-// The drainage and lake depth of a snapshot's ground and, with `routing`, what
-// tools/python/check_routing.py also compares.
-void add_water_fields(lm::Snapshot& snapshot, const lm::DepressionFill& fill,
-                      const lm::FlowRouting& flow, const lm::Drainage& drainage, bool routing) {
-    lm::add_drainage_fields(snapshot, drainage);
-    lm::add_lake_depth_field(snapshot, fill);
-    if (routing) {
-        lm::add_routing_fields(snapshot, fill, flow);
-    }
+    std::cout << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m, map "
+              << z.width_m() / 1000.0 << " x " << z.height_m() / 1000.0 << " km\n"
+              << "rain " << rain << " m/yr = " << rain / lm::seconds_per_year << " m/s\n"
+              << "largest routing lift " << routing.max_lift_m * 1000.0 << " mm\n"
+              << std::setprecision(15) << "water ledger, steady state (m3/s)\n"
+              << "  in:  rain on the map     " << water.inputs.value() << '\n'
+              << "  out: to the sea          " << drainage.to_sea_m3_s << '\n'
+              << "  out: at outlet edges     " << drainage.off_edges_m3_s << '\n'
+              << "  out: total               " << water.outputs.value() << '\n'
+              << "  change in storage        "
+              << water.storage_end.value() - water.storage_start.value() << '\n'
+              << std::setprecision(3) << "  residual                 " << water.residual()
+              << '\n'
+              << "  relative residual        " << water.relative_residual() << "  ("
+              << (lmcli::water_balances(drainage) ? "OK" : "FAILED") << ", limit "
+              << lmcli::water_tolerance << ")\n"
+              << std::setprecision(6) << "largest drainage area " << largest_area_m2 / 1e6
+              << " km2\n"
+              << "largest discharge " << largest_discharge << " m3/s\n"
+              << "time per stage (s)\n";
+    lmcli::print_timings(timings);
 }
 
 int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapshot_path,
@@ -246,7 +259,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
         const lm::ScopedTimer timer("save", timings);
         lm::Snapshot snapshot =
             lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
-        add_water_fields(snapshot, fill, routing, drainage, save_routing);
+        lmcli::add_water_fields(snapshot, fill, routing, drainage, save_routing);
         if (!snapshot_path->parent_path().empty()) {
             fs::create_directories(snapshot_path->parent_path());
         }
@@ -254,194 +267,9 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
         std::cout << "wrote " << snapshot_path->string() << '\n';
     }
 
-    const auto area = drainage.area_m2.values();
-    const auto discharge = drainage.discharge_m3_s.values();
-    const double largest_area_m2 = *std::max_element(area.begin(), area.end());
-    const double largest_discharge = *std::max_element(discharge.begin(), discharge.end());
-    const lm::Ledger& water = drainage.water;
-    const bool balanced = water_balances(drainage);
-
-    std::cout << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m, map "
-              << z.width_m() / 1000.0 << " x " << z.height_m() / 1000.0 << " km\n"
-              << "rain " << rain << " m/yr = " << rain / lm::seconds_per_year << " m/s\n"
-              << "largest routing lift " << routing.max_lift_m * 1000.0 << " mm\n"
-              << std::setprecision(15) << "water ledger, steady state (m3/s)\n"
-              << "  in:  rain on the map     " << water.inputs.value() << '\n'
-              << "  out: to the sea          " << drainage.to_sea_m3_s << '\n'
-              << "  out: at outlet edges     " << drainage.off_edges_m3_s << '\n'
-              << "  out: total               " << water.outputs.value() << '\n'
-              << "  change in storage        "
-              << water.storage_end.value() - water.storage_start.value() << '\n'
-              << std::setprecision(3) << "  residual                 " << water.residual()
-              << '\n'
-              << "  relative residual        " << water.relative_residual() << "  ("
-              << (balanced ? "OK" : "FAILED") << ", limit " << water_tolerance << ")\n"
-              << std::setprecision(6) << "largest drainage area " << largest_area_m2 / 1e6
-              << " km2\n"
-              << "largest discharge " << largest_discharge << " m3/s\n"
-              << "time per stage (s)\n"
-              << std::fixed << std::setprecision(3);
-    for (const lm::Timing& timing : timings) {
-        std::cout << "  " << std::left << std::setw(10) << timing.name << std::right
-                  << timing.seconds << '\n';
-    }
-    if (!balanced) {
+    print_route_report(z, rain, routing, drainage, timings);
+    if (!lmcli::water_balances(drainage)) {
         std::cerr << "lmcli: error: the water ledger does not balance\n";
-        return 1;
-    }
-    return 0;
-}
-
-// The world of a snapshot, to run on with this config. Prints what the config
-// and the snapshot disagree about.
-lm::LoadedWorld load_run_world(const fs::path& path, const lm::Config& config) {
-    const lm::Snapshot snapshot = lm::read_snapshot(path);
-    if (snapshot.nx != config.map.nx || snapshot.ny != config.map.ny ||
-        snapshot.dx_m != config.map.dx_m()) {
-        throw std::runtime_error(
-            path.string() + ": its grid, " + std::to_string(snapshot.nx) + " x " +
-            std::to_string(snapshot.ny) + " cells of " + lm::toml_float(snapshot.dx_m) +
-            " m, differs from the config's [map], " + std::to_string(config.map.nx) + " x " +
-            std::to_string(config.map.ny) + " cells of " + lm::toml_float(config.map.dx_m()) +
-            " m");
-    }
-    lm::LoadedWorld loaded =
-        lm::world_from_snapshot(snapshot, lm::forcing_from_config(config));
-    // The edges decide which cells are base level, and a snapshot records them
-    // only in its config text.
-    try {
-        const lm::Config stored = lm::parse_config(snapshot.config_text, "stored config");
-        if (stored.boundary != config.boundary) {
-            std::cerr << "lmcli: warning: the config's [boundary] differs from the one stored "
-                         "in the snapshot; the config's is used\n";
-        }
-    } catch (const lm::ConfigError& error) {
-        std::cout << "note: [boundary] not compared with the snapshot's: its stored config "
-                     "does not parse ("
-                  << error.what() << ")\n";
-    }
-    return loaded;
-}
-
-// One line of `run`'s forcing report.
-void print_forcing(const char* name, double value, double config_value, bool from_snapshot,
-                   bool from_fallback) {
-    std::cout << "  " << std::left << std::setw(17) << name << std::right
-              << lm::toml_float(value);
-    if (!from_snapshot) {
-        std::cout << "  (from the config)\n";
-    } else if (from_fallback) {
-        std::cout << "  (from the config: the snapshot has no forcing)\n";
-    } else {
-        std::cout << "  (from the snapshot";
-        if (value != config_value) {
-            std::cout << "; the config's " << lm::toml_float(config_value) << " is not used";
-        }
-        std::cout << ")\n";
-    }
-}
-
-// The world as a snapshot; with `routing`, with the water of its ground too, and
-// water_balanced says whether that water's ledger balances.
-lm::Snapshot run_snapshot(const lm::World& world, const lm::Config& config, bool routing,
-                          bool& water_balanced) {
-    lm::Snapshot snapshot =
-        lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
-    if (routing) {
-        const lm::Field2D<double> z = world.elevation();
-        const lm::DepressionFill fill = lm::fill_depressions(z, config.boundary);
-        const lm::FlowRouting flow = lm::route_flow(z, fill);
-        const lm::Drainage drainage =
-            lm::accumulate_drainage(flow, fill, world.forcing.rain_m_per_yr);
-        water_balanced = water_balances(drainage);
-        add_water_fields(snapshot, fill, flow, drainage, true);
-    }
-    return snapshot;
-}
-
-int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, double years,
-            const fs::path& save_path, bool save_routing) {
-    const lm::Config config = lm::load_config(config_path);
-    // Both checked before any work is done.
-    const std::int64_t steps = lm::whole_steps(years, config.time.dt_yr);
-    const double dt_s = config.time.dt_yr * lm::seconds_per_year;
-
-    lm::World world;
-    bool from_fallback = false;
-    if (from) {
-        lm::LoadedWorld loaded = load_run_world(*from, config);
-        world = std::move(loaded.world);
-        from_fallback = loaded.forcing_from_fallback;
-    } else {
-        world = lm::generate_world(config);
-    }
-    // The command has no commands to queue, so the forcing stays as it is now.
-    const lm::Forcing forcing = world.forcing;
-    const double start_s = world.time_s;
-    lm::CommandQueue commands;
-    const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion,
-                                         config.hillslope, dt_s, steps);
-
-    if (!save_path.parent_path().empty()) {
-        fs::create_directories(save_path.parent_path());
-    }
-    bool water_balanced = true;
-    lm::write_snapshot(save_path, run_snapshot(world, config, save_routing, water_balanced));
-
-    const lm::Ledger& rock = result.rock;
-    const bool balanced = result.rock_balances();
-    const lm::Field2D<double>& z = world.bedrock;
-    std::cout << "wrote " << save_path.string() << '\n'
-              << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m\n"
-              << std::setprecision(15) << result.steps << " steps of "
-              << config.time.dt_yr << " yr, from " << start_s / lm::seconds_per_year
-              << " yr to " << world.time_s / lm::seconds_per_year << " yr\n"
-              << "forcing\n";
-    const lm::Forcing configured = lm::forcing_from_config(config);
-    print_forcing(lm::uplift_scalar_name, forcing.uplift_m_per_yr, configured.uplift_m_per_yr,
-                  from.has_value(), from_fallback);
-    print_forcing(lm::rain_scalar_name, forcing.rain_m_per_yr, configured.rain_m_per_yr,
-                  from.has_value(), from_fallback);
-    std::cout << "erosion: k " << lm::toml_float(config.erosion.k) << ", m "
-              << lm::toml_float(config.erosion.m) << ", n " << lm::toml_float(config.erosion.n)
-              << "; " << result.eroded_cells << " cell-steps eroded, " << result.clamped_cells
-              << " of them clamped\n";
-    if (config.erosion.n != 1.0) {
-        std::cout << "  slope exponent solver: " << result.iterations << " Newton iterations, "
-                  << result.bisected_cells << " cell-steps bisected, "
-                  << result.unconverged_cells << " not converged\n";
-    }
-    std::cout << "hillslope: diffusivity "
-              << lm::toml_float(config.hillslope.diffusivity_m2_per_yr) << " m2/yr";
-    if (result.steps > 0) {
-        std::cout << "; substeps per step: " << result.substeps;
-    }
-    std::cout << '\n'
-              << "rock ledger (m3)\n"
-              << "  storage at the start     " << rock.storage_start.value() << '\n'
-              << "  in:  uplift              " << result.uplift_m3.value() << '\n'
-              << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'
-              << "  out: erosion             " << result.erosion_m3.value() << '\n'
-              << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
-              << "  storage at the end       " << rock.storage_end.value() << '\n'
-              << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'
-              << "  rounding limit           " << result.rock_limit_m3 << "  ("
-              << (balanced ? "OK" : "FAILED") << ")\n";
-    if (result.rock_limit_m3 > 0.0) {
-        std::cout << "  |residual| / limit       "
-                  << std::abs(rock.residual()) / result.rock_limit_m3 << '\n';
-    }
-    std::cout << "time per stage (s), all steps\n" << std::fixed << std::setprecision(3);
-    for (const lm::Timing& timing : result.timings) {
-        std::cout << "  " << std::left << std::setw(10) << timing.name << std::right
-                  << timing.seconds << '\n';
-    }
-    if (!balanced) {
-        std::cerr << "lmcli: error: the rock ledger does not balance\n";
-        return 1;
-    }
-    if (!water_balanced) {
-        std::cerr << "lmcli: error: the water ledger of the saved ground does not balance\n";
         return 1;
     }
     return 0;
@@ -519,6 +347,34 @@ std::optional<std::uint64_t> parse_seed(std::string_view text) {
     return value;
 }
 
+// `run <config> [--from F] --years N --save F [--routing]`, the options in the
+// order shown by --help. Nothing if the arguments are not that.
+std::optional<int> parse_run(int argc, char** argv) {
+    const bool last_is_routing = std::string_view(argv[argc - 1]) == "--routing";
+    const int run_args = last_is_routing ? argc - 1 : argc;
+    if (run_args != 7 && run_args != 9) {
+        return std::nullopt;
+    }
+    std::optional<fs::path> from;
+    int next = 3;
+    if (run_args == 9) {
+        if (std::string_view(argv[next]) != "--from") {
+            return std::nullopt;
+        }
+        from = fs::path(argv[next + 1]);
+        next += 2;
+    }
+    if (std::string_view(argv[next]) != "--years" ||
+        std::string_view(argv[next + 2]) != "--save") {
+        return std::nullopt;
+    }
+    const auto years = parse_years(argv[next + 1]);
+    if (!years) {
+        return std::nullopt;
+    }
+    return lmcli::cmd_run(argv[2], from, *years, argv[next + 3], last_is_routing);
+}
+
 int run(int argc, char** argv) {
     if (argc < 2) {
         print_usage(std::cerr);
@@ -561,23 +417,9 @@ int run(int argc, char** argv) {
             return cmd_route(argv[2], fs::path(argv[4]), routing);
         }
     }
-    const bool last_is_routing = std::string_view(argv[argc - 1]) == "--routing";
-    const int run_args = last_is_routing ? argc - 1 : argc;
-    if (cmd == "run" && (run_args == 7 || run_args == 9)) {
-        // The options in the order shown by --help.
-        std::optional<fs::path> from;
-        int next = 3;
-        bool ok = true;
-        if (run_args == 9) {
-            ok = std::string_view(argv[next]) == "--from";
-            from = fs::path(argv[next + 1]);
-            next += 2;
-        }
-        if (ok && std::string_view(argv[next]) == "--years" &&
-            std::string_view(argv[next + 2]) == "--save") {
-            if (const auto years = parse_years(argv[next + 1])) {
-                return cmd_run(argv[2], from, *years, argv[next + 3], last_is_routing);
-            }
+    if (cmd == "run") {
+        if (const auto code = parse_run(argc, argv)) {
+            return *code;
         }
     }
     if (cmd == "info" && argc == 3) {
