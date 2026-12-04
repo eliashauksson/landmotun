@@ -43,6 +43,7 @@ import argparse
 import math
 import sys
 import tomllib
+from dataclasses import dataclass
 from pathlib import Path
 
 from check_routing import (
@@ -56,7 +57,7 @@ from check_routing import (
     outlet_cells,
     relax,
 )
-from lmio import read_snapshot
+from lmio import Snapshot, read_snapshot
 
 EPSILON_M = 1e-6
 NEWTON_TOLERANCE = 1e-12  # newton_tolerance in evolution.hpp
@@ -128,6 +129,203 @@ def diffuse(
     return substeps
 
 
+class Refusal(Exception):
+    """The two snapshots cannot be compared; the text says why."""
+
+
+@dataclass
+class Case:
+    """The ground and settings of the one step, and the C++ result."""
+
+    nx: int
+    ny: int
+    dx: float
+    dt_s: float
+    bedrock: list[float]
+    sediment: list[float]
+    boundary: dict
+    k: float
+    m: float
+    n: float
+    diffusivity: float
+    uplift: float
+    rain: float
+    after: Snapshot
+
+
+@dataclass
+class Water:
+    """Step 1: base level, fill, routing and drainage of the ground at the start."""
+
+    base: list[bool]
+    filled: list[float]
+    surface: list[float]
+    receiver: list[int]
+    area: list[float]
+    lake_depth: list[float]
+    wet: list[bool]  # base level or lake
+
+
+def read_case(before_path: Path, after_path: Path) -> Case:
+    try:
+        before = read_snapshot(before_path)
+        after = read_snapshot(after_path)
+        config = tomllib.loads(after.config_text)
+        boundary = config["boundary"]
+        erosion = config["erosion"]
+        k = float(erosion["k"])
+        m = float(erosion["m"])
+        n = float(erosion["n"])
+        diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
+        uplift = after.scalars["uplift_m_per_yr"]
+        rain = after.scalars["rain_m_per_yr"]
+    except (OSError, ValueError, KeyError) as e:
+        raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
+    if before.time_s != 0.0:
+        raise Refusal(f"{before_path} is at time {before.time_s!r} s, not 0")
+    if (before.nx, before.ny, before.dx_m) != (after.nx, after.ny, after.dx_m):
+        raise Refusal("the two snapshots are on different grids")
+    if "bedrock" not in before.fields or "sediment" not in before.fields:
+        raise Refusal("BEFORE has no bedrock or sediment")
+    bedrock = before.fields["bedrock"].reshape(-1).tolist()
+    sediment = before.fields["sediment"].reshape(-1).tolist()
+    if any(s != 0.0 for s in sediment):
+        raise Refusal("erosion and diffusion need a world without sediment")
+    return Case(
+        nx=before.nx,
+        ny=before.ny,
+        dx=before.dx_m,
+        dt_s=after.time_s - before.time_s,
+        bedrock=bedrock,
+        sediment=sediment,
+        boundary=boundary,
+        k=k,
+        m=m,
+        n=n,
+        diffusivity=diffusivity,
+        uplift=uplift,
+        rain=rain,
+        after=after,
+    )
+
+
+def water_at_start(case: Case) -> Water:
+    nx, ny, dx = case.nx, case.ny, case.dx
+    count = nx * ny
+    z = [b + s for b, s in zip(case.bedrock, case.sediment)]
+    neighbours = neighbour_lists(nx, ny)
+    outlet = outlet_cells(nx, ny, case.boundary)
+    sea = find_sea(z, outlet, neighbours)
+    base = [sea[i] or outlet[i] for i in range(count)]
+    fixed = {i: SEA_LEVEL_M if sea[i] else z[i] for i in range(count) if base[i]}
+    filled = relax(fixed, count, neighbours, lambda i, lowest: max(z[i], lowest))
+    surface = relax(
+        fixed, count, neighbours, lambda i, lowest: z[i] if z[i] > lowest else lowest + EPSILON_M
+    )
+    receiver, _ = choose_receivers(surface, base, dx, neighbours)
+    upstream = count_upstream(receiver)
+    area = [float(c) * (dx * dx) for c in upstream]
+    lake_depth = [0.0 if sea[i] else filled[i] - z[i] for i in range(count)]
+    wet = [base[i] or lake_depth[i] > 0.0 for i in range(count)]
+    return Water(base, filled, surface, receiver, area, lake_depth, wet)
+
+
+def uplift_step(case: Case, water: Water) -> list[float]:
+    """Step 2: the bedrock with uplift on every cell that is not base level."""
+    rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
+    heights = list(case.bedrock)
+    if rise != 0.0:
+        for i, is_base in enumerate(water.base):
+            if not is_base:
+                heights[i] += rise
+    return heights
+
+
+def eroded_height(
+    case: Case, k_dt: float, area: float, d: float, z_up: float, b: float, stats: dict
+) -> tuple[float, float]:
+    """STREAM POWER for one cell: its new height and F (G if n != 1)."""
+    n = case.n
+    if n == 1.0:
+        f = (k_dt * math.pow(area, case.m)) / d
+        new = (z_up + f * b) / (1.0 + f)
+    else:
+        f = (k_dt * math.pow(area, case.m)) / math.pow(d, n)  # G, in the header
+        x, iterations, bisected, converged = solve_slope_exponent(f, n, z_up - b)
+        new = b + x
+        stats["Newton iterations"] += iterations
+        stats["cells where the solver bisected"] += bisected
+        stats["cells that did not converge"] += not converged
+    clamped = False
+    if new < b:
+        new = b
+        clamped = True
+    if new > z_up:
+        new = z_up
+        clamped = True
+    stats["clamped cells"] += clamped
+    return new, f
+
+
+def erode(case: Case, water: Water, heights: list[float]) -> tuple[dict, float]:
+    """Step 3: stream power, receivers first, in place. Returns counts and the largest F."""
+    nx, dx = case.nx, case.dx
+    k_dt = case.k * (case.dt_s / SECONDS_PER_YEAR)
+    stats = {
+        "eroded cells": 0,
+        "receiver is a lake cell": 0,
+        "receiver is a base-level cell": 0,
+        "receiver is dry": 0,
+        "diagonal receiver": 0,
+        "no erosion because z_up <= b": 0,
+        "clamped cells": 0,
+        "cells where the solver bisected": 0,
+        "cells that did not converge": 0,
+        "Newton iterations": 0,
+    }
+    largest_f = 0.0
+    if k_dt == 0.0:
+        return stats, largest_f
+    for c in sorted(range(len(heights)), key=lambda i: water.surface[i]):
+        if water.wet[c]:  # a base-level cell or a lake cell
+            continue
+        r = water.receiver[c]
+        b = water.filled[r] if water.wet[r] else heights[r]
+        z_up = heights[c]
+        if not z_up > b:
+            stats["no erosion because z_up <= b"] += 1
+            continue
+        diagonal = c % nx != r % nx and c // nx != r // nx
+        d = math.sqrt(2.0) * dx if diagonal else dx
+        new, f = eroded_height(case, k_dt, water.area[c], d, z_up, b, stats)
+        heights[c] = new
+        stats["eroded cells"] += z_up - new > 0.0
+        stats["receiver is a lake cell"] += water.lake_depth[r] > 0.0
+        stats["receiver is a base-level cell"] += water.base[r]
+        stats["receiver is dry"] += not water.wet[r]
+        stats["diagonal receiver"] += diagonal
+        largest_f = max(largest_f, f)
+    return stats, largest_f
+
+
+def hillslope_step(case: Case, water: Water, heights: list[float]) -> int:
+    """Step 4: diffusion with the water of step 1, in place. Returns the substeps."""
+    d_dt = case.diffusivity * (case.dt_s / SECONDS_PER_YEAR)
+    if d_dt == 0.0:
+        return 0
+    return diffuse(heights, water.wet, water.filled, case.nx, case.ny, d_dt / (case.dx * case.dx))
+
+
+def differences(case: Case, heights: list[float]) -> int:
+    """Prints where the C++ result differs from this one; returns how many checks failed."""
+    wrong = compare("bedrock", heights, case.after.fields["bedrock"], case.nx)
+    wrong += compare("sediment", case.sediment, case.after.fields["sediment"], case.nx)
+    if case.after.time_s != case.dt_s:
+        print(f"FAIL: time {case.after.time_s!r} s, expected {case.dt_s!r} s")
+        wrong += 1
+    return wrong
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("before", type=Path)
@@ -145,139 +343,27 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        before = read_snapshot(args.before)
-        after = read_snapshot(args.after)
-        config = tomllib.loads(after.config_text)
-        boundary = config["boundary"]
-        erosion = config["erosion"]
-        k = float(erosion["k"])
-        m = float(erosion["m"])
-        n = float(erosion["n"])
-        diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
-        uplift = after.scalars["uplift_m_per_yr"]
-        rain = after.scalars["rain_m_per_yr"]
-    except (OSError, ValueError, KeyError) as e:
-        print(f"FAIL: cannot read the snapshots or their settings: {e!r}", file=sys.stderr)
+        case = read_case(args.before, args.after)
+    except Refusal as e:
+        print(f"FAIL: {e}", file=sys.stderr)
         return 1
-    if before.time_s != 0.0:
-        print(f"FAIL: {args.before} is at time {before.time_s!r} s, not 0", file=sys.stderr)
-        return 1
-    if (before.nx, before.ny, before.dx_m) != (after.nx, after.ny, after.dx_m):
-        print("FAIL: the two snapshots are on different grids", file=sys.stderr)
-        return 1
-    if "bedrock" not in before.fields or "sediment" not in before.fields:
-        print("FAIL: BEFORE has no bedrock or sediment", file=sys.stderr)
-        return 1
-
-    nx, ny, dx = before.nx, before.ny, before.dx_m
-    count = nx * ny
-    dt_s = after.time_s - before.time_s
-    bedrock = before.fields["bedrock"].reshape(-1).tolist()
-    sediment = before.fields["sediment"].reshape(-1).tolist()
-    if any(s != 0.0 for s in sediment):
-        print("FAIL: erosion and diffusion need a world without sediment", file=sys.stderr)
-        return 1
-    z = [b + s for b, s in zip(bedrock, sediment)]
-
-    # Step 1: base level, routing and drainage of the ground at the start of the step.
-    neighbours = neighbour_lists(nx, ny)
-    outlet = outlet_cells(nx, ny, boundary)
-    sea = find_sea(z, outlet, neighbours)
-    base = [sea[i] or outlet[i] for i in range(count)]
-    fixed = {i: SEA_LEVEL_M if sea[i] else z[i] for i in range(count) if base[i]}
-    filled = relax(fixed, count, neighbours, lambda i, lowest: max(z[i], lowest))
-    surface = relax(
-        fixed, count, neighbours, lambda i, lowest: z[i] if z[i] > lowest else lowest + EPSILON_M
-    )
-    receiver, _ = choose_receivers(surface, base, dx, neighbours)
-    upstream = count_upstream(receiver)
-    area = [float(c) * (dx * dx) for c in upstream]
-    lake_depth = [0.0 if sea[i] else filled[i] - z[i] for i in range(count)]
-    wet = [base[i] or lake_depth[i] > 0.0 for i in range(count)]
-
-    # Step 2: uplift on every cell that is not base level.
-    rise = uplift * (dt_s / SECONDS_PER_YEAR)
-    heights = list(bedrock)
-    if rise != 0.0:
-        for i in range(count):
-            if not base[i]:
-                heights[i] += rise
-
-    # Step 3: stream power, receivers first.
-    k_dt = k * (dt_s / SECONDS_PER_YEAR)
-    stats = {
-        "eroded cells": 0,
-        "receiver is a lake cell": 0,
-        "receiver is a base-level cell": 0,
-        "receiver is dry": 0,
-        "diagonal receiver": 0,
-        "no erosion because z_up <= b": 0,
-        "clamped cells": 0,
-        "cells where the solver bisected": 0,
-        "cells that did not converge": 0,
-        "Newton iterations": 0,
-    }
-    largest_f = 0.0
-    if k_dt != 0.0:
-        for c in sorted(range(count), key=lambda i: surface[i]):
-            if wet[c]:  # a base-level cell or a lake cell
-                continue
-            r = receiver[c]
-            b = filled[r] if wet[r] else heights[r]
-            z_up = heights[c]
-            if not z_up > b:
-                stats["no erosion because z_up <= b"] += 1
-                continue
-            diagonal = c % nx != r % nx and c // nx != r // nx
-            d = math.sqrt(2.0) * dx if diagonal else dx
-            if n == 1.0:
-                f = (k_dt * math.pow(area[c], m)) / d
-                new = (z_up + f * b) / (1.0 + f)
-            else:
-                f = (k_dt * math.pow(area[c], m)) / math.pow(d, n)  # G, in the header
-                x, iterations, bisected, converged = solve_slope_exponent(f, n, z_up - b)
-                new = b + x
-                stats["Newton iterations"] += iterations
-                stats["cells where the solver bisected"] += bisected
-                stats["cells that did not converge"] += not converged
-            clamped = False
-            if new < b:
-                new = b
-                clamped = True
-            if new > z_up:
-                new = z_up
-                clamped = True
-            heights[c] = new
-            stats["eroded cells"] += z_up - new > 0.0
-            stats["receiver is a lake cell"] += lake_depth[r] > 0.0
-            stats["receiver is a base-level cell"] += base[r]
-            stats["receiver is dry"] += not wet[r]
-            stats["diagonal receiver"] += diagonal
-            stats["clamped cells"] += clamped
-            largest_f = max(largest_f, f)
-
-    # Step 4: hillslope diffusion, with the water of step 1.
-    d_dt = diffusivity * (dt_s / SECONDS_PER_YEAR)
-    substeps = 0
-    if d_dt != 0.0:
-        substeps = diffuse(heights, wet, filled, nx, ny, d_dt / (dx * dx))
+    water = water_at_start(case)
+    heights = uplift_step(case, water)
+    stats, largest_f = erode(case, water, heights)
+    substeps = hillslope_step(case, water, heights)
     stats["diffusion substeps"] = substeps
 
     print(
-        f"grid {nx} x {ny}, dx {dx!r} m, one step of {dt_s!r} s, uplift {uplift!r} m/yr, "
-        f"k {k!r}, m {m!r}, n {n!r}, D {diffusivity!r} m2/yr"
+        f"grid {case.nx} x {case.ny}, dx {case.dx!r} m, one step of {case.dt_s!r} s, "
+        f"uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, n {case.n!r}, "
+        f"D {case.diffusivity!r} m2/yr"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
     for label, number in stats.items():
         print(f"  {label:<34} {int(number)}")
     print(f"  {'largest F (G if n != 1)':<34} {largest_f!r}")
 
-    wrong = compare("bedrock", heights, after.fields["bedrock"], nx)
-    wrong += compare("sediment", sediment, after.fields["sediment"], nx)
-    if after.time_s != dt_s:
-        print(f"FAIL: time {after.time_s!r} s, expected {dt_s!r} s")
-        wrong += 1
-    if wrong:
+    if differences(case, heights):
         print("FAIL: the step differs")
         return 1
     if args.expect_bisection and stats["cells where the solver bisected"] == 0:
