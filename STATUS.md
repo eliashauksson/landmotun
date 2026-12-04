@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S28 (buffer and M3 review) is built on `step/s28-buffer` and waits for review. M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`); M3 is tagged when S28 is approved.
+S28 (buffer and M3 review) is approved and merged into `main`. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). Next is M4, whose steps are drafted and wait for approval.
 
 ## Done
 
@@ -38,6 +38,7 @@ S28 (buffer and M3 review) is built on `step/s28-buffer` and waits for review. M
 - Settings help (between S25 and S26): a (?) beside every setting and an F1 Help window; CLAUDE.md's review checks changed. 313 tests. Approved 2026-12-04.
 - S26: hillslope diffusion (`[hillslope] diffusivity_m2_per_yr`, explicit substeps; lake, sea and outlet cells fixed). 331 tests. Approved 2026-12-04.
 - S27: time-step and resolution study (`docs/studies/s27-timestep-resolution.md`), the model card `docs/models/stream-power.md` and `lmcli run --routing`. 333 tests. Approved 2026-12-04.
+- S28: buffer and M3 review (four long pieces split, a test for the shaders' copied constants, M4 drafted). 335 tests. Closes M3. Approved 2026-12-04.
 
 ## Not yet checked
 
@@ -144,7 +145,7 @@ S28 (buffer and M3 review) is built on `step/s28-buffer` and waits for review. M
 
 ## Next action
 
-Review S28. On approval: record it in `HISTORY.md`, merge into `main`, tag `m3`, push. Then S29 (`IMPLEMENTATION.md`, M4), once the M4 steps are approved.
+The user approves or changes the M4 steps (`IMPLEMENTATION.md`); then S29, river deposition and two layers, on a new `step/s29-...` branch.
 
 ## Open questions
 
