@@ -9,7 +9,6 @@
 #include <numbers>
 #include <optional>
 #include <sstream>
-#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -339,8 +338,8 @@ std::optional<T> parse_number(std::string_view text) {
 }
 
 // `run <config> [--from F] --years N --save F [--routing]`, the options in the
-// order shown by --help. Nothing if the arguments are not that.
-std::optional<int> parse_run(int argc, char** argv) {
+// order shown by --help, carried out. Nothing if the arguments are not that.
+std::optional<int> try_run(int argc, char** argv) {
     const bool last_is_routing = std::string_view(argv[argc - 1]) == "--routing";
     const int run_args = last_is_routing ? argc - 1 : argc;
     if (run_args != 7 && run_args != 9) {
@@ -410,7 +409,7 @@ int run(int argc, char** argv) {
         }
     }
     if (cmd == "run") {
-        if (const auto code = parse_run(argc, argv)) {
+        if (const auto code = try_run(argc, argv)) {
             return *code;
         }
     }

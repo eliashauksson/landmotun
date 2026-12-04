@@ -16,16 +16,11 @@ struct FrameSize {
     double pixels_per_unit_y = 1.0;
 };
 
-// Which 3D drags are going on.
-struct OrbitDrags {
-    bool orbit = false;  // left button
-    bool pan = false;    // right button
-};
-
-// The drags going on, in either view.
+// The drags going on.
 struct ViewDrags {
-    bool flat = false;
-    OrbitDrags orbit;
+    bool flat = false;   // 2D, left button
+    bool orbit = false;  // 3D, left button
+    bool pan = false;    // 3D, right button
 };
 
 // The keys that act in both views: V (2D/3D, given a depth buffer), F12
@@ -39,9 +34,3 @@ std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& dra
                                                 const lm::Field2D<double>& surface,
                                                 const lm::MapRenderer& map,
                                                 const FrameSize& frame);
-
-// Readies the camera for a frame: fits it if it does not yet show this grid, and
-// draws its target's height (views.target_level_m) with the exaggeration.
-// surface is the filled height.
-void update_camera(ViewState& views, const lm::Field2D<double>& surface,
-                   const lm::MapRenderer& map, lm::ViewportPx viewport);

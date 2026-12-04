@@ -469,6 +469,17 @@ void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
     views.target_level_m = level;
 }
 
+void update_camera(ViewState& views, const lm::Field2D<double>& surface,
+                   const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
+    if (views.mode != ViewMode::terrain_3d) {
+        return;
+    }
+    if (!views.camera_fitted) {
+        fit_camera(views, surface, renderer, viewport);
+    }
+    views.camera.target.z = lm::shown_height(views.target_level_m, views.exaggeration);
+}
+
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
     renderer.upload(next.elevation, next.fill, next.drainage.area_m2, next.receiver);
     state.map = std::move(next);

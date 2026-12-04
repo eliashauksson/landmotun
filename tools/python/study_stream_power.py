@@ -8,8 +8,8 @@ segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second
 call only repeats the analysis (and the one-step probes). A case whose config
-changed is run again from the start; after a change to lmcli, the simulation or
-SEGMENT_YR, delete OUT.
+changed is run again from the start; after a change to lmcli or the simulation,
+delete OUT.
 
 The statistics are of DRY LAND: cells that are neither base level (sea and outlet
 cells) nor lake.
@@ -115,7 +115,8 @@ def simulate(program: Path, base_text: str, out: Path, cells: int, dt_yr: int) -
     """Runs the segments of one case that are not there yet; returns its folder."""
     folder = out / f"n{cells}-dt{dt_yr}"
     config = folder / "config.toml"
-    text = case_config(base_text, cells, dt_yr)
+    # The segment length is part of the case: another one starts it again.
+    text = f"# segments of {SEGMENT_YR} years\n" + case_config(base_text, cells, dt_yr)
     if config.exists() and config.read_text() != text:
         shutil.rmtree(folder)
     folder.mkdir(parents=True, exist_ok=True)

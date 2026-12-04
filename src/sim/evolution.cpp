@@ -219,18 +219,21 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
     return amounts;
 }
 
-// The largest height in size after uplift, m, for the overflow checks. Throws
-// for sediment, which erosion and diffusion cannot handle yet.
-double largest_height_after_uplift(const World& world, double rise_m) {
-    for (const double thickness : world.sediment.values()) {
+// Erosion and diffusion cannot handle sediment yet.
+void refuse_sediment(const Field2D<double>& sediment) {
+    for (const double thickness : sediment.values()) {
         if (thickness != 0.0) {
             throw std::invalid_argument(
                 "advance: erosion and diffusion need a world without sediment, until M4 "
                 "handles it");
         }
     }
+}
+
+// The largest height in size after uplift, m, for the overflow checks.
+double largest_height_after_uplift(const Field2D<double>& bedrock, double rise_m) {
     double largest_m = 0.0;
-    for (const double z : world.bedrock.values()) {
+    for (const double z : bedrock.values()) {
         largest_m = std::max(largest_m, std::abs(z));
     }
     return largest_m + rise_m;
@@ -278,8 +281,11 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     step.amounts = check_step_amounts(world, erosion, hillslope, dt_s);
     const bool erodes = step.amounts.erodes();
     const bool diffuses = step.amounts.diffuses();
-    const double largest_height_m =
-        erodes || diffuses ? largest_height_after_uplift(world, step.amounts.rise_m) : 0.0;
+    double largest_height_m = 0.0;
+    if (erodes || diffuses) {
+        refuse_sediment(world.sediment);
+        largest_height_m = largest_height_after_uplift(world.bedrock, step.amounts.rise_m);
+    }
     // A flux is a difference of two heights, and a cell adds up four of them.
     if (diffuses && !std::isfinite(4.0 * largest_height_m)) {
         throw std::invalid_argument("advance: diffusion would overflow at these heights");

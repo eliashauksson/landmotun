@@ -76,6 +76,12 @@ void seat_target(ViewState& views, const lm::Field2D<double>& surface,
 void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
                 const lm::MapRenderer& renderer, lm::ViewportPx viewport);
 
+// Readies the camera for a frame: fits it if it does not yet show this grid, and
+// draws its target's height (views.target_level_m) with the exaggeration.
+// surface is the filled height.
+void update_camera(ViewState& views, const lm::Field2D<double>& surface,
+                   const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
 // outcome in state.status and clears state.screenshot_requested. Call it after
 // the map or the 3D view is drawn and before ImGui is, so that the picture shows

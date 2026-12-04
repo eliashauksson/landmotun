@@ -47,6 +47,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from check_routing import (
+    EPSILON_M,
     SEA_LEVEL_M,
     SECONDS_PER_YEAR,
     choose_receivers,
@@ -59,7 +60,6 @@ from check_routing import (
 )
 from lmio import Snapshot, read_snapshot
 
-EPSILON_M = 1e-6
 NEWTON_TOLERANCE = 1e-12  # newton_tolerance in evolution.hpp
 NEWTON_MAX_ITERATIONS = 200  # newton_max_iterations in evolution.hpp
 

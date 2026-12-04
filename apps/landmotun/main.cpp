@@ -8,7 +8,6 @@
 #include "controls.hpp"
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
-#include "core/view3d.hpp"
 #include "io/config.hpp"
 #include "io/preview.hpp"
 #include "render/gl_context.hpp"

@@ -6,7 +6,6 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 #include "core/field2d.hpp"
 #include "core/units.hpp"
@@ -137,10 +136,9 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
     std::cout << '\n';
 }
 
-// Expects std::cout at precision 15.
 void print_rock_ledger(const lm::RunResult& result) {
     const lm::Ledger& rock = result.rock;
-    std::cout << "rock ledger (m3)\n"
+    std::cout << std::setprecision(15) << "rock ledger (m3)\n"
               << "  storage at the start     " << rock.storage_start.value() << '\n'
               << "  in:  uplift              " << result.uplift_m3.value() << '\n'
               << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'

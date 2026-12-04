@@ -26,22 +26,33 @@ std::string shader_text(const std::string& name) {
     if (!in) {
         throw std::runtime_error("cannot read " + path);
     }
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    return std::regex_replace(text, std::regex("//[^\n]*"), "");  // without comments
 }
 
-// What follows "const <type> <name> = " up to the semicolon, comments removed.
+// What follows "const <type> <name> = " up to the semicolon.
 std::string constant_text(const std::string& shader, const std::string& name) {
-    const std::string code = std::regex_replace(shader, std::regex("//[^\n]*"), "");
     const std::regex declaration("const\\s+\\w+\\s+" + name + "(\\[\\d+\\])?\\s*=([^;]*);");
     std::smatch found;
-    if (!std::regex_search(code, found, declaration)) {
+    if (!std::regex_search(shader, found, declaration)) {
         throw std::runtime_error("no constant " + name + " in the shader");
     }
     return found[2].str();
 }
 
+std::string without_spaces(const std::string& text) {
+    return std::regex_replace(text, std::regex("\\s"), "");
+}
+
+// A constant that is a single number, with or without GLSL's u suffix.
 double constant(const std::string& shader, const std::string& name) {
-    return std::stod(constant_text(shader, name));
+    const std::string text = without_spaces(constant_text(shader, name));
+    std::size_t used = 0;
+    const double value = std::stod(text, &used);
+    if (text.substr(used) != "" && text.substr(used) != "u") {
+        throw std::runtime_error(name + " in the shader is not a single number: " + text);
+    }
+    return value;
 }
 
 // The arguments of every "<type>(a, b[, c])" in the text.
@@ -92,8 +103,8 @@ TEST_CASE("the terrain shader's river constants and direction codes are the C++ 
     CHECK(constant(shader, "river_min_half_width_px") == lm::river_min_half_width_px);
     CHECK(constant(shader, "river_max_reach_cells") == lm::river_max_reach_cells);
     // Derived from the three above, so the shader must write it the same way.
-    CHECK(constant_text(shader, "river_max_cells_per_pixel") ==
-          " river_max_reach_cells / (river_min_half_width_px + 0.5)");
+    CHECK(without_spaces(constant_text(shader, "river_max_cells_per_pixel")) ==
+          "river_max_reach_cells/(river_min_half_width_px+0.5)");
     CHECK(lm::river_max_cells_per_pixel ==
           lm::river_max_reach_cells / (lm::river_min_half_width_px + 0.5));
 
