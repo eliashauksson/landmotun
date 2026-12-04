@@ -31,9 +31,9 @@ Newton iteration, step by step as the header writes it (same operations, same or
 so the heights can match bit for bit).
 
 What it reads: the heights from BEFORE; the step length as the difference of the two
-times (BEFORE's time must be exactly 0, so that this is exact); the uplift and the
-rain from AFTER's saved forcing (no command can have changed them in a one-step
-run); the edges, [erosion] and [hillslope] from AFTER's config text, which is the
+times (BEFORE's time must be exactly 0, so that this is exact); the uplift from
+AFTER's saved forcing (no command can have changed it in a one-step run; rain does
+not enter a step's heights); the edges, [erosion] and [hillslope] from AFTER's config text, which is the
 run's config.
 """
 
@@ -149,7 +149,6 @@ class Case:
     n: float
     diffusivity: float
     uplift: float
-    rain: float
     after: Snapshot
 
 
@@ -178,15 +177,15 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         n = float(erosion["n"])
         diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
         uplift = after.scalars["uplift_m_per_yr"]
-        rain = after.scalars["rain_m_per_yr"]
     except (OSError, ValueError, KeyError) as e:
         raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
     if before.time_s != 0.0:
         raise Refusal(f"{before_path} is at time {before.time_s!r} s, not 0")
     if (before.nx, before.ny, before.dx_m) != (after.nx, after.ny, after.dx_m):
         raise Refusal("the two snapshots are on different grids")
-    if "bedrock" not in before.fields or "sediment" not in before.fields:
-        raise Refusal("BEFORE has no bedrock or sediment")
+    for name, snapshot in (("BEFORE", before), ("AFTER", after)):
+        if "bedrock" not in snapshot.fields or "sediment" not in snapshot.fields:
+            raise Refusal(f"{name} has no bedrock or sediment")
     bedrock = before.fields["bedrock"].reshape(-1).tolist()
     sediment = before.fields["sediment"].reshape(-1).tolist()
     if any(s != 0.0 for s in sediment):
@@ -204,7 +203,6 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         n=n,
         diffusivity=diffusivity,
         uplift=uplift,
-        rain=rain,
         after=after,
     )
 

@@ -91,6 +91,11 @@ TEST_CASE("the terrain shader's river constants and direction codes are the C++ 
     CHECK(constant(shader, "river_half_width_cells") == lm::river_half_width_cells);
     CHECK(constant(shader, "river_min_half_width_px") == lm::river_min_half_width_px);
     CHECK(constant(shader, "river_max_reach_cells") == lm::river_max_reach_cells);
+    // Derived from the three above, so the shader must write it the same way.
+    CHECK(constant_text(shader, "river_max_cells_per_pixel") ==
+          " river_max_reach_cells / (river_min_half_width_px + 0.5)");
+    CHECK(lm::river_max_cells_per_pixel ==
+          lm::river_max_reach_cells / (lm::river_min_half_width_px + 0.5));
 
     const auto mask = static_cast<unsigned>(constant(shader, "river_direction_mask"));
     const auto offsets = vectors(constant_text(shader, "river_offsets"), "ivec2");
