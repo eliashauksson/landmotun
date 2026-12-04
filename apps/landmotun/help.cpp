@@ -102,10 +102,6 @@ void help_marker(const char* section, const char* key) {
 }
 
 void help_window(HelpState& help) {
-    // F1 types nothing, so it also works from the search box.
-    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
-        help.open = !help.open;
-    }
     if (!help.open) {
         return;
     }

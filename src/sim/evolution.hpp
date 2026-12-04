@@ -244,7 +244,11 @@ struct RunResult {
 
 // A run of `steps` steps of length dt_s (see A RUN). Commands that are used are
 // removed from the queue. Throws std::invalid_argument for steps < 0, and for
-// whatever advance rejects.
+// whatever advance rejects. When advance refuses a step, the world keeps the
+// ground and time of the steps already made, and no RunResult or ledger is
+// returned for them. The commands applied before the refused step are gone from
+// the queue and stay applied to world.forcing; a caller that goes on with the
+// world restores the forcing itself.
 RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
               const ErosionConfig& erosion, const HillslopeConfig& hillslope, double dt_s,
               std::int64_t steps);

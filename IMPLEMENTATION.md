@@ -473,15 +473,110 @@ PLAN.md's check for M3: steady-state slope–area and knickpoint tests pass, and
 - You review the whole milestone, then tag `m3`.
 - Claude drafts the M4 steps for your approval.
 
-## Later milestones (steps written when M3 is done)
+## M4: Materials and sediment (9 steps)
+
+Drafted in S28. Waiting for approval.
+
+PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and the collapse test is not grid-patterned.
+
+**Decided while drafting (2026-12-04)**
+1. **Order of the sediment work:** river deposition, then lake filling, then the sea (decided 2026-12-03). Land made by a delta stays flat at sea level unless rivers can also deposit on land.
+2. **Sea bed:** uplift comes from a map that fades offshore. Until then base level stays still, as in M3.
+3. **Map edges:** sediment that reaches an outlet cell on the map edge leaves the map and is counted in the rock ledger.
+
+**Defaults, approved with the steps**
+- **Where the other steps go:** the uplift map just before the sea (S31), then two materials, rock hardness and slope collapse (S33 to S35).
+- Deposition uses **cell counts** (`G / N` times the upstream net erosion, `N` the cells in the catchment), as erosion uses area. Rain enters both at M6.
+- **No porosity:** a volume of sediment equals the volume of rock it came from.
+- **Layers:** erosion and creep take sediment first, then bedrock. Whatever they put down is sediment. Only uplift raises bedrock.
+- The research notes (`out/research/`, not committed) were not re-checked. A step that takes a formula from them checks it against the paper first.
+- Implement from the papers' equations: fastscapelib and goSPL are GPL-3.0.
+- Every process that depends on cell size is tested at two or more cell sizes (S27: results are not converged at 200, 100 or 50 m).
+
+### S29: River deposition and two layers
+- **Tasks**
+  - The deposition term of Yuan et al. (2019) in the implicit stream-power solve: Gauss-Seidel passes over the stack until the largest height change between passes is below `1e-3·U·dt`, with a pass limit and an error when it is reached. Say what the limit is when `U = 0`.
+  - Config `[erosion] g`, 0 in every config. `g = 0` takes one pass.
+  - Deposit goes into `sediment`. Erosion and creep follow the layer rule above. `advance` no longer refuses sediment.
+  - Rock ledger: bedrock plus sediment; deposited volume and volume delivered to base level. The flux at each cell comes from the **final** height change, summed down the stack, so the ledger does not depend on how well the passes converged.
+  - Sea and outlet cells still take what arrives. Lake cells pass it on.
+  - `check_step.py` gains its own version.
+- **Watch out for**
+  - The paper proves convergence only for `G` up to about 1, and nothing for `n != 1`. Test `n = 0.5`, where the usual Newton damping over-relaxes.
+  - No cell's sediment may go negative, and no flux may be negative beyond a stated rounding allowance.
+  - With creep on, `g = 0` puts deposits into `sediment` instead of `bedrock`, so bit-for-bit equality with M3 holds only for the total height there. Say what rounding differs.
+- **Tests:** a short channel by hand; steady slopes larger by `(1 + G)^(1/n)` at n = 1 and 2, at two cell sizes; the ledger closes; split runs match single runs.
+- **Done when:** `g = 0` with `D = 0` gives the pinned hashes bit for bit; the tests pass; `check_step.py` agrees at G = 0 and G > 0; pass counts and time per step are reported at G = 0.1, 1 and 2.
+
+### S30: Lakes fill
+- **Tasks**
+  - Sediment reaching a lake stays in it up to the lake's remaining volume; the rest leaves at the spill. Each lake cell rises by the same fraction of its depth.
+  - Creep into lakes adds to the same volume.
+- **Watch out for:** lakes in a chain, and a lake that fills within one step. The fill must never pass the water surface.
+- **Tests:** a closed basin fills to its spill level and no higher; the excess leaves at the spill; a chain of lakes fills in order; the ledger closes.
+- **Done when:** the tests pass, and a long run of the default map is compared with the known limit "lake cells never erode" (S23).
+
+### S31: Uplift map
+- **Tasks**
+  - Uplift per cell is the forcing's rate times a factor map, fading from 1 inland towards the sea. Sea cells are uplifted by their factor. Outlet cells that are not sea stay fixed.
+  - The map is made once from the starting ground, is world state, and is saved in the snapshot. A file without it means factor 1 on land and 0 on base level.
+  - Show it in the app.
+- **Decide at the start of the step:** where the fade starts, its width, the offshore value (zero or slightly sinking), and the config keys.
+- **Watch out for:** "Apply uplift" changes the rate, not the map. A sea cell lifted above sea level becomes land at the next step.
+- **Tests:** the map without a fade gives M3's uplift bit for bit; the ledger closes with uplift on the sea bed; save, load and continue matches one run.
+- **Done when:** the tests pass, and the sea area of the default map over 1 Myr is reported.
+
+### S32: Deltas: the sea takes sediment
+- **Tasks**
+  - Each river mouth's volume is placed by an exact-volume fill outward from the mouth: a top rising gently inland and a steeper front below sea level, the last cell partly. Creep into the sea joins it.
+  - A sea cell filled above sea level is land at the next step.
+  - Volume that reaches an outlet cell on the map edge leaves the map.
+- **Decide at the start of the step:** the two slopes and their config keys; the order of mouths that fill the same cells.
+- **Watch out for:** D8 sends a river down one cell, so placing the load there alone builds a needle. Islands, cut-off sea (it becomes a lake) and a basin with no room left.
+- **Tests:** a point source on a flat sea floor gives a fan of area close to volume over depth; turning the inflow 45 degrees changes area and shoreline length by only a few percent (set the limit from measurements); the ledger closes with export.
+- **Done when:** the tests pass at two cell sizes, and a delta grows at a river mouth on the default map (you check in the app).
+
+### S33: Sediment and bedrock differ, and sediment is shown
+- **Tasks**
+  - Separate `K` and `G` for sediment and bedrock.
+  - Sediment in the 2D map, the 3D view and the probe.
+  - Decide what the exported `bedrock.pgm` holds (`STATUS.md`, Conventions).
+- **Decide at the start of the step:** the new config keys; how a cell that runs out of sediment within a step is solved.
+- **Tests:** equal values give S32's result bit for bit; the steady slopes of each material.
+- **Done when:** the tests pass and `--check-shading` is OK.
+
+### S34: Rock hardness
+- **Tasks:** bedrock `K` varies from cell to cell, as world state saved in the snapshot.
+- **Decide at the start of the step:** where the pattern comes from (noise, bands or layers by height), and whether hardness changes with depth.
+- **Tests:** uniform hardness gives S33's result bit for bit; the steady slope scales as hardness predicts; the ledger closes.
+- **Done when:** the tests pass, and harder rock stands out in a run of the default map (you check).
+
+### S35: Slope collapse
+- **Tasks:** where a slope exceeds its material's limit, move material downhill until it does not, conserving volume. What lands is sediment.
+- **Decide at the start of the step:** the method (talus relaxation after Musgrave et al. 1989, a nonlinear creep law after Roering et al. 1999, or landslide events), and the slope limits. A limit measured on real slopes does not carry over to 100 m cells (PLAN.md §3.3).
+- **Watch out for:** grid patterns, many sweeps for large collapses (state a limit and the error), and the order of cells affecting the result.
+- **Tests:** slopes below the limit stay bit for bit; volume is conserved; a collapsing pile is round to a stated tolerance and symmetric under the grid's rotations and mirrors; two cell sizes.
+- **Done when:** the tests pass and the ledger closes with all processes on.
+
+### S36: Sediment study and model card
+- **Tasks:** S27's study with sediment: several time steps and 256, 512 and 1024 cells; delta area, lake filling, deposited and exported volume. Model card for deposition, filling and collapse.
+- **Done when:** the tables are written down and the script that makes them runs.
+
+### S37: Buffer and M4 review
+- Finish any overruns and tidy up.
+- You review the whole milestone, then tag `m4`.
+- Claude drafts the E1 steps for your approval.
+
+## Later milestones (steps written when M4 is done)
 
 PLAN.md §4 covers these:
-- **M4:** sediment and collapse.
 - **E1:** engine interface review.
 - **M5:** sandbox brushes.
 - **G1:** GPU benchmark.
 - **M6:** climate, including your own FFT.
 - **M7 and later.**
+
+Later sediment work with no step yet: depth-dependent marine diffusion, spreading flow on delta tops, avulsion, sea level change, and sinking under a delta's weight. Waves are M10.
 
 ## Verification: how each milestone is confirmed
 
@@ -492,5 +587,6 @@ PLAN.md §4 covers these:
 | M1b | Orbit and zoom; 2D view still works | S13–S15 checks; FPS shown in the app. |
 | M2 | Hand-made cases; water balances; no unexplained sinks; timed at 512²–4096² | S16–S18 tests. S18: ledger residual. S17: every cell reaches an outlet. S20: timing table and the independent Python comparison. |
 | M3 | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | S24: both tests and the Python comparison. S27: the study and model card. S22–S26: ledger. |
+| M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.

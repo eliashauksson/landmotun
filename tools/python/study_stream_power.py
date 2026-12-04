@@ -115,7 +115,8 @@ def simulate(program: Path, base_text: str, out: Path, cells: int, dt_yr: int) -
     """Runs the segments of one case that are not there yet; returns its folder."""
     folder = out / f"n{cells}-dt{dt_yr}"
     config = folder / "config.toml"
-    text = case_config(base_text, cells, dt_yr)
+    # The segment length is part of the case: another one starts it again.
+    text = f"# segments of {SEGMENT_YR} years\n" + case_config(base_text, cells, dt_yr)
     if config.exists() and config.read_text() != text:
         shutil.rmtree(folder)
     folder.mkdir(parents=True, exist_ok=True)

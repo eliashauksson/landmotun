@@ -1,0 +1,197 @@
+#include "run_command.hpp"
+
+#include <cmath>
+#include <cstdint>
+#include <iomanip>
+#include <iostream>
+#include <stdexcept>
+#include <string>
+
+#include "core/field2d.hpp"
+#include "core/units.hpp"
+#include "io/config.hpp"
+#include "io/snapshot.hpp"
+#include "io/toml_write.hpp"
+#include "report.hpp"
+#include "sim/commands.hpp"
+#include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
+#include "sim/evolution.hpp"
+#include "sim/flow.hpp"
+#include "sim/terrain.hpp"
+#include "sim/world.hpp"
+
+namespace lmcli {
+
+namespace {
+
+namespace fs = std::filesystem;
+
+// The world of a snapshot, to run on with this config. Prints what the config
+// and the snapshot disagree about.
+lm::LoadedWorld load_run_world(const fs::path& path, const lm::Config& config) {
+    const lm::Snapshot snapshot = lm::read_snapshot(path);
+    if (snapshot.nx != config.map.nx || snapshot.ny != config.map.ny ||
+        snapshot.dx_m != config.map.dx_m()) {
+        throw std::runtime_error(
+            path.string() + ": its grid, " + std::to_string(snapshot.nx) + " x " +
+            std::to_string(snapshot.ny) + " cells of " + lm::toml_float(snapshot.dx_m) +
+            " m, differs from the config's [map], " + std::to_string(config.map.nx) + " x " +
+            std::to_string(config.map.ny) + " cells of " + lm::toml_float(config.map.dx_m()) +
+            " m");
+    }
+    lm::LoadedWorld loaded =
+        lm::world_from_snapshot(snapshot, lm::forcing_from_config(config));
+    // The edges decide which cells are base level, and a snapshot records them
+    // only in its config text.
+    try {
+        const lm::Config stored = lm::parse_config(snapshot.config_text, "stored config");
+        if (stored.boundary != config.boundary) {
+            std::cerr << "lmcli: warning: the config's [boundary] differs from the one stored "
+                         "in the snapshot; the config's is used\n";
+        }
+    } catch (const lm::ConfigError& error) {
+        std::cout << "note: [boundary] not compared with the snapshot's: its stored config "
+                     "does not parse ("
+                  << error.what() << ")\n";
+    }
+    return loaded;
+}
+
+// One line of `run`'s forcing report.
+void print_forcing(const char* name, double value, double config_value, bool from_snapshot,
+                   bool from_fallback) {
+    std::cout << "  " << std::left << std::setw(17) << name << std::right
+              << lm::toml_float(value);
+    if (!from_snapshot) {
+        std::cout << "  (from the config)\n";
+    } else if (from_fallback) {
+        std::cout << "  (from the config: the snapshot has no forcing)\n";
+    } else {
+        std::cout << "  (from the snapshot";
+        if (value != config_value) {
+            std::cout << "; the config's " << lm::toml_float(config_value) << " is not used";
+        }
+        std::cout << ")\n";
+    }
+}
+
+// The world to run, and whether its forcing came from the config because the
+// snapshot has none.
+lm::LoadedWorld start_world(const std::optional<fs::path>& from, const lm::Config& config) {
+    if (from) {
+        return load_run_world(*from, config);
+    }
+    lm::LoadedWorld generated;
+    generated.world = lm::generate_world(config);
+    return generated;
+}
+
+// Writes the world; with `routing`, with the water of its ground too. False if
+// that water's ledger does not balance.
+bool save_run(const lm::World& world, const lm::Config& config, const fs::path& path,
+              bool routing) {
+    if (!path.parent_path().empty()) {
+        fs::create_directories(path.parent_path());
+    }
+    lm::Snapshot snapshot =
+        lm::to_snapshot(world, lm::format_config(config, lm::resolved_config_header()));
+    bool water_balanced = true;
+    if (routing) {
+        const lm::Field2D<double> z = world.elevation();
+        const lm::DepressionFill fill = lm::fill_depressions(z, config.boundary);
+        const lm::FlowRouting flow = lm::route_flow(z, fill);
+        const lm::Drainage drainage =
+            lm::accumulate_drainage(flow, fill, world.forcing.rain_m_per_yr);
+        water_balanced = water_balances(drainage);
+        add_water_fields(snapshot, fill, flow, drainage, true);
+    }
+    lm::write_snapshot(path, snapshot);
+    return water_balanced;
+}
+
+// The forcing the steps ran with, and the processes of the config.
+void print_processes(const lm::Forcing& forcing, const lm::Config& config,
+                     const lm::RunResult& result, bool from_snapshot, bool from_fallback) {
+    std::cout << "forcing\n";
+    const lm::Forcing configured = lm::forcing_from_config(config);
+    print_forcing(lm::uplift_scalar_name, forcing.uplift_m_per_yr, configured.uplift_m_per_yr,
+                  from_snapshot, from_fallback);
+    print_forcing(lm::rain_scalar_name, forcing.rain_m_per_yr, configured.rain_m_per_yr,
+                  from_snapshot, from_fallback);
+    std::cout << "erosion: k " << lm::toml_float(config.erosion.k) << ", m "
+              << lm::toml_float(config.erosion.m) << ", n " << lm::toml_float(config.erosion.n)
+              << "; " << result.eroded_cells << " cell-steps eroded, " << result.clamped_cells
+              << " of them clamped\n";
+    if (config.erosion.n != 1.0) {
+        std::cout << "  slope exponent solver: " << result.iterations << " Newton iterations, "
+                  << result.bisected_cells << " cell-steps bisected, "
+                  << result.unconverged_cells << " not converged\n";
+    }
+    std::cout << "hillslope: diffusivity "
+              << lm::toml_float(config.hillslope.diffusivity_m2_per_yr) << " m2/yr";
+    if (result.steps > 0) {
+        std::cout << "; substeps per step: " << result.substeps;
+    }
+    std::cout << '\n';
+}
+
+void print_rock_ledger(const lm::RunResult& result) {
+    const lm::Ledger& rock = result.rock;
+    std::cout << std::setprecision(15) << "rock ledger (m3)\n"
+              << "  storage at the start     " << rock.storage_start.value() << '\n'
+              << "  in:  uplift              " << result.uplift_m3.value() << '\n'
+              << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'
+              << "  out: erosion             " << result.erosion_m3.value() << '\n'
+              << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
+              << "  storage at the end       " << rock.storage_end.value() << '\n'
+              << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'
+              << "  rounding limit           " << result.rock_limit_m3 << "  ("
+              << (result.rock_balances() ? "OK" : "FAILED") << ")\n";
+    if (result.rock_limit_m3 > 0.0) {
+        std::cout << "  |residual| / limit       "
+                  << std::abs(rock.residual()) / result.rock_limit_m3 << '\n';
+    }
+}
+
+}  // namespace
+
+int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, double years,
+            const fs::path& save_path, bool save_routing) {
+    const lm::Config config = lm::load_config(config_path);
+    // Both checked before any work is done.
+    const std::int64_t steps = lm::whole_steps(years, config.time.dt_yr);
+    const double dt_s = config.time.dt_yr * lm::seconds_per_year;
+
+    lm::LoadedWorld loaded = start_world(from, config);
+    lm::World& world = loaded.world;
+    // The command has no commands to queue, so the forcing stays as it is now.
+    const lm::Forcing forcing = world.forcing;
+    const double start_s = world.time_s;
+    lm::CommandQueue commands;
+    const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion,
+                                         config.hillslope, dt_s, steps);
+    const bool water_balanced = save_run(world, config, save_path, save_routing);
+
+    const lm::Field2D<double>& z = world.bedrock;
+    std::cout << "wrote " << save_path.string() << '\n'
+              << "grid " << z.nx() << " x " << z.ny() << ", dx " << z.dx() << " m\n"
+              << std::setprecision(15) << result.steps << " steps of " << config.time.dt_yr
+              << " yr, from " << start_s / lm::seconds_per_year << " yr to "
+              << world.time_s / lm::seconds_per_year << " yr\n";
+    print_processes(forcing, config, result, from.has_value(), loaded.forcing_from_fallback);
+    print_rock_ledger(result);
+    std::cout << "time per stage (s), all steps\n";
+    print_timings(result.timings);
+    if (!result.rock_balances()) {
+        std::cerr << "lmcli: error: the rock ledger does not balance\n";
+        return 1;
+    }
+    if (!water_balanced) {
+        std::cerr << "lmcli: error: the water ledger of the saved ground does not balance\n";
+        return 1;
+    }
+    return 0;
+}
+
+}  // namespace lmcli

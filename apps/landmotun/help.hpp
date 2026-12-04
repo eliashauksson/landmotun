@@ -14,5 +14,5 @@ struct HelpState {
 // key, also while the setting is disabled. A missing entry says so in red.
 void help_marker(const char* section, const char* key);
 
-// Opens or closes the window on F1, and draws it while it is open.
+// Draws the window while it is open. F1 toggles it (view_input.hpp).
 void help_window(HelpState& help);
