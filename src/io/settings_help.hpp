@@ -1,0 +1,59 @@
+#pragma once
+
+// What each setting means, for the app's Help window and its (?) markers: every
+// config key, and the app's view controls and run settings. File paths, the
+// 2D/3D switch and buttons that only carry out an action have no entry. Plain
+// data, here and not in the app so that the tests can read it.
+//
+// A config key's entry restates the values parse_config (io/config.hpp) accepts.
+// tests/test_settings_help.cpp checks that every key has an entry and that
+// parse_config agrees with each stated range. Nothing can list the app's own
+// controls, so a new one needs an entry here and a help_marker beside it.
+
+#include <cstdint>
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
+#include <variant>
+
+namespace lm {
+
+// A number from lo to hi, hi included. lo is included unless above_lo.
+struct RealRange {
+    double lo = 0.0;
+    bool above_lo = false;     // values must be greater than lo
+    std::optional<double> hi;  // none: no upper limit
+};
+
+// A whole number from lo to hi.
+struct IntegerRange {
+    std::int64_t lo = 0;
+    std::int64_t hi = 0;
+};
+
+// One of the edge_kind_name strings (core/config.hpp).
+struct EdgeChoice {};
+
+// std::monostate: not a config key, so no range is stated.
+using AllowedValues = std::variant<std::monostate, RealRange, IntegerRange, EdgeChoice>;
+
+struct SettingHelp {
+    // A config table, or "view" or "run" for the app's own controls.
+    std::string_view section;
+    std::string_view key;   // the TOML key, or the control's label in the panel
+    std::string_view unit;  // empty if it has none
+    AllowedValues allowed;
+    std::string_view text;
+};
+
+// Every entry, in the panel's order within a section.
+std::span<const SettingHelp> settings_help();
+
+// The entry for a section and key, or nullptr.
+const SettingHelp* find_setting_help(std::string_view section, std::string_view key);
+
+// The allowed values in words; empty for std::monostate.
+std::string describe(const AllowedValues& allowed);
+
+}  // namespace lm

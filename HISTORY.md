@@ -358,3 +358,13 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Lakes: the default map's 15 252 lake cells at the start were all gone at 500 000 yr (see S23's known limit).
   - Size: `run()` in `main.cpp` went from 206 to 217 lines; no other new or lengthened function is over 60 lines and no source file over 600.
   - Not tested: memory during a Generate on the worker at 4096²; anything at 16384². The app's own code (seating, panel) has no tests.
+
+- Settings help (between S25 and S26, approved 2026-12-04). 313 tests in debug; release and ThreadSanitizer were not run.
+  - **What it does:** a (?) beside every config key, view control and run setting, and a Help window (F1) with search. The entries are a table in `src/io/settings_help.cpp`, with each key's allowed range as data.
+  - **Tests:** the table covers every config key; its ranges match what `parse_config` accepts.
+  - **Decided** (2026-12-04): the ranges stay stated in both `parse_config` and the help table, guarded by the test.
+  - **Process:** CLAUDE.md now asks for `/code-review medium` (`high` for buffer and numerics steps) without a separate hand read, and for `/simplify` only in a buffer step or above 500 changed lines.
+  - **Reviews:** `/code-review medium` found no important bugs; 5 nits fixed, 1 older layout issue left in Open questions. `/simplify`: one change; F1's place and overlapping Conventions left for S28.
+  - Size: `run()` in `main.cpp` stays 217 lines; no new function over 60 lines and no changed source file over 600.
+  - Not tried in the app: see STATUS, Not yet checked.
+

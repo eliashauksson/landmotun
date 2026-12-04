@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S25 (geological mode in the app) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S26.
+S25 (geological mode in the app) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). The settings help (between S25 and S26) is approved and merged. Next is S26.
 
 ## Done
 
@@ -35,6 +35,7 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - S24: analytic checks, then n ≠ 1. 293 tests. Approved 2026-12-03.
 - Stricter checks (between S24 and S25): warnings are errors in debug, and `ctest` runs the Python checks. 301 tests. Approved 2026-12-03.
 - S25: geological mode in the app (a worker thread, `lm_session`, ThreadSanitizer preset). 309 tests. Approved 2026-12-03.
+- Settings help (between S25 and S26): a (?) beside every setting and an F1 Help window; CLAUDE.md's review checks changed. 313 tests. Approved 2026-12-04.
 
 ## Not yet checked
 
@@ -46,6 +47,7 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - The lag case: a river mouth left below a lake level raised by uplift (S23; at n ≠ 1, S24).
 - A step with a clamp or with `z_up <= b` in the Python check: on `check-64` neither occurs, so only the C++ tests cover them (S24).
 - S25 in the app: the user reported the checks as good, without results per item. Not tried by eye: right-dragging against the map edge during a run (changed after those checks). Not measured: memory during a Generate on the worker at 4096²; anything at 16384² (S25).
+- Settings help, in the app: the (?) tooltips, F1, the Help window's place and size (also in a low application window) and its search. The help texts' claims about behaviour have no test.
 
 ## Known limits
 
@@ -74,8 +76,9 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - **`FlowRouting::surface` is for routing only.** Its slopes across lakes and flats are made by ε (ε per cell, so 1e-8 at `dx` = 100 m) and are not physical, so M3 must not take erosion slopes from it.
 - **`tools/python/check_routing.py` is the second definition** of the fill, routing and drainage. `ctest` runs it on a `lmcli route configs/check-64.toml --save <file> --routing` snapshot (test `python: check_routing.py on check-64`); for any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
 - **Routing is derived state,** like the fill: it follows from the ground and the boundary. `route_flow` needs the fill of the same ground, and checks only that the grids match.
-- **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config` and in the app's panel (`settings_section`); a new `f64` key also goes in `check_config`'s finite check.
-- **Config ranges are written once**, in `parse_config`. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load_map` in `src/session/map_data.cpp`).
+- **Every config key is required**; there are no defaults in C++. A step that adds keys must also update every file in `configs/`. A new key goes in the struct, in the key list (schema) in `src/io/config.cpp`, in `parse_config` with its range check, in `format_config`, in the app's panel (`settings_section`) and in the help table (`src/io/settings_help.cpp`; test `settings help covers every config key`); a new `f64` key also goes in `check_config`'s finite check.
+- **The accepted config values are defined in `parse_config`** (some `lm_sim` functions check their own arguments again). The help table restates them as data (test `settings help ranges match parse_config`); its texts, the model cards' tables and the comments in `core/config.hpp` copy them by hand. `check_config` validates an in-memory `Config` by formatting and parsing it. The app also limits loaded grids to 2..16384 cells per side (`load_map` in `src/session/map_data.cpp`).
+- **Every config key, view control and run setting has a help entry** (`src/io/settings_help.hpp`, which says what has none) and a `help_marker` beside it. A test covers the config keys only; a new control of the app's own needs both by hand, and a changed behaviour needs its entry's text changed.
 - **The app's map is one unit** (`lm::MapData`, `session/map_data.hpp`: world, elevation, config text and water). A new one is uploaded first and replaces the shown one only if that succeeds. Save and Export write the shown map and its own config text, never the panel's settings; once a world has been stepped, that text is the run's config (`lm::run_config`).
 - **The simulation thread's rules** are written out in `src/session/sim_thread.hpp`: the worker owns the world it steps, each step is `lm::run` with one step, and a new map's world is stepped only after the app has it on screen (`adopt`). All GL calls stay on the UI thread. The stop hook does not run ThreadSanitizer: after a change in `src/session/` or in how the app talks to it, run `cmake --preset tsan && cmake --build --preset tsan && ctest --preset tsan`.
 - **Exported `bedrock.pgm` needs a decision when sediment arrives:** `lmcli generate` passes `world.bedrock` to `write_exports`, the app passes the total elevation. They are equal only while sediment is zero.
@@ -142,3 +145,4 @@ S26: hillslope diffusion (`IMPLEMENTATION.md`, M3), on a new `step/s26-...` bran
 - Deltas and moving coasts (asked for by the user, 2026-12-03): after M3, M4 opens with river deposition (the G term of Yuan et al. 2019), then lake filling, then filling the sea from each river mouth. Research notes are in `out/research/` (not committed, claims not re-checked). Decide in S28, one at a time: the sea bed (it must take deposits, and new land would rise while the sea bed beside it stays still), then whether sediment leaves through open map edges.
 - For S28: `run()` in `apps/landmotun/main.cpp` is 217 lines (206 before S25).
 - Noticed in S25 and left: the app never reads `Drainage::upstream_cells`; `lm::run` applies due commands before a step that may then be refused (the worker restores the forcing itself); the worker keeps extra copies of the world (a new map carries two).
+- Noticed in the settings help step and left: in 3D, `exaggeration_row` ends with `SameLine`, so the overlay combo shares the row of "True scale (1x)" (since S19). `parse_config` and the help table state the config ranges separately; the user chose to keep it so, guarded by the test (2026-12-04). For S28: the F1 key is handled in `help_window`, the other keys in `run()`; three Conventions about the help table and config values overlap.

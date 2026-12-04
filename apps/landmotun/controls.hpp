@@ -1,18 +1,21 @@
 // The settings panel: the 2D/3D switch, the water and drainage overlays, the run
 // controls (run_controls.hpp), the map's config, Generate, Save, Load, Export,
-// the screenshot button and the cell probe. The terrain, water and file work is
-// done by the same lm_sim and lm_io functions that lmcli calls, through
-// lm_session where it runs on the worker thread.
+// the screenshot button, the cell probe and the Help window (help.hpp). The
+// terrain, water and file work is done by the same lm_sim and lm_io functions
+// that lmcli calls, through lm_session where it runs on the worker thread.
 #pragma once
 
 #include <functional>
 #include <optional>
 #include <string>
 
+#include <imgui.h>
+
 #include "core/config.hpp"
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "help.hpp"
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
 #include "session/map_data.hpp"
@@ -21,6 +24,9 @@
 // Widths in font sizes, so they follow the display scale. They are fixed
 // because the panel sizes itself to its contents.
 inline constexpr float input_width = 11.0f;
+
+// Of text in the panel that reports something wrong.
+inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 
 struct ControlsState {
     lm::Config settings;  // what the panel shows and edits
@@ -31,6 +37,7 @@ struct ControlsState {
     // Set by the button or F12; the app takes the picture once this frame's map
     // or 3D view is drawn (save_screenshot).
     bool screenshot_requested = false;
+    HelpState help;
     std::optional<double> generate_seconds;  // set while the map is the generated one
     std::string status;                      // outcome of the last button
     bool status_is_error = false;

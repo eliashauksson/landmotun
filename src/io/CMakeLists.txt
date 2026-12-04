@@ -11,6 +11,8 @@ add_library(lm_io STATIC
     preview.hpp
     screenshot.cpp
     screenshot.hpp
+    settings_help.cpp
+    settings_help.hpp
     snapshot.cpp
     snapshot.hpp
     toml_subset.cpp

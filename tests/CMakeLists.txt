@@ -16,6 +16,7 @@ add_executable(lm_tests
     test_preview.cpp
     test_rng.cpp
     test_screenshot.cpp
+    test_settings_help.cpp
     test_sim_thread.cpp
     test_snapshot.cpp
     test_terrain.cpp

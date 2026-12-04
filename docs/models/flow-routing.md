@@ -43,7 +43,7 @@ Receivers are chosen on the routing surface, so they can differ from steepest de
 | `[boundary] west`, `east`, `south`, `north` | `"outlet"` or `"closed"`, at least one `"outlet"` | Where water can leave. West is `i = 0`, south is `j = 0`. |
 | `[climate] rain_m_per_yr` | finite, ≥ 0 | Scales all discharge. It changes no lake, sea or flow direction. |
 
-The ranges are written only in `parse_config` (`src/io/config.cpp`); this table copies them. A fully closed map is rejected, since without evaporation its water has nowhere to go.
+The accepted values are defined in `parse_config` (`src/io/config.cpp`); this table and the app's help table (`src/io/settings_help.cpp`) copy them. A fully closed map is rejected, since without evaporation its water has nowhere to go.
 
 Sea level is fixed at 0 m (`core/sea_level.hpp`), and ε is part of the definition (`lm::routing_epsilon_m`). Neither is a setting.
 
