@@ -83,7 +83,8 @@ void wait_idle(SimThread& sim, Seen& seen) {
 World run_alone(const lm::Config& config, std::int64_t steps, lm::CommandQueue commands = {}) {
     World world = lm::generate_world(config);
     const lm::RunSettings settings = lm::run_settings(config);
-    lm::run(world, commands, settings.boundary, settings.erosion, settings.dt_s, steps);
+    lm::run(world, commands, settings.boundary, settings.erosion, settings.hillslope, settings.dt_s,
+            steps);
     return world;
 }
 

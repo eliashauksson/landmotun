@@ -31,13 +31,14 @@ constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 1> uplift_keys = {"rate_m_per_yr"};
 constexpr std::array<std::string_view, 3> erosion_keys = {"k", "m", "n"};
+constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 
 struct TableSchema {
     std::string_view name;
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 7> schema = {{
+constexpr std::array<TableSchema, 8> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
@@ -45,6 +46,7 @@ constexpr std::array<TableSchema, 7> schema = {{
     {"time", time_keys},
     {"uplift", uplift_keys},
     {"erosion", erosion_keys},
+    {"hillslope", hillslope_keys},
 }};
 
 const TableSchema* find_schema(std::string_view name) {
@@ -281,6 +283,8 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "k = " + toml_float(config.erosion.k) + "\n";
     out += "m = " + toml_float(config.erosion.m) + "\n";
     out += "n = " + toml_float(config.erosion.n) + "\n";
+    out += "\n[hillslope]\n";
+    out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
     return out;
 }
 
@@ -291,7 +295,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 11> numbers = {{
+    const std::array<std::pair<const char*, double>, 12> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -303,6 +307,7 @@ void check_config(const Config& config) {
         {"[erosion] k", config.erosion.k},
         {"[erosion] m", config.erosion.m},
         {"[erosion] n", config.erosion.n},
+        {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
     }};
     for (const auto& [key, value] : numbers) {
         if (!std::isfinite(value)) {
@@ -339,7 +344,8 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time, uplift and erosion settings are unchanged"};
+                        "); terrain, boundary, climate, time, uplift, erosion and hillslope "
+                        "settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -387,6 +393,9 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.erosion.k = erosion.non_negative("k");
     config.erosion.m = erosion.between("m", 0.0, 2.0);
     config.erosion.n = erosion.between("n", 0.5, 4.0);
+
+    const TableReader hillslope(doc, "hillslope", source);
+    config.hillslope.diffusivity_m2_per_yr = hillslope.non_negative("diffusivity_m2_per_yr");
 
     return config;
 }

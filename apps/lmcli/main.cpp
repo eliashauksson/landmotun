@@ -64,11 +64,13 @@ void print_usage(std::ostream& out) {
            "                    step a world N years on, in steps of [time] dt_yr (N must\n"
            "                    be a whole number of them), save it and print the rock\n"
            "                    ledger; fails if its residual is above its rounding limit.\n"
-           "                    Each step uplifts and erodes (stream power, [erosion]).\n"
+           "                    Each step uplifts, erodes (stream power, [erosion]) and\n"
+           "                    lets soil creep (diffusion, [hillslope]).\n"
            "                    Without --from the world is generated from the config.\n"
            "                    With it, the snapshot's ground, time and forcing are used;\n"
-           "                    [map], [boundary], [time] and [erosion] come from the config\n"
-           "                    ([map] must match the snapshot's grid), [terrain] is not used\n"
+           "                    [map], [boundary], [time], [erosion] and [hillslope] come\n"
+           "                    from the config ([map] must match the snapshot's grid),\n"
+           "                    [terrain] is not used\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -346,7 +348,8 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     const lm::Forcing forcing = world.forcing;
     const double start_s = world.time_s;
     lm::CommandQueue commands;
-    const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion, dt_s, steps);
+    const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion,
+                                         config.hillslope, dt_s, steps);
 
     if (!save_path.parent_path().empty()) {
         fs::create_directories(save_path.parent_path());
@@ -378,11 +381,18 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
                   << result.bisected_cells << " cell-steps bisected, "
                   << result.unconverged_cells << " not converged\n";
     }
-    std::cout
+    std::cout << "hillslope: diffusivity "
+              << lm::toml_float(config.hillslope.diffusivity_m2_per_yr) << " m2/yr";
+    if (result.steps > 0) {
+        std::cout << "; substeps per step: " << result.substeps;
+    }
+    std::cout << '\n'
               << "rock ledger (m3)\n"
               << "  storage at the start     " << rock.storage_start.value() << '\n'
-              << "  in:  uplift              " << rock.inputs.value() << '\n'
-              << "  out: erosion             " << rock.outputs.value() << '\n'
+              << "  in:  uplift              " << result.uplift_m3.value() << '\n'
+              << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'
+              << "  out: erosion             " << result.erosion_m3.value() << '\n'
+              << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
               << "  storage at the end       " << rock.storage_end.value() << '\n'
               << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'
               << "  rounding limit           " << result.rock_limit_m3 << "  ("

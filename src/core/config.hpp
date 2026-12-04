@@ -98,6 +98,15 @@ struct ErosionConfig {
     bool operator==(const ErosionConfig&) const = default;
 };
 
+// [hillslope]: soil creep as linear diffusion (sim/diffusion.hpp). Like
+// [erosion], it describes the ground, not the forcing, so a run takes it from
+// its config.
+struct HillslopeConfig {
+    double diffusivity_m2_per_yr = 0.0;  // D, m^2 per year, >= 0; 0 switches diffusion off
+
+    bool operator==(const HillslopeConfig&) const = default;
+};
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
@@ -106,6 +115,7 @@ struct Config {
     TimeConfig time;
     UpliftConfig uplift;
     ErosionConfig erosion;
+    HillslopeConfig hillslope;
 
     bool operator==(const Config&) const = default;
 };

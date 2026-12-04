@@ -1,6 +1,7 @@
 """Check one C++ erosion step against a naive Python version.
 
-Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection] BEFORE AFTER
+Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
+           [--expect-substeps] BEFORE AFTER
 
 BEFORE must come from `lmcli route <config> --save BEFORE --routing` (time 0).
 AFTER must come from `lmcli run <config> --from BEFORE --years <one step> --save AFTER`,
@@ -9,8 +10,8 @@ and exits with 0 if the bedrock after the step matches bit for bit, else prints 
 first differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
 This is a second implementation of ONE STEP, written from the header comment of
-src/sim/evolution.hpp (steps 1 to 4, STREAM POWER and SLOPE EXPONENT), not translated
-from the C++.
+src/sim/evolution.hpp (steps 1 to 5, STREAM POWER and SLOPE EXPONENT) and that of
+src/sim/diffusion.hpp (ONE DIFFUSION), not translated from the C++.
 It reuses the fill, the D8 routing and the drainage of check_routing.py, which is
 itself a second implementation (see its docstring). What it does differently from
 the header's wording:
@@ -32,7 +33,8 @@ so the heights can match bit for bit).
 What it reads: the heights from BEFORE; the step length as the difference of the two
 times (BEFORE's time must be exactly 0, so that this is exact); the uplift and the
 rain from AFTER's saved forcing (no command can have changed them in a one-step
-run); the edges, k and m from AFTER's config text, which is the run's config.
+run); the edges, [erosion] and [hillslope] from AFTER's config text, which is the
+run's config.
 """
 
 from __future__ import annotations
@@ -104,6 +106,28 @@ def solve_slope_exponent(g: float, n: float, x_up: float) -> tuple[float, int, b
     return x, iterations, bisected, False
 
 
+def diffuse(
+    heights: list[float], wet: list[bool], filled: list[float], nx: int, ny: int, r_total: float
+) -> int:
+    """ONE DIFFUSION, in place. Returns the number of substeps."""
+    substeps = max(1, math.ceil(4.0 * r_total))
+    r = r_total / substeps
+    for _ in range(substeps):
+        old = list(heights)
+        value = [filled[c] if wet[c] else old[c] for c in range(nx * ny)]
+        for j in range(ny):
+            for i in range(nx):
+                c = j * nx + i
+                if wet[c]:
+                    continue
+                west = r * (value[c - 1] - value[c]) if i > 0 else 0.0
+                east = r * (value[c + 1] - value[c]) if i + 1 < nx else 0.0
+                south = r * (value[c - nx] - value[c]) if j > 0 else 0.0
+                north = r * (value[c + nx] - value[c]) if j + 1 < ny else 0.0
+                heights[c] = value[c] + ((west + east) + (south + north))
+    return substeps
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("before", type=Path)
@@ -112,6 +136,11 @@ def main() -> int:
         "--expect-bisection",
         action="store_true",
         help="also fail if no cell bisected, for a case meant to check the bisection",
+    )
+    parser.add_argument(
+        "--expect-substeps",
+        action="store_true",
+        help="also fail with fewer than 2 diffusion substeps, for a case meant to check them",
     )
     args = parser.parse_args()
 
@@ -124,6 +153,7 @@ def main() -> int:
         k = float(erosion["k"])
         m = float(erosion["m"])
         n = float(erosion["n"])
+        diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
         uplift = after.scalars["uplift_m_per_yr"]
         rain = after.scalars["rain_m_per_yr"]
     except (OSError, ValueError, KeyError) as e:
@@ -145,7 +175,7 @@ def main() -> int:
     bedrock = before.fields["bedrock"].reshape(-1).tolist()
     sediment = before.fields["sediment"].reshape(-1).tolist()
     if any(s != 0.0 for s in sediment):
-        print("FAIL: erosion needs a world without sediment", file=sys.stderr)
+        print("FAIL: erosion and diffusion need a world without sediment", file=sys.stderr)
         return 1
     z = [b + s for b, s in zip(bedrock, sediment)]
 
@@ -226,9 +256,16 @@ def main() -> int:
             stats["clamped cells"] += clamped
             largest_f = max(largest_f, f)
 
+    # Step 4: hillslope diffusion, with the water of step 1.
+    d_dt = diffusivity * (dt_s / SECONDS_PER_YEAR)
+    substeps = 0
+    if d_dt != 0.0:
+        substeps = diffuse(heights, wet, filled, nx, ny, d_dt / (dx * dx))
+    stats["diffusion substeps"] = substeps
+
     print(
         f"grid {nx} x {ny}, dx {dx!r} m, one step of {dt_s!r} s, uplift {uplift!r} m/yr, "
-        f"k {k!r}, m {m!r}, n {n!r}"
+        f"k {k!r}, m {m!r}, n {n!r}, D {diffusivity!r} m2/yr"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
     for label, number in stats.items():
@@ -245,6 +282,9 @@ def main() -> int:
         return 1
     if args.expect_bisection and stats["cells where the solver bisected"] == 0:
         print("FAIL: the step matches, but no cell bisected, so the bisection was not checked")
+        return 1
+    if args.expect_substeps and substeps < 2:
+        print("FAIL: the step matches, but with under 2 substeps, so the substeps were not checked")
         return 1
     print("OK: bedrock and sediment match bit for bit")
     return 0

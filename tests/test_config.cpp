@@ -51,7 +51,10 @@ const std::string base_text =
     "[erosion]\n"                  // 29
     "k = 1e-5\n"                   // 30
     "m = 0.5\n"                   // 31
-    "n = 1.5\n";                   // 32
+    "n = 1.5\n"                    // 32
+    "\n"                           // 33
+    "[hillslope]\n"                // 34
+    "diffusivity_m2_per_yr = 0.02\n";  // 35
 
 // base_text with `from` (which must occur) replaced by `to`.
 std::string edited(std::string_view from, std::string_view to) {
@@ -100,6 +103,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.time.dt_yr == 250.0);
     CHECK(c.uplift.rate_m_per_yr == 0.002);
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.5});
+    CHECK(c.hillslope == lm::HillslopeConfig{0.02});
 }
 
 TEST_CASE("config: the shipped default.toml loads", "[config]") {
@@ -120,10 +124,12 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.time.dt_yr == 1000.0);
     CHECK(c.uplift.rate_m_per_yr == 0.001);
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.0});
+    CHECK(c.hillslope == lm::HillslopeConfig{0.01});
 }
 
 TEST_CASE("config: table and key order do not matter", "[config]") {
     const Config c = lm::parse_config(
+        "[hillslope]\ndiffusivity_m2_per_yr = 4\n"
         "[erosion]\nm = 1\nk = 2\nn = 3\n"
         "[uplift]\nrate_m_per_yr = 3\n"
         "[climate]\nrain_m_per_yr = 2\n"
@@ -149,6 +155,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.time.dt_yr == 7.0);
     CHECK(c.uplift.rate_m_per_yr == 3.0);
     CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0, 3.0});
+    CHECK(c.hillslope == lm::HillslopeConfig{4.0});
 }
 
 TEST_CASE("config: limits that are accepted", "[config]") {
@@ -180,10 +187,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 33, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 36, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 33, "unknown key 'nx' in [erosion]");
+    check_error(base_text + "nx = 5\n", 36, "unknown key 'nx' in [hillslope]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -195,7 +202,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 32, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 35, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -222,6 +229,10 @@ TEST_CASE("config: missing keys and tables", "[config]") {
     check_error(edited("k = 1e-5\n", ""), 29, "missing key 'k' in [erosion]");
     check_error(edited("m = 0.5\n", ""), 29, "missing key 'm' in [erosion]");
     check_error(edited("n = 1.5\n", ""), 29, "missing key 'n' in [erosion]");
+    check_error(base_text.substr(0, base_text.find("[hillslope]")), 0,
+                "c.toml: missing table [hillslope]");
+    check_error(edited("diffusivity_m2_per_yr = 0.02\n", ""), 34,
+                "missing key 'diffusivity_m2_per_yr' in [hillslope]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -352,6 +363,7 @@ TEST_CASE("format_config: the written text reads back to an equal config", "[con
     awkward.time = {0.1 + 0.2};
     awkward.uplift = {1e-300};
     awkward.erosion = {1e-300, 0.1 + 0.2, 0.5 + 0.1 + 0.2};
+    awkward.hillslope = {0.1 + 0.2};
     round_trips(awkward);
 }
 
@@ -430,6 +442,10 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
     rejects([](Config& c) { c.erosion.n = 0.0; }, "[erosion] n must be at least 0.5");
     rejects([](Config& c) { c.erosion.n = 4.5; }, "[erosion] n must be at least 0.5");
     rejects([](Config& c) { c.erosion.n = nan; }, "[erosion] n must be finite");
+    rejects([](Config& c) { c.hillslope.diffusivity_m2_per_yr = -1.0; },
+            "[hillslope] diffusivity_m2_per_yr must be at least 0");
+    rejects([](Config& c) { c.hillslope.diffusivity_m2_per_yr = nan; },
+            "[hillslope] diffusivity_m2_per_yr must be finite");
     rejects([](Config& c) { c.map.width_m = nan; }, "[map] width_m must be finite");
     rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
     rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
@@ -478,7 +494,9 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         const std::string text = lm::format_config(same_grid, "");
         snapshot.config_text = text.substr(0, text.find("\n[boundary]"));
         REQUIRE(snapshot.config_text.find("boundary") == std::string::npos);
-        expected_reason = "missing table [boundary]); terrain, boundary, climate, time, uplift and erosion";
+        expected_reason =
+            "missing table [boundary]); terrain, boundary, climate, time, uplift, erosion "
+            "and hillslope";
     }
     SECTION("config from before [climate] existed") {
         // As every snapshot saved by S16 or S17 has it.
@@ -507,6 +525,15 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         REQUIRE(snapshot.config_text.find("erosion") == std::string::npos);
         expected_reason = "missing table [erosion])";
     }
+    SECTION("config from before [hillslope] existed") {
+        // As every snapshot saved from S23 to S25 has it.
+        Config same_grid = other;
+        same_grid.map = {1500.0, 30, 15};
+        const std::string text = lm::format_config(same_grid, "");
+        snapshot.config_text = text.substr(0, text.find("\n[hillslope]"));
+        REQUIRE(snapshot.config_text.find("hillslope") == std::string::npos);
+        expected_reason = "missing table [hillslope])";
+    }
     SECTION("config for a different grid") {
         snapshot.config_text = lm::format_config(other, "");
         expected_reason = "its grid differs";
@@ -518,6 +545,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
     CHECK(settings.config.climate == fallback.climate);
     CHECK(settings.config.time == fallback.time);
     CHECK(settings.config.uplift == fallback.uplift);
+    CHECK(settings.config.hillslope == fallback.hillslope);
     CHECK(settings.config.erosion == fallback.erosion);
     CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
 }

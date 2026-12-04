@@ -9,9 +9,21 @@
 // arithmetic as written: no -ffast-math, which may remove the compensation.
 
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <cstdint>
 
 namespace lm {
+
+// Half the spacing of doubles at |z|: the most that rounding to z can be off.
+// For finite z, the next double above |z| is the one whose bits are one higher;
+// this is much faster than std::nextafter, and diffusion calls it four times per
+// cell.
+inline double half_spacing(double z) {
+    const double magnitude = std::abs(z);
+    const double next = std::bit_cast<double>(std::bit_cast<std::uint64_t>(magnitude) + 1);
+    return 0.5 * (next - magnitude);
+}
 
 // Neumaier's (1974) variant of Kahan summation. It keeps the rounding error of
 // each addition, whichever of the sum and the new term is the larger.

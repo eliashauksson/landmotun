@@ -90,6 +90,15 @@ constexpr std::array table = {
                 "erosion stage takes about 4 times as long at n = 2. Used by Play and Step; "
                 "locked while playing."},
 
+    SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
+                "How fast soil creeps downhill: linear diffusion, which rounds hilltops "
+                "and fills hollows. 0 switches it off. On temperate, soil-covered slopes "
+                "values of about 0.001 to 0.01 are common. Sea, outlet and lake cells do "
+                "not change; what creeps into them is gone. A large value with a long "
+                "step and small cells is split into substeps, which take longer, and a "
+                "step needing more than 1000 is refused. Used by Play and Step; locked "
+                "while playing."},
+
     SettingHelp{"view", "vertical exaggeration", "times", control,
                 "3D view only: heights are drawn this many times taller. 1 is true scale. "
                 "It changes the picture, not the world."},

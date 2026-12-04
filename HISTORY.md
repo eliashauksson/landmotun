@@ -368,3 +368,16 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Size: `run()` in `main.cpp` stays 217 lines; no new function over 60 lines and no changed source file over 600.
   - Not tried in the app: see STATUS, Not yet checked.
 
+
+- S26: hillslope diffusion. 331 tests, passing in debug, release and under ThreadSanitizer. Approved by the user on 2026-12-04.
+  - **What it does:** linear diffusion after erosion in every step, on `bedrock`; config `[hillslope] diffusivity_m2_per_yr` (0.01 in both configs; 0 switches it off, bit for bit), a panel row and a help entry. Rules in `sim/diffusion.hpp`.
+  - **Decided** (2026-12-04): lake cells are fixed like base level, and creep into a lake or the sea leaves the system. The user asked first how it works in real life.
+  - **Method:** explicit 4-neighbour fluxes, Jacobi, substeps = ceil(4 D dt / dx^2), more than 1000 refused. At cells of 25 to 200 m and realistic D and dt the count is 1 to 7, so no implicit solver. The ledger takes flux from fixed cells as input and into them as output, with a derived rounding term.
+  - **D values:** about 0.001 to 0.01 m^2/yr on temperate soil-covered slopes, from MIT OCW 12.163 notes (secondary; primary studies not checked).
+  - **Done when:** default map, 100 000 yr: in 172 472 000 000 m^3 uplift and 92 188 diffusion, out 51 670 382 497 erosion and 188 454 688 diffusion; residual 3.05e-05 against a limit of 0.00711. Diffusion stage 0.87 s for 100 steps before `half_spacing` was made faster; after it, 0.037 s for 10 steps.
+  - **Second definition:** `check_step.py` matches bit for bit at n = 1, 2, 0.5 and in a new `ctest` case at D = 500 (4 substeps).
+  - **Surprising:** rock also enters from fixed cells: dry outlet cells above their neighbours, and a water surface above a shore cell that erosion cut below it within the step.
+  - **Reviews:** `/code-review high` found a half-done step if diffusion's allocation failed (fixed) and 5 nits (4 fixed; older snapshots losing their stored config is as with earlier new tables). `/simplify`, run afterwards: `DepressionFill::holds_level` now holds erosion's and diffusion's fixed-cell rule, shared test helpers (`tests/test_worlds.hpp`), `half_spacing` by `bit_cast` (tested against `nextafter`); the rest is in STATUS's Open questions.
+  - Older configs are rejected until `[hillslope]` is added; snapshots from S23 to S25 load their world, but not their stored settings.
+  - Size: `advance()` about 147 lines, `cmd_run` 84, `diffuse_hillslope` 63, `main()` in `check_step.py` 163; no non-test source file over 600.
+  - Not tried: the app's new row by eye; the hillshade of `out/s26/def.lmsnap`; anything at 16384².
