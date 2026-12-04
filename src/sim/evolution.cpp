@@ -166,17 +166,30 @@ ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill&
     return report;
 }
 
-StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
-                   const HillslopeConfig& hillslope, double dt_s, std::vector<Timing>& timings) {
+namespace {
+
+// What a step does, from its length and the configs.
+struct StepAmounts {
+    double rise_m = 0.0;   // uplift
+    double k_dt = 0.0;     // k * (dt in years); 0: no erosion
+    double d_dt_m2 = 0.0;  // diffusivity * (dt in years), m^2; 0: no diffusion
+    bool erodes() const { return k_dt != 0.0; }
+    bool diffuses() const { return d_dt_m2 != 0.0; }
+};
+
+// The checks of step 0 on the step, the forcing, the grids and the configs.
+StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
+                               const HillslopeConfig& hillslope, double dt_s) {
     if (!(std::isfinite(dt_s) && dt_s > 0.0)) {
         throw std::invalid_argument("advance: the step length must be finite and positive");
     }
     check_forcing(world.forcing);
-    const double rise = world.forcing.uplift_m_per_yr * (dt_s / seconds_per_year);
-    if (!std::isfinite(rise)) {
+    StepAmounts amounts;
+    amounts.rise_m = world.forcing.uplift_m_per_yr * (dt_s / seconds_per_year);
+    if (!std::isfinite(amounts.rise_m)) {
         throw std::invalid_argument("advance: the uplift in one step is not finite");
     }
-    Field2D<double>& bedrock = world.bedrock;
+    const Field2D<double>& bedrock = world.bedrock;
     if (world.sediment.nx() != bedrock.nx() || world.sediment.ny() != bedrock.ny()) {
         throw std::invalid_argument("advance: bedrock and sediment are on different grids");
     }
@@ -189,127 +202,186 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionCo
     if (!(erosion.n >= 0.5 && erosion.n <= 4.0)) {
         throw std::invalid_argument("advance: erosion n must be between 0.5 and 4");
     }
-    const double k_dt = erosion.k * (dt_s / seconds_per_year);
-    if (!std::isfinite(k_dt)) {
+    amounts.k_dt = erosion.k * (dt_s / seconds_per_year);
+    if (!std::isfinite(amounts.k_dt)) {
         throw std::invalid_argument("advance: erosion in one step is not finite");
     }
-    const bool erodes = k_dt != 0.0;
     const double diffusivity = hillslope.diffusivity_m2_per_yr;
     if (!(std::isfinite(diffusivity) && diffusivity >= 0.0)) {
         throw std::invalid_argument(
             "advance: the hillslope diffusivity must be finite and at least 0");
     }
-    const double d_dt_m2 = diffusivity * (dt_s / seconds_per_year);
-    const bool diffuses = d_dt_m2 != 0.0;
-    if (diffuses) {
-        diffusion_substeps(d_dt_m2, bedrock.dx());  // refuses too many, or a D * dt not finite
+    amounts.d_dt_m2 = diffusivity * (dt_s / seconds_per_year);
+    if (amounts.diffuses()) {
+        // Refuses too many substeps, or a D * dt not finite.
+        diffusion_substeps(amounts.d_dt_m2, bedrock.dx());
     }
-    double largest_height_m = 0.0;  // after uplift
-    if (erodes || diffuses) {
-        for (const double thickness : world.sediment.values()) {
-            if (thickness != 0.0) {
-                throw std::invalid_argument(
-                    "advance: erosion and diffusion need a world without sediment, until M4 "
-                    "handles it");
-            }
+    return amounts;
+}
+
+// The largest height in size after uplift, m, for the overflow checks. Throws
+// for sediment, which erosion and diffusion cannot handle yet.
+double largest_height_after_uplift(const World& world, double rise_m) {
+    for (const double thickness : world.sediment.values()) {
+        if (thickness != 0.0) {
+            throw std::invalid_argument(
+                "advance: erosion and diffusion need a world without sediment, until M4 "
+                "handles it");
         }
-        for (const double z : bedrock.values()) {
-            largest_height_m = std::max(largest_height_m, std::abs(z));
-        }
-        largest_height_m += rise;
     }
+    double largest_m = 0.0;
+    for (const double z : world.bedrock.values()) {
+        largest_m = std::max(largest_m, std::abs(z));
+    }
+    return largest_m + rise_m;
+}
+
+// F grows with the area and with 1 / d, and the heights stay within the largest
+// one, so if the biggest F is safe, so is every cell.
+void check_erosion_overflow(const Field2D<double>& area_m2, const ErosionConfig& erosion,
+                            double k_dt, double largest_height_m) {
+    double largest_area_m2 = 0.0;
+    for (const double area : area_m2.values()) {
+        largest_area_m2 = std::max(largest_area_m2, area);
+    }
+    const double largest_f =
+        erosion.n == 1.0
+            ? (k_dt * std::pow(largest_area_m2, erosion.m)) / area_m2.dx()
+            : (k_dt * std::pow(largest_area_m2, erosion.m)) / std::pow(area_m2.dx(), erosion.n);
+    const bool safe =
+        erosion.n == 1.0
+            ? std::isfinite(largest_f) && std::isfinite((1.0 + largest_f) * largest_height_m)
+            : std::isfinite(largest_f) &&
+                  std::isfinite(largest_f * std::pow(2.0 * largest_height_m, erosion.n));
+    if (!safe) {
+        throw std::invalid_argument(
+            "advance: erosion in one step would overflow (k, the step and the drainage area "
+            "are too large)");
+    }
+}
+
+// A step that can no longer fail: its amounts, the water of its start and the
+// working space.
+struct PreparedStep {
+    StepAmounts amounts;
+    DepressionFill fill;
+    FlowRouting routing;  // empty unless erosion runs, and so is drainage
+    Drainage drainage;
+    std::vector<double> diffusion_space;  // empty unless diffusion runs
+};
+
+// Step 0, with every refusal. Changes nothing in the world.
+PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
+                          const ErosionConfig& erosion, const HillslopeConfig& hillslope,
+                          double dt_s, std::vector<Timing>& timings) {
+    PreparedStep step;
+    step.amounts = check_step_amounts(world, erosion, hillslope, dt_s);
+    const bool erodes = step.amounts.erodes();
+    const bool diffuses = step.amounts.diffuses();
+    const double largest_height_m =
+        erodes || diffuses ? largest_height_after_uplift(world, step.amounts.rise_m) : 0.0;
     // A flux is a difference of two heights, and a cell adds up four of them.
     if (diffuses && !std::isfinite(4.0 * largest_height_m)) {
         throw std::invalid_argument("advance: diffusion would overflow at these heights");
     }
 
     const Field2D<double> ground = world.elevation();
-    DepressionFill fill;
     {
         const ScopedTimer timer("fill", timings);
-        fill = fill_depressions(ground, boundary);
+        step.fill = fill_depressions(ground, boundary);
     }
-    FlowRouting routing;
-    Drainage drainage;
     if (erodes) {
         {
             const ScopedTimer timer("routing", timings);
-            routing = route_flow(ground, fill);
+            step.routing = route_flow(ground, step.fill);
         }
         {
             const ScopedTimer timer("drainage", timings);
-            drainage = accumulate_drainage(routing, fill, world.forcing.rain_m_per_yr);
+            step.drainage =
+                accumulate_drainage(step.routing, step.fill, world.forcing.rain_m_per_yr);
         }
-        // F grows with the area and with 1 / d, and the heights stay within the
-        // largest one, so if the biggest F is safe, so is every cell.
-        double largest_area_m2 = 0.0;
-        for (const double area : drainage.area_m2.values()) {
-            largest_area_m2 = std::max(largest_area_m2, area);
-        }
-        const double largest_f = erosion.n == 1.0
-                                     ? (k_dt * std::pow(largest_area_m2, erosion.m)) / bedrock.dx()
-                                     : (k_dt * std::pow(largest_area_m2, erosion.m)) /
-                                           std::pow(bedrock.dx(), erosion.n);
-        const bool safe =
-            erosion.n == 1.0
-                ? std::isfinite(largest_f) && std::isfinite((1.0 + largest_f) * largest_height_m)
-                : std::isfinite(largest_f) &&
-                      std::isfinite(largest_f * std::pow(2.0 * largest_height_m, erosion.n));
-        if (!safe) {
-            throw std::invalid_argument(
-                "advance: erosion in one step would overflow (k, the step and the drainage area "
-                "are too large)");
+        check_erosion_overflow(step.drainage.area_m2, erosion, step.amounts.k_dt,
+                               largest_height_m);
+    }
+    // Allocated here, so that running out of memory cannot stop a step half done.
+    step.diffusion_space.resize(diffuses ? world.bedrock.size() : 0);
+    return step;
+}
+
+// Raises every cell that is not base level, and enters the uplift in report.
+void apply_uplift(Field2D<double>& bedrock, const DepressionFill& fill, double rise_m,
+                  StepReport& report) {
+    if (rise_m == 0.0) {
+        return;
+    }
+    const auto base = fill.base_level.values();
+    const auto heights = bedrock.values();
+    // The intended input, counted apart from the loop that raises the cells.
+    std::size_t cells = heights.size();
+    for (const auto is_base : base) {
+        cells -= is_base != 0 ? 1 : 0;
+    }
+    CompensatedSum rounding_m;
+    for (std::size_t k = 0; k < heights.size(); ++k) {
+        if (base[k] == 0) {
+            heights[k] += rise_m;
+            rounding_m.add(half_spacing(heights[k]));
         }
     }
+    const double dx2 = bedrock.dx() * bedrock.dx();
+    report.uplift_m3 = (static_cast<double>(cells) * rise_m) * dx2;
+    report.rounding_m3 = rounding_m.value() * dx2;
+}
 
-    // Allocated here, so that running out of memory cannot stop a step half done.
-    std::vector<double> diffusion_space(diffuses ? bedrock.size() : 0);
+void apply_erosion(Field2D<double>& bedrock, const PreparedStep& step,
+                   const ErosionConfig& erosion, StepReport& report) {
+    const ErosionReport eroded =
+        erode_stream_power(bedrock, step.fill, step.routing, step.drainage.area_m2,
+                           step.amounts.k_dt, erosion.m, erosion.n);
+    report.erosion_m3 = eroded.volume_m3;
+    report.rounding_m3 += eroded.rounding_m3;
+    report.eroded_cells = eroded.eroded_cells;
+    report.clamped_cells = eroded.clamped_cells;
+    report.bisected_cells = eroded.bisected_cells;
+    report.unconverged_cells = eroded.unconverged_cells;
+    report.iterations = eroded.iterations;
+}
 
-    // From here on nothing throws, so the world is changed whole or not at all.
+void apply_diffusion(Field2D<double>& bedrock, PreparedStep& step, StepReport& report) {
+    const DiffusionReport diffused =
+        diffuse_hillslope(bedrock, step.fill, step.amounts.d_dt_m2, step.diffusion_space);
+    report.diffusion_in_m3 = diffused.in_m3;
+    report.diffusion_out_m3 = diffused.out_m3;
+    report.rounding_m3 += diffused.rounding_m3;
+    report.substeps = diffused.substeps;
+}
+
+// Uplift, erosion and diffusion, one after another.
+StepReport apply_step(Field2D<double>& bedrock, PreparedStep& step, const ErosionConfig& erosion,
+                      std::vector<Timing>& timings) {
     StepReport report;
     {
         const ScopedTimer timer("uplift", timings);
-        if (rise != 0.0) {
-            const auto base = fill.base_level.values();
-            const auto heights = bedrock.values();
-            // The intended input, counted apart from the loop that raises the
-            // cells.
-            std::size_t cells = heights.size();
-            for (const auto is_base : base) {
-                cells -= is_base != 0 ? 1 : 0;
-            }
-            CompensatedSum rounding_m;
-            for (std::size_t k = 0; k < heights.size(); ++k) {
-                if (base[k] == 0) {
-                    heights[k] += rise;
-                    rounding_m.add(half_spacing(heights[k]));
-                }
-            }
-            const double dx2 = bedrock.dx() * bedrock.dx();
-            report.uplift_m3 = (static_cast<double>(cells) * rise) * dx2;
-            report.rounding_m3 = rounding_m.value() * dx2;
-        }
+        apply_uplift(bedrock, step.fill, step.amounts.rise_m, report);
     }
-    if (erodes) {
+    if (step.amounts.erodes()) {
         const ScopedTimer timer("erosion", timings);
-        const ErosionReport eroded =
-            erode_stream_power(bedrock, fill, routing, drainage.area_m2, k_dt, erosion.m, erosion.n);
-        report.erosion_m3 = eroded.volume_m3;
-        report.rounding_m3 += eroded.rounding_m3;
-        report.eroded_cells = eroded.eroded_cells;
-        report.clamped_cells = eroded.clamped_cells;
-        report.bisected_cells = eroded.bisected_cells;
-        report.unconverged_cells = eroded.unconverged_cells;
-        report.iterations = eroded.iterations;
+        apply_erosion(bedrock, step, erosion, report);
     }
-    if (diffuses) {
+    if (step.amounts.diffuses()) {
         const ScopedTimer timer("diffusion", timings);
-        const DiffusionReport diffused = diffuse_hillslope(bedrock, fill, d_dt_m2, diffusion_space);
-        report.diffusion_in_m3 = diffused.in_m3;
-        report.diffusion_out_m3 = diffused.out_m3;
-        report.rounding_m3 += diffused.rounding_m3;
-        report.substeps = diffused.substeps;
+        apply_diffusion(bedrock, step, report);
     }
+    return report;
+}
+
+}  // namespace
+
+StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
+                   const HillslopeConfig& hillslope, double dt_s, std::vector<Timing>& timings) {
+    PreparedStep step = prepare_step(world, boundary, erosion, hillslope, dt_s, timings);
+    // From here on nothing throws, so the world is changed whole or not at all.
+    const StepReport report = apply_step(world.bedrock, step, erosion, timings);
     world.time_s += dt_s;
     return report;
 }
