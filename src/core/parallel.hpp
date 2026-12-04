@@ -22,6 +22,10 @@
 
 namespace lm {
 
+// A grain for loops over the cells of a grid with a few operations a cell:
+// large enough that taking a range costs nothing beside running it.
+inline constexpr std::size_t cells_per_task = 16384;
+
 // Calls body(begin, end) for the ranges [0, grain), [grain, 2 * grain), ...
 // that make up [0, count), on any threads and in any order, and returns when
 // all have ended. If any throw, rethrows the exception of the range with the

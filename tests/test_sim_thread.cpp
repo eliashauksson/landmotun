@@ -134,6 +134,47 @@ TEST_CASE("sim thread: a run through the handover is lmcli run bit for bit", "[s
     REQUIRE(file_bytes(ours) == file_bytes(theirs));
 }
 
+// The worker keeps a picture's water for the next step. It must not outlast the
+// edges or the world it was computed for.
+TEST_CASE("sim thread: kept water is not used for other edges", "[session]") {
+    const lm::Config config = check_config();
+    lm::Config closed = config;
+    closed.boundary.east = lm::EdgeKind::closed;
+    closed.boundary.north = lm::EdgeKind::closed;
+    REQUIRE_FALSE(closed.boundary == config.boundary);
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);  // the picture's water is now kept, with config's edges
+    sim.step(lm::run_settings(closed));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+
+    World expected = run_alone(config, 1);
+    const lm::RunSettings settings = lm::run_settings(closed);
+    lm::CommandQueue commands;
+    lm::run(expected, commands, settings.boundary, settings.erosion, settings.hillslope,
+            settings.dt_s, 1);
+    check_same(seen.picture->map.world, expected);
+}
+
+TEST_CASE("sim thread: kept water is not used for an adopted world", "[session]") {
+    const lm::Config config = check_config();
+    lm::Config other = config;
+    other.terrain.seed += 1;
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    sim.adopt(lm::generate_world(other));  // the same grid and edges
+    sim.step(lm::run_settings(other));
+    poll_until(sim, seen, [&] { return seen.status.idle && seen.status.steps == 1; });
+    REQUIRE(seen.errors.empty());
+    check_same(seen.picture->map.world, run_alone(other, 1));
+}
+
 TEST_CASE("sim thread: a forcing change acts from the next step", "[session]") {
     const lm::Config config = check_config();
     const lm::RunSettings settings = lm::run_settings(config);

@@ -16,9 +16,6 @@
 namespace lm {
 namespace {
 
-// Cells in one task of a loop over all cells.
-constexpr std::size_t cells_per_task = 16384;
-
 using detail::FloodQueue;
 using detail::for_neighbours;
 using detail::Queued;
@@ -201,17 +198,20 @@ void order_stack(FlowRouting& routing) {
     }
 }
 
-// The routing of the header, from its surface on.
-void finish_routing(const DepressionFill& fill, FlowRouting& routing) {
+// RECEIVERS, DONORS and STACK of a routing whose surface is set.
+void order_routing(const Field2D<std::uint8_t>& base_level, FlowRouting& routing) {
     const Field2D<double>& s = routing.surface;
-    for (std::size_t k = 0; k < s.size(); ++k) {
-        routing.max_lift_m =
-            std::max(routing.max_lift_m, s.values()[k] - fill.filled.values()[k]);
-    }
     routing.receiver = Field2D<std::uint32_t>(s.nx(), s.ny(), s.dx(), s.origin_x(), s.origin_y());
-    find_receivers(s, fill.base_level, routing.receiver);
+    find_receivers(s, base_level, routing.receiver);
     list_donors(routing);
     order_stack(routing);
+}
+
+void set_max_lift(const DepressionFill& fill, FlowRouting& routing) {
+    const auto s = routing.surface.values();
+    for (std::size_t k = 0; k < s.size(); ++k) {
+        routing.max_lift_m = std::max(routing.max_lift_m, s[k] - fill.filled.values()[k]);
+    }
 }
 
 Field2D<double> empty_surface(const Field2D<double>& z) {
@@ -226,7 +226,8 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
     FlowRouting routing;
     routing.surface = empty_surface(z);
     flood_with_epsilon(z, fill, routing.surface);
-    finish_routing(fill, routing);
+    set_max_lift(fill, routing);
+    order_routing(fill.base_level, routing);
     return routing;
 }
 
@@ -237,8 +238,8 @@ FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& b
     result.fill = detail::mark_base_level(z, boundary);
     const double marking_s = seconds_since(start);
     result.routing.surface = empty_surface(z);
-    // The two floods share only the sea and the base level, which neither
-    // changes.
+    // The fill's flood and the routing share only the sea and the base level,
+    // which neither changes.
     parallel_invoke(
         [&] {
             const auto begun = Clock::now();
@@ -248,10 +249,11 @@ FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& b
         [&] {
             const auto begun = Clock::now();
             flood_with_epsilon(z, result.fill, result.routing.surface);
+            order_routing(result.fill.base_level, result.routing);
             result.routing_s = seconds_since(begun);
         });
     const auto begun = Clock::now();
-    finish_routing(result.fill, result.routing);
+    set_max_lift(result.fill, result.routing);  // needs both
     result.routing_s += seconds_since(begun);
     return result;
 }

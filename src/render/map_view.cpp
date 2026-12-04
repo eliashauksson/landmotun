@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "core/parallel.hpp"
 #include "core/view3d.hpp"
 #include "sim/hillshade.hpp"
 
@@ -40,17 +41,29 @@ void clear_gl_errors() {
     }
 }
 
+// Sets texels[k] = value(k) for every texel, on any threads (core/parallel.hpp).
+template <typename Texel, typename Value>
+void set_texels(std::vector<Texel>& texels, Value value) {
+    parallel_for(texels.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t k = begin; k < end; ++k) {
+            texels[k] = value(k);
+        }
+    });
+}
+
+float finite_float(double v) {
+    const float texel = static_cast<float>(v);
+    if (!std::isfinite(texel)) {
+        throw std::invalid_argument("MapRenderer: value is not finite as a float");
+    }
+    return texel;
+}
+
 // The field as floats for the GPU, row j = 0 (south) first.
 std::vector<float> float_texels(const Field2D<double>& field) {
-    std::vector<float> texels;
-    texels.reserve(field.size());
-    for (const double v : field.values()) {
-        const float texel = static_cast<float>(v);
-        if (!std::isfinite(texel)) {
-            throw std::invalid_argument("MapRenderer: value is not finite as a float");
-        }
-        texels.push_back(texel);
-    }
+    const auto values = field.values();
+    std::vector<float> texels(field.size());
+    set_texels(texels, [&](std::size_t k) { return finite_float(values[k]); });
     return texels;
 }
 
@@ -61,12 +74,9 @@ std::vector<float> water_texels(const DepressionFill& fill) {
     const auto depth = fill.lake_depth.values();
     const auto sea = fill.sea.values();
     std::vector<float> texels(fill.lake_depth.size());
-    for (std::size_t k = 0; k < texels.size(); ++k) {
-        texels[k] = static_cast<float>(water_value(depth[k], sea[k] != 0));
-        if (!std::isfinite(texels[k])) {
-            throw std::invalid_argument("MapRenderer: value is not finite as a float");
-        }
-    }
+    set_texels(texels, [&](std::size_t k) {
+        return finite_float(water_value(depth[k], sea[k] != 0));
+    });
     return texels;
 }
 
@@ -79,15 +89,15 @@ std::vector<std::uint8_t> link_texels(const DepressionFill& fill,
     const auto width = static_cast<std::size_t>(receiver.nx());
     const auto water = [&](std::size_t k) { return water_value(depth[k], sea[k] != 0); };
     std::vector<std::uint8_t> texels(receiver.size());
-    for (std::size_t k = 0; k < texels.size(); ++k) {
+    set_texels(texels, [&](std::size_t k) {
         const std::size_t r = to[k];
         if (r >= texels.size()) {
             throw std::invalid_argument("MapRenderer: a receiver is outside the grid");
         }
-        texels[k] = river_link_byte(
+        return river_link_byte(
             static_cast<int>(r % width) - static_cast<int>(k % width),
             static_cast<int>(r / width) - static_cast<int>(k / width), water(k), water(r));
-    }
+    });
     return texels;
 }
 
@@ -170,11 +180,20 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
 
     std::vector<float> texels = float_texels(z);
     // The range comes from the doubles, as in colour_pixels().
-    const auto [lo_at, hi_at] = std::minmax_element(z.values().begin(), z.values().end());
-    const double lo = *lo_at;
-    const double hi = *hi_at;
-    const double area_max = *std::max_element(drainage_area_m2.values().begin(),
-                                              drainage_area_m2.values().end());
+    double lo = 0.0;
+    double hi = 0.0;
+    double area_max = 0.0;
+    parallel_invoke(
+        [&] {
+            const auto [lo_at, hi_at] =
+                std::minmax_element(z.values().begin(), z.values().end());
+            lo = *lo_at;
+            hi = *hi_at;
+        },
+        [&] {
+            area_max = *std::max_element(drainage_area_m2.values().begin(),
+                                         drainage_area_m2.values().end());
+        });
 
     clear_gl_errors();
     GLenum error = GL_NO_ERROR;
