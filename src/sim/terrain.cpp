@@ -5,6 +5,7 @@
 #include <numbers>
 #include <stdexcept>
 
+#include "core/parallel.hpp"
 #include "core/rng.hpp"
 #include "sim/noise.hpp"
 
@@ -59,8 +60,26 @@ int fbm_kept_octaves(std::span<const FbmOctave> octaves, double dx_m) {
     return kept;
 }
 
-double fbm_height_m(double x_m, double y_m, std::span<const FbmOctave> octaves,
-                    double relief_m, double dx_m) {
+namespace {
+
+// What fbm_height_m needs besides the point, found once for a whole map.
+struct FbmSum {
+    std::span<const FbmOctave> kept;
+    double relief_m = 0.0;
+    double normaliser = 0.0;
+
+    double at(double x_m, double y_m) const {
+        double sum = 0.0;
+        for (const FbmOctave& octave : kept) {
+            sum += octave.amplitude *
+                   gradient_noise2(x_m / octave.wavelength_m + octave.offset_x,
+                                   y_m / octave.wavelength_m + octave.offset_y, octave.seed);
+        }
+        return relief_m * (sum / normaliser);
+    }
+};
+
+FbmSum prepare_sum(std::span<const FbmOctave> octaves, double relief_m, double dx_m) {
     if (octaves.empty()) {
         throw std::invalid_argument("fbm: no octaves");
     }
@@ -70,33 +89,33 @@ double fbm_height_m(double x_m, double y_m, std::span<const FbmOctave> octaves,
     if (!finite_positive(dx_m)) {
         throw std::invalid_argument("fbm: dx must be finite and positive");
     }
-
-    const auto kept = static_cast<std::size_t>(fbm_kept_octaves(octaves, dx_m));
-    double sum = 0.0;
-    for (const FbmOctave& octave : octaves.first(kept)) {
-        sum += octave.amplitude * gradient_noise2(x_m / octave.wavelength_m + octave.offset_x,
-                                                  y_m / octave.wavelength_m + octave.offset_y,
-                                                  octave.seed);
-    }
-
     double amplitude_sum = 0.0;
     for (const FbmOctave& octave : octaves) {
         amplitude_sum += octave.amplitude;
     }
-    const double normaliser = (std::numbers::sqrt2 / 2.0) * amplitude_sum;
+    const auto kept = static_cast<std::size_t>(fbm_kept_octaves(octaves, dx_m));
+    return {octaves.first(kept), relief_m, (std::numbers::sqrt2 / 2.0) * amplitude_sum};
+}
 
-    return relief_m * (sum / normaliser);
+}  // namespace
+
+double fbm_height_m(double x_m, double y_m, std::span<const FbmOctave> octaves,
+                    double relief_m, double dx_m) {
+    return prepare_sum(octaves, relief_m, dx_m).at(x_m, y_m);
 }
 
 Field2D<double> generate_bedrock(const Config& config) {
     const std::vector<FbmOctave> octaves = fbm_octaves(config.terrain);
     Field2D<double> bedrock(config.map.nx, config.map.ny, config.map.dx_m());
-    for (int j = 0; j < bedrock.ny(); ++j) {
-        for (int i = 0; i < bedrock.nx(); ++i) {
-            bedrock(i, j) = fbm_height_m(bedrock.cell_x(i), bedrock.cell_y(j), octaves,
-                                         config.terrain.relief_m, bedrock.dx());
-        }
-    }
+    const FbmSum fbm = prepare_sum(octaves, config.terrain.relief_m, bedrock.dx());
+    parallel_for(static_cast<std::size_t>(bedrock.ny()), 4,
+                 [&](std::size_t begin, std::size_t end) {
+                     for (auto j = static_cast<int>(begin); j < static_cast<int>(end); ++j) {
+                         for (int i = 0; i < bedrock.nx(); ++i) {
+                             bedrock(i, j) = fbm.at(bedrock.cell_x(i), bedrock.cell_y(j));
+                         }
+                     }
+                 });
     return bedrock;
 }
 

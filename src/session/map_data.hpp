@@ -36,9 +36,14 @@ struct MapData {
     Drainage drainage;                // of that routing, with the world's rain
 };
 
-// Computes the map's water from map.elevation and map.world's rain: sets
-// boundary, fill, lakes, receiver and drainage. The rest of the routing (surface, donors,
-// stack) is only needed for the drainage and is not kept.
+// Puts water on the map: sets boundary, fill, lakes, receiver and drainage,
+// which must be those of ground_water of map.elevation with map.world's rain.
+void show_water(MapData& map, const BoundaryConfig& boundary, DepressionFill fill,
+                Field2D<std::uint32_t> receiver, Drainage drainage);
+
+// Computes the map's water from map.elevation and map.world's rain, and shows
+// it. The rest of the routing (surface, donors, stack) is only needed for the
+// drainage and is not kept.
 void hydrology_map(MapData& map, const BoundaryConfig& boundary);
 
 // The same world and config text as `lmcli generate`, with its water computed.

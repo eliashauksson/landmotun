@@ -12,7 +12,7 @@
 namespace lm {
 namespace {
 
-using detail::After;
+using detail::FloodQueue;
 using detail::for_neighbours;
 using detail::Queued;
 
@@ -60,7 +60,9 @@ bool is_outlet_cell(int nx, int ny, int i, int j, const BoundaryConfig& boundary
            (j == 0 && outlet(boundary.south)) || (j == ny - 1 && outlet(boundary.north));
 }
 
-DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary) {
+namespace detail {
+
+DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary) {
     if (z.empty()) {
         throw std::invalid_argument("fill_depressions: the field is empty");
     }
@@ -77,14 +79,21 @@ DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& 
         }
     }
 
-    const int nx = z.nx();
-    const int ny = z.ny();
     const auto field = [&z](auto fill) {
         return Field2D<decltype(fill)>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y(), fill);
     };
     DepressionFill result{field(0.0), field(0.0), field(std::uint8_t{0}), field(std::uint8_t{0})};
     mark_sea(z, boundary, result.sea);
 
+    const auto base = result.base_level.values();
+    std::copy(result.sea.values().begin(), result.sea.values().end(), base.begin());
+    for_outlet_cells(z.nx(), z.ny(), boundary, [&](std::uint32_t k) { base[k] = 1; });
+    return result;
+}
+
+void flood_filled(const Field2D<double>& z, DepressionFill& result) {
+    const int nx = z.nx();
+    const int ny = z.ny();
     const auto height = z.values();
     const auto filled = result.filled.values();
     const auto sea = result.sea.values();
@@ -93,56 +102,67 @@ DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& 
 
     // 1 once a cell's water surface is set.
     std::vector<std::uint8_t> done(z.size(), 0);
-    std::vector<Queued> queue;
-    const auto push = [&queue](double level, std::uint32_t k) {
-        queue.push_back({level, k});
-        std::push_heap(queue.begin(), queue.end(), After{});
-    };
+    FloodQueue queue;
 
-    // Seeds. The whole sea is done from the start; only its shore needs to be
-    // in the queue, which keeps the queue small when much of the map is sea.
+    // Seeds: the base-level cells. The whole sea is done from the start; only
+    // its shore needs to be in the queue, which keeps the queue small when much
+    // of the map is sea.
     for (std::uint32_t k = 0; k < count; ++k) {
-        if (sea[k] == 0) {
+        if (base[k] == 0) {
             continue;
         }
-        base[k] = 1;
         done[k] = 1;
-        filled[k] = sea_level_m;
-        bool shore = false;
-        for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
+        filled[k] = sea[k] != 0 ? sea_level_m : height[k];
+        bool shore = sea[k] == 0;
+        if (!shore) {
+            for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
+        }
         if (shore) {
-            push(sea_level_m, k);
+            queue.push(filled[k], k);
         }
     }
-    for_outlet_cells(nx, ny, boundary, [&](std::uint32_t k) {
-        base[k] = 1;
-        if (done[k] == 0) {  // not sea
-            done[k] = 1;
-            filled[k] = height[k];
-            push(height[k], k);
-        }
-    });
 
     // Take the lowest water surface reached so far, and extend it to the
     // neighbours not yet reached: a neighbour's surface is its own ground or
-    // that level, whichever is higher.
-    while (!queue.empty()) {
-        std::pop_heap(queue.begin(), queue.end(), After{});
-        const Queued lowest = queue.back();
-        queue.pop_back();
-        for_neighbours(lowest.index, nx, ny, [&](std::uint32_t n) {
+    // that level, whichever is higher. A neighbour at that level is no lower
+    // than anything in the queue, so it waits in a plain list instead (Barnes,
+    // Lehman & Mulla 2014, algorithm 2); the order among equals changes no
+    // surface.
+    std::vector<std::uint32_t> level_cells;  // reached at the level being spread
+    const auto spread = [&](std::uint32_t k, double level) {
+        for_neighbours(k, nx, ny, [&](std::uint32_t n) {
             if (done[n] == 0) {
                 done[n] = 1;
-                filled[n] = std::max(height[n], lowest.level);
-                push(filled[n], n);
+                filled[n] = std::max(height[n], level);
+                if (height[n] > level) {
+                    queue.push(filled[n], n);
+                } else {
+                    level_cells.push_back(n);
+                }
             }
         });
+    };
+    while (!queue.empty()) {
+        const Queued lowest = queue.pop();
+        spread(lowest.index, lowest.level);
+        while (!level_cells.empty()) {
+            const std::uint32_t k = level_cells.back();
+            level_cells.pop_back();
+            spread(k, lowest.level);
+        }
     }
 
     const auto depth = result.lake_depth.values();
     for (std::uint32_t k = 0; k < count; ++k) {
         depth[k] = sea[k] != 0 ? 0.0 : filled[k] - height[k];
     }
+}
+
+}  // namespace detail
+
+DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary) {
+    DepressionFill result = detail::mark_base_level(z, boundary);
+    detail::flood_filled(z, result);
     return result;
 }
 

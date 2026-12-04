@@ -80,6 +80,19 @@ struct FlowRouting {
 // them unchanged.
 FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill);
 
+struct FilledAndRouted {
+    DepressionFill fill;
+    FlowRouting routing;
+    // Wall-clock time of each. The two floods run at the same time, so the sum
+    // is more than the call took.
+    double fill_s = 0.0;
+    double routing_s = 0.0;
+};
+
+// fill_depressions and then route_flow of the same ground, with the two floods
+// side by side on two threads. The results are those of the two calls.
+FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary);
+
 // Appends the fields "filled_m", "routing_surface_m" and "receiver_index" to a
 // snapshot of the same grid as both fill and routing, else
 // std::invalid_argument, leaving the snapshot unchanged. receiver_index is each

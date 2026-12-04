@@ -2,11 +2,11 @@
 
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
-#include "sim/flow.hpp"
 
 namespace lm {
 namespace {
@@ -19,13 +19,21 @@ std::string boundary_text(const BoundaryConfig& boundary) {
 
 }  // namespace
 
-void hydrology_map(MapData& map, const BoundaryConfig& boundary) {
+void show_water(MapData& map, const BoundaryConfig& boundary, DepressionFill fill,
+                Field2D<std::uint32_t> receiver, Drainage drainage) {
     map.boundary = boundary;
-    map.fill = fill_depressions(map.elevation, boundary);
+    map.fill = std::move(fill);
     map.lakes = summarise_lakes(map.fill);
-    FlowRouting routing = route_flow(map.elevation, map.fill);
-    map.drainage = accumulate_drainage(routing, map.fill, map.world.forcing.rain_m_per_yr);
-    map.receiver = std::move(routing.receiver);
+    map.receiver = std::move(receiver);
+    map.drainage = std::move(drainage);
+}
+
+void hydrology_map(MapData& map, const BoundaryConfig& boundary) {
+    std::vector<Timing> timings;
+    GroundWater water =
+        ground_water(map.elevation, boundary, map.world.forcing.rain_m_per_yr, timings);
+    show_water(map, boundary, std::move(water.fill), std::move(water.routing.receiver),
+               std::move(water.drainage));
 }
 
 MapData generate_map(const Config& config) {

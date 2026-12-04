@@ -73,6 +73,17 @@ Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& f
     return result;
 }
 
+GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& boundary,
+                         double rain_m_per_yr, std::vector<Timing>& timings) {
+    FilledAndRouted routed = fill_and_route(ground, boundary);
+    timings.push_back({"fill", routed.fill_s});
+    timings.push_back({"routing", routed.routing_s});
+    const ScopedTimer timer("drainage", timings);
+    Drainage drainage = accumulate_drainage(routed.routing, routed.fill, rain_m_per_yr);
+    return {boundary, rain_m_per_yr, std::move(routed.fill), std::move(routed.routing),
+            std::move(drainage)};
+}
+
 void add_drainage_fields(Snapshot& snapshot, const Drainage& drainage) {
     for (const Field2D<double>* field : {&drainage.area_m2, &drainage.discharge_m3_s}) {
         if (!(field->nx() == snapshot.nx && field->ny() == snapshot.ny &&

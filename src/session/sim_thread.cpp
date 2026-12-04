@@ -160,6 +160,7 @@ void SimThread::work() {
         waiting_ = false;
         if (adopted_) {
             world_ = std::exchange(adopted_, std::nullopt);
+            water_.reset();
             stale_ = false;
         } else if (job_) {
             // Before a picture of the run it stops, so that it is not kept waiting.
@@ -198,7 +199,11 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
         map.config_text = stepped_with_.config_text;
         picture.copy_s = seconds_since(start);
         const auto water = Clock::now();
-        hydrology_map(map, stepped_with_.boundary);
+        std::vector<Timing> timings;
+        water_ = ground_water(map.elevation, stepped_with_.boundary,
+                              map.world.forcing.rain_m_per_yr, timings);
+        show_water(map, stepped_with_.boundary, water_->fill, water_->routing.receiver,
+                   water_->drainage);
         picture.water_s = seconds_since(water);
     });
     picture.step_s = step_s_;
@@ -252,8 +257,10 @@ void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
                 change.time_s = world_->time_s;
                 commands.push(change);
             }
+            // The step changes the ground, so the water is given up.
             const RunResult result = run(*world_, commands, settings.boundary, settings.erosion,
-                                         settings.hillslope, settings.dt_s, 1);
+                                         settings.hillslope, settings.dt_s, 1,
+                                         std::exchange(water_, std::nullopt));
             stepped = true;
             if (!result.rock_balances()) {
                 throw std::runtime_error("the rock ledger does not balance");

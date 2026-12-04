@@ -6,6 +6,8 @@ add_library(lm_core STATIC
     ledger.hpp
     math.cpp
     math.hpp
+    parallel.cpp
+    parallel.hpp
     rng.hpp
     snapshot.hpp
     timer.hpp
@@ -25,4 +27,7 @@ target_include_directories(lm_core PUBLIC "${PROJECT_SOURCE_DIR}/src")
 target_include_directories(lm_core PRIVATE "${LM_GENERATED_DIR}")
 add_dependencies(lm_core lm_git_version)
 
-target_link_libraries(lm_core PRIVATE lm_options)
+find_package(Threads REQUIRED)
+target_link_libraries(lm_core
+    PUBLIC Threads::Threads
+    PRIVATE lm_options)

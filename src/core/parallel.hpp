@@ -1,0 +1,44 @@
+#pragma once
+
+// Work shared between threads. One pool for the program, on std::thread (not
+// OpenMP, which ThreadSanitizer cannot check).
+//
+// RULES for code that uses it, since results are bit for bit (frozen
+// definitions, split runs, the Python checks):
+//   - The chunks depend on the count and grain only, never on the number of
+//     threads.
+//   - Each output value is written by one chunk only, and no chunk reads what
+//     another writes.
+//   - No sum is built up across chunks: a floating-point sum depends on its
+//     order. Add up in one thread, in the serial order.
+// Test "threads do not change results" holds the users to this.
+//
+// The calling thread runs chunks itself, and waits only for chunks that other
+// threads are already running. So a chunk may itself call these functions, and
+// several threads may call them at once.
+
+#include <cstddef>
+#include <functional>
+
+namespace lm {
+
+// Calls body(begin, end) for the ranges [0, grain), [grain, 2 * grain), ...
+// that make up [0, count), on any threads and in any order, and returns when
+// all have ended. If any throw, rethrows the exception of the range with the
+// lowest begin; the other ranges are still run. grain must be above 0.
+void parallel_for(std::size_t count, std::size_t grain,
+                  const std::function<void(std::size_t begin, std::size_t end)>& body);
+
+// Runs both, possibly at the same time, and returns when both have ended. If
+// both throw, rethrows first's exception.
+void parallel_invoke(const std::function<void()>& first, const std::function<void()>& second);
+
+// The number of threads the work is shared between, the caller's included. It
+// starts as the number the machine reports, at least 1.
+unsigned thread_count();
+
+// Changes it, for tests; 0 means the starting number. Not while any work is
+// running.
+void set_thread_count(unsigned count);
+
+}  // namespace lm

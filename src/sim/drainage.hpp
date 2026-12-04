@@ -29,8 +29,12 @@
 #include <cstdint>
 
 #include "core/field2d.hpp"
+#include <vector>
+
+#include "core/config.hpp"
 #include "core/ledger.hpp"
 #include "core/snapshot.hpp"
+#include "core/timer.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
 
@@ -54,6 +58,21 @@ struct Drainage {
 // cell, or a rain rate that is negative or not finite.
 Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& fill,
                              double rain_m_per_yr);
+
+// All the water of one ground: its fill, routing and drainage.
+struct GroundWater {
+    BoundaryConfig boundary;     // the edges it was computed with
+    double rain_m_per_yr = 0.0;  // and the rain
+    DepressionFill fill;
+    FlowRouting routing;
+    Drainage drainage;
+};
+
+// fill_and_route and accumulate_drainage of ground (metres), which throw what
+// those do. Appends the times of "fill", "routing" and "drainage" to timings;
+// the first two run at the same time.
+GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& boundary,
+                         double rain_m_per_yr, std::vector<Timing>& timings);
 
 // Appends the fields "drainage_area_m2" and "discharge_m3_s" to a snapshot of
 // the same grid, else std::invalid_argument. They are records, for tools that
