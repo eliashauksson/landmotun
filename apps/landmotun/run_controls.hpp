@@ -41,8 +41,8 @@ struct RunState {
     PictureStats stats;
 };
 
-// Starts the run with the panel's [time] and [erosion] (lm::run_config), or
-// says in the panel why not.
+// Starts the run with the panel's [time], [erosion] and [hillslope]
+// (lm::run_config), or says in the panel why not.
 void start_run(ControlsState& state);
 
 // Takes what the worker has made and puts it on screen. Call it once a frame.

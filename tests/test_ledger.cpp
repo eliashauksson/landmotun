@@ -1,3 +1,5 @@
+#include <limits>
+#include <cmath>
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/ledger.hpp"
@@ -50,4 +52,13 @@ TEST_CASE("Ledger: input with nothing to show for it", "[ledger]") {
     ledger.inputs.add(8.0);
     CHECK(ledger.residual() == 8.0);
     CHECK(ledger.relative_residual() == 1.0);
+}
+
+TEST_CASE("half_spacing is half the step to the next double away from 0", "[ledger]") {
+    for (const double z : {0.0, -0.0, 1.0, -1.0, 1234.5678, -0.1, 4503599627370496.0, 1e-310,
+                           std::numeric_limits<double>::max() / 4.0}) {
+        const double magnitude = std::abs(z);
+        const double next = std::nextafter(magnitude, std::numeric_limits<double>::infinity());
+        CHECK(lm::half_spacing(z) == 0.5 * (next - magnitude));
+    }
 }

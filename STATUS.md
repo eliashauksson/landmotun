@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S25 (geological mode in the app) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). The settings help (between S25 and S26) is approved and merged. Next is S26.
+S26 (hillslope diffusion) is approved and merged into `main`; M3 is under way (S22 onwards). M0, M1, M1b and M2 are complete (tags `m0`, `m1`, `m1b`, `m2`). Next is S27.
 
 ## Done
 
@@ -36,6 +36,7 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - Stricter checks (between S24 and S25): warnings are errors in debug, and `ctest` runs the Python checks. 301 tests. Approved 2026-12-03.
 - S25: geological mode in the app (a worker thread, `lm_session`, ThreadSanitizer preset). 309 tests. Approved 2026-12-03.
 - Settings help (between S25 and S26): a (?) beside every setting and an F1 Help window; CLAUDE.md's review checks changed. 313 tests. Approved 2026-12-04.
+- S26: hillslope diffusion (`[hillslope] diffusivity_m2_per_yr`, explicit substeps; lake, sea and outlet cells fixed). 331 tests. Approved 2026-12-04.
 
 ## Not yet checked
 
@@ -48,6 +49,9 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - A step with a clamp or with `z_up <= b` in the Python check: on `check-64` neither occurs, so only the C++ tests cover them (S24).
 - S25 in the app: the user reported the checks as good, without results per item. Not tried by eye: right-dragging against the map edge during a run (changed after those checks). Not measured: memory during a Generate on the worker at 4096²; anything at 16384² (S25).
 - Settings help, in the app: the (?) tooltips, F1, the Help window's place and size (also in a low application window) and its search. The help texts' claims about behaviour have no test.
+- S26 in the app: the Hillslope row, its (?) and F1 entry, and its lock while playing.
+- By eye, S26: the hillshade of `out/s26/def.lmsnap` (not committed).
+- S26: nothing run at 16384². How much of diffusion's input comes from dry outlet cells and how much from water surfaces was not measured.
 
 ## Known limits
 
@@ -60,6 +64,8 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (about 5 s at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.8 s at 4096²). At 4096² a run shows a picture about every 18 s, with a peak memory of 3.05 GB (S25).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
+- Creep into the sea or a lake is gone: no deposition, and the ground under lakes does not diffuse, until M4 (S26).
+- A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input (S26).
 
 ## Conventions (later steps depend on these)
 
@@ -91,10 +97,11 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 - **Snapshot compatibility:** version 2 is written; versions 1 and 2 are read. A new `f64` field or scalar keeps version 2. A layout change or a new type needs version 3. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock`, `sediment` and the forcing scalars, and ignores other fields and scalars, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
 - **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config; the app changes it only by queueing commands ("Apply uplift", "Apply rain"). A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
 - **The step, command and ledger rules** are written out in `src/sim/evolution.hpp` and `src/sim/commands.hpp`. Time is built up by adding `dt_s`, which is what lets a split run match a single one. Pending commands are not saved: whoever drives the run queues them again.
-- **The erosion rules are in `sim/evolution.hpp`**, clamp order and the Newton iteration for n ≠ 1 included. `tools/python/check_step.py` is the second version of one step and reproduces them bit for bit. `ctest` runs it on one step of `check-64` at n = 1, 2 and 0.5 (tests `python: check_step.py at n = ...`; `tests/CMakeLists.txt` makes those configs from `check-64.toml`). For any other case, run it by hand on `lmcli route <config> --save A --routing` and `lmcli run <config> --from A --years <one step> --save B`. `erode_stream_power` takes the area as an argument so that a test can supply its own.
+- **The erosion rules are in `sim/evolution.hpp`**, clamp order and the Newton iteration for n ≠ 1 included. `tools/python/check_step.py` is the second version of one step and reproduces them bit for bit. `ctest` runs it on one step of `check-64` at n = 1, 2 and 0.5, and at a diffusivity that needs several substeps (tests `python: check_step.py at ...`; `tests/CMakeLists.txt` makes those configs from `check-64.toml`). For any other case, run it by hand on `lmcli route <config> --save A --routing` and `lmcli run <config> --from A --years <one step> --save B`. `erode_stream_power` takes the area as an argument so that a test can supply its own.
 - **`[erosion] n` is 0.5 to 4 and required.** n = 1 (exactly) is the direct formula and must stay bit for bit (a pinned hash). The stopping test comes before the bracket test in the Newton loop; do not swap them (see S24). K's unit is m^(1 - 2m) per year for every n.
-- **The rock ledger's limit covers uplift and erosion:** per cell, half the spacing of doubles at the stored height after uplift and at each erosion; plus `4u` times the four totals' sizes. A cell changed but not recorded shows up; a wrong formula does not (the tests catch that).
-- **K, m and n belong to the run's config,** not to the world: they are not saved in snapshots, and `lmcli run --from` reads them from its config. Base level is found again at the start of every step.
+- **The rock ledger's limit covers uplift, erosion and diffusion:** per cell, half the spacing of doubles at the stored height after uplift and at each erosion, and diffusion's ROUNDING (`sim/diffusion.hpp`); plus `4u` times the four totals' sizes. A cell changed but not recorded shows up; a wrong formula does not (the tests catch that).
+- **The diffusion rules are in `sim/diffusion.hpp`** (fixed and free cells, substeps, order of operations), with `check_step.py` as their second version. Sea, outlet and lake cells are fixed, measured at their water surface; creep into them leaves the system.
+- **K, m, n and the hillslope diffusivity belong to the run's config,** not to the world: they are not saved in snapshots, and `lmcli run --from` reads them from its config. Base level is found again at the start of every step.
 - **Snapshot checksums are CRC-32**, which Python checks with `zlib.crc32`. FNV-1a stays for golden hashes. Snapshots allow 1..65536 cells per side (configs allow 2..16384).
 - **Python snapshot arrays are south-up:** `read_snapshot` returns shape `(ny, nx)` with cell `(i, j)` at `arr[j, i]`; plot with `origin="lower"`. This is the opposite of `read_pgm16`.
 - **Images are north-up:** image row 0 is `j = ny−1`. `write_pgm16` flips rows itself; callers of `write_png8` must build their buffer north-up.
@@ -136,13 +143,15 @@ S25 (geological mode in the app) is approved and merged into `main`; M3 is under
 
 ## Next action
 
-S26: hillslope diffusion (`IMPLEMENTATION.md`, M3), on a new `step/s26-...` branch.
+S27: time-step and resolution study (`IMPLEMENTATION.md`, M3), on a new `step/s27-...` branch. Its model card covers diffusion too.
 
 ## Open questions
 
-- None waiting for an answer now. S26 starts with a decision about diffusion at lake cells.
+- Asked after S26, not yet answered: whether check 2 in `CLAUDE.md` should also name the diffusion substep case of `check_step.py`.
 - The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moved Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.
 - Deltas and moving coasts (asked for by the user, 2026-12-03): after M3, M4 opens with river deposition (the G term of Yuan et al. 2019), then lake filling, then filling the sea from each river mouth. Research notes are in `out/research/` (not committed, claims not re-checked). Decide in S28, one at a time: the sea bed (it must take deposits, and new land would rise while the sea bed beside it stays still), then whether sediment leaves through open map edges.
 - For S28: `run()` in `apps/landmotun/main.cpp` is 217 lines (206 before S25).
 - Noticed in S25 and left: the app never reads `Drainage::upstream_cells`; `lm::run` applies due commands before a step that may then be refused (the worker restores the forcing itself); the worker keeps extra copies of the world (a new map carries two).
 - Noticed in the settings help step and left: in 3D, `exaggeration_row` ends with `SameLine`, so the overlay combo shares the row of "True scale (1x)" (since S19). `parse_config` and the help table state the config ranges separately; the user chose to keep it so, guarded by the test (2026-12-04). For S28: the F1 key is handled in `help_window`, the other keys in `run()`; three Conventions about the help table and config values overlap.
+- For S28, long after S26: `advance()` (147 lines), `cmd_run` in `apps/lmcli/main.cpp` (84), `diffuse_hillslope` (63), `main()` in `check_step.py` (163).
+- For S28, skipped by `/simplify` in S26: one struct for a run's settings in `run`/`advance`; a shared same-grid helper; building the "stored config not used" list from the schema; comments that list [time], [erosion] and [hillslope] could point to `RunSettings`; diffusion's full copy of the heights (8 bytes a cell, 2 GiB at 16384², allocated every step) could be a two-row buffer (bit identical in a throwaway benchmark), and a byte mask for fixed cells gained about 8 % there.

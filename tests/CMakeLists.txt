@@ -2,6 +2,7 @@
 add_executable(lm_tests
     test_config.cpp
     test_depressions.cpp
+    test_diffusion.cpp
     test_drainage.cpp
     test_evolution.cpp
     test_field2d.cpp
@@ -47,8 +48,9 @@ catch_discover_tests(lm_tests)
 # the fill, routing and drainage, and of one erosion step, written from the
 # header comments. They check snapshots that lmcli writes from
 # configs/check-64.toml: the routing once, then one step at n = 1 (the direct
-# formula), n = 2 (Newton) and n = 0.5 (where some cells bisect). The configs
-# for each n are copies of check-64 with only the n line changed.
+# formula), n = 2 (Newton) and n = 0.5 (where some cells bisect), and one at a
+# diffusivity large enough to need several diffusion substeps. The config of
+# each step is a copy of check-64 with only one line changed.
 set(lm_python "${PROJECT_SOURCE_DIR}/tools/.venv/bin/python")
 if(NOT EXISTS "${lm_python}")
     message(WARNING "No Python venv in tools/.venv, so the python tests will fail. "
@@ -63,12 +65,6 @@ if(NOT check_text MATCHES "\ndt_yr = ([0-9eE.+-]+)")
     message(FATAL_ERROR "${check_config} has no dt_yr line")
 endif()
 set(one_step_yr "${CMAKE_MATCH_1}")
-string(REGEX MATCHALL "\nn = " n_lines "${check_text}")
-list(LENGTH n_lines n_line_count)
-if(NOT n_line_count EQUAL 1)
-    message(FATAL_ERROR "${check_config} needs exactly one line starting 'n = '")
-endif()
-
 set(before "${lm_py_tmp}/before.lmsnap")
 set(test "python: routing snapshot of check-64")
 add_test(NAME "${test}"
@@ -79,28 +75,36 @@ add_test(NAME "${test}"
     COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py" "${before}")
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_before)
 
-foreach(n 1.0 2.0 0.5)
-    string(REGEX REPLACE "\nn = [^\n]*" "\nn = ${n}" text "${check_text}")
-    set(config "${lm_py_tmp}/check-64-n${n}.toml")
+# One step of check-64 with the line of `key` changed to `value`, then
+# check_step.py on it, with any further arguments of the function.
+function(add_step_check key value)
+    string(REGEX MATCHALL "\n${key} = " key_lines "${check_text}")
+    list(LENGTH key_lines key_line_count)
+    if(NOT key_line_count EQUAL 1)
+        message(FATAL_ERROR "${check_config} needs exactly one line starting '${key} = '")
+    endif()
+    string(REGEX REPLACE "\n${key} = [^\n]*" "\n${key} = ${value}" text "${check_text}")
+    set(config "${lm_py_tmp}/check-64-${key}-${value}.toml")
     file(WRITE "${config}" "${text}")
-    set(after "${lm_py_tmp}/after-n${n}.lmsnap")
+    set(after "${lm_py_tmp}/after-${key}-${value}.lmsnap")
 
-    set(test "python: one step of check-64 at n = ${n}")
+    set(test "python: one step of check-64 at ${key} = ${value}")
     add_test(NAME "${test}"
         COMMAND lmcli run "${config}" --from "${before}" --years "${one_step_yr}" --save "${after}")
     set_tests_properties("${test}" PROPERTIES
         FIXTURES_REQUIRED lm_py_before
-        FIXTURES_SETUP lm_py_after_n${n})
+        FIXTURES_SETUP lm_py_after_${key}_${value})
 
-    # n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects.
-    set(expect "")
-    if(n STREQUAL "0.5")
-        set(expect --expect-bisection)
-    endif()
-    set(test "python: check_step.py at n = ${n}")
+    set(test "python: check_step.py at ${key} = ${value}")
     add_test(NAME "${test}"
-        COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_step.py" ${expect}
+        COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_step.py" ${ARGN}
             "${before}" "${after}")
     set_tests_properties("${test}" PROPERTIES
-        FIXTURES_REQUIRED "lm_py_before;lm_py_after_n${n}")
-endforeach()
+        FIXTURES_REQUIRED "lm_py_before;lm_py_after_${key}_${value}")
+endfunction()
+
+add_step_check(n 1.0)
+add_step_check(n 2.0)
+# n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects.
+add_step_check(n 0.5 --expect-bisection)
+add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)

@@ -47,6 +47,13 @@ struct DepressionFill {
     Field2D<double> lake_depth;
     Field2D<std::uint8_t> sea;         // 1 on sea cells, else 0
     Field2D<std::uint8_t> base_level;  // 1 on base-level cells, else 0
+
+    // Whether cell k is a base-level cell or a lake cell. filled is then its
+    // water surface (the ground on a dry outlet cell). Erosion and diffusion
+    // leave such cells alone and measure their neighbours against filled.
+    bool holds_level(std::size_t k) const {
+        return base_level.values()[k] != 0 || lake_depth.values()[k] > 0.0;
+    }
 };
 
 // Fills the depressions of the ground surface z (metres) with Priority-Flood

@@ -38,3 +38,8 @@ rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast
 k = 1.0e-5
 m = 0.5
 n = 1.0
+
+# Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
+# 0.001 to 0.01 is common on temperate, soil-covered slopes.
+[hillslope]
+diffusivity_m2_per_yr = 0.01
