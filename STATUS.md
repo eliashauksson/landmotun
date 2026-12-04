@@ -147,7 +147,7 @@ S27: time-step and resolution study (`IMPLEMENTATION.md`, M3), on a new `step/s2
 
 ## Open questions
 
-- Asked after S26, not yet answered: whether check 2 in `CLAUDE.md` should also name the diffusion substep case of `check_step.py`.
+- None waiting for an answer now.
 - The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moved Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.
 - Deltas and moving coasts (asked for by the user, 2026-12-03): after M3, M4 opens with river deposition (the G term of Yuan et al. 2019), then lake filling, then filling the sea from each river mouth. Research notes are in `out/research/` (not committed, claims not re-checked). Decide in S28, one at a time: the sea bed (it must take deposits, and new land would rise while the sea bed beside it stays still), then whether sediment leaves through open map edges.
 - For S28: `run()` in `apps/landmotun/main.cpp` is 217 lines (206 before S25).
