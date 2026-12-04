@@ -11,6 +11,7 @@
 #include "controls.hpp"
 #include "core/timer.hpp"
 #include "core/units.hpp"
+#include "help.hpp"
 #include "io/config.hpp"
 #include "session/failure.hpp"
 #include "sim/commands.hpp"
@@ -88,6 +89,7 @@ void apply_forcing_button(ControlsState& state, const char* label, lm::CommandKi
             return std::string(label) + ": queued for the next step";
         });
     }
+    help_marker("run", label);
 }
 
 }  // namespace
@@ -146,6 +148,7 @@ void run_section(ControlsState& state) {
         }
         state.sim.set_max_steps_per_second(run.max_steps_per_second);
     }
+    help_marker("run", "max steps per second");
     if (run.max_steps_per_second == 0.0) {
         ImGui::TextDisabled("0: no limit");
     }

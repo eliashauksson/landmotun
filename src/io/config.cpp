@@ -250,7 +250,8 @@ std::string format_config(const Config& config, std::string_view header_comment)
         out += "# cell size dx = " + toml_float(map.dx_m()) + " m\n";
     }
 
-    // A new key must be added here, to the schema above and to parse_config.
+    // A new key must be added here, to the schema above, to parse_config and to
+    // the help table (io/settings_help.cpp).
     out += "\n[map]\n";
     out += "width_m = " + toml_float(map.width_m) + "\n";
     out += "nx = " + std::to_string(map.nx) + "\n";

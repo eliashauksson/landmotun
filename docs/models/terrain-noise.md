@@ -29,13 +29,13 @@ Fractal Brownian motion (fBm): a sum of octaves of 2D gradient noise (own implem
 | `seed` | – | Picks the landscape. |
 | `base_wavelength_m` | m | Lattice spacing of the largest octave, and so the size of the largest landforms. |
 | `relief_m` | m | Scales all heights. A bound: `\|z\| <= relief_m`. **Not** the height range of a typical map. |
-| `octaves` | – | How many scales are summed. Also changes `A`, slightly rescaling all heights. |
+| `octaves` | – | How many scales are summed. Also changes `A`, rescaling all heights: slightly at a small `gain`, strongly at a `gain` near 1. |
 | `lacunarity` | – | Wavelength ratio between octaves, > 1. |
 | `gain` | – | Amplitude ratio between octaves, in (0, 1]. Higher is rougher. |
 
 ## Valid range
 
-**Accepted values.** The config reader rejects anything else. The ranges are written only in `parse_config` (`src/io/config.cpp`); this table copies them. Numbers must be finite.
+**Accepted values.** The config reader rejects anything else. The accepted values are defined in `parse_config` (`src/io/config.cpp`); this table and the app's help table (`src/io/settings_help.cpp`) copy them. Numbers must be finite.
 
 | Key | Accepted |
 |---|---|

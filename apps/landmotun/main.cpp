@@ -62,6 +62,7 @@ constexpr const char* usage =
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
     "F12 saves a screenshot of the map or 3D view, without the panel\n"
+    "F1 opens and closes the settings help\n"
     "2D: drag to pan, wheel to zoom, hover to probe\n"
     "3D: drag to orbit, right-drag to pan, wheel to zoom\n";
 

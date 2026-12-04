@@ -15,6 +15,7 @@
 #include <imgui_stdlib.h>
 
 #include "core/units.hpp"
+#include "help.hpp"
 #include "io/config.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
@@ -30,8 +31,6 @@
 namespace {
 
 namespace fs = std::filesystem;
-
-constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 
 // In font sizes, like input_width.
 constexpr float path_width = 24.0f;
@@ -90,6 +89,7 @@ void exaggeration_row(double& exaggeration) {
     ImGui::SliderScalar("vertical exaggeration", ImGuiDataType_Double, &exaggeration,
                         &min_exaggeration, &max_exaggeration, "%.1fx",
                         ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
+    help_marker("view", "vertical exaggeration");
     exaggeration = std::round(exaggeration * 10.0) / 10.0;
     if (ImGui::Button("True scale (1x)")) {
         exaggeration = 1.0;
@@ -122,6 +122,7 @@ void river_threshold_row(lm::MapRenderer& renderer, const lm::MapData& map) {
         threshold_km2 > 0.0) {
         renderer.set_river_threshold_m2(threshold_km2 * 1e6);
     }
+    help_marker("view", "river threshold");
     ImGui::Text("rivers carry at least %.3g m3/s",
                 renderer.river_threshold_m2() * (map.world.forcing.rain_m_per_yr / lm::seconds_per_year));
 }
@@ -134,6 +135,7 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
     if (ImGui::Checkbox("Show sea and lakes", &show)) {
         renderer.set_show_water(show);
     }
+    help_marker("view", "Show sea and lakes");
     ImGui::EndDisabled();
     if (!renderer.has_water_overlay()) {
         ImGui::TextDisabled("no water overlay: the GPU could not hold it");
@@ -161,6 +163,7 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
         }
         ImGui::EndCombo();
     }
+    help_marker("view", "overlay");
     if (renderer.overlay() == lm::DrainageOverlay::rivers) {
         river_threshold_row(renderer, map);
     } else if (renderer.overlay() == lm::DrainageOverlay::log_area) {
@@ -179,7 +182,7 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
 }
 
 void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& views,
-                  lm::ViewportPx viewport, bool& screenshot_requested) {
+                  lm::ViewportPx viewport, bool& screenshot_requested, bool& help_open) {
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -204,6 +207,10 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& 
     }
     if (ImGui::Button("Screenshot (F12)")) {
         screenshot_requested = true;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Help (F1)")) {
+        help_open = !help_open;
     }
 
     if (views.mode == ViewMode::map_2d) {
@@ -296,6 +303,19 @@ void edge_combo(const char* label, lm::EdgeKind& kind) {
         }
         ImGui::EndCombo();
     }
+    help_marker("boundary", label);
+}
+
+// A number of the config table section, labelled with its key.
+void number_row(const char* section, const char* key, double& value) {
+    // %.10g: the default %.6f would show rounded values.
+    ImGui::InputDouble(key, &value, 0.0, 0.0, "%.10g");
+    help_marker(section, key);
+}
+
+void count_row(const char* section, const char* key, int& value) {
+    ImGui::InputInt(key, &value);
+    help_marker(section, key);
 }
 
 // run_locked: the settings a run reads when it starts cannot be edited.
@@ -305,10 +325,9 @@ void settings_section(lm::Config& settings, bool run_locked) {
     ImGui::PushItemWidth(ImGui::GetFontSize() * input_width);
 
     ImGui::SeparatorText("Map settings");
-    // %.10g: the default %.6f would show rounded values.
-    ImGui::InputDouble("width_m", &map.width_m, 0.0, 0.0, "%.10g");
-    ImGui::InputInt("nx", &map.nx);
-    ImGui::InputInt("ny", &map.ny);
+    number_row("map", "width_m", map.width_m);
+    count_row("map", "nx", map.nx);
+    count_row("map", "ny", map.ny);
     if (map.nx > 0 && map.ny > 0) {
         const double dx = map.dx_m();
         ImGui::Text("dx %.6g m, map %.6g x %.6g km", dx, map.nx * dx / 1000.0,
@@ -319,11 +338,12 @@ void settings_section(lm::Config& settings, bool run_locked) {
 
     ImGui::SeparatorText("Terrain settings");
     ImGui::InputScalar("seed", ImGuiDataType_U64, &terrain.seed);
-    ImGui::InputDouble("base_wavelength_m", &terrain.base_wavelength_m, 0.0, 0.0, "%.10g");
-    ImGui::InputDouble("relief_m", &terrain.relief_m, 0.0, 0.0, "%.10g");
-    ImGui::InputInt("octaves", &terrain.octaves);
-    ImGui::InputDouble("lacunarity", &terrain.lacunarity, 0.0, 0.0, "%.10g");
-    ImGui::InputDouble("gain", &terrain.gain, 0.0, 0.0, "%.10g");
+    help_marker("terrain", "seed");
+    number_row("terrain", "base_wavelength_m", terrain.base_wavelength_m);
+    number_row("terrain", "relief_m", terrain.relief_m);
+    count_row("terrain", "octaves", terrain.octaves);
+    number_row("terrain", "lacunarity", terrain.lacunarity);
+    number_row("terrain", "gain", terrain.gain);
 
     ImGui::SeparatorText("Boundary settings");
     lm::BoundaryConfig& boundary = settings.boundary;
@@ -333,7 +353,7 @@ void settings_section(lm::Config& settings, bool run_locked) {
     edge_combo("north", boundary.north);
 
     ImGui::SeparatorText("Climate settings");
-    ImGui::InputDouble("rain_m_per_yr", &settings.climate.rain_m_per_yr, 0.0, 0.0, "%.10g");
+    number_row("climate", "rain_m_per_yr", settings.climate.rain_m_per_yr);
 
     // Play and Step read dt_yr and [erosion]. A generated world takes the
     // uplift rate and the rain as its forcing; for a world already there, the
@@ -341,15 +361,15 @@ void settings_section(lm::Config& settings, bool run_locked) {
     // any n.
     ImGui::SeparatorText("Time and uplift settings");
     ImGui::BeginDisabled(run_locked);
-    ImGui::InputDouble("dt_yr", &settings.time.dt_yr, 0.0, 0.0, "%.10g");
+    number_row("time", "dt_yr", settings.time.dt_yr);
     ImGui::EndDisabled();
-    ImGui::InputDouble("rate_m_per_yr", &settings.uplift.rate_m_per_yr, 0.0, 0.0, "%.10g");
+    number_row("uplift", "rate_m_per_yr", settings.uplift.rate_m_per_yr);
 
     ImGui::SeparatorText("Erosion settings");
     ImGui::BeginDisabled(run_locked);
-    ImGui::InputDouble("k", &settings.erosion.k, 0.0, 0.0, "%.10g");
-    ImGui::InputDouble("m", &settings.erosion.m, 0.0, 0.0, "%.10g");
-    ImGui::InputDouble("n", &settings.erosion.n, 0.0, 0.0, "%.10g");
+    number_row("erosion", "k", settings.erosion.k);
+    number_row("erosion", "m", settings.erosion.m);
+    number_row("erosion", "n", settings.erosion.n);
     ImGui::EndDisabled();
 
     ImGui::PopItemWidth();
@@ -484,7 +504,8 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state.map, views, viewport, state.screenshot_requested);
+        info_section(renderer, state.map, views, viewport, state.screenshot_requested,
+                     state.help.open);
         run_section(state);
         probe_section(renderer.extent(), state.map, views.mode, pointer);
         // Not while a new map is made: Load replaces them when it is done.
@@ -496,4 +517,5 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
         ImGui::PopTextWrapPos();
     }
     ImGui::End();
+    help_window(state.help);
 }

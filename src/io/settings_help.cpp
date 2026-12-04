@@ -1,0 +1,174 @@
+#include "io/settings_help.hpp"
+
+#include <array>
+#include <cstdio>
+#include <limits>
+
+#include "core/config.hpp"
+
+namespace lm {
+
+namespace {
+
+constexpr AllowedValues positive = RealRange{0.0, true, {}};
+constexpr AllowedValues non_negative = RealRange{0.0, false, {}};
+constexpr AllowedValues cells = IntegerRange{2, 16384};
+constexpr AllowedValues edge = EdgeChoice{};
+constexpr AllowedValues control = std::monostate{};  // not a config key
+
+constexpr std::array table = {
+    SettingHelp{"map", "width_m", "m", positive,
+                "West-east extent of the map. Cells are square, so the cell size is "
+                "dx = width_m / nx and the map is ny * dx from south to north. Used by "
+                "Generate."},
+    SettingHelp{"map", "nx", "cells", cells,
+                "Cells from west to east. More of them over the same width make dx smaller, "
+                "so raise ny in proportion to keep the same area. Finer detail appears only "
+                "as far as octaves provides it. More cells take more time and memory. Used "
+                "by Generate."},
+    SettingHelp{"map", "ny", "cells", cells,
+                "Cells from south to north. The map is ny * dx tall. Used by Generate."},
+
+    SettingHelp{"terrain", "seed", "", IntegerRange{0, std::numeric_limits<std::int64_t>::max()},
+                "Picks the landscape. The same settings and seed give the same terrain. Used "
+                "by Generate."},
+    SettingHelp{"terrain", "base_wavelength_m", "m", positive,
+                "Wavelength of the first, largest noise octave, and so the size of the "
+                "largest landforms. Below 2 dx no octave is kept and the map is flat. Used "
+                "by Generate."},
+    SettingHelp{"terrain", "relief_m", "m", non_negative,
+                "Scales all heights. It is a bound: heights lie within plus or minus this "
+                "value, not usually near it. With the default settings maps typically "
+                "reach about half of it. 0 gives a flat map. Used by Generate."},
+    SettingHelp{"terrain", "octaves", "", IntegerRange{1, 32},
+                "How many scales of noise are added up, each of a shorter wavelength than "
+                "the one before. Octaves with a wavelength below 2 dx are left out. The "
+                "count also rescales all heights, left-out octaves included: slightly at a "
+                "small gain, strongly at a gain near 1. Used by Generate."},
+    SettingHelp{"terrain", "lacunarity", "", RealRange{1.0, true, {}},
+                "Wavelength ratio between octaves: each octave's wavelength is that of the "
+                "one before divided by this. Used by Generate."},
+    SettingHelp{"terrain", "gain", "", RealRange{0.0, true, 1.0},
+                "Amplitude ratio between octaves: each octave's height is that of the one "
+                "before times this. Higher is rougher. Used by Generate."},
+
+    SettingHelp{"boundary", "west", "", edge,
+                "The west edge. outlet: water leaves the map there, and the edge cells keep "
+                "their height. closed: nothing crosses it. At least one of the four edges "
+                "must be an outlet. Used by Generate, and by Load if the edges stored in a "
+                "snapshot cannot be used. Play and Step keep the edges of the map on "
+                "screen."},
+    SettingHelp{"boundary", "east", "", edge, "The east edge; see west."},
+    SettingHelp{"boundary", "south", "", edge, "The south edge; see west."},
+    SettingHelp{"boundary", "north", "", edge, "The north edge; see west."},
+
+    SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative,
+                "Rain as depth of water per year, the same everywhere. All of it runs off. "
+                "A generated world starts with this rain, as does one loaded from a version "
+                "1 snapshot, which stores none. To change the rain of the world on screen, "
+                "use Apply rain."},
+
+    SettingHelp{"time", "dt_yr", "years", positive,
+                "Length of one time step, used by Play and Step. Locked while playing."},
+
+    SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
+                "How fast all ground except sea and outlet cells rises. A generated world "
+                "starts with this rate, as does one loaded from a version 1 snapshot, which "
+                "stores none. To change that of the world on screen, use Apply uplift."},
+
+    SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative,
+                "Erodibility in the stream power law E = k * A^m * S^n: E is the erosion "
+                "rate, A the drainage area in m^2 and S the slope. 0 switches erosion off. "
+                "At m = 0.5 the unit is 1/yr, whatever n is. Sea, outlet and lake cells do "
+                "not erode. Used by Play and Step; locked while playing."},
+    SettingHelp{"erosion", "m", "", RealRange{0.0, false, 2.0},
+                "Exponent of the drainage area in E = k * A^m * S^n. It also sets the unit "
+                "of k. Used by Play and Step; locked while playing."},
+    SettingHelp{"erosion", "n", "", RealRange{0.5, false, 4.0},
+                "Exponent of the slope in E = k * A^m * S^n. Exactly 1 uses a direct "
+                "formula. Any other value is solved by iteration, which is slower: the "
+                "erosion stage takes about 4 times as long at n = 2. Used by Play and Step; "
+                "locked while playing."},
+
+    SettingHelp{"view", "vertical exaggeration", "times", control,
+                "3D view only: heights are drawn this many times taller. 1 is true scale. "
+                "It changes the picture, not the world."},
+    SettingHelp{"view", "Show sea and lakes", "", control,
+                "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
+                "with water hidden it starts at the lowest ground. The 3D view always "
+                "draws sea and lakes."},
+    SettingHelp{"view", "overlay", "", control,
+                "What the drainage area draws over the ground, never on sea. rivers: where "
+                "it is at least the river threshold; 2D colours those cells, 3D draws "
+                "lines downstream from them on dry ground, a lake's outflow included. log "
+                "drainage area: every cell coloured by the logarithm of its area, from one "
+                "cell to the map's largest; 2D only, 3D then draws no overlay. In 2D, "
+                "shown water hides the overlay on lakes."},
+    SettingHelp{"view", "river threshold", "km^2", control,
+                "The smallest drainage area drawn as a river. The panel shows the "
+                "discharge of that area at the world's rain. It changes the picture, not "
+                "the world."},
+
+    SettingHelp{"run", "max steps per second", "1/s", control,
+                "Limits how fast Play steps, so that changes can be watched. 0 means no "
+                "limit. Step is not held back."},
+    SettingHelp{"run", "Apply uplift", "", control,
+                "Queues the uplift rate_m_per_yr shown in the panel for the world on "
+                "screen. It acts from the next step on. A new map drops a change still "
+                "waiting, and Save does not keep it."},
+    SettingHelp{"run", "Apply rain", "", control,
+                "Queues the rain_m_per_yr shown in the panel for the world on screen. It "
+                "acts from the next step on. A new map drops a change still waiting, and "
+                "Save does not keep it."},
+};
+
+std::string number(double value) {
+    char text[32];
+    std::snprintf(text, sizeof text, "%g", value);
+    return text;
+}
+
+struct Describe {
+    std::string operator()(std::monostate) const { return ""; }
+
+    std::string operator()(const RealRange& range) const {
+        if (range.hi && !range.above_lo) {
+            return number(range.lo) + " to " + number(*range.hi);
+        }
+        std::string text = (range.above_lo ? "greater than " : "at least ") + number(range.lo);
+        if (range.hi) {
+            text += ", at most " + number(*range.hi);
+        }
+        return text;
+    }
+
+    std::string operator()(const IntegerRange& range) const {
+        return "a whole number, " + std::to_string(range.lo) + " to " + std::to_string(range.hi);
+    }
+
+    std::string operator()(EdgeChoice) const {
+        return std::string(edge_kind_name(EdgeKind::outlet)) + " or " +
+               edge_kind_name(EdgeKind::closed);
+    }
+};
+
+}  // namespace
+
+std::span<const SettingHelp> settings_help() {
+    return table;
+}
+
+const SettingHelp* find_setting_help(std::string_view section, std::string_view key) {
+    for (const SettingHelp& entry : table) {
+        if (entry.section == section && entry.key == key) {
+            return &entry;
+        }
+    }
+    return nullptr;
+}
+
+std::string describe(const AllowedValues& allowed) {
+    return std::visit(Describe{}, allowed);
+}
+
+}  // namespace lm
