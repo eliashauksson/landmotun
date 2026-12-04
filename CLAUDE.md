@@ -26,7 +26,7 @@ Then say what most deserves close reading (numerics, units, conservation, anythi
 
 These come on top of what `IMPLEMENTATION.md` lists for the step:
 
-- **Complexity.** Review the largest files and functions, duplication across files, and dead code. Propose refactors and do the ones the user approves. Already long: `run()` in `apps/landmotun/main.cpp` (about 200 lines) and `advance()` in `src/sim/evolution.cpp` (about 120).
+- **Complexity.** Review the largest files and functions, duplication across files, and dead code. Propose refactors and do the ones the user approves. `STATUS.md` (Open questions) lists what was left long on purpose.
 - **Rules that exist twice.** For each one, check whether a copy can go or a test can check that the copies match.
 - **Conventions.** Remove entries that no longer hold and merge overlaps. Shorten an entry that a test now enforces to a pointer to that test.
 - **Plan.** Check that what was built still matches the decision log in `PLAN.md`, and raise any drift.
