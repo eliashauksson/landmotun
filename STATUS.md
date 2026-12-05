@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S28 and an extra speed step after it are merged into `main`; S29 is next once M4's steps are approved. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are drafted and wait for approval.
+S28 and an extra speed step after it are merged into `main`; S29 is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -152,7 +152,7 @@ S28 and an extra speed step after it are merged into `main`; S29 is next once M4
 
 ## Next action
 
-The user approves or changes the M4 steps (`IMPLEMENTATION.md`); then S29, river deposition and two layers, on a new `step/s29-...` branch.
+S29, river deposition and two layers (`IMPLEMENTATION.md`), on a new `step/s29-...` branch.
 
 ## Open questions
 

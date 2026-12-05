@@ -479,7 +479,7 @@ Added 2026-12-04 at the user's request, while M4 waited for approval: make gener
 
 ## M4: Materials and sediment (9 steps)
 
-Drafted in S28. Waiting for approval.
+Drafted in S28. Approved by the user on 2026-12-05, with the real-land comparison added to S36.
 
 PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and the collapse test is not grid-patterned.
 
@@ -562,9 +562,14 @@ PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and
 - **Tests:** slopes below the limit stay bit for bit; volume is conserved; a collapsing pile is round to a stated tolerance and symmetric under the grid's rotations and mirrors; two cell sizes.
 - **Done when:** the tests pass and the ledger closes with all processes on.
 
-### S36: Sediment study and model card
-- **Tasks:** S27's study with sediment: several time steps and 256, 512 and 1024 cells; delta area, lake filling, deposited and exported volume. Model card for deposition, filling and collapse.
-- **Done when:** the tables are written down and the script that makes them runs.
+### S36: Sediment study, comparison with real land, and model card
+- **Tasks**
+  - S27's study with sediment: several time steps and 256, 512 and 1024 cells; delta area, lake filling, deposited and exported volume.
+  - Compare with real land (added 2026-12-05 at the user's request): slope against drainage area, Hack's law (river length against area), drainage density and hypsometry, measured by the same code on a real elevation model (SRTM or Copernicus) and on our maps, side by side.
+  - Model card for deposition, filling and collapse, with what the comparison shows.
+- **Decide at the start of the step:** the dataset and the regions (not shaped by glaciers, which the model lacks); the cell size both are measured at; how a real height grid gets through our routing.
+- **Watch out for:** the measures depend on cell size, so compare only at equal cell size. Real data comes in degrees and may include trees and buildings; lakes in it are flat. Check the data's licence; keep downloads in `out/`, not in git. This may need an extra session.
+- **Done when:** the tables are written down, ours beside the real ones with the differences stated, and the scripts that make them run. There is no pass limit: the comparison reports how far off the maps are.
 
 ### S37: Buffer and M4 review
 - Finish any overruns and tidy up.
