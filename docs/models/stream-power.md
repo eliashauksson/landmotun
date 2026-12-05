@@ -1,24 +1,27 @@
-# Model card: landscape evolution (uplift, stream power and hillslope diffusion)
+# Model card: landscape evolution (uplift, stream power, deposition and hillslope diffusion)
 
-Code: `src/sim/evolution.hpp` (the step, stream power, the rock ledger), `src/sim/diffusion.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
+Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
 
 ## Purpose
 
-How the ground changes over thousands to millions of years: uniform uplift, rivers cutting down (stream power law) and soil creep (linear diffusion):
+How the ground changes over thousands to millions of years: uniform uplift, rivers cutting down (stream power law) and putting sediment down again (Yuan et al. 2019), and soil creep (linear diffusion):
 
-    dz/dt = U - K * A^m * S^n + D * lap(z)
+    dz/dt = U - K * A^m * S^n + (g / N) * Q + D * lap(z)
 
-**It is detachment-limited and has no sediment.** Rock that is eroded or creeps into water leaves the system. There is no deposition, no moving water and no time shorter than a step. The three terms are applied one after another within a step, not solved together.
+`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` the law is detachment-limited: nothing is put down. There is no moving water, no lake filling or sea deposits yet, and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
 
 ## One step
 
 1. **Base level** (sea and outlet cells) is found from the ground at the start of the step. If erosion runs, that ground is also filled, routed (D8) and its drainage area found.
 2. **Uplift:** every cell that is not base level rises by `U * dt`.
-3. **Erosion:** implicit, down the routing tree, receivers first (Braun & Willett 2013). With `b` the receiver's new height, or its water surface from the start of the step if it is lake or sea, `d` the distance to it (`dx` or `sqrt(2) * dx`) and `z_up` the height after uplift:
-   - `n = 1`: `F = K * dt * A^m / d`, `z = (z_up + F * b) / (1 + F)`.
-   - Other `n`: `x = z - b` solves `x + G * x^n = x_up`, `G = K * dt * A^m / d^n`, by Newton's method inside a bracket.
-   - No erosion on base-level cells, on lake cells, or where `z_up <= b`. A cell is never raised, nor lowered below `b`.
-4. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge.
+3. **Rivers:** implicit, down the routing tree, receivers first (Braun & Willett 2013). With `b` the receiver's new height, or its water surface from the start of the step if it is lake or sea, `d` the distance to it (`dx` or `sqrt(2) * dx`), `z_up` the height after uplift, `a = g / N`, `q` what arrives from the donors (the sum of `z_up - z` over the cells strictly upstream) and `h = z_up + a * q / (1 + a)`, the height with deposition but no erosion:
+   - `n = 1`: `F = K * dt * A^m / (d * (1 + a))`, `z = (h + F * b) / (1 + F)`.
+   - Other `n`: `x = z - b` solves `x + G * x^n = h - b`, `G = K * dt * A^m / (d^n * (1 + a))`, by Newton's method inside a bracket.
+   - Where `h <= b` there is no erosion and `z = h`. Otherwise `z` lies between `b` and `h`.
+   - No erosion and no deposit on base-level cells and lake cells; a lake cell passes `q` on.
+   - With `g > 0`, `q` depends on the new heights of the cells upstream, so the sweep is repeated (Gauss-Seidel) until no height changes by more than 1e-4 of the larger of `U * dt` and the first pass's largest change (Yuan et al. use `U * dt` alone, which asks for ever more as `U` goes to 0). 100 passes without that refuse the step. With `g = 0` there is one pass.
+4. **Layers:** the ground is `bedrock + sediment`. Rivers and creep take sediment first, then bedrock, and whatever they put down is sediment. Only uplift raises bedrock.
+5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge.
 
 Commands that change uplift or rain act between steps.
 
@@ -26,10 +29,10 @@ Commands that change uplift or rain act between steps.
 
 | Quantity | Unit | Note |
 |---|---|---|
-| Height | m | Only `bedrock` changes; `sediment` must be 0 |
+| Height | m | `bedrock` and `sediment`; `sediment` is never negative. No porosity: a volume of sediment is the volume of rock it came from |
 | Drainage area `A` | m² | Erosion uses area, not discharge, so rain has no effect on it until M6 |
 | Slope `S` | none | Drop to the receiver's base over the D8 distance |
-| Rock ledger | m³ | In: uplift, diffusion from fixed cells. Out: erosion, diffusion into fixed cells |
+| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: what rivers deliver to base level, diffusion into fixed cells |
 
 | Key | Accepted | Default config | Effect |
 |---|---|---|---|
@@ -38,17 +41,18 @@ Commands that change uplift or rain act between steps.
 | `[erosion] k` | finite, ≥ 0 | 1e-5 | `K`, in m^(1 − 2m) per year whatever `n` is; 0 switches erosion off |
 | `[erosion] m` | 0 to 2 | 0.5 | Area exponent |
 | `[erosion] n` | 0.5 to 4 | 1 | Slope exponent |
+| `[erosion] g` | 0 to 10 | 0 | Deposition coefficient, no unit; 0 switches deposition off. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.01 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`) |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n` and `D` belong to the run's config; uplift and rain belong to the world.
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n`, `g` and `D` belong to the run's config; uplift and rain belong to the world.
 
 ## Steady state
 
 Where uplift balances erosion and creep is small, each eroding cell satisfies, for any step size,
 
-    S = (U / K)^(1/n) * A^(-m/n)
+    S = ((1 + g) * U / K)^(1/n) * A^(-m/n)
 
-so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 100 m`; with the default creep channels are steeper, by an amount that depends on cell size (Valid range). The same relation holds for the discrete scheme exactly, so it is independent of `dt`; it does depend on which receivers and areas the grid gives.
+so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 100 m`; with the default creep channels are steeper, by an amount that depends on cell size (Valid range). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
 
 ## Valid range
 
@@ -59,6 +63,8 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - **Without creep** height still grows with finer cells (mean 295, 346, 399 m), and so does drainage density.
 - **Time step:** statistics at 1 Myr agree with those of dt = 100 yr within about 1 % up to 5000 yr at 200 m and 2000 yr at 100 m (relief, which rests on two cells, within 2 %). 10 000 yr at 100 m or finer gives clearly different maps. At 50 m no step below 1000 yr was run.
 - **Stable is not accurate:** every step size ran with finite heights and a closing ledger.
+- The study was made with `g = 0`. With `g > 0` only the checks below were made.
+- **Deposition passes:** the paper proves that they converge for `g ≤ 1` (`n = 1`) for its own grid form; that proof does not carry over to the form used here as it stands, so convergence rests on the cases tried. On `check-64`, `g = 10` with a 10 000 yr step and `K = 1e-4` does not converge and is refused.
 - Not compared with real landscapes, and no other `K`, `U`, `m`, `n`, `D`, seed or boundary was studied.
 
 ## Tests and checks
@@ -70,8 +76,11 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 | Steady state: `K * A^m * ((z - b)/d)^n = U` on every eroding cell, six (k, m, n, dt) cases on a 32 × 24 map, within a rounding allowance | `tests/test_evolution.cpp` |
 | Knickpoint: the cut length grows by `K * A^m * dt` a step; error shrinks as `dt` and `dx` shrink (L1 order about 0.5, position order about 1) | `tests/test_evolution.cpp` |
 | Newton: hand case, sweep over many decades, agreement with the direct formula near n = 1 | `tests/test_evolution.cpp` |
+| Deposition: a short channel and a raised cell by hand, ledger with creep and with uplift stopped at n = 1, 0.5, 2, sediment never negative, split runs, the pass limit | `tests/test_deposition.cpp` |
+| Steady state with deposition: `K * A^m * ((z - b)/d)^n = (1 + g) * U` at g = 1, n = 1 and 2, cells of 200 and 100 m | `tests/test_evolution.cpp` |
+| Two layers: rivers and creep take sediment first; at g = 0 the ground with creep agrees with the one-layer step of M3 within rounding | `tests/test_deposition.cpp` |
 | Diffusion: decay of a sine hill (discrete factor; continuum rate at second order in `dx`), steady parabola `U x (L - x) / (2D)` under uplift, symmetry bit for bit, closed edges, lakes, sea, ledger | `tests/test_diffusion.cpp` |
-| One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5 and with several substeps | `tools/python/check_step.py`, run by `ctest` on `check-64` |
+| One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5, with several substeps, at g = 1 and 2, and at g = 1 from a ground with sediment at n = 1 and 0.5 | `tools/python/check_step.py`, run by `ctest` on `check-64` |
 | Fill, routing and drainage of an eroded map against Python | `tools/python/check_routing.py`, run by `ctest` after a 10 000 yr run |
 
 **The rock ledger** compares the change in volume with what went in and out. Its limit allows only for rounding (derived in the headers). It catches a height that changed without being recorded, not a wrong formula.
@@ -83,21 +92,24 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode. Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Base level is neither uplifted nor eroded: the sea bed stays still and coasts do not move outward.
-- No sediment, deposition, landslides or slope limit. Creep into the sea or a lake is gone.
-- Diffusion raises hollows on dry land, and that material becomes `bedrock`.
+- No landslides or slope limit. Lakes take no sediment, and what rivers or creep bring to the sea or an outlet is gone.
+- Deposition departs from the paper in one point: `Q` includes the cell's own erosion (`erosion.hpp` says why).
+- Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
+- Diffusion raises hollows on dry land; that material becomes `sediment`.
 - A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input.
 - `D` is the same everywhere, and so are `U` and `K`.
 - Not compared with real landscapes.
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config, after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24).
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config, after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24). Since S29 (on battery, not comparable with the figures above), 300 steps at 512² take 20.1 s at `g = 0` and 30, 43 and 51 s at `g` = 0.1, 1 and 2, with about 4, 8 and 10 passes a step on average.
 
 ## References
 
 - J. Braun and S. D. Willett, *Geomorphology* 180–181, 2013: the implicit solver and the stack.
+- X. P. Yuan, J. Braun, L. Guerit, D. Rouby and G. Cordonnier, *J. Geophys. Res. Earth Surface* 124, 2019, doi 10.1029/2018JF004867: deposition and its solver (read for S29).
 - A. D. Howard, *Water Resources Research* 30, 1994, and K. X. Whipple and G. E. Tucker, *J. Geophys. Res.* 104, 1999: the stream power law.
 - W. E. H. Culling, *J. Geology* 68, 1960: hillslope diffusion.
 - B. Campforts and G. Govers, *J. Geophys. Res. Earth Surface* 120, 2015: numerical diffusion in stream power solvers.
 
-These references are given from background knowledge and were not checked against the publications.
+Apart from Yuan et al., these references are given from background knowledge and were not checked against the publications.

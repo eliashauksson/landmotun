@@ -12,6 +12,7 @@
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
 #include "sim/diffusion.hpp"
+#include "sim/erosion.hpp"
 #include "io/toml_write.hpp"
 
 namespace {
@@ -148,6 +149,13 @@ TEST_CASE("settings help describes allowed values") {
     CHECK(of("terrain", "seed") == "a whole number, 0 to 9223372036854775807");
     CHECK(of("boundary", "west") == "outlet or closed");
     CHECK(of("run", "Apply rain").empty());
+}
+
+TEST_CASE("the deposition help states the pass limit") {
+    const lm::SettingHelp* help = lm::find_setting_help("erosion", "g");
+    REQUIRE(help != nullptr);
+    const std::string limit = std::to_string(lm::max_deposition_passes) + " passes";
+    CHECK(std::string(help->text).find(limit) != std::string::npos);
 }
 
 TEST_CASE("the hillslope help states the substep limit") {

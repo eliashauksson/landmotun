@@ -120,8 +120,17 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
                   from_snapshot, from_fallback);
     std::cout << "erosion: k " << lm::toml_float(config.erosion.k) << ", m "
               << lm::toml_float(config.erosion.m) << ", n " << lm::toml_float(config.erosion.n)
-              << "; " << result.eroded_cells << " cell-steps eroded, " << result.clamped_cells
-              << " of them clamped\n";
+              << ", g " << lm::toml_float(config.erosion.g) << "; " << result.eroded_cells
+              << " cell-steps eroded, " << result.deposited_cells << " raised, "
+              << result.clamped_cells << " clamped\n";
+    if (config.erosion.g > 0.0 && result.passes > 0) {
+        std::cout << "  deposition: " << std::setprecision(15) << "eroded "
+                  << result.eroded_m3.value() << " m3, deposited " << result.deposited_m3.value()
+                  << " m3; passes per step " << std::setprecision(3)
+                  << static_cast<double>(result.passes) / static_cast<double>(result.steps)
+                  << " on average, " << result.most_passes << " at most; lowest flux "
+                  << result.lowest_flux_m << " m\n";
+    }
     if (config.erosion.n != 1.0) {
         std::cout << "  slope exponent solver: " << result.iterations << " Newton iterations, "
                   << result.bisected_cells << " cell-steps bisected, "
@@ -141,7 +150,7 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  storage at the start     " << rock.storage_start.value() << '\n'
               << "  in:  uplift              " << result.uplift_m3.value() << '\n'
               << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'
-              << "  out: erosion             " << result.erosion_m3.value() << '\n'
+              << "  out: rivers              " << result.delivered_m3.value() << '\n'
               << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
               << "  storage at the end       " << rock.storage_end.value() << '\n'
               << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'

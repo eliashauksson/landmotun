@@ -2,8 +2,14 @@
 
 // Small worlds and settings that the stepping tests share.
 
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
 #include "core/config.hpp"
 #include "core/units.hpp"
+#include "sim/erosion.hpp"
+#include "sim/evolution.hpp"
 #include "sim/world.hpp"
 
 inline constexpr double year = lm::seconds_per_year;
@@ -24,4 +30,76 @@ inline lm::World flat_world(int nx, int ny, double z, double dx = 100.0) {
     world.sediment = lm::Field2D<double>(nx, ny, dx);
     world.rng = lm::make_world_rng(1);
     return world;
+}
+
+inline const lm::BoundaryConfig west_closed{lm::EdgeKind::closed, lm::EdgeKind::outlet,
+                                            lm::EdgeKind::outlet, lm::EdgeKind::outlet};
+
+// Random terrain with sea, lakes and closed ground.
+inline lm::Config terrain_config() {
+    lm::Config config;
+    config.map = {.width_m = 12800.0, .nx = 64, .ny = 48};
+    config.terrain = {.seed = 7,
+                      .base_wavelength_m = 6400.0,
+                      .relief_m = 800.0,
+                      .octaves = 5,
+                      .lacunarity = 2.0,
+                      .gain = 0.5};
+    config.boundary = west_closed;
+    config.climate.rain_m_per_yr = 1.0;
+    config.uplift.rate_m_per_yr = 0.001;
+    return config;
+}
+
+// Every row is the same profile along i, so water runs west along each row.
+// dx = 100 m, 3 rows.
+inline lm::World profile_world(const std::vector<double>& profile) {
+    lm::World world = flat_world(static_cast<int>(profile.size()), 3, 0.0);
+    for (int j = 0; j < 3; ++j) {
+        for (std::size_t i = 0; i < profile.size(); ++i) {
+            world.bedrock(static_cast<int>(i), j) = profile[i];
+        }
+    }
+    world.forcing = {0.0, 1.0};
+    return world;
+}
+
+// The heights of the middle row.
+inline std::vector<double> middle_row(const lm::World& world) {
+    std::vector<double> row;
+    for (int i = 0; i < world.bedrock.nx(); ++i) {
+        row.push_back(world.bedrock(i, 1));
+    }
+    return row;
+}
+
+// One step of dt_s = 1 year (so dt_s / seconds_per_year is exactly 1). With
+// m = 0 and k = dx, F = k * dt / dx = 1 in every cell, and a new height is the
+// mean of the uplifted height and the base: exact for the dyadic heights used.
+inline const lm::ErosionConfig mean_erosion{100.0, 0.0, 1.0};
+
+// ONE EROSION without deposition (g = 0), in place on surface, which must
+// already hold h_up, with an area that may be made up.
+inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
+                                            const lm::DepressionFill& fill,
+                                            const lm::FlowRouting& routing,
+                                            const lm::Field2D<double>& area_m2, double k_dt,
+                                            double m, double n) {
+    const lm::Field2D<double> after_uplift = surface;
+    // With g = 0 the counts only divide 0.
+    lm::Field2D<std::uint32_t> upstream_cells(surface.nx(), surface.ny(), surface.dx());
+    upstream_cells.fill(1);
+    std::vector<double> q_in;
+    return lm::erode_and_deposit(surface, after_uplift, fill, routing, area_m2, upstream_cells,
+                                 {.k_dt = k_dt, .m = m, .n = n}, q_in);
+}
+
+inline const lm::HillslopeConfig no_creep{0.0};
+
+// One call of advance, of dt_s = 1 year if not said.
+inline lm::StepReport step_once(lm::World& world, const lm::BoundaryConfig& boundary,
+                                const lm::ErosionConfig& erosion, double dt_s = year,
+                                const lm::HillslopeConfig& creep = no_creep) {
+    std::vector<lm::Timing> timings;
+    return lm::advance(world, boundary, erosion, creep, dt_s, timings);
 }

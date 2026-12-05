@@ -1,7 +1,6 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <limits>
 #include <stdexcept>
 #include <string>
@@ -15,7 +14,6 @@
 #include "core/hash.hpp"
 #include "core/ledger.hpp"
 #include "core/units.hpp"
-#include "io/snapshot.hpp"
 #include "same_world.hpp"
 #include "sim/commands.hpp"
 #include "sim/depressions.hpp"
@@ -36,13 +34,6 @@ using lm::World;
 
 namespace {
 
-namespace fs = std::filesystem;
-
-const lm::HillslopeConfig no_creep{0.0};
-
-const lm::BoundaryConfig west_closed{EdgeKind::closed, EdgeKind::outlet, EdgeKind::outlet,
-                                     EdgeKind::outlet};
-
 // 8 x 6 cells with all edges outlets. Heights are multiples of 1/4, so that
 // adding multiples of 1/16 stays exact. It has sea (the west part at -2),
 // a basin below sea level that is cut off from it, and higher land.
@@ -61,22 +52,6 @@ World dyadic_world() {
     return world;
 }
 
-// Random terrain with sea, lakes and closed ground.
-lm::Config terrain_config() {
-    lm::Config config;
-    config.map = {.width_m = 12800.0, .nx = 64, .ny = 48};
-    config.terrain = {.seed = 7,
-                      .base_wavelength_m = 6400.0,
-                      .relief_m = 800.0,
-                      .octaves = 5,
-                      .lacunarity = 2.0,
-                      .gain = 0.5};
-    config.boundary = west_closed;
-    config.climate.rain_m_per_yr = 1.0;
-    config.uplift.rate_m_per_yr = 0.001;
-    return config;
-}
-
 // The number of the step (the first is 1) in which a command at command_yr
 // first acts, in a run of steps of dt_yr from time 0.
 int step_of_command(double command_yr, double dt_yr, int steps) {
@@ -91,15 +66,6 @@ int step_of_command(double command_yr, double dt_yr, int steps) {
         }
     }
     return 0;
-}
-
-World save_and_load(const World& world, const std::string& name) {
-    const fs::path path = fs::path(LM_TEST_TMP_DIR) / name;
-    lm::write_snapshot(path, lm::to_snapshot(world, ""));
-    const lm::LoadedWorld loaded =
-        lm::world_from_snapshot(lm::read_snapshot(path), {99.0, 99.0});
-    CHECK_FALSE(loaded.forcing_from_fallback);
-    return loaded.world;
 }
 
 }  // namespace
@@ -271,19 +237,22 @@ TEST_CASE("advance refuses bad input and leaves the world alone", "[sim][evoluti
     // Erosion that cannot be used. Each leaves bedrock as it was, even where the
     // refusal comes after the routing is done.
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    refused(good, all_outlet, year, {-1.0, 0.5});
-    refused(good, all_outlet, year, {nan, 0.5});
-    refused(good, all_outlet, year, {inf, 0.5});
-    refused(good, all_outlet, year, {1.0, -0.1});
-    refused(good, all_outlet, year, {1.0, 2.1});
-    refused(good, all_outlet, year, {1.0, nan});
-    refused(good, all_outlet, 1e300, {1e300, 0.5});  // k * dt overflows
+    refused(good, all_outlet, year, {-1.0, 0.5, 1.0});
+    refused(good, all_outlet, year, {nan, 0.5, 1.0});
+    refused(good, all_outlet, year, {inf, 0.5, 1.0});
+    refused(good, all_outlet, year, {1.0, -0.1, 1.0});
+    refused(good, all_outlet, year, {1.0, 2.1, 1.0});
+    refused(good, all_outlet, year, {1.0, nan, 1.0});
+    refused(good, all_outlet, 1e300, {1e300, 0.5, 1.0});  // k * dt overflows
     // F overflows at the largest drainage area (up to 48 cells of 100 m x 100 m).
-    refused(good, all_outlet, year, {1e300, 2.0});
-    // Sediment is refused while erosion runs, and only then.
+    refused(good, all_outlet, year, {1e300, 2.0, 1.0});
+    refused(good, all_outlet, year, {1.0, 0.5, 1.0, -0.1});
+    refused(good, all_outlet, year, {1.0, 0.5, 1.0, 10.5});
+    refused(good, all_outlet, year, {0.0, 0.5, 1.0, nan});
+    // Negative sediment is refused while erosion runs, and only then.
     world = good;
-    world.sediment(2, 2) = 0.5;
-    refused(world, all_outlet, year, {1.0, 0.5});
+    world.sediment(2, 2) = -0.5;
+    refused(world, all_outlet, year, {1.0, 0.5, 1.0});
     {
         std::vector<lm::Timing> unused;
         CHECK_NOTHROW(lm::advance(world, all_outlet, no_erosion, no_creep, year, unused));
@@ -431,39 +400,6 @@ TEST_CASE("whole_steps counts whole steps and refuses part steps", "[sim][evolut
 
 namespace {
 
-// Every row is the same profile along i, so water runs west along each row.
-// dx = 100 m, 3 rows.
-World profile_world(const std::vector<double>& profile) {
-    World world = flat_world(static_cast<int>(profile.size()), 3, 0.0);
-    for (int j = 0; j < 3; ++j) {
-        for (std::size_t i = 0; i < profile.size(); ++i) {
-            world.bedrock(static_cast<int>(i), j) = profile[i];
-        }
-    }
-    world.forcing = {0.0, 1.0};
-    return world;
-}
-
-// The heights of the middle row.
-std::vector<double> middle_row(const World& world) {
-    std::vector<double> row;
-    for (int i = 0; i < world.bedrock.nx(); ++i) {
-        row.push_back(world.bedrock(i, 1));
-    }
-    return row;
-}
-
-// One step of dt_s = 1 year (so dt_s / seconds_per_year is exactly 1). With
-// m = 0 and k = dx, F = k * dt / dx = 1 in every cell, and a new height is the
-// mean of the uplifted height and the base: exact for the dyadic heights used.
-const lm::ErosionConfig mean_erosion{100.0, 0.0, 1.0};
-
-lm::StepReport step_once(World& world, const lm::BoundaryConfig& boundary,
-                         const lm::ErosionConfig& erosion, double dt_s = year) {
-    std::vector<lm::Timing> timings;
-    return lm::advance(world, boundary, erosion, no_creep, dt_s, timings);
-}
-
 // What every step must keep, checked against the routing of the ground before
 // the step: base-level cells do not change, no cell is raised by erosion, lake
 // cells only rise, and a cell that did erode ends at or above its base. Returns
@@ -529,7 +465,7 @@ TEST_CASE("a channel of dry cells erodes down its stack, by hand", "[sim][erosio
         CHECK(report.clamped_cells == 0);
         CHECK(report.uplift_m3 == 0.0);
         // 3 rows of (5 + 7.5 + 8.75 + 9.375) m, times dx2.
-        CHECK(report.erosion_m3 == 3 * (5.0 + 7.5 + 8.75 + 9.375) * 1e4);
+        CHECK(report.delivered_m3 == 3 * (5.0 + 7.5 + 8.75 + 9.375) * 1e4);
     }
     SECTION("with uplift, which comes first") {
         World world = profile_world({100, 110, 120, 130, 140});
@@ -650,7 +586,7 @@ TEST_CASE("very large steps stay finite and make no new pits", "[sim][erosion]")
         const World before = world;
         const double rise = world.forcing.uplift_m_per_yr * (1000.0 * year / year);
         const lm::StepReport report = step_once(world, config.boundary, erosion, 1000.0 * year);
-        CHECK(std::isfinite(report.erosion_m3));
+        CHECK(std::isfinite(report.delivered_m3));
         check_step(before, world, config.boundary, rise);
     }
 }
@@ -671,7 +607,7 @@ TEST_CASE("the rock ledger closes with erosion and diffusion on random terrain, 
     CHECK(result.rock.outputs.value() > 0.0);
     CHECK(result.eroded_cells > 10000);
     CHECK(result.diffusion_out_m3.value() > 0.0);
-    CHECK(result.rock.outputs.value() > result.erosion_m3.value());
+    CHECK(result.rock.outputs.value() > result.delivered_m3.value());
     // The limit is still rounding only: far below what one cell's erosion
     // missing from one step would leave.
     const double dx2 = world.bedrock.dx() * world.bedrock.dx();
@@ -713,7 +649,7 @@ TEST_CASE("a cell lowered but not recorded would show in the ledger", "[sim][ero
     const lm::StepReport report =
         lm::advance(world, config.boundary, {1e-4, 0.5, 1.0}, no_creep, 700.0 * year, timings);
     ledger.inputs.add(report.uplift_m3);
-    ledger.outputs.add(report.erosion_m3);
+    ledger.outputs.add(report.delivered_m3);
 
     ledger.storage_end = {};
     ledger.storage_end.add(storage_m3(world));
@@ -742,7 +678,7 @@ TEST_CASE("with erosion, a run saved and continued gives the same world as one r
     check_same(second, whole);
 }
 
-TEST_CASE("erode_stream_power refuses grids and numbers it cannot use", "[sim][erosion]") {
+TEST_CASE("erosion refuses grids and numbers it cannot use", "[sim][erosion]") {
     World world = profile_world({100, 110, 120});
     const lm::Field2D<double> ground = world.elevation();
     const lm::DepressionFill fill = lm::fill_depressions(ground, west_outlet);
@@ -751,17 +687,17 @@ TEST_CASE("erode_stream_power refuses grids and numbers it cannot use", "[sim][e
     area.fill(100.0);
     lm::Field2D<double> wrong(4, 3, 100.0);
     wrong.fill(100.0);
-    CHECK_THROWS_AS(lm::erode_stream_power(world.bedrock, fill, routing, wrong, 1.0, 0.5, 1.0),
+    CHECK_THROWS_AS(erode_without_deposition(world.bedrock, fill, routing, wrong, 1.0, 0.5, 1.0),
                     std::invalid_argument);
-    CHECK_THROWS_AS(lm::erode_stream_power(world.bedrock, fill, routing, area, -1.0, 0.5, 1.0),
+    CHECK_THROWS_AS(erode_without_deposition(world.bedrock, fill, routing, area, -1.0, 0.5, 1.0),
                     std::invalid_argument);
-    CHECK_THROWS_AS(lm::erode_stream_power(world.bedrock, fill, routing, area, 1.0, 2.5, 1.0),
+    CHECK_THROWS_AS(erode_without_deposition(world.bedrock, fill, routing, area, 1.0, 2.5, 1.0),
                     std::invalid_argument);
     // An area made up by the caller is used as given: with 1e6 m^2 everywhere and
     // m = 1, F = 1e-2 * 1e6 / 100 = 100 in every cell, nearly all the way down.
     area.fill(1e6);
     const lm::ErosionReport report =
-        lm::erode_stream_power(world.bedrock, fill, routing, area, 1e-2, 1.0, 1.0);
+        erode_without_deposition(world.bedrock, fill, routing, area, 1e-2, 1.0, 1.0);
     CHECK(report.eroded_cells == 6);
     CHECK(world.bedrock(1, 1) < 100.2);
     CHECK(world.bedrock(1, 1) > 100.0);
@@ -804,7 +740,7 @@ struct Knickpoint {
     double deficit(int i) const { return background(i) - bedrock(i, 1); }
     int cells() const { return bedrock.nx(); }
 
-    // F, the same in every cell, as erode_stream_power makes it (m = 1).
+    // F, the same in every cell, as erode_and_deposit makes it (m = 1).
     double f() const { return knick_k * dt_yr * knick_area_m2 / dx; }
 
     // One step as advance makes it, with the area given: fill, route, uplift,
@@ -822,7 +758,7 @@ struct Knickpoint {
             }
         }
         const lm::ErosionReport report =
-            lm::erode_stream_power(bedrock, fill, routing, area, knick_k * dt_yr, knick_m, 1.0);
+            erode_without_deposition(bedrock, fill, routing, area, knick_k * dt_yr, knick_m, 1.0);
         REQUIRE(report.clamped_cells == 0);
     }
 
@@ -952,7 +888,7 @@ struct SteadyRun {
     lm::FlowRouting routing;                    // of the ground at the start of the last step
     lm::DepressionFill fill;
     lm::Field2D<double> area_m2;
-    lm::Field2D<double> before_last;            // bedrock at the start of the last step
+    lm::Field2D<double> before_last;            // ground at the start of the last step
 };
 
 // Steps the world with advance until it is steady, or until max_steps. Steady
@@ -981,16 +917,17 @@ SteadyRun run_to_steady(World& world, const lm::BoundaryConfig& boundary,
         previous.assign(receivers.begin(), receivers.end());
         out.receiver_changes.push_back(changes);
 
-        out.before_last = world.bedrock;
+        out.before_last = ground;
         lm::advance(world, boundary, erosion, no_creep, dt_s, timings);
         out.steps = n;
 
         std::size_t moved = 0;
-        for (std::size_t k = 0; k < world.bedrock.size(); ++k) {
+        const lm::Field2D<double> now = world.elevation();
+        for (std::size_t k = 0; k < now.size(); ++k) {
             if (out.fill.base_level.values()[k] != 0) {
                 continue;
             }
-            const double z = world.bedrock.values()[k];
+            const double z = now.values()[k];
             const double was = out.before_last.values()[k];
             const double half = 0.5 * (std::nextafter(std::abs(z), 1e300) - std::abs(z));
             moved += std::abs(z - was) > 4.0 * half ? 1 : 0;
@@ -1010,9 +947,13 @@ namespace {
 // The steady relation on the routing of the last step, for every non-base cell.
 // A surface that is steady under the scheme satisfies, with b the cell's base and
 // d its distance to the receiver,
-//   k * A^m * ((z - b) / d)^n = U,
-// whatever the step: the step adds U * dt and the erosion takes it away again.
-// For n = 1 the last step reads F (z - b) = U dt + (z_old - z_new) + e (1 + F),
+//   k * A^m * ((z - b) / d)^n = (1 + g) * U,
+// whatever the step and N: the step adds U * dt and the erosion takes it away
+// again, so every cell upstream sends exactly that on (sim/erosion.hpp).
+// With g > 0 the heights of the cells upstream add their rounding and movement
+// through q_in, times g / N each, so the first two terms below grow by (1 + g)
+// and take the largest height of the map.
+// For n = 1 and g = 0 the last step reads F (z - b) = U dt + (z_old - z_new) + e (1 + F),
 // where e is the rounding of the formula, and F = k dt A^m / d. The first term
 // after U dt is at most 4 half-spacings of z (what the steady test allows a cell to
 // move), and e at most 4 u max(|z|, |b|) (a handful of roundings). So the relation
@@ -1040,6 +981,12 @@ SteadyCheck check_steady(const World& world, const SteadyRun& run, const lm::Ero
     const double dx = world.bedrock.dx();
     const int nx = world.bedrock.nx();
     const double uplift_m_per_yr = world.forcing.uplift_m_per_yr;
+    const double g = erosion.g;
+    const lm::Field2D<double> ground = world.elevation();
+    double largest = 0.0;
+    for (const double z : ground.values()) {
+        largest = std::max(largest, std::abs(z));
+    }
     SteadyCheck out;
     for (std::size_t c = 0; c < world.bedrock.size(); ++c) {
         if (run.fill.base_level.values()[c] != 0) {
@@ -1052,8 +999,8 @@ SteadyCheck check_steady(const World& world, const SteadyRun& run, const lm::Ero
         }
         const std::size_t r = run.routing.receiver.values()[c];
         const bool wet = run.fill.base_level.values()[r] != 0 || run.fill.lake_depth.values()[r] > 0.0;
-        const double b = wet ? run.fill.filled.values()[r] : world.bedrock.values()[r];
-        const double z = world.bedrock.values()[c];
+        const double b = wet ? run.fill.filled.values()[r] : ground.values()[r];
+        const double z = ground.values()[c];
         out.not_eroded += z < run.before_last.values()[c] + rise ? 0 : 1;
         const bool diagonal = static_cast<int>(c) % nx != static_cast<int>(r) % nx &&
                               static_cast<int>(c) / nx != static_cast<int>(r) / nx;
@@ -1062,14 +1009,16 @@ SteadyCheck check_steady(const World& world, const SteadyRun& run, const lm::Ero
         const double relation =
             erosion.k * std::pow(run.area_m2.values()[c], erosion.m) * std::pow(x / d, n);
         const double f = erosion.k * dt_yr * std::pow(run.area_m2.values()[c], erosion.m) / d;
+        const double here = std::max(std::abs(z), std::abs(b));
         double allowed =
-            n * (8.0 * u + 4.0 * u * (1.0 + f)) * std::max(std::abs(z), std::abs(b)) / (f * x);
+            n * (8.0 * u * (g > 0.0 ? (1.0 + g) * largest : here) + 4.0 * u * (1.0 + f) * here) /
+            (f * x);
         if (n != 1.0) {
             // The root is found to within about twice the stopping step, which
             // leaves a residual of at most 2 tol max(1, n) x_up, where x_up = x + rise.
             allowed += 2.0 * lm::newton_tolerance * std::max(1.0, n) * (x + rise) / rise;
         }
-        const double deviation = std::abs(relation / uplift_m_per_yr - 1.0);
+        const double deviation = std::abs(relation / ((1.0 + g) * uplift_m_per_yr) - 1.0);
         out.worst_ratio = std::max(out.worst_ratio, deviation / allowed);
         out.off += (x > 0.0 && deviation <= allowed) ? 0 : 1;
     }
@@ -1089,12 +1038,15 @@ struct SteadyCase {
     double m;
     double n;
     double dt_yr;
+    double g = 0.0;
+    double width_m = 6400.0;  // of the 32 x 24 cells
 };
 
 void check_steady_case(const SteadyCase& test) {
-    CAPTURE(test.k, test.m, test.n, test.dt_yr);
-    const lm::Config config = steady_config();
-    const lm::ErosionConfig erosion{test.k, test.m, test.n};
+    CAPTURE(test.k, test.m, test.n, test.dt_yr, test.g, test.width_m);
+    lm::Config config = steady_config();
+    config.map.width_m = test.width_m;
+    const lm::ErosionConfig erosion{test.k, test.m, test.n, test.g};
     World world = lm::generate_world(config);
     const SteadyRun run =
         run_to_steady(world, config.boundary, erosion, test.dt_yr * year, 800);
@@ -1105,7 +1057,8 @@ void check_steady_case(const SteadyCase& test) {
     INFO("receiver changes every 10th step: " << changes);
     REQUIRE(run.settled);
     const SteadyCheck check = check_steady(world, run, erosion, test.dt_yr);
-    WARN("k " << test.k << " m " << test.m << " n " << test.n << " dt " << test.dt_yr << " yr: steady after "
+    WARN("k " << test.k << " m " << test.m << " n " << test.n << " g " << test.g << " dt "
+              << test.dt_yr << " yr, width " << test.width_m << " m: steady after "
               << run.steps << " steps; receiver changes per step, every 10th: " << changes
               << "; worst deviation / allowance " << check.worst_ratio << " over " << check.cells
               << " cells");
@@ -1125,6 +1078,16 @@ TEST_CASE("a steady surface has the slope of the slope-area law, whatever the st
     check_steady_case({1e-4, 0.5, 1.0, 10000.0});
     check_steady_case({1e-4, 0.5, 1.0, 4000.0});
     check_steady_case({1e-6, 1.0, 1.0, 10000.0});
+}
+
+TEST_CASE("with deposition a steady surface is (1 + g)^(1/n) times as steep",
+          "[sim][erosion][analytic]") {
+    // check_steady's relation has (1 + g) U on the right, which is that factor
+    // on the slope of every cell. Two cell sizes, 200 m and 100 m.
+    for (const double width_m : {6400.0, 3200.0}) {
+        check_steady_case({1e-4, 0.5, 1.0, 10000.0, 1.0, width_m});
+        check_steady_case({1e-4, 0.5, 2.0, 10000.0, 1.0, width_m});
+    }
 }
 
 TEST_CASE("erosion steps at n = 1 give the heights S23 gave", "[sim][erosion]") {
@@ -1154,7 +1117,7 @@ namespace {
 
 // One dry cell, drained to an outlet at 0 m: the cell at i = 1 is at height x_up,
 // the outlet at i = 0. With m = 0 and a made-up area of 1, G = k_dt / dx^n
-// (dx = 100 m, a straight step). Returns the height of the cell after erode_stream_power.
+// (dx = 100 m, a straight step). Returns the height of the cell after erode_and_deposit.
 struct OneCell {
     double z = 0.0;
     lm::ErosionReport report;
@@ -1171,7 +1134,7 @@ OneCell erode_one_cell(double n, double g_wanted, double x_up) {
     const double k_dt = g_wanted * std::pow(100.0, n);
     OneCell out;
     out.g = (k_dt * std::pow(1.0, 0.0)) / std::pow(100.0, n);
-    out.report = lm::erode_stream_power(world.bedrock, fill, routing, area, k_dt, 0.0, n);
+    out.report = erode_without_deposition(world.bedrock, fill, routing, area, k_dt, 0.0, n);
     out.z = world.bedrock(1, 1);
     return out;
 }
@@ -1261,7 +1224,7 @@ TEST_CASE("bounds hold at other exponents, for small and for huge steps", "[sim]
             const double rise = world.forcing.uplift_m_per_yr * test.dt_yr;
             const lm::StepReport report =
                 step_once(world, config.boundary, erosion, test.dt_yr * year);
-            CHECK(std::isfinite(report.erosion_m3));
+            CHECK(std::isfinite(report.delivered_m3));
             CHECK(report.unconverged_cells == 0);
             eroded += check_step(before, world, config.boundary, rise);
         }

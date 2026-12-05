@@ -81,8 +81,11 @@ struct UpliftConfig {
     bool operator==(const UpliftConfig&) const = default;
 };
 
-// [erosion]: the stream power law E = k * A^m * S (sim/evolution.hpp), with A
-// the drainage area in m^2 and S the slope. These describe the rock, not what
+// The largest [erosion] g. Convergence is not proven (PASSES, sim/erosion.hpp).
+inline constexpr double max_deposition_g = 10.0;
+
+// [erosion]: the stream power law E = k * A^m * S^n with deposition
+// (sim/erosion.hpp), with A the drainage area in m^2 and S the slope. These describe the rock, not what
 // drives the world, so they are not saved as forcing: a run takes them from its
 // config.
 struct ErosionConfig {
@@ -92,8 +95,11 @@ struct ErosionConfig {
     double m = 0.0;  // area exponent, 0..2
     // Slope exponent, 0.5..4. It starts at 0, which every range check refuses, so
     // that a config built in code without it fails loudly. n = 1 uses a direct
-    // formula, any other n a Newton iteration (sim/evolution.hpp).
+    // formula, any other n a Newton iteration (sim/erosion.hpp).
     double n = 0.0;
+    // Deposition coefficient, no unit, 0..max_deposition_g; 0 switches deposition
+    // off.
+    double g = 0.0;
 
     bool operator==(const ErosionConfig&) const = default;
 };

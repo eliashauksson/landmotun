@@ -33,11 +33,14 @@ rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast
 
 # Stream power erosion, E = k * A^m * S^n with A in m^2: k is in m^(1 - 2m) per
 # year, so 1/yr at m = 0.5, whatever n is. k = 0 switches erosion off. n is 0.5
-# to 4; n = 1 is the direct solver.
+# to 4; n = 1 is the direct solver. g is river deposition (Yuan et al. 2019), no
+# unit, 0 to 10; 0 switches it off. About 1 and above makes a step several times
+# slower, and a large g with a long step can be refused.
 [erosion]
 k = 1.0e-5
 m = 0.5
 n = 1.0
+g = 0.0
 
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
 # 0.001 to 0.01 is common on temperate, soil-covered slopes.

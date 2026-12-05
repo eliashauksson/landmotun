@@ -1,6 +1,7 @@
 # Tests link only engine libraries (core, sim, io, session), never SDL or GL.
 add_executable(lm_tests
     test_config.cpp
+    test_deposition.cpp
     test_depressions.cpp
     test_diffusion.cpp
     test_drainage.cpp
@@ -47,12 +48,13 @@ catch_discover_tests(lm_tests)
 
 # --- Python second definitions -----------------------------------------------
 # tools/python/check_routing.py and check_step.py are second implementations of
-# the fill, routing and drainage, and of one erosion step, written from the
+# the fill, routing and drainage, and of one step, written from the
 # header comments. They check snapshots that lmcli writes from
 # configs/check-64.toml: the routing of the generated map and of a run, then one step at n = 1 (the direct
-# formula), n = 2 (Newton) and n = 0.5 (where some cells bisect), and one at a
-# diffusivity large enough to need several diffusion substeps. The config of
-# each step is a copy of check-64 with only one line changed.
+# formula), n = 2 (Newton) and n = 0.5 (where some cells bisect), one at a
+# diffusivity large enough to need several diffusion substeps, and steps with
+# deposition, from the generated map and from ground with sediment. The configs
+# are copies of check-64 with one or two lines changed.
 set(lm_python "${PROJECT_SOURCE_DIR}/tools/.venv/bin/python")
 if(NOT EXISTS "${lm_python}")
     message(WARNING "No Python venv in tools/.venv, so the python tests will fail. "
@@ -78,38 +80,55 @@ add_test(NAME "${test}"
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_before)
 
 # A copy of check-64 with the line of `key` changed to `value`; its path is put in
-# the variable named by `out`.
+# the variable named by `out`. A further argument names a config to copy instead.
 function(write_check_variant key value out)
-    string(REGEX MATCHALL "\n${key} = " key_lines "${check_text}")
+    set(base "${check_config}")
+    if(ARGC GREATER 3)
+        set(base "${ARGV3}")
+    endif()
+    file(READ "${base}" base_text)
+    string(REGEX MATCHALL "\n${key} = " key_lines "${base_text}")
     list(LENGTH key_lines key_line_count)
     if(NOT key_line_count EQUAL 1)
-        message(FATAL_ERROR "${check_config} needs exactly one line starting '${key} = '")
+        message(FATAL_ERROR "${base} needs exactly one line starting '${key} = '")
     endif()
-    string(REGEX REPLACE "\n${key} = [^\n]*" "\n${key} = ${value}" text "${check_text}")
-    set(config "${lm_py_tmp}/check-64-${key}-${value}.toml")
+    string(REGEX REPLACE "\n${key} = [^\n]*" "\n${key} = ${value}" text "${base_text}")
+    if(ARGC GREATER 3)
+        get_filename_component(stem "${base}" NAME)
+        string(REPLACE ".toml" "" stem "${stem}")
+        set(config "${lm_py_tmp}/${stem}-${key}-${value}.toml")
+    else()
+        set(config "${lm_py_tmp}/check-64-${key}-${value}.toml")
+    endif()
     file(WRITE "${config}" "${text}")
     set(${out} "${config}" PARENT_SCOPE)
 endfunction()
 
-# One step of check-64 with the line of `key` changed to `value`, then
-# check_step.py on it, with any further arguments of the function.
-function(add_step_check key value)
-    write_check_variant(${key} ${value} config)
-    set(after "${lm_py_tmp}/after-${key}-${value}.lmsnap")
+# One step of `config` from the snapshot `start`, which the tests of the fixture
+# `start_fixture` make, then check_step.py on it, with any further arguments.
+function(add_step_check_from name config start start_fixture)
+    set(after "${lm_py_tmp}/after-${name}.lmsnap")
+    string(MAKE_C_IDENTIFIER "lm_py_after_${name}" fixture)
 
-    set(test "python: one step of check-64 at ${key} = ${value}")
+    set(test "python: one step of check-64 at ${name}")
     add_test(NAME "${test}"
-        COMMAND lmcli run "${config}" --from "${before}" --years "${one_step_yr}" --save "${after}")
+        COMMAND lmcli run "${config}" --from "${start}" --years "${one_step_yr}" --save "${after}")
     set_tests_properties("${test}" PROPERTIES
-        FIXTURES_REQUIRED lm_py_before
-        FIXTURES_SETUP lm_py_after_${key}_${value})
+        FIXTURES_REQUIRED ${start_fixture}
+        FIXTURES_SETUP ${fixture})
 
-    set(test "python: check_step.py at ${key} = ${value}")
+    set(test "python: check_step.py at ${name}")
     add_test(NAME "${test}"
         COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_step.py" ${ARGN}
-            "${before}" "${after}")
+            "${start}" "${after}")
     set_tests_properties("${test}" PROPERTIES
-        FIXTURES_REQUIRED "lm_py_before;lm_py_after_${key}_${value}")
+        FIXTURES_REQUIRED "${start_fixture};${fixture}")
+endfunction()
+
+# One step of a copy of check-64 with the line of `key` changed to `value`.
+function(add_step_check key value)
+    write_check_variant(${key} ${value} config)
+    add_step_check_from("${key} = ${value}" "${config}" "${before}" lm_py_before ${ARGN})
 endfunction()
 
 # The routing of a run's saved ground, with a rain the run's config text does not
@@ -136,3 +155,21 @@ add_step_check(n 2.0)
 # n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects.
 add_step_check(n 0.5 --expect-bisection)
 add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)
+# Deposition: a first step, with enough passes to count, and one from a run at
+# g = 1, which starts on sediment, so that rivers also cut through it into rock;
+# then the same ground at n = 0.5, where F and G differ.
+add_step_check(g 1.0 --expect-deposits)
+add_step_check(g 2.0 --expect-deposits)
+write_check_variant(g 1.0 deposit_config)
+set(deposited "${lm_py_tmp}/deposited.lmsnap")
+set(test "python: a run of check-64 with deposition")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${deposit_config}" --from "${before}" --years 20000 --save "${deposited}")
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_before
+    FIXTURES_SETUP lm_py_deposited)
+add_step_check_from("g = 1.0 on sediment" "${deposit_config}" "${deposited}" lm_py_deposited
+    --expect-deposits --expect-sediment-cut)
+write_check_variant(n 0.5 deposit_half_config "${deposit_config}")
+add_step_check_from("g = 1.0 on sediment, n = 0.5" "${deposit_half_config}" "${deposited}"
+    lm_py_deposited --expect-deposits --expect-sediment-cut)
