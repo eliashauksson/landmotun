@@ -14,6 +14,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/hash.hpp"
+#include "core/units.hpp"
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
@@ -208,6 +209,30 @@ TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it
     REQUIRE(water.routing.surface.empty());
     REQUIRE(water.routing.donors.capacity() == 0);
     REQUIRE(water.routing.donor_start.capacity() == 0);
+}
+
+TEST_CASE("sim thread: water kept across a refused step still gives lmcli's world",
+          "[session]") {
+    const lm::Config config = check_config();
+    lm::Config overflowing = config;
+    overflowing.erosion.k = 1e305;
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);  // the picture's water is now kept
+    sim.set_forcing_now(CommandKind::set_rain, 2.5);
+    sim.step(lm::run_settings(overflowing));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.size() == 1);
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.size() == 1);
+    REQUIRE(seen.status.steps == 2);
+
+    lm::CommandQueue commands;
+    commands.push({config.time.dt_yr * lm::seconds_per_year, CommandKind::set_rain, 2.5});
+    check_same(seen.picture->map.world, run_alone(config, 2, commands));
 }
 
 TEST_CASE("sim thread: a forcing change acts from the next step", "[session]") {

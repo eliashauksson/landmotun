@@ -218,7 +218,9 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
 void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     const Job job = std::move(*job_);  // job_ stays set, so that the caller sees busy
     lock.unlock();
-    water_.reset();  // the new map needs the memory; after a failure it is computed again
+    // Let go while the new map is made: its memory is freed if no picture holds
+    // it too. After a failure the next step computes it again.
+    water_.reset();
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
         const auto start = Clock::now();
@@ -257,10 +259,11 @@ void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
                 change.time_s = world_->time_s;
                 commands.push(change);
             }
-            // The step changes the ground, so the water is given up.
-            const std::shared_ptr<const GroundWater> water = std::exchange(water_, nullptr);
             const RunResult result = run(*world_, commands, settings.boundary, settings.erosion,
-                                         settings.hillslope, settings.dt_s, 1, water.get());
+                                         settings.hillslope, settings.dt_s, 1, water_.get());
+            // The ground has changed. After a refused step it has not, and the
+            // water stays for the next.
+            water_.reset();
             stepped = true;
             if (!result.rock_balances()) {
                 throw std::runtime_error("the rock ledger does not balance");
