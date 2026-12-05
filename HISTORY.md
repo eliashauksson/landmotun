@@ -412,3 +412,8 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Size: `MapRenderer::upload` 80 to 89 lines (the two range scans side by side); straight-line, left for a buffer step. No non-test source file over 600.
   - Not checked: the app by hand (Generate, Play, Load; responsiveness at 4096²; approved without results reported); anything at 16384²; other machines or compilers.
 - M4's steps (S29 to S37, drafted in S28) approved by the user on 2026-12-05. Added at their request: S36 also compares statistics of our maps with a real elevation model.
+- README (2026-12-05, at the user's request, while S29 was in progress in another session): `README.md` (what it does, pictures, features, install, usage, limits, roadmap), and CLAUDE.md check 8: every new feature or user-visible change updates the README in the same step.
+  - Pictures: the default map, as generated and after 500 kyr, drawn by the app's own rendering code from a temporary script that is not in git; `docs/images/README.md` has the settings.
+  - Checked: debug build and `ctest`, 346/346 at `cb0c848` (only documents and pictures changed); a fresh clone built in release and ran `lmcli generate`, `run`, `run --from`, `info`, the snapshot plot and `--check-shading`. `/code-review medium`: 9 findings, all addressed. `/simplify` not run (under 500 lines).
+  - Not checked: making the venv and the debug preset in a clean clone; the page as GitHub renders it; other machines.
+  - The two sessions shared one checkout, so the work was finished in a separate git worktree.

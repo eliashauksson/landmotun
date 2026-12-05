@@ -40,6 +40,7 @@ S28 and an extra speed step after it are merged into `main`; S29 is next. M0, M1
 - S27: time-step and resolution study (`docs/studies/s27-timestep-resolution.md`), the model card `docs/models/stream-power.md` and `lmcli run --routing`. 333 tests. Approved 2026-12-04.
 - S28: buffer and M3 review (four long pieces split, a test for the shaders' copied constants, M4 drafted). 335 tests. Closes M3. Approved 2026-12-04.
 - Speed step (between S28 and S29): threads, a radix heap in both floods, water computed once per ground in the app, release `-O3`; Generate and the app's runs about 3× faster, `lmcli run` about 2×, results unchanged. The app's peak memory is about as before it. 346 tests. Approved.
+- README (during S29): `README.md` with pictures in `docs/images/`; CLAUDE.md gained check 8 (keep the README current). 346 tests. Approved 2026-12-05.
 
 ## Not yet checked
 
@@ -156,7 +157,7 @@ S29, river deposition and two layers (`IMPLEMENTATION.md`), on a new `step/s29-.
 
 ## Open questions
 
-- None waiting for an answer now.
+- Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
 - Speed and memory left over (speed step): lake depth, drainage area and discharge are stored though they could be computed again exactly (about 0.25 GiB at 4096² per copy of the water, estimated); the app holds several copies of the world, and diffusion a full working copy where two rows would do (a few hundred MiB, estimated; better looked at in or after M4, which adds sediment); Export at 4096² takes about 10 s in `lmcli generate`, mostly writing the PNGs, one after another; the first step after Generate or Load computes its water again.
 - Deltas and moving coasts (asked for by the user, 2026-12-03) are M4 (`IMPLEMENTATION.md`; decisions in `PLAN.md`). Research notes are in `out/research/` (not committed, claims not re-checked). Choices left open are listed under each step.

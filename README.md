@@ -1,0 +1,206 @@
+# landmotun
+
+**A terrain sandbox that grows landscapes.** Generate a map, route its water into rivers and lakes, then let hundreds of thousands of years of uplift, river erosion and soil creep carve it, and watch it happen in 2D or 3D.
+
+Written in C++20, with its own simulation code (noise, flow routing, erosion, diffusion, 3D math) and an independent Python check of the numerics.
+
+![3D view of an eroded landscape with mountain ridges, river valleys and sea](docs/images/hero-3d.jpg)
+
+*The default map after 500 000 simulated years, in the 3D view (vertical exaggeration 2×).*
+
+## Before and after
+
+| Freshly generated terrain | After 500 000 years |
+|---|---|
+| ![Smooth noise terrain dotted with many lakes](docs/images/map-generated.jpg) | ![The same map cut into branching river valleys](docs/images/map-eroded.jpg) |
+| Smooth fractal noise. Water collects in many lakes. | Rivers have cut branching valleys, and the lakes are gone. |
+
+## Features
+
+**Terrain**
+- Seeded fractal gradient noise: the same config gives the same map.
+- Map width and cell count are yours to choose (square cells; configs accept 2 to 16384 per side, see the memory limits below).
+- Each map edge is either an outlet or closed.
+
+**Water**
+- Depression filling, so every cell drains somewhere and lakes appear where water ponds.
+- D8 flow routing, drainage area and river discharge from uniform rain.
+- A water ledger that checks nothing is lost or created.
+
+**Landscape evolution**
+- Uniform tectonic uplift.
+- River incision by the stream power law, solved implicitly (slope exponent `n` from 0.5 to 4).
+- Hillslope soil creep (linear diffusion).
+- A rock ledger that accounts for what goes in and out, within a stated rounding limit.
+- Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
+
+**Viewing and tools**
+- Interactive app: 2D map with pan, zoom and a cell probe; 3D view with an orbit camera, lighting and haze.
+- River, lake and log drainage area overlays.
+- Play, pause and single-step through geological time, with the simulation on its own thread.
+- Built-in help for the settings (hover `(?)`, or press `F1`).
+- Headless command-line tool, `lmcli`, for scripted runs.
+- Checksummed snapshots (`.lmsnap`), 16-bit heightmap export and PNG previews.
+- Multithreaded, with results that don't depend on the number of threads.
+
+## Screenshots
+
+![The app in 3D, with its settings panel](docs/images/app-3d.jpg)
+
+*The app: view and river controls, run controls, probe and settings on the left.*
+
+<img src="docs/images/drainage-area.jpg" alt="Map coloured by the logarithm of drainage area, showing river networks" width="500">
+
+*The log drainage area overlay, from purple (one cell) to yellow (the largest rivers).*
+
+## Install
+
+Tested only on Linux (Wayland, Intel Iris Xe, Mesa).
+
+**You need**
+- GCC 13 or another C++20 compiler (only GCC 13 is tested)
+- CMake 3.28 or newer (only 4.2 is tested), and Ninja
+- For the app: a GPU and driver with OpenGL 4.6
+- For the tests and analysis scripts: Python 3.12 with `venv`
+- An internet connection for the first configure, which downloads SDL3, Dear ImGui and Catch2
+
+**1. System packages** (Ubuntu-style names)
+
+```sh
+sudo apt install git g++ cmake ninja-build pkg-config python3-venv \
+  libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev libxss-dev \
+  libxfixes-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
+  libdecor-0-dev libegl-dev libgl-dev libgles-dev libdrm-dev libgbm-dev \
+  libudev-dev libdbus-1-dev libpulse-dev libasound2-dev libpipewire-0.3-dev \
+  libibus-1.0-dev
+```
+
+Install these before the first configure: SDL silently leaves out a backend whose headers are missing.
+
+**2. Get the code and build**
+
+```sh
+git clone https://github.com/eliashauksson/landmotun.git   # private repository: needs access
+cd landmotun
+cmake --preset release
+cmake --build --preset release
+```
+
+The programs end up in `build/release/bin/`.
+
+## Quick start
+
+Open the app, then press **Play** and switch to 3D with `V`:
+
+```sh
+build/release/bin/landmotun
+```
+
+Or simulate 500 000 years without a window, then open the result:
+
+```sh
+build/release/bin/lmcli run configs/default.toml --years 500000 --save out/world.lmsnap
+build/release/bin/landmotun      # then press Load; out/world.lmsnap is the default path
+```
+
+## Using the app
+
+```
+landmotun [--config <file>] [--play] [--check-shading]
+          [--allow-software-renderer] [--help]
+```
+
+| Option | Does |
+|---|---|
+| `--config <file>` | Terrain config to show (default: `configs/default.toml`) |
+| `--play` | Start stepping the map at once |
+| `--check-shading` | Compare the map shader with the CPU preview and exit |
+| `--allow-software-renderer` | Run even if OpenGL is drawn on the CPU |
+
+| Control | Action |
+|---|---|
+| `V` | Switch between 2D and 3D |
+| `Home` | Fit the map to the window |
+| `F12` | Save a screenshot, without the panel, to `out/screenshots/` |
+| `F1` | Open or close the settings help |
+| 2D: drag, wheel, hover | Pan, zoom, probe a cell |
+| 3D: drag, right-drag, wheel | Orbit, pan, zoom |
+
+The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**. **Play** and **Step** are refused while any settings section is invalid.
+
+## Using the command line
+
+| Command | Does |
+|---|---|
+| `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap, `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
+| `lmcli route <config> [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings |
+| `lmcli run <config> [--from <file>] --years N --save <file> [--routing]` | Step a world `N` years on and print the rock ledger |
+| `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
+
+Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift and rain come from the snapshot, and `[terrain]`, `[climate]` and `[uplift]` in the config do not change them. `--routing` also saves the routing fields.
+
+`lmcli --help` describes every command and option. Examples:
+
+```sh
+build/release/bin/lmcli generate configs/default.toml --out out/export
+build/release/bin/lmcli run configs/default.toml --years 100000 --save out/a.lmsnap
+build/release/bin/lmcli run configs/default.toml --from out/a.lmsnap --years 100000 --save out/b.lmsnap
+build/release/bin/lmcli info out/b.lmsnap
+```
+
+## Configuration
+
+A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors.
+
+| Section | Sets |
+|---|---|
+| `[map]` | Width and cell counts |
+| `[terrain]` | Seed, wavelength, relief and noise octaves |
+| `[boundary]` | `outlet` or `closed` for each edge; at least one outlet |
+| `[climate]` | Rain |
+| `[time]` | Length of a time step |
+| `[uplift]` | Uplift rate |
+| `[erosion]` | Stream power `k`, `m` and `n` |
+| `[hillslope]` | Soil creep diffusivity |
+
+## Development
+
+```sh
+python3 -m venv tools/.venv
+tools/.venv/bin/pip install -r tools/python/requirements.txt
+
+cmake --preset debug            # AddressSanitizer and UBSan, warnings are errors
+cmake --build --preset debug
+ctest --preset debug            # C++ tests and the Python checks
+```
+
+There is also a `tsan` preset (ThreadSanitizer). Plot a snapshot with:
+
+```sh
+tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
+```
+
+| Path | Holds |
+|---|---|
+| `src/core`, `src/sim`, `src/io` | Engine libraries, with no window or graphics dependency |
+| `src/session` | The app's map and simulation thread, also with no graphics dependency |
+| `src/render` | OpenGL views |
+| `apps/` | `landmotun` (app) and `lmcli` (command line) |
+| `tests/`, `tools/python/` | Tests, independent checks and analysis scripts |
+| `docs/models/` | One model card per process |
+
+## Accuracy and limits
+
+- Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md).
+- There is no sediment yet: eroded rock leaves the system.
+- Rain does not affect erosion, which uses drainage area.
+- Lake cells never erode.
+- Large maps need a lot of memory and disk. At 4096² the app peaks at about 3 GiB while playing and a snapshot is about 670 MB; the app at 16384² is estimated at about 48 GiB.
+
+How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md).
+
+## Roadmap
+
+Next is sediment (planned, not built yet): river deposition, lakes that fill, deltas, an uplift map, rock hardness and slope collapse. Later milestones include editing brushes and climate.
+
+Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

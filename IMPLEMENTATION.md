@@ -60,7 +60,7 @@ Step 0 starts only when you say so.
 
 ```
 landmotun/
-  CMakeLists.txt  CMakePresets.json  PLAN.md  IMPLEMENTATION.md  STATUS.md  HISTORY.md  THIRD_PARTY.md
+  README.md  CMakeLists.txt  CMakePresets.json  PLAN.md  IMPLEMENTATION.md  STATUS.md  HISTORY.md  THIRD_PARTY.md
   configs/          default.toml and test configs
   src/core/         lm_core: Field2D, RNG, hashing, math, timers, ledger  (no SDL or GL)
   src/sim/          lm_sim: noise, terrain, boundaries, routing          (core only)
@@ -74,6 +74,7 @@ landmotun/
   tools/python/     lmio.py, check scripts, plots; requirements.txt; .venv/ (gitignored)
   third_party/      glad/, stb/ (vendored, committed); SDL3, ImGui, Catch2 via FetchContent
   docs/models/      one model card per process
+  docs/images/      the pictures in README.md
 ```
 
 **The D2 engine boundary is enforced by the build.** `lm_core`, `lm_sim`, `lm_io` and `lm_session` have no SDL or GL dependency. `lmcli` and the tests link only those libraries, so a stray GL include fails the build. All executables go to `build/<preset>/bin/`.

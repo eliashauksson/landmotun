@@ -19,6 +19,7 @@ Do all of these before showing the step. The summary lists each one with its res
 5. **Simplify.** Run `/simplify` only in a buffer step, or when `git diff main --shortstat` shows over 500 changed lines; otherwise report it as skipped. In every step, remove any debug output, dead code, unused parameters or duplication the step added.
 6. **Size.** Name every function the step created or lengthened that is now over 60 lines, and every non-test source file now over 600 lines, with a reason for each. Don't refactor existing long functions mid-step. List them for the next buffer step.
 7. **Docs.** A new rule that later steps rely on goes into Conventions, or into a header comment that Conventions points to. When a rule changes, search the repo for older statements of it (`STATUS.md`, `docs/`, comments) and update them all; `HISTORY.md` is a record and stays as written. A new config key goes into every file in `configs/`. Update the model card if a process changed.
+8. **README.** Every new feature updates `README.md` in the same step, as does any change a user sees (command, option, key, control, config section, install requirement, limit): Features, usage, limits and Roadmap. Retake the pictures in `docs/images/` if the look they show changed. Say what changed, or "not affected".
 
 Then say what most deserves close reading (numerics, units, conservation, anything surprising) and what wasn't checked, and why.
 
