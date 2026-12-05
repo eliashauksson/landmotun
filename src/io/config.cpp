@@ -30,7 +30,7 @@ constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "sout
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 1> uplift_keys = {"rate_m_per_yr"};
-constexpr std::array<std::string_view, 3> erosion_keys = {"k", "m", "n"};
+constexpr std::array<std::string_view, 4> erosion_keys = {"k", "m", "n", "g"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 
 struct TableSchema {
@@ -283,6 +283,7 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "k = " + toml_float(config.erosion.k) + "\n";
     out += "m = " + toml_float(config.erosion.m) + "\n";
     out += "n = " + toml_float(config.erosion.n) + "\n";
+    out += "g = " + toml_float(config.erosion.g) + "\n";
     out += "\n[hillslope]\n";
     out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
     return out;
@@ -295,7 +296,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 12> numbers = {{
+    const std::array<std::pair<const char*, double>, 13> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -307,6 +308,7 @@ void check_config(const Config& config) {
         {"[erosion] k", config.erosion.k},
         {"[erosion] m", config.erosion.m},
         {"[erosion] n", config.erosion.n},
+        {"[erosion] g", config.erosion.g},
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
     }};
     for (const auto& [key, value] : numbers) {
@@ -393,6 +395,7 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.erosion.k = erosion.non_negative("k");
     config.erosion.m = erosion.between("m", 0.0, 2.0);
     config.erosion.n = erosion.between("n", 0.5, 4.0);
+    config.erosion.g = erosion.between("g", 0.0, max_deposition_g);
 
     const TableReader hillslope(doc, "hillslope", source);
     config.hillslope.diffusivity_m2_per_yr = hillslope.non_negative("diffusivity_m2_per_yr");

@@ -500,7 +500,7 @@ PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and
 
 ### S29: River deposition and two layers
 - **Tasks**
-  - The deposition term of Yuan et al. (2019) in the implicit stream-power solve: Gauss-Seidel passes over the stack until the largest height change between passes is below `1e-3·U·dt`, with a pass limit and an error when it is reached. Say what the limit is when `U = 0`.
+  - The deposition term of Yuan et al. (2019) in the implicit stream-power solve: Gauss-Seidel passes over the stack until the largest height change between passes is below `1e-3·U·dt`, with a pass limit and an error when it is reached. Say what the limit is when `U = 0`. (Changed in review, 2026-12-05, both decided by the user: below 1e-4 of the larger of `U·dt` and the first pass's largest change; `PASSES`, `sim/erosion.hpp`.)
   - Config `[erosion] g`, 0 in every config. `g = 0` takes one pass.
   - Deposit goes into `sediment`. Erosion and creep follow the layer rule above. `advance` no longer refuses sediment.
   - Rock ledger: bedrock plus sediment; deposited volume and volume delivered to base level. The flux at each cell comes from the **final** height change, summed down the stack, so the ledger does not depend on how well the passes converged.

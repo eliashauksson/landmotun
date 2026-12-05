@@ -27,22 +27,22 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m) {
     return std::max<std::int64_t>(1, static_cast<std::int64_t>(needed));
 }
 
-DiffusionReport diffuse_hillslope(Field2D<double>& bedrock, const DepressionFill& fill,
+DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old) {
-    const auto same_grid = [&bedrock](const auto& field) {
-        return field.nx() == bedrock.nx() && field.ny() == bedrock.ny();
+    const auto same_grid = [&ground](const auto& field) {
+        return field.nx() == ground.nx() && field.ny() == ground.ny();
     };
     if (!(same_grid(fill.filled) && same_grid(fill.lake_depth) && same_grid(fill.base_level))) {
         throw std::invalid_argument("diffuse_hillslope: the layers are on different grids");
     }
     DiffusionReport report;
-    const double dx = bedrock.dx();
+    const double dx = ground.dx();
     report.substeps = diffusion_substeps(d_dt_m2, dx);
     const double r = (d_dt_m2 / (dx * dx)) / static_cast<double>(report.substeps);
 
-    const auto width = static_cast<std::size_t>(bedrock.nx());
-    const auto height = static_cast<std::size_t>(bedrock.ny());
-    const auto heights = bedrock.values();
+    const auto width = static_cast<std::size_t>(ground.nx());
+    const auto height = static_cast<std::size_t>(ground.ny());
+    const auto heights = ground.values();
     const auto filled = fill.filled.values();
 
     CompensatedSum in_m;

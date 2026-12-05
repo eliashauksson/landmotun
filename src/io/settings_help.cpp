@@ -89,6 +89,14 @@ constexpr std::array table = {
                 "formula. Any other value is solved by iteration, which is slower: the "
                 "erosion stage takes about 4 times as long at n = 2. Used by Play and Step; "
                 "locked while playing."},
+    SettingHelp{"erosion", "g", "", RealRange{0.0, false, max_deposition_g},
+                "How readily rivers drop the sediment they carry: the deposition term "
+                "(g / N) * Q, with Q the net erosion of the N cells upstream, the cell "
+                "included. It makes steady slopes (1 + g)^(1/n) times as steep. 0 switches "
+                "deposition off. It is solved in passes, which take longer; a step that "
+                "does not settle in 100 passes is refused (likelier with a large g and a "
+                "long step). Lake cells take no sediment yet, and what reaches the "
+                "sea or an outlet is gone. Used by Play and Step; locked while playing."},
 
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "

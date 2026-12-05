@@ -57,7 +57,7 @@ std::string save(const ControlsState& state) {
 std::string export_files(const ControlsState& state) {
     const lm::Field2D<double>& z = state.map.elevation;
     // The same files as `lmcli generate`. The height map is the ground
-    // surface, which is the bedrock while there is no sediment.
+    // surface, bedrock and sediment together.
     lm::write_exports(state.export_dir, z, lm::hillshade(z), state.map.config_text);
     return "exported to " + state.export_dir;
 }
@@ -369,6 +369,7 @@ void settings_section(lm::Config& settings, bool run_locked) {
     number_row("erosion", "k", settings.erosion.k);
     number_row("erosion", "m", settings.erosion.m);
     number_row("erosion", "n", settings.erosion.n);
+    number_row("erosion", "g", settings.erosion.g);
     ImGui::EndDisabled();
 
     ImGui::SeparatorText("Hillslope settings");

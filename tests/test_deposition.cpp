@@ -1,0 +1,305 @@
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <stdexcept>
+#include <vector>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "core/field2d.hpp"
+#include "same_world.hpp"
+#include "sim/commands.hpp"
+#include "sim/depressions.hpp"
+#include "sim/diffusion.hpp"
+#include "sim/drainage.hpp"
+#include "sim/erosion.hpp"
+#include "sim/evolution.hpp"
+#include "sim/flow.hpp"
+#include "sim/world.hpp"
+#include "test_worlds.hpp"
+
+// River deposition (sim/erosion.hpp) and the two layers (sim/evolution.hpp).
+
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+using lm::CommandKind;
+using lm::CommandQueue;
+using lm::World;
+
+namespace {
+
+// Ground of a profile made of the two layers.
+World layered_profile(const std::vector<double>& bedrock, const std::vector<double>& sediment) {
+    World world = profile_world(bedrock);
+    for (int j = 0; j < 3; ++j) {
+        for (std::size_t i = 0; i < sediment.size(); ++i) {
+            world.sediment(static_cast<int>(i), j) = sediment[i];
+        }
+    }
+    return world;
+}
+
+std::vector<double> middle_sediment(const World& world) {
+    std::vector<double> row;
+    for (int i = 0; i < world.sediment.nx(); ++i) {
+        row.push_back(world.sediment(i, 1));
+    }
+    return row;
+}
+
+double least_sediment(const World& world) {
+    const auto values = world.sediment.values();
+    return *std::min_element(values.begin(), values.end());
+}
+
+double total_sediment(const World& world) {
+    double sum = 0.0;
+    for (const double thickness : world.sediment.values()) {
+        sum += thickness;
+    }
+    return sum;
+}
+
+}  // namespace
+
+TEST_CASE("a short channel with deposition, by hand", "[sim][deposition]") {
+    // Heights 100, 110, 120 along each row, west edge an outlet, no uplift.
+    // F = 1, g = 1, and N is 2 for the middle cell and 1 for the east one, so
+    // a = 1/2 and 1. The converged step solves
+    //   z1 = (110 + E2 / 3 + (2/3) * 100) / (5/3),  E2 = 120 - z2
+    //   z2 = (120 + (1/2) z1) / (3/2)
+    // which gives z1 = 106.875 and z2 = 115.625. The first change is 4.667 m, so
+    // the passes stop once one changes less than 0.4667 mm. The third changes
+    // 62 mm, the fourth 4.15 mm and the fifth 0.28 mm: the fifth.
+    World world = profile_world({100, 110, 120});
+    const lm::StepReport report =
+        step_once(world, west_outlet, {100.0, 0.0, 1.0, 1.0});
+    CHECK(report.passes == 5);
+    CHECK(world.elevation()(0, 1) == 100.0);
+    CHECK(world.elevation()(1, 1) == Approx(106.875).margin(0.002));
+    CHECK(world.elevation()(2, 1) == Approx(115.625).margin(0.002));
+    // 3 rows of what both cells lost, times dx2, from the final heights.
+    const double lost = (110.0 - world.elevation()(1, 1)) + (120.0 - world.elevation()(2, 1));
+    CHECK(report.delivered_m3 == Approx(3 * lost * 1e4).epsilon(1e-12));
+    CHECK(report.eroded_m3 == Approx(report.delivered_m3).epsilon(1e-12));
+    CHECK(report.deposited_m3 == 0.0);
+    CHECK(report.eroded_cells == 6);
+    CHECK(report.lowest_flux_m == 0.0);
+    CHECK(total_sediment(world) == 0.0);
+}
+
+TEST_CASE("a flat reach below a steep one is raised, and the rise is sediment",
+          "[sim][deposition]") {
+    World world = profile_world({100, 100.5, 150});
+    const lm::StepReport report =
+        step_once(world, west_outlet, {100.0, 0.0, 1.0, 1.0});
+    CHECK(report.deposited_cells == 3);
+    CHECK(report.eroded_cells == 3);
+    CHECK(world.bedrock(1, 1) == 100.5);
+    CHECK(world.sediment(1, 1) == Approx(2.907).margin(0.01));
+    CHECK(world.sediment(2, 1) == 0.0);
+    CHECK(world.bedrock(2, 1) < 150.0);
+    CHECK(report.eroded_m3 - report.deposited_m3 == Approx(report.delivered_m3).epsilon(1e-12));
+}
+
+TEST_CASE("rivers take sediment first, then bedrock", "[sim][deposition]") {
+    // Without deposition, from ground 100, 110, 120: the cells fall by 5 and 7.5 m.
+    SECTION("sediment enough for the fall") {
+        World world = layered_profile({100, 100, 100}, {0, 10, 20});
+        step_once(world, west_outlet, mean_erosion);
+        CHECK(middle_row(world) == std::vector<double>{100, 100, 100});
+        CHECK(middle_sediment(world) == std::vector<double>{0, 5, 12.5});
+    }
+    SECTION("sediment too thin") {
+        World world = layered_profile({100, 108, 119}, {0, 2, 1});
+        step_once(world, west_outlet, mean_erosion);
+        CHECK(middle_row(world) == std::vector<double>{100, 105, 112.5});
+        CHECK(middle_sediment(world) == std::vector<double>{0, 0, 0});
+    }
+    SECTION("uplift raises bedrock only") {
+        World world = layered_profile({100, 100, 100}, {0, 10, 20});
+        world.forcing.uplift_m_per_yr = 2.0;
+        step_once(world, west_outlet, mean_erosion);
+        // Ground uplifted to 112 and 122, then 106 and 114.
+        CHECK(middle_row(world) == std::vector<double>{100, 102, 102});
+        CHECK(middle_sediment(world) == std::vector<double>{0, 4, 12});
+    }
+}
+
+TEST_CASE("creep takes sediment first, and what it puts down is sediment",
+          "[sim][deposition]") {
+    // A thin and a thick sediment cap on two peaks of a flat map.
+    World world = flat_world(12, 6, 10.0);
+    world.bedrock(3, 3) = 20.0;
+    world.sediment(3, 3) = 0.25;
+    world.bedrock(8, 3) = 20.0;
+    world.sediment(8, 3) = 15.0;
+    // D dt / dx^2 = 0.1: one substep.
+    step_once(world, all_outlet, no_erosion, year, {1000.0});
+    // The first peak lost 4 * 0.1 * 10.25 = 4.1 m: all its sediment, then rock.
+    CHECK(world.sediment(3, 3) == 0.0);
+    CHECK(world.bedrock(3, 3) == Approx(16.15).epsilon(1e-12));
+    // The second lost 4 * 0.1 * 25 = 10 m, all of it sediment.
+    CHECK(world.bedrock(8, 3) == 20.0);
+    CHECK(world.sediment(8, 3) == Approx(5.0).epsilon(1e-12));
+    // Their neighbours gained sediment.
+    CHECK(world.bedrock(4, 3) == 10.0);
+    CHECK(world.sediment(4, 3) == Approx(1.025).epsilon(1e-12));
+    CHECK(world.bedrock(7, 3) == 10.0);
+    CHECK(world.sediment(7, 3) == Approx(2.5).epsilon(1e-12));
+}
+
+TEST_CASE("with deposition and creep the ledger closes, also once uplift stops",
+          "[sim][deposition]") {
+    const lm::Config config = terrain_config();
+    for (const double n : {1.0, 0.5, 2.0}) {
+        CAPTURE(n);
+        World world = lm::generate_world(config);
+        CommandQueue commands;
+        commands.push({14'000.0 * year, CommandKind::set_uplift_rate, 0.0});
+        const lm::RunResult result = lm::run(world, commands, config.boundary,
+                                             {1e-4, 0.5, n, 1.0}, {0.5}, 700.0 * year, 40);
+        CAPTURE(result.rock.residual(), result.rock_limit_m3, result.most_passes,
+                result.lowest_flux_m);
+        CHECK(result.rock_balances());
+        CHECK(result.deposited_cells > 100);
+        CHECK(result.eroded_cells > 4000);
+        CHECK(result.most_passes > 1);
+        CHECK(result.most_passes <= lm::max_deposition_passes);
+        CHECK(result.unconverged_cells == 0);
+        CHECK(least_sediment(world) >= 0.0);
+        CHECK(total_sediment(world) > 0.0);
+        // What left is what was eroded and not put down again.
+        CHECK(result.eroded_m3.value() - result.deposited_m3.value() ==
+              Approx(result.delivered_m3.value()).epsilon(1e-9));
+        // NEGATIVE FLUX: no further below 0 than the tolerance of a 0.7 m rise
+        // allows with every cell of the map upstream. (The reference of PASSES is
+        // the rise only where no first pass changes a height by more.)
+        CHECK(result.lowest_flux_m >= -lm::deposition_tolerance * 0.7 * (64 * 48));
+        const double dx2 = world.bedrock.dx() * world.bedrock.dx();
+        CHECK(result.rock_limit_m3 < 1e-6 * 0.001 * 700.0 * dx2);
+    }
+}
+
+TEST_CASE("with deposition, a run saved and continued gives the same world as one run",
+          "[sim][deposition]") {
+    const lm::Config config = terrain_config();
+    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 1.0};
+    const lm::HillslopeConfig creep{0.5};
+    World whole = lm::generate_world(config);
+    World first = whole;
+    CommandQueue none;
+    lm::run(whole, none, config.boundary, erosion, creep, 700.0 * year, 30);
+    lm::run(first, none, config.boundary, erosion, creep, 700.0 * year, 13);
+    REQUIRE(total_sediment(first) > 0.0);
+    World second = save_and_load(first, "deposition_split.lmsnap");
+    lm::run(second, none, config.boundary, erosion, creep, 700.0 * year, 17);
+    check_same(second, whole);
+}
+
+TEST_CASE("passes that do not converge refuse the step and leave the world alone",
+          "[sim][deposition]") {
+    const lm::Config config = terrain_config();
+    World world = lm::generate_world(config);
+    world.sediment.fill(0.5);
+    const World before = world;
+    CHECK_THROWS_AS(
+        step_once(world, config.boundary, {1e-4, 0.5, 1.0, 10.0}, 10'000.0 * year, {0.5}),
+        std::runtime_error);
+    check_same(world, before);
+}
+
+TEST_CASE("without deposition, creep on two layers gives the ground M3 gave",
+          "[sim][deposition]") {
+    // M3 kept one layer: erosion and then creep changed it. The same pieces on a
+    // bare field are the reference. Splitting into layers rounds differently, so
+    // the ground agrees only within rounding.
+    const lm::Config config = terrain_config();
+    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0};
+    const lm::HillslopeConfig creep{0.5};
+    const double dt_yr = 700.0;
+    World world = lm::generate_world(config);
+    lm::Field2D<double> reference = world.elevation();
+    std::vector<double> space(reference.size());
+    for (int step = 0; step < 6; ++step) {
+        const lm::DepressionFill fill = lm::fill_depressions(reference, config.boundary);
+        const lm::FlowRouting routing = lm::route_flow(reference, fill);
+        const lm::Drainage drainage =
+            lm::accumulate_drainage(routing, fill, world.forcing.rain_m_per_yr);
+        for (std::size_t k = 0; k < reference.size(); ++k) {
+            if (fill.base_level.values()[k] == 0) {
+                reference.values()[k] += world.forcing.uplift_m_per_yr * dt_yr;
+            }
+        }
+        erode_without_deposition(reference, fill, routing, drainage.area_m2, erosion.k * dt_yr,
+                               erosion.m, erosion.n);
+        lm::diffuse_hillslope(reference, fill, creep.diffusivity_m2_per_yr * dt_yr, space);
+        step_once(world, config.boundary, erosion, dt_yr * year, creep);
+    }
+    CHECK(total_sediment(world) > 0.0);
+    const lm::Field2D<double> ground = world.elevation();
+    double largest = 0.0;
+    for (std::size_t k = 0; k < ground.size(); ++k) {
+        largest = std::max(largest, std::abs(ground.values()[k] - reference.values()[k]));
+    }
+    CHECK(largest < 1e-9);
+}
+
+TEST_CASE("a little uplift never asks for more passes than none", "[sim][deposition]") {
+    const lm::Field2D<double> ground = profile_world({100, 110, 120}).elevation();
+    const lm::DepressionFill fill = lm::fill_depressions(ground, west_outlet);
+    const lm::FlowRouting routing = lm::route_flow(ground, fill);
+    const lm::Drainage drainage = lm::accumulate_drainage(routing, fill, 1.0);
+    const auto erode = [&](double rise_m, lm::Field2D<double>& surface) {
+        std::vector<double> q_in;
+        const lm::ErosionLaw law{.k_dt = 0.01, .m = 0.5, .g = 1.0, .rise_m = rise_m};
+        return lm::erode_and_deposit(surface, ground, fill, routing, drainage.area_m2,
+                                     drainage.upstream_cells, law, q_in);
+    };
+    lm::Field2D<double> none = ground;
+    lm::Field2D<double> little = ground;
+    const lm::ErosionReport without = erode(0.0, none);
+    const lm::ErosionReport with = erode(1e-30, little);
+    CHECK(without.passes > 1);
+    CHECK(with.passes == without.passes);
+    CHECK(std::ranges::equal(little.values(), none.values()));
+}
+
+TEST_CASE("erode_and_deposit refuses what it cannot use, and gives up on passes",
+          "[sim][deposition]") {
+    // A long channel with an area and cell counts made up: N = 1 everywhere, so
+    // a = g, as if every cell's whole flux were put down at once.
+    std::vector<double> profile;
+    for (int i = 0; i < 60; ++i) {
+        profile.push_back(100.0 + i);
+    }
+    World world = profile_world(profile);
+    const lm::Field2D<double> ground = world.elevation();
+    const lm::DepressionFill fill = lm::fill_depressions(ground, west_outlet);
+    const lm::FlowRouting routing = lm::route_flow(ground, fill);
+    lm::Field2D<double> area(60, 3, 100.0);
+    area.fill(1.0);
+    lm::Field2D<std::uint32_t> cells(60, 3, 100.0);
+    cells.fill(1);
+    std::vector<double> q_in;
+    const auto call = [&](const lm::ErosionLaw& law, const lm::Field2D<std::uint32_t>& n) {
+        lm::Field2D<double> surface = ground;
+        lm::erode_and_deposit(surface, ground, fill, routing, area, n, law, q_in);
+    };
+    const lm::ErosionLaw good{.k_dt = 100.0, .m = 0.0, .n = 1.0, .g = 0.0};
+    CHECK_NOTHROW(call(good, cells));
+    lm::ErosionLaw law = good;
+    law.g = -1.0;
+    CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
+    law.g = 11.0;
+    CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
+    law = good;
+    law.rise_m = -1.0;
+    CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
+    CHECK_THROWS_AS(call(good, lm::Field2D<std::uint32_t>(3, 3, 100.0)), std::invalid_argument);
+    law = good;
+    law.g = 10.0;
+    CHECK_THROWS_WITH(call(law, cells), ContainsSubstring("did not converge in 100 passes"));
+}

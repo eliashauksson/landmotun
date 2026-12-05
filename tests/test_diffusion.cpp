@@ -291,7 +291,7 @@ TEST_CASE("the rock ledger closes with diffusion alone, in and out", "[sim][diff
 TEST_CASE("without diffusivity no diffusion runs", "[sim][diffusion]") {
     World world = flat_world(8, 6, 10.0);
     world.bedrock(4, 3) = 20.0;
-    world.sediment.fill(1.0);  // allowed while nothing changes bedrock alone
+    world.sediment.fill(1.0);
     const std::uint64_t before = lm::hash_field(world.bedrock);
     std::vector<lm::Timing> timings;
     const lm::StepReport report =
@@ -325,7 +325,10 @@ TEST_CASE("advance refuses diffusion it cannot do and leaves the world alone",
     refused(good, 1e308);  // D * dt overflows
 
     World world = good;
-    world.sediment(1, 1) = 1.0;
+    world.sediment(1, 1) = -1.0;
+    refused(world, 0.01);
+    world = good;
+    world.sediment(1, 1) = std::numeric_limits<double>::quiet_NaN();
     refused(world, 0.01);
     world = good;
     world.bedrock(4, 3) = 1e308;  // a difference of heights could overflow

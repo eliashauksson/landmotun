@@ -111,7 +111,7 @@ No test covers whether the terrain looks right. The noise and terrain images wer
 
 The app's Save writes the same snapshot format. Its Export writes the other five files through the same function as `lmcli` (`write_exports`).
 
-**One difference for later:** `lmcli` exports `bedrock` as `bedrock.pgm`, while the app exports the total elevation (`bedrock + sediment`). The two are equal only while sediment is zero, as it is for all initial terrain. This needs a decision when sediment arrives.
+**One difference for later:** `lmcli generate` exports `bedrock` as `bedrock.pgm`, while the app exports the total elevation (`bedrock + sediment`). The two are equal for initial terrain, which has no sediment, but not for a stepped world that holds some. S33 decides what the file holds.
 
 ## References
 

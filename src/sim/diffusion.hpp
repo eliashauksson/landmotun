@@ -13,7 +13,8 @@
 // Base-level cells and lake cells (lake_depth > 0) are fixed: they never change.
 // Their value in a flux is fill.filled: the water surface on sea and lakes, the
 // ground on a dry outlet cell. Every other cell is free, and its value is its
-// bedrock.
+// ground height. Creep moves the ground whatever it is made of; how the change
+// goes into bedrock and sediment is TWO LAYERS in sim/evolution.hpp.
 //
 // SUBSTEPS. r_total = d_dt_m2 / (dx * dx). substeps = ceil(4.0 * r_total), at
 // least 1. r = r_total / substeps, which is then at most 1/4, the limit of the
@@ -28,14 +29,14 @@
 // with f = 0.0 where there is no neighbour, so nothing crosses the map's edge.
 // Then, in this order of operations,
 //   net = (f_west + f_east) + (f_south + f_north)
-//   bedrock[c] = value(c) + net.
+//   ground[c] = value(c) + net.
 // The brackets make a mirrored or transposed surface give the mirrored or
 // transposed result bit for bit.
 //
 // Between two free cells, the two fluxes are exact negatives of each other. A
 // flux with a fixed neighbour crosses the boundary of the free ground: where
 // f > 0 it counts as in, where f < 0, -f counts as out. Creep into the sea or a
-// lake therefore leaves the system (there is no deposition until M4). A fixed
+// lake therefore leaves the system (until S30 and S32). A fixed
 // cell can also give: a dry outlet cell above its neighbour does, and so does a
 // water surface above a shore cell that erosion brought below it within the
 // step.
@@ -70,13 +71,13 @@ struct DiffusionReport {
     std::int64_t substeps = 0;
 };
 
-// ONE DIFFUSION, in place on bedrock. fill is that of the ground at the start of
+// ONE DIFFUSION, in place on ground. fill is that of the ground at the start of
 // the step. old is working space, which is resized to one value per cell; with
 // that size already, nothing is allocated. Throws std::invalid_argument, before
 // any height changes, for grids that differ and for what diffusion_substeps
 // rejects. Heights must be small enough that four times the largest of them is
 // finite; advance checks that.
-DiffusionReport diffuse_hillslope(Field2D<double>& bedrock, const DepressionFill& fill,
+DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old);
 
 }  // namespace lm

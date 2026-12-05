@@ -24,7 +24,7 @@ cells) nor lake.
   S*sqrt(A)        median over the same cells; a steady map without diffusion has
                    U / K, 100 m, for the default config (it assumes m = 0.5, n = 1)
   drainage density D8 length of the channel cells / dry area
-  balance          (erosion + diffusion out) / (uplift + diffusion in) over the
+  balance          (rivers + diffusion out) / (uplift + diffusion in) over the
                    segment that ends there; 1 means rock volume has stopped changing
   receivers moved  share of the cells dry both there and one step later whose
                    receiver differs after that step
@@ -57,7 +57,7 @@ SEGMENT_YR = 100_000
 SEGMENTS = 10
 CHANNEL_AREA_M2 = 1e6
 PERCENTILES = (5, 25, 50, 75, 95)
-LEDGER_LINE = re.compile(r"^\s+(in|out):\s+(uplift|erosion|diffusion)\s+(\S+)$", re.MULTILINE)
+LEDGER_LINE = re.compile(r"^\s+(in|out):\s+(uplift|rivers|diffusion)\s+(\S+)$", re.MULTILINE)
 
 # Over time: statistic, table title, number format.
 OVER_TIME = (
@@ -213,9 +213,9 @@ def analyse(program: Path, folder: Path, dt_yr: int) -> list[dict[str, float]]:
             if len(found) != 4 or len(ledger) != 4:
                 raise SystemExit(f"{folder}/t{i}.txt: expected 4 ledger lines, got {found}")
             rock_in = ledger["in", "uplift"] + ledger["in", "diffusion"]
-            rock_out = ledger["out", "erosion"] + ledger["out", "diffusion"]
+            rock_out = ledger["out", "rivers"] + ledger["out", "diffusion"]
             row["balance"] = rock_out / rock_in
-            eroded += ledger["out", "erosion"]
+            eroded += ledger["out", "rivers"]  # all that was eroded, since the study has g = 0
             uplifted += ledger["in", "uplift"]
             creep_net += ledger["in", "diffusion"] - ledger["out", "diffusion"]
         row.update(eroded=eroded / 1e9, uplifted=uplifted / 1e9, creep_net=creep_net / 1e9)
@@ -298,6 +298,8 @@ def main() -> None:
     args = parser.parse_args()
 
     base_text = args.config.read_text()
+    if tomllib.loads(base_text)["erosion"]["g"] != 0.0:
+        raise SystemExit("the study's eroded volume and steady slope assume [erosion] g = 0")
     folders, results = {}, {}
     # Smallest first, so that a mistake shows early.
     for case in sorted(CASES, key=lambda c: c[0] ** 2 / c[1]):

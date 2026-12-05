@@ -62,8 +62,8 @@ void print_usage(std::ostream& out) {
            "                    step a world N years on, in steps of [time] dt_yr (N must\n"
            "                    be a whole number of them), save it and print the rock\n"
            "                    ledger; fails if its residual is above its rounding limit.\n"
-           "                    Each step uplifts, erodes (stream power, [erosion]) and\n"
-           "                    lets soil creep (diffusion, [hillslope]).\n"
+           "                    Each step uplifts, lets rivers erode and deposit (stream\n"
+           "                    power, [erosion]) and soil creep (diffusion, [hillslope]).\n"
            "                    Without --from the world is generated from the config.\n"
            "                    With it, the snapshot's ground, time and forcing are used;\n"
            "                    [map], [boundary], [time], [erosion] and [hillslope] come\n"
@@ -167,7 +167,7 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
     // Load first, so a bad config creates nothing.
     const lm::Config config = lm::load_config(config_path);
     const lm::World world = lm::generate_world(config);
-    const lm::Field2D<double>& z = world.bedrock;  // there is no sediment yet
+    const lm::Field2D<double>& z = world.bedrock;  // a new world has no sediment
     const lm::Field2D<double> shade = lm::hillshade(z);
 
     const std::string config_text =
@@ -245,7 +245,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
         return work();
     };
     const lm::World world = timed("terrain", [&] { return lm::generate_world(config); });
-    // A copy of the bedrock while there is no sediment; too short to time apart.
+    // A copy of the bedrock, since a new world has no sediment; too short to time apart.
     const lm::Field2D<double> z = world.elevation();
     const double rain = config.climate.rain_m_per_yr;
     const lm::GroundWater water = lm::ground_water(z, config.boundary, rain, timings);
