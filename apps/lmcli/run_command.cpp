@@ -99,12 +99,11 @@ bool save_run(const lm::World& world, const lm::Config& config, const fs::path& 
     bool water_balanced = true;
     if (routing) {
         const lm::Field2D<double> z = world.elevation();
-        const lm::DepressionFill fill = lm::fill_depressions(z, config.boundary);
-        const lm::FlowRouting flow = lm::route_flow(z, fill);
-        const lm::Drainage drainage =
-            lm::accumulate_drainage(flow, fill, world.forcing.rain_m_per_yr);
-        water_balanced = water_balances(drainage);
-        add_water_fields(snapshot, fill, flow, drainage, true);
+        std::vector<lm::Timing> timings;
+        const lm::GroundWater water =
+            lm::ground_water(z, config.boundary, world.forcing.rain_m_per_yr, timings);
+        water_balanced = water_balances(water.drainage);
+        add_water_fields(snapshot, water.fill, water.routing, water.drainage, true);
     }
     lm::write_snapshot(path, snapshot);
     return water_balanced;
@@ -181,7 +180,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
               << world.time_s / lm::seconds_per_year << " yr\n";
     print_processes(forcing, config, result, from.has_value(), loaded.forcing_from_fallback);
     print_rock_ledger(result);
-    std::cout << "time per stage (s), all steps\n";
+    std::cout << "time per stage (s), all steps; fill and routing run side by side\n";
     print_timings(result.timings);
     if (!result.rock_balances()) {
         std::cerr << "lmcli: error: the rock ledger does not balance\n";

@@ -79,4 +79,14 @@ LakeSummary summarise_lakes(const DepressionFill& fill);
 // the boundary, and world_from_snapshot ignores it.
 void add_lake_depth_field(Snapshot& snapshot, const DepressionFill& fill);
 
+namespace detail {
+
+// fill_depressions in its two halves, so that route_flow's flood can run beside
+// the second (sim/flow.hpp). The first checks the input and sets sea and
+// base_level; the second sets filled and lake_depth, and reads the other two.
+DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary);
+void flood_filled(const Field2D<double>& z, DepressionFill& fill);
+
+}  // namespace detail
+
 }  // namespace lm

@@ -66,7 +66,7 @@ struct ViewState {
 
 // Sets views.target_level_m to the height of surface under the camera's target,
 // or under the nearest cell for a target outside the map. surface is the map's
-// filled height (MapData::fill), whose lm::shown_height is where the 3D view
+// filled height (of MapData::water), whose lm::shown_height is where the 3D view
 // draws each cell.
 void seat_target(ViewState& views, const lm::Field2D<double>& surface,
                  const lm::MapExtent& extent);

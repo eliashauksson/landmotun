@@ -12,6 +12,7 @@ add_executable(lm_tests
     test_ledger.cpp
     test_math.cpp
     test_noise.cpp
+    test_parallel.cpp
     test_pgm16.cpp
     test_png.cpp
     test_preview.cpp

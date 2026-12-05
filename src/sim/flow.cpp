@@ -1,27 +1,24 @@
 #include "sim/flow.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
 #include <utility>
 
+#include "core/parallel.hpp"
 #include "core/sea_level.hpp"
+#include "core/timer.hpp"
 #include "sim/neighbours.hpp"
 
 namespace lm {
 namespace {
 
-using detail::After;
+using detail::FloodQueue;
 using detail::for_neighbours;
 using detail::Queued;
-
-template <typename T>
-bool same_grid(const Field2D<T>& field, const Field2D<double>& z) {
-    return field.nx() == z.nx() && field.ny() == z.ny() && field.dx() == z.dx() &&
-           field.origin_x() == z.origin_x() && field.origin_y() == z.origin_y();
-}
 
 void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     if (z.empty()) {
@@ -41,51 +38,27 @@ void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     }
 }
 
-// Fills s with the ROUTING SURFACE of the header.
-void flood_with_epsilon(const Field2D<double>& z, const DepressionFill& fill, Field2D<double>& s) {
+// Fills s with the ROUTING SURFACE of the header. Takes only what it reads of
+// the fill, since fill_and_route sets the rest while this runs.
+void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& sea_cells,
+                        const Field2D<std::uint8_t>& base_level, Field2D<double>& s) {
     const int nx = z.nx();
     const int ny = z.ny();
     const auto height = z.values();
     const auto surface = s.values();
-    const auto sea = fill.sea.values();
-    const auto base = fill.base_level.values();
-    const auto count = static_cast<std::uint32_t>(z.size());
 
     // 1 once a cell's s is set.
     std::vector<std::uint8_t> done(z.size(), 0);
-    std::vector<Queued> queue;
-    const auto push = [&queue](double level, std::uint32_t k) {
-        queue.push_back({level, k});
-        std::push_heap(queue.begin(), queue.end(), After{});
-    };
-
-    // Seeds. All base-level cells are done before the first is taken from the
-    // queue, so none of them gets epsilon.
-    bool any_base = false;
-    for (std::uint32_t k = 0; k < count; ++k) {
-        if (base[k] == 0) {
-            continue;
-        }
-        any_base = true;
-        done[k] = 1;
-        surface[k] = sea[k] != 0 ? sea_level_m : height[k];
-        // Open water away from the shore has nothing to spread to.
-        bool shore = sea[k] == 0;
-        if (!shore) {
-            for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
-        }
-        if (shore) {
-            push(surface[k], k);
-        }
-    }
-    if (!any_base) {
+    FloodQueue queue;
+    // All base-level cells are done before the first is taken from the queue,
+    // so none of them gets epsilon.
+    if (!detail::seed_flood(nx, ny, height, sea_cells.values(), base_level.values(), surface, done,
+                            queue)) {
         throw std::invalid_argument("route_flow: the fill has no base-level cell");
     }
 
     while (!queue.empty()) {
-        std::pop_heap(queue.begin(), queue.end(), After{});
-        const Queued lowest = queue.back();
-        queue.pop_back();
+        const Queued lowest = queue.pop();
         for_neighbours(lowest.index, nx, ny, [&](std::uint32_t n) {
             if (done[n] != 0) {
                 return;
@@ -97,7 +70,7 @@ void flood_with_epsilon(const Field2D<double>& z, const DepressionFill& fill, Fi
                 throw std::invalid_argument(
                     "route_flow: the heights are too large for routing_epsilon_m");
             }
-            push(surface[n], n);
+            queue.push(surface[n], n);
         });
     }
 }
@@ -115,10 +88,10 @@ void find_receivers(const Field2D<double>& s, const Field2D<std::uint8_t>& base_
     const double straight_m = s.dx();
     const double diagonal_m = std::sqrt(2.0) * s.dx();
 
-    for (std::uint32_t k = 0; k < count; ++k) {
+    const auto find = [&](std::uint32_t k) {
         receiver[k] = k;
         if (base[k] != 0) {
-            continue;
+            return;
         }
         double steepest = 0.0;
         for_neighbours(k, nx, ny, [&](std::uint32_t n) {
@@ -139,7 +112,12 @@ void find_receivers(const Field2D<double>& s, const Field2D<std::uint8_t>& base_
         if (receiver[k] == k) {
             throw std::logic_error("route_flow: a cell has no lower neighbour");
         }
-    }
+    };
+    parallel_for(count, cells_per_task, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t k = begin; k < end; ++k) {
+            find(static_cast<std::uint32_t>(k));
+        }
+    });
 }
 
 // Builds donor_start and donors from the receivers, by a counting sort.
@@ -196,24 +174,69 @@ void order_stack(FlowRouting& routing) {
     }
 }
 
+// RECEIVERS, DONORS and STACK of a routing whose surface is set.
+void order_routing(const Field2D<std::uint8_t>& base_level, FlowRouting& routing) {
+    const Field2D<double>& s = routing.surface;
+    routing.receiver = Field2D<std::uint32_t>(s.nx(), s.ny(), s.dx(), s.origin_x(), s.origin_y());
+    find_receivers(s, base_level, routing.receiver);
+    list_donors(routing);
+    order_stack(routing);
+}
+
+void set_max_lift(const DepressionFill& fill, FlowRouting& routing) {
+    const auto s = routing.surface.values();
+    for (std::size_t k = 0; k < s.size(); ++k) {
+        routing.max_lift_m = std::max(routing.max_lift_m, s[k] - fill.filled.values()[k]);
+    }
+}
+
+Field2D<double> empty_surface(const Field2D<double>& z) {
+    return {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()};
+}
+
 }  // namespace
 
 FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
     check_input(z, fill);
 
     FlowRouting routing;
-    routing.surface = Field2D<double>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y());
-    flood_with_epsilon(z, fill, routing.surface);
-    for (std::size_t k = 0; k < z.size(); ++k) {
-        routing.max_lift_m = std::max(routing.max_lift_m,
-                                      routing.surface.values()[k] - fill.filled.values()[k]);
-    }
-
-    routing.receiver = Field2D<std::uint32_t>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y());
-    find_receivers(routing.surface, fill.base_level, routing.receiver);
-    list_donors(routing);
-    order_stack(routing);
+    routing.surface = empty_surface(z);
+    flood_with_epsilon(z, fill.sea, fill.base_level, routing.surface);
+    set_max_lift(fill, routing);
+    order_routing(fill.base_level, routing);
     return routing;
+}
+
+FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
+                               std::vector<Timing>& timings) {
+    using Clock = std::chrono::steady_clock;
+    const auto start = Clock::now();
+    FilledAndRouted result;
+    result.fill = detail::mark_base_level(z, boundary);
+    const double marking_s = seconds_since(start);
+    result.routing.surface = empty_surface(z);
+    double fill_s = 0.0;
+    double routing_s = 0.0;
+    // The fill's flood and the routing share only the sea and the base level,
+    // which neither changes.
+    parallel_invoke(
+        [&] {
+            const auto begun = Clock::now();
+            detail::flood_filled(z, result.fill);
+            fill_s = marking_s + seconds_since(begun);
+        },
+        [&] {
+            const auto begun = Clock::now();
+            flood_with_epsilon(z, result.fill.sea, result.fill.base_level,
+                               result.routing.surface);
+            order_routing(result.fill.base_level, result.routing);
+            routing_s = seconds_since(begun);
+        });
+    const auto begun = Clock::now();
+    set_max_lift(result.fill, result.routing);  // needs both
+    timings.push_back({"fill", fill_s});
+    timings.push_back({"routing", routing_s + seconds_since(begun)});
+    return result;
 }
 
 void add_routing_fields(Snapshot& snapshot, const DepressionFill& fill,

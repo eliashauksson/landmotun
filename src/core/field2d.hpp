@@ -115,4 +115,11 @@ private:
     std::vector<T> data_;
 };
 
+// Whether two fields have the same cells at the same places.
+template <typename A, typename B>
+bool same_grid(const Field2D<A>& a, const Field2D<B>& b) {
+    return a.nx() == b.nx() && a.ny() == b.ny() && a.dx() == b.dx() &&
+           a.origin_x() == b.origin_x() && a.origin_y() == b.origin_y();
+}
+
 }  // namespace lm

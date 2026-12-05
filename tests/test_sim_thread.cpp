@@ -14,6 +14,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/hash.hpp"
+#include "core/units.hpp"
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
@@ -134,6 +135,106 @@ TEST_CASE("sim thread: a run through the handover is lmcli run bit for bit", "[s
     REQUIRE(file_bytes(ours) == file_bytes(theirs));
 }
 
+// The worker keeps a picture's water for the next step. It must not outlast the
+// edges or the world it was computed for.
+TEST_CASE("sim thread: kept water is not used for other edges", "[session]") {
+    const lm::Config config = check_config();
+    lm::Config closed = config;
+    closed.boundary.east = lm::EdgeKind::closed;
+    closed.boundary.north = lm::EdgeKind::closed;
+    REQUIRE_FALSE(closed.boundary == config.boundary);
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);  // the picture's water is now kept, with config's edges
+    sim.step(lm::run_settings(closed));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+
+    World expected = run_alone(config, 1);
+    const lm::RunSettings settings = lm::run_settings(closed);
+    lm::CommandQueue commands;
+    lm::run(expected, commands, settings.boundary, settings.erosion, settings.hillslope,
+            settings.dt_s, 1);
+    check_same(seen.picture->map.world, expected);
+}
+
+TEST_CASE("sim thread: kept water is not used for an adopted world", "[session]") {
+    const lm::Config config = check_config();
+    lm::Config other = config;
+    other.terrain.seed += 1;
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    sim.adopt(lm::generate_world(other));  // the same grid and edges
+    sim.step(lm::run_settings(other));
+    poll_until(sim, seen, [&] { return seen.status.idle && seen.status.steps == 1; });
+    REQUIRE(seen.errors.empty());
+    check_same(seen.picture->map.world, run_alone(other, 1));
+}
+
+// A picture shares its water with the worker, whose next step reads it.
+TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it", "[session]") {
+    const lm::Config config = check_config();
+    const lm::RunSettings settings = lm::run_settings(config);
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    const lm::MapData first = std::move(seen.picture->map);
+    sim.step(settings);
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE(seen.status.steps == 3);
+
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater expected = lm::ground_water(
+        first.elevation, config.boundary, first.world.forcing.rain_m_per_yr, timings);
+    const lm::GroundWater& water = *first.water;
+    REQUIRE(water.boundary == expected.boundary);
+    REQUIRE(water.rain_m_per_yr == expected.rain_m_per_yr);
+    REQUIRE(lm::hash_field(water.fill.filled) == lm::hash_field(expected.fill.filled));
+    REQUIRE(lm::hash_field(water.fill.lake_depth) == lm::hash_field(expected.fill.lake_depth));
+    REQUIRE(lm::hash_field(water.routing.receiver) == lm::hash_field(expected.routing.receiver));
+    REQUIRE(water.routing.stack == expected.routing.stack);
+    REQUIRE(lm::hash_field(water.drainage.area_m2) ==
+            lm::hash_field(expected.drainage.area_m2));
+    // The rest of the routing is not kept.
+    REQUIRE(water.routing.surface.empty());
+    REQUIRE(water.routing.donors.capacity() == 0);
+    REQUIRE(water.routing.donor_start.capacity() == 0);
+}
+
+TEST_CASE("sim thread: water kept across a refused step still gives lmcli's world",
+          "[session]") {
+    const lm::Config config = check_config();
+    lm::Config overflowing = config;
+    overflowing.erosion.k = 1e305;
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);  // the picture's water is now kept
+    sim.set_forcing_now(CommandKind::set_rain, 2.5);
+    sim.step(lm::run_settings(overflowing));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.size() == 1);
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.size() == 1);
+    REQUIRE(seen.status.steps == 2);
+
+    lm::CommandQueue commands;
+    commands.push({config.time.dt_yr * lm::seconds_per_year, CommandKind::set_rain, 2.5});
+    check_same(seen.picture->map.world, run_alone(config, 2, commands));
+}
+
 TEST_CASE("sim thread: a forcing change acts from the next step", "[session]") {
     const lm::Config config = check_config();
     const lm::RunSettings settings = lm::run_settings(config);
@@ -181,9 +282,9 @@ TEST_CASE("sim thread: pictures taken during a run are whole", "[session]") {
             last = seen.picture->steps;
             ++pictures;
             REQUIRE(lm::hash_field(map.elevation) == lm::hash_field(map.world.elevation()));
-            REQUIRE(map.fill.filled.nx() == config.map.nx);
-            REQUIRE(map.drainage.area_m2.ny() == config.map.ny);
-            REQUIRE(map.receiver.nx() == config.map.nx);
+            REQUIRE(map.water->fill.filled.nx() == config.map.nx);
+            REQUIRE(map.water->drainage.area_m2.ny() == config.map.ny);
+            REQUIRE(map.water->routing.receiver.nx() == config.map.nx);
             seen.picture.reset();
         }
         return last >= 20;

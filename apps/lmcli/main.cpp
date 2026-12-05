@@ -231,7 +231,7 @@ void print_route_report(const lm::Field2D<double>& z, double rain,
               << std::setprecision(6) << "largest drainage area " << largest_area_m2 / 1e6
               << " km2\n"
               << "largest discharge " << largest_discharge << " m3/s\n"
-              << "time per stage (s)\n";
+              << "time per stage (s); fill and routing run side by side\n";
     lmcli::print_timings(timings);
 }
 
@@ -247,12 +247,11 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
     const lm::World world = timed("terrain", [&] { return lm::generate_world(config); });
     // A copy of the bedrock while there is no sediment; too short to time apart.
     const lm::Field2D<double> z = world.elevation();
-    const lm::DepressionFill fill =
-        timed("fill", [&] { return lm::fill_depressions(z, config.boundary); });
-    const lm::FlowRouting routing = timed("routing", [&] { return lm::route_flow(z, fill); });
     const double rain = config.climate.rain_m_per_yr;
-    const lm::Drainage drainage =
-        timed("drainage", [&] { return lm::accumulate_drainage(routing, fill, rain); });
+    const lm::GroundWater water = lm::ground_water(z, config.boundary, rain, timings);
+    const lm::DepressionFill& fill = water.fill;
+    const lm::FlowRouting& routing = water.routing;
+    const lm::Drainage& drainage = water.drainage;
 
     if (snapshot_path) {
         const lm::ScopedTimer timer("save", timings);

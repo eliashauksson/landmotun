@@ -13,8 +13,8 @@ Where rain goes on fixed ground: the sea, the lakes, each cell's drainage area a
 Every step connects a cell to its 8 neighbours. Edges do not wrap around.
 
 1. **Outlets, sea and base level.** Water leaves the map only at cells on outlet edges. **Sea** is ground at or below 0 m that connects to an outlet cell through such ground. **Base level** is the sea cells and the outlet cells.
-2. **Fill** (Priority-Flood; Barnes, Lehman & Mulla 2014). The **filled surface** is the lowest height water must reach at a cell to find a way to base level. `lake_depth = filled - z`, except that it is 0 on sea. Heights are copied exactly, so lakes are flat.
-3. **Routing surface** (Priority-Flood+ε). A second flood of the same ground. Each cell is reached from a neighbour at level `L`, and gets `z` if `z > L`, else `L + ε`, with `ε = 1e-6 m`. Every cell that is not base level then has a strictly lower neighbour.
+2. **Fill** (Priority-Flood with a plain list for the cells of a depression; Barnes, Lehman & Mulla 2014). The **filled surface** is the lowest height water must reach at a cell to find a way to base level. `lake_depth = filled - z`, except that it is 0 on sea. Heights are copied exactly, so lakes are flat.
+3. **Routing surface** (Priority-Flood+ε). A second flood of the same ground, run beside the first on another thread; cells leave its queue lowest level first, then lowest index. Each cell is reached from a neighbour at level `L`, and gets `z` if `z > L`, else `L + ε`, with `ε = 1e-6 m`. Every cell that is not base level then has a strictly lower neighbour.
 4. **Receivers** (D8; O'Callaghan & Mark 1984). Each cell passes all its water to the neighbour with the steepest slope on the routing surface. Diagonal distances are `sqrt(2) * dx`. Among equal slopes, the lowest cell index wins. A base-level cell is its own receiver: flow ends there.
 5. **Stack** (Braun & Willett 2013, section 2). An order that holds every cell once, each after its receiver. Walked backwards, it visits every cell before its receiver.
 6. **Drainage.** The number of upstream cells (the cell included) is summed along the stack. Then:
@@ -140,22 +140,24 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 | Tilted planes, √2 diagonals, D8 ties, plateau, filled lake, cut-off basin, sea, closed edges, tiny drops, ground just above a flat, a 200 000-cell river, same result twice, flow directions, snapshots, bad input | `tests/test_flow.cpp` |
 | Area grows linearly down a ramp; a symmetric cone drains symmetrically; the ledger closes on terrain; every field follows its definition; zero rain; bad input; snapshots | `tests/test_drainage.cpp` |
 | Compensated sums and the ledger's residual | `tests/test_ledger.cpp` |
+| The floods' queue against a queue of (level, index); the routing surface on terraced ground against a flood with that queue; the same results with 1, 2, 3 and 8 threads | `tests/test_parallel.cpp` |
 
 `ctest` runs `check_routing.py` on `configs/check-64.toml`, as generated and after a 10 000 yr run (tests `python: check_routing.py on check-64` and `... on a run of check-64`). For any other config, run it by hand. A change of definition goes into the headers first, then into the script from the headers.
 
 ## Cost
 
-Release on the development machine (i7-1165G7, mains power, `powersave` governor), single-threaded, default settings (51.2 km), `lmcli route` without `--save`, median of 3 runs (S20). Seconds:
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after the speed step. Seconds. Fill and routing run side by side, so the stages add up to more than the wall time.
 
-| Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory |
-|---|---|---|---|---|---|---|
-| 512² | 0.12 | 0.04 | 0.05 | 0.005 | 0.22 | 25 MiB |
-| 1024² | 0.48 | 0.17 | 0.22 | 0.022 | 0.90 | 89 MiB |
-| 2048² | 1.91 | 0.75 | 0.91 | 0.089 | 3.72 | 342 MiB |
-| 4096² | 7.66 | 3.29 | 3.87 | 0.38 | 15.46 | 1.34 GiB |
+| Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory | Wall time before (S28) |
+|---|---|---|---|---|---|---|---|
+| 512² | 0.019 | 0.029 | 0.033 | 0.005 | 0.07 | 26 MiB | 0.22 |
+| 1024² | 0.076 | 0.12 | 0.14 | 0.021 | 0.27 | 92 MiB | 0.91 |
+| 2048² | 0.30 | 0.52 | 0.56 | 0.084 | 1.10 | 351 MiB | 3.70 |
+| 4096² | 1.21 | 2.47 | 2.67 | 0.37 | 4.85 | 1.35 GiB | 15.42 |
 
-- At 4096² (`perf`), the priority queue took 43 % of the fill's samples and 38 % of the routing's. Within routing, the ε flood took 78 %. Nothing has been optimised.
-- The results alone take 18 bytes per cell (fill), 24 (routing) and 20 (drainage). `route` was not run at 16384²; scaled from 4096², it would peak at about 21 GiB (an estimate).
+- Terrain rows, the receivers and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
+- Both floods take cells from a radix heap (`src/sim/neighbours.hpp`). Before it, at 4096² (S20, `perf`), a binary heap took about 40 % of each flood.
+- The results alone take 18 bytes per cell (fill), 24 (routing) and 20 (drainage). `route` was not run at 16384²; scaled from 4096², it would peak at about 22 GiB (an estimate).
 
 ## Outputs
 

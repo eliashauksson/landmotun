@@ -160,6 +160,7 @@ void SimThread::work() {
         waiting_ = false;
         if (adopted_) {
             world_ = std::exchange(adopted_, std::nullopt);
+            water_.reset();
             stale_ = false;
         } else if (job_) {
             // Before a picture of the run it stops, so that it is not kept waiting.
@@ -198,7 +199,10 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
         map.config_text = stepped_with_.config_text;
         picture.copy_s = seconds_since(start);
         const auto water = Clock::now();
-        hydrology_map(map, stepped_with_.boundary);
+        std::vector<Timing> timings;
+        show_water(map, ground_water(map.elevation, stepped_with_.boundary,
+                                     map.world.forcing.rain_m_per_yr, timings));
+        water_ = map.water;
         picture.water_s = seconds_since(water);
     });
     picture.step_s = step_s_;
@@ -214,6 +218,9 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
 void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     const Job job = std::move(*job_);  // job_ stays set, so that the caller sees busy
     lock.unlock();
+    // Let go while the new map is made: its memory is freed if no picture holds
+    // it too. After a failure the next step computes it again.
+    water_.reset();
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
         const auto start = Clock::now();
@@ -253,7 +260,10 @@ void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
                 commands.push(change);
             }
             const RunResult result = run(*world_, commands, settings.boundary, settings.erosion,
-                                         settings.hillslope, settings.dt_s, 1);
+                                         settings.hillslope, settings.dt_s, 1, water_.get());
+            // The ground has changed. After a refused step it has not, and the
+            // water stays for the next.
+            water_.reset();
             stepped = true;
             if (!result.rock_balances()) {
                 throw std::runtime_error("the rock ledger does not balance");

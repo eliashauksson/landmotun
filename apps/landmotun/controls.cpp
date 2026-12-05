@@ -46,8 +46,8 @@ std::string save(const ControlsState& state) {
     }
     // As `lmcli route --save`: the water goes along as records, for scripts.
     lm::Snapshot snapshot = lm::to_snapshot(state.map.world, state.map.config_text);
-    lm::add_drainage_fields(snapshot, state.map.drainage);
-    lm::add_lake_depth_field(snapshot, state.map.fill);
+    lm::add_drainage_fields(snapshot, state.map.water->drainage);
+    lm::add_lake_depth_field(snapshot, state.map.water->fill);
     lm::write_snapshot(path, snapshot);
     // While a run plays, the map is the last picture of it.
     return "saved " + path.string() + " (at " +
@@ -231,7 +231,7 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& 
     exaggeration_row(views.exaggeration);
     drainage_rows(renderer, map, views.mode);
     if (ImGui::Button("Fit (Home)")) {
-        fit_camera(views, map.fill.filled, renderer, viewport);
+        fit_camera(views, map.water->fill.filled, renderer, viewport);
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
@@ -269,8 +269,8 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
     ImGui::Text("x %.3f km, y %.3f km", pointer->x / 1000.0, pointer->y / 1000.0);
     ImGui::Text("elevation %.2f m  (%s)", z, lm::python_float(z).c_str());
 
-    const bool sea = map.fill.sea.at(i, j) != 0;
-    const double depth = map.fill.lake_depth.at(i, j);
+    const bool sea = map.water->fill.sea.at(i, j) != 0;
+    const double depth = map.water->fill.lake_depth.at(i, j);
     if (sea) {
         ImGui::Text("lake depth: sea");
     } else if (depth > 0.0) {
@@ -278,13 +278,13 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
     } else {
         ImGui::Text("lake depth: none");
     }
-    const double area = map.drainage.area_m2.at(i, j);
+    const double area = map.water->drainage.area_m2.at(i, j);
     // The exact number is in m^2, as snapshots hold it.
     probe_value("area", area / 1e6, "km2", area, " m2");
-    const double discharge = map.drainage.discharge_m3_s.at(i, j);
+    const double discharge = map.water->drainage.discharge_m3_s.at(i, j);
     probe_value("discharge", discharge, "m3/s", discharge, "");
 
-    const lm::FlowDirection flow = lm::flow_direction(map.receiver, i, j);
+    const lm::FlowDirection flow = lm::flow_direction(map.water->routing.receiver, i, j);
     if (flow == lm::FlowDirection::none) {
         // Only base-level cells are their own receivers.
         ImGui::Text("flow: ends here (%s)", sea ? "sea" : "outlet");
@@ -481,7 +481,8 @@ void update_camera(ViewState& views, const lm::Field2D<double>& surface,
 }
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
-    renderer.upload(next.elevation, next.fill, next.drainage.area_m2, next.receiver);
+    renderer.upload(next.elevation, next.water->fill, next.water->drainage.area_m2,
+                    next.water->routing.receiver);
     state.map = std::move(next);
 }
 
