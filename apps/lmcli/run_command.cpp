@@ -180,7 +180,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
               << world.time_s / lm::seconds_per_year << " yr\n";
     print_processes(forcing, config, result, from.has_value(), loaded.forcing_from_fallback);
     print_rock_ledger(result);
-    std::cout << "time per stage (s), all steps\n";
+    std::cout << "time per stage (s), all steps; fill and routing run side by side\n";
     print_timings(result.timings);
     if (!result.rock_balances()) {
         std::cerr << "lmcli: error: the rock ledger does not balance\n";

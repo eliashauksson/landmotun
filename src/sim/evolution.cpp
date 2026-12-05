@@ -271,6 +271,7 @@ bool water_fits(const GroundWater& water, const Field2D<double>& ground,
     const Field2D<double>& filled = water.fill.filled;
     return water.boundary == boundary && filled.nx() == ground.nx() &&
            filled.ny() == ground.ny() && filled.dx() == ground.dx() &&
+           filled.origin_x() == ground.origin_x() && filled.origin_y() == ground.origin_y() &&
            water.routing.stack.size() == ground.size();
 }
 
@@ -309,8 +310,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
             const ScopedTimer timer("drainage", timings);
             step.water.drainage =
                 accumulate_drainage(step.water.routing, step.water.fill, rain);
+            step.water.rain_m_per_yr = rain;
         }
-    } else if (erodes) {
+    } else if (water.reset(); erodes) {  // water that does not fit is freed first
         step.water = ground_water(world.elevation(), boundary, rain, timings);
     } else {
         const Field2D<double> ground = world.elevation();

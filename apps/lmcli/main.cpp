@@ -231,7 +231,7 @@ void print_route_report(const lm::Field2D<double>& z, double rain,
               << std::setprecision(6) << "largest drainage area " << largest_area_m2 / 1e6
               << " km2\n"
               << "largest discharge " << largest_discharge << " m3/s\n"
-              << "time per stage (s)\n";
+              << "time per stage (s); fill and routing run side by side\n";
     lmcli::print_timings(timings);
 }
 

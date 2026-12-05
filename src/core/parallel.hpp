@@ -11,7 +11,9 @@
 //     another writes.
 //   - No sum is built up across chunks: a floating-point sum depends on its
 //     order. Add up in one thread, in the serial order.
-// Test "threads do not change results" holds the users to this.
+// Test "threads do not change results" (tests/test_parallel.cpp) holds the
+// users in lm_sim to this. Nothing tests the one in lm_render (the texel arrays
+// of MapRenderer::upload).
 //
 // The calling thread runs chunks itself, and waits only for chunks that other
 // threads are already running. So a chunk may itself call these functions, and

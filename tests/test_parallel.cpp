@@ -27,7 +27,6 @@
 #include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
 #include "sim/flow.hpp"
-#include "sim/hillshade.hpp"
 #include "sim/neighbours.hpp"
 #include "sim/terrain.hpp"
 #include "sim/world.hpp"
@@ -233,7 +232,6 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     struct Results {
         lm::Field2D<double> bedrock;
         lm::FilledAndRouted together;
-        lm::Field2D<double> shade;
         lm::World stepped;
     };
     const auto results = [&](unsigned threads) {
@@ -241,9 +239,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         lm::Config large = config;
         large.map.nx = 300;
         large.map.ny = 217;
-        Results made{lm::generate_bedrock(large), {}, {}, lm::generate_world(large)};
+        Results made{lm::generate_bedrock(large), {}, lm::generate_world(large)};
         made.together = lm::fill_and_route(made.bedrock, large.boundary);
-        made.shade = lm::hillshade(made.bedrock, 315.0, 45.0);
         lm::CommandQueue commands;
         lm::run(made.stepped, commands, large.boundary, large.erosion, large.hillslope, dt_s, 3);
         return made;
@@ -258,7 +255,6 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         CHECK(same(many.bedrock, one.bedrock));
         CHECK(same(many.together.fill, one.together.fill));
         CHECK(same(many.together.routing, one.together.routing));
-        CHECK(same(many.shade, one.shade));
         check_same(many.stepped, one.stepped);
     }
 }

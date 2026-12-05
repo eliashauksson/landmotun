@@ -219,6 +219,7 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
 void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     const Job job = std::move(*job_);  // job_ stays set, so that the caller sees busy
     lock.unlock();
+    water_.reset();  // the new map needs the memory; after a failure it is computed again
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
         const auto start = Clock::now();

@@ -92,7 +92,7 @@ landmotun/
 | Naming | C++ namespace `lm`; snapshot extension `.lmsnap`. |
 | Reproducibility | `-ffp-contract=off`; never `-ffast-math`; never `std::` random distributions, whose output differs between library implementations. Golden hashes are recorded per build preset. |
 | Command queue (D12) | **Not in these milestones**, since nothing edits a running world yet. It arrives in M3. |
-| Multithreading | Not yet. The timing results from S20 decide where it goes first. |
+| Multithreading | One `std::thread` pool since the speed step (rules in `src/core/parallel.hpp`). Results are the same for any number of threads. |
 
 ---
 
@@ -115,7 +115,7 @@ landmotun/
   - Top-level `CMakeLists.txt`: C++20 with `CMAKE_CXX_EXTENSIONS OFF`, `compile_commands.json` exported, executables in `build/<preset>/bin`.
   - `CMakePresets.json` with two presets:
     - `debug`: `-O0 -g`, AddressSanitizer and UBSan.
-    - `release`: `-O2`.
+    - `release`: `-O2` (`-O3` since the speed step).
   - An INTERFACE target `lm_warnings`: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` and `-ffp-contract=off`.
   - `lm_core` with `lm::version_string()`, using a header CMake generates with the git commit hash.
   - `lmcli` supporting `--version`.

@@ -27,11 +27,10 @@
 // cell that fails to reach a root shows up in the residual.
 
 #include <cstdint>
-
-#include "core/field2d.hpp"
 #include <vector>
 
 #include "core/config.hpp"
+#include "core/field2d.hpp"
 #include "core/ledger.hpp"
 #include "core/snapshot.hpp"
 #include "core/timer.hpp"
