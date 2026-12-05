@@ -16,9 +16,10 @@
 // and is reported, and so is a step whose rock ledger does not balance.
 //
 // PICTURES. A Picture is a copy of the world after a step, with its water
-// computed. The worker keeps that water for the next step, whose ground it is,
-// so it is computed once (water_, gone whenever the world is stepped or
-// replaced). While the run plays, one is made only when the last one has been
+// computed. The worker keeps hold of that water for the next step, whose ground
+// it is, so it is computed and held once: the picture and the worker (water_,
+// let go of whenever the world is stepped or replaced) share it, and since both
+// threads then read it, nothing changes it (MapData::water is const). While the run plays, one is made only when the last one has been
 // taken, so that steps are not slowed by pictures nobody sees. Once the run has
 // stopped, the latest state is always published. A newer picture replaces an
 // untaken one.
@@ -40,6 +41,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -179,7 +181,7 @@ private:
     std::optional<World> world_;
     // The water of the world's ground as it is now, from its last picture, for
     // the next step.
-    std::optional<GroundWater> water_;
+    std::shared_ptr<const GroundWater> water_;
     RunSettings stepped_with_;  // the settings of the last step made
     bool stale_ = false;        // the world has been stepped since the last picture
     double step_s_ = 0.0;       // how long the last step made took

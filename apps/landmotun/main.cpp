@@ -169,11 +169,11 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
     // First, so that the whole frame sees one map.
     const lm::MapExtent shown = map.extent();
     if (apply_sim_update(controls, map)) {
-        seat_target(views, controls.map.fill.filled, map.extent());
+        seat_target(views, controls.map.water->fill.filled, map.extent());
     }
     handle_keys(controls, views, drags);
     const std::optional<lm::WorldPoint> pointer =
-        handle_view_input(views, drags, controls.map.fill.filled, map, frame);
+        handle_view_input(views, drags, controls.map.water->fill.filled, map, frame);
     controls_panel(controls, map, views, frame.viewport, pointer);
     // A new grid is refitted. The same grid keeps the view, so that two seeds
     // can be compared in place.
@@ -181,7 +181,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
         views.flat = lm::fit_view(map.extent(), frame.viewport);
         views.camera_fitted = false;
     }
-    update_camera(views, controls.map.fill.filled, map, frame.viewport);
+    update_camera(views, controls.map.water->fill.filled, map, frame.viewport);
     exaggeration_notice(views);
     time_notice(controls);
     ImGui::Render();
@@ -265,8 +265,8 @@ int run(const Options& options) {
     // Declared after the window, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     const lm::TerrainRenderer terrain(LM_SHADER_DIR);
-    map.upload(controls.map.elevation, controls.map.fill, controls.map.drainage.area_m2,
-               controls.map.receiver);
+    map.upload(controls.map.elevation, controls.map.water->fill,
+               controls.map.water->drainage.area_m2, controls.map.water->routing.receiver);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation);
     }

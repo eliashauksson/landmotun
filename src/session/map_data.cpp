@@ -19,21 +19,19 @@ std::string boundary_text(const BoundaryConfig& boundary) {
 
 }  // namespace
 
-void show_water(MapData& map, const BoundaryConfig& boundary, DepressionFill fill,
-                Field2D<std::uint32_t> receiver, Drainage drainage) {
-    map.boundary = boundary;
-    map.fill = std::move(fill);
-    map.lakes = summarise_lakes(map.fill);
-    map.receiver = std::move(receiver);
-    map.drainage = std::move(drainage);
+void show_water(MapData& map, GroundWater water) {
+    // Move-assigned from new ones, which frees the memory.
+    water.routing.surface = Field2D<double>();
+    water.routing.donor_start = std::vector<std::uint32_t>();
+    water.routing.donors = std::vector<std::uint32_t>();
+    map.water = std::make_shared<const GroundWater>(std::move(water));
+    map.lakes = summarise_lakes(map.water->fill);
 }
 
 void hydrology_map(MapData& map, const BoundaryConfig& boundary) {
     std::vector<Timing> timings;
-    GroundWater water =
-        ground_water(map.elevation, boundary, map.world.forcing.rain_m_per_yr, timings);
-    show_water(map, boundary, std::move(water.fill), std::move(water.routing.receiver),
-               std::move(water.drainage));
+    show_water(map,
+               ground_water(map.elevation, boundary, map.world.forcing.rain_m_per_yr, timings));
 }
 
 MapData generate_map(const Config& config) {
@@ -81,7 +79,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     hydrology_map(next, settings.config.boundary);
     result.settings = settings.config;
     const Forcing& forcing = next.world.forcing;
-    result.message = "loaded " + path.string() + "\nboundary: " + boundary_text(next.boundary) +
+    result.message = "loaded " + path.string() + "\nboundary: " + boundary_text(next.water->boundary) +
                      "\nuplift " + toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
                      toml_float(forcing.rain_m_per_yr) + " m/yr" +
                      (forcing_from_panel ? " (from the panel: the snapshot has no forcing)"
@@ -102,7 +100,7 @@ Config run_config(const Config& panel_settings, const MapData& map) {
     header.config_text = map.config_text;
     Config config = panel_settings;
     config.map = settings_from_snapshot(header, panel_settings).config.map;
-    config.boundary = map.boundary;
+    config.boundary = map.water->boundary;
     return config;
 }
 

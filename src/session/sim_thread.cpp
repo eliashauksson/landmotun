@@ -200,10 +200,9 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
         picture.copy_s = seconds_since(start);
         const auto water = Clock::now();
         std::vector<Timing> timings;
-        water_ = ground_water(map.elevation, stepped_with_.boundary,
-                              map.world.forcing.rain_m_per_yr, timings);
-        show_water(map, stepped_with_.boundary, water_->fill, water_->routing.receiver,
-                   water_->drainage);
+        show_water(map, ground_water(map.elevation, stepped_with_.boundary,
+                                     map.world.forcing.rain_m_per_yr, timings));
+        water_ = map.water;
         picture.water_s = seconds_since(water);
     });
     picture.step_s = step_s_;
@@ -259,9 +258,9 @@ void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
                 commands.push(change);
             }
             // The step changes the ground, so the water is given up.
+            const std::shared_ptr<const GroundWater> water = std::exchange(water_, nullptr);
             const RunResult result = run(*world_, commands, settings.boundary, settings.erosion,
-                                         settings.hillslope, settings.dt_s, 1,
-                                         std::exchange(water_, std::nullopt));
+                                         settings.hillslope, settings.dt_s, 1, water.get());
             stepped = true;
             if (!result.rock_balances()) {
                 throw std::runtime_error("the rock ledger does not balance");

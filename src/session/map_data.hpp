@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <memory>
 #include <string>
 
 #include "core/config.hpp"
@@ -25,25 +26,23 @@ struct MapData {
     // once the world has been stepped, the run's config (run_config). Not the
     // panel's settings, which may have been edited since.
     std::string config_text;
-    // The edges the water was computed with: those of the config the map was
-    // generated from, or, after Load, of the settings the snapshot gave. Like
-    // config_text, not changed by editing the panel. The rain it was computed
-    // with is world.forcing's.
-    BoundaryConfig boundary;
-    DepressionFill fill;  // of elevation, with boundary
-    LakeSummary lakes;    // of fill
-    Field2D<std::uint32_t> receiver;  // FlowRouting::receiver, of fill
-    Drainage drainage;                // of that routing, with the world's rain
+    // The water of elevation, shared with whoever else needs it and never
+    // changed; set in every map that has been made. Its edges (water->boundary)
+    // are those of the config the map was generated from, or, after Load, of
+    // the settings the snapshot gave: like config_text, not changed by editing
+    // the panel. Its rain is world.forcing's. Of its routing only receiver,
+    // stack and max_lift_m are kept: the rest was only needed to make them.
+    std::shared_ptr<const GroundWater> water;
+    LakeSummary lakes;  // of water->fill
 };
 
-// Puts water on the map: sets boundary, fill, lakes, receiver and drainage,
-// which must be those of ground_water of map.elevation with map.world's rain.
-void show_water(MapData& map, const BoundaryConfig& boundary, DepressionFill fill,
-                Field2D<std::uint32_t> receiver, Drainage drainage);
+// Puts water on the map: sets water, with the unused parts of its routing
+// freed, and lakes. water must be ground_water of map.elevation with
+// map.world's rain.
+void show_water(MapData& map, GroundWater water);
 
-// Computes the map's water from map.elevation and map.world's rain, and shows
-// it. The rest of the routing (surface, donors, stack) is only needed for the
-// drainage and is not kept.
+// Computes the map's water from map.elevation and map.world's rain, with the
+// edges boundary, and shows it.
 void hydrology_map(MapData& map, const BoundaryConfig& boundary);
 
 // The same world and config text as `lmcli generate`, with its water computed.

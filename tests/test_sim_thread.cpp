@@ -175,6 +175,41 @@ TEST_CASE("sim thread: kept water is not used for an adopted world", "[session]"
     check_same(seen.picture->map.world, run_alone(other, 1));
 }
 
+// A picture shares its water with the worker, whose next step reads it.
+TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it", "[session]") {
+    const lm::Config config = check_config();
+    const lm::RunSettings settings = lm::run_settings(config);
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    const lm::MapData first = std::move(seen.picture->map);
+    sim.step(settings);
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE(seen.status.steps == 3);
+
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater expected = lm::ground_water(
+        first.elevation, config.boundary, first.world.forcing.rain_m_per_yr, timings);
+    const lm::GroundWater& water = *first.water;
+    REQUIRE(water.boundary == expected.boundary);
+    REQUIRE(water.rain_m_per_yr == expected.rain_m_per_yr);
+    REQUIRE(lm::hash_field(water.fill.filled) == lm::hash_field(expected.fill.filled));
+    REQUIRE(lm::hash_field(water.fill.lake_depth) == lm::hash_field(expected.fill.lake_depth));
+    REQUIRE(lm::hash_field(water.routing.receiver) == lm::hash_field(expected.routing.receiver));
+    REQUIRE(water.routing.stack == expected.routing.stack);
+    REQUIRE(lm::hash_field(water.drainage.area_m2) ==
+            lm::hash_field(expected.drainage.area_m2));
+    // The rest of the routing is not kept.
+    REQUIRE(water.routing.surface.empty());
+    REQUIRE(water.routing.donors.capacity() == 0);
+    REQUIRE(water.routing.donor_start.capacity() == 0);
+}
+
 TEST_CASE("sim thread: a forcing change acts from the next step", "[session]") {
     const lm::Config config = check_config();
     const lm::RunSettings settings = lm::run_settings(config);
@@ -222,9 +257,9 @@ TEST_CASE("sim thread: pictures taken during a run are whole", "[session]") {
             last = seen.picture->steps;
             ++pictures;
             REQUIRE(lm::hash_field(map.elevation) == lm::hash_field(map.world.elevation()));
-            REQUIRE(map.fill.filled.nx() == config.map.nx);
-            REQUIRE(map.drainage.area_m2.ny() == config.map.ny);
-            REQUIRE(map.receiver.nx() == config.map.nx);
+            REQUIRE(map.water->fill.filled.nx() == config.map.nx);
+            REQUIRE(map.water->drainage.area_m2.ny() == config.map.ny);
+            REQUIRE(map.water->routing.receiver.nx() == config.map.nx);
             seen.picture.reset();
         }
         return last >= 20;

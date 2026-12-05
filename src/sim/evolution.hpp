@@ -153,7 +153,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <optional>
 #include <vector>
 
 #include "core/config.hpp"
@@ -220,13 +219,16 @@ ErosionReport erode_stream_power(Field2D<double>& bedrock, const DepressionFill&
 // overflow, sediment that is not 0 while erosion or diffusion runs, and ground
 // or edges that fill_depressions or route_flow reject.
 //
-// water, if given, is used in place of computing step 1's, and must be
+// water, if not null, is used in place of computing step 1's, and must be
 // ground_water of world.elevation() as it is now: only its edges and grid are
-// checked, and water that fails that check is computed anew, as is the drainage
-// if its rain is not the world's. Its stages then have no time.
+// checked, and water that fails that check is not used, nor is its drainage if
+// its rain is not the world's; the step then computes its own. What is used has
+// no time. water is only read, and only fill, routing.receiver, routing.stack
+// and drainage of it (so the rest of the routing may have been dropped); it
+// must not change during the call.
 StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
                    const HillslopeConfig& hillslope, double dt_s, std::vector<Timing>& timings,
-                   std::optional<GroundWater> water = std::nullopt);
+                   const GroundWater* water = nullptr);
 
 struct RunResult {
     std::int64_t steps = 0;
@@ -260,7 +262,7 @@ struct RunResult {
 // advance).
 RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
               const ErosionConfig& erosion, const HillslopeConfig& hillslope, double dt_s,
-              std::int64_t steps, std::optional<GroundWater> water = std::nullopt);
+              std::int64_t steps, const GroundWater* water = nullptr);
 
 // The number of steps of dt_yr years that make up `years`. years / dt_yr must
 // be a whole number to within 1e-9 of itself, and within 0.001 of a step,
