@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S28 (buffer and M3 review) is approved and merged into `main`. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). Next is M4, whose steps are drafted and wait for approval.
+An extra speed step (between S28 and S29) is on branch `step/speed`, waiting for the user's review. S28 is merged into `main`; M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are drafted and wait for approval.
 
 ## Done
 
@@ -39,6 +39,7 @@ S28 (buffer and M3 review) is approved and merged into `main`. M0, M1, M1b, M2 a
 - S26: hillslope diffusion (`[hillslope] diffusivity_m2_per_yr`, explicit substeps; lake, sea and outlet cells fixed). 331 tests. Approved 2026-12-04.
 - S27: time-step and resolution study (`docs/studies/s27-timestep-resolution.md`), the model card `docs/models/stream-power.md` and `lmcli run --routing`. 333 tests. Approved 2026-12-04.
 - S28: buffer and M3 review (four long pieces split, a test for the shaders' copied constants, M4 drafted). 335 tests. Closes M3. Approved 2026-12-04.
+- Speed step (between S28 and S29): threads, a radix heap in both floods, water computed once per ground in the app, release `-O3`; generating and running about 3× faster, results unchanged. 344 tests. Not yet approved.
 
 ## Not yet checked
 
@@ -57,6 +58,8 @@ S28 (buffer and M3 review) is approved and merged into `main`. M0, M1, M1b, M2 a
 - S27: no time step below 1000 yr at 1024², and its runs not steady at 1 Myr; one seed and one set of rates; the slope-area plot (`out/s27/slope-area.png`, not committed) not looked at by the user as far as reported.
 - S28: the app's keys and mouse after the split (V, F1, F12, drags, wheel, Home, play) were not tried by eye, and no test covers them; nor was the overlay combo's own row in 3D.
 
+- Speed step, in the app: Generate, Play and Load by hand, and whether the window stays responsive during a Generate or a run at 4096². No `ctest` covers the texel arrays of `MapRenderer::upload`, now built on threads (`--check-shading` OK at 512² and 4096², but it draws no water or rivers). Nothing run at 16384², and no machine or compiler other than this one.
+
 ## Known limits
 
 - Results depend on cell size and are not converged at 200, 100 or 50 m: with creep, channels get steeper as cells shrink, and without it heights still grow. Large steps (10 000 yr at 100 m or finer) give clearly different maps. No step below 1000 yr was run at 50 m, and its runs were not steady at 1 Myr (S27, `docs/studies/s27-timestep-resolution.md`).
@@ -66,7 +69,7 @@ S28 (buffer and M3 review) is approved and merged into `main`. M0, M1, M1b, M2 a
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
 - The 3D view's drawing limits: no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
-- Quitting waits for the step, picture or new map in progress (about 5 s at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.8 s at 4096²). At 4096² a run shows a picture about every 18 s, with a peak memory of 3.05 GB (S25).
+- Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.4 s at 4096²). At 4096² a run shows a picture about every 5.7 s (17 s before the speed step), with a peak memory of 3.8 GiB (2.9 before): the worker keeps the last picture's water for the next step. Scaled to 16384², the app would need about 60 GiB (46 before), more than this machine has (an estimate).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
 - Creep into the sea or a lake is gone: no deposition, and the ground under lakes does not diffuse, until M4 (S26).
 - A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input (S26).
@@ -99,6 +102,10 @@ S28 (buffer and M3 review) is approved and merged into `main`. M0, M1, M1b, M2 a
 - **The world RNG seeding is frozen:** `make_world_rng(seed) = Xoshiro256ss(splitmix64_mix(seed ^ 0x73696d5f726e6721))`. Never seed it with the terrain seed directly, which would reuse the fBm octave draws.
 - **Snapshot compatibility:** version 2 is written; versions 1 and 2 are read. A new `f64` field or scalar keeps version 2. A layout change or a new type needs version 3. The reader requires the exact data offsets the spec gives. `world_from_snapshot` needs `bedrock`, `sediment` and the forcing scalars, and ignores other fields and scalars, so a step that adds state to `World` must save and load it there, and decide what older files without it mean.
 - **The forcing is world state** (`Forcing`, `sim/world.hpp`). `[uplift]` and `[climate]` only give a new world its starting values. Anything that uses rain or uplift for an existing world reads `world.forcing`, not the config; the app changes it only by queueing commands ("Apply uplift", "Apply rain"). A snapshot with neither forcing scalar (any version 1 file) gets the caller's fallback, which the caller must report; one with only one of them is refused.
+- **Parallel code follows the rules in `src/core/parallel.hpp`,** which keep results the same for any number of threads. One pool on `std::thread`; no OpenMP (ThreadSanitizer cannot check it).
+- **Both floods use `detail::FloodQueue` and `detail::seed_flood`** (`src/sim/neighbours.hpp`). The queue gives the (level, index) order of the routing definition, and takes only levels above the last one taken.
+- **Water handed to a step must be of the world's current ground** (`advance`, `src/sim/evolution.hpp`); only edges and grid are checked. Only the app's worker does it (`src/session/sim_thread.hpp`, PICTURES): anything new there that changes or replaces the world must drop `water_`.
+- **Release builds are `-O3`,** with `-ffp-contract=off` and without `-march=native` (`PLAN.md`: nothing CPU-specific). Link-time optimisation gained nothing (speed step).
 - **The step, command and ledger rules** are written out in `src/sim/evolution.hpp` and `src/sim/commands.hpp`. Time is built up by adding `dt_s`, which is what lets a split run match a single one. Pending commands are not saved: whoever drives the run queues them again.
 - **The erosion rules are in `sim/evolution.hpp`**, clamp order and the Newton iteration for n ≠ 1 included. `tools/python/check_step.py` is the second version of one step and reproduces them bit for bit. `ctest` runs it on one step of `check-64` at n = 1, 2 and 0.5, and at a diffusivity that needs several substeps (tests `python: check_step.py at ...`; `tests/CMakeLists.txt` makes those configs from `check-64.toml`). For any other case, run it by hand on `lmcli route <config> --save A --routing` and `lmcli run <config> --from A --years <one step> --save B`. `erode_stream_power` takes the area as an argument so that a test can supply its own.
 - **`[erosion] n` is 0.5 to 4 and required.** n = 1 (exactly) is the direct formula and must stay bit for bit (a pinned hash). The stopping test comes before the bracket test in the Newton loop; do not swap them (see S24). K's unit is m^(1 - 2m) per year for every n.
@@ -150,9 +157,10 @@ The user approves or changes the M4 steps (`IMPLEMENTATION.md`); then S29, river
 ## Open questions
 
 - None waiting for an answer now.
-- The app's Generate freeze (about 16 s at 4096², S19) was left to M3 by the user (2026-12-01). S25 moved Generate and Load to a worker thread, which keeps the window responsive without making them faster. Whether to speed them up is not decided.
+- Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
+- Speed and memory left over (speed step): the picture copies the water the worker keeps (42 bytes a cell, which could be shared); the kept water holds arrays the next step does not read (28 bytes a cell); Export at 4096² takes about 10 s in `lmcli generate`, mostly writing the PNGs, one after another; the first step after Generate or Load computes its water again.
 - Deltas and moving coasts (asked for by the user, 2026-12-03) are M4 (`IMPLEMENTATION.md`; decisions in `PLAN.md`). Research notes are in `out/research/` (not committed, claims not re-checked). Choices left open are listed under each step.
-- Long on purpose (S28), one reason per group: `write_snapshot`, `read_snapshot` and `lmio.read_snapshot` follow the file format top to bottom; `MapRenderer::upload` and `draw_pass` and `TerrainRenderer::draw` are straight-line GL setup; `fill_depressions`, `accumulate_drainage`, `erode_stream_power` and `diffuse_hillslope` each follow one written definition; `main` in `check_routing.py` reads against the headers.
+- Long on purpose (S28), one reason per group: `write_snapshot`, `read_snapshot` and `lmio.read_snapshot` follow the file format top to bottom; `MapRenderer::upload` and `draw_pass` and `TerrainRenderer::draw` are straight-line GL setup; `flood_filled`, `accumulate_drainage`, `erode_stream_power` and `diffuse_hillslope` each follow one written definition; `main` in `check_routing.py` reads against the headers.
 - Kept (S28): `Drainage::upstream_cells` (the drainage definition's count, read by tests); no shared settings struct for `run`/`advance` and no shared same-grid helper (no need yet; the copies compare different things); `check_step.py` repeats `check_routing.py`'s fill-to-drainage calls; test files each read files their own way.
 - Not done, if wanted: the worker keeps extra copies of the world (a new map carries two); diffusion's full copy of the heights (8 bytes a cell, 2 GiB at 16384², every step) could be a two-row buffer (bit identical in a throwaway benchmark), and a byte mask for fixed cells gained about 8 % there; the "stored config not used" list could come from the schema; the study runs one case at a time (about 55 min) and repeats its 176 one-step probes on every analysis.
 - The river constants in `terrain.frag` could be passed as uniforms, as the haze ones are, which would remove those copies instead of testing them (noticed by `/simplify`, S28).

@@ -473,6 +473,10 @@ PLAN.md's check for M3: steady-state slope–area and knickpoint tests pass, and
 - You review the whole milestone, then tag `m3`.
 - Claude drafts the M4 steps for your approval.
 
+## Speed step (between S28 and S29)
+
+Added 2026-12-04 at the user's request, while M4 waited for approval: make generating and running terrain as fast as possible, with results bit for bit as before. What was done is in `HISTORY.md`.
+
 ## M4: Materials and sediment (9 steps)
 
 Drafted in S28. Waiting for approval.

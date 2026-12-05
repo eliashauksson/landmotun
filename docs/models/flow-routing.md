@@ -146,17 +146,18 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 
 ## Cost
 
-Release on the development machine (i7-1165G7, mains power, `powersave` governor), single-threaded, default settings (51.2 km), `lmcli route` without `--save`, median of 3 runs (S20). Seconds:
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after the speed step. Seconds. Fill and routing run side by side, so the stages add up to more than the wall time.
 
-| Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory |
-|---|---|---|---|---|---|---|
-| 512² | 0.12 | 0.04 | 0.05 | 0.005 | 0.22 | 25 MiB |
-| 1024² | 0.48 | 0.17 | 0.22 | 0.022 | 0.90 | 89 MiB |
-| 2048² | 1.91 | 0.75 | 0.91 | 0.089 | 3.72 | 342 MiB |
-| 4096² | 7.66 | 3.29 | 3.87 | 0.38 | 15.46 | 1.34 GiB |
+| Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory | Wall time before (S28) |
+|---|---|---|---|---|---|---|---|
+| 512² | 0.020 | 0.030 | 0.034 | 0.005 | 0.07 | 26 MiB | 0.23 |
+| 1024² | 0.077 | 0.12 | 0.13 | 0.021 | 0.27 | 92 MiB | 1.00 |
+| 2048² | 0.31 | 0.52 | 0.57 | 0.084 | 1.11 | 351 MiB | 3.96 |
+| 4096² | 1.22 | 2.46 | 2.69 | 0.37 | 4.87 | 1.35 GiB | 15.39 |
 
-- At 4096² (`perf`), the priority queue took 43 % of the fill's samples and 38 % of the routing's. Within routing, the ε flood took 78 %. Nothing has been optimised.
-- The results alone take 18 bytes per cell (fill), 24 (routing) and 20 (drainage). `route` was not run at 16384²; scaled from 4096², it would peak at about 21 GiB (an estimate).
+- Terrain rows, the receivers and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
+- Both floods take cells from a radix heap (`src/sim/neighbours.hpp`). Before it, at 4096² (S20, `perf`), a binary heap took about 40 % of each flood.
+- The results alone take 18 bytes per cell (fill), 24 (routing) and 20 (drainage). `route` was not run at 16384²; scaled from 4096², it would peak at about 22 GiB (an estimate).
 
 ## Outputs
 

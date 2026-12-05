@@ -91,7 +91,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 
 ## Cost
 
-Release on the development machine (i7-1165G7), single-threaded, default config, from the stage timings of the S27 study: one step takes about 0.03 s at 256², 0.12 s at 512² and 0.53 s at 1024². Fill and routing are 84 to 85 % of it, erosion 7.7 to 8.8 %, diffusion about 3 %. At `n = 2` the erosion stage is about 4× slower (S24).
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config, after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24).
 
 ## References
 
