@@ -146,7 +146,7 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after the speed step. Seconds. Fill and routing run side by side, so the stages add up to more than the wall time.
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after the speed step. Seconds. Fill and routing run side by side, so the stages add up to more than the wall time.
 
 | Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory | Wall time before (S28) |
 |---|---|---|---|---|---|---|---|
