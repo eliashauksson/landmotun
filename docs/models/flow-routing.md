@@ -150,10 +150,10 @@ Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), def
 
 | Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory | Wall time before (S28) |
 |---|---|---|---|---|---|---|---|
-| 512² | 0.020 | 0.030 | 0.034 | 0.005 | 0.07 | 26 MiB | 0.23 |
-| 1024² | 0.077 | 0.12 | 0.13 | 0.021 | 0.27 | 92 MiB | 1.00 |
-| 2048² | 0.31 | 0.52 | 0.57 | 0.084 | 1.11 | 351 MiB | 3.96 |
-| 4096² | 1.22 | 2.46 | 2.69 | 0.37 | 4.87 | 1.35 GiB | 15.39 |
+| 512² | 0.019 | 0.029 | 0.033 | 0.005 | 0.07 | 26 MiB | 0.22 |
+| 1024² | 0.076 | 0.12 | 0.14 | 0.021 | 0.27 | 92 MiB | 0.91 |
+| 2048² | 0.30 | 0.52 | 0.56 | 0.084 | 1.10 | 351 MiB | 3.70 |
+| 4096² | 1.21 | 2.47 | 2.67 | 0.37 | 4.85 | 1.35 GiB | 15.42 |
 
 - Terrain rows, the receivers and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
 - Both floods take cells from a radix heap (`src/sim/neighbours.hpp`). Before it, at 4096² (S20, `perf`), a binary heap took about 40 % of each flood.
