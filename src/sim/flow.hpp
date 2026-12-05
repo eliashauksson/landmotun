@@ -50,6 +50,7 @@
 
 #include "core/field2d.hpp"
 #include "core/snapshot.hpp"
+#include "core/timer.hpp"
 #include "sim/depressions.hpp"
 
 namespace lm {
@@ -83,15 +84,14 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill);
 struct FilledAndRouted {
     DepressionFill fill;
     FlowRouting routing;
-    // Wall-clock time of each. Most of both runs at the same time, so the sum is
-    // more than the call took.
-    double fill_s = 0.0;
-    double routing_s = 0.0;
 };
 
 // fill_depressions and then route_flow of the same ground, with the fill's flood
 // beside the routing on two threads. The results are those of the two calls.
-FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary);
+// Appends the wall-clock times of "fill" and "routing" to timings; most of both
+// runs at the same time, so their sum is more than the call took.
+FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
+                               std::vector<Timing>& timings);
 
 // Appends the fields "filled_m", "routing_surface_m" and "receiver_index" to a
 // snapshot of the same grid as both fill and routing, else

@@ -104,23 +104,7 @@ void flood_filled(const Field2D<double>& z, DepressionFill& result) {
     std::vector<std::uint8_t> done(z.size(), 0);
     FloodQueue queue;
 
-    // Seeds: the base-level cells. The whole sea is done from the start; only
-    // its shore needs to be in the queue, which keeps the queue small when much
-    // of the map is sea.
-    for (std::uint32_t k = 0; k < count; ++k) {
-        if (base[k] == 0) {
-            continue;
-        }
-        done[k] = 1;
-        filled[k] = sea[k] != 0 ? sea_level_m : height[k];
-        bool shore = sea[k] == 0;
-        if (!shore) {
-            for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
-        }
-        if (shore) {
-            queue.push(filled[k], k);
-        }
-    }
+    detail::seed_flood(nx, ny, height, sea, base, filled, done, queue);
 
     // Take the lowest water surface reached so far, and extend it to the
     // neighbours not yet reached: a neighbour's surface is its own ground or

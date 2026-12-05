@@ -21,6 +21,7 @@
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
 #include "core/sea_level.hpp"
+#include "core/units.hpp"
 #include "io/config.hpp"
 #include "same_world.hpp"
 #include "sim/depressions.hpp"
@@ -108,7 +109,6 @@ bool same(const lm::FlowRouting& a, const lm::FlowRouting& b) {
 TEST_CASE("parallel: every range runs once, whatever the threads", "[parallel]") {
     for (const unsigned threads : {1u, 2u, 8u}) {
         const Threads set(threads);
-        REQUIRE(lm::thread_count() == threads);
         std::vector<int> runs(1000, 0);
         std::atomic<bool> as_cut{true};
         lm::parallel_for(runs.size(), 7, [&](std::size_t begin, std::size_t end) {
@@ -228,7 +228,7 @@ TEST_CASE("flow: lakes and flats route as with a plain queue", "[flow]") {
 
 TEST_CASE("parallel: threads do not change results", "[parallel]") {
     const lm::Config config = check_config();
-    const double dt_s = config.time.dt_yr * 31557600.0;
+    const double dt_s = config.time.dt_yr * lm::seconds_per_year;
     struct Results {
         lm::Field2D<double> bedrock;
         lm::FilledAndRouted together;
@@ -240,7 +240,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.map.nx = 300;
         large.map.ny = 217;
         Results made{lm::generate_bedrock(large), {}, lm::generate_world(large)};
-        made.together = lm::fill_and_route(made.bedrock, large.boundary);
+        std::vector<lm::Timing> timings;
+        made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
         lm::CommandQueue commands;
         lm::run(made.stepped, commands, large.boundary, large.erosion, large.hillslope, dt_s, 3);
         return made;

@@ -9,8 +9,11 @@
 #include <bit>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <stdexcept>
 #include <vector>
+
+#include "core/sea_level.hpp"
 
 namespace lm::detail {
 
@@ -35,7 +38,7 @@ public:
 
     void push(double level, std::uint32_t index) {
         const std::uint64_t key = key_of(level);
-        if (taken_ && key <= last_) {
+        if (key <= last_) {
             throw std::logic_error("FloodQueue: a level not above the level last taken");
         }
         buckets_[static_cast<std::size_t>(std::bit_width(key ^ last_))].push_back({level, index});
@@ -50,7 +53,6 @@ public:
         const Queued lowest = buckets_[0].back();
         buckets_[0].pop_back();
         --size_;
-        taken_ = true;
         return lowest;
     }
 
@@ -87,7 +89,6 @@ private:
 
     std::array<std::vector<Queued>, 65> buckets_;
     std::uint64_t last_ = 0;  // the key of the level last taken
-    bool taken_ = false;
     std::size_t size_ = 0;
 };
 
@@ -117,6 +118,34 @@ void for_neighbours(std::uint32_t index, int nx, int ny, Visit visit) {
             }
         }
     }
+}
+
+// Seeds a flood. Every base-level cell is done from the start, its level
+// sea_level_m on sea and its ground elsewhere. Only those with something to
+// spread to go into the queue: the whole sea away from its shore stays out,
+// which keeps the queue small when much of the map is sea. Returns whether
+// there is a base-level cell.
+inline bool seed_flood(int nx, int ny, std::span<const double> height,
+                       std::span<const std::uint8_t> sea, std::span<const std::uint8_t> base,
+                       std::span<double> level, std::span<std::uint8_t> done, FloodQueue& queue) {
+    bool any_base = false;
+    const auto count = static_cast<std::uint32_t>(base.size());
+    for (std::uint32_t k = 0; k < count; ++k) {
+        if (base[k] == 0) {
+            continue;
+        }
+        any_base = true;
+        done[k] = 1;
+        level[k] = sea[k] != 0 ? sea_level_m : height[k];
+        bool shore = sea[k] == 0;
+        if (!shore) {
+            for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
+        }
+        if (shore) {
+            queue.push(level[k], k);
+        }
+    }
+    return any_base;
 }
 
 }  // namespace lm::detail

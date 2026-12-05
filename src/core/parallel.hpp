@@ -39,12 +39,9 @@ void parallel_for(std::size_t count, std::size_t grain,
 // both throw, rethrows first's exception.
 void parallel_invoke(const std::function<void()>& first, const std::function<void()>& second);
 
-// The number of threads the work is shared between, the caller's included. It
-// starts as the number the machine reports, at least 1.
-unsigned thread_count();
-
-// Changes it, for tests; 0 means the starting number. Not while any work is
-// running.
+// Changes the number of threads the work is shared between, the caller's
+// included, for tests. It starts as the number the machine reports, at least 1;
+// 0 sets that again. Not while any work is running.
 void set_thread_count(unsigned count);
 
 }  // namespace lm

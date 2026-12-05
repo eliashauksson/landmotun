@@ -31,11 +31,6 @@ class Pool {
 public:
     ~Pool() { stop(); }
 
-    unsigned size() {
-        const std::lock_guard lock(mutex_);
-        return wanted_;
-    }
-
     void resize(unsigned count) {
         stop();
         const std::lock_guard lock(mutex_);
@@ -46,9 +41,7 @@ public:
         std::unique_lock lock(mutex_);
         start();
         jobs_.push_back(&job);
-        if (!threads_.empty()) {
-            work_.notify_all();
-        }
+        work_.notify_all();
         while (job.next < job.count) {
             run_range(job, lock);
         }
@@ -167,8 +160,6 @@ void parallel_invoke(const std::function<void()>& first, const std::function<voi
         }
     });
 }
-
-unsigned thread_count() { return pool().size(); }
 
 void set_thread_count(unsigned count) { pool().resize(count); }
 

@@ -20,12 +20,6 @@ using detail::FloodQueue;
 using detail::for_neighbours;
 using detail::Queued;
 
-template <typename T>
-bool same_grid(const Field2D<T>& field, const Field2D<double>& z) {
-    return field.nx() == z.nx() && field.ny() == z.ny() && field.dx() == z.dx() &&
-           field.origin_x() == z.origin_x() && field.origin_y() == z.origin_y();
-}
-
 void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     if (z.empty()) {
         throw std::invalid_argument("route_flow: the field is empty");
@@ -44,40 +38,22 @@ void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     }
 }
 
-// Fills s with the ROUTING SURFACE of the header.
-void flood_with_epsilon(const Field2D<double>& z, const DepressionFill& fill, Field2D<double>& s) {
+// Fills s with the ROUTING SURFACE of the header. Takes only what it reads of
+// the fill, since fill_and_route sets the rest while this runs.
+void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& sea_cells,
+                        const Field2D<std::uint8_t>& base_level, Field2D<double>& s) {
     const int nx = z.nx();
     const int ny = z.ny();
     const auto height = z.values();
     const auto surface = s.values();
-    const auto sea = fill.sea.values();
-    const auto base = fill.base_level.values();
-    const auto count = static_cast<std::uint32_t>(z.size());
 
     // 1 once a cell's s is set.
     std::vector<std::uint8_t> done(z.size(), 0);
     FloodQueue queue;
-
-    // Seeds. All base-level cells are done before the first is taken from the
-    // queue, so none of them gets epsilon.
-    bool any_base = false;
-    for (std::uint32_t k = 0; k < count; ++k) {
-        if (base[k] == 0) {
-            continue;
-        }
-        any_base = true;
-        done[k] = 1;
-        surface[k] = sea[k] != 0 ? sea_level_m : height[k];
-        // Open water away from the shore has nothing to spread to.
-        bool shore = sea[k] == 0;
-        if (!shore) {
-            for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
-        }
-        if (shore) {
-            queue.push(surface[k], k);
-        }
-    }
-    if (!any_base) {
+    // All base-level cells are done before the first is taken from the queue,
+    // so none of them gets epsilon.
+    if (!detail::seed_flood(nx, ny, height, sea_cells.values(), base_level.values(), surface, done,
+                            queue)) {
         throw std::invalid_argument("route_flow: the fill has no base-level cell");
     }
 
@@ -225,36 +201,41 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
 
     FlowRouting routing;
     routing.surface = empty_surface(z);
-    flood_with_epsilon(z, fill, routing.surface);
+    flood_with_epsilon(z, fill.sea, fill.base_level, routing.surface);
     set_max_lift(fill, routing);
     order_routing(fill.base_level, routing);
     return routing;
 }
 
-FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary) {
+FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
+                               std::vector<Timing>& timings) {
     using Clock = std::chrono::steady_clock;
-    FilledAndRouted result;
     const auto start = Clock::now();
+    FilledAndRouted result;
     result.fill = detail::mark_base_level(z, boundary);
     const double marking_s = seconds_since(start);
     result.routing.surface = empty_surface(z);
+    double fill_s = 0.0;
+    double routing_s = 0.0;
     // The fill's flood and the routing share only the sea and the base level,
     // which neither changes.
     parallel_invoke(
         [&] {
             const auto begun = Clock::now();
             detail::flood_filled(z, result.fill);
-            result.fill_s = marking_s + seconds_since(begun);
+            fill_s = marking_s + seconds_since(begun);
         },
         [&] {
             const auto begun = Clock::now();
-            flood_with_epsilon(z, result.fill, result.routing.surface);
+            flood_with_epsilon(z, result.fill.sea, result.fill.base_level,
+                               result.routing.surface);
             order_routing(result.fill.base_level, result.routing);
-            result.routing_s = seconds_since(begun);
+            routing_s = seconds_since(begun);
         });
     const auto begun = Clock::now();
     set_max_lift(result.fill, result.routing);  // needs both
-    result.routing_s += seconds_since(begun);
+    timings.push_back({"fill", fill_s});
+    timings.push_back({"routing", routing_s + seconds_since(begun)});
     return result;
 }
 

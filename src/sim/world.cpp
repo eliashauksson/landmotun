@@ -25,11 +25,6 @@ Field2D<double> World::elevation() const {
 
 namespace {
 
-bool same_grid(const Field2D<double>& a, const Field2D<double>& b) {
-    return a.nx() == b.nx() && a.ny() == b.ny() && a.dx() == b.dx() &&
-           a.origin_x() == b.origin_x() && a.origin_y() == b.origin_y();
-}
-
 const Field2D<double>& required_field(const Snapshot& snapshot, const std::string& name) {
     const Field2D<double>* field = snapshot.find(name);
     if (field == nullptr) {
