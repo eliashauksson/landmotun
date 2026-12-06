@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S29 is merged into `main`; S30 is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+The check-up step is merged into `main`; S30 is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -42,27 +42,11 @@ S29 is merged into `main`; S30 is next. M0, M1, M1b, M2 and M3 are complete (tag
 - Speed step (between S28 and S29): threads, a radix heap in both floods, water computed once per ground in the app, release `-O3`; Generate and the app's runs about 3× faster, `lmcli run` about 2×, results unchanged. The app's peak memory is about as before it. 346 tests. Approved.
 - README (during S29): `README.md` with pictures in `docs/images/`; CLAUDE.md gained check 8 (keep the README current). 346 tests. Approved 2026-12-05.
 - S29: river deposition (`[erosion] g`, 0 by default) in the implicit solve with Gauss-Seidel passes, bedrock and sediment as two layers, and a rock ledger over both; `g = 0` without creep keeps M3's bits. 367 tests. Approved 2026-12-05.
+- Check-up (between S29 and S30): "Not yet checked" emptied. 16 app items passed by hand; 7 entries closed or moved to Known limits. No code changed. Approved 2026-12-06.
 
 ## Not yet checked
 
-- By eye in the app, S19: rivers in 2D and 3D, the water and overlay controls, the log-area view, a closed edge, the probe (full list in S19).
-- By eye, S23 and S24: the hillshade and rivers of an eroded map (`out/s23/rel.lmsnap`, `out/s24/def.lmsnap`, `def2.lmsnap`, not committed).
-- In the app, with no result reported: S16 (the all-closed message, loading an older snapshot), S18 (the rain field), S22 to S24 (the new fields; Save and Load were not exercised in S22 and S24).
-- Generate, Save, Load and Export at 16384² in the app (S11, S15); memory in the app was not measured (S19).
-- The paths where the GPU cannot make the lake, water, drainage or river link texture (S16, S19).
-- The lag case: a river mouth left below a lake level raised by uplift (S23; at n ≠ 1, S24).
-- A step with a clamp or with `z_up <= b` in the Python check: on `check-64` neither occurs, so only the C++ tests cover them (S24).
-- S25 in the app: the user reported the checks as good, without results per item. Not tried by eye: right-dragging against the map edge during a run (changed after those checks). Not measured: memory during a Generate on the worker at 4096²; anything at 16384² (S25).
-- Settings help, in the app: the (?) tooltips, F1, the Help window's place and size (also in a low application window) and its search. The help texts' claims about behaviour have no test.
-- S26 in the app: the Hillslope row, its (?) and F1 entry, and its lock while playing.
-- By eye, S26: the hillshade of `out/s26/def.lmsnap` (not committed).
-- S26: nothing run at 16384². How much of diffusion's input comes from dry outlet cells and how much from water surfaces was not measured.
-- S27: no time step below 1000 yr at 1024², and its runs not steady at 1 Myr; one seed and one set of rates; the slope-area plot (`out/s27/slope-area.png`, not committed) not looked at by the user as far as reported.
-- S28: the app's keys and mouse after the split (V, F1, F12, drags, wheel, Home, play) were not tried by eye, and no test covers them; nor was the overlay combo's own row in 3D.
-
-- Speed step, in the app: Generate, Play and Load by hand, and whether the window stays responsive during a Generate or a run at 4096². No `ctest` covers the texel arrays of `MapRenderer::upload`, now built on threads (`--check-shading` OK at 512² and 4096², but it draws no water or rivers). Nothing run at 16384², and no machine or compiler other than this one.
-
-- S29, by eye in the app: the `g` row, its (?) and F1 entry, and Save, Load and Export of a world that holds sediment. No run produced a negative flux, so the allowance for it, and the shallow pit it could leave (NEGATIVE FLUX, `sim/erosion.hpp`), have not been exercised.
+Nothing. The check-up step (2026-12-06) closed or moved every entry; the app items passed by hand (16 of 16, nothing broken).
 
 ## Known limits
 
@@ -80,6 +64,13 @@ S29 is merged into `main`; S30 is next. M0, M1, M1b, M2 and M3 are complete (tag
 - Deposition (`g > 0`) costs several passes a step (about 4 to 11 on average at g = 0.1 to 2, and a step 12× slower at g = 1 than at g = 0 at 4096²). A large `g` with a long step is refused at the pass limit. Convergence is not proven for the form used, so it rests on the cases tried (S29; numbers in `docs/studies/s29-measurements.md`).
 - The passes' tolerance is looser than `U * dt` alone would make it where the first pass moves heights by more than that: 0.11 mm on the first step, up to 0.75 m after 300 kyr at `g = 0.1`, against a tolerance of 1e-8 (S29, `PASSES` in `sim/erosion.hpp`; other maps and settings were not compared; details in `docs/studies/s29-measurements.md`).
 - A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input (S26).
+- The lag case (a river mouth left below a lake level raised by uplift) has never been built: at n = 1 with one K it cannot occur, and at n != 1 nothing was tried (S23, S24; check-up).
+- `check_step.py`'s clamp and `z_up <= b` branches are reached by no run: five more runs on `check-64` (k up to 3e-2, n = 0.5, 1 and 2, g up to 2, uplift up to 0.02 m/yr, one step after 30) hit neither and matched bit for bit. Only the C++ tests cover them (S24; check-up).
+- Not measured: how much of diffusion's input comes from dry outlet cells and how much from water surfaces (S26), and whether a negative flux ever occurs, so its allowance and the shallow pit it could leave (NEGATIVE FLUX, `sim/erosion.hpp`) are unexercised (S29). Neither has a counter in the code; no run of S29 or the check-up showed a negative flux.
+- 16384² on the command line (release, check-up): Generate with `--save` 2:49 and 14.7 GB peak (4.3 GB snapshot); loading it and running one 1000 yr step 2:29 and 26.4 GB peak, of 31 GB with no swap. A larger map would not fit. The app at 16384² was not tried.
+- Steps shorter than 1000 yr (check-up): at 1024², 200 kyr of the default map at dt = 250 yr takes 4× as long as at 1000 yr and matches it closely (mean height 80.73 vs 80.62 m, rms difference 2.0 m of a 290 m spread, up to 168 m at a few cells, where a river may have moved). One seed and one set of rates; S27's runs are not steady at 1 Myr.
+- The paths where the GPU cannot make the lake, water, drainage or river link texture (S16, S19) have never run: this machine's GPU always can, and no test forces the failure. Moved here by the check-up.
+- The S27 slope-area plot (`out/s27/slope-area.png`, not committed) was not looked at by the user; the user chose to skip it (check-up).
 
 ## Conventions
 
@@ -87,7 +78,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S30, lakes fill (`IMPLEMENTATION.md`), on a new `step/s30-...` branch.
+S30, lakes fill (`IMPLEMENTATION.md`), on a new `step/s30-...` branch. The app smoke run follows it.
 
 ## Open questions
 
