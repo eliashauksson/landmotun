@@ -545,7 +545,7 @@ PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and
 - **Tasks**
   - Separate `K` and `G` for sediment and bedrock.
   - Sediment in the 2D map, the 3D view and the probe.
-  - Decide what the exported `bedrock.pgm` holds (`STATUS.md`, Conventions).
+  - Decide what the exported `bedrock.pgm` holds (`docs/conventions.md`).
 - **Decide at the start of the step:** the new config keys; how a cell that runs out of sediment within a step is solved.
 - **Tests:** equal values give S32's result bit for bit; the steady slopes of each material.
 - **Done when:** the tests pass and `--check-shading` is OK.
