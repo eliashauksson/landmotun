@@ -18,6 +18,8 @@ add_library(lm_sim STATIC
     flow.hpp
     hillshade.cpp
     hillshade.hpp
+    lakes.cpp
+    lakes.hpp
     neighbours.hpp
     noise.cpp
     noise.hpp

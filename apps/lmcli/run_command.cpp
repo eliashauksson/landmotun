@@ -142,6 +142,12 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
         std::cout << "; substeps per step: " << result.substeps;
     }
     std::cout << '\n';
+    if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
+        std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()
+                  << " m3 of river sediment and " << result.lake_creep_m3.value()
+                  << " m3 of creep; " << result.full_lakes << " lake-steps ended full\n"
+                  << std::setprecision(3);
+    }
 }
 
 void print_rock_ledger(const lm::RunResult& result) {

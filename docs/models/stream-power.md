@@ -8,7 +8,7 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 
     dz/dt = U - K * A^m * S^n + (g / N) * Q + D * lap(z)
 
-`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` the law is detachment-limited: nothing is put down. There is no moving water, no lake filling or sea deposits yet, and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
+`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` the law is detachment-limited: nothing is put down. There is no moving water and no sea deposits yet, and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
 
 ## One step
 
@@ -18,10 +18,11 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
    - `n = 1`: `F = K * dt * A^m / (d * (1 + a))`, `z = (h + F * b) / (1 + F)`.
    - Other `n`: `x = z - b` solves `x + G * x^n = h - b`, `G = K * dt * A^m / (d^n * (1 + a))`, by Newton's method inside a bracket.
    - Where `h <= b` there is no erosion and `z = h`. Otherwise `z` lies between `b` and `h`.
-   - No erosion and no deposit on base-level cells and lake cells; a lake cell passes `q` on.
+   - No erosion and no deposit on base-level cells and lake cells; a lake cell passes `q` on. Where lake cells pass it on to a cell that is not a lake cell (the lake's exit), the lake keeps as much of it as it has room for (`sim/lakes.hpp`, RIVER CAPTURE); the rest joins the exit's flux.
    - With `g > 0`, `q` depends on the new heights of the cells upstream, so the sweep is repeated (Gauss-Seidel) until no height changes by more than 1e-4 of the larger of `U * dt` and the first pass's largest change (Yuan et al. use `U * dt` alone, which asks for ever more as `U` goes to 0). 100 passes without that refuse the step. With `g = 0` there is one pass.
 4. **Layers:** the ground is `bedrock + sediment`. Rivers and creep take sediment first, then bedrock, and whatever they put down is sediment. Only uplift raises bedrock.
-5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge.
+5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge. Creep into a lake cell is added to the lake's volume, and what does not fit leaves.
+6. **Lakes fill:** after diffusion, each lake takes what the rivers brought it and what creep gave it, up to its room, and every cell of it rises by the same fraction of its depth (`sim/lakes.hpp`).
 
 Commands that change uplift or rain act between steps.
 
@@ -90,9 +91,9 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - First order in `dt`. Large steps stay stable but smear knickpoints: **stable is not the same as accurate** (Campforts & Govers 2015).
 - D8 gives one receiver per cell, with its grid bias (`flow-routing.md`).
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
-- Lake cells never erode. Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
+- Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Base level is neither uplifted nor eroded: the sea bed stays still and coasts do not move outward.
-- No landslides or slope limit. Lakes take no sediment, and what rivers or creep bring to the sea or an outlet is gone.
+- No landslides or slope limit. The sea and outlet cells take no sediment: what rivers or creep bring to them is gone.
 - Deposition departs from the paper in one point: `Q` includes the cell's own erosion (`erosion.hpp` says why).
 - Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
 - Diffusion raises hollows on dry land; that material becomes `sediment`.

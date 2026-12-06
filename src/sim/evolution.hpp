@@ -1,7 +1,8 @@
 #pragma once
 
 // Stepping a world through time: uplift, river erosion and deposition
-// (sim/erosion.hpp) and hillslope diffusion (sim/diffusion.hpp).
+// (sim/erosion.hpp), hillslope diffusion (sim/diffusion.hpp) and the filling of
+// lakes (sim/lakes.hpp).
 //
 // ONE STEP of length dt_s seconds, with the rules of IEEE double arithmetic
 // (no fused multiply-add):
@@ -28,7 +29,10 @@
 //      boundary) (sim/depressions.hpp), which are the sea cells and the outlet
 //      cells. If erosion runs (k_dt != 0), that ground is also routed
 //      (sim/flow.hpp) and its drainage area and cell counts found
-//      (sim/drainage.hpp, from the world's rain). With k_dt == 0 neither is done.
+//      (sim/drainage.hpp, from the world's rain). With k_dt == 0 the drainage is
+//      not found, and the ground is routed only if diffusion runs (step 4a).
+//      If erosion or diffusion runs, the lake cells of that ground are put in
+//      groups with their room (LAKES, sim/lakes.hpp).
 //   2. rise = forcing.uplift_m_per_yr * (dt_s / seconds_per_year), in that
 //      order, in metres. On every cell that is not base level,
 //      bedrock += rise. Base-level cells keep their height. Sediment does not
@@ -46,6 +50,9 @@
 //      (sim/diffusion.hpp) acts on the ground bedrock + sediment as step 3 left
 //      it, with the fill of step 1. Each cell whose height it changed is then
 //      split into the layers.
+//   4a. If erosion or diffusion ran, FILLING (sim/lakes.hpp): what the lakes took
+//      from the rivers' flux (step 3) and what creep gave them (step 4) goes into
+//      their sediment. What creep gave beyond the room of a lake leaves.
 //   5. time_s += dt_s.
 // Time is built up by addition, so a run in one piece and the same run saved
 // and continued between two steps do the same additions.
@@ -82,8 +89,11 @@
 //   outputs  what rivers deliver to base level: for each step, the flux that
 //            arrives there, summed down the stack from the final heights
 //            (sim/erosion.hpp), so it does not depend on how well the passes
-//            converged. Also what diffusion moved into fixed cells. Rock that
-//            leaves is gone: the sea and the map's edges take it until S32.
+//            converged. Also what diffusion moved into fixed cells that are not
+//            lakes' (sim/diffusion.hpp), and what it moved into lakes beyond
+//            their room. Rock that leaves is gone: the sea and the map's edges
+//            take it until S32. What lakes keep stays in the storage: it is not
+//            an output.
 // The ledger catches a cell whose height changed without being recorded. It
 // cannot catch a wrong formula: the tests check that.
 //
@@ -101,6 +111,7 @@
 //   - Diffusion: ROUNDING (sim/diffusion.hpp). Its split, for a cell it changed:
 //     hs(d), and then hs of the new sediment, or, if the bedrock is cut and the
 //     cell had sediment, 2 hs(before).
+//   - Lakes: ROUNDING (sim/lakes.hpp).
 //   Evaluating the ledger: a storage is off by at most 3u of itself (2u from
 //   the compensated sum, whose further term, of order cells * u^2, is
 //   negligible here, and u from the multiplication), and the inputs and the
@@ -131,14 +142,18 @@ struct StepReport {
     double delivered_m3 = 0.0;  // the step's ledger output from rivers, m^3
     double eroded_m3 = 0.0;     // what the cells that rivers lowered lost, m^3
     double deposited_m3 = 0.0;  // what the cells that rivers raised gained, m^3
+    double lake_river_m3 = 0.0;  // what lakes kept of the rivers' flux, m^3 (not an output)
+    double lake_creep_m3 = 0.0;  // and of creep, m^3 (not an output)
     double diffusion_in_m3 = 0.0;   // further input: from fixed cells, m^3
-    double diffusion_out_m3 = 0.0;  // further output: into fixed cells, m^3
+    double diffusion_out_m3 = 0.0;  // further output: into fixed cells, and creep beyond
+                                    // a lake's room, m^3
     double rounding_m3 = 0.0;  // the step's part "Cells" of the ledger's limit, m^3
     std::int64_t substeps = 0;  // of diffusion; 0 if it did not run
     int passes = 0;             // of erosion; 0 if it did not run
     double lowest_flux_m = 0.0;  // see ErosionReport
     std::size_t eroded_cells = 0;
     std::size_t deposited_cells = 0;
+    std::size_t full_lakes = 0;     // groups of lake cells that ended full
     std::size_t clamped_cells = 0;  // cells where a clamp changed the result
     std::size_t bisected_cells = 0;     // cells where SLOPE EXPONENT bisected (n != 1)
     std::size_t unconverged_cells = 0;  // cells where it did not converge (n != 1)
@@ -147,8 +162,9 @@ struct StepReport {
 
 // One step, with the world's forcing as it is: no commands. Appends the times
 // of the stages "fill", "routing" and "drainage" (the last two only if erosion
-// runs), "erosion" (only if it runs), "uplift", "layers" (only if erosion runs)
-// and "diffusion" (only if it runs) to timings. Throws std::invalid_argument,
+// runs; "routing" also if only diffusion does), "erosion" (only if it runs),
+// "uplift", "layers" (only if erosion runs), "diffusion" (only if it runs) and
+// "lakes" (only if erosion or diffusion runs) to timings. Throws std::invalid_argument,
 // and leaves the world as it was, for what step 0 lists: a dt_s that is not finite and positive, a forcing
 // that fails check_forcing, a rise that is not finite, layers on different
 // grids, an erosion config that is out of range or would overflow, a
@@ -175,6 +191,7 @@ struct RunResult {
     double rock_limit_m3 = 0.0;  // see ITS LIMIT
     std::size_t eroded_cells = 0;     // cell-steps that rivers lowered, over all steps
     std::size_t deposited_cells = 0;  // and raised
+    std::size_t full_lakes = 0;       // group-steps that ended full
     std::size_t clamped_cells = 0;    // cell-steps where a clamp changed the result
     std::size_t bisected_cells = 0;     // cell-steps that bisected (n != 1)
     std::size_t unconverged_cells = 0;  // and that did not converge (n != 1)
@@ -188,11 +205,13 @@ struct RunResult {
     CompensatedSum delivered_m3;
     CompensatedSum eroded_m3;
     CompensatedSum deposited_m3;
+    CompensatedSum lake_river_m3;  // kept by lakes, not an output
+    CompensatedSum lake_creep_m3;
     CompensatedSum diffusion_in_m3;
     CompensatedSum diffusion_out_m3;
     std::int64_t substeps = 0;  // of diffusion in the last step; the same in every step
     // The time of each stage, added up over the steps: "fill", "routing",
-    // "drainage", "uplift", "erosion", "layers", "diffusion". Stages that did not
+    // "drainage", "uplift", "erosion", "layers", "diffusion", "lakes". Stages that did not
     // run are 0.
     std::vector<Timing> timings;
 

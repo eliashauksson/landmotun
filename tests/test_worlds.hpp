@@ -90,8 +90,9 @@ inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
     lm::Field2D<std::uint32_t> upstream_cells(surface.nx(), surface.ny(), surface.dx());
     upstream_cells.fill(1);
     std::vector<double> q_in;
+    lm::LakeGroups no_lakes;  // lake cells pass everything on
     return lm::erode_and_deposit(surface, after_uplift, fill, routing, area_m2, upstream_cells,
-                                 {.k_dt = k_dt, .m = m, .n = n}, q_in);
+                                 {.k_dt = k_dt, .m = m, .n = n}, q_in, no_lakes);
 }
 
 inline const lm::HillslopeConfig no_creep{0.0};

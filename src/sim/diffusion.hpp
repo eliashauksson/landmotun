@@ -35,8 +35,11 @@
 //
 // Between two free cells, the two fluxes are exact negatives of each other. A
 // flux with a fixed neighbour crosses the boundary of the free ground: where
-// f > 0 it counts as in, where f < 0, -f counts as out. Creep into the sea or a
-// lake therefore leaves the system (until S30 and S32). A fixed
+// f > 0 it counts as in, where f < 0, -f counts as out. Creep into the sea or
+// an outlet cell therefore leaves the system (until S32). Creep into a lake cell
+// leaves too, unless the lake's groups are given (LAKES, sim/lakes.hpp): then -f
+// is added to the creep of the cell's group instead of to out_m3, and the lakes
+// stage of the step decides how much of it the lake keeps. A fixed
 // cell can also give: a dry outlet cell above its neighbour does, and so does a
 // water surface above a shore cell that erosion brought below it within the
 // step.
@@ -54,6 +57,7 @@
 
 #include "core/field2d.hpp"
 #include "sim/depressions.hpp"
+#include "sim/lakes.hpp"
 
 namespace lm {
 
@@ -66,18 +70,21 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m);
 
 struct DiffusionReport {
     double in_m3 = 0.0;        // from fixed cells into free ones, m^3
-    double out_m3 = 0.0;       // from free cells into fixed ones, m^3
+    double out_m3 = 0.0;       // from free cells into fixed ones, m^3, but not into
+                               // the lake cells of the groups given
     double rounding_m3 = 0.0;  // ROUNDING, m^3
     std::int64_t substeps = 0;
 };
 
 // ONE DIFFUSION, in place on ground. fill is that of the ground at the start of
 // the step. old is working space, which is resized to one value per cell; with
-// that size already, nothing is allocated. Throws std::invalid_argument, before
+// that size already, nothing is allocated. lakes, if not null, are the groups of
+// that ground; their creep is added to. Throws std::invalid_argument, before
 // any height changes, for grids that differ and for what diffusion_substeps
 // rejects. Heights must be small enough that four times the largest of them is
 // finite; advance checks that.
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
-                                  double d_dt_m2, std::vector<double>& old);
+                                  double d_dt_m2, std::vector<double>& old,
+                                  LakeGroups* lakes = nullptr);
 
 }  // namespace lm

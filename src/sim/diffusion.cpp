@@ -28,7 +28,8 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m) {
 }
 
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
-                                  double d_dt_m2, std::vector<double>& old) {
+                                  double d_dt_m2, std::vector<double>& old,
+                                  LakeGroups* lakes) {
     const auto same_grid = [&ground](const auto& field) {
         return field.nx() == ground.nx() && field.ny() == ground.ny();
     };
@@ -44,6 +45,10 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
     const auto height = static_cast<std::size_t>(ground.ny());
     const auto heights = ground.values();
     const auto filled = fill.filled.values();
+    if (lakes && !lakes->empty() && lakes->slot.size() != heights.size()) {
+        throw std::invalid_argument("diffuse_hillslope: the lakes are on a different grid");
+    }
+    const bool lakey = lakes && !lakes->empty();
 
     CompensatedSum in_m;
     CompensatedSum out_m;
@@ -66,7 +71,11 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
                     if (f > 0.0) {
                         in_m.add(f);
                     } else if (f < 0.0) {
-                        out_m.add(-f);
+                        if (lakey && lakes->is_lake(nb)) {
+                            lakes->creep[static_cast<std::size_t>(lakes->slot[nb])].add(-f);
+                        } else {
+                            out_m.add(-f);
+                        }
                     }
                     return f;
                 };

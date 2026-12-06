@@ -30,13 +30,23 @@
 //   out = q_in[c] + (h_up[c] - h[c]);  q_in[r] = q_in[r] + out.
 // The roots of the stack are the base-level cells. What arrives at them leaves
 // the system.
+// LAKES KEEP WHAT REACHES THEM (S30, written out in sim/lakes.hpp). What the lake
+// cells of a group pass on, where their receiver is not a lake cell, is not added
+// to q_in of that receiver (the exit x) but to a sum of the group, and when x is
+// reached, after all its donors,
+//   taken = min(max(pending, 0.0), capacity);  q_in[x] = q_in[x] + (pending - taken)
+// (also where x is a root, before what arrives there is read). The lake keeps
+// `taken`, which is filled into it after diffusion. With deposition, cells below
+// the exit see the flux without it.
 //
 // ONE PASS walks the routing stack forwards (receivers first), with q_in from
 // the heights the pass starts from, so a cell sees its receiver's new height
 // and its donors' old ones (Gauss-Seidel, their Eqs. 19 to 21). For each cell c:
 //   - A base-level cell and a lake cell (lake_depth > 0) neither erode nor take
-//     sediment: h = h_up. A lake cell passes the flux on. (A lake cell is its
-//     own water surface, which is local base level, and only rises with uplift.)
+//     sediment: h = h_up. A lake cell passes the flux on, to its group's sum
+//     where it is the last lake cell on the way (LAKES KEEP WHAT REACHES THEM).
+//     (A lake cell is its own water surface, which is local base level, and
+//     rises with uplift and with what the lake keeps.)
 //   - r = receiver[c]. The base of the cell is b = fill.filled[r] if r is a
 //     base-level cell or a lake cell: the water surface at the start of the
 //     step, or, for a dry outlet cell, its ground. Otherwise b = h[r], which has
@@ -127,7 +137,9 @@
 // ROUNDING, for the rock ledger (sim/evolution.hpp). The flux of the final
 // heights gives what leaves. Over all cells it differs from the sum of the true
 // h_up - h by at most half the spacing of doubles at each rounded E = h_up - h
-// that is not 0, and at each of the two sums of FLUX (out and the new q_in[r]).
+// that is not 0, and at each of the two sums of FLUX (out and the new q_in[r]),
+// where for a lake's last cell the two sums are the new pending and out, and each
+// exit adds two more: pending - taken, and the new q_in[x].
 
 #include <cstddef>
 #include <cstdint>
@@ -136,6 +148,7 @@
 #include "core/field2d.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
+#include "sim/lakes.hpp"
 
 namespace lm {
 
@@ -183,12 +196,16 @@ struct ErosionReport {
 // Throws std::invalid_argument, before surface changes, for grids that differ, a
 // k_dt that is not finite or is negative, an m outside 0..2, an n outside
 // 0.5..4, a g outside 0..max_deposition_g or a rise that is not finite or is
-// negative; std::runtime_error, with surface part done, if PASSES fail. Overflow
-// of F is not checked here: advance does it, with the numbers of this step.
+// negative or lakes of another grid; std::runtime_error, with surface part done,
+// if PASSES fail. lakes (empty for none: lake cells then pass everything on) get
+// pending and river written: river holds what each group took at the final
+// heights. Overflow of F is not checked here: advance does it, with the numbers
+// of this step.
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
                                 const DepressionFill& fill, const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
-                                const ErosionLaw& law, std::vector<double>& q_in);
+                                const ErosionLaw& law, std::vector<double>& q_in,
+                                LakeGroups& lakes);
 
 }  // namespace lm

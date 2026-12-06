@@ -95,8 +95,8 @@ constexpr std::array table = {
                 "included. It makes steady slopes (1 + g)^(1/n) times as steep. 0 switches "
                 "deposition off. It is solved in passes, which take longer; a step that "
                 "does not settle in 100 passes is refused (likelier with a large g and a "
-                "long step). Lake cells take no sediment yet, and what reaches the "
-                "sea or an outlet is gone. Used by Play and Step; locked while playing."},
+                "long step). Lakes keep what reaches them, up to their volume; "
+                "what reaches the sea or an outlet is gone. Used by Play and Step; locked while playing."},
 
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "

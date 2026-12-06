@@ -32,6 +32,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - River incision by the stream power law, solved implicitly (slope exponent `n` from 0.5 to 4).
 - River deposition (Yuan et al. 2019), off by default (`[erosion] g`). Bedrock and sediment are kept apart, and rivers and creep take sediment first.
 - Hillslope soil creep (linear diffusion).
+- Lakes fill: the sediment that rivers and creep bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
 - A rock ledger that accounts for what goes in and out, within a stated rounding limit.
 - Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
 
@@ -193,16 +194,19 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 ## Accuracy and limits
 
 - Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md).
-- Deposition is on dry land only: lakes and the sea take no sediment yet, and what reaches the sea or the map's edge is gone.
+- Deposition by rivers is on dry land, and lakes keep what reaches them up to their volume. The sea takes none yet, and what reaches the sea or the map's edge is gone.
+- A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
+- A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas (next) are meant to change this.
+- Creep from a lake's shore down into the lake fills it; creep out of a lake's cells onto its shore is not taken from the lake.
 - With `g` above 0 a step takes several times longer, and a large `g` with a long time step can be refused.
 - Rain does not affect erosion, which uses drainage area.
-- Lake cells never erode.
+- Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.
 - Large maps need a lot of memory and disk. At 4096² the app peaks at about 3 GiB while playing and a snapshot is about 670 MB; the app at 16384² is estimated at about 48 GiB.
 
 How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md).
 
 ## Roadmap
 
-Next, with river deposition built: lakes that fill, deltas, an uplift map, rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
+Next, with river deposition and filling lakes built: deltas, an uplift map, rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)
