@@ -389,10 +389,7 @@ void generate_row(ControlsState& state) {
     }
     ImGui::BeginDisabled(!problem.empty() || state.run.status.busy);
     if (ImGui::Button("Generate")) {
-        run_action(state, "Generate", [&] {
-            state.sim.generate(state.settings);
-            return std::string("generating...");
-        });
+        generate_action(state);
     }
     ImGui::EndDisabled();
     if (state.generate_seconds) {
@@ -411,19 +408,16 @@ void files_section(ControlsState& state) {
     // Not while a new map is made: Save could overwrite the file being loaded.
     ImGui::BeginDisabled(state.run.status.busy);
     if (ImGui::Button("Save")) {
-        run_action(state, "Save", [&] { return save(state); });
+        save_action(state);
     }
     ImGui::SameLine();
     if (ImGui::Button("Load")) {
-        run_action(state, "Load", [&] {
-            state.sim.load(state.snapshot_path, state.settings);
-            return "loading " + state.snapshot_path + "...";
-        });
+        load_action(state);
     }
     ImGui::EndDisabled();
     ImGui::InputText("export folder", &state.export_dir);
     if (ImGui::Button("Export")) {
-        run_action(state, "Export", [&] { return export_files(state); });
+        export_action(state);
     }
     ImGui::PopItemWidth();
 
@@ -502,6 +496,28 @@ void run_action(ControlsState& state, const char* name,
     }
     state.status = std::move(outcome);
     state.status_is_error = false;
+}
+
+void generate_action(ControlsState& state) {
+    run_action(state, "Generate", [&] {
+        state.sim.generate(state.settings);
+        return std::string("generating...");
+    });
+}
+
+void save_action(ControlsState& state) {
+    run_action(state, "Save", [&] { return save(state); });
+}
+
+void load_action(ControlsState& state) {
+    run_action(state, "Load", [&] {
+        state.sim.load(state.snapshot_path, state.settings);
+        return "loading " + state.snapshot_path + "...";
+    });
+}
+
+void export_action(ControlsState& state) {
+    run_action(state, "Export", [&] { return export_files(state); });
 }
 
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport) {

@@ -17,6 +17,7 @@
 #include "session/map_data.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/world.hpp"
+#include "smoke.hpp"
 #include "view_input.hpp"
 
 #include <SDL3/SDL.h>
@@ -49,13 +50,16 @@ extern "C" const char* __lsan_default_options() {
 namespace {
 
 constexpr const char* usage =
-    "usage: landmotun [--config <file>] [--play] [--check-shading]\n"
+    "usage: landmotun [--config <file>] [--play] [--check-shading] [--smoke]\n"
     "                 [--allow-software-renderer] [--help]\n"
     "  --config <file>            terrain config to show\n"
     "                             (default: the project's configs/default.toml)\n"
     "  --play                     start stepping the map at once\n"
     "  --check-shading            compare the map shader with the CPU preview, print\n"
     "                             the difference and exit (status 1 if they differ)\n"
+    "  --smoke                    run the app's main paths in its window, with keys and\n"
+    "                             mouse pushed as events (files under out/smoke), print\n"
+    "                             a line per check and exit (status 1 if one fails)\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
     "F12 saves a screenshot of the map or 3D view, without the panel\n"
@@ -67,6 +71,7 @@ struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
     bool play = false;
     bool check_shading = false;
+    bool smoke = false;
     bool allow_software_renderer = false;
 };
 
@@ -207,8 +212,9 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 }
 
 // Frames until the window is closed. Returns the app's exit status.
+// With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              const lm::TerrainRenderer& terrain, ViewState& views) {
+              const lm::TerrainRenderer& terrain, ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
     while (process_events(window)) {
@@ -238,8 +244,21 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");
         }
+        if (smoke != nullptr) {
+            if (const std::optional<int> status =
+                    smoke->after_frame({window, controls, views, map, *frame})) {
+                return *status;
+            }
+        }
     }
     return 0;
+}
+
+// Where Save, Export and screenshots go, unless --smoke takes them elsewhere.
+void use_default_paths(ControlsState& controls) {
+    controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
+    controls.export_dir = LM_SOURCE_DIR "/out/export";
+    controls.screenshot_dir = LM_SOURCE_DIR "/out/screenshots";
 }
 
 int run(const Options& options) {
@@ -248,9 +267,11 @@ int run(const Options& options) {
     ControlsState controls;
     controls.settings = lm::load_config(options.config);
     controls.map = lm::generate_map(controls.settings);
-    controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
-    controls.export_dir = LM_SOURCE_DIR "/out/export";
-    controls.screenshot_dir = LM_SOURCE_DIR "/out/screenshots";
+    use_default_paths(controls);
+    std::optional<Smoke> smoke;
+    if (options.smoke) {
+        smoke.emplace(LM_SOURCE_DIR "/out/smoke", controls);  // takes over the paths
+    }
 
     AppWindow app;
     // --check-shading draws offscreen.
@@ -278,6 +299,9 @@ int run(const Options& options) {
     if (!start_imgui(imgui, app)) {
         return 1;
     }
+    if (smoke) {
+        ImGui::GetIO().IniFilename = nullptr;  // no saved layout in, none overwritten
+    }
 
     // Wait for the window system to settle the size before the first fit.
     SDL_SyncWindow(app.window.get());
@@ -289,7 +313,8 @@ int run(const Options& options) {
 
     ViewState views;
     views.has_depth = info->depth_bits > 0;
-    const int status = main_loop(app.window.get(), controls, map, terrain, views);
+    const int status = main_loop(app.window.get(), controls, map, terrain, views,
+                                 smoke ? &*smoke : nullptr);
     if (status == 0) {
         print_picture_stats(controls.run.stats);
     }
@@ -308,6 +333,8 @@ int main(int argc, char** argv) {
             options.play = true;
         } else if (arg == "--check-shading") {
             options.check_shading = true;
+        } else if (arg == "--smoke") {
+            options.smoke = true;
         } else if (arg == "--config") {
             if (i + 1 == argc) {
                 std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage);
@@ -321,6 +348,11 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "landmotun: unknown argument '%s'\n%s", argv[i], usage);
             return 2;
         }
+    }
+    if (options.smoke && (options.play || options.check_shading)) {
+        std::fprintf(stderr, "landmotun: --smoke cannot be combined with --play or "
+                             "--check-shading\n%s", usage);
+        return 2;
     }
     try {
         return run(options);

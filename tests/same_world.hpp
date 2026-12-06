@@ -1,21 +1,18 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 
 #include <catch2/catch_test_macros.hpp>
 
-#include "core/hash.hpp"
 #include "io/snapshot.hpp"
 #include "sim/world.hpp"
 
-// All of a world's state, bit for bit. A field added to World belongs here.
+// All of a world's state, bit for bit (lm::world_difference names what differs).
 inline void check_same(const lm::World& a, const lm::World& b) {
-    CHECK(lm::hash_field(a.bedrock) == lm::hash_field(b.bedrock));
-    CHECK(lm::hash_field(a.sediment) == lm::hash_field(b.sediment));
-    CHECK(a.time_s == b.time_s);
-    CHECK(a.forcing == b.forcing);
-    CHECK(a.rng.state() == b.rng.state());
+    // The part's name, so that a failure says what differs.
+    CHECK(lm::world_difference(a, b).value_or("same") == "same");
 }
 
 // The world as it comes back from a snapshot file of this name.

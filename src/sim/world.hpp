@@ -4,6 +4,7 @@
 // and the random generator.
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "core/config.hpp"
@@ -47,6 +48,12 @@ struct World {
     // Ground surface, bedrock + sediment, metres. Returns a new field.
     Field2D<double> elevation() const;
 };
+
+// Which part of two worlds differs, bit for bit, or nothing if they are the
+// same: "grid", "bedrock", "sediment", "time", "forcing" or "rng", the first in
+// that order. A field added to World belongs here, and so is compared by every
+// test and check that asks whether two worlds are equal.
+std::optional<std::string> world_difference(const World& a, const World& b);
 
 // The world's random stream at time 0 for a config seed.
 //

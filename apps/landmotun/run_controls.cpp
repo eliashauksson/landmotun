@@ -102,6 +102,13 @@ void start_run(ControlsState& state) {
     });
 }
 
+void step_action(ControlsState& state) {
+    run_action(state, "Step", [&] {
+        state.sim.step(panel_run_settings(state));
+        return std::string();
+    });
+}
+
 bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer) {
     lm::SimUpdate update = state.sim.poll();
     state.run.status = update.status;
@@ -135,10 +142,7 @@ void run_section(ControlsState& state) {
     ImGui::SameLine();
     ImGui::BeginDisabled(run.status.playing);
     if (ImGui::Button("Step")) {
-        run_action(state, "Step", [&] {
-            state.sim.step(panel_run_settings(state));
-            return std::string();
-        });
+        step_action(state);
     }
     ImGui::EndDisabled();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);

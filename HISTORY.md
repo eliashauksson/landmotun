@@ -443,3 +443,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Size: `fill_lakes` 77 and `find_lake_groups` 66 lines (one rule each). No non-test source file over 600.
   - Not checked: the app on the new drawing beyond the user's run (flicker gone, river switching seen); `g` above 0 over a long run; the tsan preset (no `parallel_for` caller changed); anything at 4096² or more.
 
+- App smoke run (between S30 and S31): `landmotun --smoke`. 384 tests. Approved by the user on 2026-12-06.
+  - **What it made:** `apps/landmotun/smoke.hpp`, `smoke.cpp`, `smoke_checks.cpp`: 19 named checks in the real window, with keys, wheel and drags pushed through SDL's event queue (decided by the user; buttons call shared `*_action` functions instead of being clicked). Files go to `out/smoke/`; `imgui.ini` is off. `lm::world_difference` (`sim/world.hpp`) now backs the tests' `check_same` and the Load check.
+  - **Found while building:** ImGui clears `io.MouseWheel` at the end of a frame, so checks use the pushed wheel step.
+  - **Shown to fail:** V handler disabled gives `FAILED V switches to 3D`; the old edge-drag re-seating gives `FAILED right-drag against the map edge during a run: the target's height followed the run`. Both reverted.
+  - **Runs:** debug (sanitizers), release and tsan all pass 19 of 19; tsan reports only the Mesa shader thread and libdbus findings in system libraries.
+  - **Review:** `/code-review medium`, 5 nits, all fixed. `/simplify` skipped (tracked diff 167 lines). Size: `run` 59 lines; no file over 600.
+  - Not checked: X11; `ctest --preset tsan`; looks; the buttons' own wiring.
