@@ -478,9 +478,11 @@ PLAN.md's check for M3: steady-state slope–area and knickpoint tests pass, and
 
 Added 2026-12-04 at the user's request, while M4 waited for approval: make generating and running terrain as fast as possible, with results bit for bit as before. What was done is in `HISTORY.md`.
 
-## M4: Materials and sediment (9 steps)
+## M4: Materials and sediment (9 steps, and three added between them)
 
 Drafted in S28. Approved by the user on 2026-12-05, with the real-land comparison added to S36.
+
+Added 2026-12-06 (drafted for the user's approval): a check-up step before S30, an app smoke run before S31 and a 3D shading check before S33. They have no step numbers, as the speed step has none.
 
 PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and the collapse test is not grid-patterned.
 
@@ -513,6 +515,17 @@ PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and
 - **Tests:** a short channel by hand; steady slopes larger by `(1 + G)^(1/n)` at n = 1 and 2, at two cell sizes; the ledger closes; split runs match single runs.
 - **Done when:** `g = 0` with `D = 0` gives the pinned hashes bit for bit; the tests pass; `check_step.py` agrees at G = 0 and G > 0; pass counts and time per step are reported at G = 0.1, 1 and 2.
 
+## Check-up step (between S29 and S30)
+
+Added 2026-12-06 at the user's request, after reading `STATUS.md`: "Not yet checked" had grown to about 20 entries, many from S16 to S28, and `CLAUDE.md`'s buffer-step rule would first fire at S37. M4 starts with an empty list.
+
+- **Tasks**
+  - Go through every entry under "Not yet checked" in `STATUS.md`, one at a time. For each: Claude runs it if it can be run without the window; the user tries it in the app if it needs eyes or a mouse. Claude prepares a short checklist of the app items first (which key, which control, what should happen), grouped so the user can work through them in one sitting.
+  - Each entry ends in one of three ways: closed with the result written down (in `HISTORY.md`, as a record); moved to Known limits with the reason it stays unchecked; deleted because it no longer applies.
+  - Anything that turns out broken is listed, not fixed in this step. The user decides which findings become fixes now and which go to Open questions.
+- **Watch out for:** S25, S26 and S28 entries are about keys, mouse and tooltips that no test covers. The smoke step (before S31) is meant to cover part of them, so an entry it will cover may stay open until then if the user says so, with the reason written next to it.
+- **Done when:** "Not yet checked" holds only entries added by this step's own findings, or entries the user chose to leave open for the smoke step, each with its reason; the summary lists how many were closed, moved and deleted, and every finding.
+
 ### S30: Lakes fill
 - **Tasks**
   - Sediment reaching a lake stays in it up to the lake's remaining volume; the rest leaves at the spill. Each lake cell rises by the same fraction of its depth.
@@ -520,6 +533,23 @@ PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and
 - **Watch out for:** lakes in a chain, and a lake that fills within one step. The fill must never pass the water surface.
 - **Tests:** a closed basin fills to its spill level and no higher; the excess leaves at the spill; a chain of lakes fills in order; the ledger closes.
 - **Done when:** the tests pass, and a long run of the default map is compared with the known limit "lake cells never erode" (S23).
+
+## App smoke run (between S30 and S31)
+
+Added 2026-12-06 at the user's request. S31 to S34 add more app controls (the uplift map, sediment display, hardness), and each one added entries to "Not yet checked". A scripted run of the app's main paths turns part of that list into one command, like `--check-shading` does for the map shader.
+
+- **Tasks**
+  - `landmotun --smoke`, in the style of `--check-shading` (`apps/landmotun/main.cpp`): needs a GPU, so `ctest` does not run it. It opens the real window and drives the app through its own code paths:
+    - Generate a small map, then Play for a few steps, Pause and Step.
+    - Save, Load the saved file, Export, and check the loaded map equals the saved one and the exported files exist.
+    - Key and mouse events pushed as SDL events: V (2D/3D), F1, F12, Home, wheel zoom, a drag, a right-drag against the map edge during a run.
+    - Exit code 0 and a short line per check on success; a non-zero code with the failing check's name otherwise.
+  - Work in a temporary folder under `out/`, never in the user's own save locations.
+  - No sanitizer report from our code: the run is also done in the debug preset.
+- **Decide at the start of the step:** how events reach the app's input code (SDL's event queue, so the real handlers run, versus calling the handlers directly), and what "a drag happened" can be checked by (the view's state after it).
+- **Watch out for:** the check must fail when the feature breaks. Show that by breaking one thing on purpose (for example the V key's handler) and reverting. It will not see how things look, only that they run; say so in the README and in "Not yet checked".
+- **Tests:** a unit test for any new helper that does not need a window (for example the checks' comparison of two maps). The smoke run itself is checked by hand, as `--check-shading` is.
+- **Done when:** `landmotun --smoke` passes in the debug and release presets and reports each check, the deliberate break makes it fail, and the entries it now covers are moved out of "Not yet checked" with a pointer to `--smoke`. README's usage and limits list the new option.
 
 ### S31: Uplift map
 - **Tasks**
@@ -540,6 +570,18 @@ PLAN.md's check for M4: sediment is conserved, fans or filled basins appear, and
 - **Watch out for:** D8 sends a river down one cell, so placing the load there alone builds a needle. Islands, cut-off sea (it becomes a lake) and a basin with no room left.
 - **Tests:** a point source on a flat sea floor gives a fan of area close to volume over depth; turning the inflow 45 degrees changes area and shoreline length by only a few percent (set the limit from measurements); the ledger closes with export.
 - **Done when:** the tests pass at two cell sizes, and a delta grows at a river mouth on the default map (you check in the app).
+
+## 3D shading check (between S32 and S33)
+
+Added 2026-12-06 at the user's request. Four rules exist in both C++ and GLSL and `ctest` covers only the C++ copy: the lighting normal, `drawn_level` with the water depth, the haze, and the 3D river coverage (`docs/conventions.md`, rendering). `--check-shading` covers only the 2D map shader. S33 adds sediment to the 3D view, which touches this code, so the check comes first.
+
+- **Tasks**
+  - Extend `landmotun --check-shading` to the 3D shaders: draw a small known world offscreen with the real terrain pipeline, and compare the pixels with a CPU reference built from the C++ copies (`mesh_normal`, `drawn_level`, `haze_amount`, `river_coverage`, the ramp and the sun).
+  - The world has: a slope and a flat, a lake, sea, a river line (one straight and one diagonal), and ground far enough away for haze to matter.
+  - Report the largest difference per rule, and a limit for each that comes from measurements (float32 against double), written down with why.
+- **Decide at the start of the step:** whether the CPU reference is a function in `lm_render` or lives in the check only (it needs a second user to belong in the library); whether the river constants are passed as uniforms, which would remove those GLSL copies instead of testing them (the open question from S28).
+- **Watch out for:** the check must fail when a copy drifts. Show that by changing one constant in each shader on purpose and reverting. Do not loosen a limit to make it pass; a difference you cannot explain is a finding. Screenshots are scene only (`docs/conventions.md`), so the check can read the same buffer.
+- **Done when:** `landmotun --check-shading` prints OK for the map and for each 3D rule, a deliberate change of each GLSL copy makes it fail, and the Conventions' rendering group says `--check-shading` now covers the 3D shaders (and which rules it still does not). README's `--check-shading` row says what it compares.
 
 ### S33: Sediment and bedrock differ, and sediment is shown
 - **Tasks**
