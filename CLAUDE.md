@@ -1,6 +1,6 @@
 # Working on landmotun
 
-This file is loaded every session. The session routine (start, branch, review, approval, merge, push) is in `IMPLEMENTATION.md` under "How every session runs". Follow it. This file adds the checks that routine relies on. `STATUS.md` says where things stand. Read its Current step, Not yet checked, Known limits, Conventions and Open questions before starting. `HISTORY.md` holds each step's full record.
+This file is loaded every session. The session routine (start, branch, review, approval, merge, push) is in `IMPLEMENTATION.md` under "How every session runs". Follow it. This file adds the checks that routine relies on. `STATUS.md` says where things stand. Read its Current step, Not yet checked, Known limits and Open questions before starting. The Conventions are in `docs/conventions.md`, in groups by area: read the groups the step touches. `HISTORY.md` holds each step's full record.
 
 ## Before writing code
 
@@ -18,7 +18,7 @@ Do all of these before showing the step. The summary lists each one with its res
 4. **Review.** Run `/code-review medium` on the step's diff, or `/code-review high` in a buffer step or one that changes numerics (fill, routing, drainage, erosion, diffusion, time stepping, the ledger). Fix the findings that hold up. Don't also read the whole diff by hand first.
 5. **Simplify.** Run `/simplify` only in a buffer step, or when `git diff main --shortstat` shows over 500 changed lines; otherwise report it as skipped. In every step, remove any debug output, dead code, unused parameters or duplication the step added.
 6. **Size.** Name every function the step created or lengthened that is now over 60 lines, and every non-test source file now over 600 lines, with a reason for each. Don't refactor existing long functions mid-step. List them for the next buffer step.
-7. **Docs.** A new rule that later steps rely on goes into Conventions, or into a header comment that Conventions points to. When a rule changes, search the repo for older statements of it (`STATUS.md`, `docs/`, comments) and update them all; `HISTORY.md` is a record and stays as written. A new config key goes into every file in `configs/`. Update the model card if a process changed.
+7. **Docs.** A new rule that later steps rely on goes into `docs/conventions.md`, or into a header comment that it points to. When a rule changes, search the repo for older statements of it (`STATUS.md`, `docs/`, comments) and update them all; `HISTORY.md` is a record and stays as written. A new config key goes into every file in `configs/`. Update the model card if a process changed.
 8. **README.** Every new feature updates `README.md` in the same step, as does any change a user sees (command, option, key, control, config section, install requirement, limit): Features, usage, limits and Roadmap. Retake the pictures in `docs/images/` if the look they show changed. Say what changed, or "not affected".
 
 Then say what most deserves close reading (numerics, units, conservation, anything surprising) and what wasn't checked, and why.
@@ -27,6 +27,7 @@ Then say what most deserves close reading (numerics, units, conservation, anythi
 
 These come on top of what `IMPLEMENTATION.md` lists for the step:
 
+- **Not yet checked.** Go through every entry in `STATUS.md`'s "Not yet checked". Check it (the user tries the app items; Claude runs the rest), or move it to Known limits with its reason, or delete it. Nothing stays on the list unexamined into the next milestone. Report what was closed and what remains.
 - **Complexity.** Review the largest files and functions, duplication across files, and dead code. Propose refactors and do the ones the user approves. `STATUS.md` (Open questions) lists what was left long on purpose.
 - **Rules that exist twice.** For each one, check whether a copy can go or a test can check that the copies match.
 - **Conventions.** Remove entries that no longer hold and merge overlaps. Shorten an entry that a test now enforces to a pointer to that test.
