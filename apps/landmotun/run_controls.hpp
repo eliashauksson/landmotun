@@ -45,6 +45,9 @@ struct RunState {
 // (lm::run_config), or says in the panel why not.
 void start_run(ControlsState& state);
 
+// One more step, as the Step button does it, or says in the panel why not.
+void step_action(ControlsState& state);
+
 // Takes what the worker has made and puts it on screen. Call it once a frame.
 // A new map replaces state.map only if its upload succeeds, and only then is
 // the worker given its world. Returns whether a new map is now on screen.

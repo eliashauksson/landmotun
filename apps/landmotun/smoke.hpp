@@ -1,0 +1,164 @@
+// `landmotun --smoke`: a scripted run of the app's main paths in the real window.
+//
+// It generates a small map, plays, pauses, steps, saves, loads, exports, and
+// pushes keys, the wheel and drags into SDL's event queue, so that the app's own
+// event loop, Dear ImGui's SDL backend and the handlers (view_input.cpp) run as
+// they do for a person. The panel's buttons are not clicked: the buttons and the
+// script call the same functions (generate_action, save_action, ...). A check
+// passes or fails on the app's state, not on how anything looks.
+//
+// The script is a list of named checks, listed in Smoke::entries and written in
+// smoke_checks.cpp; the engine and the events are in smoke.cpp. Each is called
+// once per frame, after the frame is drawn. It queues events, which are pushed
+// one per frame, as Dear ImGui trickles them in, and each event's `seen`
+// function runs after the frame that handled it. A check ends passed, or failed
+// with a reason, or fails by name after check_timeout_s.
+//
+// Expected views are worked out from what Dear ImGui saw (the pointer and its
+// movement in each frame; the wheel is what was pushed, since Dear ImGui clears
+// it when the frame ends), by the same view functions the handlers call. So a
+// check is of the wiring: the maths belongs to test_view2d and test_view3d.
+//
+// A new control that a script can reach belongs here. Run it after changes to
+// the app's input, panel or worker. It needs a window and a GPU, so `ctest` does
+// not run it. The real pointer must stay out of the window, or still: its motion
+// would be mixed in, and the run says so if it is.
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <deque>
+#include <filesystem>
+#include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include <SDL3/SDL.h>
+#include <imgui.h>
+
+#include "controls.hpp"
+#include "core/view2d.hpp"
+#include "core/view3d.hpp"
+#include "sim/world.hpp"
+#include "view_input.hpp"
+
+// What the app has just drawn.
+struct SmokeFrame {
+    SDL_Window* window;
+    ControlsState& controls;
+    ViewState& views;
+    const lm::MapRenderer& map;
+    FrameSize size;
+};
+
+class Smoke {
+public:
+    // Empties and creates folder, which must be out/smoke, and points the
+    // snapshot, export and screenshot paths of controls into it, so that the
+    // user's own are not used.
+    Smoke(const std::filesystem::path& folder, ControlsState& controls);
+
+    // Call it after every frame. Returns the app's exit status once the script
+    // has passed (0) or a check has failed (1); nothing while it goes on.
+    std::optional<int> after_frame(const SmokeFrame& frame);
+
+private:
+    struct Verdict {
+        enum class Kind { waiting, passed, failed } kind = Kind::waiting;
+        std::string text;  // what is waited for, what passed or why it failed
+    };
+    using Seen = std::function<std::optional<std::string>()>;
+    // One event for one frame, and what to check once it has been handled.
+    struct Step {
+        SDL_Event event;
+        Seen seen;
+    };
+    struct Entry {
+        const char* name;
+        Verdict (Smoke::*run)();
+    };
+    static const std::vector<Entry>& entries();
+
+    Verdict advance();
+    static std::string num(double value);  // for messages
+    static Verdict wait(std::string what) { return {Verdict::Kind::waiting, std::move(what)}; }
+    static Verdict pass(std::string detail) { return {Verdict::Kind::passed, std::move(detail)}; }
+    static Verdict fail(std::string why) { return {Verdict::Kind::failed, std::move(why)}; }
+
+    ControlsState& controls() const { return f_->controls; }
+    ViewState& views() const { return f_->views; }
+    // The run has stopped and its last picture is on screen.
+    bool settled() const;
+    std::int64_t shown_steps() const;
+    // The point of the map right of the panel, in window units.
+    ImVec2 map_point() const;
+    // The cell under the 3D camera's target, and the filled height of a cell.
+    lm::CellIndex target_cell() const;
+    double filled_at(lm::CellIndex cell) const;
+
+    // Event steps; each is queued and later pushed, one per frame.
+    void queue(Step step) { script_.push_back(std::move(step)); }
+    Step key_step(SDL_Keycode key, SDL_Scancode scancode, bool down, Seen seen = {});
+    void press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down = {});
+    Step move_to(ImVec2 point);
+    Step move_by(float dx, float dy, Seen seen = {});
+    Step button_step(std::uint8_t button, bool down, Seen seen = {});
+    Step wheel_step(float y, Seen seen);
+    Seen pan_flat_by_seen_motion();
+    Seen orbit_by_seen_motion();
+
+    // The checks, in order.
+    Verdict check_generate();
+    Verdict check_play();
+    Verdict check_pause();
+    Verdict check_step();
+    Verdict check_save();
+    Verdict check_load();
+    Verdict check_export();
+    Verdict check_help_key();
+    Verdict check_screenshot_key();
+    Verdict check_wheel_2d();
+    Verdict check_drag_2d();
+    Verdict check_home_2d();
+    Verdict check_key_v_to_3d();
+    Verdict check_drag_3d();
+    Verdict check_wheel_3d();
+    Verdict check_right_drag_3d();
+    Verdict check_home_3d();
+    Verdict check_edge_drag_during_run();
+    Verdict edge_approach(const lm::vec3& target);
+    Verdict edge_push_on(const lm::vec3& target);
+    Verdict check_key_v_to_2d();
+
+    std::filesystem::path folder_;
+    const SmokeFrame* f_ = nullptr;  // the frame being handled
+    std::size_t check_ = 0;
+    int phase_ = 0;  // where the current check is; 0 at its start
+    std::chrono::steady_clock::time_point check_start_;
+    bool started_ = false;
+    std::deque<Step> script_;
+    Seen awaiting_;  // the last pushed step's, to run after its frame
+    ImVec2 pointer_{0.0f, 0.0f};
+
+    // What checks carry from one frame to the next.
+    std::int64_t baseline_steps_ = 0;
+    double time_before_s_ = 0.0;
+    lm::World saved_world_;
+    lm::View2D start_flat_;
+    lm::View2D shadow_flat_;
+    lm::OrbitCamera start_camera_;
+    lm::OrbitCamera shadow_camera_;
+    // The edge drag.
+    float edge_sign_ = 1.0f;
+    int edge_moves_ = 0;
+    int edge_still_frames_ = 0;
+    bool edge_moved_ = false;
+    lm::vec3 edge_previous_;
+    lm::vec3 edge_clamped_;
+    double edge_level_ = 0.0;
+    double edge_height_ = 0.0;
+    lm::CellIndex edge_cell_;
+    std::int64_t edge_last_steps_ = 0;
+    int edge_pictures_ = 0;
+};

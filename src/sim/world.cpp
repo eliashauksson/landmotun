@@ -7,6 +7,7 @@
 #include <string>
 #include <utility>
 
+#include "core/hash.hpp"
 #include "core/version.hpp"
 #include "sim/terrain.hpp"
 
@@ -21,6 +22,28 @@ Field2D<double> World::elevation() const {
         out[k] += loose[k];
     }
     return surface;
+}
+
+std::optional<std::string> world_difference(const World& a, const World& b) {
+    if (!same_grid(a.bedrock, b.bedrock) || !same_grid(a.sediment, b.sediment)) {
+        return "grid";
+    }
+    if (hash_field(a.bedrock) != hash_field(b.bedrock)) {
+        return "bedrock";
+    }
+    if (hash_field(a.sediment) != hash_field(b.sediment)) {
+        return "sediment";
+    }
+    if (a.time_s != b.time_s) {
+        return "time";
+    }
+    if (!(a.forcing == b.forcing)) {
+        return "forcing";
+    }
+    if (a.rng.state() != b.rng.state()) {
+        return "rng";
+    }
+    return std::nullopt;
 }
 
 namespace {

@@ -191,3 +191,42 @@ TEST_CASE("terrain: invalid arguments are rejected", "[terrain]") {
     CHECK_THROWS_AS(lm::fbm_height_m(0.0, 0.0, octaves, nan, 10.0), std::invalid_argument);
     CHECK_THROWS_AS(lm::fbm_height_m(0.0, 0.0, octaves, 100.0, 0.0), std::invalid_argument);
 }
+
+TEST_CASE("world_difference names the first part that differs", "[world]") {
+    lm::Config config = golden_config();
+    config.map = {51200.0, 32, 32};
+    const lm::World base = lm::generate_world(config);
+
+    CHECK(lm::world_difference(base, base) == std::nullopt);
+    CHECK(lm::world_difference(base, lm::generate_world(config)) == std::nullopt);
+
+    lm::World other = base;
+    other.bedrock.at(3, 4) = std::nextafter(other.bedrock.at(3, 4), 1e9);
+    CHECK(lm::world_difference(base, other) == "bedrock");
+
+    other = base;
+    other.sediment.at(0, 0) = 1e-9;
+    CHECK(lm::world_difference(base, other) == "sediment");
+
+    other = base;
+    other.time_s = 1.0;
+    CHECK(lm::world_difference(base, other) == "time");
+
+    other = base;
+    other.forcing.rain_m_per_yr += 1.0;
+    CHECK(lm::world_difference(base, other) == "forcing");
+
+    other = base;
+    other.rng.next();
+    CHECK(lm::world_difference(base, other) == "rng");
+
+    // The order: with bedrock and time both different, bedrock is named.
+    other = base;
+    other.bedrock.at(1, 1) += 1.0;
+    other.time_s = 1.0;
+    CHECK(lm::world_difference(base, other) == "bedrock");
+
+    lm::Config bigger = config;
+    bigger.map = {51200.0, 16, 16};
+    CHECK(lm::world_difference(base, lm::generate_world(bigger)) == "grid");
+}

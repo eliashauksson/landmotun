@@ -42,6 +42,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - Play, pause and single-step through geological time, with the simulation on its own thread.
 - Built-in help for the settings (hover `(?)`, or press `F1`).
 - Headless command-line tool, `lmcli`, for scripted runs.
+- A scripted run of the app's main paths in its real window (`landmotun --smoke`).
 - Checksummed snapshots (`.lmsnap`), 16-bit heightmap export and PNG previews.
 - Multithreaded, with results that don't depend on the number of threads.
 
@@ -108,7 +109,7 @@ build/release/bin/landmotun      # then press Load; out/world.lmsnap is the defa
 ## Using the app
 
 ```
-landmotun [--config <file>] [--play] [--check-shading]
+landmotun [--config <file>] [--play] [--check-shading] [--smoke]
           [--allow-software-renderer] [--help]
 ```
 
@@ -117,6 +118,7 @@ landmotun [--config <file>] [--play] [--check-shading]
 | `--config <file>` | Terrain config to show (default: `configs/default.toml`) |
 | `--play` | Start stepping the map at once |
 | `--check-shading` | Compare the map shader with the CPU preview and exit |
+| `--smoke` | Run the app's main paths in its window and exit (see Development) |
 | `--allow-software-renderer` | Run even if OpenGL is drawn on the CPU |
 
 | Control | Action |
@@ -176,7 +178,11 @@ cmake --build --preset debug
 ctest --preset debug            # C++ tests and the Python checks
 ```
 
-There is also a `tsan` preset (ThreadSanitizer). Plot a snapshot with:
+There is also a `tsan` preset (ThreadSanitizer).
+
+`landmotun --smoke` is a check of the app itself, which `ctest` does not run because it needs a window and a GPU. It opens the window and drives it with the app's own code: it generates a small map, plays, pauses, steps, saves, loads (and compares the loaded world with the saved one bit for bit), exports, and pushes keys (`V`, `F1`, `F12`, `Home`), the wheel and left and right drags into SDL's event queue, so the app's real input handling runs. It prints a line per check and exits with status 1 and the failing check's name if one fails. Its files go to `out/smoke/`. Run it after changing the app's input, panel or worker thread. It sees only that things run and that the views are what the view functions give, not how anything looks, and it does not click the panel's buttons (their actions are called directly). Keep the real mouse pointer out of the window while it runs; the run fails and says so if the pointer interferes.
+
+Plot a snapshot with:
 
 ```sh
 tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png

@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S30 (lakes fill) is merged into `main`; the app smoke run is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+The app smoke run (`landmotun --smoke`) is merged into `main`; S31 is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -44,10 +44,13 @@ S30 (lakes fill) is merged into `main`; the app smoke run is next. M0, M1, M1b, 
 - S29: river deposition (`[erosion] g`, 0 by default) in the implicit solve with Gauss-Seidel passes, bedrock and sediment as two layers, and a rock ledger over both; `g = 0` without creep keeps M3's bits. 367 tests. Approved 2026-12-05.
 - Check-up (between S29 and S30): "Not yet checked" emptied. 16 app items passed by hand; 7 entries closed or moved to Known limits. No code changed. Approved 2026-12-06.
 - S30: lakes fill. 383 tests. Approved 2026-12-06. A lake keeps what rivers and creep bring it, up to its volume, at every g (`src/sim/lakes.hpp`); `docs/studies/s30-lakes.md`.
+- App smoke run (between S30 and S31): `landmotun --smoke` drives the real window with SDL events (19 checks; needs a GPU, not in `ctest`); `lm::world_difference`. 384 tests. Approved 2026-12-06.
 
 ## Not yet checked
 
-Nothing. The check-up step (2026-12-06) closed or moved every entry; the app items passed by hand (16 of 16, nothing broken).
+- `landmotun --smoke` sees only that the app's paths run and the views match the view functions, not how anything looks; it does not click the panel's buttons (their `*_action` functions are called); not run on X11 (smoke run).
+
+Otherwise nothing. The check-up step (2026-12-06) closed or moved every entry; the app items passed by hand (16 of 16, nothing broken).
 
 ## Known limits
 
@@ -80,7 +83,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The app smoke run (`IMPLEMENTATION.md`), before S31, on a new branch.
+S31 (uplift map), on a new branch. Run `landmotun --smoke` after any change to the app's input, panel or worker, and add a check for each new control.
 
 ## Open questions
 

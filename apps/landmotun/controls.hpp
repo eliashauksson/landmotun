@@ -100,6 +100,14 @@ void report_error(ControlsState& state, std::string message);
 void run_action(ControlsState& state, const char* name,
                 const std::function<std::string()>& action);
 
+// What the panel's buttons do, each through run_action. Generate and Load are
+// handed to the worker (apply_sim_update shows what they make). The buttons and
+// `landmotun --smoke` both call these.
+void generate_action(ControlsState& state);
+void save_action(ControlsState& state);
+void load_action(ControlsState& state);
+void export_action(ControlsState& state);
+
 // Draws the panel and carries out its buttons. pointer is the world point under
 // the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
 // are handed to the worker; apply_sim_update shows what they make.
