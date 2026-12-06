@@ -70,13 +70,24 @@ std::vector<float> float_texels(const Field2D<double>& field) {
 // Each cell's water value (core/view3d.hpp), as floats. A lake is never so
 // shallow that its depth rounds to 0 as a float: a depth is a difference of two
 // heights, far above the smallest float.
+//
+// SHALLOW LAKES. Where a lake filled, the old lake bed is a flat of sediment, and
+// creep and uplift leave pits of millimetres to decimetres in it that the next fill
+// finds as lakes and fills again, one step on and one off (S30). Drawn, that
+// flickers. On a 32 kyr default map, no cell deeper than 0.5 m changed in 30 steps
+// and 0.25 m left 31 cells flipping, so a lake shallower than min_drawn_depth_m is
+// drawn as dry ground. Probes and saved fields keep the true fill.
+constexpr double min_drawn_depth_m = 0.5;
+
+double drawn_water(double depth_m, bool sea) {
+    return water_value(depth_m < min_drawn_depth_m ? 0.0 : depth_m, sea);
+}
+
 std::vector<float> water_texels(const DepressionFill& fill) {
     const auto depth = fill.lake_depth.values();
     const auto sea = fill.sea.values();
     std::vector<float> texels(fill.lake_depth.size());
-    set_texels(texels, [&](std::size_t k) {
-        return finite_float(water_value(depth[k], sea[k] != 0));
-    });
+    set_texels(texels, [&](std::size_t k) { return finite_float(drawn_water(depth[k], sea[k] != 0)); });
     return texels;
 }
 
@@ -87,7 +98,7 @@ std::vector<std::uint8_t> link_texels(const DepressionFill& fill,
     const auto sea = fill.sea.values();
     const auto to = receiver.values();
     const auto width = static_cast<std::size_t>(receiver.nx());
-    const auto water = [&](std::size_t k) { return water_value(depth[k], sea[k] != 0); };
+    const auto water = [&](std::size_t k) { return drawn_water(depth[k], sea[k] != 0); };
     std::vector<std::uint8_t> texels(receiver.size());
     set_texels(texels, [&](std::size_t k) {
         const std::size_t r = to[k];

@@ -2,6 +2,7 @@
 add_executable(lm_tests
     test_config.cpp
     test_deposition.cpp
+    test_lakes.cpp
     test_depressions.cpp
     test_diffusion.cpp
     test_drainage.cpp
@@ -150,7 +151,18 @@ add_test(NAME "${test}"
     COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py" "${ran}")
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_ran)
 
-add_step_check(n 1.0)
+# Lakes (S30): the default map has lakes that take river flux, creep and fill, and
+# the flags fail the check if none does. No lake of seed 1 spills straight into an
+# outlet cell, which keeps its level while uplift raises the lake bed; seed 3 has some.
+add_step_check(n 1.0 --expect-lake-river --expect-lake-creep --expect-full-lake)
+write_check_variant(seed 3 seed_config)
+set(seed_before "${lm_py_tmp}/before-seed-3.lmsnap")
+set(test "python: routing snapshot of check-64 at seed = 3")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${seed_config}" --save "${seed_before}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_seed_3)
+add_step_check_from("seed = 3" "${seed_config}" "${seed_before}" lm_py_before_seed_3
+    --expect-lake-river --expect-full-lake --expect-base-exit-lake)
 add_step_check(n 2.0)
 # n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects.
 add_step_check(n 0.5 --expect-bisection)
@@ -169,7 +181,7 @@ set_tests_properties("${test}" PROPERTIES
     FIXTURES_REQUIRED lm_py_before
     FIXTURES_SETUP lm_py_deposited)
 add_step_check_from("g = 1.0 on sediment" "${deposit_config}" "${deposited}" lm_py_deposited
-    --expect-deposits --expect-sediment-cut)
+    --expect-deposits --expect-sediment-cut --expect-lake-river)
 write_check_variant(n 0.5 deposit_half_config "${deposit_config}")
 add_step_check_from("g = 1.0 on sediment, n = 0.5" "${deposit_half_config}" "${deposited}"
     lm_py_deposited --expect-deposits --expect-sediment-cut)

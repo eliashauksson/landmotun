@@ -1,7 +1,9 @@
 """Check one C++ step against a naive Python version.
 
 Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
-           [--expect-substeps] [--expect-deposits] [--expect-sediment-cut] BEFORE AFTER
+           [--expect-substeps] [--expect-deposits] [--expect-sediment-cut]
+           [--expect-lake-river] [--expect-lake-creep] [--expect-full-lake]
+           [--expect-base-exit-lake] BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
 `lmcli route <config> --save BEFORE` or from a run. AFTER must come from
@@ -12,8 +14,9 @@ differences and exits with 1. Pure Python, meant for small grids such as 64 x 64
 
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp (ONE
-EROSION: FLUX, ONE PASS, PASSES, SLOPE EXPONENT) and src/sim/diffusion.hpp (ONE
-DIFFUSION), not translated from the C++. It reuses the fill, the D8 routing and
+EROSION: FLUX, ONE PASS, PASSES, SLOPE EXPONENT), src/sim/diffusion.hpp (ONE
+DIFFUSION) and src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING),
+not translated from the C++. It reuses the fill, the D8 routing and
 the drainage of check_routing.py, which is itself a second implementation (see its
 docstring). What it does differently from the headers' wording:
 
@@ -24,6 +27,12 @@ docstring). What it does differently from the headers' wording:
   gives the same heights. The flux adds up each cell's donors in decreasing index
   order, which is the order the header's backward walk of the stack adds them in.
   Neither uses the stack, so a wrong stack walk would show.
+
+  LAKES. The exit of a lake cell is found by following receivers (the header
+  finds it in one walk of the stack), the capacity is the compensated sum of the
+  rooms in increasing cell index, and the creep is added up in the order of the
+  contacts, as the header says. The capture sits in the same pull-style flux as the
+  other additions, at the exit.
 
   POWER. math.pow on Python floats, which calls the C library's pow as the C++ does.
   numpy's power may use a different vectorised pow and differ in the last bit. Python
@@ -67,6 +76,28 @@ NEWTON_MAX_ITERATIONS = 200  # newton_max_iterations in erosion.hpp
 DEPOSITION_TOLERANCE = 1e-4  # deposition_tolerance in erosion.hpp
 DEPOSITION_FLOOR_SPACINGS = 16.0  # deposition_floor_spacings in erosion.hpp
 MAX_DEPOSITION_PASSES = 100  # max_deposition_passes in erosion.hpp
+
+
+EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps of src/sim/lakes.cpp
+
+
+class CompensatedSum:
+    """Neumaier's sum, as core/ledger.hpp writes it."""
+
+    def __init__(self) -> None:
+        self.total = 0.0
+        self.correction = 0.0
+
+    def add(self, x: float) -> None:
+        nxt = self.total + x
+        if abs(self.total) >= abs(x):
+            self.correction += (self.total - nxt) + x
+        else:
+            self.correction += (x - nxt) + self.total
+        self.total = nxt
+
+    def value(self) -> float:
+        return self.total + self.correction
 
 
 def cpow(x: float, y: float) -> float:
@@ -113,11 +144,19 @@ def solve_slope_exponent(g: float, n: float, x_up: float) -> tuple[float, int, b
 
 
 def diffuse(
-    heights: list[float], wet: list[bool], filled: list[float], nx: int, ny: int, r_total: float
-) -> int:
-    """ONE DIFFUSION, in place. Returns the number of substeps."""
+    heights: list[float],
+    wet: list[bool],
+    filled: list[float],
+    nx: int,
+    ny: int,
+    r_total: float,
+    lake_exit: dict[int, int],
+) -> tuple[int, dict[int, CompensatedSum]]:
+    """ONE DIFFUSION, in place. Returns the substeps and the creep into each lake
+    (by exit cell), which CREEP of lakes.hpp adds up in the order of the contacts."""
     substeps = max(1, math.ceil(4.0 * r_total))
     r = r_total / substeps
+    creep: dict[int, CompensatedSum] = {}
     for _ in range(substeps):
         old = list(heights)
         value = [filled[c] if wet[c] else old[c] for c in range(nx * ny)]
@@ -126,12 +165,19 @@ def diffuse(
                 c = j * nx + i
                 if wet[c]:
                     continue
-                west = r * (value[c - 1] - value[c]) if i > 0 else 0.0
-                east = r * (value[c + 1] - value[c]) if i + 1 < nx else 0.0
-                south = r * (value[c - nx] - value[c]) if j > 0 else 0.0
-                north = r * (value[c + nx] - value[c]) if j + 1 < ny else 0.0
+
+                def contact(nb: int) -> float:
+                    f = r * (value[nb] - value[c])
+                    if nb in lake_exit and f < 0.0:
+                        creep.setdefault(lake_exit[nb], CompensatedSum()).add(-f)
+                    return f
+
+                west = contact(c - 1) if i > 0 else 0.0
+                east = contact(c + 1) if i + 1 < nx else 0.0
+                south = contact(c - nx) if j > 0 else 0.0
+                north = contact(c + nx) if j + 1 < ny else 0.0
                 heights[c] = value[c] + ((west + east) + (south + north))
-    return substeps
+    return substeps, creep
 
 
 class Refusal(Exception):
@@ -171,6 +217,8 @@ class Water:
     upstream: list[int]  # N: the cells of the catchment, the cell included
     lake_depth: list[float]
     wet: list[bool]  # base level or lake
+    order: list[int]  # ascending on the routing surface: receivers first
+    donors: list[list[int]]  # of each cell, in decreasing index order
 
 
 def read_case(before_path: Path, after_path: Path) -> Case:
@@ -241,7 +289,41 @@ def water_at_start(case: Case) -> Water:
     area = [float(c) * (dx * dx) for c in upstream]
     lake_depth = [0.0 if sea[i] else filled[i] - z[i] for i in range(count)]
     wet = [base[i] or lake_depth[i] > 0.0 for i in range(count)]
-    return Water(base, filled, surface, receiver, area, upstream, lake_depth, wet)
+    order = sorted(range(count), key=lambda i: surface[i])
+    donors: list[list[int]] = [[] for _ in range(count)]
+    for c in reversed(range(count)):
+        if receiver[c] != c:
+            donors[receiver[c]].append(c)
+    return Water(base, filled, surface, receiver, area, upstream, lake_depth, wet, order, donors)
+
+
+@dataclass
+class Lakes:
+    """GROUPS, ROOM and CAPACITY of lakes.hpp, for the ground at the start."""
+
+    exit: dict[int, int]  # lake cell -> the first cell on its way that is not a lake cell
+    room: dict[int, float]  # lake cell -> its room
+    capacity: dict[int, float]  # exit cell -> the compensated sum of the room of its cells
+
+
+def find_lakes(water: Water, start: list[float], rise: float) -> Lakes:
+    exit_of: dict[int, int] = {}
+    for c in range(len(start)):
+        if water.lake_depth[c] > 0.0:
+            x = c
+            while water.lake_depth[x] > 0.0:
+                x = water.receiver[x]
+            exit_of[c] = x
+    room: dict[int, float] = {}
+    sums: dict[int, CompensatedSum] = {}
+    for c in range(len(start)):  # increasing index
+        if c not in exit_of:
+            continue
+        x = exit_of[c]
+        top = water.filled[c] if water.base[x] else water.filled[c] + rise
+        room[c] = max(0.0, top - (start[c] + rise))
+        sums.setdefault(x, CompensatedSum()).add(room[c])
+    return Lakes(exit_of, room, {x: total.value() for x, total in sums.items()})
 
 
 def split_into_layers(bedrock: list, sediment: list, c: int, before: float, after: float) -> str:
@@ -255,13 +337,26 @@ def split_into_layers(bedrock: list, sediment: list, c: int, before: float, afte
     return "bedrock"
 
 
-def flux(donors: list[list[int]], order: list[int], h_up, h) -> list[float]:
-    """FLUX: q_in of every cell, from the heights h."""
+def flux(water: Water, lakes: Lakes, h_up, h) -> tuple[list[float], dict[int, float]]:
+    """FLUX: q_in of every cell, from the heights h, and what each lake takes (by
+    exit cell). What the last lake cells of a group pass on is added up apart; at
+    the exit, after its other donors, the group takes part of it and the rest is
+    added to q_in."""
     q_in = [0.0] * len(h)
-    for c in reversed(order):  # donors lie higher on the routing surface: done first
-        for d in donors[c]:
-            q_in[c] = q_in[c] + (q_in[d] + (h_up[d] - h[d]))
-    return q_in
+    taken: dict[int, float] = {}
+    for c in reversed(water.order):  # donors lie higher on the routing surface: done first
+        pending = None
+        for d in water.donors[c]:
+            out = q_in[d] + (h_up[d] - h[d])
+            if d in lakes.exit and c not in lakes.exit:
+                pending = (0.0 if pending is None else pending) + out
+            else:
+                q_in[c] = q_in[c] + out
+        if pending is not None:
+            took = min(max(pending, 0.0), lakes.capacity[c])
+            taken[c] = took
+            q_in[c] = q_in[c] + (pending - took)
+    return q_in, taken
 
 
 def cell_height(case: Case, k_dt: float, water: Water, c: int, h_up, h, q_in, stats) -> float:
@@ -297,20 +392,18 @@ def cell_height(case: Case, k_dt: float, water: Water, c: int, h_up, h, q_in, st
     return z
 
 
-def erode(case: Case, water: Water, start: list[float], h_up: list[float], stats) -> list[float]:
+def erode(
+    case: Case, water: Water, lakes: Lakes, start: list[float], h_up: list[float], stats
+) -> list[float]:
     """ONE EROSION with its PASSES: the new ground."""
     count = len(start)
     k_dt = case.k * (case.dt_s / SECONDS_PER_YEAR)
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
     h = [h_up[c] if water.wet[c] else start[c] for c in range(count)]
-    order = sorted(range(count), key=lambda i: water.surface[i])
-    donors: list[list[int]] = [[] for _ in range(count)]
-    for c in reversed(range(count)):
-        if water.receiver[c] != c:
-            donors[water.receiver[c]].append(c)
+    order = water.order
     tolerance = 0.0
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
-        q_in = flux(donors, order, h_up, h) if case.g > 0.0 else [0.0] * count
+        q_in = flux(water, lakes, h_up, h)[0] if case.g > 0.0 else [0.0] * count
         change = 0.0
         for c in order:
             if water.wet[c]:
@@ -347,24 +440,91 @@ STATS = (
     "river changes taken by sediment",
     "river changes that cut through sediment",
     "diffusion substeps",
+    "lakes that took river flux",
+    "lakes the river flux over-filled",
+    "lakes that took creep",
+    "lakes that ended full",
+    "lakes with a base-level exit",
 )
 
 
+def raise_to_top(bedrock: float, start: float, top: float) -> float:
+    """FILLING of lakes.hpp: the sediment of a full lake cell, at or above top in sum."""
+    s = start
+    while bedrock + s < top:
+        deficit = top - (bedrock + s)
+        s = max(math.nextafter(s, math.inf), s + deficit)
+    return s
+
+
+def fill_lakes(
+    water: Water,
+    lakes: Lakes,
+    rise: float,
+    bedrock: list[float],
+    sediment: list[float],
+    river: dict[int, float],
+    creep: dict[int, CompensatedSum],
+    stats,
+) -> None:
+    """FILLING of lakes.hpp."""
+    fraction: dict[int, float] = {}
+    for x, capacity in lakes.capacity.items():
+        if not capacity > 0.0:
+            continue
+        took = river.get(x, 0.0)
+        remaining = capacity - took
+        given = creep[x].value() if x in creep else 0.0
+        if given >= remaining:
+            fraction[x] = 1.0
+        else:
+            fraction[x] = min(1.0, (took + given) / capacity)
+        stats["lakes that took river flux"] += took > 0.0
+        stats["lakes the river flux over-filled"] += x in river and took == capacity
+        stats["lakes that took creep"] += given > 0.0
+        stats["lakes that ended full"] += fraction[x] >= 1.0
+        stats["lakes with a base-level exit"] += water.base[x]
+    for c in sorted(lakes.exit):  # increasing index
+        x = lakes.exit[c]
+        f = fraction.get(x, 0.0)
+        if f == 0.0:
+            continue
+        before = sediment[c]
+        if f < 1.0:
+            sediment[c] = before + f * lakes.room[c]
+        else:
+            top = water.filled[c] if water.base[x] else water.filled[c] + rise
+            exit_ground = bedrock[x] + sediment[x]
+            if (
+                not water.base[x]
+                and exit_ground > top
+                and exit_ground - top <= EXIT_NUDGE_ULPS * (math.nextafter(top, math.inf) - top)
+            ):
+                top = exit_ground  # a lake is not left a rounding below its exit
+            sediment[c] = raise_to_top(bedrock[c], before + lakes.room[c], top)
+
+
 def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
-    """Steps 2 to 4: the new bedrock and sediment, and counts of what was tried."""
+    """Steps 2 to 4a: the new bedrock and sediment, and counts of what was tried."""
     bedrock = list(case.bedrock)
     sediment = list(case.sediment)
     count = len(bedrock)
     stats = dict.fromkeys(STATS, 0)  # all listed, so that a 0 shows
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
+    k_dt = case.k * (case.dt_s / SECONDS_PER_YEAR)
+    d_dt = case.diffusivity * (case.dt_s / SECONDS_PER_YEAR)
     start = ground(bedrock, sediment)
     h_up = [start[c] if water.base[c] or rise == 0.0 else start[c] + rise for c in range(count)]
+    lakes = find_lakes(water, start, rise)
+    river: dict[int, float] = {}
+    creep: dict[int, CompensatedSum] = {}
     if rise != 0.0:
         for c in range(count):
             if not water.base[c]:
                 bedrock[c] += rise
-    if case.k * (case.dt_s / SECONDS_PER_YEAR) != 0.0:
-        h = erode(case, water, start, h_up, stats)
+    if k_dt != 0.0:
+        h = erode(case, water, lakes, start, h_up, stats)
+        river = flux(water, lakes, h_up, h)[1]  # of the final heights
         for c in range(count):
             if h[c] == h_up[c]:
                 continue
@@ -373,15 +533,17 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
             layer = split_into_layers(bedrock, sediment, c, h_up[c], h[c])
             stats["river changes taken by sediment"] += had and layer == "sediment"
             stats["river changes that cut through sediment"] += had and layer == "bedrock"
-    d_dt = case.diffusivity * (case.dt_s / SECONDS_PER_YEAR)
     if d_dt != 0.0:
         old = ground(bedrock, sediment)
         new = list(old)
         r_total = d_dt / (case.dx * case.dx)
-        stats["diffusion substeps"] = diffuse(new, water.wet, water.filled, case.nx, case.ny, r_total)
+        substeps, creep = diffuse(new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit)
+        stats["diffusion substeps"] = substeps
         for c in range(count):
             if new[c] != old[c]:
                 split_into_layers(bedrock, sediment, c, old[c], new[c])
+    if k_dt != 0.0 or d_dt != 0.0:
+        fill_lakes(water, lakes, rise, bedrock, sediment, river, creep, stats)
     return bedrock, sediment, stats
 
 
@@ -402,6 +564,10 @@ EXPECTATIONS = {
         1,
         "no river cut through sediment into rock",
     ),
+    "lake_river": ("lakes that took river flux", 1, "no lake took river flux"),
+    "lake_creep": ("lakes that took creep", 1, "no lake took creep"),
+    "full_lake": ("lakes that ended full", 1, "no lake ended full"),
+    "base_exit_lake": ("lakes with a base-level exit", 1, "no lake spilled to a base-level cell"),
 }
 
 

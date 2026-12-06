@@ -65,26 +65,50 @@ struct Problem {
     std::span<const double> h_up;
     std::span<double> h;
     std::span<double> q_in;
+    LakeGroups& lakes;
     std::uint32_t width;
     double dx;
     const ErosionLaw& law;
 };
 
-// FLUX of the heights h into q_in. each(out, sum) is called for every cell that
-// passes water on, with what it passes on and its receiver's q_in after adding it.
+// FLUX of the heights h into q_in, with the capture of the lakes. each(out, sum)
+// is called for every amount that is passed on, with that amount and the sum it
+// was added to after rounding: a cell's out and its receiver's q_in, a lake's out
+// and its pending, and the rest of a lake and q_in of its exit.
 template <class Each>
 void accumulate_flux(const Problem& p, Each each) {
     std::fill(p.q_in.begin(), p.q_in.end(), 0.0);
+    LakeGroups& lakes = p.lakes;
+    const bool lakey = !lakes.empty();
+    if (lakey) {
+        std::fill(lakes.pending.begin(), lakes.pending.end(), 0.0);
+    }
     const auto receiver = p.routing.receiver.values();
     for (auto it = p.routing.stack.rbegin(); it != p.routing.stack.rend(); ++it) {
         const std::uint32_t c = *it;
         const std::uint32_t r = receiver[c];
+        if (lakey && lakes.is_exit(c)) {
+            // All donors of c are done: its lake donors' flux is captured.
+            const std::size_t g = lakes.group_of_exit(c);
+            const double pending = lakes.pending[g];
+            const double taken = std::min(std::max(pending, 0.0), lakes.capacity[g]);
+            lakes.river[g] = taken;
+            const double rest = pending - taken;
+            p.q_in[c] += rest;
+            each(rest, p.q_in[c]);
+        }
         if (r == c) {
             continue;
         }
         const double out = p.q_in[c] + (p.h_up[c] - p.h[c]);
-        p.q_in[r] += out;
-        each(out, p.q_in[r]);
+        if (lakey && lakes.is_lake(c) && !lakes.is_lake(r)) {
+            double& pending = lakes.pending[static_cast<std::size_t>(lakes.slot[c])];
+            pending += out;
+            each(out, pending);
+        } else {
+            p.q_in[r] += out;
+            each(out, p.q_in[r]);
+        }
     }
 }
 
@@ -237,7 +261,8 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                                 const DepressionFill& fill, const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
-                                const ErosionLaw& law, std::vector<double>& q_in) {
+                                const ErosionLaw& law, std::vector<double>& q_in,
+                                LakeGroups& lakes) {
     const auto same_grid = [&surface](const auto& field) {
         return field.nx() == surface.nx() && field.ny() == surface.ny();
     };
@@ -263,6 +288,9 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
         throw std::invalid_argument("erosion: the rise must be finite and at least 0");
     }
 
+    if (!(lakes.empty() || lakes.slot.size() == surface.size())) {
+        throw std::invalid_argument("erosion: the lakes are on a different grid");
+    }
     q_in.resize(surface.size());
     const Problem problem{fill,
                           routing,
@@ -271,6 +299,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                           after_uplift.values(),
                           surface.values(),
                           q_in,
+                          lakes,
                           static_cast<std::uint32_t>(surface.nx()),
                           surface.dx(),
                           law};

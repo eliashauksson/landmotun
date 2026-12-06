@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-The check-up step is merged into `main`; S30 is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+S30 (lakes fill) is merged into `main`; the app smoke run is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -43,6 +43,7 @@ The check-up step is merged into `main`; S30 is next. M0, M1, M1b, M2 and M3 are
 - README (during S29): `README.md` with pictures in `docs/images/`; CLAUDE.md gained check 8 (keep the README current). 346 tests. Approved 2026-12-05.
 - S29: river deposition (`[erosion] g`, 0 by default) in the implicit solve with Gauss-Seidel passes, bedrock and sediment as two layers, and a rock ledger over both; `g = 0` without creep keeps M3's bits. 367 tests. Approved 2026-12-05.
 - Check-up (between S29 and S30): "Not yet checked" emptied. 16 app items passed by hand; 7 entries closed or moved to Known limits. No code changed. Approved 2026-12-06.
+- S30: lakes fill. 383 tests. Approved 2026-12-06. A lake keeps what rivers and creep bring it, up to its volume, at every g (`src/sim/lakes.hpp`); `docs/studies/s30-lakes.md`.
 
 ## Not yet checked
 
@@ -52,6 +53,7 @@ Nothing. The check-up step (2026-12-06) closed or moved every entry; the app ite
 
 - Results depend on cell size and are not converged at 200, 100 or 50 m: with creep, channels get steeper as cells shrink, and without it heights still grow. Large steps (10 000 yr at 100 m or finer) give clearly different maps. No step below 1000 yr was run at 50 m, and its runs were not steady at 1 Myr (S27, `docs/studies/s27-timestep-resolution.md`).
 - Lake cells never erode: under uplift, a lake whose spill erodes faster than uplift raises it disappears, because the lake bed rises and the spill does not (S23).
+- Where a lake fills, its bed is a flat at the spill level, and creep and uplift leave pits of millimetres to decimetres in it, which the next fill finds as lakes and fills again, one step on and one off. The water routing across the flat follows them: on a 32 kyr default map, the flow direction of a former lake cell changed in 3.8 of 6 steps, against 0.05 elsewhere, so the river below a vanished lake switches course fast. The 2D and 3D views draw no lake shallower than 0.5 m (`render/map_view.cpp`); the routing is not changed. Decided 2026-12-06 to leave it for S31 (S30).
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
@@ -59,7 +61,7 @@ Nothing. The check-up step (2026-12-06) closed or moved every entry; the app ite
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.4 s at 4096²). At 4096² a run shows a picture every 5 to 6 s (17 s before the speed step), with a peak memory of 3.0 GiB (2.9 before): the picture and the worker share the water. Scaled to 16384², the app would need about 48 GiB (46 before), more than this machine has (an estimate).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
-- Creep into the sea or a lake is gone, and so is what rivers deliver to the sea or an outlet; lakes take no river sediment and the ground under them does not diffuse (S26, S29; S30 and S32).
+- Creep into the sea or a lake is gone, and so is what rivers deliver to the sea or an outlet; the ground under a lake does not diffuse, and creep from a lake's surface onto a shore counts as diffusion input, not taken from the lake (S26, S29, S30; S32 for the sea).
 - Two layers cost time and memory also at `g = 0`: about 10 to 14 % more time per `lmcli run` (512² and 4096²), 19 % more peak memory in `lmcli` at 4096² and 2 % in the app (S29; numbers in `docs/studies/s29-measurements.md`).
 - Deposition (`g > 0`) costs several passes a step (about 4 to 11 on average at g = 0.1 to 2, and a step 12× slower at g = 1 than at g = 0 at 4096²). A large `g` with a long step is refused at the pass limit. Convergence is not proven for the form used, so it rests on the cases tried (S29; numbers in `docs/studies/s29-measurements.md`).
 - The passes' tolerance is looser than `U * dt` alone would make it where the first pass moves heights by more than that: 0.11 mm on the first step, up to 0.75 m after 300 kyr at `g = 0.1`, against a tolerance of 1e-8 (S29, `PASSES` in `sim/erosion.hpp`; other maps and settings were not compared; details in `docs/studies/s29-measurements.md`).
@@ -78,9 +80,15 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S30, lakes fill (`IMPLEMENTATION.md`), on a new `step/s30-...` branch. The app smoke run follows it.
+The app smoke run (`IMPLEMENTATION.md`), before S31, on a new branch.
 
 ## Open questions
+
+- S30, structure left for a buffer step (`/simplify`): capture sits inside FLUX and diffusion takes a nullable `LakeGroups*`; `LakeGroups` mixes layout with working space; a `LakeReport` struct would replace four parallel accumulators and the excess creep now folded into `diffusion_out_m3`; diffusion-only steps now route (a lake-free step could skip it); `find_lake_groups` allocates every step; `fill_lakes` 77 and `find_lake_groups` 66 lines; `least_sediment` and `total_sediment` could move to `tests/test_worlds.hpp`.
+- S30, the exit nudge (`exit_nudge_ulps`) came from a review argument; no test distinguishes it (40 steps of terrain found no persistent rounding-deep lake with it off).
+- S30, the `ctest` case "creep on two layers gives the ground M3 gave" compares only the steps before a pit forms (one step).
+- Build hazard found in S30: an object with `#deps 0` in `ninja -t deps` is never rebuilt after a header change; `test_parallel` and `test_sim_thread` crashed under ASan until touched. Worth a check that no object has 0 deps.
+- The flat-bed flicker (Known limits) may go with deltas in S31; the 0.5 m drawing cutoff (`render/map_view.cpp`) should then be looked at again.
 
 - Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.

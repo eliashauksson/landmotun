@@ -171,9 +171,9 @@ TEST_CASE("with deposition and creep the ledger closes, also once uplift stops",
         CHECK(result.unconverged_cells == 0);
         CHECK(least_sediment(world) >= 0.0);
         CHECK(total_sediment(world) > 0.0);
-        // What left is what was eroded and not put down again.
+        // What left is what was eroded and not put down again, less what lakes kept.
         CHECK(result.eroded_m3.value() - result.deposited_m3.value() ==
-              Approx(result.delivered_m3.value()).epsilon(1e-9));
+              Approx(result.delivered_m3.value() + result.lake_river_m3.value()).epsilon(1e-9));
         // NEGATIVE FLUX: no further below 0 than the tolerance of a 0.7 m rise
         // allows with every cell of the map upstream. (The reference of PASSES is
         // the rise only where no first pass changes a height by more.)
@@ -215,16 +215,23 @@ TEST_CASE("without deposition, creep on two layers gives the ground M3 gave",
           "[sim][deposition]") {
     // M3 kept one layer: erosion and then creep changed it. The same pieces on a
     // bare field are the reference. Splitting into layers rounds differently, so
-    // the ground agrees only within rounding.
+    // the ground agrees only within rounding. M3 had no lakes that kept anything,
+    // so the start is the filled surface, with no lake cell at any step (S30).
     const lm::Config config = terrain_config();
     const lm::ErosionConfig erosion{1e-4, 0.5, 1.0};
     const lm::HillslopeConfig creep{0.5};
     const double dt_yr = 700.0;
     World world = lm::generate_world(config);
+    world.bedrock = lm::fill_depressions(world.elevation(), config.boundary).filled;
     lm::Field2D<double> reference = world.elevation();
     std::vector<double> space(reference.size());
+    int compared = 0;
     for (int step = 0; step < 6; ++step) {
         const lm::DepressionFill fill = lm::fill_depressions(reference, config.boundary);
+        if (lm::summarise_lakes(fill).cells > 0) {
+            break;  // creep and erosion made a pit: from here lakes fill
+        }
+        ++compared;
         const lm::FlowRouting routing = lm::route_flow(reference, fill);
         const lm::Drainage drainage =
             lm::accumulate_drainage(routing, fill, world.forcing.rain_m_per_yr);
@@ -238,6 +245,7 @@ TEST_CASE("without deposition, creep on two layers gives the ground M3 gave",
         lm::diffuse_hillslope(reference, fill, creep.diffusivity_m2_per_yr * dt_yr, space);
         step_once(world, config.boundary, erosion, dt_yr * year, creep);
     }
+    CHECK(compared >= 1);
     CHECK(total_sediment(world) > 0.0);
     const lm::Field2D<double> ground = world.elevation();
     double largest = 0.0;
@@ -254,9 +262,10 @@ TEST_CASE("a little uplift never asks for more passes than none", "[sim][deposit
     const lm::Drainage drainage = lm::accumulate_drainage(routing, fill, 1.0);
     const auto erode = [&](double rise_m, lm::Field2D<double>& surface) {
         std::vector<double> q_in;
+        lm::LakeGroups no_lakes;
         const lm::ErosionLaw law{.k_dt = 0.01, .m = 0.5, .g = 1.0, .rise_m = rise_m};
         return lm::erode_and_deposit(surface, ground, fill, routing, drainage.area_m2,
-                                     drainage.upstream_cells, law, q_in);
+                                     drainage.upstream_cells, law, q_in, no_lakes);
     };
     lm::Field2D<double> none = ground;
     lm::Field2D<double> little = ground;
@@ -284,9 +293,10 @@ TEST_CASE("erode_and_deposit refuses what it cannot use, and gives up on passes"
     lm::Field2D<std::uint32_t> cells(60, 3, 100.0);
     cells.fill(1);
     std::vector<double> q_in;
+    lm::LakeGroups no_lakes;
     const auto call = [&](const lm::ErosionLaw& law, const lm::Field2D<std::uint32_t>& n) {
         lm::Field2D<double> surface = ground;
-        lm::erode_and_deposit(surface, ground, fill, routing, area, n, law, q_in);
+        lm::erode_and_deposit(surface, ground, fill, routing, area, n, law, q_in, no_lakes);
     };
     const lm::ErosionLaw good{.k_dt = 100.0, .m = 0.0, .n = 1.0, .g = 0.0};
     CHECK_NOTHROW(call(good, cells));

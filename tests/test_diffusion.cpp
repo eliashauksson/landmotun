@@ -234,6 +234,11 @@ TEST_CASE("a hill under uniform uplift becomes the steady parabola", "[sim][diff
 }
 
 TEST_CASE("a symmetric start stays symmetric bit for bit", "[sim][diffusion]") {
+    // Diffusion alone, with the fill of each ground: its order of cells does not
+    // matter. (A whole step with lakes is symmetric under transposition only: the
+    // exit of a lake cell is the first cell of its receiver path, and the
+    // routing's tie-breaks are not mirror-symmetric, so a lake's cells may fall
+    // into different groups on the two sides. See GROUPS of sim/lakes.hpp.)
     constexpr int side = 33;
     World world = flat_world(side, side, 0.0);
     for (int j = 0; j < side; ++j) {
@@ -247,14 +252,16 @@ TEST_CASE("a symmetric start stays symmetric bit for bit", "[sim][diffusion]") {
                 100.0 + 37.3 * std::sin(0.9 * low) * std::sin(0.9 * high) + 1.7 * (low + high);
         }
     }
-    world.forcing.uplift_m_per_yr = 0.001;
     const lm::Field2D<double> start = world.bedrock;
-    const lm::DepressionFill fill = lm::fill_depressions(start, all_outlet);
-    REQUIRE(lm::summarise_lakes(fill).cells > 0);
-    lm::CommandQueue commands;
-    const lm::RunResult result =
-        lm::run(world, commands, all_outlet, no_erosion, {7.0}, 1000.0 * year, 20);
-    REQUIRE(result.substeps > 1);
+    REQUIRE(lm::summarise_lakes(lm::fill_depressions(start, all_outlet)).cells > 0);
+    const double d_dt_m2 = 0.7 * start.dx() * start.dx();  // several substeps
+    std::vector<double> space;
+    for (int step = 0; step < 20; ++step) {
+        const lm::DepressionFill fill = lm::fill_depressions(world.bedrock, all_outlet);
+        const lm::DiffusionReport report =
+            lm::diffuse_hillslope(world.bedrock, fill, d_dt_m2, space);
+        REQUIRE(report.substeps > 1);
+    }
     REQUIRE(lm::hash_field(world.bedrock) != lm::hash_field(start));
     int different = 0;
     for (int j = 0; j < side; ++j) {

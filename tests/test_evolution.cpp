@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
@@ -23,6 +24,7 @@
 #include "sim/world.hpp"
 #include "test_worlds.hpp"
 
+using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::MessageMatches;
 using lm::Command;
@@ -526,6 +528,10 @@ TEST_CASE("lake cells do not erode and a river stops at the water surface", "[si
     // to the water surface, 130 m, not to the lake bed at 100 m; the next to its
     // receiver's new height.
     CHECK(middle_row(world) == std::vector<double>{130, 100, 100, 135, 157.5});
+    // What the river took, 5 and 22.5 m from the two cells of a row, stays in the
+    // lake (S30): of its 60 m of room in a row, 27.5 m, each cell the same share.
+    CHECK(world.elevation()(1, 1) == Approx(100.0 + 27.5 / 60.0 * 30.0).epsilon(1e-14));
+    CHECK(world.elevation()(2, 1) == world.elevation()(1, 1));
 
     // With uplift the lake cells rise like any other cell, since nothing erodes
     // them, and the outlet does not.
@@ -533,6 +539,9 @@ TEST_CASE("lake cells do not erode and a river stops at the water surface", "[si
     uplifted.forcing.uplift_m_per_yr = 2.0;
     step_once(uplifted, west_outlet, mean_erosion);
     CHECK(middle_row(uplifted) == std::vector<double>{130, 102, 102, 136, 159});
+    // The lake's level stays at the outlet's 130 m, so its room is 28 m a cell,
+    // and the river's 6 + 23 m fill 29 of the 56 m of a row.
+    CHECK(uplifted.elevation()(1, 1) == Approx(102.0 + 29.0 / 56.0 * 28.0).epsilon(1e-14));
 }
 
 TEST_CASE("a spill erodes, and the lake follows one step late", "[sim][erosion]") {
@@ -546,20 +555,26 @@ TEST_CASE("a spill erodes, and the lake follows one step late", "[sim][erosion]"
 
     step_once(world, west_outlet, mean_erosion);
     // The spill, dry, erodes with the dry channel below it. The lake cells do
-    // not. The cell at the mouth, 130 m, falls towards the water surface.
+    // not. The cell at the mouth, 130 m, falls towards the water surface. What
+    // the three cells upstream lost, 5 + 17.5 + 28.75 m in a row, stays in the
+    // lake (S30), which has 30 + 30 + 20 m of room in a row.
     CHECK(middle_row(world) ==
           std::vector<double>{50, 65, 92.5, 90, 90, 100, 125, 142.5, 171.25});
+    const double share = 51.25 / 80.0;
+    CHECK(world.elevation()(3, 1) == Approx(90.0 + share * 30.0).epsilon(1e-14));
+    CHECK(world.elevation()(5, 1) == Approx(100.0 + share * 20.0).epsilon(1e-14));
 
-    // Next step the lake's level is the spill's new height: lower, and the bank
-    // at 100 m is dry. It now drains to the lake at 92.5 m, which it erodes
-    // towards, while the lake cells again do not erode.
+    // The lake rose above its spill, which the same step lowered to 92.5 m, so
+    // there is no lake at the next fill, and the lake's ground now erodes. The
+    // old lake bed is bedrock under sediment: the sediment goes first.
     const lm::DepressionFill second = lm::fill_depressions(world.elevation(), west_outlet);
-    CHECK(second.filled(3, 1) == 92.5);
-    CHECK(second.lake_depth(3, 1) == 2.5);
+    CHECK(second.filled(3, 1) == world.elevation()(3, 1));
+    CHECK(second.lake_depth(3, 1) == 0.0);
     CHECK(second.lake_depth(5, 1) == 0.0);
     step_once(world, west_outlet, mean_erosion);
-    CHECK(middle_row(world) == std::vector<double>{50, 57.5, 75, 90, 90, 96.25, 110.625, 126.5625,
-                                                   148.90625});
+    CHECK(middle_row(world) == std::vector<double>{50, 57.5, 75, 90, 90, 100, 115.869140625,
+                                                   129.1845703125, 150.21728515625});
+    CHECK(world.sediment(3, 1) > 0.0);
 }
 
 TEST_CASE("bounds hold on random terrain over many steps", "[sim][erosion]") {
@@ -637,9 +652,12 @@ TEST_CASE("a cell lowered but not recorded would show in the ledger", "[sim][ero
     World world = lm::generate_world(config);
     const double dx2 = world.bedrock.dx() * world.bedrock.dx();
     const auto storage_m3 = [dx2](const World& w) {
-        lm::CompensatedSum sum;
+        lm::CompensatedSum sum;  // both layers: lakes keep sediment
         for (const double z : w.bedrock.values()) {
             sum.add(z);
+        }
+        for (const double thickness : w.sediment.values()) {
+            sum.add(thickness);
         }
         return sum.value() * dx2;
     };
@@ -1090,10 +1108,38 @@ TEST_CASE("with deposition a steady surface is (1 + g)^(1/n) times as steep",
     }
 }
 
-TEST_CASE("erosion steps at n = 1 give the heights S23 gave", "[sim][erosion]") {
+TEST_CASE("erosion steps at n = 1 give the heights S23 gave, where there is no lake",
+          "[sim][erosion]") {
     // Pinned from S23's code, before n existed: 6 steps of 700 yr with k = 1e-4,
-    // m = 0.5 on random terrain with sea, lakes and a closed edge. n = 1 keeps the
-    // direct formula, so these must stay the same bits.
+    // m = 0.5 on random terrain with sea and a closed edge. n = 1 keeps the direct
+    // formula, so these must stay the same bits. The terrain starts as its filled
+    // surface, so that no lake cell exists at the start of any step: since S30
+    // lakes keep sediment, and a run with lakes no longer gives S23's heights
+    // (the first version of this test, with lakes, hashed 0x51cc1f5029ebd590 until
+    // then; the pin below was made again on S29's code, which had no lakes
+    // filling, and holds on S30's).
+    const lm::Config config = terrain_config();
+    World world = lm::generate_world(config);
+    world.bedrock = lm::fill_depressions(world.elevation(), config.boundary).filled;
+    CommandQueue none;
+    std::size_t eroded = 0;
+    for (int step = 0; step < 6; ++step) {
+        REQUIRE(lm::summarise_lakes(lm::fill_depressions(world.elevation(), config.boundary))
+                    .cells == 0);
+        eroded += lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep,
+                          700.0 * year, 1)
+                      .eroded_cells;
+    }
+    CAPTURE(eroded);
+    CHECK(eroded > 1000);
+    CHECK(lm::hash_field(world.bedrock) == 0x7d9e53f6a6c521b5ull);
+    CHECK(lm::hash_field(world.sediment) == 0x469543e0b542dad5ull);
+}
+
+TEST_CASE("erosion steps at n = 1 on random terrain with lakes", "[sim][erosion]") {
+    // The terrain of the test above, as generated, with its lakes. S30 changed
+    // what these steps give (lakes keep what reaches them), so the hash of S23,
+    // 0x51cc1f5029ebd590, no longer holds; this is its replacement, from S30.
     const lm::Config config = terrain_config();
     World world = lm::generate_world(config);
     CommandQueue none;
@@ -1101,7 +1147,8 @@ TEST_CASE("erosion steps at n = 1 give the heights S23 gave", "[sim][erosion]") 
         lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep, 700.0 * year, 6);
     CAPTURE(result.eroded_cells);
     CHECK(result.eroded_cells > 1000);
-    CHECK(lm::hash_field(world.bedrock) == 0x51cc1f5029ebd590ull);
+    CHECK(result.lake_river_m3.value() > 0.0);
+    CHECK(lm::hash_field(world.bedrock) == 0x4a6702f3c7db13c7ull);
 }
 
 TEST_CASE("a steady surface follows the slope-area law at other exponents n",

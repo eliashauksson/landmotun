@@ -17,6 +17,7 @@
 #include "sim/diffusion.hpp"
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
+#include "sim/lakes.hpp"
 
 namespace lm {
 
@@ -165,6 +166,7 @@ struct PreparedStep {
     Field2D<double> surface;
     Field2D<double> after_uplift;  // only if erosion runs
     std::vector<double> space;     // the erosion's q_in, then the diffusion's
+    LakeGroups lakes;              // empty unless erosion or diffusion runs, or no lake
 
     const DepressionFill& fill() const { return own_fill ? *own_fill : handed->fill; }
     // These two only if erosion runs.
@@ -191,13 +193,16 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
             step.own_drainage = accumulate_drainage(step.handed->routing, step.handed->fill, rain);
         }
     } else if (!step.handed) {
-        Field2D<double> bare;  // the ground, if there is no working surface
-        if (!step.amounts.diffuses()) {
-            bare = world.elevation();
+        if (step.amounts.diffuses()) {
+            // The lakes need the routing to find where they spill.
+            FilledAndRouted own = fill_and_route(step.surface, boundary, timings);
+            step.own_fill = std::move(own.fill);
+            step.own_routing = std::move(own.routing);
+        } else {
+            const Field2D<double> bare = world.elevation();
+            const ScopedTimer timer("fill", timings);
+            step.own_fill = fill_depressions(bare, boundary);
         }
-        const ScopedTimer timer("fill", timings);
-        step.own_fill =
-            fill_depressions(step.amounts.diffuses() ? step.surface : bare, boundary);
     }
 }
 
@@ -232,6 +237,10 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                                largest_height_m);
         step.after_uplift = step.surface;
     }
+    if (erodes || diffuses) {
+        step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(),
+                                      step.amounts.rise_m);
+    }
     return step;
 }
 
@@ -252,7 +261,7 @@ void solve_erosion(PreparedStep& step, const ErosionConfig& erosion, StepReport&
         step.drainage().upstream_cells,
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m},
-        step.space);
+        step.space, step.lakes);
     report.delivered_m3 = eroded.delivered_m3;
     report.eroded_m3 = eroded.eroded_m3;
     report.deposited_m3 = eroded.deposited_m3;
@@ -339,7 +348,7 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
         h[k] = bedrock[k] + sediment[k];
     }
     const DiffusionReport diffused =
-        diffuse_hillslope(step.surface, step.fill(), step.amounts.d_dt_m2, step.space);
+        diffuse_hillslope(step.surface, step.fill(), step.amounts.d_dt_m2, step.space, &step.lakes);
     double rounding_m = 0.0;
     for (std::size_t k = 0; k < h.size(); ++k) {
         const double before = bedrock[k] + sediment[k];
@@ -354,6 +363,16 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
     report.diffusion_out_m3 = diffused.out_m3;
     report.rounding_m3 += diffused.rounding_m3 + rounding_m * (dx * dx);
     report.substeps = diffused.substeps;
+}
+
+// What the lakes keep of the river's flux and of creep, into their sediment.
+void apply_lakes(World& world, const PreparedStep& step, StepReport& report) {
+    const LakeFill filled = fill_lakes(step.lakes, world.bedrock, world.sediment);
+    report.lake_river_m3 = filled.river_m3;
+    report.lake_creep_m3 = filled.creep_m3;
+    report.full_lakes = filled.full_groups;
+    report.diffusion_out_m3 += filled.excess_m3;
+    report.rounding_m3 += filled.rounding_m3;
 }
 
 // Uplift, erosion and diffusion. The erosion is solved first, on working space,
@@ -376,6 +395,10 @@ StepReport apply_step(World& world, PreparedStep& step, const ErosionConfig& ero
     if (step.amounts.diffuses()) {
         const ScopedTimer timer("diffusion", timings);
         apply_diffusion(world, step, report);
+    }
+    if (!step.lakes.empty()) {
+        const ScopedTimer timer("lakes", timings);
+        apply_lakes(world, step, report);
     }
     return report;
 }
@@ -403,7 +426,7 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
     }
     RunResult result;
     result.timings = {{"fill", 0.0},    {"routing", 0.0}, {"drainage", 0.0}, {"uplift", 0.0},
-                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0}};
+                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0}, {"lakes", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);
 
@@ -423,6 +446,9 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         result.delivered_m3.add(step.delivered_m3);
         result.eroded_m3.add(step.eroded_m3);
         result.deposited_m3.add(step.deposited_m3);
+        result.lake_river_m3.add(step.lake_river_m3);
+        result.lake_creep_m3.add(step.lake_creep_m3);
+        result.full_lakes += step.full_lakes;
         result.diffusion_in_m3.add(step.diffusion_in_m3);
         result.diffusion_out_m3.add(step.diffusion_out_m3);
         result.substeps = step.substeps;
