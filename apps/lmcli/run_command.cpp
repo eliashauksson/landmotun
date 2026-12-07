@@ -45,7 +45,7 @@ lm::LoadedWorld load_run_world(const fs::path& path, const lm::Config& config) {
     // The edges decide which cells are base level, and a snapshot records them
     // only in its config text.
     try {
-        const lm::Config stored = lm::parse_config(snapshot.config_text, "stored config");
+        const lm::Config stored = lm::parse_stored_config(snapshot.config_text, "stored config", config.delta);
         if (stored.boundary != config.boundary) {
             std::cerr << "lmcli: warning: the config's [boundary] differs from the one stored "
                          "in the snapshot; the config's is used\n";
@@ -141,7 +141,8 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
     if (result.steps > 0) {
         std::cout << "; substeps per step: " << result.substeps;
     }
-    std::cout << '\n';
+    std::cout << "\ndelta: topset slope " << lm::toml_float(config.delta.topset_slope)
+              << ", foreset slope " << lm::toml_float(config.delta.foreset_slope) << '\n';
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
         std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()
                   << " m3 of river sediment and " << result.lake_creep_m3.value()
@@ -158,6 +159,8 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'
               << "  out: rivers              " << result.delivered_m3.value() << '\n'
               << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
+              << "  less: kept by deltas     " << result.delta_m3.value() << '\n'
+              << "  (fans off the map edge   " << result.delta_export_m3.value() << ")\n"
               << "  storage at the end       " << rock.storage_end.value() << '\n'
               << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'
               << "  rounding limit           " << result.rock_limit_m3 << "  ("
@@ -184,7 +187,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     const double start_s = world.time_s;
     lm::CommandQueue commands;
     const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion,
-                                         config.hillslope, dt_s, steps);
+                                         config.hillslope, config.delta, dt_s, steps);
     const bool water_balanced = save_run(world, config, save_path, save_routing);
 
     const lm::Field2D<double>& z = world.bedrock;

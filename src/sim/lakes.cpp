@@ -99,7 +99,6 @@ LakeFill fill_lakes(const LakeGroups& groups, const Field2D<double>& bedrock,
     if (groups.empty()) {
         return result;
     }
-    constexpr double u = std::numeric_limits<double>::epsilon() / 2.0;  // 2^-53
     constexpr double inf = std::numeric_limits<double>::infinity();
     const std::size_t count = groups.exit.size();
     std::vector<double> fraction(count, 0.0);
@@ -126,7 +125,7 @@ LakeFill fill_lakes(const LakeGroups& groups, const Field2D<double>& bedrock,
         }
         river_m.add(river);
         creep_m.add(kept);
-        rounding_m += u * (5.0 * (river + kept) + 2.0 * creep);
+        rounding_m += unit_roundoff * (5.0 * (river + kept) + 2.0 * creep);
         if (fraction[g] >= 1.0) {
             ++result.full_groups;
         }

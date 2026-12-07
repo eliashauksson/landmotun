@@ -2,6 +2,7 @@
 
 // Small worlds and settings that the stepping tests share.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -51,6 +52,19 @@ inline lm::Config terrain_config() {
     return config;
 }
 
+// Raises the ground so that its lowest cell is 1 m above sea level: no sea, so
+// no deltas. The uplift map goes too, since it was made from the old coast.
+inline void lift_above_sea(lm::World& world) {
+    double lowest = world.bedrock.values()[0];
+    for (const double z : world.bedrock.values()) {
+        lowest = std::min(lowest, z);
+    }
+    for (double& z : world.bedrock.values()) {
+        z += 1.0 - lowest;
+    }
+    world.uplift_factor = {};
+}
+
 // Every row is the same profile along i, so water runs west along each row.
 // dx = 100 m, 3 rows.
 inline lm::World profile_world(const std::vector<double>& profile) {
@@ -96,11 +110,12 @@ inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
 }
 
 inline const lm::HillslopeConfig no_creep{0.0};
+inline const lm::DeltaConfig test_delta{0.001, 0.05};
 
 // One call of advance, of dt_s = 1 year if not said.
 inline lm::StepReport step_once(lm::World& world, const lm::BoundaryConfig& boundary,
                                 const lm::ErosionConfig& erosion, double dt_s = year,
                                 const lm::HillslopeConfig& creep = no_creep) {
     std::vector<lm::Timing> timings;
-    return lm::advance(world, boundary, erosion, creep, dt_s, timings);
+    return lm::advance(world, boundary, erosion, creep, test_delta, dt_s, timings);
 }

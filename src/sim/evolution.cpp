@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "core/units.hpp"
+#include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/diffusion.hpp"
 #include "sim/drainage.hpp"
@@ -59,7 +60,8 @@ struct StepAmounts {
 
 // The checks of step 0 on the step, the forcing, the grids and the configs.
 StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
-                               const HillslopeConfig& hillslope, double dt_s) {
+                               const HillslopeConfig& hillslope, const DeltaConfig& delta,
+                               double dt_s) {
     if (!(std::isfinite(dt_s) && dt_s > 0.0)) {
         throw std::invalid_argument("advance: the step length must be finite and positive");
     }
@@ -89,6 +91,15 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
     amounts.k_dt = erosion.k * (dt_s / seconds_per_year);
     if (!std::isfinite(amounts.k_dt)) {
         throw std::invalid_argument("advance: erosion in one step is not finite");
+    }
+    if (!(delta.topset_slope >= min_delta_slope && delta.topset_slope <= max_topset_slope &&
+          delta.foreset_slope >= min_delta_slope && delta.foreset_slope <= max_foreset_slope)) {
+        static_assert(min_delta_slope == 1e-6 && max_topset_slope == 1.0 &&
+                          max_foreset_slope == 10.0,
+                      "the message states them");
+        throw std::invalid_argument(
+            "advance: the delta slopes must be at least 1e-6, the topset at most 1 and the "
+            "foreset at most 10");
     }
     const double diffusivity = hillslope.diffusivity_m2_per_yr;
     if (!(std::isfinite(diffusivity) && diffusivity >= 0.0)) {
@@ -168,6 +179,7 @@ struct PreparedStep {
     Field2D<double> after_uplift;  // only if erosion runs
     std::vector<double> space;     // the erosion's q_in, then the diffusion's
     LakeGroups lakes;              // empty unless erosion or diffusion runs, or no lake
+    RiverMouths mouths;            // empty unless erosion or diffusion runs
 
     const DepressionFill& fill() const { return own_fill ? *own_fill : handed->fill; }
     // These two only if erosion runs.
@@ -210,10 +222,10 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
 // Step 0, with every refusal but that of the passes. Changes nothing in the world.
 PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                           const ErosionConfig& erosion, const HillslopeConfig& hillslope,
-                          double dt_s, const GroundWater* water,
+                          const DeltaConfig& delta, double dt_s, const GroundWater* water,
                           std::vector<Timing>& timings) {
     PreparedStep step;
-    step.amounts = check_step_amounts(world, erosion, hillslope, dt_s);
+    step.amounts = check_step_amounts(world, erosion, hillslope, delta, dt_s);
     const bool erodes = step.amounts.erodes();
     const bool diffuses = step.amounts.diffuses();
     double largest_height_m = 0.0;
@@ -242,6 +254,7 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (erodes || diffuses) {
         step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(), rise);
+        step.mouths = find_river_mouths(step.fill(), boundary);
     }
     return step;
 }
@@ -262,6 +275,10 @@ void solve_erosion(PreparedStep& step, const CellRise& rise, const ErosionConfig
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m},
         step.space, step.lakes);
+    // step.space holds the flux of the final heights, until diffusion reuses it.
+    for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
+        step.mouths.volume_m[i] = step.space[step.mouths.cells[i]];
+    }
     report.delivered_m3 = eroded.delivered_m3;
     report.eroded_m3 = eroded.eroded_m3;
     report.deposited_m3 = eroded.deposited_m3;
@@ -345,7 +362,8 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
         h[k] = bedrock[k] + sediment[k];
     }
     const DiffusionReport diffused =
-        diffuse_hillslope(step.surface, step.fill(), step.amounts.d_dt_m2, step.space, &step.lakes);
+        diffuse_hillslope(step.surface, step.fill(), step.amounts.d_dt_m2, step.space, &step.lakes,
+                          &step.mouths);
     double rounding_m = 0.0;
     for (std::size_t k = 0; k < h.size(); ++k) {
         const double before = bedrock[k] + sediment[k];
@@ -372,9 +390,28 @@ void apply_lakes(World& world, const PreparedStep& step, StepReport& report) {
     report.rounding_m3 += filled.rounding_m3;
 }
 
-// Uplift, erosion and diffusion. The erosion is solved first, on working space,
+// What rivers and creep brought to the sea, into its sediment (sim/deltas.hpp).
+void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& boundary,
+                  const DeltaConfig& delta, StepReport& report) {
+    const DeltaFill filled = fill_deltas(step.mouths, step.fill(), boundary, delta,
+                                         world.bedrock, world.sediment);
+    report.delta_m3 = filled.placed_m3;
+    report.delta_export_m3 = filled.export_m3;
+    // The ledger takes what the fans keep off its outputs, so its terms there
+    // no longer all have one sign: their own rounding is added here.
+    report.rounding_m3 += filled.rounding_m3;
+    if (filled.placed_m3 != 0.0) {
+        report.rounding_m3 +=
+            4.0 * unit_roundoff *
+            (std::abs(report.delivered_m3) + std::abs(report.diffusion_out_m3) +
+             std::abs(filled.placed_m3));
+    }
+}
+
+// Uplift, erosion, diffusion, lakes and deltas. The erosion is solved first, on working space,
 // since it alone can still throw: after it, nothing does.
-StepReport apply_step(World& world, PreparedStep& step, const ErosionConfig& erosion,
+StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
+                      const ErosionConfig& erosion, const DeltaConfig& delta,
                       std::vector<Timing>& timings) {
     StepReport report;
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
@@ -398,18 +435,23 @@ StepReport apply_step(World& world, PreparedStep& step, const ErosionConfig& ero
         const ScopedTimer timer("lakes", timings);
         apply_lakes(world, step, report);
     }
+    if (step.amounts.erodes() || step.amounts.diffuses()) {
+        const ScopedTimer timer("deltas", timings);
+        apply_deltas(world, step, boundary, delta, report);
+    }
     return report;
 }
 
 }  // namespace
 
 StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
-                   const HillslopeConfig& hillslope, double dt_s, std::vector<Timing>& timings,
-                   const GroundWater* water) {
-    PreparedStep step = prepare_step(world, boundary, erosion, hillslope, dt_s, water, timings);
+                   const HillslopeConfig& hillslope, const DeltaConfig& delta, double dt_s,
+                   std::vector<Timing>& timings, const GroundWater* water) {
+    PreparedStep step =
+        prepare_step(world, boundary, erosion, hillslope, delta, dt_s, water, timings);
     // Only the erosion's passes can still throw, before anything has changed, so
     // the world is changed whole or not at all.
-    const StepReport report = apply_step(world, step, erosion, timings);
+    const StepReport report = apply_step(world, step, boundary, erosion, delta, timings);
     world.time_s += dt_s;
     return report;
 }
@@ -417,14 +459,16 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionCo
 bool RunResult::rock_balances() const { return std::abs(rock.residual()) <= rock_limit_m3; }
 
 RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
-              const ErosionConfig& erosion, const HillslopeConfig& hillslope, double dt_s,
-              std::int64_t steps, const GroundWater* water) {
+              const ErosionConfig& erosion, const HillslopeConfig& hillslope,
+              const DeltaConfig& delta, double dt_s, std::int64_t steps,
+              const GroundWater* water) {
     if (steps < 0) {
         throw std::invalid_argument("run: the number of steps must not be negative");
     }
     RunResult result;
     result.timings = {{"fill", 0.0},    {"routing", 0.0}, {"drainage", 0.0}, {"uplift", 0.0},
-                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0}, {"lakes", 0.0}};
+                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0}, {"lakes", 0.0},
+                      {"deltas", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);
 
@@ -434,12 +478,15 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         commands.apply_due(world.forcing, world.time_s, dt_s);
         step_timings.clear();
         // The water handed in is of the first step's ground only.
-        const StepReport step = advance(world, boundary, erosion, hillslope, dt_s,
+        const StepReport step = advance(world, boundary, erosion, hillslope, delta, dt_s,
                                         step_timings, std::exchange(water, nullptr));
         result.rock.inputs.add(step.uplift_m3);
         result.rock.inputs.add(step.diffusion_in_m3);
         result.rock.outputs.add(step.delivered_m3);
         result.rock.outputs.add(step.diffusion_out_m3);
+        result.rock.outputs.add(-step.delta_m3);  // what the sea kept did not leave
+        result.delta_m3.add(step.delta_m3);
+        result.delta_export_m3.add(step.delta_export_m3);
         result.uplift_m3.add(step.uplift_m3);
         result.delivered_m3.add(step.delivered_m3);
         result.eroded_m3.add(step.eroded_m3);
@@ -472,9 +519,8 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
 
     const double storage_end = rock_storage_m3(world);
     result.rock.storage_end.add(storage_end);
-    constexpr double u = std::numeric_limits<double>::epsilon() / 2.0;  // 2^-53
     result.rock_limit_m3 =
-        rounding_m3.value() + 4.0 * u *
+        rounding_m3.value() + 4.0 * unit_roundoff *
                                   (std::abs(storage_start) + std::abs(result.rock.inputs.value()) +
                                    std::abs(result.rock.outputs.value()) +
                                    std::abs(storage_end));

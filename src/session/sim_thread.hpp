@@ -60,6 +60,7 @@ struct RunSettings {
     BoundaryConfig boundary;
     ErosionConfig erosion;
     HillslopeConfig hillslope;
+    DeltaConfig delta;
     double dt_s = 0.0;        // length of a step, seconds
     std::string config_text;  // the record that goes into the maps of the run
 };

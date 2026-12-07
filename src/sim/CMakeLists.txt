@@ -1,9 +1,11 @@
 # lm_sim: the simulation processes (noise, terrain, depression filling, flow
-# routing, drainage, river erosion, hillslope diffusion, and stepping through time). Depends on
+# routing, drainage, river erosion, hillslope diffusion, deltas, and stepping through time). Depends on
 # lm_core only, never io, SDL or GL.
 add_library(lm_sim STATIC
     commands.cpp
     commands.hpp
+    deltas.cpp
+    deltas.hpp
     depressions.cpp
     depressions.hpp
     diffusion.cpp

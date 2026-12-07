@@ -66,7 +66,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
 // [boundary] replaced by the map's, so that `lmcli run --from` accepts a
 // snapshot saved during the run. [map] is the one lm::settings_from_snapshot
 // would give for the map's grid and config text. The result is not checked:
-// [time], [erosion] and [hillslope] are still the panel's.
+// [time], [erosion], [hillslope] and [delta] are still the panel's.
 Config run_config(const Config& panel_settings, const MapData& map);
 
 }  // namespace lm

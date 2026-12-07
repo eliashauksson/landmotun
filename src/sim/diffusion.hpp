@@ -36,8 +36,9 @@
 // Between two free cells, the two fluxes are exact negatives of each other. A
 // flux with a fixed neighbour crosses the boundary of the free ground: where
 // f > 0 it counts as in, where f < 0, -f counts as out. Creep into the sea or
-// an outlet cell therefore leaves the system (until S32). Creep into a lake cell
-// leaves too, unless the lake's groups are given (LAKES, sim/lakes.hpp): then -f
+// an outlet cell therefore counts as out; what reaches the sea at a mouth cell
+// is also given to the mouths, whose fans keep it (sim/deltas.hpp). Creep into a
+// lake cell counts as out too, unless the lake's groups are given (LAKES, sim/lakes.hpp): then -f
 // is added to the creep of the cell's group instead of to out_m3, and the lakes
 // stage of the step decides how much of it the lake keeps. A fixed
 // cell can also give: a dry outlet cell above its neighbour does, and so does a
@@ -56,6 +57,7 @@
 #include <vector>
 
 #include "core/field2d.hpp"
+#include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/lakes.hpp"
 
@@ -79,12 +81,14 @@ struct DiffusionReport {
 // ONE DIFFUSION, in place on ground. fill is that of the ground at the start of
 // the step. old is working space, which is resized to one value per cell; with
 // that size already, nothing is allocated. lakes, if not null, are the groups of
-// that ground; their creep is added to. Throws std::invalid_argument, before
+// that ground; their creep is added to. mouths, if not null, get -f of every
+// contact that moves material into one of them (SOURCES, sim/deltas.hpp); it is
+// still counted in out_m3. Throws std::invalid_argument, before
 // any height changes, for grids that differ and for what diffusion_substeps
 // rejects. Heights must be small enough that four times the largest of them is
 // finite; advance checks that.
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old,
-                                  LakeGroups* lakes = nullptr);
+                                  LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr);
 
 }  // namespace lm

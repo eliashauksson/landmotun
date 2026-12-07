@@ -66,7 +66,7 @@ void print_usage(std::ostream& out) {
            "                    power, [erosion]) and soil creep (diffusion, [hillslope]).\n"
            "                    Without --from the world is generated from the config.\n"
            "                    With it, the snapshot's ground, time and forcing are used;\n"
-           "                    [map], [boundary], [time], [erosion] and [hillslope] come\n"
+           "                    [map], [boundary], [time], [erosion], [hillslope] and [delta] come\n"
            "                    from the config ([map] must match the snapshot's grid),\n"
            "                    [terrain] is not used.\n"
            "                    --routing adds route's fields, drainage and routing, for\n"

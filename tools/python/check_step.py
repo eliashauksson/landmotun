@@ -3,7 +3,9 @@
 Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-substeps] [--expect-deposits] [--expect-sediment-cut]
            [--expect-lake-river] [--expect-lake-creep] [--expect-full-lake]
-           [--expect-base-exit-lake] BEFORE AFTER
+           [--expect-base-exit-lake] [--expect-delta] [--expect-delta-land]
+           [--expect-delta-edge]
+           [--expect-delta-floor] BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
 `lmcli route <config> --save BEFORE` or from a run. AFTER must come from
@@ -15,8 +17,9 @@ differences and exits with 1. Pure Python, meant for small grids such as 64 x 64
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp (ONE
 EROSION: FLUX, ONE PASS, PASSES, SLOPE EXPONENT), src/sim/diffusion.hpp (ONE
-DIFFUSION) and src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING),
-not translated from the C++. It reuses the fill, the D8 routing and
+DIFFUSION), src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
+src/sim/deltas.hpp (SOURCES, ORDER, SHAPE, FILL, DEPOSITS), not translated from
+the C++. It reuses the fill, the D8 routing and
 the drainage of check_routing.py, which is itself a second implementation (see its
 docstring). What it does differently from the headers' wording:
 
@@ -47,12 +50,13 @@ config text, which is the run's config, checked against the two times; the uplif
 and the rain from AFTER's saved forcing (no command can have changed them in a
 one-step run); the uplift map from BEFORE's field "uplift_factor" (it is not made
 again here: only the step has a second version; a file without it rises by M3's
-rule); the edges, [erosion] and [hillslope] from AFTER's config text.
+rule); the edges, [erosion], [hillslope] and [delta] from AFTER's config text.
 """
 
 from __future__ import annotations
 
 import argparse
+import heapq
 import math
 import sys
 import tomllib
@@ -153,9 +157,11 @@ def diffuse(
     ny: int,
     r_total: float,
     lake_exit: dict[int, int],
+    arrival: dict[int, float],
 ) -> tuple[int, dict[int, CompensatedSum]]:
     """ONE DIFFUSION, in place. Returns the substeps and the creep into each lake
-    (by exit cell), which CREEP of lakes.hpp adds up in the order of the contacts."""
+    (by exit cell), which CREEP of lakes.hpp adds up in the order of the contacts.
+    What moves into a mouth cell is also added to its arrival (SOURCES of deltas.hpp)."""
     substeps = max(1, math.ceil(4.0 * r_total))
     r = r_total / substeps
     creep: dict[int, CompensatedSum] = {}
@@ -172,6 +178,8 @@ def diffuse(
                     f = r * (value[nb] - value[c])
                     if nb in lake_exit and f < 0.0:
                         creep.setdefault(lake_exit[nb], CompensatedSum()).add(-f)
+                    if nb in arrival and f < 0.0:
+                        arrival[nb] += -f
                     return f
 
                 west = contact(c - 1) if i > 0 else 0.0
@@ -202,6 +210,8 @@ class Case:
     n: float
     g: float
     diffusivity: float
+    topset: float
+    foreset: float
     uplift: float
     factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
     start_s: float
@@ -238,6 +248,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         g = float(erosion["g"])
         dt_s = float(config["time"]["dt_yr"]) * SECONDS_PER_YEAR
         diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
+        topset = float(config["delta"]["topset_slope"])
+        foreset = float(config["delta"]["foreset_slope"])
         uplift = after.scalars["uplift_m_per_yr"]
     except (OSError, ValueError, KeyError) as e:
         raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
@@ -269,6 +281,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         n=n,
         g=g,
         diffusivity=diffusivity,
+        topset=topset,
+        foreset=foreset,
         uplift=uplift,
         factor=factor,
         start_s=before.time_s,
@@ -469,6 +483,13 @@ STATS = (
     "lakes with a base-level exit",
     "sea cells raised by the map",
     "lake cells that rise unlike their exit",
+    "delta sources",
+    "delta fans with an outlet cell",
+    "delta fans held back at an outlet cell",
+    "delta fans with an edge floor raised",
+    "delta fans with a partly covered last cell",
+    "delta fans with a switch of slope",
+    "sea cells raised above sea level",
 )
 
 
@@ -528,8 +549,148 @@ def fill_lakes(
             sediment[c] = raise_to_top(bedrock[c], before + lakes.room[c], top)
 
 
+def find_mouths(water: Water, outlet: list[bool], neighbours) -> list[int]:
+    """The mouth cells of SOURCES, deltas.hpp."""
+    return [
+        c
+        for c in range(len(outlet))
+        if water.sea[c] and not outlet[c] and not all(water.sea[nb] for nb, _ in neighbours[c])
+    ]
+
+
+def fill_fan(
+    case: Case,
+    water: Water,
+    outlet: list[bool],
+    neighbours,
+    mouth: int,
+    volume: float,
+    bedrock: list[float],
+    sediment: list[float],
+    stats,
+) -> None:
+    """SHAPE, FILL and DEPOSITS of deltas.hpp for one source."""
+    nx, dx = case.nx, case.dx
+    topset, foreset = case.topset, case.foreset
+
+    def dist2(c: int) -> int:
+        return (c % nx - mouth % nx) ** 2 + (c // nx - mouth // nx) ** 2
+
+    def distance(c: int) -> float:
+        return dx * math.sqrt(float(dist2(c)))
+
+    def ground(c: int) -> float:
+        return bedrock[c] + sediment[c]
+
+    def level(r: float, d: float) -> float:
+        return SEA_LEVEL_M + (topset if r >= d else foreset) * (r - d)
+
+    def entry(c: int, z: float) -> float:
+        return distance(c) + (z - SEA_LEVEL_M) / (topset if z > SEA_LEVEL_M else foreset)
+
+    switch, enter = 0, 1
+    events = [(entry(mouth, ground(mouth)), enter, 0, mouth, ground(mouth))]
+    queued = {mouth}
+    covered: list[int] = []
+    floor: dict[int, float] = {}
+    r_now = events[0][0]
+    v_now = 0.0
+    fore = top = 0
+    last = None
+    switched = False
+    held_back = False
+    r_end = None
+    while events:
+        rate = foreset * fore + topset * top
+        r_next, kind, d2, c, z = events[0]
+        at = v_now + rate * (r_next - r_now)
+        if not at < volume:
+            break
+        heapq.heappop(events)
+        r_now, v_now = r_next, at
+        if kind == switch:
+            fore -= 1
+            top += 1
+            switched = True
+            continue
+        covered.append(c)
+        floor[c] = z
+        d = distance(c)
+        jump = 0.0
+        if r_next > entry(c, z):
+            jump = max(0.0, level(r_now, d) - z)
+        if v_now + jump >= volume:
+            last, r_end = c, r_now
+            break
+        v_now += jump
+        if d > r_now:
+            fore += 1
+            heapq.heappush(events, (d, switch, d2, c, 0.0))
+        else:
+            top += 1
+        if outlet[c]:
+            held_back = held_back or any(
+                nb not in queued and water.sea[nb] for nb, _ in neighbours[c]
+            )
+            continue
+        for nb, _ in neighbours[c]:
+            if nb not in queued and water.sea[nb]:
+                queued.add(nb)
+                under = max(ground(nb), ground(c)) if outlet[nb] else ground(nb)
+                heapq.heappush(
+                    events, (max(entry(nb, under), r_now), enter, dist2(nb), nb, under)
+                )
+    if r_end is None:
+        r_end = r_now + (volume - v_now) / (foreset * fore + topset * top)
+
+    before = {c: ground(c) for c in covered}
+    deposit: dict[int, float] = {}
+    total = CompensatedSum()
+    for c in covered:
+        dep = 0.0 if c == last else max(0.0, level(r_end, distance(c)) - floor[c])
+        deposit[c] = dep
+        total.add(dep)
+    rest = volume - total.value()
+    if last is not None and rest >= 0.0:
+        target = last
+    else:
+        target = min((c for c in covered if not outlet[c]), key=lambda c: (-deposit[c], c))
+    deposit[target] = max(0.0, deposit[target] + rest)
+    for c in covered:
+        if deposit[c] != 0.0 and not outlet[c]:
+            sediment[c] = sediment[c] + deposit[c]
+    stats["delta fans with a switch of slope"] += switched
+    stats["delta fans with an outlet cell"] += any(outlet[c] for c in covered)
+    stats["delta fans held back at an outlet cell"] += held_back
+    stats["delta fans with an edge floor raised"] += any(
+        outlet[c] and floor[c] > before[c] for c in covered
+    )
+    stats["delta fans with a partly covered last cell"] += last is not None
+
+
+def fill_deltas(
+    case: Case,
+    water: Water,
+    arrival: dict[int, float],
+    bedrock: list[float],
+    sediment: list[float],
+    stats,
+    outlet: list[bool],
+    neighbours,
+) -> None:
+    """ORDER of deltas.hpp, then each source's fan."""
+    sources = sorted((c for c in arrival if arrival[c] > 0.0), key=lambda c: (-arrival[c], c))
+    stats["delta sources"] = len(sources)
+    was_below = [c for c in range(len(bedrock)) if water.sea[c] and bedrock[c] + sediment[c] <= SEA_LEVEL_M]
+    for mouth in sources:
+        fill_fan(case, water, outlet, neighbours, mouth, arrival[mouth], bedrock, sediment, stats)
+    stats["sea cells raised above sea level"] = sum(
+        1 for c in was_below if bedrock[c] + sediment[c] > SEA_LEVEL_M
+    )
+
+
 def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
-    """Steps 2 to 4a: the new bedrock and sediment, and counts of what was tried."""
+    """Steps 2 to 4b: the new bedrock and sediment, and counts of what was tried."""
     bedrock = list(case.bedrock)
     sediment = list(case.sediment)
     count = len(bedrock)
@@ -549,12 +710,17 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     )
     river: dict[int, float] = {}
     creep: dict[int, CompensatedSum] = {}
+    neighbours = neighbour_lists(case.nx, case.ny)
+    outlet = outlet_cells(case.nx, case.ny, case.boundary)
+    arrival = dict.fromkeys(find_mouths(water, outlet, neighbours), 0.0)
     for c in range(count):
         if rises[c] != 0.0:
             bedrock[c] += rises[c]
     if k_dt != 0.0:
         h = erode(case, water, lakes, start, h_up, stats)
-        river = flux(water, lakes, h_up, h)[1]  # of the final heights
+        q_in, river = flux(water, lakes, h_up, h)  # of the final heights
+        for c in arrival:
+            arrival[c] = q_in[c]
         for c in range(count):
             if h[c] == h_up[c]:
                 continue
@@ -567,13 +733,16 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
         old = ground(bedrock, sediment)
         new = list(old)
         r_total = d_dt / (case.dx * case.dx)
-        substeps, creep = diffuse(new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit)
+        substeps, creep = diffuse(
+            new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit, arrival
+        )
         stats["diffusion substeps"] = substeps
         for c in range(count):
             if new[c] != old[c]:
                 split_into_layers(bedrock, sediment, c, old[c], new[c])
     if k_dt != 0.0 or d_dt != 0.0:
         fill_lakes(water, lakes, rises, bedrock, sediment, river, creep, stats)
+        fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
     return bedrock, sediment, stats
 
 
@@ -598,6 +767,14 @@ EXPECTATIONS = {
     "lake_creep": ("lakes that took creep", 1, "no lake took creep"),
     "full_lake": ("lakes that ended full", 1, "no lake ended full"),
     "base_exit_lake": ("lakes with a base-level exit", 1, "no lake spilled to a base-level cell"),
+    "delta": ("delta sources", 1, "no delta source"),
+    "delta_land": ("sea cells raised above sea level", 1, "no sea cell raised above sea level"),
+    "delta_floor": ("delta fans with an edge floor raised", 1, "no edge floor was raised"),
+    "delta_edge": (
+        "delta fans held back at an outlet cell",
+        1,
+        "no outlet cell kept a fan from a sea cell",
+    ),
     "sea_uplift": ("sea cells raised by the map", 1, "no sea cell raised by the map"),
     "lake_rise": (
         "lake cells that rise unlike their exit",
@@ -630,7 +807,8 @@ def main() -> int:
     print(
         f"grid {case.nx} x {case.ny}, dx {case.dx!r} m, one step of {case.dt_s!r} s from "
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
-        f"n {case.n!r}, g {case.g!r}, D {case.diffusivity!r} m2/yr"
+        f"n {case.n!r}, g {case.g!r}, D {case.diffusivity!r} m2/yr, delta slopes "
+        f"{case.topset!r} and {case.foreset!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
     for label, number in stats.items():

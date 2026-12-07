@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S31 (uplift map) is merged into `main`; S32 is next. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+S32 (deltas) is done and merged into `main`; next come the 3D shading check and S33. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -46,12 +46,15 @@ S31 (uplift map) is merged into `main`; S32 is next. M0, M1, M1b, M2 and M3 are 
 - S30: lakes fill. 383 tests. Approved 2026-12-06. A lake keeps what rivers and creep bring it, up to its volume, at every g (`src/sim/lakes.hpp`); `docs/studies/s30-lakes.md`.
 - App smoke run (between S30 and S31): `landmotun --smoke` drives the real window with SDL events (19 checks; needs a GPU, not in `ctest`); `lm::world_difference`. 384 tests. Approved 2026-12-06.
 - S31: uplift map. 404 tests. Approved 2026-12-07. Uplift per cell is the rate times a factor map made once from the starting coast (`[uplift] fade_inland_m` 2 km, `fade_offshore_m` 5 km; `src/sim/uplift.hpp`), saved with the world and shown by a 2D overlay and the probe.
+- S32: deltas (`[delta]`, `sim/deltas.hpp`): the sea keeps what rivers and creep bring; only what lands on outlet cells leaves. 418 tests. Approved 2026-12-07.
 
 ## Not yet checked
 
 - `landmotun --smoke` sees only that the app's paths run and the views match the view functions, not how anything looks; it does not click the panel's buttons (their `*_action` functions are called); not run on X11 (smoke run).
 - The uplift overlay, the probe's uplift line, the two fade rows and the log drainage area overlay (its shader code was shared with the uplift overlay) by eye: approved without results reported (S31).
 - Peak memory with the uplift map against `main`, in `lmcli` and the app; anything at 16384² with it (S31).
+- The two delta rows of the panel and their help, by eye (S32).
+- Deltas in whole runs at other time steps or cell sizes; memory and time with them at 4096² and 16384² (S32).
 
 Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier entry.
 
@@ -59,7 +62,7 @@ Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier 
 
 - Results depend on cell size and are not converged at 200, 100 or 50 m: with creep, channels get steeper as cells shrink, and without it heights still grow. Large steps (10 000 yr at 100 m or finer) give clearly different maps. No step below 1000 yr was run at 50 m, and its runs were not steady at 1 Myr (S27, `docs/studies/s27-timestep-resolution.md`).
 - Lake cells never erode: under uplift, a lake whose spill erodes faster than uplift raises it disappears, because the lake bed rises and the spill does not (S23).
-- Where a lake fills, its bed is a flat at the spill level, and creep and uplift leave pits of millimetres to decimetres in it, which the next fill finds as lakes and fills again, one step on and one off. The water routing across the flat follows them: on a 32 kyr default map, the flow direction of a former lake cell changed in 3.8 of 6 steps, against 0.05 elsewhere, so the river below a vanished lake switches course fast. The 2D and 3D views draw no lake shallower than 0.5 m (`render/map_view.cpp`); the routing is not changed. Decided 2026-12-06 to leave it for the deltas, now S32 (S30).
+- Where a lake fills, its bed is a flat at the spill level, and creep and uplift leave pits of millimetres to decimetres in it, which the next fill finds as lakes and fills again, one step on and one off. The water routing across the flat follows them: on a 32 kyr default map, the flow direction of a former lake cell changed in 3.8 of 6 steps, against 0.05 elsewhere, so the river below a vanished lake switches course fast. The 2D and 3D views draw no lake shallower than 0.5 m (`render/map_view.cpp`); the routing is not changed. S32 left it as it is (decided 2026-12-07): the deltas act only in the sea (S30).
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
@@ -67,7 +70,10 @@ Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier 
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.4 s at 4096²). At 4096² a run shows a picture every 5 to 6 s (17 s before the speed step), with a peak memory of 3.0 GiB (2.9 before): the picture and the worker share the water. Scaled to 16384², the app would need about 48 GiB (46 before), more than this machine has (an estimate).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
-- Creep into the sea or a lake is gone, and so is what rivers deliver to the sea or an outlet; the ground under a lake does not diffuse, and creep from a lake's surface onto a shore counts as diffusion input, not taken from the lake (S26, S29, S30; S32 for the sea).
+- What rivers and creep bring to an outlet cell is gone; the ground under a lake or the sea does not diffuse, and creep from a lake's or the sea's surface onto a shore counts as diffusion input, not taken from the lake or the deltas (S26, S29, S30, S32).
+- Only what a delta fan puts on the outlet cells leaves the map, counted above a floor no deeper than the cell the fan reached each from (`sim/deltas.hpp`, FILL), and nothing for ground beyond: 0.3 % of the fans' volume on the default map over 100 kyr, 0.6 % over 500 kyr, so the sea fills (S32; the user chose this after seeing 65 % lost by stopping the whole fan and 46 % with the edge cells' own depth).
+- A fan in a pocket that only outlet cells lead out of has no height limit (highest seen 57 m on a 256² run, before the inside floor; not measured since).
+- Delta land rises by the uplift map's factor of its cell, made from the starting coast; straight-line distance gives islands no shadow (S32).
 - Two layers cost time and memory also at `g = 0`: about 10 to 14 % more time per `lmcli run` (512² and 4096²), 19 % more peak memory in `lmcli` at 4096² and 2 % in the app (S29; numbers in `docs/studies/s29-measurements.md`).
 - Deposition (`g > 0`) costs several passes a step (about 4 to 11 on average at g = 0.1 to 2, and a step 12× slower at g = 1 than at g = 0 at 4096²). A large `g` with a long step is refused at the pass limit. Convergence is not proven for the form used, so it rests on the cases tried (S29; numbers in `docs/studies/s29-measurements.md`).
 - The passes' tolerance is looser than `U * dt` alone would make it where the first pass moves heights by more than that: 0.11 mm on the first step, up to 0.75 m after 300 kyr at `g = 0.1`, against a tolerance of 1e-8 (S29, `PASSES` in `sim/erosion.hpp`; other maps and settings were not compared; details in `docs/studies/s29-measurements.md`).
@@ -80,7 +86,7 @@ Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier 
 - The paths where the GPU cannot make the lake, water, drainage or river link texture (S16, S19) have never run: this machine's GPU always can, and no test forces the failure. Moved here by the check-up.
 - The S27 slope-area plot (`out/s27/slope-area.png`, not committed) was not looked at by the user; the user chose to skip it (check-up).
 
-- The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31).
+- The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31). With deltas it is 17.0 % at 100 kyr and 0.2 % at 500 kyr (S32; 1 Myr not run).
 
 ## Conventions
 
@@ -88,7 +94,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S32 (deltas: the sea takes sediment), on a new branch. Decide at its start: the two slopes and their config keys, and the order of mouths that fill the same cells. Run `landmotun --smoke` after any change to the app's input, panel or worker, and add a check for each new control.
+The 3D shading check (`IMPLEMENTATION.md`, between S32 and S33).
 
 ## Open questions
 
@@ -96,7 +102,7 @@ S32 (deltas: the sea takes sediment), on a new branch. Decide at its start: the 
 - S30, the exit nudge (`exit_nudge_ulps`) came from a review argument; no test distinguishes it (40 steps of terrain found no persistent rounding-deep lake with it off).
 - S30, the `ctest` case "creep on two layers gives the ground M3 gave" compares only the steps before a pit forms (one step).
 - Build hazard found in S30: an object with `#deps 0` in `ninja -t deps` is never rebuilt after a header change; `test_parallel` and `test_sim_thread` crashed under ASan until touched. Worth a check that no object has 0 deps.
-- The flat-bed flicker (Known limits) may go with the deltas in S32; the 0.5 m drawing cutoff (`render/map_view.cpp`) should then be looked at again.
+- The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`render/map_view.cpp`).
 
 - Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
@@ -111,4 +117,7 @@ S32 (deltas: the sea takes sediment), on a new branch. Decide at its start: the 
 - S29: a step refused at the pass limit late in a long `lmcli run` saves nothing, and the message does not name the step or time.
 - S31, speed and memory left by `/simplify` (16384² figures are the review's estimates): the unchanging uplift map is converted and uploaded to the GPU with every picture, and copied with every `World` (2 GiB a copy; a shared pointer, as `MapData::water`, would do both); `squared_distance_to` runs on one thread (twice per Generate with a fade, 0.8 s each at 4096² in a throwaway benchmark) and `make_uplift_factor` holds about 6.5 GiB while it runs.
 - S31, for a buffer step: `with_fade_keys` (`io/config.cpp`) splices the two keys into old config text, and another new key would need its own splice; which texture an overlay needs is written in `draw_pass` and `overlay_available`; the map's grid refusal in a step comes from building `CellRise`; the "no uplift map" sentence is written in `lmcli` and `map_data.cpp`. Long functions that grew: `upload` 100, `draw_pass` 82, `find_lake_groups` 67, `settings_section` 63.
-
+- S32, for a buffer step: `parse_stored_config` (`io/config.cpp`) now holds two splices into old config text; another new key would need a third.
+- S32 review: `fill_lakes` still allocates after a step has begun to change the world (the delta stage does not), so a `bad_alloc` there would leave it half stepped (not seen).
+- S32, long for a buffer step: `fill_fan` in `check_step.py` 108 lines (new, follows FILL and DEPOSITS top to bottom), `diffuse_hillslope` 75, `settings_section` 69, `run` 68, `format_config` 61; `check_step.py` is 829 lines (651 before).
+- S32, left by `/simplify`: the ledger's extra rounding term in `apply_deltas` could become a sum of the sizes of all output terms in `run`; `RiverMouths::add` is a binary search per creep contact into the sea (not measured); the fans' list of queued cells could go; `Sea` in `test_deltas.cpp` could be built on `flat_world`; the ledger test of `test_deltas.cpp` takes 9 s in debug.

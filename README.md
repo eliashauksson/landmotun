@@ -4,7 +4,7 @@
 
 Written in C++20, with its own simulation code (noise, flow routing, erosion, diffusion, 3D math) and an independent Python check of the numerics.
 
-![3D view of an eroded landscape with mountain ridges, river valleys and sea](docs/images/hero-3d.jpg)
+![3D view of an eroded landscape with mountain ridges, river valleys and the lowland plains around them](docs/images/hero-3d.jpg)
 
 *The default map after 500 000 simulated years, in the 3D view (vertical exaggeration 2×).*
 
@@ -33,6 +33,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - River deposition (Yuan et al. 2019), off by default (`[erosion] g`). Bedrock and sediment are kept apart, and rivers and creep take sediment first.
 - Hillslope soil creep (linear diffusion).
 - Lakes fill: the sediment that rivers and creep bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
+- Deltas: what rivers and creep bring to the sea stays there around each river mouth, with a gentle top and a steeper front, and the coast moves out.
 - A rock ledger that accounts for what goes in and out, within a stated rounding limit.
 - Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
 
@@ -154,7 +155,7 @@ build/release/bin/lmcli info out/b.lmsnap
 
 ## Configuration
 
-A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors.
+A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so a config written before deltas needs a `[delta]` section added (copy it from the default).
 
 | Section | Sets |
 |---|---|
@@ -166,6 +167,7 @@ A map and its processes are described by a small TOML file. Copy [`configs/defau
 | `[uplift]` | Uplift rate, and the widths of the fade of the uplift map (inland and offshore of the coast) |
 | `[erosion]` | Stream power `k`, `m` and `n`, and deposition `g` |
 | `[hillslope]` | Soil creep diffusivity |
+| `[delta]` | The slopes of a delta's top and front |
 
 ## Development
 
@@ -200,10 +202,11 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 ## Accuracy and limits
 
 - Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md).
-- Deposition by rivers is on dry land, and lakes keep what reaches them up to their volume. The sea takes none yet, and what reaches the sea or the map's edge is gone.
+- Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps it as deltas. What reaches the map's edge is gone.
+- Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 17 % after 100 000 years and almost gone after 500 000. The foreset slope's default has no source.
 - The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
 - A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
-- A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas (next) are meant to change this.
+- A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas do not change this.
 - Creep from a lake's shore down into the lake fills it; creep out of a lake's cells onto its shore is not taken from the lake.
 - With `g` above 0 a step takes several times longer, and a large `g` with a long time step can be refused.
 - Rain does not affect erosion, which uses drainage area.
@@ -214,6 +217,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Next, with river deposition, filling lakes and the uplift map built: deltas, rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
+Next, with river deposition, filling lakes, the uplift map and deltas built: rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

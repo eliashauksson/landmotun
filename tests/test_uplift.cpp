@@ -309,8 +309,9 @@ TEST_CASE("a step refuses a map on another grid and changes nothing", "[sim][upl
 
 TEST_CASE("without a fade a run gives the ground of a world with no map, bit for bit",
           "[sim][uplift][evolution]") {
-    // The sea does not change in these steps, so M3's rule (found again every
-    // step) and a frozen no-fade map are the same rule.
+    // In one step the sea is that of the start, so M3's rule (found again every
+    // step) and a frozen no-fade map are the same rule. Later steps differ where
+    // a delta made land: the map holds it at 0, M3's rule raises it.
     const lm::Config config = terrain_config();
     const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, 0.5};
     const lm::HillslopeConfig creep{0.01};
@@ -319,9 +320,9 @@ TEST_CASE("without a fade a run gives the ground of a world with no map, bit for
     without_map.uplift_factor = Field2D<double>{};
     lm::CommandQueue none;
     const lm::RunResult a =
-        lm::run(with_map, none, config.boundary, erosion, creep, 1000.0 * year, 6);
+        lm::run(with_map, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 1);
     const lm::RunResult b =
-        lm::run(without_map, none, config.boundary, erosion, creep, 1000.0 * year, 6);
+        lm::run(without_map, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 1);
     CHECK(lm::hash_field(with_map.bedrock) == lm::hash_field(without_map.bedrock));
     CHECK(lm::hash_field(with_map.sediment) == lm::hash_field(without_map.sediment));
     CHECK(a.rock_balances());
@@ -342,7 +343,7 @@ TEST_CASE("the ledger closes with uplift on the sea bed, and the sea bed rises",
         lm::CommandQueue none;
         const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, g};
         const lm::RunResult result = lm::run(world, none, config.boundary, erosion,
-                                             lm::HillslopeConfig{0.01}, 500.0 * year, 30);
+                                             lm::HillslopeConfig{0.01}, test_delta, 500.0 * year, 30);
         for (std::size_t k = 0; k < start.size(); ++k) {
             const bool sea = fill.sea.values()[k] != 0;
             raised_sea += sea && world.bedrock.values()[k] > start.values()[k] ? 1u : 0u;
@@ -362,9 +363,9 @@ TEST_CASE("with a fade, a run saved and continued gives the same world as one ru
     World whole = lm::generate_world(config);
     World first = whole;
     lm::CommandQueue none;
-    lm::run(whole, none, config.boundary, erosion, creep, 1000.0 * year, 10);
-    lm::run(first, none, config.boundary, erosion, creep, 1000.0 * year, 4);
+    lm::run(whole, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 10);
+    lm::run(first, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 4);
     World second = save_and_load(first, "uplift_split.lmsnap");
-    lm::run(second, none, config.boundary, erosion, creep, 1000.0 * year, 6);
+    lm::run(second, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 6);
     check_same(second, whole);
 }
