@@ -8,7 +8,7 @@
 namespace lm {
 
 LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill& fill,
-                            const FlowRouting& routing, double rise_m) {
+                            const FlowRouting& routing, const CellRise& rise) {
     const auto same_grid = [&ground](const auto& field) {
         return field.nx() == ground.nx() && field.ny() == ground.ny();
     };
@@ -57,8 +57,9 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
             continue;
         }
         const auto g = static_cast<std::size_t>(slot[c]);
-        const double top = groups.exit_is_base[g] != 0 ? filled[c] : filled[c] + rise_m;
-        const double room = std::max(0.0, top - (z[c] + rise_m));
+        const double top =
+            groups.exit_is_base[g] != 0 ? filled[c] : filled[c] + rise(groups.exit[g]);
+        const double room = std::max(0.0, top - (z[c] + rise(c)));
         groups.cells.push_back(static_cast<std::uint32_t>(c));
         groups.room.push_back(room);
         groups.top.push_back(top);

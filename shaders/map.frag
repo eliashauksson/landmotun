@@ -13,7 +13,8 @@
 //
 // Water, if shown, is a flat colour over sea and lake cells. A drainage overlay,
 // if chosen, shows rivers or the log of the drainage area on cells that are not
-// sea. Only this shader draws them: the CPU preview has neither.
+// sea. The uplift overlay shows the uplift map on every cell. Only this shader
+// draws them: the CPU preview has none.
 //
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
@@ -30,7 +31,8 @@ layout(binding = 2) uniform sampler2D u_water;
 uniform bool u_show_water;
 // Drainage area in m^2, same layout. Bound only when u_overlay is not 0.
 layout(binding = 3) uniform sampler2D u_area;
-uniform int u_overlay;                   // 0 none, 1 rivers, 2 log of the area
+layout(binding = 4) uniform sampler2D u_uplift;  // the uplift map, 0 to 1; bound only for overlay 3
+uniform int u_overlay;                   // 0 none, 1 rivers, 2 log of the area, 3 uplift map
 uniform float u_river_threshold;         // m^2: rivers have at least this area
 uniform float u_cell_area;               // m^2
 uniform float u_inverse_log_area_span;   // 1 / ln(largest area / one cell), or 0
@@ -123,6 +125,12 @@ vec3 area_colour(float t) {
     return mix(area_ramp[below], area_ramp[below + 1], position - float(below));
 }
 
+// A value from 0 to 1 on the overlays' colour scale, with half of the hillshade
+// so that the scale stays readable.
+vec3 scale_colour(float t, ivec2 cell) {
+    return area_colour(t) * (0.5 + 0.5 * hillshade(cell));
+}
+
 void main() {
     // gl_FragCoord is this pixel's centre, from the lower-left corner, y up.
     vec2 position = u_cell_origin + gl_FragCoord.xy * u_cells_per_pixel;
@@ -141,6 +149,10 @@ void main() {
         return;
     }
     // The whole cell gets one colour: nothing is interpolated between cells.
+    if (u_overlay == 3) {  // everywhere, sea and water included
+        out_colour = vec4(scale_colour(clamp(texelFetch(u_uplift, cell, 0).r, 0.0, 1.0), cell), 1.0);
+        return;
+    }
     float water = u_show_water || u_overlay != 0 ? texelFetch(u_water, cell, 0).r : 0.0;
     if (u_show_water && water != 0.0) {
         // No hillshade: a water surface is flat.
@@ -155,9 +167,7 @@ void main() {
                 return;
             }
         } else {
-            // Half of the hillshade, so that the scale stays readable.
-            float shade = 0.5 + 0.5 * hillshade(cell);
-            out_colour = vec4(area_colour(log_area(area)) * shade, 1.0);
+            out_colour = vec4(scale_colour(log_area(area), cell), 1.0);
             return;
         }
     }

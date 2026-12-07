@@ -27,6 +27,7 @@
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
+#include "sim/uplift.hpp"
 
 namespace {
 
@@ -96,12 +97,13 @@ void exaggeration_row(double& exaggeration) {
     }
 }
 
-// The drainage overlay's name in the combo.
-const char* overlay_name(lm::DrainageOverlay overlay) {
+// An overlay's name in the combo.
+const char* overlay_name(lm::Overlay overlay) {
     switch (overlay) {
-        case lm::DrainageOverlay::off: return "off";
-        case lm::DrainageOverlay::rivers: return "rivers";
-        case lm::DrainageOverlay::log_area: return "log drainage area";
+        case lm::Overlay::off: return "off";
+        case lm::Overlay::rivers: return "rivers";
+        case lm::Overlay::log_area: return "log drainage area";
+        case lm::Overlay::uplift: return "uplift factor";
     }
     return "?";
 }
@@ -147,25 +149,37 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
     }
 }
 
-// The drainage overlay and its settings, for both views. The 3D view draws only
-// the rivers.
+// Whether an overlay can be chosen: the drainage ones need the area texture, the
+// uplift map its own.
+bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
+    switch (overlay) {
+        case lm::Overlay::off: return true;
+        case lm::Overlay::rivers:
+        case lm::Overlay::log_area: return renderer.has_drainage_overlay();
+        case lm::Overlay::uplift: return renderer.has_uplift_overlay();
+    }
+    return false;
+}
+
+// The overlay and its settings, for both views. The 3D view draws only the
+// rivers.
 void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode mode) {
-    ImGui::BeginDisabled(!renderer.has_drainage_overlay());
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
     if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
-        for (const lm::DrainageOverlay choice :
-             {lm::DrainageOverlay::off, lm::DrainageOverlay::rivers,
-              lm::DrainageOverlay::log_area}) {
+        for (const lm::Overlay choice : {lm::Overlay::off, lm::Overlay::rivers,
+                                         lm::Overlay::log_area, lm::Overlay::uplift}) {
+            ImGui::BeginDisabled(!overlay_available(renderer, choice));
             if (ImGui::Selectable(overlay_name(choice), choice == renderer.overlay())) {
                 renderer.set_overlay(choice);
             }
+            ImGui::EndDisabled();
         }
         ImGui::EndCombo();
     }
     help_marker("view", "overlay");
-    if (renderer.overlay() == lm::DrainageOverlay::rivers) {
+    if (renderer.overlay() == lm::Overlay::rivers) {
         river_threshold_row(renderer, map);
-    } else if (renderer.overlay() == lm::DrainageOverlay::log_area) {
+    } else if (renderer.overlay() == lm::Overlay::log_area) {
         if (mode == ViewMode::terrain_3d) {
             ImGui::TextDisabled("log drainage area is drawn in 2D only");
         } else {
@@ -173,10 +187,18 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
                         renderer.extent().dx * renderer.extent().dx / 1e6,
                         renderer.max_drainage_area_m2() / 1e6);
         }
+    } else if (renderer.overlay() == lm::Overlay::uplift) {
+        if (mode == ViewMode::terrain_3d) {
+            ImGui::TextDisabled("the uplift factor is drawn in 2D only");
+        } else {
+            ImGui::Text("colour: 0 (purple) to 1 (yellow) of the uplift rate");
+        }
     }
-    ImGui::EndDisabled();
     if (!renderer.has_drainage_overlay()) {
         ImGui::TextDisabled("no drainage overlay: the GPU could not hold it");
+    }
+    if (!renderer.has_uplift_overlay()) {
+        ImGui::TextDisabled("no uplift map: this world has none, or the GPU could not hold it");
     }
 }
 
@@ -244,7 +266,7 @@ void probe_value(const char* label, double shown, const char* unit, double exact
                 exact_unit);
 }
 
-// Always seven lines, so the panel does not jump as the mouse moves.
+// Always eight lines, so the panel does not jump as the mouse moves.
 void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode mode,
                    std::optional<lm::WorldPoint> pointer) {
     ImGui::SeparatorText("Probe");
@@ -256,7 +278,7 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
         ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
                                                      : "cell: the probe works in 2D only");
         for (const char* label : {"x, y:", "elevation:", "lake depth:", "area:",
-                                  "discharge:", "flow:"}) {
+                                  "discharge:", "flow:", "uplift:"}) {
             ImGui::TextDisabled("%s", label);
         }
         return;
@@ -290,6 +312,17 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
         ImGui::Text("flow: ends here (%s)", sea ? "sea" : "outlet");
     } else {
         ImGui::Text("flow: %s", lm::flow_direction_name(flow));
+    }
+
+    // The world's rate as this cell rises at it: CellRise given one year.
+    const lm::CellRise rate(map.world.forcing.uplift_m_per_yr, map.world.uplift_factor,
+                            map.water->fill);
+    const std::size_t k = map.elevation.index(i, j);
+    if (map.world.uplift_factor.empty()) {
+        ImGui::Text("uplift: %.6g m/yr (no map)", rate(k));
+    } else {
+        ImGui::Text("uplift: %.3g of the rate, %.6g m/yr", map.world.uplift_factor.at(i, j),
+                    rate(k));
     }
 }
 
@@ -363,6 +396,8 @@ void settings_section(lm::Config& settings, bool run_locked) {
     number_row("time", "dt_yr", settings.time.dt_yr);
     ImGui::EndDisabled();
     number_row("uplift", "rate_m_per_yr", settings.uplift.rate_m_per_yr);
+    number_row("uplift", "fade_inland_m", settings.uplift.fade_inland_m);
+    number_row("uplift", "fade_offshore_m", settings.uplift.fade_offshore_m);
 
     ImGui::SeparatorText("Erosion settings");
     ImGui::BeginDisabled(run_locked);
@@ -477,7 +512,10 @@ void update_camera(ViewState& views, const lm::Field2D<double>& surface,
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
     renderer.upload(next.elevation, next.water->fill, next.water->drainage.area_m2,
-                    next.water->routing.receiver);
+                    next.water->routing.receiver, next.world.uplift_factor);
+    if (renderer.overlay() == lm::Overlay::uplift && !renderer.has_uplift_overlay()) {
+        renderer.set_overlay(lm::Overlay::off);  // a file saved before the map existed
+    }
     state.map = std::move(next);
 }
 

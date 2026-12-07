@@ -10,6 +10,7 @@
 #include "core/hash.hpp"
 #include "core/version.hpp"
 #include "sim/terrain.hpp"
+#include "sim/uplift.hpp"
 
 namespace lm {
 
@@ -33,6 +34,10 @@ std::optional<std::string> world_difference(const World& a, const World& b) {
     }
     if (hash_field(a.sediment) != hash_field(b.sediment)) {
         return "sediment";
+    }
+    if (!same_grid(a.uplift_factor, b.uplift_factor) ||
+        hash_field(a.uplift_factor) != hash_field(b.uplift_factor)) {
+        return "uplift";
     }
     if (a.time_s != b.time_s) {
         return "time";
@@ -103,6 +108,12 @@ Snapshot to_snapshot(const World& world, std::string config_text) {
     snapshot.scalars = {{uplift_scalar_name, world.forcing.uplift_m_per_yr},
                         {rain_scalar_name, world.forcing.rain_m_per_yr}};
     snapshot.fields = {{"bedrock", world.bedrock}, {"sediment", world.sediment}};
+    if (!world.uplift_factor.empty()) {
+        if (!same_grid(grid, world.uplift_factor)) {
+            throw std::invalid_argument("to_snapshot: the uplift map is on a different grid");
+        }
+        snapshot.fields.emplace_back(uplift_factor_name, world.uplift_factor);
+    }
     return snapshot;
 }
 
@@ -125,6 +136,15 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
     check_forcing(world.forcing);
     world.bedrock = required_field(snapshot, "bedrock");
     world.sediment = required_field(snapshot, "sediment");
+    if (snapshot.find(uplift_factor_name) != nullptr) {
+        world.uplift_factor = required_field(snapshot, uplift_factor_name);
+        for (const double factor : world.uplift_factor.values()) {
+            if (!(factor >= 0.0 && factor <= 1.0)) {  // also refuses NaN
+                throw std::invalid_argument(std::string("snapshot field '") + uplift_factor_name +
+                                            "' has a value outside 0 to 1");
+            }
+        }
+    }
     world.time_s = snapshot.time_s;
     world.rng = Xoshiro256ss::from_state(snapshot.rng_state);
     return loaded;
@@ -135,6 +155,7 @@ World generate_world(const Config& config) {
     world.bedrock = generate_bedrock(config);
     world.sediment = Field2D<double>(world.bedrock.nx(), world.bedrock.ny(), world.bedrock.dx(),
                                      world.bedrock.origin_x(), world.bedrock.origin_y());
+    world.uplift_factor = make_uplift_factor(world.bedrock, config.boundary, config.uplift);
     world.forcing = forcing_from_config(config);
     world.rng = make_world_rng(config.terrain.seed);
     return world;

@@ -84,6 +84,11 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
                      toml_float(forcing.rain_m_per_yr) + " m/yr" +
                      (forcing_from_panel ? " (from the panel: the snapshot has no forcing)"
                                          : " (from the snapshot)");
+    if (next.world.uplift_factor.empty()) {
+        result.message +=
+            "\nno uplift map (a file saved before it existed): ground that is not base level "
+            "rises at the rate, the sea does not";
+    }
     if (!settings.note.empty()) {
         result.message += "\n" + settings.note;
     }

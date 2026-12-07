@@ -26,6 +26,7 @@ add_executable(lm_tests
     test_snapshot.cpp
     test_terrain.cpp
     test_timer.cpp
+    test_uplift.cpp
     test_toml_subset.cpp
     test_view2d.cpp
     test_view3d.cpp)
@@ -154,7 +155,8 @@ set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_ran)
 # Lakes (S30): the default map has lakes that take river flux, creep and fill, and
 # the flags fail the check if none does. No lake of seed 1 spills straight into an
 # outlet cell, which keeps its level while uplift raises the lake bed; seed 3 has some.
-add_step_check(n 1.0 --expect-lake-river --expect-lake-creep --expect-full-lake)
+add_step_check(n 1.0 --expect-lake-river --expect-lake-creep --expect-full-lake
+    --expect-sea-uplift --expect-lake-rise)
 write_check_variant(seed 3 seed_config)
 set(seed_before "${lm_py_tmp}/before-seed-3.lmsnap")
 set(test "python: routing snapshot of check-64 at seed = 3")
@@ -164,6 +166,17 @@ set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_seed_3)
 add_step_check_from("seed = 3" "${seed_config}" "${seed_before}" lm_py_before_seed_3
     --expect-lake-river --expect-full-lake --expect-base-exit-lake)
 add_step_check(n 2.0)
+# The uplift map (S31): check-64's own map fades over a few cells (the cases above
+# use it); this one has none, so that land rises at the rate and sea not at all.
+write_check_variant(fade_inland_m 0 fade_inland_config)
+write_check_variant(fade_offshore_m 0 no_fade_config "${fade_inland_config}")
+set(no_fade_before "${lm_py_tmp}/before-no-fade.lmsnap")
+set(test "python: routing snapshot of check-64 without a fade")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${no_fade_config}" --save "${no_fade_before}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_no_fade)
+add_step_check_from("no fade" "${no_fade_config}" "${no_fade_before}" lm_py_before_no_fade
+    --expect-lake-river)
 # n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects.
 add_step_check(n 0.5 --expect-bisection)
 add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)

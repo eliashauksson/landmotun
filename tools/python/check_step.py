@@ -45,7 +45,9 @@ so the heights can match bit for bit).
 What it reads: the layers from BEFORE; the step length from [time] dt_yr in AFTER's
 config text, which is the run's config, checked against the two times; the uplift
 and the rain from AFTER's saved forcing (no command can have changed them in a
-one-step run); the edges, [erosion] and [hillslope] from AFTER's config text.
+one-step run); the uplift map from BEFORE's field "uplift_factor" (it is not made
+again here: only the step has a second version; a file without it rises by M3's
+rule); the edges, [erosion] and [hillslope] from AFTER's config text.
 """
 
 from __future__ import annotations
@@ -201,6 +203,7 @@ class Case:
     g: float
     diffusivity: float
     uplift: float
+    factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
     start_s: float
     after: Snapshot
 
@@ -210,6 +213,7 @@ class Water:
     """Step 1: base level, fill, routing and drainage of the ground at the start."""
 
     base: list[bool]
+    sea: list[bool]
     filled: list[float]
     surface: list[float]
     receiver: list[int]
@@ -246,6 +250,10 @@ def read_case(before_path: Path, after_path: Path) -> Case:
             raise Refusal(f"{name} has no bedrock or sediment")
     bedrock = before.fields["bedrock"].reshape(-1).tolist()
     sediment = before.fields["sediment"].reshape(-1).tolist()
+    factor = before.fields.get("uplift_factor")
+    factor = None if factor is None else factor.reshape(-1).tolist()
+    if factor is not None and not all(0.0 <= f <= 1.0 for f in factor):
+        raise Refusal("the uplift map has a value outside 0 to 1")
     if any(s < 0.0 for s in sediment):
         raise Refusal("sediment is negative")
     return Case(
@@ -262,6 +270,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         g=g,
         diffusivity=diffusivity,
         uplift=uplift,
+        factor=factor,
         start_s=before.time_s,
         after=after,
     )
@@ -294,7 +303,7 @@ def water_at_start(case: Case) -> Water:
     for c in reversed(range(count)):
         if receiver[c] != c:
             donors[receiver[c]].append(c)
-    return Water(base, filled, surface, receiver, area, upstream, lake_depth, wet, order, donors)
+    return Water(base, sea, filled, surface, receiver, area, upstream, lake_depth, wet, order, donors)
 
 
 @dataclass
@@ -306,7 +315,20 @@ class Lakes:
     capacity: dict[int, float]  # exit cell -> the compensated sum of the room of its cells
 
 
-def find_lakes(water: Water, start: list[float], rise: float) -> Lakes:
+def cell_rises(case: Case, water: Water, rise: float) -> list[float]:
+    """RISE of uplift.hpp: what each cell rises in the step."""
+    rises = []
+    for c in range(len(water.base)):
+        if water.base[c] and (case.factor is None or not water.sea[c]):
+            rises.append(0.0)
+        elif case.factor is None:
+            rises.append(rise)
+        else:
+            rises.append(rise * case.factor[c])
+    return rises
+
+
+def find_lakes(water: Water, start: list[float], rises: list[float]) -> Lakes:
     exit_of: dict[int, int] = {}
     for c in range(len(start)):
         if water.lake_depth[c] > 0.0:
@@ -320,8 +342,8 @@ def find_lakes(water: Water, start: list[float], rise: float) -> Lakes:
         if c not in exit_of:
             continue
         x = exit_of[c]
-        top = water.filled[c] if water.base[x] else water.filled[c] + rise
-        room[c] = max(0.0, top - (start[c] + rise))
+        top = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
+        room[c] = max(0.0, top - (start[c] + rises[c]))
         sums.setdefault(x, CompensatedSum()).add(room[c])
     return Lakes(exit_of, room, {x: total.value() for x, total in sums.items()})
 
@@ -445,6 +467,8 @@ STATS = (
     "lakes that took creep",
     "lakes that ended full",
     "lakes with a base-level exit",
+    "sea cells raised by the map",
+    "lake cells that rise unlike their exit",
 )
 
 
@@ -460,7 +484,7 @@ def raise_to_top(bedrock: float, start: float, top: float) -> float:
 def fill_lakes(
     water: Water,
     lakes: Lakes,
-    rise: float,
+    rises: list[float],
     bedrock: list[float],
     sediment: list[float],
     river: dict[int, float],
@@ -493,7 +517,7 @@ def fill_lakes(
         if f < 1.0:
             sediment[c] = before + f * lakes.room[c]
         else:
-            top = water.filled[c] if water.base[x] else water.filled[c] + rise
+            top = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
             exit_ground = bedrock[x] + sediment[x]
             if (
                 not water.base[x]
@@ -514,14 +538,20 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     k_dt = case.k * (case.dt_s / SECONDS_PER_YEAR)
     d_dt = case.diffusivity * (case.dt_s / SECONDS_PER_YEAR)
     start = ground(bedrock, sediment)
-    h_up = [start[c] if water.base[c] or rise == 0.0 else start[c] + rise for c in range(count)]
-    lakes = find_lakes(water, start, rise)
+    rises = cell_rises(case, water, rise)
+    h_up = [start[c] if rise == 0.0 else start[c] + rises[c] for c in range(count)]
+    lakes = find_lakes(water, start, rises)
+    stats["sea cells raised by the map"] = sum(
+        1 for c in range(count) if water.sea[c] and rises[c] != 0.0
+    )
+    stats["lake cells that rise unlike their exit"] = sum(
+        1 for c, x in lakes.exit.items() if not water.base[x] and rises[c] != rises[x]
+    )
     river: dict[int, float] = {}
     creep: dict[int, CompensatedSum] = {}
-    if rise != 0.0:
-        for c in range(count):
-            if not water.base[c]:
-                bedrock[c] += rise
+    for c in range(count):
+        if rises[c] != 0.0:
+            bedrock[c] += rises[c]
     if k_dt != 0.0:
         h = erode(case, water, lakes, start, h_up, stats)
         river = flux(water, lakes, h_up, h)[1]  # of the final heights
@@ -543,7 +573,7 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
             if new[c] != old[c]:
                 split_into_layers(bedrock, sediment, c, old[c], new[c])
     if k_dt != 0.0 or d_dt != 0.0:
-        fill_lakes(water, lakes, rise, bedrock, sediment, river, creep, stats)
+        fill_lakes(water, lakes, rises, bedrock, sediment, river, creep, stats)
     return bedrock, sediment, stats
 
 
@@ -568,6 +598,12 @@ EXPECTATIONS = {
     "lake_creep": ("lakes that took creep", 1, "no lake took creep"),
     "full_lake": ("lakes that ended full", 1, "no lake ended full"),
     "base_exit_lake": ("lakes with a base-level exit", 1, "no lake spilled to a base-level cell"),
+    "sea_uplift": ("sea cells raised by the map", 1, "no sea cell raised by the map"),
+    "lake_rise": (
+        "lake cells that rise unlike their exit",
+        1,
+        "no lake cell that rises differently from its exit",
+    ),
 }
 
 

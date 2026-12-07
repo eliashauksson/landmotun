@@ -17,13 +17,16 @@
 // cell and is the receiver of a lake cell; it may be a dry cell or an outlet
 // cell (base level); a lake cell never touches the sea (it would be sea).
 //
-// ROOM and CAPACITY. rise is the uplift of the step, m. Lake cells rise with
-// the rest of the ground, so the water surface of a lake whose exit is not base
-// level rises by rise with its exit, and one whose exit is base level stays:
-//   top[c]  = filled[c] + rise   if the exit is not base level, else filled[c]
-//   h_up[c] = ground[c] + rise,  the ground at the start of the step, raised
+// ROOM and CAPACITY. rise(k) is the RISE of cell k in the step, m
+// (sim/uplift.hpp). Lake cells rise with the ground under them, and the water
+// surface of a lake whose exit is not base level rises with its exit, while one
+// whose exit is base level stays. With x the exit of the cell's group:
+//   top[c]  = filled[c] + rise(x)   if the exit is not base level, else filled[c]
+//   h_up[c] = ground[c] + rise(c),  the ground at the start of the step, raised
 //   room[c] = max(0, top[c] - h_up[c])
-// With rise 0 that is the lake depth. The capacity of a group is the sum of the
+// With no rise that is the lake depth. Where the map makes the lake bed rise
+// faster than its exit, the room shrinks (down to 0); where it rises slower,
+// the room grows. The capacity of a group is the sum of the
 // room of its cells, added with a compensated sum (core/ledger.hpp) in
 // increasing cell index.
 //
@@ -86,6 +89,7 @@
 #include "core/ledger.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
+#include "sim/uplift.hpp"
 
 namespace lm {
 
@@ -117,10 +121,10 @@ struct LakeGroups {
 };
 
 // The groups of the ground at the start of a step (metres), whose fill and
-// routing are given, for a step with uplift rise_m >= 0. Throws
+// routing are given, for a step with the given rises, each >= 0. Throws
 // std::invalid_argument for fields on different grids or 2^31 cells or more.
 LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill& fill,
-                            const FlowRouting& routing, double rise_m);
+                            const FlowRouting& routing, const CellRise& rise);
 
 struct LakeFill {
     double river_m3 = 0.0;    // what rivers brought and the lakes kept

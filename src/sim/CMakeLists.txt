@@ -25,6 +25,8 @@ add_library(lm_sim STATIC
     noise.hpp
     terrain.cpp
     terrain.hpp
+    uplift.cpp
+    uplift.hpp
     world.cpp
     world.hpp)
 

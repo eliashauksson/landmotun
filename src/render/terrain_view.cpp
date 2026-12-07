@@ -72,7 +72,7 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);
     // Rivers only: the log of the drainage area is drawn in 2D alone.
     // The flow texture is made only with the area texture.
-    const bool rivers = map.overlay() == DrainageOverlay::rivers && map.flow_texture() != 0;
+    const bool rivers = map.overlay() == Overlay::rivers && map.flow_texture() != 0;
     glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
     glProgramUniform1f(program, uniform("u_river_threshold"),
                        static_cast<float>(map.river_threshold_m2()));

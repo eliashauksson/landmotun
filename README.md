@@ -28,7 +28,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - A water ledger that checks nothing is lost or created.
 
 **Landscape evolution**
-- Uniform tectonic uplift.
+- Tectonic uplift at a set rate, fading from the coast out to sea by an uplift map (so the shallow sea floor rises and the coast moves out).
 - River incision by the stream power law, solved implicitly (slope exponent `n` from 0.5 to 4).
 - River deposition (Yuan et al. 2019), off by default (`[erosion] g`). Bedrock and sediment are kept apart, and rivers and creep take sediment first.
 - Hillslope soil creep (linear diffusion).
@@ -38,7 +38,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 
 **Viewing and tools**
 - Interactive app: 2D map with pan, zoom and a cell probe; 3D view with an orbit camera, lighting and haze.
-- River, lake and log drainage area overlays.
+- River, lake, log drainage area and uplift factor overlays.
 - Play, pause and single-step through geological time, with the simulation on its own thread.
 - Built-in help for the settings (hover `(?)`, or press `F1`).
 - Headless command-line tool, `lmcli`, for scripted runs.
@@ -130,7 +130,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | 2D: drag, wheel, hover | Pan, zoom, probe a cell |
 | 3D: drag, right-drag, wheel | Orbit, pan, zoom |
 
-The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**. **Play** and **Step** are refused while any settings section is invalid.
+The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**; the two fade settings shape the uplift map of a *new* world only, and Apply uplift changes the rate, not the map. The overlay combo's **uplift factor** shows the map in 2D, and the probe gives the factor and the rate of the cell. **Play** and **Step** are refused while any settings section is invalid.
 
 ## Using the command line
 
@@ -141,7 +141,7 @@ The panel also has **Generate** (make a new map from the settings), **Save**, **
 | `lmcli run <config> [--from <file>] --years N --save <file> [--routing]` | Step a world `N` years on and print the rock ledger |
 | `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
 
-Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift and rain come from the snapshot, and `[terrain]`, `[climate]` and `[uplift]` in the config do not change them. `--routing` also saves the routing fields.
+Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift, rain and the uplift map come from the snapshot, and `[terrain]`, `[climate]` and `[uplift]` in the config do not change them. `--routing` also saves the routing fields.
 
 `lmcli --help` describes every command and option. Examples:
 
@@ -163,7 +163,7 @@ A map and its processes are described by a small TOML file. Copy [`configs/defau
 | `[boundary]` | `outlet` or `closed` for each edge; at least one outlet |
 | `[climate]` | Rain |
 | `[time]` | Length of a time step |
-| `[uplift]` | Uplift rate |
+| `[uplift]` | Uplift rate, and the widths of the fade of the uplift map (inland and offshore of the coast) |
 | `[erosion]` | Stream power `k`, `m` and `n`, and deposition `g` |
 | `[hillslope]` | Soil creep diffusivity |
 
@@ -201,6 +201,7 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 
 - Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md).
 - Deposition by rivers is on dry land, and lakes keep what reaches them up to their volume. The sea takes none yet, and what reaches the sea or the map's edge is gone.
+- The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
 - A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
 - A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas (next) are meant to change this.
 - Creep from a lake's shore down into the lake fills it; creep out of a lake's cells onto its shore is not taken from the lake.
@@ -213,6 +214,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Next, with river deposition and filling lakes built: deltas, an uplift map, rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
+Next, with river deposition, filling lakes and the uplift map built: deltas, rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

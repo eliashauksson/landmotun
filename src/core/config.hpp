@@ -75,8 +75,13 @@ struct TimeConfig {
 // everywhere. Like the rain, it is the rate a new world starts with. Negative
 // rates are not allowed: sinking ground would reach the sea, and so change
 // which cells are base level during a run.
+//
+// The fade shapes the uplift map a new world gets (sim/uplift.hpp); it is read
+// by generate_world only. 0 and 0 give no fade: 1 on land, 0 on sea.
 struct UpliftConfig {
-    double rate_m_per_yr = 0.0;  // metres per year, >= 0
+    double rate_m_per_yr = 0.0;   // metres per year, >= 0
+    double fade_inland_m = 0.0;   // the map is 1 this far inland of the coast and beyond, >= 0
+    double fade_offshore_m = 0.0; // and 0 this far out to sea and beyond, >= 0
 
     bool operator==(const UpliftConfig&) const = default;
 };

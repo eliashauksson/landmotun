@@ -13,7 +13,7 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 ## One step
 
 1. **Base level** (sea and outlet cells) is found from the ground at the start of the step. If erosion runs, that ground is also filled, routed (D8) and its drainage area found.
-2. **Uplift:** every cell that is not base level rises by `U * dt`.
+2. **Uplift:** every cell rises by `U * dt` times its factor in the uplift map (below). Outlet cells that are not sea do not rise. A world with no map (a file saved before S31) rises by `U * dt` on every cell that is not base level, sea included.
 3. **Rivers:** implicit, down the routing tree, receivers first (Braun & Willett 2013). With `b` the receiver's new height, or its water surface from the start of the step if it is lake or sea, `d` the distance to it (`dx` or `sqrt(2) * dx`), `z_up` the height after uplift, `a = g / N`, `q` what arrives from the donors (the sum of `z_up - z` over the cells strictly upstream) and `h = z_up + a * q / (1 + a)`, the height with deposition but no erosion:
    - `n = 1`: `F = K * dt * A^m / (d * (1 + a))`, `z = (h + F * b) / (1 + F)`.
    - Other `n`: `x = z - b` solves `x + G * x^n = h - b`, `G = K * dt * A^m / (d^n * (1 + a))`, by Newton's method inside a bracket.
@@ -25,6 +25,10 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 6. **Lakes fill:** after diffusion, each lake takes what the rivers brought it and what creep gave it, up to its room, and every cell of it rises by the same fraction of its depth (`sim/lakes.hpp`).
 
 Commands that change uplift or rain act between steps.
+
+## The uplift map
+
+Made when a world is generated, from its starting ground, and then part of the world: saved, loaded and never changed by a run. With `n` the distance in cells from a cell's centre to the nearest centre of the other kind (sea or land; sea as found by the boundary rules of `depressions.hpp`), `s = n * dx - dx / 2` inland of the coast (positive on land, negative on sea), the factor is `clamp((s + offshore) / (inland + offshore), 0, 1)`: 1 from `fade_inland_m` inland, 0 from `fade_offshore_m` out to sea, straight between. The distance is exact Euclidean (Felzenszwalb & Huttenlocher), so the fade has no grid pattern. With both widths 0 it is 1 on land and 0 on sea. Sea cells rise by their factor while their water level stays at 0, so a sea cell the map lifts above sea level is land at the next step: the coast moves out. Nothing sinks: the offshore value is 0.
 
 ## Quantities and parameters
 
@@ -39,13 +43,15 @@ Commands that change uplift or rain act between steps.
 |---|---|---|---|
 | `[time] dt_yr` | finite, > 0 | 1000 | Length of a step, years (365.25 days) |
 | `[uplift] rate_m_per_yr` | finite, ≥ 0 | 0.001 | `U`; starting value of a new world |
+| `[uplift] fade_inland_m` | finite, ≥ 0 | 2000 | Distance inland of the starting coast from which the map is 1; only shapes a new world |
+| `[uplift] fade_offshore_m` | finite, ≥ 0 | 5000 | Distance out to sea from which the map is 0; only shapes a new world |
 | `[erosion] k` | finite, ≥ 0 | 1e-5 | `K`, in m^(1 − 2m) per year whatever `n` is; 0 switches erosion off |
 | `[erosion] m` | 0 to 2 | 0.5 | Area exponent |
 | `[erosion] n` | 0.5 to 4 | 1 | Slope exponent |
 | `[erosion] g` | 0 to 10 | 0 | Deposition coefficient, no unit; 0 switches deposition off. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.01 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`) |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n`, `g` and `D` belong to the run's config; uplift and rain belong to the world.
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n`, `g` and `D` belong to the run's config; uplift, rain and the uplift map belong to the world.
 
 ## Steady state
 
@@ -73,6 +79,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 | What is checked | Where |
 |---|---|
 | Uplift, commands, refusals, ledger, saved and continued runs bit for bit | `tests/test_evolution.cpp` |
+| The uplift map: exact distances against brute force, a straight coast, mirror and transpose bit for bit, no fade, the rise of every kind of cell, a lake whose bed rises unlike its exit, snapshots with and without the map, a run with the fade (ledger, split run) and one without it equal to a world with no map | `tests/test_uplift.cpp`; `check_step.py` on `check-64` with the fade and without |
 | Erosion by hand, lake and spill rules, bounds, very large steps | `tests/test_evolution.cpp` |
 | Steady state: `K * A^m * ((z - b)/d)^n = U` on every eroding cell, six (k, m, n, dt) cases on a 32 × 24 map, within a rounding allowance | `tests/test_evolution.cpp` |
 | Knickpoint: the cut length grows by `K * A^m * dt` a step; error shrinks as `dt` and `dx` shrink (L1 order about 0.5, position order about 1) | `tests/test_evolution.cpp` |
@@ -92,7 +99,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - D8 gives one receiver per cell, with its grid bias (`flow-routing.md`).
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
-- Base level is neither uplifted nor eroded: the sea bed stays still and coasts do not move outward.
+- Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. Where no river brings sediment (S32 adds that), the coast moves out only through uplift.
 - No landslides or slope limit. The sea and outlet cells take no sediment: what rivers or creep bring to them is gone.
 - Deposition departs from the paper in one point: `Q` includes the cell's own erosion (`erosion.hpp` says why).
 - Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
