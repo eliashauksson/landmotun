@@ -48,7 +48,7 @@ struct SmokeFrame {
     SDL_Window* window;
     ControlsState& controls;
     ViewState& views;
-    const lm::MapRenderer& map;
+    lm::MapRenderer& map;  // a check may pick its overlay
     FrameSize size;
 };
 
@@ -116,6 +116,7 @@ private:
     Verdict check_save();
     Verdict check_load();
     Verdict check_export();
+    Verdict check_uplift_overlay();
     Verdict check_help_key();
     Verdict check_screenshot_key();
     Verdict check_wheel_2d();
@@ -143,6 +144,7 @@ private:
 
     // What checks carry from one frame to the next.
     std::int64_t baseline_steps_ = 0;
+    lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after the uplift overlay
     double time_before_s_ = 0.0;
     lm::World saved_world_;
     lm::View2D start_flat_;

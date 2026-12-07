@@ -76,6 +76,20 @@ constexpr std::array table = {
                 "starts with this rate, as does one loaded from a version 1 snapshot, which "
                 "stores none. To change that of the world on screen, use Apply uplift."},
 
+    SettingHelp{"uplift", "fade_inland_m", "m", non_negative,
+                "How far inland of the coast the uplift map reaches its full rate. The map "
+                "is made when a world is generated, from its starting coast: 1 this far "
+                "inland and beyond, 0 at fade_offshore_m out to sea and beyond, straight "
+                "in between by distance. Sea cells rise by their factor, so the coast "
+                "slowly moves out. 0 and 0 gives land 1 and sea 0. Apply uplift changes "
+                "the rate, not the map."},
+
+    SettingHelp{"uplift", "fade_offshore_m", "m", non_negative,
+                "How far out to sea the uplift map reaches 0. See fade_inland_m. A map "
+                "loaded from a file keeps the map it was saved with; one saved before "
+                "this setting existed has none, and rises as before: land at the rate, "
+                "sea and outlet cells fixed."},
+
     SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative,
                 "Erodibility in the stream power law E = k * A^m * S^n: E is the erosion "
                 "rate, A the drainage area in m^2 and S the slope. 0 switches erosion off. "
@@ -115,12 +129,15 @@ constexpr std::array table = {
                 "with water hidden it starts at the lowest ground. The 3D view always "
                 "draws sea and lakes."},
     SettingHelp{"view", "overlay", "", control,
-                "What the drainage area draws over the ground, never on sea. rivers: where "
+                "What is drawn over the ground. The drainage overlays never draw on sea. rivers: where "
                 "it is at least the river threshold; 2D colours those cells, 3D draws "
                 "lines downstream from them on dry ground, a lake's outflow included. log "
                 "drainage area: every cell coloured by the logarithm of its area, from one "
                 "cell to the map's largest; 2D only, 3D then draws no overlay. In 2D, "
-                "shown water hides the overlay on lakes."},
+                "shown water hides the overlay on lakes. uplift factor: the world's uplift "
+                "map (what share of the uplift rate each cell rises at), on every cell, sea "
+                "and water included, from 0 (purple) to 1 (yellow); 2D only, and not "
+                "there for a file saved before the map existed."},
     SettingHelp{"view", "river threshold", "km^2", control,
                 "The smallest drainage area drawn as a river. The panel shows the "
                 "discharge of that area at the world's rain. It changes the picture, not "

@@ -18,6 +18,7 @@
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
 #include "sim/lakes.hpp"
+#include "sim/uplift.hpp"
 
 namespace lm {
 
@@ -237,23 +238,22 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                                largest_height_m);
         step.after_uplift = step.surface;
     }
+    // Refuses an uplift map on another grid, before anything is changed.
+    const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (erodes || diffuses) {
-        step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(),
-                                      step.amounts.rise_m);
+        step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(), rise);
     }
     return step;
 }
 
 // ONE EROSION on the working surface. The world is not touched.
-void solve_erosion(PreparedStep& step, const ErosionConfig& erosion, StepReport& report) {
+void solve_erosion(PreparedStep& step, const CellRise& rise, const ErosionConfig& erosion,
+                   StepReport& report) {
     const double rise_m = step.amounts.rise_m;
     if (rise_m != 0.0) {
-        const auto base = step.fill().base_level.values();
         const auto h_up = step.after_uplift.values();
         for (std::size_t k = 0; k < h_up.size(); ++k) {
-            if (base[k] == 0) {
-                h_up[k] += rise_m;
-            }
+            h_up[k] += rise(k);  // 0 on a cell that does not rise
         }
     }
     const ErosionReport eroded = erode_and_deposit(
@@ -276,28 +276,25 @@ void solve_erosion(PreparedStep& step, const ErosionConfig& erosion, StepReport&
     report.iterations = eroded.iterations;
 }
 
-// Raises every cell that is not base level, and enters the uplift in report.
-void apply_uplift(Field2D<double>& bedrock, const DepressionFill& fill, double rise_m,
-                  StepReport& report) {
-    if (rise_m == 0.0) {
+// Raises every cell by its rise, and enters the uplift in report.
+void apply_uplift(Field2D<double>& bedrock, const CellRise& rise, StepReport& report) {
+    if (rise.largest() == 0.0) {
         return;
     }
-    const auto base = fill.base_level.values();
     const auto heights = bedrock.values();
-    // The intended input, counted apart from the loop that raises the cells.
-    std::size_t cells = heights.size();
-    for (const auto is_base : base) {
-        cells -= is_base != 0 ? 1 : 0;
-    }
+    // The intended input: the rises, summed apart from the heights they raise.
+    CompensatedSum intended_m;
     CompensatedSum rounding_m;
     for (std::size_t k = 0; k < heights.size(); ++k) {
-        if (base[k] == 0) {
-            heights[k] += rise_m;
+        const double r = rise(k);
+        if (r != 0.0) {
+            heights[k] += r;
+            intended_m.add(r);
             rounding_m.add(half_spacing(heights[k]));
         }
     }
     const double dx2 = bedrock.dx() * bedrock.dx();
-    report.uplift_m3 = (static_cast<double>(cells) * rise_m) * dx2;
+    report.uplift_m3 = intended_m.value() * dx2;
     report.rounding_m3 += rounding_m.value() * dx2;
 }
 
@@ -380,13 +377,14 @@ void apply_lakes(World& world, const PreparedStep& step, StepReport& report) {
 StepReport apply_step(World& world, PreparedStep& step, const ErosionConfig& erosion,
                       std::vector<Timing>& timings) {
     StepReport report;
+    const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (step.amounts.erodes()) {
         const ScopedTimer timer("erosion", timings);
-        solve_erosion(step, erosion, report);
+        solve_erosion(step, rise, erosion, report);
     }
     {
         const ScopedTimer timer("uplift", timings);
-        apply_uplift(world.bedrock, step.fill(), step.amounts.rise_m, report);
+        apply_uplift(world.bedrock, rise, report);
     }
     if (step.amounts.erodes()) {
         const ScopedTimer timer("layers", timings);

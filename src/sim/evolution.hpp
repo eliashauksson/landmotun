@@ -66,10 +66,13 @@
 // sediment never becomes negative. The std::min acts only where rounding put
 // `after` above a bedrock it should lower.
 //
-// Within a step, uplift, erosion and diffusion leave base-level cells alone. Base
-// level is found again at the start of each step, so a cell that erosion
-// brought down to sea level (only by rounding, or with a very large F, since the
-// formula stays above its base) is sea from the next step on.
+// Within a step, erosion and diffusion leave base-level cells alone, and uplift
+// raises each cell by its RISE (sim/uplift.hpp): outlet cells not at all, sea
+// cells by their factor of the map. Base level is found again at the start of
+// each step, so a cell that erosion brought down to sea level (only by
+// rounding, or with a very large F, since the formula stays above its base) is
+// sea from the next step on, and a sea cell that uplift raised above sea level
+// becomes land.
 //
 // A RUN of n steps: before each step, the commands due then are applied to the
 // forcing (sim/commands.hpp), and the step follows. Nothing is applied after
@@ -81,10 +84,10 @@
 //            value, each its own term, at the start and at the end. It adds
 //            heights above and below 0, so it can be small or negative, and a
 //            residual relative to it would mean little.
-//   inputs   the uplift as intended: for each step, (cells * rise) * dx2, where
-//            cells counts those that are not base level. It is not worked out
-//            from the heights after the step, so a cell that did not rise by
-//            rise shows up in the residual. Also what diffusion moved from fixed
+//   inputs   the uplift as intended: for each step, dx2 times the compensated
+//            sum of every cell's RISE, in increasing cell index. It is not
+//            worked out from the heights after the step, so a cell that did
+//            not rise by its rise shows up in the residual. Also what diffusion moved from fixed
 //            cells into free ones (sim/diffusion.hpp).
 //   outputs  what rivers deliver to base level: for each step, the flux that
 //            arrives there, summed down the stack from the final heights
@@ -101,7 +104,8 @@
 // the sum of two parts. u = 2^-53, and hs(z) is half the spacing of doubles at
 // |z|.
 //   Cells, each term times dx2, over every step:
-//   - Uplift: bedrock + rise is rounded, so hs of each result.
+//   - Uplift: bedrock + rise is rounded, so hs of each result (rise of the
+//     cell). The rise_m of the step bounds every cell's rise.
 //   - Erosion: ROUNDING (sim/erosion.hpp).
 //   - TWO LAYERS after erosion, for a cell that was split: if sediment takes the
 //     change, hs of the new sediment. If the bedrock is cut and the cell had

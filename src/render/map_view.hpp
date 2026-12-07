@@ -28,6 +28,13 @@
 // overlay (has_drainage_overlay). Zoomed out, a river one cell wide is averaged
 // with its surroundings and fades.
 //
+// UPLIFT. The overlay `uplift` shows the world's uplift map (sim/uplift.hpp) on
+// every cell, sea included, on the log area overlay's colour scale from 0
+// (purple) to 1 (yellow), half hillshaded, and over water: the map matters most
+// at the coast. It takes another 4 bytes per cell. There is none if the world
+// has no map (a file saved before S31) or the GPU cannot hold it
+// (has_uplift_overlay).
+//
 // The 3D view draws rivers as segments from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
 // cell. It is made only if the area texture is; without it the 3D view has no
@@ -49,7 +56,10 @@
 
 namespace lm {
 
-enum class DrainageOverlay { off, rivers, log_area };
+// What the 2D map can show over the ground: the drainage (rivers, or the log of
+// the area) or the uplift map (S31). The 3D view draws only the rivers.
+// shaders/map.frag reads these as numbers (u_overlay), in this order from 0.
+enum class Overlay { off, rivers, log_area, uplift };
 
 // Must be destroyed while its GL context is still current.
 class MapRenderer {
@@ -72,13 +82,15 @@ public:
     // the area texture is made), and std::runtime_error if the map is too large for the GPU. After a
     // throw the earlier map is still there. A water or drainage texture that
     // cannot be made is not an error (see WATER and DRAINAGE).
+    // uplift_factor is the world's map, on the same grid, or empty.
     void upload(const Field2D<double>& z, const DepressionFill& fill,
                 const Field2D<double>& drainage_area_m2,
-                const Field2D<std::uint32_t>& receiver);
+                const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor);
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
     bool has_drainage_overlay() const { return area_texture_ != 0; }
+    bool has_uplift_overlay() const { return uplift_texture_ != 0; }
 
     // What draw() shows: at first water, and rivers from 1 km^2. All three are
     // kept across uploads. A change that alters the picture rebuilds the
@@ -88,8 +100,8 @@ public:
     // std::invalid_argument.
     void set_show_water(bool show);
     bool show_water() const { return show_water_; }
-    void set_overlay(DrainageOverlay overlay);
-    DrainageOverlay overlay() const { return overlay_; }
+    void set_overlay(Overlay overlay);
+    Overlay overlay() const { return overlay_; }
     void set_river_threshold_m2(double area_m2);
     double river_threshold_m2() const { return river_threshold_m2_; }
 
@@ -136,6 +148,7 @@ private:
         unsigned colour = 0;     // RGBA8 with mipmaps, same layout; 0 if none
         unsigned water = 0;      // R32F, same layout; 0 if none
         unsigned area = 0;       // R32F, same layout; 0 if none, and without water
+        unsigned uplift = 0;     // R32F, same layout; 0 if none
         MapExtent extent;
         double z_min = 0.0;
         double z_max = 0.0;
@@ -145,7 +158,7 @@ private:
     // What is drawn over the ground.
     struct Layers {
         bool water = false;
-        DrainageOverlay overlay = DrainageOverlay::off;
+        Overlay overlay = Overlay::off;
     };
 
     // Draws into the bound framebuffer. With use_colour_texture false the
@@ -172,8 +185,9 @@ private:
     unsigned water_texture_ = 0;   // 0 if the GPU could not make it
     unsigned area_texture_ = 0;    // 0 if the GPU could not make it
     unsigned flow_texture_ = 0;    // 0 if the GPU could not make it
+    unsigned uplift_texture_ = 0;  // 0 if there is no map or the GPU could not make it
     bool show_water_ = true;
-    DrainageOverlay overlay_ = DrainageOverlay::rivers;
+    Overlay overlay_ = Overlay::rivers;
     double river_threshold_m2_ = 1e6;
     MapExtent extent_;
     double z_min_ = 0.0;

@@ -61,7 +61,9 @@ struct SnapshotSettings {
 // to the last bit, which nx * dx as a width does not always do.
 // Otherwise the map settings come from the header (width_m = nx * dx), all the
 // other settings from fallback, and note says why. That covers every snapshot
-// saved before [time] and [uplift] existed.
+// saved before [time] and [uplift] existed. A config text with [uplift] but
+// without the fade keys (saved before S31) is read with both 0: no fade, which is
+// what such a world has.
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

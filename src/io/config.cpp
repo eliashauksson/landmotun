@@ -29,7 +29,7 @@ constexpr std::array<std::string_view, 6> terrain_keys = {
 constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "south", "north"};
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
-constexpr std::array<std::string_view, 1> uplift_keys = {"rate_m_per_yr"};
+constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_inland_m", "fade_offshore_m"};
 constexpr std::array<std::string_view, 4> erosion_keys = {"k", "m", "n", "g"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 
@@ -279,6 +279,8 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "dt_yr = " + toml_float(config.time.dt_yr) + "\n";
     out += "\n[uplift]\n";
     out += "rate_m_per_yr = " + toml_float(config.uplift.rate_m_per_yr) + "\n";
+    out += "fade_inland_m = " + toml_float(config.uplift.fade_inland_m) + "\n";
+    out += "fade_offshore_m = " + toml_float(config.uplift.fade_offshore_m) + "\n";
     out += "\n[erosion]\n";
     out += "k = " + toml_float(config.erosion.k) + "\n";
     out += "m = " + toml_float(config.erosion.m) + "\n";
@@ -296,7 +298,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 13> numbers = {{
+    const std::array<std::pair<const char*, double>, 15> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -305,6 +307,8 @@ void check_config(const Config& config) {
         {"[climate] rain_m_per_yr", config.climate.rain_m_per_yr},
         {"[time] dt_yr", config.time.dt_yr},
         {"[uplift] rate_m_per_yr", config.uplift.rate_m_per_yr},
+        {"[uplift] fade_inland_m", config.uplift.fade_inland_m},
+        {"[uplift] fade_offshore_m", config.uplift.fade_offshore_m},
         {"[erosion] k", config.erosion.k},
         {"[erosion] m", config.erosion.m},
         {"[erosion] n", config.erosion.n},
@@ -330,10 +334,28 @@ void check_config(const Config& config) {
     }
 }
 
+namespace {
+
+// A record saved before S31 has no fade keys, and its world no uplift map: no
+// fade. format_config wrote its [uplift] header on a line of its own, so the
+// two keys are put right after it.
+std::string with_fade_keys(const std::string& text) {
+    constexpr std::string_view header = "\n[uplift]\n";
+    const std::size_t at = text.find(header);
+    if (at == std::string::npos || text.find("fade_inland_m") != std::string::npos) {
+        return text;
+    }
+    std::string out = text;
+    out.insert(at + header.size(), "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
+    return out;
+}
+
+}  // namespace
+
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback) {
     std::string problem;
     try {
-        const Config stored = parse_config(snapshot.config_text, "snapshot config");
+        const Config stored = parse_config(with_fade_keys(snapshot.config_text), "snapshot config");
         if (stored.map.nx == snapshot.nx && stored.map.ny == snapshot.ny &&
             stored.map.dx_m() == snapshot.dx_m) {
             return {stored, ""};
@@ -390,6 +412,8 @@ Config parse_config(std::string_view text, std::string_view source) {
 
     const TableReader uplift(doc, "uplift", source);
     config.uplift.rate_m_per_yr = uplift.non_negative("rate_m_per_yr");
+    config.uplift.fade_inland_m = uplift.non_negative("fade_inland_m");
+    config.uplift.fade_offshore_m = uplift.non_negative("fade_offshore_m");
 
     const TableReader erosion(doc, "erosion", source);
     config.erosion.k = erosion.non_negative("k");

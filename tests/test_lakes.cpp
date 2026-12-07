@@ -31,7 +31,8 @@ struct Basin {
         : world(profile_world(profile)),
           fill(lm::fill_depressions(world.elevation(), boundary)),
           routing(lm::route_flow(world.elevation(), fill)),
-          groups(lm::find_lake_groups(world.elevation(), fill, routing, rise_m)) {}
+          groups(lm::find_lake_groups(world.elevation(), fill, routing,
+                                      lm::CellRise(rise_m, world.uplift_factor, fill))) {}
 
     std::size_t cell(int i, int j = 1) const {
         return static_cast<std::size_t>(j) * static_cast<std::size_t>(world.bedrock.nx()) +

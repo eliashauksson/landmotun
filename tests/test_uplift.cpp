@@ -1,0 +1,370 @@
+// The uplift map (S31): sim/uplift.hpp, its place in World and snapshots, and
+// what a run does with it.
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include "core/hash.hpp"
+#include "core/rng.hpp"
+#include "sim/depressions.hpp"
+#include "sim/evolution.hpp"
+#include "sim/flow.hpp"
+#include "sim/lakes.hpp"
+#include "sim/uplift.hpp"
+#include "sim/world.hpp"
+#include "same_world.hpp"
+#include "test_worlds.hpp"
+
+using Catch::Approx;
+using lm::Field2D;
+using lm::World;
+
+namespace {
+
+Field2D<std::uint8_t> random_mask(int nx, int ny, std::uint64_t seed, double density) {
+    lm::Xoshiro256ss rng(seed);
+    Field2D<std::uint8_t> mask(nx, ny, 1.0);
+    for (std::uint8_t& value : mask.values()) {
+        value = rng.uniform01() < density ? 1 : 0;
+    }
+    return mask;
+}
+
+// Land at +10 from column `coast` on, sea at -10 before it. dx = 100 m.
+World straight_coast(int nx, int ny, int coast) {
+    World world = flat_world(nx, ny, -10.0);
+    for (int j = 0; j < ny; ++j) {
+        for (int i = coast; i < nx; ++i) {
+            world.bedrock(i, j) = 10.0;
+        }
+    }
+    return world;
+}
+
+// terrain_config with a fade.
+lm::Config faded_config() {
+    lm::Config config = terrain_config();
+    config.uplift.fade_inland_m = 1500.0;
+    config.uplift.fade_offshore_m = 2500.0;
+    return config;
+}
+
+}  // namespace
+
+TEST_CASE("squared_distance_to is the exact squared distance to the nearest source",
+          "[sim][uplift]") {
+    for (const double density : {0.02, 0.2}) {
+        const Field2D<std::uint8_t> mask = random_mask(37, 29, 5, density);
+        const Field2D<std::int64_t> d2 = lm::squared_distance_to(mask);
+        for (int j = 0; j < 29; ++j) {
+            for (int i = 0; i < 37; ++i) {
+                std::int64_t best = -1;
+                for (int q = 0; q < 29; ++q) {
+                    for (int p = 0; p < 37; ++p) {
+                        if (mask(p, q) != 0) {
+                            const std::int64_t d = std::int64_t{p - i} * (p - i) +
+                                                   std::int64_t{q - j} * (q - j);
+                            best = best < 0 ? d : std::min(best, d);
+                        }
+                    }
+                }
+                CAPTURE(i, j, density);
+                REQUIRE(d2(i, j) == best);
+            }
+        }
+    }
+}
+
+TEST_CASE("squared_distance_to is -1 without a source", "[sim][uplift]") {
+    const Field2D<std::uint8_t> none(5, 4, 1.0);
+    const Field2D<std::int64_t> d2 = lm::squared_distance_to(none);
+    for (const std::int64_t d : d2.values()) {
+        CHECK(d == -1);
+    }
+}
+
+TEST_CASE("a straight coast gives a linear fade in metres", "[sim][uplift]") {
+    // Sea in columns 0..9 and land from 10 on; 300 m inland, 500 m offshore.
+    const World world = straight_coast(40, 6, 10);
+    lm::UpliftConfig config;
+    config.fade_inland_m = 300.0;
+    config.fade_offshore_m = 500.0;
+    const Field2D<double> factor = lm::make_uplift_factor(world.bedrock, west_outlet, config);
+    for (int i = 0; i < 40; ++i) {
+        // Distance from the coast, positive inland: land cell 10 is 50 m in,
+        // sea cell 9 is 50 m out.
+        const double inland_m = (i - 10) * 100.0 + 50.0;
+        const double expected = std::clamp((inland_m + 500.0) / 800.0, 0.0, 1.0);
+        for (int j = 0; j < 6; ++j) {
+            CAPTURE(i, j);
+            CHECK(factor(i, j) == Approx(expected).margin(1e-15));
+        }
+    }
+    CHECK(factor(10, 2) == Approx(550.0 / 800.0));  // just inland of the coast
+    CHECK(factor(9, 2) == Approx(450.0 / 800.0));   // just out to sea
+    CHECK(factor(0, 2) == 0.0);                     // 950 m out
+    CHECK(factor(39, 2) == 1.0);
+}
+
+TEST_CASE("a mirrored or transposed map gives the mirrored or transposed fade, bit for bit",
+          "[sim][uplift]") {
+    // Random heights around sea level on a square map with every edge an outlet,
+    // so that the problem is symmetric.
+    lm::Xoshiro256ss rng(11);
+    World world = flat_world(41, 41, 0.0);
+    for (double& z : world.bedrock.values()) {
+        z = 2.0 * rng.uniform01() - 1.0;
+    }
+    lm::UpliftConfig config;
+    config.fade_inland_m = 700.0;
+    config.fade_offshore_m = 1100.0;
+    const Field2D<double> factor = lm::make_uplift_factor(world.bedrock, all_outlet, config);
+
+    World mirrored = world;
+    World transposed = world;
+    for (int j = 0; j < 41; ++j) {
+        for (int i = 0; i < 41; ++i) {
+            mirrored.bedrock(i, j) = world.bedrock(40 - i, j);
+            transposed.bedrock(i, j) = world.bedrock(j, i);
+        }
+    }
+    const Field2D<double> m = lm::make_uplift_factor(mirrored.bedrock, all_outlet, config);
+    const Field2D<double> t = lm::make_uplift_factor(transposed.bedrock, all_outlet, config);
+    std::size_t between = 0;
+    for (int j = 0; j < 41; ++j) {
+        for (int i = 0; i < 41; ++i) {
+            CHECK(m(i, j) == factor(40 - i, j));
+            CHECK(t(i, j) == factor(j, i));
+            between += factor(i, j) > 0.0 && factor(i, j) < 1.0 ? 1u : 0u;
+        }
+    }
+    CHECK(between > 100);  // the fade is part of what was compared
+}
+
+TEST_CASE("without a fade the map is 1 on land and 0 on sea", "[sim][uplift]") {
+    const World world = straight_coast(20, 4, 8);
+    const Field2D<double> factor = lm::make_uplift_factor(world.bedrock, west_outlet, {});
+    for (int j = 0; j < 4; ++j) {
+        for (int i = 0; i < 20; ++i) {
+            CHECK(factor(i, j) == (i < 8 ? 0.0 : 1.0));
+        }
+    }
+}
+
+TEST_CASE("a map with no sea is 1 and one with no land is 0, whatever the fade", "[sim][uplift]") {
+    lm::UpliftConfig config;
+    config.fade_inland_m = 1000.0;
+    config.fade_offshore_m = 1000.0;
+    const auto all_equal = [](const Field2D<double>& field, double value) {
+        return std::all_of(field.values().begin(), field.values().end(),
+                           [value](double x) { return x == value; });
+    };
+    CHECK(all_equal(lm::make_uplift_factor(flat_world(9, 7, 5.0).bedrock, all_outlet, config), 1.0));
+    CHECK(all_equal(lm::make_uplift_factor(flat_world(9, 7, -5.0).bedrock, all_outlet, config), 0.0));
+    // No outlet edge, so no sea: the ground is all land.
+    CHECK(all_equal(
+        lm::make_uplift_factor(flat_world(9, 7, -5.0).bedrock, lm::BoundaryConfig{}, config), 1.0));
+}
+
+TEST_CASE("a fade that is negative or not finite is refused", "[sim][uplift]") {
+    const World world = flat_world(5, 5, 1.0);
+    lm::UpliftConfig config;
+    config.fade_inland_m = -1.0;
+    CHECK_THROWS_AS(lm::make_uplift_factor(world.bedrock, all_outlet, config),
+                    std::invalid_argument);
+    config.fade_inland_m = 0.0;
+    config.fade_offshore_m = std::numeric_limits<double>::infinity();
+    CHECK_THROWS_AS(lm::make_uplift_factor(world.bedrock, all_outlet, config),
+                    std::invalid_argument);
+}
+
+TEST_CASE("CellRise: outlet cells stay, sea cells rise by their factor, land by its own",
+          "[sim][uplift]") {
+    const World world = straight_coast(6, 3, 3);  // sea in columns 0..2, west outlet
+    const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), west_outlet);
+    Field2D<double> factor(6, 3, 100.0);
+    factor.fill(0.25);
+    const lm::CellRise with_map(8.0, factor, fill);
+    const lm::CellRise without_map(8.0, Field2D<double>{}, fill);
+    for (int j = 0; j < 3; ++j) {
+        for (int i = 0; i < 6; ++i) {
+            const std::size_t k = world.bedrock.index(i, j);
+            REQUIRE(fill.base_level.values()[k] == (i < 3 ? 1 : 0));
+            REQUIRE(fill.sea.values()[k] == (i < 3 ? 1 : 0));
+            CHECK(with_map(k) == 2.0);  // sea cells rise too
+            CHECK(without_map(k) == (i < 3 ? 0.0 : 8.0));
+        }
+    }
+    // A dry outlet cell does not rise, map or not: land at the west edge.
+    World dry = flat_world(4, 3, 5.0);
+    const lm::DepressionFill dry_fill = lm::fill_depressions(dry.elevation(), west_outlet);
+    Field2D<double> ones(4, 3, 100.0);
+    ones.fill(1.0);
+    const lm::CellRise dry_rise(8.0, ones, dry_fill);
+    for (int j = 0; j < 3; ++j) {
+        CHECK(dry_rise(dry.bedrock.index(0, j)) == 0.0);
+        CHECK(dry_rise(dry.bedrock.index(1, j)) == 8.0);
+    }
+    CHECK(dry_rise.largest() == 8.0);
+}
+
+TEST_CASE("CellRise refuses a map on another grid", "[sim][uplift]") {
+    const World world = flat_world(4, 3, 5.0);
+    const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), west_outlet);
+    CHECK_THROWS_AS(lm::CellRise(1.0, Field2D<double>(5, 5, 100.0), fill), std::invalid_argument);
+}
+
+TEST_CASE("a lake whose bed rises unlike its exit has the room that RISE says", "[sim][uplift]") {
+    // The lake basin of test_lakes.cpp: an exit at 130 m with two lake cells at
+    // 100 m in the middle row (column 1 is the exit, 2 and 3 the lake).
+    World world = profile_world({0, 130, 100, 100, 140, 180});
+    const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), west_outlet);
+    const lm::FlowRouting routing = lm::route_flow(world.elevation(), fill);
+    Field2D<double> factor(6, 3, 100.0);
+    factor.fill(1.0);
+    for (int j = 0; j < 3; ++j) {
+        factor(2, j) = 0.5;
+        factor(3, j) = 0.5;
+    }
+    const lm::CellRise rise(10.0, factor, fill);
+    const lm::LakeGroups groups =
+        lm::find_lake_groups(world.elevation(), fill, routing, rise);
+    REQUIRE_FALSE(groups.empty());
+    const std::size_t g = static_cast<std::size_t>(groups.slot[1 * 6 + 2]);
+    // The surface rises with the exit (130 + 10); each bed by 5 (100 + 5).
+    CHECK(groups.capacity[g] == 2.0 * (140.0 - 105.0));
+    // With every rise equal the room is the lake depth, as before.
+    factor.fill(1.0);
+    const lm::LakeGroups same =
+        lm::find_lake_groups(world.elevation(), fill, routing, lm::CellRise(10.0, factor, fill));
+    CHECK(same.capacity[static_cast<std::size_t>(same.slot[1 * 6 + 2])] == 60.0);
+    // A bed that rises more than its exit leaves no room.
+    Field2D<double> exit_slow(6, 3, 100.0);
+    exit_slow.fill(1.0);
+    for (int j = 0; j < 3; ++j) {
+        exit_slow(1, j) = 0.0;
+    }
+    const lm::LakeGroups none = lm::find_lake_groups(world.elevation(), fill, routing,
+                                                     lm::CellRise(40.0, exit_slow, fill));
+    CHECK(none.capacity[static_cast<std::size_t>(none.slot[1 * 6 + 2])] == 0.0);
+}
+
+TEST_CASE("a generated world carries the map of its starting ground", "[sim][uplift]") {
+    const lm::Config config = faded_config();
+    const World world = lm::generate_world(config);
+    const Field2D<double> expected =
+        lm::make_uplift_factor(world.bedrock, config.boundary, config.uplift);
+    CHECK(lm::hash_field(world.uplift_factor) == lm::hash_field(expected));
+    CHECK(world.uplift_factor.nx() == world.bedrock.nx());
+    const auto [low, high] = std::minmax_element(world.uplift_factor.values().begin(),
+                                                 world.uplift_factor.values().end());
+    CHECK(*low < 0.1);
+    CHECK(*high == 1.0);
+}
+
+TEST_CASE("the map is saved and loaded with the world, and a file without one loads empty",
+          "[sim][uplift][snapshot]") {
+    const lm::Config config = faded_config();
+    const World world = lm::generate_world(config);
+    REQUIRE_FALSE(world.uplift_factor.empty());
+    check_same(save_and_load(world, "uplift_map.lmsnap"), world);
+
+    lm::Snapshot snapshot = lm::to_snapshot(world, "");
+    const auto is_map = [](const auto& field) { return field.name == lm::uplift_factor_name; };
+    snapshot.fields.erase(std::remove_if(snapshot.fields.begin(), snapshot.fields.end(), is_map),
+                          snapshot.fields.end());
+    const lm::LoadedWorld loaded = lm::world_from_snapshot(snapshot, {1.0, 1.0});
+    CHECK(loaded.world.uplift_factor.empty());
+    CHECK(lm::world_difference(loaded.world, world).value_or("") == "uplift");
+
+    // A value outside 0 to 1, or not a number, is refused.
+    for (const double bad : {1.5, -0.1, std::numeric_limits<double>::quiet_NaN()}) {
+        World broken = world;
+        broken.uplift_factor.values()[3] = bad;
+        CHECK_THROWS_AS(lm::world_from_snapshot(lm::to_snapshot(broken, ""), {1.0, 1.0}),
+                        std::invalid_argument);
+    }
+    // A map on another grid is not saved.
+    World wrong = world;
+    wrong.uplift_factor = Field2D<double>(3, 3, world.bedrock.dx());
+    CHECK_THROWS_AS(lm::to_snapshot(wrong, ""), std::invalid_argument);
+}
+
+TEST_CASE("a step refuses a map on another grid and changes nothing", "[sim][uplift]") {
+    World world = lm::generate_world(terrain_config());
+    world.uplift_factor = Field2D<double>(3, 3, world.bedrock.dx());
+    world.forcing = {0.001, 1.0};
+    const World before = world;
+    CHECK_THROWS_AS(step_once(world, all_outlet, no_erosion), std::invalid_argument);
+    check_same(world, before);
+}
+
+TEST_CASE("without a fade a run gives the ground of a world with no map, bit for bit",
+          "[sim][uplift][evolution]") {
+    // The sea does not change in these steps, so M3's rule (found again every
+    // step) and a frozen no-fade map are the same rule.
+    const lm::Config config = terrain_config();
+    const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, 0.5};
+    const lm::HillslopeConfig creep{0.01};
+    World with_map = lm::generate_world(config);
+    World without_map = with_map;
+    without_map.uplift_factor = Field2D<double>{};
+    lm::CommandQueue none;
+    const lm::RunResult a =
+        lm::run(with_map, none, config.boundary, erosion, creep, 1000.0 * year, 6);
+    const lm::RunResult b =
+        lm::run(without_map, none, config.boundary, erosion, creep, 1000.0 * year, 6);
+    CHECK(lm::hash_field(with_map.bedrock) == lm::hash_field(without_map.bedrock));
+    CHECK(lm::hash_field(with_map.sediment) == lm::hash_field(without_map.sediment));
+    CHECK(a.rock_balances());
+    CHECK(b.rock_balances());
+    CHECK(std::abs(a.rock.inputs.value() - b.rock.inputs.value()) <=
+          1e-12 * std::abs(b.rock.inputs.value()));
+}
+
+TEST_CASE("the ledger closes with uplift on the sea bed, and the sea bed rises",
+          "[sim][uplift][evolution]") {
+    const lm::Config config = faded_config();
+    for (const double g : {0.0, 0.5}) {
+        CAPTURE(g);
+        World world = lm::generate_world(config);
+        const Field2D<double> start = world.bedrock;
+        const lm::DepressionFill fill = lm::fill_depressions(start, config.boundary);
+        std::size_t raised_sea = 0;
+        lm::CommandQueue none;
+        const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, g};
+        const lm::RunResult result = lm::run(world, none, config.boundary, erosion,
+                                             lm::HillslopeConfig{0.01}, 500.0 * year, 30);
+        for (std::size_t k = 0; k < start.size(); ++k) {
+            const bool sea = fill.sea.values()[k] != 0;
+            raised_sea += sea && world.bedrock.values()[k] > start.values()[k] ? 1u : 0u;
+        }
+        CHECK(raised_sea > 0);
+        CAPTURE(result.rock.residual(), result.rock_limit_m3);
+        CHECK(result.rock_balances());
+        CHECK(result.rock.inputs.value() > 0.0);
+    }
+}
+
+TEST_CASE("with a fade, a run saved and continued gives the same world as one run",
+          "[sim][uplift][evolution]") {
+    const lm::Config config = faded_config();
+    const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, 0.5};
+    const lm::HillslopeConfig creep{0.01};
+    World whole = lm::generate_world(config);
+    World first = whole;
+    lm::CommandQueue none;
+    lm::run(whole, none, config.boundary, erosion, creep, 1000.0 * year, 10);
+    lm::run(first, none, config.boundary, erosion, creep, 1000.0 * year, 4);
+    World second = save_and_load(first, "uplift_split.lmsnap");
+    lm::run(second, none, config.boundary, erosion, creep, 1000.0 * year, 6);
+    check_same(second, whole);
+}

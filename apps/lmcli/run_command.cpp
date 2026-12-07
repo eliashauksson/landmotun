@@ -194,6 +194,12 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
               << " yr, from " << start_s / lm::seconds_per_year << " yr to "
               << world.time_s / lm::seconds_per_year << " yr\n";
     print_processes(forcing, config, result, from.has_value(), loaded.forcing_from_fallback);
+    std::cout << "uplift map: "
+              << (world.uplift_factor.empty()
+                      ? "none (the snapshot has none: ground that is not base level rises at the "
+                        "rate, the sea does not)\n"
+                  : from ? "from the snapshot; the config's fade is not used\n"
+                         : "made from the config's fade\n");
     print_rock_ledger(result);
     std::cout << "time per stage (s), all steps; fill and routing run side by side\n";
     print_timings(result.timings);

@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <system_error>
@@ -171,6 +172,27 @@ Smoke::Verdict Smoke::check_export() {
         }
     }
     return pass("5 files in " + folder.string());
+}
+
+Smoke::Verdict Smoke::check_uplift_overlay() {
+    const lm::World& world = controls().map.world;
+    lm::MapRenderer& map = f_->map;
+    if (phase_ == 0) {
+        if (world.uplift_factor.empty()) {
+            return fail("the generated world has no uplift map");
+        }
+        if (!map.has_uplift_overlay()) {
+            return fail("the renderer holds no uplift map");
+        }
+        previous_overlay_ = map.overlay();
+        map.set_overlay(lm::Overlay::uplift);  // colours the map again, then drawn by this frame
+        phase_ = 1;
+        return wait("a frame with the uplift overlay");
+    }
+    map.set_overlay(previous_overlay_);
+    const auto [low, high] = std::minmax_element(world.uplift_factor.values().begin(),
+                                                 world.uplift_factor.values().end());
+    return pass("map from " + num(*low) + " to " + num(*high) + ", drawn for one frame");
 }
 
 // ---- the checks: keys ------------------------------------------------------

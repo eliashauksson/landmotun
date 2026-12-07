@@ -35,10 +35,17 @@ Forcing forcing_from_config(const Config& config);
 inline constexpr const char* uplift_scalar_name = "uplift_m_per_yr";
 inline constexpr const char* rain_scalar_name = "rain_m_per_yr";
 
-// Layered heightfield (D5). Both fields have the same grid.
+// The name of the uplift map among a snapshot's fields.
+inline constexpr const char* uplift_factor_name = "uplift_factor";
+
+// Layered heightfield (D5). Both layers have the same grid.
 struct World {
     Field2D<double> bedrock;   // top of the rock, metres
     Field2D<double> sediment;  // thickness of loose material on the rock, metres, >= 0
+    // The uplift map (sim/uplift.hpp), each value in [0, 1], on the same grid,
+    // or empty: the world of a snapshot saved before S31, which rises by M3's
+    // rule (every cell that is not base level, at the forcing's rate).
+    Field2D<double> uplift_factor;
     Forcing forcing;
     double time_s = 0.0;  // simulation time, seconds
     // Random stream for simulation processes (none draws from it yet).
@@ -50,7 +57,7 @@ struct World {
 };
 
 // Which part of two worlds differs, bit for bit, or nothing if they are the
-// same: "grid", "bedrock", "sediment", "time", "forcing" or "rng", the first in
+// same: "grid", "bedrock", "sediment", "uplift", "time", "forcing" or "rng", the first in
 // that order. A field added to World belongs here, and so is compared by every
 // test and check that asks whether two worlds are equal.
 std::optional<std::string> world_difference(const World& a, const World& b);
@@ -65,12 +72,12 @@ std::optional<std::string> world_difference(const World& a, const World& b);
 // draws use (sim/terrain.hpp).
 Xoshiro256ss make_world_rng(std::uint64_t seed);
 
-// Initial state for a config: fBm bedrock (sim/terrain.hpp), no sediment,
-// forcing_from_config(config), time 0, and make_world_rng(config.terrain.seed).
+// Initial state for a config: fBm bedrock (sim/terrain.hpp), no sediment, the
+// uplift map of that ground (make_uplift_factor), forcing_from_config(config), time 0, and make_world_rng(config.terrain.seed).
 World generate_world(const Config& config);
 
-// The whole state as a snapshot, with fields "bedrock" and "sediment" and the
-// forcing as scalars. config_text is stored as a record (lm::format_config
+// The whole state as a snapshot, with fields "bedrock", "sediment" and, if the
+// world has one, "uplift_factor", and the forcing as scalars. config_text is stored as a record (lm::format_config
 // gives suitable text); the program version is this build's. Both layers must
 // be on the same grid and the forcing must pass check_forcing, else
 // std::invalid_argument.
@@ -83,8 +90,9 @@ struct LoadedWorld {
 };
 
 // The state saved in a snapshot. Needs the fields "bedrock" and "sediment", on
-// the snapshot's grid; other fields and scalars are ignored. config_text is not
-// read.
+// the snapshot's grid; "uplift_factor" is read if there is one (finite values
+// in [0, 1], else std::invalid_argument) and else left empty; other fields and
+// scalars are ignored. config_text is not read.
 //
 // The forcing is the two scalars. A snapshot with neither, as every version 1
 // file is, says nothing about its forcing: the world gets fallback_forcing and

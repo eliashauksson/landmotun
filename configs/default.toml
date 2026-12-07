@@ -30,6 +30,10 @@ dt_yr = 1000.0           # length of one step of `lmcli run`, years
 
 [uplift]
 rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast
+# The uplift map a new world gets: 1 from fade_inland_m inland of the coast, 0 from
+# fade_offshore_m out to sea, linear between (sim/uplift.hpp). 0 and 0: land 1, sea 0.
+fade_inland_m = 2000.0
+fade_offshore_m = 5000.0
 
 # Stream power erosion, E = k * A^m * S^n with A in m^2: k is in m^(1 - 2m) per
 # year, so 1/yr at m = 0.5, whatever n is. k = 0 switches erosion off. n is 0.5
