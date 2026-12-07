@@ -1,6 +1,6 @@
-# Model card: landscape evolution (uplift, stream power, deposition and hillslope diffusion)
+# Model card: landscape evolution (uplift, stream power, deposition, hillslope diffusion, lakes and deltas)
 
-Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
+Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
 
 ## Purpose
 
@@ -8,7 +8,7 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 
     dz/dt = U - K * A^m * S^n + (g / N) * Q + D * lap(z)
 
-`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` the law is detachment-limited: nothing is put down. There is no moving water and no sea deposits yet, and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
+`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` the law is detachment-limited: nothing is put down. Lakes and the sea keep what is brought to them (steps 6 and 7). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
 
 ## One step
 
@@ -23,8 +23,15 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 4. **Layers:** the ground is `bedrock + sediment`. Rivers and creep take sediment first, then bedrock, and whatever they put down is sediment. Only uplift raises bedrock.
 5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge. Creep into a lake cell is added to the lake's volume, and what does not fit leaves.
 6. **Lakes fill:** after diffusion, each lake takes what the rivers brought it and what creep gave it, up to its room, and every cell of it rises by the same fraction of its depth (`sim/lakes.hpp`).
+7. **Deltas:** what rivers and creep brought to the sea is placed around each river mouth (below).
 
 Commands that change uplift or rain act between steps.
+
+## Deltas
+
+A mouth is a sea cell, not an outlet cell, next to a cell that is not sea; what arrives straight at an outlet cell leaves the map. Its volume is what the rivers delivered there plus what creep moved into it. Mouths are filled one at a time, the largest first. Each fan is a surface of revolution around its mouth, in straight-line distance: inside the shoreline radius `R` it rises inland at `topset_slope`, outside it falls at `foreset_slope` to meet the sea floor. `R` is the one at which the volume between that surface and the ground equals the mouth's volume. The fan covers only sea cells reached from the mouth through cells it already covers, the last one partly. Outlet cells join a fan like other sea cells, but the fan does not spread onward from them, and what its surface holds over them leaves the map; they keep their ground. An edge cell counts as no deeper than the cell the fan reached it from (the first to reach it, not always the one straight inside): the sea floor is taken as flat there, since the edge cells never fill. A cell raised above sea level is land at the next step, and sea cut off by a delta is then a lake.
+
+This is a geometric rule, not a transport model: there are no waves, currents, tides, compaction or subsidence, one grain size, and the whole volume of a step settles at once. The topset slope 0.001 is near the delta-plain slope used as a default in the Sequence model (8e-4; from background research, not re-checked). **The foreset slope 0.05 has no source**: it was chosen to be much steeper than the topset and still resolved by 100 m cells (5 m of drop a cell).
 
 ## The uplift map
 
@@ -37,7 +44,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | Height | m | `bedrock` and `sediment`; `sediment` is never negative. No porosity: a volume of sediment is the volume of rock it came from |
 | Drainage area `A` | m² | Erosion uses area, not discharge, so rain has no effect on it until M6 |
 | Slope `S` | none | Drop to the receiver's base over the D8 distance |
-| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: what rivers deliver to base level, diffusion into fixed cells |
+| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: what rivers deliver to base level and diffusion into fixed cells, less what lakes and deltas keep |
 
 | Key | Accepted | Default config | Effect |
 |---|---|---|---|
@@ -49,9 +56,11 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[erosion] m` | 0 to 2 | 0.5 | Area exponent |
 | `[erosion] n` | 0.5 to 4 | 1 | Slope exponent |
 | `[erosion] g` | 0 to 10 | 0 | Deposition coefficient, no unit; 0 switches deposition off. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
+| `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
+| `[delta] foreset_slope` | 1e-6 to 10 | 0.05 | Fall of a delta's front beyond its shoreline |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.01 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`) |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n`, `g` and `D` belong to the run's config; uplift, rain and the uplift map belong to the world.
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n`, `g`, `D` and the delta slopes belong to the run's config; uplift, rain and the uplift map belong to the world.
 
 ## Steady state
 
@@ -87,6 +96,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 | Deposition: a short channel and a raised cell by hand, ledger with creep and with uplift stopped at n = 1, 0.5, 2, sediment never negative, split runs, the pass limit | `tests/test_deposition.cpp` |
 | Steady state with deposition: `K * A^m * ((z - b)/d)^n = (1 + g) * U` at g = 1, n = 1 and 2, cells of 200 and 100 m | `tests/test_evolution.cpp` |
 | Two layers: rivers and creep take sediment first; at g = 0 the ground with creep agrees with the one-layer step of M3 within rounding | `tests/test_deposition.cpp` |
+| Deltas: area of a fan on a flat floor against volume over depth, and a coast turned 45° (area, shoreline length), at 100 and 50 m cells; volume kept and what leaves at edge cells; order of mouths; islands and cut-off sea; ledger on a terrain map | `tests/test_deltas.cpp`; `check_step.py` on `check-64` |
 | Diffusion: decay of a sine hill (discrete factor; continuum rate at second order in `dx`), steady parabola `U x (L - x) / (2D)` under uplift, symmetry bit for bit, closed edges, lakes, sea, ledger | `tests/test_diffusion.cpp` |
 | One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5, with several substeps, at g = 1 and 2, and at g = 1 from a ground with sediment at n = 1 and 0.5 | `tools/python/check_step.py`, run by `ctest` on `check-64` |
 | Fill, routing and drainage of an eroded map against Python | `tools/python/check_routing.py`, run by `ctest` after a 10 000 yr run |
@@ -99,8 +109,14 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - D8 gives one receiver per cell, with its grid bias (`flow-routing.md`).
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
-- Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. Where no river brings sediment (S32 adds that), the coast moves out only through uplift.
-- No landslides or slope limit. The sea and outlet cells take no sediment: what rivers or creep bring to them is gone.
+- Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. The coast moves out through uplift and through deltas.
+- No landslides or slope limit. Outlet cells take no sediment: what rivers or creep bring to them is gone.
+- Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map that is 0.3 % of the fans' volume in the first 100 kyr and 0.6 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 17.0 % of cells at 100 kyr, 0.2 % at 500 kyr.
+- A mouth in a small pocket whose only ways on are edge cells has no limit on how high it builds in one step (seen to 57 m on a 256² run of 200 kyr, before edge cells were given the inside floor; not measured since).
+- Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
+- Straight-line distance: land in front of a mouth casts no shadow beyond its own cells.
+- D8 gives a river one cell to arrive in, so each fan is centred on one cell, and the centre jumps when the river changes course.
+- The deltas were not compared at different time steps or cell sizes in whole runs, and not with real deltas.
 - Deposition departs from the paper in one point: `Q` includes the cell's own erosion (`erosion.hpp` says why).
 - Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
 - Diffusion raises hollows on dry land; that material becomes `sediment`.

@@ -32,13 +32,14 @@ constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_inland_m", "fade_offshore_m"};
 constexpr std::array<std::string_view, 4> erosion_keys = {"k", "m", "n", "g"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
+constexpr std::array<std::string_view, 2> delta_keys = {"topset_slope", "foreset_slope"};
 
 struct TableSchema {
     std::string_view name;
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 8> schema = {{
+constexpr std::array<TableSchema, 9> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
@@ -47,6 +48,7 @@ constexpr std::array<TableSchema, 8> schema = {{
     {"uplift", uplift_keys},
     {"erosion", erosion_keys},
     {"hillslope", hillslope_keys},
+    {"delta", delta_keys},
 }};
 
 const TableSchema* find_schema(std::string_view name) {
@@ -288,6 +290,9 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "g = " + toml_float(config.erosion.g) + "\n";
     out += "\n[hillslope]\n";
     out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
+    out += "\n[delta]\n";
+    out += "topset_slope = " + toml_float(config.delta.topset_slope) + "\n";
+    out += "foreset_slope = " + toml_float(config.delta.foreset_slope) + "\n";
     return out;
 }
 
@@ -298,7 +303,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 15> numbers = {{
+    const std::array<std::pair<const char*, double>, 17> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -314,6 +319,8 @@ void check_config(const Config& config) {
         {"[erosion] n", config.erosion.n},
         {"[erosion] g", config.erosion.g},
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
+        {"[delta] topset_slope", config.delta.topset_slope},
+        {"[delta] foreset_slope", config.delta.foreset_slope},
     }};
     for (const auto& [key, value] : numbers) {
         if (!std::isfinite(value)) {
@@ -352,10 +359,26 @@ std::string with_fade_keys(const std::string& text) {
 
 }  // namespace
 
+Config parse_stored_config(const std::string& text, std::string_view source,
+                           const DeltaConfig& if_no_delta) {
+    std::string record = with_fade_keys(text);
+    const bool has_delta = record.find("\n[delta]\n") != std::string::npos;
+    if (!has_delta) {
+        // Any valid values, so that the rest of the record is read.
+        record += "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
+    }
+    Config config = parse_config(record, source);
+    if (!has_delta) {
+        config.delta = if_no_delta;
+    }
+    return config;
+}
+
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback) {
     std::string problem;
     try {
-        const Config stored = parse_config(with_fade_keys(snapshot.config_text), "snapshot config");
+        const Config stored =
+            parse_stored_config(snapshot.config_text, "snapshot config", fallback.delta);
         if (stored.map.nx == snapshot.nx && stored.map.ny == snapshot.ny &&
             stored.map.dx_m() == snapshot.dx_m) {
             return {stored, ""};
@@ -368,7 +391,7 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time, uplift, erosion and hillslope "
+                        "); terrain, boundary, climate, time, uplift, erosion, hillslope and delta "
                         "settings are unchanged"};
 }
 
@@ -423,6 +446,11 @@ Config parse_config(std::string_view text, std::string_view source) {
 
     const TableReader hillslope(doc, "hillslope", source);
     config.hillslope.diffusivity_m2_per_yr = hillslope.non_negative("diffusivity_m2_per_yr");
+
+    const TableReader delta(doc, "delta", source);
+    config.delta.topset_slope = delta.between("topset_slope", min_delta_slope, max_topset_slope);
+    config.delta.foreset_slope =
+        delta.between("foreset_slope", min_delta_slope, max_foreset_slope);
 
     return config;
 }

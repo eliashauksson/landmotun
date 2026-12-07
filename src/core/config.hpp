@@ -118,6 +118,20 @@ struct HillslopeConfig {
     bool operator==(const HillslopeConfig&) const = default;
 };
 
+// [delta]: the shape of what the sea keeps (sim/deltas.hpp). Like [erosion], a
+// run takes it from its config.
+struct DeltaConfig {
+    // Slopes, no unit, min_delta_slope up to the limits below.
+    double topset_slope = 0.0;   // of the top, rising inland from the shoreline
+    double foreset_slope = 0.0;  // of the front, falling seaward below sea level
+
+    bool operator==(const DeltaConfig&) const = default;
+};
+
+inline constexpr double min_delta_slope = 1e-6;
+inline constexpr double max_topset_slope = 1.0;
+inline constexpr double max_foreset_slope = 10.0;
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
@@ -127,6 +141,7 @@ struct Config {
     UpliftConfig uplift;
     ErosionConfig erosion;
     HillslopeConfig hillslope;
+    DeltaConfig delta;
 
     bool operator==(const Config&) const = default;
 };

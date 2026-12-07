@@ -160,7 +160,7 @@ TEST_CASE("with deposition and creep the ledger closes, also once uplift stops",
         CommandQueue commands;
         commands.push({14'000.0 * year, CommandKind::set_uplift_rate, 0.0});
         const lm::RunResult result = lm::run(world, commands, config.boundary,
-                                             {1e-4, 0.5, n, 1.0}, {0.5}, 700.0 * year, 40);
+                                             {1e-4, 0.5, n, 1.0}, {0.5}, test_delta, 700.0 * year, 40);
         CAPTURE(result.rock.residual(), result.rock_limit_m3, result.most_passes,
                 result.lowest_flux_m);
         CHECK(result.rock_balances());
@@ -191,11 +191,11 @@ TEST_CASE("with deposition, a run saved and continued gives the same world as on
     World whole = lm::generate_world(config);
     World first = whole;
     CommandQueue none;
-    lm::run(whole, none, config.boundary, erosion, creep, 700.0 * year, 30);
-    lm::run(first, none, config.boundary, erosion, creep, 700.0 * year, 13);
+    lm::run(whole, none, config.boundary, erosion, creep, test_delta, 700.0 * year, 30);
+    lm::run(first, none, config.boundary, erosion, creep, test_delta, 700.0 * year, 13);
     REQUIRE(total_sediment(first) > 0.0);
     World second = save_and_load(first, "deposition_split.lmsnap");
-    lm::run(second, none, config.boundary, erosion, creep, 700.0 * year, 17);
+    lm::run(second, none, config.boundary, erosion, creep, test_delta, 700.0 * year, 17);
     check_same(second, whole);
 }
 
@@ -216,13 +216,15 @@ TEST_CASE("without deposition, creep on two layers gives the ground M3 gave",
     // M3 kept one layer: erosion and then creep changed it. The same pieces on a
     // bare field are the reference. Splitting into layers rounds differently, so
     // the ground agrees only within rounding. M3 had no lakes that kept anything,
-    // so the start is the filled surface, with no lake cell at any step (S30).
+    // so the start is the filled surface, with no lake cell at any step (S30),
+    // lifted above sea level, since a sea keeps sediment since S32.
     const lm::Config config = terrain_config();
     const lm::ErosionConfig erosion{1e-4, 0.5, 1.0};
     const lm::HillslopeConfig creep{0.5};
     const double dt_yr = 700.0;
     World world = lm::generate_world(config);
     world.bedrock = lm::fill_depressions(world.elevation(), config.boundary).filled;
+    lift_above_sea(world);
     lm::Field2D<double> reference = world.elevation();
     std::vector<double> space(reference.size());
     int compared = 0;

@@ -12,8 +12,12 @@
 #include <bit>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 namespace lm {
+
+// u, the largest relative error of one rounding: 2^-53.
+inline constexpr double unit_roundoff = std::numeric_limits<double>::epsilon() / 2.0;
 
 // Half the spacing of doubles at |z|: the most that rounding to z can be off.
 // For finite z, the next double above |z| is the one whose bits are one higher;

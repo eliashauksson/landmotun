@@ -387,7 +387,7 @@ void settings_section(lm::Config& settings, bool run_locked) {
     ImGui::SeparatorText("Climate settings");
     number_row("climate", "rain_m_per_yr", settings.climate.rain_m_per_yr);
 
-    // Play and Step read dt_yr, [erosion] and [hillslope]. A generated world takes the
+    // Play and Step read dt_yr, [erosion], [hillslope] and [delta]. A generated world takes the
     // uplift rate and the rain as its forcing; for a world already there, the
     // Run section's Apply buttons queue them. k is in m^(1 - 2m) per year, for
     // any n.
@@ -410,6 +410,12 @@ void settings_section(lm::Config& settings, bool run_locked) {
     ImGui::SeparatorText("Hillslope settings");
     ImGui::BeginDisabled(run_locked);
     number_row("hillslope", "diffusivity_m2_per_yr", settings.hillslope.diffusivity_m2_per_yr);
+    ImGui::EndDisabled();
+
+    ImGui::SeparatorText("Delta settings");
+    ImGui::BeginDisabled(run_locked);
+    number_row("delta", "topset_slope", settings.delta.topset_slope);
+    number_row("delta", "foreset_slope", settings.delta.foreset_slope);
     ImGui::EndDisabled();
 
     ImGui::PopItemWidth();

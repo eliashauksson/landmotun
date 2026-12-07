@@ -1,6 +1,7 @@
 # Tests link only engine libraries (core, sim, io, session), never SDL or GL.
 add_executable(lm_tests
     test_config.cpp
+    test_deltas.cpp
     test_deposition.cpp
     test_lakes.cpp
     test_depressions.cpp
@@ -155,8 +156,11 @@ set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_ran)
 # Lakes (S30): the default map has lakes that take river flux, creep and fill, and
 # the flags fail the check if none does. No lake of seed 1 spills straight into an
 # outlet cell, which keeps its level while uplift raises the lake bed; seed 3 has some.
+# Deltas (S32): the same step has sources, an edge floor raised and sea
+# cells that end above sea level.
 add_step_check(n 1.0 --expect-lake-river --expect-lake-creep --expect-full-lake
-    --expect-sea-uplift --expect-lake-rise)
+    --expect-sea-uplift --expect-lake-rise --expect-delta --expect-delta-land
+    --expect-delta-floor)
 write_check_variant(seed 3 seed_config)
 set(seed_before "${lm_py_tmp}/before-seed-3.lmsnap")
 set(test "python: routing snapshot of check-64 at seed = 3")
@@ -177,8 +181,9 @@ add_test(NAME "${test}"
 set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_no_fade)
 add_step_check_from("no fade" "${no_fade_config}" "${no_fade_before}" lm_py_before_no_fade
     --expect-lake-river)
-# n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects.
-add_step_check(n 0.5 --expect-bisection)
+# n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects. Its
+# step also has fans that outlet cells keep from spreading on (S32).
+add_step_check(n 0.5 --expect-bisection --expect-delta-edge --expect-delta-floor)
 add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)
 # Deposition: a first step, with enough passes to count, and one from a run at
 # g = 1, which starts on sediment, so that rivers also cut through it into rock;
@@ -194,7 +199,7 @@ set_tests_properties("${test}" PROPERTIES
     FIXTURES_REQUIRED lm_py_before
     FIXTURES_SETUP lm_py_deposited)
 add_step_check_from("g = 1.0 on sediment" "${deposit_config}" "${deposited}" lm_py_deposited
-    --expect-deposits --expect-sediment-cut --expect-lake-river)
+    --expect-deposits --expect-sediment-cut --expect-lake-river --expect-delta)
 write_check_variant(n 0.5 deposit_half_config "${deposit_config}")
 add_step_check_from("g = 1.0 on sediment, n = 0.5" "${deposit_half_config}" "${deposited}"
     lm_py_deposited --expect-deposits --expect-sediment-cut)

@@ -162,7 +162,7 @@ TEST_CASE("the rock ledger closes with lakes filling, at two cell sizes, with an
             World world = lm::generate_world(config);
             lm::CommandQueue none;
             const lm::RunResult result = lm::run(world, none, config.boundary,
-                                                 {1e-4, 0.5, 1.0, g}, {0.5}, 700.0 * year, 20);
+                                                 {1e-4, 0.5, 1.0, g}, {0.5}, test_delta, 700.0 * year, 20);
             CAPTURE(result.rock.residual(), result.rock_limit_m3);
             CHECK(result.rock_balances());
             CHECK(result.lake_river_m3.value() > 0.0);
@@ -184,9 +184,9 @@ TEST_CASE("a run in two parts gives the world of one run, with lakes", "[sim][la
     World whole = lm::generate_world(config);
     World parts = whole;
     lm::CommandQueue none;
-    lm::run(whole, none, config.boundary, erosion, {0.5}, 700.0 * year, 10);
-    lm::run(parts, none, config.boundary, erosion, {0.5}, 700.0 * year, 4);
-    lm::run(parts, none, config.boundary, erosion, {0.5}, 700.0 * year, 6);
+    lm::run(whole, none, config.boundary, erosion, {0.5}, test_delta, 700.0 * year, 10);
+    lm::run(parts, none, config.boundary, erosion, {0.5}, test_delta, 700.0 * year, 4);
+    lm::run(parts, none, config.boundary, erosion, {0.5}, test_delta, 700.0 * year, 6);
     CHECK(lm::hash_field(whole.bedrock) == lm::hash_field(parts.bedrock));
     CHECK(lm::hash_field(whole.sediment) == lm::hash_field(parts.sediment));
 }
@@ -197,12 +197,12 @@ TEST_CASE("creep fills a lake and the lake never ends above its spill", "[sim][l
     World world = profile_world(basin_profile);
     lm::CommandQueue none;
     const lm::RunResult first =
-        lm::run(world, none, west_outlet, no_erosion, {0.5}, 1000.0 * year, 1);
+        lm::run(world, none, west_outlet, no_erosion, {0.5}, test_delta, 1000.0 * year, 1);
     CHECK(first.lake_creep_m3.value() > 0.0);
     CHECK(world.sediment(2, 1) > 0.0);
     for (int step = 0; step < 30; ++step) {
         const lm::RunResult result =
-            lm::run(world, none, west_outlet, no_erosion, {0.5}, 1000.0 * year, 1);
+            lm::run(world, none, west_outlet, no_erosion, {0.5}, test_delta, 1000.0 * year, 1);
         CHECK(result.rock_balances());
         for (const int i : {2, 3}) {
             CHECK(world.elevation()(i, 1) <= 130.0);
@@ -221,7 +221,7 @@ TEST_CASE("under uplift no lake stays a rounding deep", "[sim][lakes]") {
     std::vector<char> was_shallow(world.bedrock.size(), 0);
     int stayed = 0;
     for (int step = 0; step < 40; ++step) {
-        lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0, 1.0}, {0.5}, 700.0 * year, 1);
+        lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0, 1.0}, {0.5}, test_delta, 700.0 * year, 1);
         const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), config.boundary);
         const auto depth = fill.lake_depth.values();
         for (std::size_t c = 0; c < depth.size(); ++c) {

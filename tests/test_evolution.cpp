@@ -21,6 +21,7 @@
 #include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
 #include "sim/flow.hpp"
+#include "sim/uplift.hpp"
 #include "sim/world.hpp"
 #include "test_worlds.hpp"
 
@@ -62,7 +63,7 @@ int step_of_command(double command_yr, double dt_yr, int steps) {
     commands.push({command_yr * year, CommandKind::set_uplift_rate, 1.0});
     for (int n = 1; n <= steps; ++n) {
         const double before = world.bedrock(1, 1);
-        lm::run(world, commands, all_outlet, no_erosion, no_creep, dt_yr * year, 1);
+        lm::run(world, commands, all_outlet, no_erosion, no_creep, test_delta, dt_yr * year, 1);
         if (world.bedrock(1, 1) != before) {
             return n;
         }
@@ -86,7 +87,7 @@ TEST_CASE("uplift raises every cell that is not base level by rate times time",
     world.forcing = {0.125, 0.0};
     CommandQueue commands;
     const lm::RunResult result =
-        lm::run(world, commands, all_outlet, no_erosion, no_creep, 0.5 * year, 8);
+        lm::run(world, commands, all_outlet, no_erosion, no_creep, test_delta, 0.5 * year, 8);
 
     CHECK(result.steps == 8);
     CHECK(world.time_s == 4.0 * year);
@@ -117,7 +118,7 @@ TEST_CASE("with no uplift, a step only moves time on", "[sim][evolution]") {
     const std::uint64_t before = lm::hash_field(world.bedrock);
     CommandQueue commands;
     const lm::RunResult result =
-        lm::run(world, commands, all_outlet, no_erosion, no_creep, 0.5 * year, 3);
+        lm::run(world, commands, all_outlet, no_erosion, no_creep, test_delta, 0.5 * year, 3);
     CHECK(lm::hash_field(world.bedrock) == before);
     CHECK(world.time_s == 1.5 * year);
     CHECK(result.rock.inputs.value() == 0.0);
@@ -131,13 +132,13 @@ TEST_CASE("a run of no steps changes nothing", "[sim][evolution]") {
     commands.push({0.0, CommandKind::set_rain, 3.0});
     const World before = world;
     const lm::RunResult result =
-        lm::run(world, commands, all_outlet, no_erosion, no_creep, year, 0);
+        lm::run(world, commands, all_outlet, no_erosion, no_creep, test_delta, year, 0);
     check_same(world, before);
     CHECK(commands.pending() == 1);
     CHECK(result.steps == 0);
     CHECK(result.rock_balances());
     CHECK_THROWS_AS(
-        lm::run(world, commands, all_outlet, no_erosion, no_creep, year, -1),
+        lm::run(world, commands, all_outlet, no_erosion, no_creep, test_delta, year, -1),
         std::invalid_argument);
 }
 
@@ -215,7 +216,7 @@ TEST_CASE("advance refuses bad input and leaves the world alone", "[sim][evoluti
                                     const lm::ErosionConfig& erosion = no_erosion) {
         const std::uint64_t before = lm::hash_field(world.bedrock);
         const std::uint64_t sediment_before = lm::hash_field(world.sediment);
-        CHECK_THROWS_AS(lm::advance(world, boundary, erosion, no_creep, dt_s, timings),
+        CHECK_THROWS_AS(lm::advance(world, boundary, erosion, no_creep, test_delta, dt_s, timings),
                         std::invalid_argument);
         CHECK(lm::hash_field(world.bedrock) == before);
         CHECK(lm::hash_field(world.sediment) == sediment_before);
@@ -257,7 +258,7 @@ TEST_CASE("advance refuses bad input and leaves the world alone", "[sim][evoluti
     refused(world, all_outlet, year, {1.0, 0.5, 1.0});
     {
         std::vector<lm::Timing> unused;
-        CHECK_NOTHROW(lm::advance(world, all_outlet, no_erosion, no_creep, year, unused));
+        CHECK_NOTHROW(lm::advance(world, all_outlet, no_erosion, no_creep, test_delta, year, unused));
     }
 }
 
@@ -277,7 +278,7 @@ TEST_CASE("the rock ledger closes on random terrain, across commands", "[sim][ev
     commands.push({20'000.0 * year, CommandKind::set_uplift_rate, 0.0033});
     commands.push({40'000.0 * year, CommandKind::set_uplift_rate, 0.0});
     const lm::RunResult result =
-        lm::run(world, commands, config.boundary, no_erosion, no_creep, 700.0 * year, 100);
+        lm::run(world, commands, config.boundary, no_erosion, no_creep, test_delta, 700.0 * year, 100);
 
     CAPTURE(result.rock.residual(), result.rock_limit_m3);
     CHECK(result.rock_balances());
@@ -299,7 +300,7 @@ TEST_CASE("the ledger's limit allows for every cell rounding the same way", "[si
     world.forcing = {0.0001, 0.0};  // 0.1 m a step, which is not exact in binary
     CommandQueue commands;
     const lm::RunResult result =
-        lm::run(world, commands, all_outlet, no_erosion, no_creep, 1000.0 * year, 1000);
+        lm::run(world, commands, all_outlet, no_erosion, no_creep, test_delta, 1000.0 * year, 1000);
 
     constexpr double u = std::numeric_limits<double>::epsilon() / 2.0;
     const lm::Ledger& rock = result.rock;
@@ -322,10 +323,10 @@ TEST_CASE("a run saved and continued gives the same world as one run", "[sim][ev
         World whole = lm::generate_world(config);
         World first = whole;
         CommandQueue none;
-        lm::run(whole, none, config.boundary, no_erosion, no_creep, dt_s, 40);
-        lm::run(first, none, config.boundary, no_erosion, no_creep, dt_s, 17);
+        lm::run(whole, none, config.boundary, no_erosion, no_creep, test_delta, dt_s, 40);
+        lm::run(first, none, config.boundary, no_erosion, no_creep, test_delta, dt_s, 17);
         World second = save_and_load(first, "evolution_split.lmsnap");
-        lm::run(second, none, config.boundary, no_erosion, no_creep, dt_s, 23);
+        lm::run(second, none, config.boundary, no_erosion, no_creep, test_delta, dt_s, 23);
         check_same(second, whole);
     }
     SECTION("commands before, at and after the split") {
@@ -341,13 +342,13 @@ TEST_CASE("a run saved and continued gives the same world as one run", "[sim][ev
         for (const Command& command : {early, rain, at_split, late}) {
             all.push(command);
         }
-        lm::run(whole, all, config.boundary, no_erosion, no_creep, dt_s, 40);
+        lm::run(whole, all, config.boundary, no_erosion, no_creep, test_delta, dt_s, 40);
 
         CommandQueue before;
         for (const Command& command : {early, rain, at_split, late}) {
             before.push(command);
         }
-        lm::run(first, before, config.boundary, no_erosion, no_creep, dt_s, 17);
+        lm::run(first, before, config.boundary, no_erosion, no_creep, test_delta, dt_s, 17);
         CHECK(before.pending() == 2);  // at_split acts from the next step
         CHECK(first.forcing == Forcing{0.25, 2.5});
         World second = save_and_load(first, "evolution_split_commands.lmsnap");
@@ -355,7 +356,7 @@ TEST_CASE("a run saved and continued gives the same world as one run", "[sim][ev
         CommandQueue after;
         after.push(at_split);
         after.push(late);
-        lm::run(second, after, config.boundary, no_erosion, no_creep, dt_s, 23);
+        lm::run(second, after, config.boundary, no_erosion, no_creep, test_delta, dt_s, 23);
         check_same(second, whole);
         CHECK(whole.forcing == Forcing{0.125, 2.5});
     }
@@ -367,7 +368,7 @@ TEST_CASE("uplift-only steps give the heights S22 gave", "[sim][evolution]") {
     const lm::Config config = terrain_config();
     World world = lm::generate_world(config);
     CommandQueue none;
-    lm::run(world, none, config.boundary, no_erosion, no_creep, 700.0 * year, 5);
+    lm::run(world, none, config.boundary, no_erosion, no_creep, test_delta, 700.0 * year, 5);
     CHECK(lm::hash_field(world.bedrock) == 0x8e84b0a2baf92e53ull);
 }
 
@@ -403,16 +404,22 @@ TEST_CASE("whole_steps counts whole steps and refuses part steps", "[sim][evolut
 namespace {
 
 // What every step must keep, checked against the routing of the ground before
-// the step: base-level cells do not change, no cell is raised by erosion, lake
-// cells only rise, and a cell that did erode ends at or above its base. Returns
-// the number of cells that eroded.
+// the step: base-level cells only rise by their uplift and, in the sea, take
+// sediment; no cell is raised by erosion, lake cells only rise, and a cell that
+// did erode ends at or above its base. Heights are the ground, both layers,
+// within the rounding of their sum. Returns the number of cells that eroded.
 std::size_t check_step(const World& before, const World& after, const lm::BoundaryConfig& boundary,
                        double rise) {
     const lm::Field2D<double> ground = before.elevation();
     const lm::DepressionFill fill = lm::fill_depressions(ground, boundary);
     const lm::FlowRouting routing = lm::route_flow(ground, fill);
-    const auto old_z = before.bedrock.values();
-    const auto new_z = after.bedrock.values();
+    const lm::Field2D<double> ground_after = after.elevation();
+    const auto old_z = ground.values();
+    const auto new_z = ground_after.values();
+    const auto old_rock = before.bedrock.values();
+    const auto new_rock = after.bedrock.values();
+    const lm::CellRise cell_rise(rise, before.uplift_factor, fill);
+    constexpr double rounding_m = 1e-9;
     std::size_t not_finite = 0;
     std::size_t base_changed = 0;
     std::size_t raised = 0;
@@ -422,26 +429,33 @@ std::size_t check_step(const World& before, const World& after, const lm::Bounda
     std::size_t eroded = 0;
     for (std::size_t k = 0; k < new_z.size(); ++k) {
         not_finite += std::isfinite(new_z[k]) ? 0 : 1;
+        const bool rock_rose = new_rock[k] == old_rock[k] + cell_rise(k);
+        const double old_sediment = before.sediment.values()[k];
+        const double new_sediment = after.sediment.values()[k];
         if (fill.base_level.values()[k] != 0) {
-            base_changed += new_z[k] != old_z[k] ? 1 : 0;
+            const bool sea = fill.sea.values()[k] != 0;
+            base_changed += rock_rose && (sea ? new_sediment >= old_sediment
+                                              : new_sediment == old_sediment)
+                                ? 0
+                                : 1;
             continue;
         }
-        const double up = old_z[k] + rise;
-        raised += new_z[k] > up ? 1 : 0;
+        const double up = old_z[k] + cell_rise(k);
         if (fill.lake_depth.values()[k] > 0.0) {
-            lake_wrong += new_z[k] != up ? 1 : 0;
+            lake_wrong += rock_rose && new_sediment >= old_sediment ? 0 : 1;
             continue;
         }
+        raised += new_z[k] > up + rounding_m ? 1 : 0;
         const std::uint32_t r = routing.receiver.values()[k];
         const bool wet = fill.base_level.values()[r] != 0 || fill.lake_depth.values()[r] > 0.0;
         const double b = wet ? fill.filled.values()[r] : new_z[r];
-        if (new_z[k] != up) {
+        if (new_z[k] < up - rounding_m) {
             ++eroded;
-            below_base += new_z[k] < b ? 1 : 0;
+            below_base += new_z[k] < b - rounding_m ? 1 : 0;
         }
         if (!wet) {
             // Not lower than its dry receiver, unless it was not above it.
-            new_pit += (new_z[k] < new_z[r] && up > old_z[r] + rise) ? 1 : 0;
+            new_pit += (new_z[k] < new_z[r] - rounding_m && up > old_z[r] + cell_rise(r)) ? 1 : 0;
         }
     }
     CHECK(not_finite == 0);
@@ -614,7 +628,8 @@ TEST_CASE("the rock ledger closes with erosion and diffusion on random terrain, 
     commands.push({20'000.0 * year, CommandKind::set_uplift_rate, 0.0033});
     commands.push({40'000.0 * year, CommandKind::set_uplift_rate, 0.0});
     const lm::RunResult result =
-        lm::run(world, commands, config.boundary, {1e-4, 0.5, 1.0}, {0.5}, 700.0 * year, 100);
+        lm::run(world, commands, config.boundary, {1e-4, 0.5, 1.0}, {0.5}, test_delta,
+                700.0 * year, 100);
 
     CAPTURE(result.rock.residual(), result.rock_limit_m3, result.rock.inputs.value(),
             result.rock.outputs.value());
@@ -622,7 +637,12 @@ TEST_CASE("the rock ledger closes with erosion and diffusion on random terrain, 
     CHECK(result.rock.outputs.value() > 0.0);
     CHECK(result.eroded_cells > 10000);
     CHECK(result.diffusion_out_m3.value() > 0.0);
-    CHECK(result.rock.outputs.value() > result.delivered_m3.value());
+    CHECK(result.delta_m3.value() > 0.0);
+    // The outputs are what rivers and creep brought out, less what the sea kept.
+    CHECK(result.rock.outputs.value() ==
+          Catch::Approx(result.delivered_m3.value() + result.diffusion_out_m3.value() -
+                        result.delta_m3.value())
+              .epsilon(1e-12));
     // The limit is still rounding only: far below what one cell's erosion
     // missing from one step would leave.
     const double dx2 = world.bedrock.dx() * world.bedrock.dx();
@@ -641,7 +661,7 @@ TEST_CASE("the ledger's limit allows for erosion rounding on flat ground", "[sim
     world.forcing = {0.0001, 1.0};  // 0.1 m a step, which is not exact in binary
     CommandQueue commands;
     const lm::RunResult result =
-        lm::run(world, commands, west_outlet, {1e-3, 0.5, 1.0}, no_creep, 1000.0 * year, 500);
+        lm::run(world, commands, west_outlet, {1e-3, 0.5, 1.0}, no_creep, test_delta, 1000.0 * year, 500);
     CAPTURE(result.rock.residual(), result.rock_limit_m3);
     CHECK(result.rock.outputs.value() > 0.0);
     CHECK(result.rock_balances());
@@ -665,9 +685,10 @@ TEST_CASE("a cell lowered but not recorded would show in the ledger", "[sim][ero
     ledger.storage_start.add(storage_m3(world));
     std::vector<lm::Timing> timings;
     const lm::StepReport report =
-        lm::advance(world, config.boundary, {1e-4, 0.5, 1.0}, no_creep, 700.0 * year, timings);
+        lm::advance(world, config.boundary, {1e-4, 0.5, 1.0}, no_creep, test_delta, 700.0 * year, timings);
     ledger.inputs.add(report.uplift_m3);
     ledger.outputs.add(report.delivered_m3);
+    ledger.outputs.add(-report.delta_m3);
 
     ledger.storage_end = {};
     ledger.storage_end.add(storage_m3(world));
@@ -688,11 +709,11 @@ TEST_CASE("with erosion, a run saved and continued gives the same world as one r
     World whole = lm::generate_world(config);
     World first = whole;
     CommandQueue none;
-    const lm::RunResult all = lm::run(whole, none, config.boundary, erosion, no_creep, dt_s, 40);
+    const lm::RunResult all = lm::run(whole, none, config.boundary, erosion, no_creep, test_delta, dt_s, 40);
     REQUIRE(all.eroded_cells > 0);
-    lm::run(first, none, config.boundary, erosion, no_creep, dt_s, 17);
+    lm::run(first, none, config.boundary, erosion, no_creep, test_delta, dt_s, 17);
     World second = save_and_load(first, "evolution_erosion_split.lmsnap");
-    lm::run(second, none, config.boundary, erosion, no_creep, dt_s, 23);
+    lm::run(second, none, config.boundary, erosion, no_creep, test_delta, dt_s, 23);
     check_same(second, whole);
 }
 
@@ -936,7 +957,7 @@ SteadyRun run_to_steady(World& world, const lm::BoundaryConfig& boundary,
         out.receiver_changes.push_back(changes);
 
         out.before_last = ground;
-        lm::advance(world, boundary, erosion, no_creep, dt_s, timings);
+        lm::advance(world, boundary, erosion, no_creep, test_delta, dt_s, timings);
         out.steps = n;
 
         std::size_t moved = 0;
@@ -1043,8 +1064,8 @@ SteadyCheck check_steady(const World& world, const SteadyRun& run, const lm::Ero
     return out;
 }
 
-// A small map with the terrain of terrain_config's cell size: sea, cut-off lakes,
-// a closed west edge.
+// A small map with the terrain of terrain_config's cell size and a closed west
+// edge. check_steady_case lifts it above sea level.
 lm::Config steady_config() {
     lm::Config config = terrain_config();
     config.map = {.width_m = 6400.0, .nx = 32, .ny = 24};
@@ -1066,6 +1087,7 @@ void check_steady_case(const SteadyCase& test) {
     config.map.width_m = test.width_m;
     const lm::ErosionConfig erosion{test.k, test.m, test.n, test.g};
     World world = lm::generate_world(config);
+    lift_above_sea(world);  // a sea would keep sediment, and never be steady
     const SteadyRun run =
         run_to_steady(world, config.boundary, erosion, test.dt_yr * year, 800);
     std::string changes;
@@ -1111,44 +1133,47 @@ TEST_CASE("with deposition a steady surface is (1 + g)^(1/n) times as steep",
 TEST_CASE("erosion steps at n = 1 give the heights S23 gave, where there is no lake",
           "[sim][erosion]") {
     // Pinned from S23's code, before n existed: 6 steps of 700 yr with k = 1e-4,
-    // m = 0.5 on random terrain with sea and a closed edge. n = 1 keeps the direct
+    // m = 0.5 on random terrain with a closed edge. n = 1 keeps the direct
     // formula, so these must stay the same bits. The terrain starts as its filled
     // surface, so that no lake cell exists at the start of any step: since S30
     // lakes keep sediment, and a run with lakes no longer gives S23's heights
     // (the first version of this test, with lakes, hashed 0x51cc1f5029ebd590 until
-    // then; the pin below was made again on S29's code, which had no lakes
-    // filling, and holds on S30's).
+    // then). Since S32 the sea keeps sediment too, so the ground is also lifted
+    // above sea level; the pin below was made on S31's code from this start,
+    // which S32 must reproduce.
     const lm::Config config = terrain_config();
     World world = lm::generate_world(config);
     world.bedrock = lm::fill_depressions(world.elevation(), config.boundary).filled;
+    lift_above_sea(world);
     CommandQueue none;
     std::size_t eroded = 0;
     for (int step = 0; step < 6; ++step) {
         REQUIRE(lm::summarise_lakes(lm::fill_depressions(world.elevation(), config.boundary))
                     .cells == 0);
-        eroded += lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep,
+        eroded += lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep, test_delta,
                           700.0 * year, 1)
                       .eroded_cells;
     }
     CAPTURE(eroded);
     CHECK(eroded > 1000);
-    CHECK(lm::hash_field(world.bedrock) == 0x7d9e53f6a6c521b5ull);
+    CHECK(lm::hash_field(world.bedrock) == 0xe0003db565ade81bull);
     CHECK(lm::hash_field(world.sediment) == 0x469543e0b542dad5ull);
 }
 
 TEST_CASE("erosion steps at n = 1 on random terrain with lakes", "[sim][erosion]") {
     // The terrain of the test above, as generated, with its lakes. S30 changed
     // what these steps give (lakes keep what reaches them), so the hash of S23,
-    // 0x51cc1f5029ebd590, no longer holds; this is its replacement, from S30.
+    // 0x51cc1f5029ebd590, no longer holds; S32 changed them again (the sea keeps
+    // what reaches it), and this is the pin from S32.
     const lm::Config config = terrain_config();
     World world = lm::generate_world(config);
     CommandQueue none;
     const lm::RunResult result =
-        lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep, 700.0 * year, 6);
+        lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep, test_delta, 700.0 * year, 6);
     CAPTURE(result.eroded_cells);
     CHECK(result.eroded_cells > 1000);
     CHECK(result.lake_river_m3.value() > 0.0);
-    CHECK(lm::hash_field(world.bedrock) == 0x4a6702f3c7db13c7ull);
+    CHECK(lm::hash_field(world.bedrock) == 0x52359ea35ef5a2e1ull);
 }
 
 TEST_CASE("a steady surface follows the slope-area law at other exponents n",
@@ -1287,7 +1312,7 @@ TEST_CASE("the rock ledger closes at other exponents", "[sim][erosion]") {
         CommandQueue commands;
         commands.push({10'000.0 * year, CommandKind::set_uplift_rate, 0.0033});
         const lm::RunResult result =
-            lm::run(world, commands, config.boundary, {1e-4, 0.5, n}, no_creep, 700.0 * year, 40);
+            lm::run(world, commands, config.boundary, {1e-4, 0.5, n}, no_creep, test_delta, 700.0 * year, 40);
         CAPTURE(result.rock.residual(), result.rock_limit_m3);
         CHECK(result.rock_balances());
         CHECK(result.rock.outputs.value() > 0.0);
@@ -1305,12 +1330,12 @@ TEST_CASE("with n != 1, a run saved and continued gives the same world as one ru
     World whole = lm::generate_world(config);
     World first = whole;
     CommandQueue none;
-    const lm::RunResult all = lm::run(whole, none, config.boundary, erosion, no_creep, dt_s, 30);
+    const lm::RunResult all = lm::run(whole, none, config.boundary, erosion, no_creep, test_delta, dt_s, 30);
     REQUIRE(all.eroded_cells > 0);
     REQUIRE(all.iterations > 0);
-    lm::run(first, none, config.boundary, erosion, no_creep, dt_s, 11);
+    lm::run(first, none, config.boundary, erosion, no_creep, test_delta, dt_s, 11);
     World second = save_and_load(first, "evolution_erosion_n2_split.lmsnap");
-    lm::run(second, none, config.boundary, erosion, no_creep, dt_s, 19);
+    lm::run(second, none, config.boundary, erosion, no_creep, test_delta, dt_s, 19);
     check_same(second, whole);
 }
 

@@ -29,7 +29,7 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m) {
 
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old,
-                                  LakeGroups* lakes) {
+                                  LakeGroups* lakes, RiverMouths* mouths) {
     const auto same_grid = [&ground](const auto& field) {
         return field.nx() == ground.nx() && field.ny() == ground.ny();
     };
@@ -75,6 +75,9 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
                             lakes->creep[static_cast<std::size_t>(lakes->slot[nb])].add(-f);
                         } else {
                             out_m.add(-f);
+                            if (mouths && fill.sea.values()[nb] != 0) {
+                                mouths->add(nb, -f);
+                            }
                         }
                     }
                     return f;

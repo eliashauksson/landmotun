@@ -50,3 +50,10 @@ g = 0.0
 # 0.001 to 0.01 is common on temperate, soil-covered slopes.
 [hillslope]
 diffusivity_m2_per_yr = 0.01
+
+# Deltas: what rivers and creep bring to the sea stays there, around each mouth.
+# Both are slopes (no unit): the top rises inland from the shoreline, the front
+# falls to the sea floor. topset 1e-6 to 1, foreset 1e-6 to 10.
+[delta]
+topset_slope = 0.001
+foreset_slope = 0.05

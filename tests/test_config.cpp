@@ -57,7 +57,11 @@ const std::string base_text =
     "g = 0.25\n"                   // 35
     "\n"                           // 36
     "[hillslope]\n"                // 37
-    "diffusivity_m2_per_yr = 0.02\n";  // 38
+    "diffusivity_m2_per_yr = 0.02\n"   // 38
+    "\n"                           // 39
+    "[delta]\n"                    // 40
+    "topset_slope = 0.002\n"       // 41
+    "foreset_slope = 0.2\n";       // 42
 
 // base_text with `from` (which must occur) replaced by `to`.
 std::string edited(std::string_view from, std::string_view to) {
@@ -109,6 +113,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.uplift.fade_offshore_m == 700.0);
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.5, 0.25});
     CHECK(c.hillslope == lm::HillslopeConfig{0.02});
+    CHECK(c.delta == lm::DeltaConfig{0.002, 0.2});
 }
 
 TEST_CASE("config: the shipped default.toml loads", "[config]") {
@@ -132,11 +137,13 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.uplift.fade_offshore_m == 5000.0);
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.01});
+    CHECK(c.delta == lm::DeltaConfig{0.001, 0.05});
 }
 
 TEST_CASE("config: table and key order do not matter", "[config]") {
     const Config c = lm::parse_config(
         "[hillslope]\ndiffusivity_m2_per_yr = 4\n"
+        "[delta]\nforeset_slope = 3\ntopset_slope = 1\n"
         "[erosion]\nm = 1\ng = 0.5\nk = 2\nn = 3\n"
         "[uplift]\nrate_m_per_yr = 3\nfade_offshore_m = 9\nfade_inland_m = 8\n"
         "[climate]\nrain_m_per_yr = 2\n"
@@ -165,6 +172,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.uplift.fade_offshore_m == 9.0);
     CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0, 3.0, 0.5});
     CHECK(c.hillslope == lm::HillslopeConfig{4.0});
+    CHECK(c.delta == lm::DeltaConfig{1.0, 3.0});
 }
 
 TEST_CASE("config: limits that are accepted", "[config]") {
@@ -185,6 +193,11 @@ TEST_CASE("config: limits that are accepted", "[config]") {
     // The slope exponent may be 0.5 or 4, but not 0.
     CHECK(lm::parse_config(edited("n = 1.5", "n = 0.5"), "c.toml").erosion.n == 0.5);
     CHECK(lm::parse_config(edited("n = 1.5", "n = 4"), "c.toml").erosion.n == 4.0);
+    // The delta slopes at their limits.
+    CHECK(lm::parse_config(edited("topset_slope = 0.002", "topset_slope = 1e-6"), "c.toml")
+              .delta.topset_slope == 1e-6);
+    CHECK(lm::parse_config(edited("foreset_slope = 0.2", "foreset_slope = 10"), "c.toml")
+              .delta.foreset_slope == 10.0);
     // 2^53, the largest integer accepted for a double.
     CHECK(lm::parse_config(edited("relief_m = 100.0", "relief_m = 9007199254740992"), "c.toml")
               .terrain.relief_m == 9007199254740992.0);
@@ -196,10 +209,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 39, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 43, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 39, "unknown key 'nx' in [hillslope]");
+    check_error(base_text + "nx = 5\n", 43, "unknown key 'nx' in [delta]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -211,7 +224,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 38, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 42, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -246,6 +259,9 @@ TEST_CASE("config: missing keys and tables", "[config]") {
                 "c.toml: missing table [hillslope]");
     check_error(edited("diffusivity_m2_per_yr = 0.02\n", ""), 37,
                 "missing key 'diffusivity_m2_per_yr' in [hillslope]");
+    check_error(base_text.substr(0, base_text.find("[delta]")), 0, "c.toml: missing table [delta]");
+    check_error(edited("topset_slope = 0.002\n", ""), 40,
+                "missing key 'topset_slope' in [delta]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -385,6 +401,7 @@ TEST_CASE("format_config: the written text reads back to an equal config", "[con
     awkward.uplift = {1e-300};
     awkward.erosion = {1e-300, 0.1 + 0.2, 0.5 + 0.1 + 0.2, 0.1 + 0.2};
     awkward.hillslope = {0.1 + 0.2};
+    awkward.delta = {0.1 + 0.2, 0.1 + 0.7};
     round_trips(awkward);
 }
 
@@ -470,6 +487,10 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
             "[hillslope] diffusivity_m2_per_yr must be at least 0");
     rejects([](Config& c) { c.hillslope.diffusivity_m2_per_yr = nan; },
             "[hillslope] diffusivity_m2_per_yr must be finite");
+    rejects([](Config& c) { c.delta.topset_slope = 0.0; }, "[delta] topset_slope must be");
+    rejects([](Config& c) { c.delta.foreset_slope = 11.0; }, "[delta] foreset_slope must be");
+    rejects([](Config& c) { c.delta.foreset_slope = nan; },
+            "[delta] foreset_slope must be finite");
     rejects([](Config& c) { c.map.width_m = nan; }, "[map] width_m must be finite");
     rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
     rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
@@ -520,6 +541,34 @@ TEST_CASE("settings_from_snapshot: a config saved before S31 has no fade", "[con
     CHECK(settings.config == stored);
 }
 
+TEST_CASE("settings_from_snapshot: a config saved before S32 takes the fallback's deltas",
+          "[config]") {
+    const Config fallback = lm::parse_config(base_text, "c.toml");
+    Config stored = fallback;
+    stored.map = {1000.0, 20, 10};
+    stored.terrain.seed = 99;
+    const std::string text = lm::format_config(stored, "");
+    lm::Snapshot snapshot;
+    snapshot.nx = 20;
+    snapshot.ny = 10;
+    snapshot.dx_m = stored.map.dx_m();
+    snapshot.config_text = text.substr(0, text.find("\n[delta]"));
+    const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
+    CHECK(settings.note.empty());
+    CHECK(settings.config == stored);
+    // The record's other settings are still read, for lmcli's comparison of edges
+    // and when the panel's slopes are not valid ones.
+    CHECK(lm::parse_stored_config(snapshot.config_text, "c.toml", fallback.delta).boundary == stored.boundary);
+    for (const double bad : {0.0, std::numeric_limits<double>::quiet_NaN()}) {
+        Config typed = fallback;
+        typed.delta.topset_slope = bad;
+        const lm::SnapshotSettings loaded = lm::settings_from_snapshot(snapshot, typed);
+        CHECK(loaded.note.empty());
+        CHECK(loaded.config.terrain.seed == 99);
+        CHECK(loaded.config.delta.foreset_slope == typed.delta.foreset_slope);
+    }
+}
+
 TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[config]") {
     const Config fallback = lm::parse_config(base_text, "c.toml");
     Config other = fallback;
@@ -543,8 +592,8 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         snapshot.config_text = text.substr(0, text.find("\n[boundary]"));
         REQUIRE(snapshot.config_text.find("boundary") == std::string::npos);
         expected_reason =
-            "missing table [boundary]); terrain, boundary, climate, time, uplift, erosion "
-            "and hillslope";
+            "missing table [boundary]); terrain, boundary, climate, time, uplift, erosion, "
+            "hillslope and delta";
     }
     SECTION("config from before [climate] existed") {
         // As every snapshot saved by S16 or S17 has it.
@@ -595,6 +644,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
     CHECK(settings.config.uplift == fallback.uplift);
     CHECK(settings.config.hillslope == fallback.hillslope);
     CHECK(settings.config.erosion == fallback.erosion);
+    CHECK(settings.config.delta == fallback.delta);
     CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
 }
 

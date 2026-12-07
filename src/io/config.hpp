@@ -49,6 +49,12 @@ std::string resolved_config_header();
 // are not repeated here: the config is formatted and parsed.
 void check_config(const Config& config);
 
+// parse_config of the config text a snapshot records, which may be older than
+// the keys of today: without the fade keys (before S31) both are read as 0, and
+// without [delta] (before S32) the result has if_no_delta, unchecked.
+Config parse_stored_config(const std::string& text, std::string_view source,
+                           const DeltaConfig& if_no_delta);
+
 // The settings to show after loading a snapshot. They only describe the loaded
 // map: its state comes from the snapshot's header and fields.
 struct SnapshotSettings {
@@ -63,7 +69,8 @@ struct SnapshotSettings {
 // other settings from fallback, and note says why. That covers every snapshot
 // saved before [time] and [uplift] existed. A config text with [uplift] but
 // without the fade keys (saved before S31) is read with both 0: no fade, which is
-// what such a world has.
+// what such a world has. One without [delta] (before S32) takes the fallback's,
+// as they are.
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

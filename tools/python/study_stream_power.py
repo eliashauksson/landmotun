@@ -24,8 +24,9 @@ cells) nor lake.
   S*sqrt(A)        median over the same cells; a steady map without diffusion has
                    U / K, 100 m, for the default config (it assumes m = 0.5, n = 1)
   drainage density D8 length of the channel cells / dry area
-  balance          (rivers + diffusion out) / (uplift + diffusion in) over the
-                   segment that ends there; 1 means rock volume has stopped changing
+  balance          (rivers + diffusion out - kept by deltas) / (uplift +
+                   diffusion in) over the segment that ends there; 1 means rock
+                   volume has stopped changing
   receivers moved  share of the cells dry both there and one step later whose
                    receiver differs after that step
 """
@@ -58,6 +59,7 @@ SEGMENTS = 10
 CHANNEL_AREA_M2 = 1e6
 PERCENTILES = (5, 25, 50, 75, 95)
 LEDGER_LINE = re.compile(r"^\s+(in|out):\s+(uplift|rivers|diffusion)\s+(\S+)$", re.MULTILINE)
+KEPT_LINE = re.compile(r"^\s+less: kept by deltas\s+(\S+)$", re.MULTILINE)
 
 # Over time: statistic, table title, number format.
 OVER_TIME = (
@@ -208,12 +210,16 @@ def analyse(program: Path, folder: Path, dt_yr: int) -> list[dict[str, float]]:
         row = statistics(folder / f"t{i}.lmsnap")
         row["balance"] = math.nan
         if i > 0:
-            found = LEDGER_LINE.findall((folder / f"t{i}.txt").read_text())
+            printed = (folder / f"t{i}.txt").read_text()
+            found = LEDGER_LINE.findall(printed)
             ledger = {(side, what): float(value) for side, what, value in found}
             if len(found) != 4 or len(ledger) != 4:
                 raise SystemExit(f"{folder}/t{i}.txt: expected 4 ledger lines, got {found}")
             rock_in = ledger["in", "uplift"] + ledger["in", "diffusion"]
-            rock_out = ledger["out", "rivers"] + ledger["out", "diffusion"]
+            kept = KEPT_LINE.search(printed)
+            if kept is None:
+                raise SystemExit(f"{folder}/t{i}.txt: no line of what the deltas kept")
+            rock_out = ledger["out", "rivers"] + ledger["out", "diffusion"] - float(kept[1])
             row["balance"] = rock_out / rock_in
             eroded += ledger["out", "rivers"]  # all that was eroded, since the study has g = 0
             uplifted += ledger["in", "uplift"]

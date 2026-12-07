@@ -243,7 +243,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
         lm::CommandQueue commands;
-        lm::run(made.stepped, commands, large.boundary, large.erosion, large.hillslope, dt_s, 3);
+        lm::run(made.stepped, commands, large.boundary, large.erosion, large.hillslope, large.delta, dt_s, 3);
         return made;
     };
     const Results one = results(1);

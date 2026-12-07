@@ -29,7 +29,8 @@
 // its own receiver r does
 //   out = q_in[c] + (h_up[c] - h[c]);  q_in[r] = q_in[r] + out.
 // The roots of the stack are the base-level cells. What arrives at them leaves
-// the system.
+// the land: at an outlet cell the map, at a mouth in the sea it goes into a fan
+// (sim/deltas.hpp).
 // LAKES KEEP WHAT REACHES THEM (S30, written out in sim/lakes.hpp). What the lake
 // cells of a group pass on, where their receiver is not a lake cell, is not added
 // to q_in of that receiver (the exit x) but to a sum of the group, and when x is
@@ -193,6 +194,8 @@ struct ErosionReport {
 // are on their grid: for each cell the drainage area in m^2 and N, from
 // accumulate_drainage or, in a test, made up. q_in is working space, which is
 // resized to one value per cell; with that size already, nothing is allocated.
+// On return it holds the FLUX of the final heights, which a step reads at the
+// mouth cells (sim/deltas.hpp).
 // Throws std::invalid_argument, before surface changes, for grids that differ, a
 // k_dt that is not finite or is negative, an m outside 0..2, an n outside
 // 0.5..4, a g outside 0..max_deposition_g or a rise that is not finite or is
