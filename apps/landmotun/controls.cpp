@@ -437,8 +437,9 @@ void settings_section(lm::Config& settings, bool run_locked) {
     ImGui::SeparatorText("Climate settings");
     number_row("climate", "rain_m_per_yr", settings.climate.rain_m_per_yr);
 
-    // Play and Step read dt_yr, [erosion], [hillslope] and [delta]. A generated world takes the
-    // uplift rate and the rain as its forcing; for a world already there, the
+    // Play and Step read dt_yr, [erosion], [hillslope], [delta] and
+    // [landslides]. A generated world takes the uplift rate and the rain as its
+    // forcing; for a world already there, the
     // Run section's Apply buttons queue them. k is in m^(1 - 2m) per year, for
     // any n.
     ImGui::SeparatorText("Time and uplift settings");
@@ -468,6 +469,13 @@ void settings_section(lm::Config& settings, bool run_locked) {
     ImGui::BeginDisabled(run_locked);
     number_row("delta", "topset_slope", settings.delta.topset_slope);
     number_row("delta", "foreset_slope", settings.delta.foreset_slope);
+    ImGui::EndDisabled();
+
+    ImGui::SeparatorText("Landslide settings");
+    ImGui::BeginDisabled(run_locked);
+    number_row("landslides", "sediment_slope", settings.landslides.sediment_slope);
+    number_row("landslides", "soft_rock_slope", settings.landslides.soft_rock_slope);
+    number_row("landslides", "hard_rock_slope", settings.landslides.hard_rock_slope);
     ImGui::EndDisabled();
 
     geology_rows(settings.geology);

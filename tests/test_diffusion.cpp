@@ -207,7 +207,8 @@ TEST_CASE("a hill under uniform uplift becomes the steady parabola", "[sim][diff
     while (moved > 1e-12 && steps < 20'000) {
         const lm::Field2D<double> before = world.bedrock;
         const lm::StepReport report =
-            lm::advance(world, ends_outlet, no_erosion, {d}, test_delta, dt_yr * year, timings);
+            lm::advance(world, ends_outlet, no_erosion, {d}, test_delta, no_slides, dt_yr * year,
+                        timings);
         REQUIRE(report.substeps == 1);
         moved = 0.0;
         for (std::size_t c = 0; c < world.bedrock.size(); ++c) {
@@ -285,7 +286,8 @@ TEST_CASE("the rock ledger closes with diffusion alone, in and out", "[sim][diff
     }
     lm::CommandQueue commands;
     const lm::RunResult result =
-        lm::run(world, commands, ends_outlet, no_erosion, {2.0}, test_delta, 3000.0 * year, 200);
+        lm::run(world, commands, ends_outlet, no_erosion, {2.0}, test_delta, no_slides,
+                3000.0 * year, 200);
     CHECK(result.substeps == 3);
     CHECK(result.diffusion_in_m3.value() > 0.0);
     CHECK(result.diffusion_out_m3.value() > 0.0);
@@ -302,7 +304,7 @@ TEST_CASE("without diffusivity no diffusion runs", "[sim][diffusion]") {
     const std::uint64_t before = lm::hash_field(world.bedrock);
     std::vector<lm::Timing> timings;
     const lm::StepReport report =
-        lm::advance(world, all_outlet, no_erosion, {0.0}, test_delta, year, timings);
+        lm::advance(world, all_outlet, no_erosion, {0.0}, test_delta, no_slides, year, timings);
     CHECK(report.substeps == 0);
     CHECK(lm::hash_field(world.bedrock) == before);
     for (const lm::Timing& timing : timings) {
@@ -320,7 +322,8 @@ TEST_CASE("advance refuses diffusion it cannot do and leaves the world alone",
         const std::uint64_t before = lm::hash_field(world.bedrock);
         std::vector<lm::Timing> timings;
         CHECK_THROWS_AS(
-            lm::advance(world, all_outlet, no_erosion, {diffusivity}, test_delta, 1000.0 * year, timings),
+            lm::advance(world, all_outlet, no_erosion, {diffusivity}, test_delta, no_slides,
+                        1000.0 * year, timings),
             std::invalid_argument);
         CHECK(lm::hash_field(world.bedrock) == before);
         CHECK(world.time_s == 0.0);

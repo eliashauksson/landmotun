@@ -110,6 +110,32 @@ bool save_run(const lm::World& world, const lm::Config& config, const fs::path& 
     return water_balanced;
 }
 
+void print_landslides(const lm::LandslideConfig& slopes, const lm::RunResult& result) {
+    if (!slopes.on()) {
+        std::cout << "landslides: off\n";
+        return;
+    }
+    std::cout << "landslides: slopes " << lm::toml_float(slopes.sediment_slope) << " sediment, "
+              << lm::toml_float(slopes.soft_rock_slope) << " soft rock, "
+              << lm::toml_float(slopes.hard_rock_slope) << " hard rock\n";
+    if (result.steps > 0) {
+        std::cout << std::setprecision(15) << "  cut " << result.slide_cut_m3.value()
+                  << " m3, deposited " << result.slide_deposited_m3.value() << " m3, to lakes "
+                  << result.slide_lake_m3.value() << " m3, to the sea and edges "
+                  << result.slide_out_m3.value() << " m3\n"
+                  << std::setprecision(3) << "  settling sweeps per step "
+                  << static_cast<double>(result.slide_sweeps) / static_cast<double>(result.steps)
+                  << " on average, " << result.most_slide_sweeps
+                  << " at most; cell lowerings per step "
+                  << static_cast<double>(result.slid_cells) / static_cast<double>(result.steps)
+                  << " on average\n";
+        if (result.slide_left_over_m > 0.0) {
+            std::cout << "  the sweep limit was reached: up to " << result.slide_left_over_m
+                      << " m over a limit was left to later steps\n";
+        }
+    }
+}
+
 // The forcing the steps ran with, and the processes of the config.
 void print_processes(const lm::Forcing& forcing, const lm::Config& config,
                      const lm::RunResult& result, bool from_snapshot, bool from_fallback) {
@@ -146,10 +172,11 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
     }
     std::cout << "\ndelta: topset slope " << lm::toml_float(config.delta.topset_slope)
               << ", foreset slope " << lm::toml_float(config.delta.foreset_slope) << '\n';
+    print_landslides(config.landslides, result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
         std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()
                   << " m3 of river sediment and " << result.lake_creep_m3.value()
-                  << " m3 of creep; " << result.full_lakes << " lake-steps ended full\n"
+                  << " m3 of creep and slides; " << result.full_lakes << " lake-steps ended full\n"
                   << std::setprecision(3);
     }
 }
@@ -162,6 +189,7 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  in:  diffusion           " << result.diffusion_in_m3.value() << '\n'
               << "  out: rivers              " << result.delivered_m3.value() << '\n'
               << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
+              << "  out: landslides          " << result.slide_out_m3.value() << '\n'
               << "  less: kept by deltas     " << result.delta_m3.value() << '\n'
               << "  (fans off the map edge   " << result.delta_export_m3.value() << ")\n"
               << "  storage at the end       " << rock.storage_end.value() << '\n'
@@ -190,7 +218,8 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     const double start_s = world.time_s;
     lm::CommandQueue commands;
     const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion,
-                                         config.hillslope, config.delta, dt_s, steps);
+                                         config.hillslope, config.delta,
+                                         config.landslides, dt_s, steps);
     const bool water_balanced = save_run(world, config, save_path, save_routing);
 
     const lm::Field2D<double>& z = world.bedrock;

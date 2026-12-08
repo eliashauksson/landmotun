@@ -34,6 +34,8 @@ constexpr std::array<std::string_view, 6> erosion_keys = {"k", "m",          "n"
                                                           "g", "k_sediment", "g_sediment"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 constexpr std::array<std::string_view, 2> delta_keys = {"topset_slope", "foreset_slope"};
+constexpr std::array<std::string_view, 3> landslide_keys = {"sediment_slope", "soft_rock_slope",
+                                                           "hard_rock_slope"};
 constexpr std::array<std::string_view, 7> geology_keys = {
     "layer_thickness_m", "hard_fraction",    "hard_k_factor",    "dip_deg",
     "dip_direction_deg", "fold_amplitude_m", "fold_wavelength_m"};
@@ -43,7 +45,7 @@ struct TableSchema {
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 10> schema = {{
+constexpr std::array<TableSchema, 11> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
@@ -53,6 +55,7 @@ constexpr std::array<TableSchema, 10> schema = {{
     {"erosion", erosion_keys},
     {"hillslope", hillslope_keys},
     {"delta", delta_keys},
+    {"landslides", landslide_keys},
     {"geology", geology_keys},
 }};
 
@@ -300,6 +303,10 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "\n[delta]\n";
     out += "topset_slope = " + toml_float(config.delta.topset_slope) + "\n";
     out += "foreset_slope = " + toml_float(config.delta.foreset_slope) + "\n";
+    out += "\n[landslides]\n";
+    out += "sediment_slope = " + toml_float(config.landslides.sediment_slope) + "\n";
+    out += "soft_rock_slope = " + toml_float(config.landslides.soft_rock_slope) + "\n";
+    out += "hard_rock_slope = " + toml_float(config.landslides.hard_rock_slope) + "\n";
     out += "\n[geology]\n";
     const GeologyConfig& geology = config.geology;
     out += "layer_thickness_m = " + toml_float(geology.layer_thickness_m) + "\n";
@@ -319,7 +326,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 26> numbers = {{
+    const std::array<std::pair<const char*, double>, 29> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -339,6 +346,9 @@ void check_config(const Config& config) {
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
+        {"[landslides] sediment_slope", config.landslides.sediment_slope},
+        {"[landslides] soft_rock_slope", config.landslides.soft_rock_slope},
+        {"[landslides] hard_rock_slope", config.landslides.hard_rock_slope},
         {"[geology] layer_thickness_m", config.geology.layer_thickness_m},
         {"[geology] hard_fraction", config.geology.hard_fraction},
         {"[geology] hard_k_factor", config.geology.hard_k_factor},
@@ -399,6 +409,11 @@ Config parse_stored_config(const std::string& text, std::string_view source,
         // Any valid values, so that the rest of the record is read.
         record += "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
     }
+    // Before S35 there were no landslides.
+    if (record.find("\n[landslides]\n") == std::string::npos) {
+        record += "\n[landslides]\nsediment_slope = 0.0\nsoft_rock_slope = 0.0\n"
+                  "hard_rock_slope = 0.0\n";
+    }
     // Before S34 the rock was uniform.
     const bool has_geology = record.find("\n[geology]\n") != std::string::npos;
     if (!has_geology) {
@@ -441,8 +456,8 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time, uplift, erosion, hillslope, delta "
-                        "and geology settings are unchanged"};
+                        "); terrain, boundary, climate, time, uplift, erosion, hillslope, delta, "
+                        "landslide and geology settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -503,6 +518,14 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.delta.topset_slope = delta.between("topset_slope", min_delta_slope, max_topset_slope);
     config.delta.foreset_slope =
         delta.between("foreset_slope", min_delta_slope, max_foreset_slope);
+
+    const TableReader landslides(doc, "landslides", source);
+    config.landslides.sediment_slope =
+        landslides.between("sediment_slope", 0.0, max_landslide_slope);
+    config.landslides.soft_rock_slope =
+        landslides.between("soft_rock_slope", 0.0, max_landslide_slope);
+    config.landslides.hard_rock_slope =
+        landslides.between("hard_rock_slope", 0.0, max_landslide_slope);
 
     const TableReader geology(doc, "geology", source);
     config.geology.layer_thickness_m = geology.positive("layer_thickness_m");

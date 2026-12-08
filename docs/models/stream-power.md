@@ -128,7 +128,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. The coast moves out through uplift and through deltas.
-- No landslides or slope limit. Outlet cells take no sediment: what rivers or creep bring to them is gone.
+- Landslides came after this card (S35, `src/sim/landslides.hpp`); the card takes them up in S36. Outlet cells take no sediment: what rivers or creep bring to them is gone.
 - Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map (with rock layers) that is 0.2 % of the fans' volume in the first 100 kyr and 0.5 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 20 % of cells at 100 kyr, 0.6 % at 500 kyr.
 - A mouth in a small pocket whose only ways on are edge cells has no limit on how high it builds in one step (seen to 57 m on a 256² run of 200 kyr, before edge cells were given the inside floor; not measured since).
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.

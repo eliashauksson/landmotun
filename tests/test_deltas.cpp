@@ -327,7 +327,7 @@ TEST_CASE("the rock ledger closes with deltas, at two cell sizes", "[sim][delta]
         lm::World world = lm::generate_world(config);
         lm::CommandQueue none;
         const lm::RunResult result = lm::run(world, none, config.boundary, one_material(1e-4, 0.5, 1.0), {0.5},
-                                             test_delta, 1000.0 * year, 40);
+                                             test_delta, no_slides, 1000.0 * year, 40);
         CAPTURE(result.rock.residual(), result.rock_limit_m3, result.delta_m3.value(),
                 result.delta_export_m3.value());
         CHECK(result.rock_balances());
@@ -359,7 +359,8 @@ TEST_CASE("advance refuses delta slopes out of range before anything changes", "
                                         lm::DeltaConfig{0.001, 11.0}}) {
         lm::World world = start;
         std::vector<lm::Timing> timings;
-        CHECK_THROWS_AS(lm::advance(world, config.boundary, one_material(1e-4, 0.5, 1.0), no_creep, delta,
+        CHECK_THROWS_AS(lm::advance(world, config.boundary, one_material(1e-4, 0.5, 1.0), no_creep,
+                                    delta, no_slides,
                                     year, timings),
                         std::invalid_argument);
         CHECK(!lm::world_difference(world, start).has_value());

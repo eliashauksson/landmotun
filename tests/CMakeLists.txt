@@ -11,6 +11,7 @@ add_executable(lm_tests
     test_evolution.cpp
     test_field2d.cpp
     test_flow.cpp
+    test_landslides.cpp
     test_geology.cpp
     test_hash.cpp
     test_hillshade.cpp
@@ -244,4 +245,16 @@ add_step_check_from("rock layers" "${layered_config}" "${layered}" lm_py_layered
     --expect-hard-rock --expect-soft-rock --expect-hard-rock-part-cover)
 add_step_check_from("rock layers, n = 2" "${layered_square_config}" "${layered}" lm_py_layered
     --expect-hard-rock --expect-soft-rock)
+# Landslides (S35), with slopes low enough that much fails: on the rock layers'
+# ground with the two materials, then with creep too, so that debris joins its
+# contacts in the lakes and at the mouths.
+write_check_variant(sediment_slope 0.05 slide_a_config "${layered_config}")
+write_check_variant(soft_rock_slope 0.1 slide_b_config "${slide_a_config}")
+write_check_variant(hard_rock_slope 0.3 slide_config "${slide_b_config}")
+add_step_check_from("landslides" "${slide_config}" "${layered}" lm_py_layered
+    --expect-slides --expect-slide-hard-rock --expect-slide-lake --expect-slide-sea)
+write_check_variant(diffusivity_m2_per_yr 0.5 slide_creep_config "${slide_config}")
+add_step_check_from("landslides and creep" "${slide_creep_config}" "${layered_before}"
+    lm_py_layered_before --expect-slides --expect-slide-sweeps --expect-slide-lake
+    --expect-slide-sea)
 

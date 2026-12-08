@@ -1,6 +1,6 @@
 # landmotun
 
-**A terrain sandbox that grows landscapes.** Generate a map, route its water into rivers and lakes, then let hundreds of thousands of years of uplift, river erosion, deposition and soil creep carve it, and watch it happen in 2D or 3D.
+**A terrain sandbox that grows landscapes.** Generate a map, route its water into rivers and lakes, then let hundreds of thousands of years of uplift, river erosion, deposition, soil creep and landslides carve it, and watch it happen in 2D or 3D.
 
 Written in C++20, with its own simulation code (noise, flow routing, erosion, diffusion, 3D math) and an independent Python check of the numerics.
 
@@ -33,9 +33,10 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - River deposition (Yuan et al. 2019), off by default (`[erosion] g`, `g_sediment`).
 - Bedrock and sediment are kept apart: rivers and creep take sediment first, and each has its own erodibility and deposition coefficient (sediment erodes twice as readily by default).
 - Hillslope soil creep (linear diffusion).
+- Landslides: ground steeper than its material's limit collapses, the debris runs downhill and settles as sediment, and hard rock stands steeper than soft rock and debris (`[landslides]`).
 - Layers of hard and soft rock, tilted and folded: rivers cut hard rock more slowly, and reach new layers as they cut down (`[geology]`).
-- Lakes fill: the sediment that rivers and creep bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
-- Deltas: what rivers and creep bring to the sea stays there around each river mouth, with a gentle top and a steeper front, and the coast moves out.
+- Lakes fill: the sediment that rivers, creep and landslides bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
+- Deltas: what rivers, creep and landslides bring to the sea stays there around each river mouth, with a gentle top and a steeper front, and the coast moves out.
 - A rock ledger that accounts for what goes in and out, within a stated rounding limit.
 - Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
 
@@ -55,9 +56,20 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 
 *The app: view and river controls, run controls, probe and settings on the left.*
 
-<img src="docs/images/drainage-area.jpg" alt="Map coloured by the logarithm of drainage area, showing river networks" width="500">
+### Overlays
 
-*The log drainage area overlay, from purple (one cell) to yellow (the largest rivers).*
+The 2D map's overlays, all of the same world after 500 000 years.
+
+| **rivers** | **log drainage area** |
+|---|---|
+| ![Terrain map with its rivers drawn in blue](docs/images/map-eroded.jpg) | ![Map coloured by the logarithm of drainage area, showing river networks](docs/images/drainage-area.jpg) |
+| Rivers draining at least 1 km², over the ground's colours. | From purple (one cell) to yellow (the largest rivers). |
+| **uplift factor** | **sediment** |
+| ![Map of the uplift factor, high inland and falling to zero at the first coasts](docs/images/overlay-uplift.jpg) | ![Map of sediment thickness, thick in the filled lowlands and along valley floors](docs/images/overlay-sediment.jpg) |
+| Where the land rises: from 0 (purple) at the starting coast to the full rate (yellow) inland. | Thickness on a log scale, from 1 cm or less (purple) to 100 m or more (yellow). |
+| **rock hardness** | |
+| ![Map of hard and soft rock, showing the bands where tilted, folded layers meet the surface](docs/images/overlay-hardness.jpg) | |
+| Hard (yellow) or soft (purple) rock at the surface, also under sediment and water. | |
 
 ## Install
 
@@ -157,7 +169,7 @@ build/release/bin/lmcli info out/b.lmsnap
 
 ## Configuration
 
-A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, `[erosion] k_sediment` and `g_sediment` if written before sediment had its own, and a `[geology]` section if written before rock layers. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
+A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, `[erosion] k_sediment` and `g_sediment` if written before sediment had its own, a `[geology]` section if written before rock layers, and a `[landslides]` section if written before landslides. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
 
 | Section | Sets |
 |---|---|
@@ -170,6 +182,7 @@ A map and its processes are described by a small TOML file. Copy [`configs/defau
 | `[erosion]` | Stream power `m` and `n`; erodibility `k` and deposition `g` of bedrock, `k_sediment` and `g_sediment` of sediment |
 | `[hillslope]` | Soil creep diffusivity |
 | `[delta]` | The slopes of a delta's top and front |
+| `[landslides]` | The steepest slope that sediment, soft rock and hard rock stand at (`sediment_slope = 0` for no landslides) |
 | `[geology]` | Layers of hard and soft rock: thickness, share that is hard, its factor on `k`, dip and folds (`hard_fraction = 0` for uniform rock) |
 
 ## Development
@@ -214,7 +227,8 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 - A cell's erodibility and deposition coefficient are fixed for a step by the sediment it starts with (bedrock's when bare, sediment's from 1 m, in proportion between). So a step that cuts through a cover keeps the cover's values to its end, and the result there depends on the step length.
 - With `g` above 0 a step takes several times longer, and a large `g` with a long time step can be refused.
 - Rain does not affect erosion, which uses drainage area.
-- Rock has two kinds, hard and soft, in layers of our own making, with no faults. A cell keeps for a whole step the rock it starts it on, so near a layer's boundary the result depends on the step length. Nothing limits a slope, so on the default map long runs make very steep, high ground on hard rock. The layers take 8 more bytes a cell in a snapshot and in each copy of the world, and a step that erodes needs 8 more while it runs; the rock hardness overlay takes 4 on the GPU, found again with every picture of a run. The overlay is 2D only. A snapshot from before the layers has uniform rock.
+- Rock has two kinds, hard and soft, in layers of our own making, with no faults. A cell keeps for a whole step the rock it starts it on, so near a layer's boundary the result depends on the step length. The layers take 8 more bytes a cell in a snapshot and in each copy of the world, and a step that erodes or has landslides needs 8 more while it runs; the rock hardness overlay takes 4 on the GPU, found again with every picture of a run. The overlay is 2D only. A snapshot from before the layers has uniform rock.
+- Landslides are a threshold on the slope between neighbouring cells, with no trigger such as rain or earthquakes, and no dependence on a face's height. The default slopes have no source and are far gentler than real rock faces, since a slope over 100 m cells hides the cliffs within them; the same slopes do less on larger cells, and debris runs a number of cells rather than a distance. Slopes under the sea and under lakes are not limited, and creep still wears cliffs down. With landslides a 4096² run in `lmcli` takes about 10 % longer and peaks about 0.7 GiB higher; the app's memory with them has not been measured.
 - Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.
 - Large maps need a lot of memory and disk. At 4096² the app peaks at about 3 GiB while playing and a snapshot is about 670 MB; the app at 16384² is estimated at about 48 GiB. These figures are for uniform rock; rock layers add to them (about 134 MB to a snapshot at 4096²), and the new totals have not been measured.
 
@@ -222,6 +236,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Next, with river deposition, filling lakes, the uplift map, deltas and rock hardness built: slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
+Next, with river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse built: a study of how sediment depends on time step and cell size. Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

@@ -137,6 +137,21 @@ inline constexpr double min_delta_slope = 1e-6;
 inline constexpr double max_topset_slope = 1.0;
 inline constexpr double max_foreset_slope = 10.0;
 
+// [landslides]: the steepest slopes (height over distance, no unit) that
+// sediment, soft rock and hard rock stand at (sim/landslides.hpp). Like
+// [erosion], a run takes them from its config. Each is 0..max_landslide_slope.
+struct LandslideConfig {
+    double sediment_slope = 0.0;  // 0: no landslides at all
+    // A rock slope below sediment_slope counts as sediment_slope.
+    double soft_rock_slope = 0.0;
+    double hard_rock_slope = 0.0;
+
+    bool operator==(const LandslideConfig&) const = default;
+    bool on() const { return sediment_slope != 0.0; }
+};
+
+inline constexpr double max_landslide_slope = 100.0;
+
 // [geology]: layers of hard and soft bedrock (sim/geology.hpp), read by
 // generate_world only: a world carries its own from then on.
 struct GeologyConfig {
@@ -163,6 +178,7 @@ struct Config {
     ErosionConfig erosion;
     HillslopeConfig hillslope;
     DeltaConfig delta;
+    LandslideConfig landslides;
     GeologyConfig geology;
 
     bool operator==(const Config&) const = default;

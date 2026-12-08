@@ -215,7 +215,8 @@ TEST_CASE("layers that are all soft give uniform rock's result bit for bit", "[s
     uniform.geology = {};
     lm::CommandQueue none;
     for (World* world : {&layered, &uniform}) {
-        lm::run(*world, none, config.boundary, erosion, {0.5}, test_delta, 700.0 * year, 20);
+        lm::run(*world, none, config.boundary, erosion, {0.5}, test_delta, no_slides, 700.0 * year,
+                20);
     }
     CHECK(std::ranges::equal(layered.bedrock.values(), uniform.bedrock.values()));
     CHECK(std::ranges::equal(layered.sediment.values(), uniform.sediment.values()));
@@ -231,7 +232,8 @@ TEST_CASE("with rock layers the ledger closes and a split run matches", "[sim][g
     uniform.geology = {};
     lm::CommandQueue none;
     const auto run = [&](World& world, std::int64_t steps) {
-        return lm::run(world, none, config.boundary, erosion, creep, test_delta, 700.0 * year,
+        return lm::run(world, none, config.boundary, erosion, creep, test_delta, no_slides,
+                       700.0 * year,
                        steps);
     };
     const lm::RunResult result = run(whole, 30);

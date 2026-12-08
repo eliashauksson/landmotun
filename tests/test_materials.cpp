@@ -136,7 +136,8 @@ TEST_CASE("with two materials the ledger closes and a split run matches", "[sim]
         World first = whole;
         lm::CommandQueue none;
         const lm::RunResult result =
-            lm::run(whole, none, config.boundary, erosion, creep, test_delta, 700.0 * year, 30);
+            lm::run(whole, none, config.boundary, erosion, creep, test_delta, no_slides,
+                    700.0 * year, 30);
         CAPTURE(result.rock.residual(), result.rock_limit_m3, result.most_passes);
         CHECK(result.rock_balances());
         CHECK(result.most_passes > 1);
@@ -145,13 +146,16 @@ TEST_CASE("with two materials the ledger closes and a split run matches", "[sim]
         // The materials differ, so the result is not that of one material.
         World one = first;
         lm::run(one, none, config.boundary,
-                one_material(erosion.k, erosion.m, erosion.n, erosion.g), creep, test_delta,
+                one_material(erosion.k, erosion.m, erosion.n,
+                             erosion.g), creep, test_delta, no_slides,
                 700.0 * year, 30);
         CHECK_FALSE(std::ranges::equal(one.bedrock.values(), whole.bedrock.values()));
 
-        lm::run(first, none, config.boundary, erosion, creep, test_delta, 700.0 * year, 13);
+        lm::run(first, none, config.boundary, erosion, creep, test_delta, no_slides, 700.0 * year,
+                13);
         World second = save_and_load(first, "materials_split.lmsnap");
-        lm::run(second, none, config.boundary, erosion, creep, test_delta, 700.0 * year, 17);
+        lm::run(second, none, config.boundary, erosion, creep, test_delta, no_slides, 700.0 * year,
+                17);
         check_same(second, whole);
     }
 }
