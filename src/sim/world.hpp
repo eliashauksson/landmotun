@@ -84,10 +84,14 @@ std::optional<std::string> world_difference(const World& a, const World& b);
 // draws use (sim/terrain.hpp).
 Xoshiro256ss make_world_rng(std::uint64_t seed);
 
-// Initial state for a config: fBm bedrock (sim/terrain.hpp), no sediment, the
-// uplift map of that ground (make_uplift_factor), the rock layers of
-// make_geology, forcing_from_config(config), time 0, and
-// make_world_rng(config.terrain.seed).
+// Initial state for a config on this bedrock: no sediment, the uplift map of that
+// ground (make_uplift_factor), its rock layers (make_geology),
+// forcing_from_config(config), time 0, and make_world_rng(config.terrain.seed).
+// The bedrock's grid is taken as it is; the config's [map] is not compared.
+World world_on_ground(const Config& config, Field2D<double> bedrock);
+
+// Initial state for a config: world_on_ground of the fBm bedrock
+// (sim/terrain.hpp).
 World generate_world(const Config& config);
 
 // The whole state as a snapshot, with fields "bedrock", "sediment" and, if the

@@ -29,6 +29,12 @@ tools/.venv/bin/glad --api gl:core=4.6 --extensions "" --reproducible --out-path
 
 numpy 2.5.5 and matplotlib 3.11.2 (both BSD-style licences), with dependencies pinned in `tools/python/requirements.txt`. Installed into `tools/.venv/` (gitignored), used only by scripts in `tools/python/`.
 
+tifffile 2026.11.26 and imagecodecs 2026.11.11 (BSD-3-Clause) read the elevation tiles in `compare_real_land.py`.
+
+## Data (not committed)
+
+Copernicus GLO-30 DEM, downloaded by `tools/python/compare_real_land.py` into `out/`. Notice required by its licence for the results in `docs/`: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.
+
 ## Reference code (not linked)
 
 - **SplitMix64 and xoshiro256\*\*:** Sebastiano Vigna's public-domain reference C code at prng.di.unimi.it (`splitmix.c`, `xoshiro256starstar.c`). It's used only to produce the known-answer values in `tests/test_rng.cpp`. `src/core/rng.hpp` is a self-written C++ version.

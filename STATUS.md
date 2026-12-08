@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S35 is done and merged into `main`; next comes S36. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+S36 is done and merged into `main`; next comes S37. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -51,6 +51,7 @@ S35 is done and merged into `main`; next comes S36. M0, M1, M1b, M2 and M3 are c
 - S33: sediment and bedrock differ (`[erosion] k_sediment`, `g_sediment`, blended by cover, `sim/erosion.hpp`), shown by a 2D overlay, the probe and a 3D sand tint; export writes `ground.pgm` and `sediment.pgm`. 430 tests. Approved 2026-12-08.
 - S34: rock hardness (`[geology]`, `sim/geology.hpp`): bedrock in tilted, folded layers of hard and soft rock, saved with the world, shown by a 2D overlay and the probe; on in the default config. 446 tests. Approved 2026-12-08.
 - S35: slope collapse (`[landslides]`, `sim/landslides.hpp`): ground above its material's slope limit slides, runs out downhill and settles, conserving volume; on in the default config (0.6 sediment, 0.8 soft rock, 1.5 hard rock). 458 tests. Approved 2026-12-08.
+- S36: sediment study over time steps and cell sizes and a comparison with real land (`docs/studies/s36-sediment-real-land.md`), a model card (`docs/models/sediment.md`), `lmcli route --heights`. Found: results depend strongly on `dt`, and hillslopes are far steeper than real ones (Open questions). 465 tests. Approved 2026-12-08.
 
 ## Not yet checked
 
@@ -58,14 +59,16 @@ S35 is done and merged into `main`; next comes S36. M0, M1, M1b, M2 and M3 are c
 - The uplift overlay, the probe's uplift line, the two fade rows and the log drainage area overlay (its shader code was shared with the uplift overlay) by eye: approved without results reported (S31).
 - Peak memory with the uplift map against `main`, in `lmcli` and the app; anything at 16384² with it (S31).
 - The two delta rows of the panel and their help, by eye (S32).
-- Deltas in whole runs at other time steps or cell sizes; memory and time with them at 4096² and 16384² (S32).
+- Memory and time with deltas at 4096² and 16384² (S32).
 - `landmotun --check-shading` on any GPU or driver but this machine's Intel Iris Xe with Mesa (3D shading check).
 - The sediment overlay, the probe's bedrock and sediment line, the 3D sand tint and the two sediment rows with their help, by eye: approved without results reported (S33).
-- How much two materials depend on time step and cell size; memory and time of the sediment texture at 4096² and 16384² (S33).
+- Memory and time of the sediment texture at 4096² and 16384² (S33).
 - The rock hardness overlay, the probe's rock line, the `[geology]` rows with their help, and whether hard rock stands out in a default run: approved without results reported (S34).
-- Rock layers on other seeds and settings, at other time steps and cell sizes; their memory and time at 4096² and 16384² (S34).
+- Rock layers on other seeds and settings; their memory and time at 4096² and 16384² (S34).
 - Landslides by eye (cliffs on hard rock, debris aprons, no grid patterns), their panel rows and help, and `sediment_slope = 0` in the app: approved without results reported (S35).
-- Landslides: the sweep limit was never reached, so the left-over report has not appeared; only 1000 yr steps; no other seeds; the app's memory at 4096² and anything at 16384² (S35).
+- Landslides: the sweep limit was never reached, so the left-over report has not appeared; no other seeds; the app's memory at 4096² and anything at 16384² (S35).
+- The elevation tiles' absent-tile case (a degree of open ocean, taken as sea) has not run: every region had all its tiles. The cause of the time-step dependence is not proven, and was narrowed down at 256² and g = 0 only (S36).
+- Real land has far more closed depressions than our maps; the cause is not known, nor is what the odd rounded patches in some hillshades are, and the regions were not checked for dams or mines (S36).
 
 Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier entry.
 
@@ -102,7 +105,9 @@ Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier 
 - The paths where the GPU cannot make the lake, water, drainage, river link or sediment texture (S16, S19, S33) have never run: this machine's GPU always can, and no test forces the failure. Moved here by the check-up.
 - The S27 slope-area plot (`out/s27/slope-area.png`, not committed) was not looked at by the user; the user chose to skip it (check-up).
 
-- The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31, one material). With deltas and rock layers it is 20 % at 100 kyr and 0.6 % at 500 kyr (S34; 1 Myr not run).
+- The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31, one material). With deltas and rock layers it is 20 % at 100 kyr and 0.6 % at 500 kyr (S34). S36, with landslides too, at 1000 yr steps: 2.6 % at 500 kyr and 0.2 % at 1 Myr.
+- With rock layers and two materials, as by default, results depend strongly on `dt`; the closer agreement of shorter and longer steps noted above was found with one material (S36).
+- Against real land at 100 and 200 m cells, hillslopes are 2 to 4 times too steep and filled depressions far fewer (S36, `docs/studies/s36-sediment-real-land.md`).
 
 ## Conventions
 
@@ -110,7 +115,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S36, the sediment study, comparison with real land, and model card (`IMPLEMENTATION.md`). The dataset, the regions, the cell size and how real heights get through our routing are decided at its start; also whether the study runs with landslides.
+S37, buffer and M4 review (`IMPLEMENTATION.md`). To decide at its start: whether the time-step dependence S36 found (Open questions) gets a step of its own before M4 is tagged; not decided.
 
 ## Open questions
 
@@ -123,6 +128,8 @@ S36, the sediment study, comparison with real land, and model card (`IMPLEMENTAT
 - S35, speed and memory left by `/simplify` (estimates): `LandslideSpace` (41 bytes a cell) is made and zeroed in every step, outside the stage's timer (about 10 % of a 4096² run and 0.7 GiB of peak); it could borrow `step.surface` and `step.space` (256 MiB), leave untouched pages unzeroed, or be kept by `run`; `stable_height` could take the least neighbour per distance before adding.
 - S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); the process configs are passed to `advance` and `run` one by one; `StepReport` copies `LandslideReport` field by field.
 
+- S36, found by the study, not fixed: with rock layers and two materials the results depend strongly on `dt` (mean height at g = 0: 7 to 11 % apart between 500 and 1000 yr, about a third between 500 and 5000), because a cell keeps its `k` for a whole step (`docs/studies/s36-sediment-real-land.md`). A fix would change numerics: let the step change `k` where it cuts through a cover or a layer, or take substeps. For S37 or a step of its own.
+- S36, found by the comparison: hillslopes are 2 to 4 times steeper than on real land at 100 and 200 m cells. Candidates, untested: stronger creep, a channel head area below which stream power does not act, lower landslide limits.
 - Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
 - Speed and memory left over (speed step): lake depth, drainage area and discharge are stored though they could be computed again exactly (about 0.25 GiB at 4096² per copy of the water, estimated); the app holds several copies of the world, and diffusion a full working copy where two rows would do (a few hundred MiB, estimated; better looked at in or after M4, which adds sediment); Export at 4096² takes about 10 s in `lmcli generate`, mostly writing the PNGs, one after another; the first step after Generate or Load computes its water again.
