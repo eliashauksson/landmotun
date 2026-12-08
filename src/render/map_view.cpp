@@ -10,6 +10,7 @@
 
 #include "core/parallel.hpp"
 #include "core/view3d.hpp"
+#include "render/gl_context.hpp"
 #include "sim/hillshade.hpp"
 
 namespace lm {
@@ -477,41 +478,16 @@ std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell() const {
     }
     const int nx = extent_.nx;
     const int ny = extent_.ny;
-    GLint limit = 0;
-    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
-    if (nx > limit || ny > limit) {
-        throw std::runtime_error("MapRenderer: the map is larger than an offscreen buffer can be");
-    }
-    // Allocated first, so that nothing below can throw while the buffers exist.
+    const ViewportPx viewport{nx, ny};
     const std::size_t row_bytes = 3 * static_cast<std::size_t>(nx);
-    std::vector<std::uint8_t> pixels(row_bytes * static_cast<std::size_t>(ny));
-
-    GLuint colour = 0;
-    glCreateRenderbuffers(1, &colour);
-    glNamedRenderbufferStorage(colour, GL_RGBA8, nx, ny);
-    GLuint framebuffer = 0;
-    glCreateFramebuffers(1, &framebuffer);
-    glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, colour);
-    const bool complete = glCheckNamedFramebufferStatus(framebuffer, GL_FRAMEBUFFER) ==
-                          GL_FRAMEBUFFER_COMPLETE;
-    if (complete) {
-        const ViewportPx viewport{nx, ny};
-        glBindFramebuffer(GL_FRAMEBUFFER, framebuffer);
-        // The background is magenta, which no map colour is: a stray one shows.
-        // Without water or drainage: the CPU preview it is compared with has
-        // neither.
-        draw_pass(current(), false, Layers{}, fit_view(extent_, viewport), viewport, 1.0f, 0.0f,
-                  1.0f);
-        glPixelStorei(GL_PACK_ALIGNMENT, 1);
-        glPixelStorei(GL_PACK_ROW_LENGTH, 0);
-        glReadPixels(0, 0, nx, ny, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
-    glDeleteFramebuffers(1, &framebuffer);
-    glDeleteRenderbuffers(1, &colour);
-    if (!complete) {
-        throw std::runtime_error("MapRenderer: the offscreen framebuffer is incomplete");
-    }
+    // The background is magenta, which no map colour is: a stray one shows.
+    // Without water or drainage: the CPU preview it is compared with has
+    // neither.
+    std::vector<std::uint8_t> pixels =
+        draw_offscreen(nx, ny, false, [&] {
+            draw_pass(current(), false, Layers{}, fit_view(extent_, viewport), viewport, 1.0f,
+                      0.0f, 1.0f);
+        }).rgb;
 
     // glReadPixels returns the bottom (south) row first; images are north-up.
     for (int row = 0; row < ny / 2; ++row) {

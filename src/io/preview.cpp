@@ -55,17 +55,6 @@ constexpr std::array<Rgb, 6> ramp = {{
     {0.97, 0.97, 0.97},  // near white
 }};
 
-Rgb ramp_colour(double t) {
-    const double position = std::clamp(t, 0.0, 1.0) * static_cast<double>(ramp.size() - 1);
-    const std::size_t below = std::min(static_cast<std::size_t>(position), ramp.size() - 2);
-    const double f = position - static_cast<double>(below);
-    Rgb colour{};
-    for (std::size_t c = 0; c < colour.size(); ++c) {
-        colour[c] = ramp[below][c] + f * (ramp[below + 1][c] - ramp[below][c]);
-    }
-    return colour;
-}
-
 void write_text(const std::filesystem::path& path, std::string_view text) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -76,6 +65,17 @@ void write_text(const std::filesystem::path& path, std::string_view text) {
 }
 
 }  // namespace
+
+std::array<double, 3> ramp_colour(double t) {
+    const double position = std::clamp(t, 0.0, 1.0) * static_cast<double>(ramp.size() - 1);
+    const std::size_t below = std::min(static_cast<std::size_t>(position), ramp.size() - 2);
+    const double f = position - static_cast<double>(below);
+    Rgb colour{};
+    for (std::size_t c = 0; c < colour.size(); ++c) {
+        colour[c] = ramp[below][c] + f * (ramp[below + 1][c] - ramp[below][c]);
+    }
+    return colour;
+}
 
 Quantised16 quantise16(const Field2D<double>& field) {
     const Range range = finite_range(field, "quantise16");

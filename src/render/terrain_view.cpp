@@ -10,13 +10,34 @@
 namespace lm {
 namespace {
 
-// The sky at the horizon, which is also the colour of the haze, and overhead.
-constexpr float horizon_colour[3] = {0.72f, 0.80f, 0.88f};
+// The sky overhead; at the horizon it is sky_horizon_colour.
 constexpr float zenith_colour[3] = {0.33f, 0.52f, 0.78f};
 
 void set_vec3(GLuint program, const char* name, vec3 v) {
     glProgramUniform3f(program, glGetUniformLocation(program, name), static_cast<float>(v.x),
                        static_cast<float>(v.y), static_cast<float>(v.z));
+}
+
+vec3 colour(const std::array<double, 3>& rgb) { return {rgb[0], rgb[1], rgb[2]}; }
+
+// The terrain shader's constants that are the same in every picture (LOOK and
+// RIVERS in core/view3d.hpp).
+void set_look(GLuint program) {
+    const auto uniform = [program](const char* name) {
+        return glGetUniformLocation(program, name);
+    };
+    const auto set = [&](const char* name, double v) {
+        glProgramUniform1f(program, uniform(name), static_cast<float>(v));
+    };
+    set("u_ambient", terrain_ambient);
+    set_vec3(program, "u_water_colour", colour(terrain_water_colour));
+    set("u_rock_starts_cos", rock_starts_cos);
+    set("u_all_rock_cos", all_rock_cos);
+    glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
+    glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
+    set("u_river_half_width_cells", river_half_width_cells);
+    set("u_river_min_half_width_px", river_min_half_width_px);
+    set("u_river_max_cells_per_pixel", river_max_cells_per_pixel);
 }
 
 }  // namespace
@@ -25,6 +46,7 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir)
     : program_(shader_dir / "terrain.vert", shader_dir / "terrain.frag"),
       sky_program_(shader_dir / "sky.vert", shader_dir / "sky.frag") {
     glCreateVertexArrays(1, &vao_);
+    set_look(program_.id());  // a program keeps its uniforms
 }
 
 TerrainRenderer::~TerrainRenderer() { glDeleteVertexArrays(1, &vao_); }
@@ -53,7 +75,7 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     set_vec3(sky, "u_forward", basis.forward);
     set_vec3(sky, "u_right", basis.right * (half_height * aspect));
     set_vec3(sky, "u_up", basis.up * half_height);
-    glProgramUniform3fv(sky, glGetUniformLocation(sky, "u_horizon_colour"), 1, horizon_colour);
+    set_vec3(sky, "u_horizon_colour", colour(sky_horizon_colour));
     glProgramUniform3fv(sky, glGetUniformLocation(sky, "u_zenith_colour"), 1, zenith_colour);
 
     const GLuint program = program_.id();
@@ -86,7 +108,7 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glProgramUniform1f(program, uniform("u_haze_distance"), static_cast<float>(haze_distance_m));
     glProgramUniform1f(program, uniform("u_haze_scale_height"),
                        static_cast<float>(haze_scale_height_m));
-    glProgramUniform3fv(program, uniform("u_haze_colour"), 1, horizon_colour);
+    set_vec3(program, "u_haze_colour", colour(sky_horizon_colour));
 
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_BLEND);

@@ -1,6 +1,6 @@
-// Constants that the shaders repeat from the C++, read from the shaders' text.
-// The formulas that exist twice (lighting normal, water levels, river coverage,
-// mesh vertices, haze) are not covered: nothing here runs a shader.
+// Tables that the shaders repeat from the C++, read from the shaders' text.
+// The formulas that exist twice are not covered here, as nothing here runs a
+// shader: `landmotun --check-shading` compares them (it needs a GPU).
 
 #include <cmath>
 #include <cstddef>
@@ -38,21 +38,6 @@ std::string constant_text(const std::string& shader, const std::string& name) {
         throw std::runtime_error("no constant " + name + " in the shader");
     }
     return found[2].str();
-}
-
-std::string without_spaces(const std::string& text) {
-    return std::regex_replace(text, std::regex("\\s"), "");
-}
-
-// A constant that is a single number, with or without GLSL's u suffix.
-double constant(const std::string& shader, const std::string& name) {
-    const std::string text = without_spaces(constant_text(shader, name));
-    std::size_t used = 0;
-    const double value = std::stod(text, &used);
-    if (text.substr(used) != "" && text.substr(used) != "u") {
-        throw std::runtime_error(name + " in the shader is not a single number: " + text);
-    }
-    return value;
 }
 
 // The arguments of every "<type>(a, b[, c])" in the text.
@@ -96,32 +81,19 @@ TEST_CASE("the shaders' colour ramp is the preview's") {
     }
 }
 
-TEST_CASE("the terrain shader's river constants and direction codes are the C++ ones") {
-    const std::string shader = shader_text("terrain.frag");
-    CHECK(constant(shader, "river_source_bit") == lm::river_source_bit);
-    CHECK(constant(shader, "river_half_width_cells") == lm::river_half_width_cells);
-    CHECK(constant(shader, "river_min_half_width_px") == lm::river_min_half_width_px);
-    CHECK(constant(shader, "river_max_reach_cells") == lm::river_max_reach_cells);
-    // Derived from the three above, so the shader must write it the same way.
-    CHECK(without_spaces(constant_text(shader, "river_max_cells_per_pixel")) ==
-          "river_max_reach_cells/(river_min_half_width_px+0.5)");
-    CHECK(lm::river_max_cells_per_pixel ==
-          lm::river_max_reach_cells / (lm::river_min_half_width_px + 0.5));
-
-    const auto mask = static_cast<unsigned>(constant(shader, "river_direction_mask"));
-    const auto offsets = vectors(constant_text(shader, "river_offsets"), "ivec2");
+TEST_CASE("the terrain shader's river direction codes are the C++ ones") {
+    const auto offsets =
+        vectors(constant_text(shader_text("terrain.frag"), "river_offsets"), "ivec2");
     REQUIRE(offsets.size() == 9);
-    // On dry ground every neighbour is the end of a segment, and no segment
-    // starts on a cell that is its own receiver.
+    // On dry ground every neighbour is the end of a segment.
     for (int dj = -1; dj <= 1; ++dj) {
         for (int di = -1; di <= 1; ++di) {
             INFO("step (" << di << ", " << dj << ")");
-            const unsigned link = lm::river_link_byte(di, dj, 0.0, 0.0);
-            REQUIRE((link & mask) < offsets.size());
-            CHECK(offsets[link & mask] ==
+            const unsigned code = static_cast<unsigned>(lm::river_link_byte(di, dj, 0.0, 0.0)) &
+                                  static_cast<unsigned>(lm::river_direction_mask);
+            REQUIRE(code < offsets.size());
+            CHECK(offsets[code] ==
                   std::vector<double>{static_cast<double>(di), static_cast<double>(dj)});
-            CHECK(((link & static_cast<unsigned>(lm::river_source_bit)) != 0) ==
-                  (di != 0 || dj != 0));
         }
     }
 }

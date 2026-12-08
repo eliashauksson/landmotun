@@ -104,7 +104,6 @@ namespace {
 // The (di, dj) of each direction code, 0 to 8. shaders/terrain.frag has the same.
 constexpr int river_offsets[9][2] = {{0, 0},  {0, 1},   {1, 1},  {1, 0}, {1, -1},
                                      {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}};
-constexpr std::uint8_t river_direction_mask = 15;
 
 // One segment's coverage of a pixel (COVERAGE). from_start is the pixel's centre
 // relative to the segment's start, along the segment from start to end.

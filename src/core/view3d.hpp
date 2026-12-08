@@ -5,6 +5,7 @@
 // tests cover it. World coordinates are metres with
 // x east, y north and z up, as in core/view2d.hpp and core/math.hpp.
 
+#include <array>
 #include <cstdint>
 
 #include "core/field2d.hpp"
@@ -136,8 +137,10 @@ double shown_height(double z_m, double exaggeration);
 // shape stays as it is there, in cells: on screen it narrows as 1 / k, so
 // distant rivers get thinner and fainter instead of covering more and more of
 // the land. Under a pixel wide, they can break up and shimmer. The reach also
-// bounds the search. shaders/terrain.frag repeats the rule.
+// bounds the search. shaders/terrain.frag repeats the rule; the renderer passes
+// it the constants below.
 inline constexpr std::uint8_t river_source_bit = 16;
+inline constexpr std::uint8_t river_direction_mask = 15;
 inline constexpr double river_half_width_cells = 0.5;
 inline constexpr double river_min_half_width_px = 0.75;
 inline constexpr double river_max_reach_cells = 1.5;
@@ -157,6 +160,18 @@ std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water
 // grids of different sizes.
 double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
                       double threshold_m2, vec2 at, vec2 across, vec2 up);
+
+// LOOK of the 3D surface (shaders/terrain.frag, which the renderer passes these).
+// Colours are RGB, each in [0, 1].
+// The light on ground facing away from the sun, as a share of the most.
+inline constexpr double terrain_ambient = 0.25;
+// The sky at the horizon, which is also the colour of the haze.
+inline constexpr std::array<double, 3> sky_horizon_colour = {0.72, 0.80, 0.88};
+// Sea, lakes and rivers.
+inline constexpr std::array<double, 3> terrain_water_colour = {0.17, 0.36, 0.55};
+// Bare rock fades in between these slope angles, given as their cosines.
+inline constexpr double rock_starts_cos = 0.8660254;  // 30 degrees
+inline constexpr double all_rock_cos = 0.7071068;     // 45 degrees
 
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with

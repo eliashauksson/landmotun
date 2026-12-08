@@ -1,0 +1,53 @@
+// The small known worlds that `landmotun --check-shading` draws in 3D, and the
+// cameras that look at them. Each scene is there for some of the rules that
+// exist in both C++ and GLSL, and keeps the others quiet (small cells for
+// little haze, flat ground for a normal straight up), so that a copy that
+// drifts fails a line that names it.
+//
+// The water (a fill's lake_depth and sea only), areas and receivers are written by hand to put water and rivers
+// where they are wanted; the simulation would not give them.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "core/field2d.hpp"
+#include "core/view2d.hpp"
+#include "core/view3d.hpp"
+#include "sim/depressions.hpp"
+
+// What a pixel of a scene can show. The check counts them and fails a scene
+// that no longer reaches one it needs.
+enum class Branch : std::size_t {
+    land,          // dry ground
+    water,         // sea or lake
+    rock,          // ground steep enough to show some bare rock
+    unlit,         // ground facing away from the sun
+    river,         // a river covers some of the pixel
+    river_capped,  // such a pixel, with more cells per pixel than the cap
+    last_band,     // the mesh's easternmost step
+    count
+};
+
+struct SceneView {
+    lm::OrbitCamera camera;  // target.z is a drawn height
+    double exaggeration = 1.0;
+    lm::ViewportPx viewport{400, 300};
+};
+
+struct Scene {
+    const char* name = "";   // the rules it is there for
+    lm::Field2D<double> z;   // metres
+    lm::DepressionFill fill;
+    lm::Field2D<double> area_m2;
+    lm::Field2D<std::uint32_t> receiver;
+    bool rivers = false;     // whether the river overlay is on
+    std::vector<SceneView> views;
+    std::vector<Branch> needs;
+};
+
+// The river threshold of every scene, m^2.
+inline constexpr double scene_river_threshold_m2 = 1000.0;
+
+std::vector<Scene> shading_scenes();

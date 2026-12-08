@@ -6,6 +6,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -50,5 +51,19 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
 // has it. The size is the framebuffer's. Both must be positive. Leaves the
 // default framebuffer bound for reading.
 [[nodiscard]] std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px);
+
+// What was drawn offscreen, both with the BOTTOM row first, as GL has them.
+struct OffscreenImage {
+    std::vector<std::uint8_t> rgb;  // 3 bytes a pixel
+    // 1 a pixel, as cleared where nothing was drawn; empty without a depth buffer.
+    std::vector<float> depth;
+};
+
+// Calls draw with a new framebuffer of this size bound (RGBA8 and, if asked, a
+// float depth buffer; neither cleared), for the shading checks, and reads it
+// back. draw must leave it bound. Binds the default framebuffer afterwards. Throws
+// std::runtime_error if the buffer cannot be made; both sizes must be positive.
+[[nodiscard]] OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
+                                            const std::function<void()>& draw);
 
 }  // namespace lm

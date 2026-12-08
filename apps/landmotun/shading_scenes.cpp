@@ -1,0 +1,172 @@
+#include "shading_scenes.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+
+// Cells of every scene but the mesh's, along each side.
+constexpr int side = 48;
+
+// A river cell's drainage area, far above the threshold; the others have 1 m^2.
+constexpr double river_area_m2 = 1e6;
+
+// A dry scene of nx x ny cells whose ground is height(i, j). No cell drains.
+template <typename Height>
+Scene dry_scene(const char* name, int nx, int ny, double dx, Height height) {
+    Scene scene;
+    scene.name = name;
+    scene.z = lm::Field2D<double>(nx, ny, dx);
+    scene.area_m2 = lm::Field2D<double>(nx, ny, dx, 0.0, 0.0, 1.0);
+    scene.receiver = lm::Field2D<std::uint32_t>(nx, ny, dx);
+    scene.fill.lake_depth = lm::Field2D<double>(nx, ny, dx);
+    scene.fill.sea = lm::Field2D<std::uint8_t>(nx, ny, dx);
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            scene.z(i, j) = height(i, j);
+            scene.receiver(i, j) = static_cast<std::uint32_t>(scene.z.index(i, j));
+        }
+    }
+    return scene;
+}
+
+void make_sea(Scene& scene, int i, int j) {
+    scene.fill.sea(i, j) = 1;
+}
+
+// level_m must be at least 1 m above the ground: the renderer draws a shallower
+// lake as dry (SHALLOW LAKES, render/map_view.cpp), which the CPU's picture
+// does not repeat.
+void make_lake(Scene& scene, int i, int j, double level_m) {
+    scene.fill.lake_depth(i, j) = level_m - scene.z(i, j);
+}
+
+// A river of `cells` segments from (i, j), each going (di, dj).
+void add_river(Scene& scene, int i, int j, int di, int dj, int cells) {
+    for (int k = 0; k < cells; ++k, i += di, j += dj) {
+        scene.area_m2(i, j) = river_area_m2;
+        scene.receiver(i, j) = static_cast<std::uint32_t>(scene.z.index(i + di, j + dj));
+    }
+    scene.rivers = true;
+}
+
+// A view of the point above cell (i, j) at height_m (true metres).
+SceneView view_of(const Scene& scene, double i, double j, double height_m, double azimuth_deg,
+                  double elevation_deg, double distance_m, double exaggeration = 1.0) {
+    SceneView view;
+    view.camera.target = {(i + 0.5) * scene.z.dx(), (j + 0.5) * scene.z.dx(),
+                          height_m * exaggeration};
+    view.camera.azimuth_deg = azimuth_deg;
+    view.camera.elevation_deg = elevation_deg;
+    view.camera.distance_m = distance_m;
+    view.exaggeration = exaggeration;
+    return view;
+}
+
+// The lighting normal, the colour ramp, the bare rock and the sun: a round hill
+// with slopes from 0 to 56 degrees on every side, with ripples so that
+// neighbouring normals differ.
+Scene slopes_scene() {
+    Scene scene = dry_scene("normal, ramp, sun", side, side, 10.0, [](int i, int j) {
+        const double r = std::hypot(i - 23.5, j - 23.5) / 18.0;
+        const double hill = r < 1.0 ? 135.0 * (1.0 - r) * (1.0 - r) : 0.0;
+        return 5.0 + hill + 2.0 * std::sin(0.9 * i) * std::cos(0.7 * j);
+    });
+    scene.views = {view_of(scene, 23.5, 23.5, 30.0, 0.0, 60.0, 650.0),
+                   view_of(scene, 23.5, 23.5, 30.0, 315.0, 45.0, 700.0, 3.0)};
+    scene.needs = {Branch::land, Branch::rock, Branch::unlit};
+    return scene;
+}
+
+// The drawn level and the shoreline: a sea along a wavy coast, a lake in a bowl
+// whose rim is partly lower than its water, and a second lake at another level.
+Scene water_scene() {
+    const auto bowl = [](int i, int j) { return std::hypot(i - 31.0, j - 24.0); };
+    Scene scene = dry_scene("drawn level, shoreline", side, side, 10.0, [&](int i, int j) {
+        const double coast = 1.3 * (i - 12.0) + 3.0 * std::sin(0.45 * j);
+        return std::min(coast, 14.0 + 2.2 * bowl(i, j));
+    });
+    for (int j = 0; j < side; ++j) {
+        for (int i = 0; i < side; ++i) {
+            if (i < 20 && scene.z(i, j) < lm::sea_level_m) {
+                make_sea(scene, i, j);
+            } else if (bowl(i, j) < 8.0 && scene.z(i, j) <= 26.0) {
+                make_lake(scene, i, j, 27.0);
+            }
+        }
+    }
+    for (int j = 36; j < 42; ++j) {
+        for (int i = 30; i < 40; ++i) {
+            make_lake(scene, i, j, scene.z(i, j) + 4.0);
+        }
+    }
+    scene.views = {view_of(scene, 23.5, 23.5, 10.0, 20.0, 55.0, 650.0),
+                   view_of(scene, 31.0, 24.0, 25.0, 250.0, 30.0, 250.0, 3.0)};
+    scene.needs = {Branch::land, Branch::water};
+    return scene;
+}
+
+// The river coverage, on flat ground: a straight river, a diagonal one and one
+// leaving a lake, seen close (a cell is many pixels), from where the minimum
+// width in pixels applies, and from beyond the cap on cells per pixel.
+Scene river_scene() {
+    Scene scene = dry_scene("river coverage", side, side, 10.0, [](int, int) { return 20.0; });
+    for (int j = 22; j < 27; ++j) {
+        for (int i = 8; i < 14; ++i) {
+            make_lake(scene, i, j, 21.0);
+        }
+    }
+    add_river(scene, 40, 10, -1, 0, 34);
+    add_river(scene, 42, 42, -1, -1, 22);
+    add_river(scene, 13, 24, 1, 0, 20);  // out of the lake
+    add_river(scene, 9, 24, 1, 0, 4);    // inside it: no segments
+    SceneView far = view_of(scene, 23.5, 23.5, 20.0, 0.0, 75.0, 1300.0);
+    far.viewport = {100, 75};
+    scene.views = {view_of(scene, 14.0, 22.0, 20.0, 30.0, 50.0, 180.0),
+                   view_of(scene, 23.5, 23.5, 20.0, 0.0, 40.0, 700.0), far};
+    scene.needs = {Branch::river, Branch::river_capped, Branch::water};
+    return scene;
+}
+
+// The haze: broad hills of a map 48 km across, from high up and from low down.
+Scene haze_scene() {
+    Scene scene = dry_scene("haze", side, side, 1000.0, [](int i, int j) {
+        const double s = std::sin(0.2 * i) * std::sin(0.17 * j);
+        return 100.0 + 2500.0 * s * s;
+    });
+    scene.views = {view_of(scene, 23.5, 23.5, 500.0, 30.0, 45.0, 80000.0),
+                   view_of(scene, 23.5, 4.0, 2000.0, 0.0, 8.0, 9000.0)};
+    scene.needs = {Branch::land};
+    return scene;
+}
+
+// The mesh vertices: a strip long enough for a stride of 2, with a shorter last
+// step, seen at its eastern end, with sea on the last columns' southern part.
+// The sea starts at cell (1020, 8): two cells from the dry vertices beside it,
+// so that taking neighbouring cells for neighbouring mesh vertices shows.
+Scene mesh_scene() {
+    constexpr int nx = 1030;
+    constexpr int ny = 24;
+    Scene scene = dry_scene("mesh with a stride", nx, ny, 1.0, [](int i, int j) {
+        // Different on odd cells, which the mesh skips but the normal must not
+        // read either.
+        return 4.0 + 2.5 * std::sin(0.55 * i) * std::cos(0.45 * j) + (i % 2 + j % 2) * 0.8 -
+               (i >= 1020 && j <= 8 ? 8.0 : 0.0);
+    });
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            if (scene.z(i, j) < lm::sea_level_m) {
+                make_sea(scene, i, j);
+            }
+        }
+    }
+    scene.views = {view_of(scene, 1014.0, 11.0, 4.0, 40.0, 50.0, 55.0, 2.0)};
+    scene.needs = {Branch::land, Branch::water, Branch::last_band};
+    return scene;
+}
+
+}  // namespace
+
+std::vector<Scene> shading_scenes() {
+    return {slopes_scene(), water_scene(), river_scene(), haze_scene(), mesh_scene()};
+}
