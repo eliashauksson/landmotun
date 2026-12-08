@@ -51,10 +51,11 @@ std::string steps_text(double steps) {
 
 // What a step does, from its length and the configs.
 struct StepAmounts {
-    double rise_m = 0.0;   // uplift
-    double k_dt = 0.0;     // k * (dt in years); 0: no erosion
-    double d_dt_m2 = 0.0;  // diffusivity * (dt in years), m^2; 0: no diffusion
-    bool erodes() const { return k_dt != 0.0; }
+    double rise_m = 0.0;         // uplift
+    double k_dt = 0.0;           // k * (dt in years), bedrock's
+    double k_dt_sediment = 0.0;  // k_sediment * (dt in years); both 0: no erosion
+    double d_dt_m2 = 0.0;        // diffusivity * (dt in years), m^2; 0: no diffusion
+    bool erodes() const { return k_dt != 0.0 || k_dt_sediment != 0.0; }
     bool diffuses() const { return d_dt_m2 != 0.0; }
 };
 
@@ -75,8 +76,11 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
     if (world.sediment.nx() != bedrock.nx() || world.sediment.ny() != bedrock.ny()) {
         throw std::invalid_argument("advance: bedrock and sediment are on different grids");
     }
-    if (!(std::isfinite(erosion.k) && erosion.k >= 0.0)) {
-        throw std::invalid_argument("advance: erosion k must be finite and at least 0");
+    for (const double k : {erosion.k, erosion.k_sediment}) {
+        if (!(std::isfinite(k) && k >= 0.0)) {
+            throw std::invalid_argument(
+                "advance: erosion k and k_sediment must be finite and at least 0");
+        }
     }
     if (!(erosion.m >= 0.0 && erosion.m <= 2.0)) {
         throw std::invalid_argument("advance: erosion m must be between 0 and 2");
@@ -84,12 +88,16 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
     if (!(erosion.n >= 0.5 && erosion.n <= 4.0)) {
         throw std::invalid_argument("advance: erosion n must be between 0.5 and 4");
     }
-    if (!(erosion.g >= 0.0 && erosion.g <= max_deposition_g)) {
-        static_assert(max_deposition_g == 10.0, "the message states it");
-        throw std::invalid_argument("advance: erosion g must be between 0 and 10");
+    for (const double g : {erosion.g, erosion.g_sediment}) {
+        if (!(g >= 0.0 && g <= max_deposition_g)) {
+            static_assert(max_deposition_g == 10.0, "the message states it");
+            throw std::invalid_argument(
+                "advance: erosion g and g_sediment must be between 0 and 10");
+        }
     }
     amounts.k_dt = erosion.k * (dt_s / seconds_per_year);
-    if (!std::isfinite(amounts.k_dt)) {
+    amounts.k_dt_sediment = erosion.k_sediment * (dt_s / seconds_per_year);
+    if (!(std::isfinite(amounts.k_dt) && std::isfinite(amounts.k_dt_sediment))) {
         throw std::invalid_argument("advance: erosion in one step is not finite");
     }
     if (!(delta.topset_slope >= min_delta_slope && delta.topset_slope <= max_topset_slope &&
@@ -246,7 +254,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     }
     find_water(step, world, boundary, water, timings);
     if (erodes) {
-        check_erosion_overflow(step.drainage().area_m2, erosion, step.amounts.k_dt,
+        // F grows with k, so the larger of the two materials' is enough.
+        check_erosion_overflow(step.drainage().area_m2, erosion,
+                               std::max(step.amounts.k_dt, step.amounts.k_dt_sediment),
                                largest_height_m);
         step.after_uplift = step.surface;
     }
@@ -260,8 +270,8 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
 }
 
 // ONE EROSION on the working surface. The world is not touched.
-void solve_erosion(PreparedStep& step, const CellRise& rise, const ErosionConfig& erosion,
-                   StepReport& report) {
+void solve_erosion(PreparedStep& step, const Field2D<double>& sediment, const CellRise& rise,
+                   const ErosionConfig& erosion, StepReport& report) {
     const double rise_m = step.amounts.rise_m;
     if (rise_m != 0.0) {
         const auto h_up = step.after_uplift.values();
@@ -270,10 +280,11 @@ void solve_erosion(PreparedStep& step, const CellRise& rise, const ErosionConfig
         }
     }
     const ErosionReport eroded = erode_and_deposit(
-        step.surface, step.after_uplift, step.fill(), step.routing(), step.drainage().area_m2,
-        step.drainage().upstream_cells,
+        step.surface, step.after_uplift, sediment, step.fill(), step.routing(),
+        step.drainage().area_m2, step.drainage().upstream_cells,
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
-         .rise_m = rise_m},
+         .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
+         .g_sediment = erosion.g_sediment},
         step.space, step.lakes);
     // step.space holds the flux of the final heights, until diffusion reuses it.
     for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
@@ -417,7 +428,8 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (step.amounts.erodes()) {
         const ScopedTimer timer("erosion", timings);
-        solve_erosion(step, rise, erosion, report);
+        // The sediment is still that of the step's start: the layers change later.
+        solve_erosion(step, world.sediment, rise, erosion, report);
     }
     {
         const ScopedTimer timer("uplift", timings);

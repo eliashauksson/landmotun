@@ -30,7 +30,8 @@ constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "sout
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_inland_m", "fade_offshore_m"};
-constexpr std::array<std::string_view, 4> erosion_keys = {"k", "m", "n", "g"};
+constexpr std::array<std::string_view, 6> erosion_keys = {"k", "m",          "n",
+                                                          "g", "k_sediment", "g_sediment"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 constexpr std::array<std::string_view, 2> delta_keys = {"topset_slope", "foreset_slope"};
 
@@ -288,6 +289,8 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "m = " + toml_float(config.erosion.m) + "\n";
     out += "n = " + toml_float(config.erosion.n) + "\n";
     out += "g = " + toml_float(config.erosion.g) + "\n";
+    out += "k_sediment = " + toml_float(config.erosion.k_sediment) + "\n";
+    out += "g_sediment = " + toml_float(config.erosion.g_sediment) + "\n";
     out += "\n[hillslope]\n";
     out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
     out += "\n[delta]\n";
@@ -303,7 +306,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 17> numbers = {{
+    const std::array<std::pair<const char*, double>, 19> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -318,6 +321,8 @@ void check_config(const Config& config) {
         {"[erosion] m", config.erosion.m},
         {"[erosion] n", config.erosion.n},
         {"[erosion] g", config.erosion.g},
+        {"[erosion] k_sediment", config.erosion.k_sediment},
+        {"[erosion] g_sediment", config.erosion.g_sediment},
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
@@ -343,17 +348,17 @@ void check_config(const Config& config) {
 
 namespace {
 
-// A record saved before S31 has no fade keys, and its world no uplift map: no
-// fade. format_config wrote its [uplift] header on a line of its own, so the
-// two keys are put right after it.
-std::string with_fade_keys(const std::string& text) {
-    constexpr std::string_view header = "\n[uplift]\n";
+// text with lines, which begin with key, put right after the header of their
+// section, if text has that section and not the key. format_config writes a
+// header on a line of its own. For records older than a key.
+std::string with_keys(const std::string& text, std::string_view header, std::string_view lines) {
+    const std::string_view key = lines.substr(0, lines.find(' '));
     const std::size_t at = text.find(header);
-    if (at == std::string::npos || text.find("fade_inland_m") != std::string::npos) {
+    if (at == std::string::npos || text.find(key) != std::string::npos) {
         return text;
     }
     std::string out = text;
-    out.insert(at + header.size(), "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
+    out.insert(at + header.size(), lines);
     return out;
 }
 
@@ -361,7 +366,14 @@ std::string with_fade_keys(const std::string& text) {
 
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const DeltaConfig& if_no_delta) {
-    std::string record = with_fade_keys(text);
+    // Before S31 there were no fade keys, and the world had no uplift map: no fade.
+    const std::string faded =
+        with_keys(text, "\n[uplift]\n", "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
+    // Before S33 sediment was eroded as bedrock. Zeros hold the places, so that
+    // the rest of the record is read.
+    std::string record =
+        with_keys(faded, "\n[erosion]\n", "k_sediment = 0.0\ng_sediment = 0.0\n");
+    const bool one_material = record != faded;
     const bool has_delta = record.find("\n[delta]\n") != std::string::npos;
     if (!has_delta) {
         // Any valid values, so that the rest of the record is read.
@@ -370,6 +382,10 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     Config config = parse_config(record, source);
     if (!has_delta) {
         config.delta = if_no_delta;
+    }
+    if (one_material) {
+        config.erosion.k_sediment = config.erosion.k;
+        config.erosion.g_sediment = config.erosion.g;
     }
     return config;
 }
@@ -443,6 +459,8 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.erosion.m = erosion.between("m", 0.0, 2.0);
     config.erosion.n = erosion.between("n", 0.5, 4.0);
     config.erosion.g = erosion.between("g", 0.0, max_deposition_g);
+    config.erosion.k_sediment = erosion.non_negative("k_sediment");
+    config.erosion.g_sediment = erosion.between("g_sediment", 0.0, max_deposition_g);
 
     const TableReader hillslope(doc, "hillslope", source);
     config.hillslope.diffusivity_m2_per_yr = hillslope.non_negative("diffusivity_m2_per_yr");

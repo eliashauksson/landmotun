@@ -57,9 +57,9 @@ std::string save(const ControlsState& state) {
 
 std::string export_files(const ControlsState& state) {
     const lm::Field2D<double>& z = state.map.elevation;
-    // The same files as `lmcli generate`. The height map is the ground
-    // surface, bedrock and sediment together.
-    lm::write_exports(state.export_dir, z, lm::hillshade(z), state.map.config_text);
+    // The same files as `lmcli generate`, plus sediment.pgm if there is sediment.
+    lm::write_exports(state.export_dir, z, state.map.world.sediment, lm::hillshade(z),
+                      state.map.config_text);
     return "exported to " + state.export_dir;
 }
 
@@ -104,6 +104,7 @@ const char* overlay_name(lm::Overlay overlay) {
         case lm::Overlay::rivers: return "rivers";
         case lm::Overlay::log_area: return "log drainage area";
         case lm::Overlay::uplift: return "uplift factor";
+        case lm::Overlay::sediment: return "sediment";
     }
     return "?";
 }
@@ -150,13 +151,14 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
 }
 
 // Whether an overlay can be chosen: the drainage ones need the area texture, the
-// uplift map its own.
+// uplift map and the sediment their own.
 bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
     switch (overlay) {
         case lm::Overlay::off: return true;
         case lm::Overlay::rivers:
         case lm::Overlay::log_area: return renderer.has_drainage_overlay();
         case lm::Overlay::uplift: return renderer.has_uplift_overlay();
+        case lm::Overlay::sediment: return renderer.has_sediment_overlay();
     }
     return false;
 }
@@ -166,8 +168,9 @@ bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
 void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode mode) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
     if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
-        for (const lm::Overlay choice : {lm::Overlay::off, lm::Overlay::rivers,
-                                         lm::Overlay::log_area, lm::Overlay::uplift}) {
+        for (const lm::Overlay choice :
+             {lm::Overlay::off, lm::Overlay::rivers, lm::Overlay::log_area, lm::Overlay::uplift,
+              lm::Overlay::sediment}) {
             ImGui::BeginDisabled(!overlay_available(renderer, choice));
             if (ImGui::Selectable(overlay_name(choice), choice == renderer.overlay())) {
                 renderer.set_overlay(choice);
@@ -193,12 +196,22 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
         } else {
             ImGui::Text("colour: 0 (purple) to 1 (yellow) of the uplift rate");
         }
+    } else if (renderer.overlay() == lm::Overlay::sediment) {
+        if (mode == ViewMode::terrain_3d) {
+            ImGui::TextDisabled("in 3D, sediment shows as a sand tint");
+        } else {
+            ImGui::Text("colour: %.3g m or less (purple) to %.3g m or more (yellow)",
+                        lm::sediment_scale_low_m, lm::sediment_scale_high_m);
+        }
     }
     if (!renderer.has_drainage_overlay()) {
         ImGui::TextDisabled("no drainage overlay: the GPU could not hold it");
     }
     if (!renderer.has_uplift_overlay()) {
         ImGui::TextDisabled("no uplift map: this world has none, or the GPU could not hold it");
+    }
+    if (!renderer.has_sediment_overlay()) {
+        ImGui::TextDisabled("no sediment overlay or tint: the GPU could not hold it");
     }
 }
 
@@ -277,8 +290,8 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
     if (!cell) {
         ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
                                                      : "cell: the probe works in 2D only");
-        for (const char* label : {"x, y:", "elevation:", "lake depth:", "area:",
-                                  "discharge:", "flow:", "uplift:"}) {
+        for (const char* label : {"x, y:", "elevation:", "bedrock + sediment:", "lake depth:",
+                                  "area:", "discharge:", "flow:", "uplift:"}) {
             ImGui::TextDisabled("%s", label);
         }
         return;
@@ -290,6 +303,8 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
     ImGui::Text("cell (%d, %d)", i, j);
     ImGui::Text("x %.3f km, y %.3f km", pointer->x / 1000.0, pointer->y / 1000.0);
     ImGui::Text("elevation %.2f m  (%s)", z, lm::python_float(z).c_str());
+    ImGui::Text("bedrock %.2f m + sediment %.4g m", map.world.bedrock.at(i, j),
+                map.world.sediment.at(i, j));
 
     const bool sea = map.water->fill.sea.at(i, j) != 0;
     const double depth = map.water->fill.lake_depth.at(i, j);
@@ -405,6 +420,8 @@ void settings_section(lm::Config& settings, bool run_locked) {
     number_row("erosion", "m", settings.erosion.m);
     number_row("erosion", "n", settings.erosion.n);
     number_row("erosion", "g", settings.erosion.g);
+    number_row("erosion", "k_sediment", settings.erosion.k_sediment);
+    number_row("erosion", "g_sediment", settings.erosion.g_sediment);
     ImGui::EndDisabled();
 
     ImGui::SeparatorText("Hillslope settings");
@@ -518,9 +535,11 @@ void update_camera(ViewState& views, const lm::Field2D<double>& surface,
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
     renderer.upload(next.elevation, next.water->fill, next.water->drainage.area_m2,
-                    next.water->routing.receiver, next.world.uplift_factor);
-    if (renderer.overlay() == lm::Overlay::uplift && !renderer.has_uplift_overlay()) {
-        renderer.set_overlay(lm::Overlay::off);  // a file saved before the map existed
+                    next.water->routing.receiver, next.world.uplift_factor, next.world.sediment);
+    // Uplift: a file saved before the map existed. Sediment: no room on the GPU.
+    if ((renderer.overlay() == lm::Overlay::uplift && !renderer.has_uplift_overlay()) ||
+        (renderer.overlay() == lm::Overlay::sediment && !renderer.has_sediment_overlay())) {
+        renderer.set_overlay(lm::Overlay::off);
     }
     state.map = std::move(next);
 }

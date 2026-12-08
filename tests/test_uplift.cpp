@@ -313,7 +313,7 @@ TEST_CASE("without a fade a run gives the ground of a world with no map, bit for
     // step) and a frozen no-fade map are the same rule. Later steps differ where
     // a delta made land: the map holds it at 0, M3's rule raises it.
     const lm::Config config = terrain_config();
-    const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, 0.5};
+    const lm::ErosionConfig erosion = one_material(1e-5, 0.5, 1.0, 0.5);
     const lm::HillslopeConfig creep{0.01};
     World with_map = lm::generate_world(config);
     World without_map = with_map;
@@ -341,7 +341,7 @@ TEST_CASE("the ledger closes with uplift on the sea bed, and the sea bed rises",
         const lm::DepressionFill fill = lm::fill_depressions(start, config.boundary);
         std::size_t raised_sea = 0;
         lm::CommandQueue none;
-        const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, g};
+        const lm::ErosionConfig erosion = one_material(1e-5, 0.5, 1.0, g);
         const lm::RunResult result = lm::run(world, none, config.boundary, erosion,
                                              lm::HillslopeConfig{0.01}, test_delta, 500.0 * year, 30);
         for (std::size_t k = 0; k < start.size(); ++k) {
@@ -358,7 +358,7 @@ TEST_CASE("the ledger closes with uplift on the sea bed, and the sea bed rises",
 TEST_CASE("with a fade, a run saved and continued gives the same world as one run",
           "[sim][uplift][evolution]") {
     const lm::Config config = faded_config();
-    const lm::ErosionConfig erosion{1e-5, 0.5, 1.0, 0.5};
+    const lm::ErosionConfig erosion = one_material(1e-5, 0.5, 1.0, 0.5);
     const lm::HillslopeConfig creep{0.01};
     World whole = lm::generate_world(config);
     World first = whole;

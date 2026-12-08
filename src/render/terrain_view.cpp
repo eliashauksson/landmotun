@@ -33,6 +33,8 @@ void set_look(GLuint program) {
     set_vec3(program, "u_water_colour", colour(terrain_water_colour));
     set("u_rock_starts_cos", rock_starts_cos);
     set("u_all_rock_cos", all_rock_cos);
+    set_vec3(program, "u_sand_colour", colour(sand_colour));
+    set("u_sand_full", sand_full_m);
     glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
     glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
     set("u_river_half_width_cells", river_half_width_cells);
@@ -92,6 +94,7 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glProgramUniform1f(program, uniform("u_inverse_land_height"),
                        land_height > 0.0 ? static_cast<float>(1.0 / land_height) : 0.0f);
     glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);
+    glProgramUniform1i(program, uniform("u_has_sediment"), map.sediment_texture() != 0 ? 1 : 0);
     // Rivers only: the log of the drainage area is drawn in 2D alone.
     // The flow texture is made only with the area texture.
     const bool rivers = map.overlay() == Overlay::rivers && map.flow_texture() != 0;
@@ -128,6 +131,7 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glBindTextureUnit(1, map.water_texture());  // 0 unbinds
     glBindTextureUnit(2, map.area_texture());
     glBindTextureUnit(3, map.flow_texture());
+    glBindTextureUnit(4, map.sediment_texture());
     // One triangle strip, west to east, for each band between two mesh rows.
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * columns, rows - 1);
     glBindVertexArray(0);

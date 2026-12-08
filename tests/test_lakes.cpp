@@ -162,7 +162,7 @@ TEST_CASE("the rock ledger closes with lakes filling, at two cell sizes, with an
             World world = lm::generate_world(config);
             lm::CommandQueue none;
             const lm::RunResult result = lm::run(world, none, config.boundary,
-                                                 {1e-4, 0.5, 1.0, g}, {0.5}, test_delta, 700.0 * year, 20);
+                                                 one_material(1e-4, 0.5, 1.0, g), {0.5}, test_delta, 700.0 * year, 20);
             CAPTURE(result.rock.residual(), result.rock_limit_m3);
             CHECK(result.rock_balances());
             CHECK(result.lake_river_m3.value() > 0.0);
@@ -180,7 +180,7 @@ TEST_CASE("the rock ledger closes with lakes filling, at two cell sizes, with an
 
 TEST_CASE("a run in two parts gives the world of one run, with lakes", "[sim][lakes]") {
     const lm::Config config = terrain_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 1.0};
+    const lm::ErosionConfig erosion = one_material(1e-4, 0.5, 1.0, 1.0);
     World whole = lm::generate_world(config);
     World parts = whole;
     lm::CommandQueue none;
@@ -221,7 +221,7 @@ TEST_CASE("under uplift no lake stays a rounding deep", "[sim][lakes]") {
     std::vector<char> was_shallow(world.bedrock.size(), 0);
     int stayed = 0;
     for (int step = 0; step < 40; ++step) {
-        lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0, 1.0}, {0.5}, test_delta, 700.0 * year, 1);
+        lm::run(world, none, config.boundary, one_material(1e-4, 0.5, 1.0, 1.0), {0.5}, test_delta, 700.0 * year, 1);
         const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), config.boundary);
         const auto depth = fill.lake_depth.values();
         for (std::size_t c = 0; c < depth.size(); ++c) {

@@ -103,15 +103,13 @@ No test covers whether the terrain looks right. The noise and terrain images wer
 
 | File | Content |
 |---|---|
-| `bedrock.pgm` + `bedrock.toml` | 16-bit heights, `z = offset + scale * code`. Error at most `scale / 2` (about 1 cm for a 1400 m range). |
+| `ground.pgm` + `ground.toml` | 16-bit heights of the ground (bedrock plus sediment), `z = offset + scale * code`. Error at most `scale / 2` (about 1 cm for a 1400 m range). |
 | `hillshade.png` | Lambert shading with Horn slopes, sun from 315° at 45°, true vertical scale, no cast shadows. Outermost cells are flattened. |
 | `colour.png` | Colour ramp from the map's lowest to highest point, times the hillshade. Colours say nothing about sea level. |
 | `config.toml` | The full config, with the program version in a comment. Running it again reproduces the map with the same program. |
 | `world.lmsnap` | Only with `--save`: the world (`bedrock` and `sediment` as float64, time, RNG state, config text). Format: `src/io/snapshot.hpp`. |
 
-The app's Save writes the same snapshot format. Its Export writes the other five files through the same function as `lmcli` (`write_exports`).
-
-**One difference for later:** `lmcli generate` exports `bedrock` as `bedrock.pgm`, while the app exports the total elevation (`bedrock + sediment`). The two are equal for initial terrain, which has no sediment, but not for a stepped world that holds some. S33 decides what the file holds.
+The app's Save writes the same snapshot format. Its Export writes the other files through the same function as `lmcli` (`write_exports`), and for a world that holds sediment `sediment.pgm` + `sediment.toml`, its thickness. A new world has none.
 
 ## References
 

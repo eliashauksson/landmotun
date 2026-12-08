@@ -38,7 +38,7 @@ constexpr double edge_margin_px = 1.0 / 128.0;
 
 constexpr std::size_t branch_count = static_cast<std::size_t>(Branch::count);
 constexpr std::array<const char*, branch_count> branch_names = {
-    "land", "water", "rock", "unlit", "river", "river capped", "last band"};
+    "land", "water", "rock", "unlit", "river", "river capped", "last band", "sand", "part sand"};
 
 using Branches = std::array<std::size_t, branch_count>;
 using Shows = std::bitset<branch_count>;  // what one pixel shows
@@ -93,6 +93,7 @@ struct Vertex {
     double water_depth = 0.0;
     double slope_x = 0.0;  // true dz/dx
     double slope_y = 0.0;
+    double sand = 0.0;  // share of the sediment tint
 };
 
 // One view of one scene on the CPU: the mesh and what the shading reads.
@@ -203,6 +204,7 @@ void Reference::add_vertices(const lm::MapExtent& extent, const lm::mat4& mvp) {
             const int j = lm::mesh_vertex_cell(row, extent.ny, stride_);
             Vertex v;
             v.elevation = scene_.z(i, j);
+            v.sand = std::clamp(scene_.sediment(i, j) / lm::sand_full_m, 0.0, 1.0);
             v.water_depth = lm::vertex_water_depth(scene_.z, water_, column, row, stride_);
             // The normal is (-p, -q, 1) normalised.
             const lm::vec3 n = lm::mesh_normal(scene_.z, i, j, stride_, 1.0);
@@ -416,8 +418,9 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         const Rgb ground =
             lm::ramp_colour((elevation - lm::sea_level_m) * inverse_land_height_);
         const Rgb rock = lm::ramp_colour(0.8);  // the ramp's grey, its fifth stop
+        const double sand = value([](const Vertex& v) { return v.sand; });
         for (std::size_t c = 0; c < 3; ++c) {
-            albedo[c] = std::lerp(ground[c], rock[c], bare);
+            albedo[c] = std::lerp(std::lerp(ground[c], rock[c], bare), lm::sand_colour[c], sand);
         }
         normal = lm::normalize(
             lm::vec3{-view_.exaggeration * p, -view_.exaggeration * q, 1.0});
@@ -425,6 +428,11 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         mark(pixel.shows, Branch::land);
         if (bare > 0.0) {
             mark(pixel.shows, Branch::rock);
+        }
+        if (sand > 0.999) {
+            mark(pixel.shows, Branch::sand);
+        } else if (sand > 0.001) {
+            mark(pixel.shows, Branch::part_sand);
         }
         if (lm::dot(normal, to_sun) <= 0.0) {
             mark(pixel.shows, Branch::unlit);
@@ -506,7 +514,7 @@ void compare(const std::vector<Reference::Pixel>& cpu, const lm::OffscreenImage&
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map,
                        const lm::TerrainRenderer& terrain) {
-    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {});
+    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment);
     map.set_river_threshold_m2(scene_river_threshold_m2);
     map.set_overlay(scene.rivers ? lm::Overlay::rivers : lm::Overlay::off);
     SceneResult result;

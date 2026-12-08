@@ -6,7 +6,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 
 ![3D view of an eroded landscape with mountain ridges, river valleys and the lowland plains around them](docs/images/hero-3d.jpg)
 
-*The default map after 500 000 simulated years, in the 3D view (vertical exaggeration 2×).*
+*The default map after 500 000 simulated years, in the 3D view (vertical exaggeration 2×). The sand-coloured plains are ground under sediment.*
 
 ## Before and after
 
@@ -30,7 +30,8 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 **Landscape evolution**
 - Tectonic uplift at a set rate, fading from the coast out to sea by an uplift map (so the shallow sea floor rises and the coast moves out).
 - River incision by the stream power law, solved implicitly (slope exponent `n` from 0.5 to 4).
-- River deposition (Yuan et al. 2019), off by default (`[erosion] g`). Bedrock and sediment are kept apart, and rivers and creep take sediment first.
+- River deposition (Yuan et al. 2019), off by default (`[erosion] g`, `g_sediment`).
+- Bedrock and sediment are kept apart: rivers and creep take sediment first, and each has its own erodibility and deposition coefficient (sediment erodes twice as readily by default).
 - Hillslope soil creep (linear diffusion).
 - Lakes fill: the sediment that rivers and creep bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
 - Deltas: what rivers and creep bring to the sea stays there around each river mouth, with a gentle top and a steeper front, and the coast moves out.
@@ -39,7 +40,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 
 **Viewing and tools**
 - Interactive app: 2D map with pan, zoom and a cell probe; 3D view with an orbit camera, lighting and haze, heights drawn 2× taller by default (1× is true scale).
-- River, lake, log drainage area and uplift factor overlays.
+- River, lake, log drainage area, uplift factor and sediment thickness overlays; the 3D view tints ground under sediment sand-coloured, and the probe splits the elevation into bedrock and sediment.
 - Play, pause and single-step through geological time, with the simulation on its own thread.
 - Built-in help for the settings (hover `(?)`, or press `F1`).
 - Headless command-line tool, `lmcli`, for scripted runs.
@@ -131,13 +132,13 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | 2D: drag, wheel, hover | Pan, zoom, probe a cell |
 | 3D: drag, right-drag, wheel | Orbit, pan, zoom |
 
-The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**; the two fade settings shape the uplift map of a *new* world only, and Apply uplift changes the rate, not the map. The overlay combo's **uplift factor** shows the map in 2D, and the probe gives the factor and the rate of the cell. **Play** and **Step** are refused while any settings section is invalid.
+The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**; the two fade settings shape the uplift map of a *new* world only, and Apply uplift changes the rate, not the map. The overlay combo's **uplift factor** shows the map in 2D, and the probe gives the factor and the rate of the cell; **sediment** shows the thickness of the sediment, from 1 cm to 100 m on a log scale. **Play** and **Step** are refused while any settings section is invalid.
 
 ## Using the command line
 
 | Command | Does |
 |---|---|
-| `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap, `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
+| `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap (`ground.pgm`), `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
 | `lmcli route <config> [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings |
 | `lmcli run <config> [--from <file>] --years N --save <file> [--routing]` | Step a world `N` years on and print the rock ledger |
 | `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
@@ -155,7 +156,7 @@ build/release/bin/lmcli info out/b.lmsnap
 
 ## Configuration
 
-A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so a config written before deltas needs a `[delta]` section added (copy it from the default).
+A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, and `[erosion] k_sediment` and `g_sediment` if written before sediment had its own. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
 
 | Section | Sets |
 |---|---|
@@ -165,7 +166,7 @@ A map and its processes are described by a small TOML file. Copy [`configs/defau
 | `[climate]` | Rain |
 | `[time]` | Length of a time step |
 | `[uplift]` | Uplift rate, and the widths of the fade of the uplift map (inland and offshore of the coast) |
-| `[erosion]` | Stream power `k`, `m` and `n`, and deposition `g` |
+| `[erosion]` | Stream power `m` and `n`; erodibility `k` and deposition `g` of bedrock, `k_sediment` and `g_sediment` of sediment |
 | `[hillslope]` | Soil creep diffusivity |
 | `[delta]` | The slopes of a delta's top and front |
 
@@ -208,6 +209,7 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 - A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
 - A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas do not change this.
 - Creep from a lake's shore down into the lake fills it; creep out of a lake's cells onto its shore is not taken from the lake.
+- A cell's erodibility and deposition coefficient are fixed for a step by the sediment it starts with (bedrock's when bare, sediment's from 1 m, in proportion between). So a step that cuts through a cover keeps the cover's values to its end, and the result there depends on the step length.
 - With `g` above 0 a step takes several times longer, and a large `g` with a long time step can be refused.
 - Rain does not affect erosion, which uses drainage area.
 - Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.

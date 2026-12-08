@@ -11,6 +11,9 @@
 // where Q, in metres of height over one cell, is the sum of U - dh/dt over the
 // catchment of the cell and N the number of cells in that catchment
 // (Drainage::upstream_cells, the cell itself included). g has no unit.
+// BEDROCK AND SEDIMENT each have their own k and g (S33): k and g are
+// bedrock's, k_sediment and g_sediment sediment's. THE TWO MATERIALS says which
+// a cell takes.
 //
 // A DEPARTURE FROM THE PAPER (decided 2026-12-05): Q here includes the cell's
 // own U - dh/dt, as the integral of Eq. 11 does. The paper's grid form (Eqs. 13
@@ -53,6 +56,7 @@
 //     step, or, for a dry outlet cell, its ground. Otherwise b = h[r], which has
 //     its new height already. Slopes are taken from heights and water levels,
 //     never from the routing surface, whose slopes on flats are made by epsilon.
+//   - k_dt and g below are the cell's own, by THE TWO MATERIALS.
 //   - a = g / double(N[c]), and h_dep = h_up[c] + (a * q_in[c]) / (1.0 + a): the
 //     height the cell would have with deposition but no erosion.
 //   - If h_dep <= b, there is no erosion: h = h_dep. This happens on a plateau,
@@ -70,12 +74,26 @@
 //   z are counted. h = z.
 // With g = 0, a is 0, so h_dep is h_up and F and G are undivided, bit for bit:
 // the erosion of M3.
+//
+// THE TWO MATERIALS (S33). Each cell takes one k_dt and one g for the whole
+// step, from s, its sediment at the start of the step:
+//   cover = std::min(1.0, s / full_cover_m)
+//   k_dt  = bedrock's k_dt + cover * (sediment's k_dt - bedrock's k_dt)
+//   g     = bedrock's g    + cover * (sediment's g    - bedrock's g)
+// So bare rock has bedrock's values, a cover of full_cover_m (1 m) or more has
+// sediment's (to rounding), and equal values give one material bit for bit. They
+// stay as they are through the passes, so the passes converge as with one
+// material. A step that cuts through a cover keeps the values it started with.
+// Decided 2026-12-08. Changing material within the step was tried and dropped:
+// where sediment was the harder, either the passes never settled or bare rock
+// took sediment's values.
+//
 // K is in m^(1 - 2m) per year (m = 0.5: 1/yr), A in m^2, S has no unit, so n
 // does not change K's unit.
 //
 // PASSES. Before the first pass, h is the ground at the start of the step, as
 // the paper starts, except that base-level and lake cells are at h_up. With
-// g = 0 there is exactly one pass. Otherwise the tolerance is set after the
+// both g = 0 there is exactly one pass. Otherwise the tolerance is set after the
 // first pass:
 //   H     = the largest |h_up| over all cells
 //   ref   = the larger of rise_m (the uplift of the step) and the first pass's
@@ -93,13 +111,14 @@
 // max_deposition_passes do not reach that, or a change is not finite, the
 // erosion fails. The paper proves convergence for g <= 1 and n = 1, for its own
 // grid form, and only shows it beyond; the proof does not carry over to the form
-// used here as it stands, so convergence rests on the cases tried.
+// used here as it stands, so convergence rests on the cases tried, two materials
+// among them.
 //
 // NEGATIVE FLUX. With the passes converged exactly, every cell passes on at
 // least 0. Stopped at tol, a cell passes on at least -(N - 1) * tol, up to
 // rounding. A cell that receives a negative flux has h_dep below h_up, by less
-// than g * tol, and where h_up is at or just above b it can end that much below
-// b.
+// than (the larger g) * tol, and where h_up is at or just above b it can end that
+// much below b.
 //
 // SLOPE EXPONENT. With x = z - b and x_up = h_dep - b > 0, the implicit step is
 //   x + G * x^n = x_up.
@@ -162,13 +181,20 @@ inline constexpr double deposition_tolerance = 1e-4;
 inline constexpr double deposition_floor_spacings = 16.0;
 inline constexpr int max_deposition_passes = 100;
 
+// The cover of THE TWO MATERIALS from which a cell has sediment's values, m.
+inline constexpr double full_cover_m = 1.0;
+
 // The numbers of ONE EROSION.
 struct ErosionLaw {
-    double k_dt = 0.0;    // k * (dt in years), >= 0
+    double k_dt = 0.0;    // bedrock's k * (dt in years), >= 0
     double m = 0.0;       // area exponent, 0..2
     double n = 1.0;       // slope exponent, 0.5..4
-    double g = 0.0;       // deposition coefficient, 0..max_deposition_g
+    double g = 0.0;       // bedrock's deposition coefficient, 0..max_deposition_g
     double rise_m = 0.0;  // the uplift of the step, for the tolerance of PASSES
+    // Sediment's k * (dt in years) and g, as above. -1 is refused, so that a law
+    // built without them fails.
+    double k_dt_sediment = -1.0;
+    double g_sediment = -1.0;
 };
 
 // What one erosion did. Volumes are dx2 times compensated sums.
@@ -189,7 +215,8 @@ struct ErosionReport {
 };
 
 // ONE EROSION with its PASSES. surface holds the ground at the start of the step
-// on entry and the new ground on return; after_uplift is h_up. fill and routing
+// on entry and the new ground on return; after_uplift is h_up and sediment the
+// thickness at the start of the step (s of THE TWO MATERIALS). fill and routing
 // are those of the ground at the start of the step, area_m2 and upstream_cells
 // are on their grid: for each cell the drainage area in m^2 and N, from
 // accumulate_drainage or, in a test, made up. q_in is working space, which is
@@ -198,14 +225,16 @@ struct ErosionReport {
 // mouth cells (sim/deltas.hpp).
 // Throws std::invalid_argument, before surface changes, for grids that differ, a
 // k_dt that is not finite or is negative, an m outside 0..2, an n outside
-// 0.5..4, a g outside 0..max_deposition_g or a rise that is not finite or is
-// negative or lakes of another grid; std::runtime_error, with surface part done,
+// 0.5..4, a g outside 0..max_deposition_g (k_dt_sediment and g_sediment are
+// held to the same) or a rise that is not finite or is negative or lakes of
+// another grid; std::runtime_error, with surface part done,
 // if PASSES fail. lakes (empty for none: lake cells then pass everything on) get
 // pending and river written: river holds what each group took at the final
 // heights. Overflow of F is not checked here: advance does it, with the numbers
 // of this step.
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
-                                const DepressionFill& fill, const FlowRouting& routing,
+                                const Field2D<double>& sediment, const DepressionFill& fill,
+                                const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
                                 const ErosionLaw& law, std::vector<double>& q_in,

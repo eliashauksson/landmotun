@@ -8,7 +8,7 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 
     dz/dt = U - K * A^m * S^n + (g / N) * Q + D * lap(z)
 
-`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` the law is detachment-limited: nothing is put down. Lakes and the sea keep what is brought to them (steps 6 and 7). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
+`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` (both materials') the law is detachment-limited: nothing is put down. Bedrock and sediment have their own `K` and `g` (below). Lakes and the sea keep what is brought to them (steps 6 and 7). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
 
 ## One step
 
@@ -19,7 +19,8 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
    - Other `n`: `x = z - b` solves `x + G * x^n = h - b`, `G = K * dt * A^m / (d^n * (1 + a))`, by Newton's method inside a bracket.
    - Where `h <= b` there is no erosion and `z = h`. Otherwise `z` lies between `b` and `h`.
    - No erosion and no deposit on base-level cells and lake cells; a lake cell passes `q` on. Where lake cells pass it on to a cell that is not a lake cell (the lake's exit), the lake keeps as much of it as it has room for (`sim/lakes.hpp`, RIVER CAPTURE); the rest joins the exit's flux.
-   - With `g > 0`, `q` depends on the new heights of the cells upstream, so the sweep is repeated (Gauss-Seidel) until no height changes by more than 1e-4 of the larger of `U * dt` and the first pass's largest change (Yuan et al. use `U * dt` alone, which asks for ever more as `U` goes to 0). 100 passes without that refuse the step. With `g = 0` there is one pass.
+   - With `g > 0`, `q` depends on the new heights of the cells upstream, so the sweep is repeated (Gauss-Seidel) until no height changes by more than 1e-4 of the larger of `U * dt` and the first pass's largest change (Yuan et al. use `U * dt` alone, which asks for ever more as `U` goes to 0). 100 passes without that refuse the step. With both materials' `g` at 0 there is one pass.
+   - **Two materials:** `K` and `g` above are the cell's own, fixed for the whole step from the sediment `s` it starts with: with `c = min(1, s / 1 m)`, each is the bedrock value plus `c` times (sediment's value minus bedrock's). Bare rock has bedrock's, 1 m of cover or more sediment's. This is a simple rule of ours, not from a source: the 1 m is arbitrary, and a step that cuts through a cover keeps the values it started with, so the result near a thin cover depends on the step length.
 4. **Layers:** the ground is `bedrock + sediment`. Rivers and creep take sediment first, then bedrock, and whatever they put down is sediment. Only uplift raises bedrock.
 5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge. Creep into a lake cell is added to the lake's volume, and what does not fit leaves.
 6. **Lakes fill:** after diffusion, each lake takes what the rivers brought it and what creep gave it, up to its room, and every cell of it rises by the same fraction of its depth (`sim/lakes.hpp`).
@@ -52,15 +53,17 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[uplift] rate_m_per_yr` | finite, ≥ 0 | 0.001 | `U`; starting value of a new world |
 | `[uplift] fade_inland_m` | finite, ≥ 0 | 2000 | Distance inland of the starting coast from which the map is 1; only shapes a new world |
 | `[uplift] fade_offshore_m` | finite, ≥ 0 | 5000 | Distance out to sea from which the map is 0; only shapes a new world |
-| `[erosion] k` | finite, ≥ 0 | 1e-5 | `K`, in m^(1 − 2m) per year whatever `n` is; 0 switches erosion off |
+| `[erosion] k` | finite, ≥ 0 | 1e-5 | `K` of bedrock, in m^(1 − 2m) per year whatever `n` is; erosion is off with this and `k_sediment` both 0 |
+| `[erosion] k_sediment` | finite, ≥ 0 | 2e-5 | `K` of sediment. The default, twice bedrock's, has no source |
 | `[erosion] m` | 0 to 2 | 0.5 | Area exponent |
 | `[erosion] n` | 0.5 to 4 | 1 | Slope exponent |
-| `[erosion] g` | 0 to 10 | 0 | Deposition coefficient, no unit; 0 switches deposition off. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
+| `[erosion] g` | 0 to 10 | 0 | Deposition coefficient on bare bedrock, no unit. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
+| `[erosion] g_sediment` | 0 to 10 | 0 | The same on sediment; deposition is off with both 0 |
 | `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
 | `[delta] foreset_slope` | 1e-6 to 10 | 0.05 | Fall of a delta's front beyond its shoreline |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.01 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`) |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K`, `m`, `n`, `g`, `D` and the delta slopes belong to the run's config; uplift, rain and the uplift map belong to the world.
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, `D` and the delta slopes belong to the run's config; uplift, rain and the uplift map belong to the world.
 
 ## Steady state
 
@@ -68,11 +71,11 @@ Where uplift balances erosion and creep is small, each eroding cell satisfies, f
 
     S = ((1 + g) * U / K)^(1/n) * A^(-m/n)
 
-so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 100 m`; with the default creep channels are steeper, by an amount that depends on cell size (Valid range). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
+so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 100 m`; with the default creep channels are steeper, by an amount that depends on cell size (Valid range). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock, sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
 
 ## Valid range
 
-From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates, 1 Myr.
+From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates of that time, 1 Myr. It had one material: sediment was cut at bedrock's `K`. With the default `k_sediment = 2 k` the figures below have not been measured again.
 
 - **Cell size:** accepted is any grid the config accepts. Run in the study: 200, 100 and 50 m. **Results depend on cell size** and are not converged: mean dry height 305, 393 and 558 m (the last still rising). `theta = m/n` holds at all three.
 - **Creep and cell size:** without creep the channel steepness `S * sqrt(A)` is the theoretical 100 m at all three sizes; with the default `D` it is 106, 121 and 165 m.
@@ -98,7 +101,8 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 | Two layers: rivers and creep take sediment first; at g = 0 the ground with creep agrees with the one-layer step of M3 within rounding | `tests/test_deposition.cpp` |
 | Deltas: area of a fan on a flat floor against volume over depth, and a coast turned 45° (area, shoreline length), at 100 and 50 m cells; volume kept and what leaves at edge cells; order of mouths; islands and cut-off sea; ledger on a terrain map | `tests/test_deltas.cpp`; `check_step.py` on `check-64` |
 | Diffusion: decay of a sine hill (discrete factor; continuum rate at second order in `dx`), steady parabola `U x (L - x) / (2D)` under uplift, symmetry bit for bit, closed edges, lakes, sea, ledger | `tests/test_diffusion.cpp` |
-| One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5, with several substeps, at g = 1 and 2, and at g = 1 from a ground with sediment at n = 1 and 0.5 | `tools/python/check_step.py`, run by `ctest` on `check-64` |
+| Two materials: a cell under no, half and full cover by hand at n = 1 and 2; the steady slope of each, sediment softer and harder, cells of 100 and 50 m; ledger and split runs with differing values; equal values keep the bits of one material (the earlier tests) | `tests/test_materials.cpp` |
+| One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5, with several substeps, at g = 1 and 2, at g = 1 from a ground with sediment at n = 1 and 0.5, and with two materials | `tools/python/check_step.py`, run by `ctest` on `check-64` |
 | Fill, routing and drainage of an eroded map against Python | `tools/python/check_routing.py`, run by `ctest` after a 10 000 yr run |
 
 **The rock ledger** compares the change in volume with what went in and out. Its limit allows only for rounding (derived in the headers). It catches a height that changed without being recorded, not a wrong formula.
@@ -111,7 +115,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. The coast moves out through uplift and through deltas.
 - No landslides or slope limit. Outlet cells take no sediment: what rivers or creep bring to them is gone.
-- Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map that is 0.3 % of the fans' volume in the first 100 kyr and 0.6 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 17.0 % of cells at 100 kyr, 0.2 % at 500 kyr.
+- Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map that is 0.4 % of the fans' volume in the first 100 kyr and 0.6 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 16.7 % of cells at 100 kyr, 0.2 % at 500 kyr.
 - A mouth in a small pocket whose only ways on are edge cells has no limit on how high it builds in one step (seen to 57 m on a 256² run of 200 kyr, before edge cells were given the inside floor; not measured since).
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
 - Straight-line distance: land in front of a mouth casts no shadow beyond its own cells.
@@ -121,12 +125,13 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
 - Diffusion raises hollows on dry land; that material becomes `sediment`.
 - A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input.
-- `D` is the same everywhere, and so are `U` and `K`.
+- `D` is the same everywhere, and so is each material's `K`.
+- There is one kind of bedrock and one of sediment; sediment has no grain size, and what a river carries is not sorted by it.
 - Not compared with real landscapes.
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config, after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24). Since S29 (on battery, not comparable with the figures above), 300 steps at 512² take 20.1 s at `g = 0` and 30, 43 and 51 s at `g` = 0.1, 1 and 2, with about 4, 8 and 10 passes a step on average.
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config (with one material, before S33), after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24). Since S29 (on battery, not comparable with the figures above), 300 steps at 512² take 20.1 s at `g = 0` and 30, 43 and 51 s at `g` = 0.1, 1 and 2, with about 4, 8 and 10 passes a step on average.
 
 ## References
 

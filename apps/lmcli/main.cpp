@@ -48,7 +48,7 @@ void print_usage(std::ostream& out) {
            "  noise-image <dir> [--seed N]\n"
            "                    write noise.png, one octave of gradient noise (seed 1)\n"
            "  generate <config> --out <dir> [--save]\n"
-           "                    generate terrain and write bedrock.pgm (+ bedrock.toml),\n"
+           "                    generate terrain and write ground.pgm (+ ground.toml),\n"
            "                    hillshade.png, colour.png and config.toml to <dir>;\n"
            "                    --save adds the snapshot world.lmsnap\n"
            "  route <config> [--save <file.lmsnap> [--routing]]\n"
@@ -172,7 +172,7 @@ int cmd_generate(const fs::path& config_path, const fs::path& dir, bool save) {
 
     const std::string config_text =
         lm::format_config(config, lm::resolved_config_header());
-    std::vector<fs::path> written = lm::write_exports(dir, z, shade, config_text);
+    std::vector<fs::path> written = lm::write_exports(dir, z, world.sediment, shade, config_text);
     if (save) {
         const fs::path snapshot = dir / "world.lmsnap";
         lm::write_snapshot(snapshot, lm::to_snapshot(world, config_text));

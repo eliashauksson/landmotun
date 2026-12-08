@@ -15,13 +15,18 @@
 
 inline constexpr double year = lm::seconds_per_year;
 
+// Sediment eroded as bedrock is: one material.
+inline lm::ErosionConfig one_material(double k, double m, double n, double g = 0.0) {
+    return {k, m, n, g, k, g};
+}
+
 inline const lm::BoundaryConfig all_outlet{lm::EdgeKind::outlet, lm::EdgeKind::outlet,
                                            lm::EdgeKind::outlet, lm::EdgeKind::outlet};
 // West edge an outlet, the rest closed.
 inline const lm::BoundaryConfig west_outlet{lm::EdgeKind::outlet, lm::EdgeKind::closed,
                                             lm::EdgeKind::closed, lm::EdgeKind::closed};
 // No erosion: k = 0 leaves a step as S22 made it.
-inline const lm::ErosionConfig no_erosion{0.0, 0.5, 1.0};
+inline const lm::ErosionConfig no_erosion = one_material(0.0, 0.5, 1.0);
 
 // A flat world at a given height with nothing happening to it.
 inline lm::World flat_world(int nx, int ny, double z, double dx = 100.0) {
@@ -90,7 +95,7 @@ inline std::vector<double> middle_row(const lm::World& world) {
 // One step of dt_s = 1 year (so dt_s / seconds_per_year is exactly 1). With
 // m = 0 and k = dx, F = k * dt / dx = 1 in every cell, and a new height is the
 // mean of the uplifted height and the base: exact for the dyadic heights used.
-inline const lm::ErosionConfig mean_erosion{100.0, 0.0, 1.0};
+inline const lm::ErosionConfig mean_erosion = one_material(100.0, 0.0, 1.0);
 
 // ONE EROSION without deposition (g = 0), in place on surface, which must
 // already hold h_up, with an area that may be made up.
@@ -105,8 +110,12 @@ inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
     upstream_cells.fill(1);
     std::vector<double> q_in;
     lm::LakeGroups no_lakes;  // lake cells pass everything on
-    return lm::erode_and_deposit(surface, after_uplift, fill, routing, area_m2, upstream_cells,
-                                 {.k_dt = k_dt, .m = m, .n = n}, q_in, no_lakes);
+    const lm::Field2D<double> no_sediment(surface.nx(), surface.ny(), surface.dx());
+    return lm::erode_and_deposit(surface, after_uplift, no_sediment, fill, routing, area_m2,
+                                 upstream_cells,
+                                 {.k_dt = k_dt, .m = m, .n = n, .k_dt_sediment = k_dt,
+                                  .g_sediment = 0.0},
+                                 q_in, no_lakes);
 }
 
 inline const lm::HillslopeConfig no_creep{0.0};

@@ -172,6 +172,13 @@ inline constexpr std::array<double, 3> terrain_water_colour = {0.17, 0.36, 0.55}
 // Bare rock fades in between these slope angles, given as their cosines.
 inline constexpr double rock_starts_cos = 0.8660254;  // 30 degrees
 inline constexpr double all_rock_cos = 0.7071068;     // 45 degrees
+// SEDIMENT TINT. Land turns from its own colour to sand as the sediment on it
+// goes from nothing to sand_full_m. Each mesh vertex takes its cell's share,
+// min(thickness / sand_full_m, 1), and the shares are interpolated. sand_full_m
+// is only the look: it equals the erosion's full_cover_m (sim/erosion.hpp) by
+// choice and is not tied to it.
+inline constexpr std::array<double, 3> sand_colour = {0.87, 0.74, 0.52};
+inline constexpr double sand_full_m = 1.0;
 
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with

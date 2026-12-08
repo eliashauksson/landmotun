@@ -106,24 +106,38 @@ TEST_CASE("preview: bad input is rejected", "[io][preview]") {
     CHECK_THROWS_AS(lm::grey_pixels(f), std::invalid_argument);
 }
 
-TEST_CASE("write_exports: the four files and the sidecar", "[io][preview]") {
+TEST_CASE("write_exports: the files and their sidecars", "[io][preview]") {
     const fs::path dir = fs::path(LM_TEST_TMP_DIR) / "preview_exports" / "nested";
     fs::remove_all(dir.parent_path());
     const lm::Field2D<double> z = sample_field();
     const lm::Field2D<double> shade(3, 2, 10.0, 5.0, -5.0, 0.5);
+    const lm::Field2D<double> bare(3, 2, 10.0, 5.0, -5.0, 0.0);
+    const std::vector<fs::path> without{dir / "ground.pgm", dir / "ground.toml",
+                                        dir / "hillshade.png", dir / "colour.png",
+                                        dir / "config.toml"};
 
-    const std::vector<fs::path> written = lm::write_exports(dir, z, shade, "text = 1\n");
-
-    CHECK(written == std::vector<fs::path>{dir / "bedrock.pgm", dir / "bedrock.toml",
-                                           dir / "hillshade.png", dir / "colour.png",
-                                           dir / "config.toml"});
-    for (const fs::path& path : written) {
-        CHECK(fs::file_size(path) > 0);
-    }
+    CHECK(lm::write_exports(dir, z, bare, shade, "text = 1\n") == without);
+    CHECK_FALSE(fs::exists(dir / "sediment.pgm"));
     std::ifstream in(dir / "config.toml", std::ios::binary);
     const std::string config_text{std::istreambuf_iterator<char>(in),
                                   std::istreambuf_iterator<char>()};
     CHECK(config_text == "text = 1\n");
+
+    // Sediment on one cell: its thickness is exported too.
+    lm::Field2D<double> sediment = bare;
+    sediment(1, 1) = 2.5;
+    std::vector<fs::path> with = without;
+    with.push_back(dir / "sediment.pgm");
+    with.push_back(dir / "sediment.toml");
+    const std::vector<fs::path> written = lm::write_exports(dir, z, sediment, shade, "text = 1\n");
+    CHECK(written == with);
+    for (const fs::path& path : written) {
+        CHECK(fs::file_size(path) > 0);
+    }
+    // A later export without sediment leaves none behind.
+    CHECK(lm::write_exports(dir, z, bare, shade, "text = 1\n") == without);
+    CHECK_FALSE(fs::exists(dir / "sediment.pgm"));
+    CHECK_FALSE(fs::exists(dir / "sediment.toml"));
 }
 
 TEST_CASE("write_exports: bad fields create nothing", "[io][preview]") {
@@ -131,7 +145,8 @@ TEST_CASE("write_exports: bad fields create nothing", "[io][preview]") {
     fs::remove_all(dir);
     const lm::Field2D<double> z = sample_field();
     const lm::Field2D<double> wrong_size(2, 3, 10.0);
-    CHECK_THROWS_AS(lm::write_exports(dir, z, wrong_size, ""), std::invalid_argument);
-    CHECK_THROWS_AS(lm::write_exports(dir, lm::Field2D<double>{}, z, ""), std::invalid_argument);
+    CHECK_THROWS_AS(lm::write_exports(dir, z, z, wrong_size, ""), std::invalid_argument);
+    CHECK_THROWS_AS(lm::write_exports(dir, z, wrong_size, z, ""), std::invalid_argument);
+    CHECK_THROWS_AS(lm::write_exports(dir, lm::Field2D<double>{}, z, z, ""), std::invalid_argument);
     CHECK_FALSE(fs::exists(dir));
 }

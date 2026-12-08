@@ -165,34 +165,54 @@ Smoke::Verdict Smoke::check_export() {
         return fail(state.status);
     }
     const fs::path folder(state.export_dir);
-    for (const char* name :
-         {"bedrock.pgm", "bedrock.toml", "hillshade.png", "colour.png", "config.toml"}) {
+    // The stepped world holds sediment, so its files are there too.
+    for (const char* name : {"ground.pgm", "ground.toml", "hillshade.png", "colour.png",
+                             "config.toml", "sediment.pgm", "sediment.toml"}) {
         if (!is_file(folder / name)) {
             return fail("no file " + (folder / name).string());
         }
     }
-    return pass("5 files in " + folder.string());
+    return pass("7 files in " + folder.string());
+}
+
+bool Smoke::drawn_for_one_frame(lm::Overlay overlay) {
+    lm::MapRenderer& map = f_->map;
+    if (phase_ == 0) {
+        previous_overlay_ = map.overlay();
+        map.set_overlay(overlay);  // colours the map again, then drawn by this frame
+        phase_ = 1;
+        return false;
+    }
+    map.set_overlay(previous_overlay_);
+    return true;
 }
 
 Smoke::Verdict Smoke::check_uplift_overlay() {
     const lm::World& world = controls().map.world;
-    lm::MapRenderer& map = f_->map;
-    if (phase_ == 0) {
-        if (world.uplift_factor.empty()) {
-            return fail("the generated world has no uplift map");
-        }
-        if (!map.has_uplift_overlay()) {
-            return fail("the renderer holds no uplift map");
-        }
-        previous_overlay_ = map.overlay();
-        map.set_overlay(lm::Overlay::uplift);  // colours the map again, then drawn by this frame
-        phase_ = 1;
+    if (world.uplift_factor.empty()) {
+        return fail("the generated world has no uplift map");
+    }
+    if (!f_->map.has_uplift_overlay()) {
+        return fail("the renderer holds no uplift map");
+    }
+    if (!drawn_for_one_frame(lm::Overlay::uplift)) {
         return wait("a frame with the uplift overlay");
     }
-    map.set_overlay(previous_overlay_);
     const auto [low, high] = std::minmax_element(world.uplift_factor.values().begin(),
                                                  world.uplift_factor.values().end());
     return pass("map from " + num(*low) + " to " + num(*high) + ", drawn for one frame");
+}
+
+Smoke::Verdict Smoke::check_sediment_overlay() {
+    if (!f_->map.has_sediment_overlay()) {
+        return fail("the renderer holds no sediment");
+    }
+    if (!drawn_for_one_frame(lm::Overlay::sediment)) {
+        return wait("a frame with the sediment overlay");
+    }
+    const auto values = controls().map.world.sediment.values();
+    const double most = *std::max_element(values.begin(), values.end());
+    return pass("up to " + num(most) + " m of sediment, drawn for one frame");
 }
 
 // ---- the checks: keys ------------------------------------------------------
