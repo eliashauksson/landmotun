@@ -108,6 +108,9 @@ private:
     Seen pan_flat_by_seen_motion();
     Seen orbit_by_seen_motion();
 
+    // Shows overlay and, a frame later, the previous one again; true from then.
+    bool drawn_for_one_frame(lm::Overlay overlay);
+
     // The checks, in order.
     Verdict check_generate();
     Verdict check_play();
@@ -117,6 +120,7 @@ private:
     Verdict check_load();
     Verdict check_export();
     Verdict check_uplift_overlay();
+    Verdict check_sediment_overlay();
     Verdict check_help_key();
     Verdict check_screenshot_key();
     Verdict check_wheel_2d();
@@ -144,7 +148,7 @@ private:
 
     // What checks carry from one frame to the next.
     std::int64_t baseline_steps_ = 0;
-    lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after the uplift overlay
+    lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after an overlay's check
     double time_before_s_ = 0.0;
     lm::World saved_world_;
     lm::View2D start_flat_;

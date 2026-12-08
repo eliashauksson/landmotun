@@ -13,8 +13,9 @@
 //
 // Water, if shown, is a flat colour over sea and lake cells. A drainage overlay,
 // if chosen, shows rivers or the log of the drainage area on cells that are not
-// sea. The uplift overlay shows the uplift map on every cell. Only this shader
-// draws them: the CPU preview has none.
+// sea. The uplift and sediment overlays show the uplift map, or the sediment's
+// thickness, on every cell. Only this shader draws them: the CPU preview has
+// none.
 //
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
@@ -32,7 +33,11 @@ uniform bool u_show_water;
 // Drainage area in m^2, same layout. Bound only when u_overlay is not 0.
 layout(binding = 3) uniform sampler2D u_area;
 layout(binding = 4) uniform sampler2D u_uplift;  // the uplift map, 0 to 1; bound only for overlay 3
-uniform int u_overlay;                   // 0 none, 1 rivers, 2 log of the area, 3 uplift map
+layout(binding = 5) uniform sampler2D u_sediment;  // thickness, m; bound only for overlay 4
+// 0 none, 1 rivers, 2 log of the area, 3 uplift map, 4 sediment
+uniform int u_overlay;
+uniform float u_sediment_low;               // m: the bottom of the sediment's scale
+uniform float u_inverse_log_sediment_span;  // 1 / ln(top / bottom)
 uniform float u_river_threshold;         // m^2: rivers have at least this area
 uniform float u_cell_area;               // m^2
 uniform float u_inverse_log_area_span;   // 1 / ln(largest area / one cell), or 0
@@ -151,6 +156,12 @@ void main() {
     // The whole cell gets one colour: nothing is interpolated between cells.
     if (u_overlay == 3) {  // everywhere, sea and water included
         out_colour = vec4(scale_colour(clamp(texelFetch(u_uplift, cell, 0).r, 0.0, 1.0), cell), 1.0);
+        return;
+    }
+    if (u_overlay == 4) {  // everywhere too
+        float thickness = max(texelFetch(u_sediment, cell, 0).r, u_sediment_low);
+        float t = log(thickness / u_sediment_low) * u_inverse_log_sediment_span;
+        out_colour = vec4(scale_colour(clamp(t, 0.0, 1.0), cell), 1.0);
         return;
     }
     float water = u_show_water || u_overlay != 0 ? texelFetch(u_water, cell, 0).r : 0.0;

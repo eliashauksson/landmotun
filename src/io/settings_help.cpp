@@ -91,8 +91,9 @@ constexpr std::array table = {
                 "sea and outlet cells fixed."},
 
     SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative,
-                "Erodibility in the stream power law E = k * A^m * S^n: E is the erosion "
-                "rate, A the drainage area in m^2 and S the slope. 0 switches erosion off. "
+                "Erodibility of bedrock in the stream power law E = k * A^m * S^n: E is the "
+                "erosion rate, A the drainage area in m^2 and S the slope. Erosion is off when "
+                "this and k_sediment are 0. "
                 "At m = 0.5 the unit is 1/yr, whatever n is. Sea, outlet and lake cells do "
                 "not erode. Used by Play and Step; locked while playing."},
     SettingHelp{"erosion", "m", "", RealRange{0.0, false, 2.0},
@@ -104,13 +105,23 @@ constexpr std::array table = {
                 "erosion stage takes about 4 times as long at n = 2. Used by Play and Step; "
                 "locked while playing."},
     SettingHelp{"erosion", "g", "", RealRange{0.0, false, max_deposition_g},
-                "How readily rivers drop the sediment they carry: the deposition term "
+                "How readily rivers drop the sediment they carry, on bare bedrock (g_sediment "
+                "on covered ground): the deposition term "
                 "(g / N) * Q, with Q the net erosion of the N cells upstream, the cell "
-                "included. It makes steady slopes (1 + g)^(1/n) times as steep. 0 switches "
-                "deposition off. It is solved in passes, which take longer; a step that "
+                "included. It makes steady slopes (1 + g)^(1/n) times as steep. Deposition is "
+                "off with g and g_sediment both 0. It is solved in passes, which take longer; a step that "
                 "does not settle in 100 passes is refused (likelier with a large g and a "
                 "long step). Lakes keep what reaches them, up to their volume; "
                 "what reaches the sea builds deltas ([delta]); what reaches an outlet is gone. Used by Play and Step; locked while playing."},
+    SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year", non_negative,
+                "Erodibility of sediment, as k is of bedrock. A cell with 1 m of sediment or "
+                "more at the start of a step is cut at this value for that step, bare rock at "
+                "k, and a thinner cover in between, in proportion. Used by Play and Step; "
+                "locked while playing."},
+    SettingHelp{"erosion", "g_sediment", "", RealRange{0.0, false, max_deposition_g},
+                "g on sediment: used from 1 m of cover, g on bare rock, in proportion between, "
+                "by the sediment at the start of each step. 0 for both switches deposition off. "
+                "Used by Play and Step; locked while playing."},
 
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "
@@ -149,7 +160,11 @@ constexpr std::array table = {
                 "shown water hides the overlay on lakes. uplift factor: the world's uplift "
                 "map (what share of the uplift rate each cell rises at), on every cell, sea "
                 "and water included, from 0 (purple) to 1 (yellow); 2D only, and not "
-                "there for a file saved before the map existed."},
+                "there for a file saved before the map existed. sediment: how "
+                "much loose sediment lies on the bedrock, on every cell, sea and lakes "
+                "included, by the logarithm of the thickness from 1 cm or less (purple) "
+                "to 100 m or more (yellow); 2D only. The 3D view always tints ground "
+                "under sediment towards sand, fully from 1 m."},
     SettingHelp{"view", "river threshold", "km^2", control,
                 "The smallest drainage area drawn as a river. The panel shows the "
                 "discharge of that area at the world's rain. It changes the picture, not "

@@ -63,6 +63,7 @@ struct Problem {
     std::span<const double> area;
     std::span<const std::uint32_t> upstream_cells;
     std::span<const double> h_up;
+    std::span<const double> sediment;  // at the start of the step
     std::span<double> h;
     std::span<double> q_in;
     LakeGroups& lakes;
@@ -126,7 +127,9 @@ struct Pass {
 Pass run_pass(const Problem& p) {
     const ErosionLaw& law = p.law;
     const bool direct = law.n == 1.0;
-    const bool deposits = law.g > 0.0;
+    // THE TWO MATERIALS: sediment's value minus bedrock's.
+    const double k_dt_more = law.k_dt_sediment - law.k_dt;
+    const double g_more = law.g_sediment - law.g;
     const double diagonal_m = std::sqrt(2.0) * p.dx;
     const auto filled = p.fill.filled.values();
     const auto receiver = p.routing.receiver.values();
@@ -139,19 +142,23 @@ Pass run_pass(const Problem& p) {
         }
         const std::uint32_t r = receiver[c];
         const double b = p.fill.holds_level(r) ? filled[r] : p.h[r];
+        const double cover = std::min(1.0, p.sediment[c] / full_cover_m);
+        const double k_dt = law.k_dt + cover * k_dt_more;
+        const double g_cell = law.g + cover * g_more;
         // With g = 0, a is 0 and h_dep is h_up, without looking up N or q_in.
-        const double a = deposits ? law.g / static_cast<double>(p.upstream_cells[c]) : 0.0;
+        const bool deposits = g_cell > 0.0;
+        const double a = deposits ? g_cell / static_cast<double>(p.upstream_cells[c]) : 0.0;
         const double h_dep = deposits ? p.h_up[c] + (a * p.q_in[c]) / (1.0 + a) : p.h_up[c];
         double z = h_dep;
         if (h_dep > b) {
             const bool diagonal = c % width != r % width && c / width != r / width;
             const double d = diagonal ? diagonal_m : p.dx;
             if (direct) {
-                const double f = ((law.k_dt * std::pow(p.area[c], law.m)) / d) / (1.0 + a);
+                const double f = ((k_dt * std::pow(p.area[c], law.m)) / d) / (1.0 + a);
                 z = (h_dep + f * b) / (1.0 + f);
             } else {
                 const double g =
-                    ((law.k_dt * std::pow(p.area[c], law.m)) / std::pow(d, law.n)) / (1.0 + a);
+                    ((k_dt * std::pow(p.area[c], law.m)) / std::pow(d, law.n)) / (1.0 + a);
                 const Root root = solve_slope_exponent(g, law.n, h_dep - b);
                 z = b + root.x;
                 pass.iterations += static_cast<std::size_t>(root.iterations);
@@ -191,7 +198,7 @@ double pass_tolerance(std::span<const double> h_up, double rise_m, double first_
 
 // PASSES, from the heights as they are.
 void run_passes(const Problem& p, ErosionReport& report) {
-    const bool deposits = p.law.g > 0.0;
+    const bool deposits = p.law.g > 0.0 || p.law.g_sediment > 0.0;
     double tolerance_m = 0.0;
     for (int number = 1; number <= max_deposition_passes; ++number) {
         if (deposits) {
@@ -258,7 +265,8 @@ void account(const Problem& p, ErosionReport& report) {
 }  // namespace
 
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
-                                const DepressionFill& fill, const FlowRouting& routing,
+                                const Field2D<double>& sediment, const DepressionFill& fill,
+                                const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
                                 const ErosionLaw& law, std::vector<double>& q_in,
@@ -266,13 +274,16 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     const auto same_grid = [&surface](const auto& field) {
         return field.nx() == surface.nx() && field.ny() == surface.ny();
     };
-    if (!(same_grid(after_uplift) && same_grid(fill.filled) && same_grid(fill.lake_depth) &&
-          same_grid(fill.base_level) && same_grid(routing.receiver) && same_grid(area_m2) &&
-          same_grid(upstream_cells) && routing.stack.size() == surface.size())) {
+    if (!(same_grid(after_uplift) && same_grid(sediment) && same_grid(fill.filled) &&
+          same_grid(fill.lake_depth) && same_grid(fill.base_level) &&
+          same_grid(routing.receiver) && same_grid(area_m2) && same_grid(upstream_cells) &&
+          routing.stack.size() == surface.size())) {
         throw std::invalid_argument("erosion: the layers are on different grids");
     }
-    if (!(std::isfinite(law.k_dt) && law.k_dt >= 0.0)) {
-        throw std::invalid_argument("erosion: k_dt must be finite and at least 0");
+    for (const double k_dt : {law.k_dt, law.k_dt_sediment}) {
+        if (!(std::isfinite(k_dt) && k_dt >= 0.0)) {
+            throw std::invalid_argument("erosion: k_dt must be finite and at least 0");
+        }
     }
     if (!(law.m >= 0.0 && law.m <= 2.0)) {
         throw std::invalid_argument("erosion: m must be between 0 and 2");
@@ -280,9 +291,11 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     if (!(law.n >= 0.5 && law.n <= 4.0)) {
         throw std::invalid_argument("erosion: n must be between 0.5 and 4");
     }
-    if (!(law.g >= 0.0 && law.g <= max_deposition_g)) {
-        static_assert(max_deposition_g == 10.0, "the message states it");
-        throw std::invalid_argument("erosion: g must be between 0 and 10");
+    for (const double g : {law.g, law.g_sediment}) {
+        if (!(g >= 0.0 && g <= max_deposition_g)) {
+            static_assert(max_deposition_g == 10.0, "the message states it");
+            throw std::invalid_argument("erosion: g must be between 0 and 10");
+        }
     }
     if (!(std::isfinite(law.rise_m) && law.rise_m >= 0.0)) {
         throw std::invalid_argument("erosion: the rise must be finite and at least 0");
@@ -297,6 +310,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                           area_m2.values(),
                           upstream_cells.values(),
                           after_uplift.values(),
+                          sediment.values(),
                           surface.values(),
                           q_in,
                           lakes,

@@ -120,10 +120,12 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
                   from_snapshot, from_fallback);
     std::cout << "erosion: k " << lm::toml_float(config.erosion.k) << ", m "
               << lm::toml_float(config.erosion.m) << ", n " << lm::toml_float(config.erosion.n)
-              << ", g " << lm::toml_float(config.erosion.g) << "; " << result.eroded_cells
+              << ", g " << lm::toml_float(config.erosion.g) << ", k_sediment "
+              << lm::toml_float(config.erosion.k_sediment) << ", g_sediment "
+              << lm::toml_float(config.erosion.g_sediment) << "; " << result.eroded_cells
               << " cell-steps eroded, " << result.deposited_cells << " raised, "
               << result.clamped_cells << " clamped\n";
-    if (config.erosion.g > 0.0 && result.passes > 0) {
+    if ((config.erosion.g > 0.0 || config.erosion.g_sediment > 0.0) && result.passes > 0) {
         std::cout << "  deposition: " << std::setprecision(15) << "eroded "
                   << result.eroded_m3.value() << " m3, deposited " << result.deposited_m3.value()
                   << " m3; passes per step " << std::setprecision(3)

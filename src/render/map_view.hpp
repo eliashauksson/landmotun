@@ -35,6 +35,14 @@
 // has no map (a file saved before S31) or the GPU cannot hold it
 // (has_uplift_overlay).
 //
+// SEDIMENT. The overlay `sediment` shows the thickness of the sediment on every
+// cell, sea and lakes included, where much of it lies: the same colour scale, on
+// the log of the thickness from sediment_scale_low_m (purple, and anything
+// thinner) to sediment_scale_high_m (yellow, and anything thicker), half
+// hillshaded. The 3D view reads the same texture for its tint (core/view3d.hpp).
+// It takes another 4 bytes per cell. If the GPU cannot hold it, there is no such
+// overlay (has_sediment_overlay) and no tint.
+//
 // The 3D view draws rivers as segments from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
 // cell. It is made only if the area texture is; without it the 3D view has no
@@ -57,9 +65,14 @@
 namespace lm {
 
 // What the 2D map can show over the ground: the drainage (rivers, or the log of
-// the area) or the uplift map (S31). The 3D view draws only the rivers.
-// shaders/map.frag reads these as numbers (u_overlay), in this order from 0.
-enum class Overlay { off, rivers, log_area, uplift };
+// the area), the uplift map (S31) or the sediment (S33). Of these the 3D view
+// draws only the rivers. shaders/map.frag reads these as numbers (u_overlay), in
+// this order from 0.
+enum class Overlay { off, rivers, log_area, uplift, sediment };
+
+// The ends of the sediment overlay's scale (SEDIMENT above), metres.
+inline constexpr double sediment_scale_low_m = 0.01;
+inline constexpr double sediment_scale_high_m = 100.0;
 
 // Must be destroyed while its GL context is still current.
 class MapRenderer {
@@ -82,15 +95,18 @@ public:
     // the area texture is made), and std::runtime_error if the map is too large for the GPU. After a
     // throw the earlier map is still there. A water or drainage texture that
     // cannot be made is not an error (see WATER and DRAINAGE).
-    // uplift_factor is the world's map, on the same grid, or empty.
+    // uplift_factor is the world's map, on the same grid, or empty. sediment is
+    // the thickness in metres, on the same grid.
     void upload(const Field2D<double>& z, const DepressionFill& fill,
                 const Field2D<double>& drainage_area_m2,
-                const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor);
+                const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor,
+                const Field2D<double>& sediment);
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
     bool has_drainage_overlay() const { return area_texture_ != 0; }
     bool has_uplift_overlay() const { return uplift_texture_ != 0; }
+    bool has_sediment_overlay() const { return sediment_texture_ != 0; }
 
     // What draw() shows: at first water, and rivers from 1 km^2. All three are
     // kept across uploads. A change that alters the picture rebuilds the
@@ -125,6 +141,8 @@ public:
     unsigned area_texture() const { return area_texture_; }
     // The link bytes, R8UI, same layout; 0 if there is none.
     unsigned flow_texture() const { return flow_texture_; }
+    // The sediment thickness in metres, R32F, same layout; 0 if there is none.
+    unsigned sediment_texture() const { return sediment_texture_; }
 
     // Draws the map over the whole viewport of the current framebuffer, with
     // background (RGB, each in [0, 1]) outside the map. Draws nothing before
@@ -149,6 +167,7 @@ private:
         unsigned water = 0;      // R32F, same layout; 0 if none
         unsigned area = 0;       // R32F, same layout; 0 if none, and without water
         unsigned uplift = 0;     // R32F, same layout; 0 if none
+        unsigned sediment = 0;   // R32F, same layout; 0 if none
         MapExtent extent;
         double z_min = 0.0;
         double z_max = 0.0;
@@ -186,6 +205,7 @@ private:
     unsigned area_texture_ = 0;    // 0 if the GPU could not make it
     unsigned flow_texture_ = 0;    // 0 if the GPU could not make it
     unsigned uplift_texture_ = 0;  // 0 if there is no map or the GPU could not make it
+    unsigned sediment_texture_ = 0;  // 0 if the GPU could not make it
     bool show_water_ = true;
     Overlay overlay_ = Overlay::rivers;
     double river_threshold_m2_ = 1e6;

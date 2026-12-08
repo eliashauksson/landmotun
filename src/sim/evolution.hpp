@@ -8,9 +8,10 @@
 // (no fused multiply-add):
 //   0. Everything that can be refused is checked before any height changes, so
 //      a refused step leaves the world as it was: dt_s, the forcing, the rise
-//      (below), the grids, erosion.k finite and >= 0, erosion.m in 0..2,
-//      erosion.n in 0.5..4, erosion.g in 0..max_deposition_g, k_dt (below)
-//      finite and, when erosion runs, F (below) finite and F * (the largest
+//      (below), the grids, erosion.k and k_sediment finite and >= 0, erosion.m
+//      in 0..2, erosion.n in 0.5..4, erosion.g and g_sediment in
+//      0..max_deposition_g, both k_dt (below) finite and, when erosion runs,
+//      F (below, of the larger k_dt) finite and F * (the largest
 //      |ground| after uplift) finite at the largest drainage area, with d = dx.
 //      F grows with the area and with 1 / d, so without deposition nothing later
 //      can overflow. For n != 1, the same with G in place of F: G finite and
@@ -23,14 +24,14 @@
 //      is not allowed for: it matters only near the largest doubles.)
 //      When erosion or diffusion runs, sediment must also be finite and >= 0
 //      everywhere. Otherwise it may be anything.
-//      One refusal comes later, from the erosion: with g > 0, passes that do not
-//      converge (PASSES, sim/erosion.hpp). It also leaves the world as it was.
+//      One refusal comes later, from the erosion: with either g > 0, passes that
+//      do not converge (PASSES, sim/erosion.hpp). It also leaves the world as it was.
 //   1. Base level is found from the ground (bedrock + sediment) at the start of
 //      the step: the base_level cells of fill_depressions(world.elevation(),
 //      boundary) (sim/depressions.hpp), which are the sea cells and the outlet
-//      cells. If erosion runs (k_dt != 0), that ground is also routed
+//      cells. If erosion runs (either k_dt != 0), that ground is also routed
 //      (sim/flow.hpp) and its drainage area and cell counts found
-//      (sim/drainage.hpp, from the world's rain). With k_dt == 0 the drainage is
+//      (sim/drainage.hpp, from the world's rain). With both k_dt 0 the drainage is
 //      not found, and the ground is routed only if diffusion runs (step 4a).
 //      If erosion or diffusion runs, the lake cells of that ground are put in
 //      groups with their room (LAKES, sim/lakes.hpp).
@@ -38,10 +39,12 @@
 //      order, in metres. On every cell that is not base level,
 //      bedrock += rise. Base-level cells keep their height. Sediment does not
 //      change. If rise is 0, no value is touched.
-//   3. k_dt = erosion.k * (dt_s / seconds_per_year), in that order. If k_dt is
-//      0, there is no erosion and no deposition. Otherwise ONE EROSION
+//   3. k_dt = erosion.k * (dt_s / seconds_per_year) for bedrock, and the same
+//      with erosion.k_sediment for sediment, in that order. If both are 0, there
+//      is no erosion and no deposition. Otherwise ONE EROSION
 //      (sim/erosion.hpp) acts on the ground, with the routing, area and counts
-//      of step 1: it starts from the ground at the start of the step, and its
+//      of step 1 and the sediment at the start of the step (THE TWO MATERIALS):
+//      it starts from the ground at the start of the step, and its
 //      h_up is that ground plus rise on every cell that is not base level
 //      (h_up = ground + rise, which with sediment can differ by rounding from
 //      the layers' sum after step 2). Each cell whose new height differs from

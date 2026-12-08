@@ -75,7 +75,7 @@ TEST_CASE("a short channel with deposition, by hand", "[sim][deposition]") {
     // 62 mm, the fourth 4.15 mm and the fifth 0.28 mm: the fifth.
     World world = profile_world({100, 110, 120});
     const lm::StepReport report =
-        step_once(world, west_outlet, {100.0, 0.0, 1.0, 1.0});
+        step_once(world, west_outlet, one_material(100.0, 0.0, 1.0, 1.0));
     CHECK(report.passes == 5);
     CHECK(world.elevation()(0, 1) == 100.0);
     CHECK(world.elevation()(1, 1) == Approx(106.875).margin(0.002));
@@ -94,7 +94,7 @@ TEST_CASE("a flat reach below a steep one is raised, and the rise is sediment",
           "[sim][deposition]") {
     World world = profile_world({100, 100.5, 150});
     const lm::StepReport report =
-        step_once(world, west_outlet, {100.0, 0.0, 1.0, 1.0});
+        step_once(world, west_outlet, one_material(100.0, 0.0, 1.0, 1.0));
     CHECK(report.deposited_cells == 3);
     CHECK(report.eroded_cells == 3);
     CHECK(world.bedrock(1, 1) == 100.5);
@@ -160,7 +160,7 @@ TEST_CASE("with deposition and creep the ledger closes, also once uplift stops",
         CommandQueue commands;
         commands.push({14'000.0 * year, CommandKind::set_uplift_rate, 0.0});
         const lm::RunResult result = lm::run(world, commands, config.boundary,
-                                             {1e-4, 0.5, n, 1.0}, {0.5}, test_delta, 700.0 * year, 40);
+                                             one_material(1e-4, 0.5, n, 1.0), {0.5}, test_delta, 700.0 * year, 40);
         CAPTURE(result.rock.residual(), result.rock_limit_m3, result.most_passes,
                 result.lowest_flux_m);
         CHECK(result.rock_balances());
@@ -186,7 +186,7 @@ TEST_CASE("with deposition and creep the ledger closes, also once uplift stops",
 TEST_CASE("with deposition, a run saved and continued gives the same world as one run",
           "[sim][deposition]") {
     const lm::Config config = terrain_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 1.0};
+    const lm::ErosionConfig erosion = one_material(1e-4, 0.5, 1.0, 1.0);
     const lm::HillslopeConfig creep{0.5};
     World whole = lm::generate_world(config);
     World first = whole;
@@ -206,7 +206,7 @@ TEST_CASE("passes that do not converge refuse the step and leave the world alone
     world.sediment.fill(0.5);
     const World before = world;
     CHECK_THROWS_AS(
-        step_once(world, config.boundary, {1e-4, 0.5, 1.0, 10.0}, 10'000.0 * year, {0.5}),
+        step_once(world, config.boundary, one_material(1e-4, 0.5, 1.0, 10.0), 10'000.0 * year, {0.5}),
         std::runtime_error);
     check_same(world, before);
 }
@@ -219,7 +219,7 @@ TEST_CASE("without deposition, creep on two layers gives the ground M3 gave",
     // so the start is the filled surface, with no lake cell at any step (S30),
     // lifted above sea level, since a sea keeps sediment since S32.
     const lm::Config config = terrain_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0};
+    const lm::ErosionConfig erosion = one_material(1e-4, 0.5, 1.0);
     const lm::HillslopeConfig creep{0.5};
     const double dt_yr = 700.0;
     World world = lm::generate_world(config);
@@ -265,8 +265,10 @@ TEST_CASE("a little uplift never asks for more passes than none", "[sim][deposit
     const auto erode = [&](double rise_m, lm::Field2D<double>& surface) {
         std::vector<double> q_in;
         lm::LakeGroups no_lakes;
-        const lm::ErosionLaw law{.k_dt = 0.01, .m = 0.5, .g = 1.0, .rise_m = rise_m};
-        return lm::erode_and_deposit(surface, ground, fill, routing, drainage.area_m2,
+        const lm::ErosionLaw law{.k_dt = 0.01, .m = 0.5, .g = 1.0, .rise_m = rise_m,
+                                 .k_dt_sediment = 0.01, .g_sediment = 1.0};
+        const lm::Field2D<double> bare(ground.nx(), ground.ny(), ground.dx());
+        return lm::erode_and_deposit(surface, ground, bare, fill, routing, drainage.area_m2,
                                      drainage.upstream_cells, law, q_in, no_lakes);
     };
     lm::Field2D<double> none = ground;
@@ -298,9 +300,11 @@ TEST_CASE("erode_and_deposit refuses what it cannot use, and gives up on passes"
     lm::LakeGroups no_lakes;
     const auto call = [&](const lm::ErosionLaw& law, const lm::Field2D<std::uint32_t>& n) {
         lm::Field2D<double> surface = ground;
-        lm::erode_and_deposit(surface, ground, fill, routing, area, n, law, q_in, no_lakes);
+        lm::erode_and_deposit(surface, ground, world.sediment, fill, routing, area, n, law, q_in,
+                              no_lakes);
     };
-    const lm::ErosionLaw good{.k_dt = 100.0, .m = 0.0, .n = 1.0, .g = 0.0};
+    const lm::ErosionLaw good{.k_dt = 100.0, .m = 0.0, .n = 1.0, .g = 0.0,
+                              .k_dt_sediment = 100.0, .g_sediment = 0.0};
     CHECK_NOTHROW(call(good, cells));
     lm::ErosionLaw law = good;
     law.g = -1.0;
@@ -308,10 +312,17 @@ TEST_CASE("erode_and_deposit refuses what it cannot use, and gives up on passes"
     law.g = 11.0;
     CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
     law = good;
+    law.g_sediment = 11.0;
+    CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
+    law = good;
+    law.k_dt_sediment = -1.0;  // as a law without it has
+    CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
+    law = good;
     law.rise_m = -1.0;
     CHECK_THROWS_AS(call(law, cells), std::invalid_argument);
     CHECK_THROWS_AS(call(good, lm::Field2D<std::uint32_t>(3, 3, 100.0)), std::invalid_argument);
     law = good;
     law.g = 10.0;
+    law.g_sediment = 10.0;
     CHECK_THROWS_WITH(call(law, cells), ContainsSubstring("did not converge in 100 passes"));
 }

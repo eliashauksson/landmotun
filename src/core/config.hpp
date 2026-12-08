@@ -90,21 +90,26 @@ struct UpliftConfig {
 inline constexpr double max_deposition_g = 10.0;
 
 // [erosion]: the stream power law E = k * A^m * S^n with deposition
-// (sim/erosion.hpp), with A the drainage area in m^2 and S the slope. These describe the rock, not what
+// (sim/erosion.hpp), with A the drainage area in m^2 and S the slope. k and g are
+// bedrock's; k_sediment and g_sediment are sediment's. These describe the ground, not what
 // drives the world, so they are not saved as forcing: a run takes them from its
 // config.
 struct ErosionConfig {
     // E = k * A^m * S^n. E is in m/yr, A in m^2 and S (a slope) has no unit, so
     // k is in m^(1 - 2m) per year whatever n is. For m = 0.5 that is 1/yr.
-    double k = 0.0;  // >= 0; 0 switches erosion off
+    double k = 0.0;  // >= 0; bedrock's. Erosion is off if this and k_sediment are 0
     double m = 0.0;  // area exponent, 0..2
     // Slope exponent, 0.5..4. It starts at 0, which every range check refuses, so
     // that a config built in code without it fails loudly. n = 1 uses a direct
     // formula, any other n a Newton iteration (sim/erosion.hpp).
     double n = 0.0;
-    // Deposition coefficient, no unit, 0..max_deposition_g; 0 switches deposition
-    // off.
+    // Deposition coefficient where bedrock is eroded, no unit,
+    // 0..max_deposition_g; deposition is off if this and g_sediment are 0.
     double g = 0.0;
+    // Sediment's k (>= 0, the unit of k) and g (0..max_deposition_g). They start
+    // at -1, which every range check refuses, as n does.
+    double k_sediment = -1.0;
+    double g_sediment = -1.0;
 
     bool operator==(const ErosionConfig&) const = default;
 };

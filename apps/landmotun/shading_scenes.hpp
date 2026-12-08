@@ -27,6 +27,8 @@ enum class Branch : std::size_t {
     river,         // a river covers some of the pixel
     river_capped,  // such a pixel, with more cells per pixel than the cap
     last_band,     // the mesh's easternmost step
+    sand,          // ground with the full sediment tint
+    part_sand,     // ground with part of it
     count
 };
 
@@ -39,6 +41,7 @@ struct SceneView {
 struct Scene {
     const char* name = "";   // the rules it is there for
     lm::Field2D<double> z;   // metres
+    lm::Field2D<double> sediment;  // thickness, metres
     lm::DepressionFill fill;
     lm::Field2D<double> area_m2;
     lm::Field2D<std::uint32_t> receiver;

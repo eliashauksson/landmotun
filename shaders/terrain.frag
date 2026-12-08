@@ -16,7 +16,8 @@
 // together. The 2D view (shaders/map.frag) colours whole cells instead.
 //
 // Land is coloured by true elevation, from sea level to the map's highest
-// point, with steep ground turning to bare rock. The light is the 2D
+// point, with steep ground turning to bare rock and ground under sediment to
+// sand (SEDIMENT TINT in src/core/view3d.hpp). The light is the 2D
 // hillshade's sun, as Lambert plus ambient; there are no cast shadows.
 //
 // Distant ground fades into the sky's horizon colour. The rule is haze_amount in
@@ -45,6 +46,7 @@ in float v_elevation;  // true elevation of the ground, metres
 in float v_water_depth;  // water where above 0, metres
 in vec2 v_slope;       // true (dz/dx, dz/dy)
 in vec3 v_position;    // as drawn, relative to the anchor
+in float v_sand;       // share of the sediment tint, 0 to 1
 out vec4 out_colour;
 
 // The look (LOOK in src/core/view3d.hpp).
@@ -52,6 +54,7 @@ uniform float u_ambient;          // light on ground facing away from the sun
 uniform vec3 u_water_colour;      // sea, lakes and rivers
 uniform float u_rock_starts_cos;  // bare rock fades in between these slope
 uniform float u_all_rock_cos;     // angles, given as their cosines
+uniform vec3 u_sand_colour;       // ground under sediment
 
 // The rivers' constants (RIVERS in src/core/view3d.hpp).
 uniform uint u_river_source_bit;
@@ -157,7 +160,7 @@ void main() {
         float cos_slope = inversesqrt(dot(v_slope, v_slope) + 1.0);
         float bare = 1.0 - smoothstep(u_all_rock_cos, u_rock_starts_cos, cos_slope);
         float t = (v_elevation - u_sea_level) * u_inverse_land_height;
-        albedo = mix(ramp_colour(t), ramp[4], bare);
+        albedo = mix(mix(ramp_colour(t), ramp[4], bare), u_sand_colour, v_sand);
         // The light follows the surface as drawn.
         normal = normalize(vec3(-u_exaggeration * v_slope, 1.0));
         if (u_show_rivers) {

@@ -149,25 +149,39 @@ void write_colour_png(const std::filesystem::path& path, const Field2D<double>& 
 }
 
 std::vector<std::filesystem::path> write_exports(const std::filesystem::path& dir,
-                                                 const Field2D<double>& z,
+                                                 const Field2D<double>& ground,
+                                                 const Field2D<double>& sediment,
                                                  const Field2D<double>& shade,
                                                  std::string_view config_text) {
-    finite_range(z, "write_exports");
+    finite_range(ground, "write_exports");
     finite_range(shade, "write_exports");
-    if (shade.nx() != z.nx() || shade.ny() != z.ny()) {
-        throw std::invalid_argument("write_exports: shade and z differ in size");
+    const Range thickness = finite_range(sediment, "write_exports");
+    if (!(same_grid(ground, shade) && same_grid(ground, sediment))) {
+        throw std::invalid_argument("write_exports: the fields differ in size");
     }
 
     std::filesystem::create_directories(dir);
-    const std::filesystem::path pgm = dir / "bedrock.pgm";
+    const std::filesystem::path pgm = dir / "ground.pgm";
     const std::filesystem::path hillshade_png = dir / "hillshade.png";
     const std::filesystem::path colour_png = dir / "colour.png";
     const std::filesystem::path config = dir / "config.toml";
-    write_height_pgm(pgm, z);
+    write_height_pgm(pgm, ground);
     write_grey_png(hillshade_png, shade);
-    write_colour_png(colour_png, z, shade);
+    write_colour_png(colour_png, ground, shade);
     write_text(config, config_text);
-    return {pgm, pgm16_sidecar_path(pgm), hillshade_png, colour_png, config};
+    std::vector<std::filesystem::path> written{pgm, pgm16_sidecar_path(pgm), hillshade_png,
+                                               colour_png, config};
+
+    const std::filesystem::path loose = dir / "sediment.pgm";
+    if (thickness.lo != 0.0 || thickness.hi != 0.0) {
+        write_height_pgm(loose, sediment);
+        written.push_back(loose);
+        written.push_back(pgm16_sidecar_path(loose));
+    } else {
+        std::filesystem::remove(loose);
+        std::filesystem::remove(pgm16_sidecar_path(loose));
+    }
+    return written;
 }
 
 }  // namespace lm

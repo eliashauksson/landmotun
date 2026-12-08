@@ -3,6 +3,7 @@ add_executable(lm_tests
     test_config.cpp
     test_deltas.cpp
     test_deposition.cpp
+    test_materials.cpp
     test_lakes.cpp
     test_depressions.cpp
     test_diffusion.cpp
@@ -188,9 +189,12 @@ add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)
 # Deposition: a first step, with enough passes to count, and one from a run at
 # g = 1, which starts on sediment, so that rivers also cut through it into rock;
 # then the same ground at n = 0.5, where F and G differ.
-add_step_check(g 1.0 --expect-deposits)
-add_step_check(g 2.0 --expect-deposits)
-write_check_variant(g 1.0 deposit_config)
+foreach(g_value 2.0 1.0)  # 1.0 last: the runs below use its config
+    write_check_variant(g ${g_value} rock_g_config)
+    write_check_variant(g_sediment ${g_value} deposit_config "${rock_g_config}")
+    add_step_check_from("g = ${g_value}" "${deposit_config}" "${before}" lm_py_before
+        --expect-deposits)
+endforeach()
 set(deposited "${lm_py_tmp}/deposited.lmsnap")
 set(test "python: a run of check-64 with deposition")
 add_test(NAME "${test}"
@@ -203,3 +207,17 @@ add_step_check_from("g = 1.0 on sediment" "${deposit_config}" "${deposited}" lm_
 write_check_variant(n 0.5 deposit_half_config "${deposit_config}")
 add_step_check_from("g = 1.0 on sediment, n = 0.5" "${deposit_half_config}" "${deposited}"
     lm_py_deposited --expect-deposits --expect-sediment-cut)
+# Two materials (S33): sediment three times as erodible as rock, with its own g,
+# from the ground of the deposition run, which has cells under no, part and full
+# cover. At n = 1 and 2; then sediment the harder, with the larger g.
+write_check_variant(k_sediment 3.0e-5 soft_config "${deposit_config}")
+write_check_variant(g_sediment 0.25 two_config "${soft_config}")
+add_step_check_from("two materials" "${two_config}" "${deposited}" lm_py_deposited
+    --expect-full-cover --expect-part-cover --expect-sediment-cut --expect-deposits)
+write_check_variant(n 2.0 two_square_config "${two_config}")
+add_step_check_from("two materials, n = 2" "${two_square_config}" "${deposited}"
+    lm_py_deposited --expect-full-cover --expect-part-cover --expect-sediment-cut)
+write_check_variant(k_sediment 3.0e-6 hard_config "${deposit_config}")
+write_check_variant(g_sediment 2.0 harder_config "${hard_config}")
+add_step_check_from("harder sediment" "${harder_config}" "${deposited}" lm_py_deposited
+    --expect-full-cover --expect-part-cover --expect-deposits)

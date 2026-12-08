@@ -17,6 +17,7 @@ Scene dry_scene(const char* name, int nx, int ny, double dx, Height height) {
     Scene scene;
     scene.name = name;
     scene.z = lm::Field2D<double>(nx, ny, dx);
+    scene.sediment = lm::Field2D<double>(nx, ny, dx);
     scene.area_m2 = lm::Field2D<double>(nx, ny, dx, 0.0, 0.0, 1.0);
     scene.receiver = lm::Field2D<std::uint32_t>(nx, ny, dx);
     scene.fill.lake_depth = lm::Field2D<double>(nx, ny, dx);
@@ -165,8 +166,25 @@ Scene mesh_scene() {
     return scene;
 }
 
+// The sediment tint: the hill of the first scene under sediment that goes from
+// none in the west to more than the full tint in the east, patchy, so that it
+// meets bare rock, the ramp and cells of other thickness.
+Scene sediment_scene() {
+    Scene scene = slopes_scene();
+    scene.name = "sediment tint";
+    for (int j = 0; j < side; ++j) {
+        for (int i = 0; i < side; ++i) {
+            const double east = (i - 8.0) / 24.0 * lm::sand_full_m;
+            scene.sediment(i, j) = std::max(0.0, east) * (j % 5 == 0 ? 0.4 : 1.0);
+        }
+    }
+    scene.needs = {Branch::land, Branch::rock, Branch::sand, Branch::part_sand};
+    return scene;
+}
+
 }  // namespace
 
 std::vector<Scene> shading_scenes() {
-    return {slopes_scene(), water_scene(), river_scene(), haze_scene(), mesh_scene()};
+    return {slopes_scene(), water_scene(), river_scene(), haze_scene(), mesh_scene(),
+            sediment_scene()};
 }

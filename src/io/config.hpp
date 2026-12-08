@@ -50,8 +50,9 @@ std::string resolved_config_header();
 void check_config(const Config& config);
 
 // parse_config of the config text a snapshot records, which may be older than
-// the keys of today: without the fade keys (before S31) both are read as 0, and
-// without [delta] (before S32) the result has if_no_delta, unchecked.
+// the keys of today: without the fade keys (before S31) both are read as 0,
+// without [delta] (before S32) the result has if_no_delta, unchecked, and without
+// k_sediment and g_sediment (before S33) they are the text's k and g.
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const DeltaConfig& if_no_delta);
 
@@ -70,7 +71,8 @@ struct SnapshotSettings {
 // saved before [time] and [uplift] existed. A config text with [uplift] but
 // without the fade keys (saved before S31) is read with both 0: no fade, which is
 // what such a world has. One without [delta] (before S32) takes the fallback's,
-// as they are.
+// as they are. One without k_sediment and g_sediment (before S33) is read with
+// them equal to its k and g.
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

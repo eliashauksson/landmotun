@@ -5,7 +5,8 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-lake-river] [--expect-lake-creep] [--expect-full-lake]
            [--expect-base-exit-lake] [--expect-delta] [--expect-delta-land]
            [--expect-delta-edge]
-           [--expect-delta-floor] BEFORE AFTER
+           [--expect-delta-floor] [--expect-full-cover] [--expect-part-cover]
+           BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
 `lmcli route <config> --save BEFORE` or from a run. AFTER must come from
@@ -15,8 +16,9 @@ exactly one step later and no command changed the forcing. Prints OK and exits w
 differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
 This is a second implementation of ONE STEP, written from the header comments of
-src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp (ONE
-EROSION: FLUX, ONE PASS, PASSES, SLOPE EXPONENT), src/sim/diffusion.hpp (ONE
+src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
+(ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, PASSES, SLOPE EXPONENT),
+src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
 src/sim/deltas.hpp (SOURCES, ORDER, SHAPE, FILL, DEPOSITS), not translated from
 the C++. It reuses the fill, the D8 routing and
@@ -82,6 +84,7 @@ NEWTON_MAX_ITERATIONS = 200  # newton_max_iterations in erosion.hpp
 DEPOSITION_TOLERANCE = 1e-4  # deposition_tolerance in erosion.hpp
 DEPOSITION_FLOOR_SPACINGS = 16.0  # deposition_floor_spacings in erosion.hpp
 MAX_DEPOSITION_PASSES = 100  # max_deposition_passes in erosion.hpp
+FULL_COVER_M = 1.0  # full_cover_m in erosion.hpp
 
 
 EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps of src/sim/lakes.cpp
@@ -209,6 +212,8 @@ class Case:
     m: float
     n: float
     g: float
+    k_sediment: float
+    g_sediment: float
     diffusivity: float
     topset: float
     foreset: float
@@ -246,6 +251,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         m = float(erosion["m"])
         n = float(erosion["n"])
         g = float(erosion["g"])
+        k_sediment = float(erosion["k_sediment"])
+        g_sediment = float(erosion["g_sediment"])
         dt_s = float(config["time"]["dt_yr"]) * SECONDS_PER_YEAR
         diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
         topset = float(config["delta"]["topset_slope"])
@@ -280,6 +287,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         m=m,
         n=n,
         g=g,
+        k_sediment=k_sediment,
+        g_sediment=g_sediment,
         diffusivity=diffusivity,
         topset=topset,
         foreset=foreset,
@@ -395,12 +404,19 @@ def flux(water: Water, lakes: Lakes, h_up, h) -> tuple[list[float], dict[int, fl
     return q_in, taken
 
 
-def cell_height(case: Case, k_dt: float, water: Water, c: int, h_up, h, q_in, stats) -> float:
+def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, stats) -> float:
     """ONE PASS for one cell that is neither base level nor lake."""
     nx, dx, n = case.nx, case.dx, case.n
     r = water.receiver[c]
     b = water.filled[r] if water.wet[r] else h[r]
-    a = case.g / float(water.upstream[c])
+    # THE TWO MATERIALS, by the sediment at the start of the step.
+    rock, loose = k_dts
+    cover = min(1.0, case.sediment[c] / FULL_COVER_M)
+    k_dt = rock + cover * (loose - rock)
+    g = case.g + cover * (case.g_sediment - case.g)
+    stats["solves under full cover"] += cover == 1.0
+    stats["solves under part cover"] += 0.0 < cover < 1.0
+    a = g / float(water.upstream[c])
     h_dep = h_up[c] + (a * q_in[c]) / (1.0 + a)
     if not h_dep > b:
         stats["no erosion because h_dep <= b"] += 1
@@ -433,22 +449,24 @@ def erode(
 ) -> list[float]:
     """ONE EROSION with its PASSES: the new ground."""
     count = len(start)
-    k_dt = case.k * (case.dt_s / SECONDS_PER_YEAR)
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
     h = [h_up[c] if water.wet[c] else start[c] for c in range(count)]
+    deposits = case.g > 0.0 or case.g_sediment > 0.0
+    years = case.dt_s / SECONDS_PER_YEAR
+    k_dts = case.k * years, case.k_sediment * years  # bedrock's, sediment's
     order = water.order
     tolerance = 0.0
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
-        q_in = flux(water, lakes, h_up, h)[0] if case.g > 0.0 else [0.0] * count
+        q_in = flux(water, lakes, h_up, h)[0] if deposits else [0.0] * count
         change = 0.0
         for c in order:
             if water.wet[c]:
                 continue
-            z = cell_height(case, k_dt, water, c, h_up, h, q_in, stats)
+            z = cell_height(case, water, c, h_up, h, q_in, k_dts, stats)
             change = max(change, abs(z - h[c]))
             h[c] = z
         stats["passes"] = number
-        if case.g == 0.0:
+        if not deposits:
             return h
         if number == 1:
             largest = max(abs(z) for z in h_up)
@@ -472,6 +490,8 @@ STATS = (
     "solves that bisected",
     "solves that did not converge",
     "passes",
+    "solves under full cover",
+    "solves under part cover",
     "cells raised by rivers",
     "river changes taken by sediment",
     "river changes that cut through sediment",
@@ -697,6 +717,8 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     stats = dict.fromkeys(STATS, 0)  # all listed, so that a 0 shows
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
     k_dt = case.k * (case.dt_s / SECONDS_PER_YEAR)
+    k_dt_sediment = case.k_sediment * (case.dt_s / SECONDS_PER_YEAR)
+    erodes = k_dt != 0.0 or k_dt_sediment != 0.0
     d_dt = case.diffusivity * (case.dt_s / SECONDS_PER_YEAR)
     start = ground(bedrock, sediment)
     rises = cell_rises(case, water, rise)
@@ -716,7 +738,7 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     for c in range(count):
         if rises[c] != 0.0:
             bedrock[c] += rises[c]
-    if k_dt != 0.0:
+    if erodes:
         h = erode(case, water, lakes, start, h_up, stats)
         q_in, river = flux(water, lakes, h_up, h)  # of the final heights
         for c in arrival:
@@ -740,7 +762,7 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
         for c in range(count):
             if new[c] != old[c]:
                 split_into_layers(bedrock, sediment, c, old[c], new[c])
-    if k_dt != 0.0 or d_dt != 0.0:
+    if erodes or d_dt != 0.0:
         fill_lakes(water, lakes, rises, bedrock, sediment, river, creep, stats)
         fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
     return bedrock, sediment, stats
@@ -756,6 +778,8 @@ def differences(case: Case, bedrock: list[float], sediment: list[float]) -> int:
 # What a flag asks for: the count that must not be 0 (or, for substeps, 1).
 EXPECTATIONS = {
     "bisection": ("solves that bisected", 1, "no cell bisected"),
+    "full_cover": ("solves under full cover", 1, "no cell under full cover"),
+    "part_cover": ("solves under part cover", 1, "no cell under part cover"),
     "substeps": ("diffusion substeps", 2, "under 2 substeps"),
     "deposits": ("cells raised by rivers", 1, "no cell raised by a river"),
     "sediment_cut": (
@@ -807,7 +831,8 @@ def main() -> int:
     print(
         f"grid {case.nx} x {case.ny}, dx {case.dx!r} m, one step of {case.dt_s!r} s from "
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
-        f"n {case.n!r}, g {case.g!r}, D {case.diffusivity!r} m2/yr, delta slopes "
+        f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
+        f"g_sediment {case.g_sediment!r}, D {case.diffusivity!r} m2/yr, delta slopes "
         f"{case.topset!r} and {case.foreset!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.

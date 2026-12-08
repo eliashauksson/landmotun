@@ -1,5 +1,5 @@
 // The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
-// the 2D hillshade's sun and coloured by elevation and slope, with the sea and
+// the 2D hillshade's sun and coloured by elevation, slope and sediment, with the sea and
 // lakes at their water surfaces and, if chosen, rivers, against a sky, with distant ground fading into
 // haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
 // sky.frag. `landmotun --check-shading` repeats draw()'s camera set-up (anchor,

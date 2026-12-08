@@ -240,22 +240,25 @@ TEST_CASE("advance refuses bad input and leaves the world alone", "[sim][evoluti
     // Erosion that cannot be used. Each leaves bedrock as it was, even where the
     // refusal comes after the routing is done.
     const double nan = std::numeric_limits<double>::quiet_NaN();
-    refused(good, all_outlet, year, {-1.0, 0.5, 1.0});
-    refused(good, all_outlet, year, {nan, 0.5, 1.0});
-    refused(good, all_outlet, year, {inf, 0.5, 1.0});
-    refused(good, all_outlet, year, {1.0, -0.1, 1.0});
-    refused(good, all_outlet, year, {1.0, 2.1, 1.0});
-    refused(good, all_outlet, year, {1.0, nan, 1.0});
-    refused(good, all_outlet, 1e300, {1e300, 0.5, 1.0});  // k * dt overflows
+    refused(good, all_outlet, year, one_material(-1.0, 0.5, 1.0));
+    refused(good, all_outlet, year, one_material(nan, 0.5, 1.0));
+    refused(good, all_outlet, year, one_material(inf, 0.5, 1.0));
+    refused(good, all_outlet, year, one_material(1.0, -0.1, 1.0));
+    refused(good, all_outlet, year, one_material(1.0, 2.1, 1.0));
+    refused(good, all_outlet, year, one_material(1.0, nan, 1.0));
+    refused(good, all_outlet, 1e300, one_material(1e300, 0.5, 1.0));  // k * dt overflows
     // F overflows at the largest drainage area (up to 48 cells of 100 m x 100 m).
-    refused(good, all_outlet, year, {1e300, 2.0, 1.0});
-    refused(good, all_outlet, year, {1.0, 0.5, 1.0, -0.1});
-    refused(good, all_outlet, year, {1.0, 0.5, 1.0, 10.5});
-    refused(good, all_outlet, year, {0.0, 0.5, 1.0, nan});
+    refused(good, all_outlet, year, one_material(1e300, 2.0, 1.0));
+    refused(good, all_outlet, year, one_material(1.0, 0.5, 1.0, -0.1));
+    refused(good, all_outlet, year, one_material(1.0, 0.5, 1.0, 10.5));
+    refused(good, all_outlet, year, {1.0, 0.5, 1.0});  // no sediment values
+    refused(good, all_outlet, year, {1.0, 0.5, 1.0, 0.0, 1.0, 10.5});
+    refused(good, all_outlet, year, {1.0, 0.5, 1.0, 0.0, -1.0, 0.0});
+    refused(good, all_outlet, year, one_material(0.0, 0.5, 1.0, nan));
     // Negative sediment is refused while erosion runs, and only then.
     world = good;
     world.sediment(2, 2) = -0.5;
-    refused(world, all_outlet, year, {1.0, 0.5, 1.0});
+    refused(world, all_outlet, year, one_material(1.0, 0.5, 1.0));
     {
         std::vector<lm::Timing> unused;
         CHECK_NOTHROW(lm::advance(world, all_outlet, no_erosion, no_creep, test_delta, year, unused));
@@ -495,7 +498,7 @@ TEST_CASE("a channel of dry cells erodes down its stack, by hand", "[sim][erosio
         // A = (5 - i) * 1e4 m^2. k = 2^-8 makes F = k * A / dx = 0.390625 * (5 - i),
         // exactly.
         World world = profile_world({100, 110, 120, 130, 140});
-        step_once(world, west_outlet, {0.00390625, 1.0, 1.0});
+        step_once(world, west_outlet, one_material(0.00390625, 1.0, 1.0));
         std::vector<double> expected{100.0};
         for (int i = 1; i < 5; ++i) {
             const double f = 0.390625 * (5 - i);
@@ -594,7 +597,7 @@ TEST_CASE("a spill erodes, and the lake follows one step late", "[sim][erosion]"
 TEST_CASE("bounds hold on random terrain over many steps", "[sim][erosion]") {
     const lm::Config config = terrain_config();
     // F up to about 4 at the largest area: strong, and never zero in the middle.
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0};
+    const lm::ErosionConfig erosion = one_material(1e-4, 0.5, 1.0);
     World world = lm::generate_world(config);
     std::size_t eroded_in_total = 0;
     for (int n = 0; n < 6; ++n) {
@@ -609,7 +612,7 @@ TEST_CASE("bounds hold on random terrain over many steps", "[sim][erosion]") {
 TEST_CASE("very large steps stay finite and make no new pits", "[sim][erosion]") {
     const lm::Config config = terrain_config();
     // k * dt = 1e6, so F reaches 5e7 at the biggest river.
-    const lm::ErosionConfig erosion{1e3, 0.5, 1.0};
+    const lm::ErosionConfig erosion = one_material(1e3, 0.5, 1.0);
     World world = lm::generate_world(config);
     for (int n = 0; n < 3; ++n) {
         const World before = world;
@@ -628,7 +631,7 @@ TEST_CASE("the rock ledger closes with erosion and diffusion on random terrain, 
     commands.push({20'000.0 * year, CommandKind::set_uplift_rate, 0.0033});
     commands.push({40'000.0 * year, CommandKind::set_uplift_rate, 0.0});
     const lm::RunResult result =
-        lm::run(world, commands, config.boundary, {1e-4, 0.5, 1.0}, {0.5}, test_delta,
+        lm::run(world, commands, config.boundary, one_material(1e-4, 0.5, 1.0), {0.5}, test_delta,
                 700.0 * year, 100);
 
     CAPTURE(result.rock.residual(), result.rock_limit_m3, result.rock.inputs.value(),
@@ -661,7 +664,7 @@ TEST_CASE("the ledger's limit allows for erosion rounding on flat ground", "[sim
     world.forcing = {0.0001, 1.0};  // 0.1 m a step, which is not exact in binary
     CommandQueue commands;
     const lm::RunResult result =
-        lm::run(world, commands, west_outlet, {1e-3, 0.5, 1.0}, no_creep, test_delta, 1000.0 * year, 500);
+        lm::run(world, commands, west_outlet, one_material(1e-3, 0.5, 1.0), no_creep, test_delta, 1000.0 * year, 500);
     CAPTURE(result.rock.residual(), result.rock_limit_m3);
     CHECK(result.rock.outputs.value() > 0.0);
     CHECK(result.rock_balances());
@@ -685,7 +688,7 @@ TEST_CASE("a cell lowered but not recorded would show in the ledger", "[sim][ero
     ledger.storage_start.add(storage_m3(world));
     std::vector<lm::Timing> timings;
     const lm::StepReport report =
-        lm::advance(world, config.boundary, {1e-4, 0.5, 1.0}, no_creep, test_delta, 700.0 * year, timings);
+        lm::advance(world, config.boundary, one_material(1e-4, 0.5, 1.0), no_creep, test_delta, 700.0 * year, timings);
     ledger.inputs.add(report.uplift_m3);
     ledger.outputs.add(report.delivered_m3);
     ledger.outputs.add(-report.delta_m3);
@@ -704,7 +707,7 @@ TEST_CASE("a cell lowered but not recorded would show in the ledger", "[sim][ero
 TEST_CASE("with erosion, a run saved and continued gives the same world as one run",
           "[sim][erosion]") {
     const lm::Config config = terrain_config();
-    const lm::ErosionConfig erosion{10.0, 0.5, 1.0};  // F about 0.5 at the biggest river
+    const lm::ErosionConfig erosion = one_material(10.0, 0.5, 1.0);  // F about 0.5 at the biggest river
     const double dt_s = 0.001 * year;
     World whole = lm::generate_world(config);
     World first = whole;
@@ -1085,7 +1088,7 @@ void check_steady_case(const SteadyCase& test) {
     CAPTURE(test.k, test.m, test.n, test.dt_yr, test.g, test.width_m);
     lm::Config config = steady_config();
     config.map.width_m = test.width_m;
-    const lm::ErosionConfig erosion{test.k, test.m, test.n, test.g};
+    const lm::ErosionConfig erosion = one_material(test.k, test.m, test.n, test.g);
     World world = lm::generate_world(config);
     lift_above_sea(world);  // a sea would keep sediment, and never be steady
     const SteadyRun run =
@@ -1150,7 +1153,7 @@ TEST_CASE("erosion steps at n = 1 give the heights S23 gave, where there is no l
     for (int step = 0; step < 6; ++step) {
         REQUIRE(lm::summarise_lakes(lm::fill_depressions(world.elevation(), config.boundary))
                     .cells == 0);
-        eroded += lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep, test_delta,
+        eroded += lm::run(world, none, config.boundary, one_material(1e-4, 0.5, 1.0), no_creep, test_delta,
                           700.0 * year, 1)
                       .eroded_cells;
     }
@@ -1169,7 +1172,7 @@ TEST_CASE("erosion steps at n = 1 on random terrain with lakes", "[sim][erosion]
     World world = lm::generate_world(config);
     CommandQueue none;
     const lm::RunResult result =
-        lm::run(world, none, config.boundary, {1e-4, 0.5, 1.0}, no_creep, test_delta, 700.0 * year, 6);
+        lm::run(world, none, config.boundary, one_material(1e-4, 0.5, 1.0), no_creep, test_delta, 700.0 * year, 6);
     CAPTURE(result.eroded_cells);
     CHECK(result.eroded_cells > 1000);
     CHECK(result.lake_river_m3.value() > 0.0);
@@ -1264,9 +1267,9 @@ TEST_CASE("the Newton step agrees with the direct formula as n approaches 1",
     const lm::Config config = terrain_config();
     World direct = lm::generate_world(config);
     World newton = direct;
-    step_once(direct, config.boundary, {1e-4, 0.5, 1.0}, 700.0 * year);
+    step_once(direct, config.boundary, one_material(1e-4, 0.5, 1.0), 700.0 * year);
     const lm::StepReport report =
-        step_once(newton, config.boundary, {1e-4, 0.5, 1.0 + 1e-9}, 700.0 * year);
+        step_once(newton, config.boundary, one_material(1e-4, 0.5, 1.0 + 1e-9), 700.0 * year);
     REQUIRE(report.eroded_cells > 1000);
     CHECK(report.unconverged_cells == 0);
     double largest = 0.0;
@@ -1288,7 +1291,7 @@ TEST_CASE("bounds hold at other exponents, for small and for huge steps", "[sim]
     for (const Case& test : {Case{1e-4, 2.0, 700.0}, Case{1e3, 2.0, 1000.0}, Case{1e-4, 0.5, 700.0},
                              Case{1e3, 0.5, 1000.0}, Case{1e-4, 4.0, 700.0}, Case{1e3, 4.0, 1000.0}}) {
         CAPTURE(test.k, test.n, test.dt_yr);
-        const lm::ErosionConfig erosion{test.k, 0.5, test.n};
+        const lm::ErosionConfig erosion = one_material(test.k, 0.5, test.n);
         World world = lm::generate_world(config);
         std::size_t eroded = 0;
         for (int n = 0; n < 4; ++n) {
@@ -1312,7 +1315,7 @@ TEST_CASE("the rock ledger closes at other exponents", "[sim][erosion]") {
         CommandQueue commands;
         commands.push({10'000.0 * year, CommandKind::set_uplift_rate, 0.0033});
         const lm::RunResult result =
-            lm::run(world, commands, config.boundary, {1e-4, 0.5, n}, no_creep, test_delta, 700.0 * year, 40);
+            lm::run(world, commands, config.boundary, one_material(1e-4, 0.5, n), no_creep, test_delta, 700.0 * year, 40);
         CAPTURE(result.rock.residual(), result.rock_limit_m3);
         CHECK(result.rock_balances());
         CHECK(result.rock.outputs.value() > 0.0);
@@ -1325,7 +1328,7 @@ TEST_CASE("the rock ledger closes at other exponents", "[sim][erosion]") {
 TEST_CASE("with n != 1, a run saved and continued gives the same world as one run",
           "[sim][erosion]") {
     const lm::Config config = terrain_config();
-    const lm::ErosionConfig erosion{10.0, 0.5, 2.0};
+    const lm::ErosionConfig erosion = one_material(10.0, 0.5, 2.0);
     const double dt_s = 0.001 * year;
     World whole = lm::generate_world(config);
     World first = whole;
@@ -1346,15 +1349,15 @@ TEST_CASE("n is checked, and a step that would overflow is refused whole", "[sim
         CAPTURE(n);
         World world = start;
         // Even with no erosion (k = 0), since n comes with every config.
-        CHECK_THROWS_AS(step_once(world, config.boundary, {0.0, 0.5, n}), std::invalid_argument);
-        CHECK_THROWS_AS(step_once(world, config.boundary, {1e-4, 0.5, n}), std::invalid_argument);
+        CHECK_THROWS_AS(step_once(world, config.boundary, one_material(0.0, 0.5, n)), std::invalid_argument);
+        CHECK_THROWS_AS(step_once(world, config.boundary, one_material(1e-4, 0.5, n)), std::invalid_argument);
         CHECK(lm::hash_field(world.bedrock) == lm::hash_field(start.bedrock));
         CHECK(world.time_s == 0.0);
     }
     // G * (2 * the largest height)^n overflows at n = 4: G is about 1e303 * 1e4 / 200^4
     // at the biggest river, the heights reach hundreds of metres.
     World world = start;
-    CHECK_THROWS_WITH(step_once(world, config.boundary, {1e300, 0.5, 4.0}, 1000.0 * year),
+    CHECK_THROWS_WITH(step_once(world, config.boundary, one_material(1e300, 0.5, 4.0), 1000.0 * year),
                       ContainsSubstring("would overflow"));
     CHECK(lm::hash_field(world.bedrock) == lm::hash_field(start.bedrock));
     CHECK(world.time_s == 0.0);

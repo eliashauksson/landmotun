@@ -20,6 +20,11 @@ layout(binding = 0) uniform sampler2D u_elevation;
 // water at sea level, and there are no lakes (shown_height).
 layout(binding = 1) uniform sampler2D u_water;
 uniform bool u_has_water;
+// Sediment thickness in metres, same layout. Bound only when u_has_sediment is
+// true; false means there is no texture, and then nothing is tinted.
+layout(binding = 4) uniform sampler2D u_sediment;
+uniform bool u_has_sediment;
+uniform float u_sand_full;  // metres (SEDIMENT TINT in src/core/view3d.hpp)
 
 // Positions relative to the anchor to clip coordinates. The anchor is the
 // centre of cell u_anchor_cell at height 0.
@@ -33,6 +38,7 @@ uniform float u_exaggeration;   // drawn height / true height
 out float v_elevation;  // true elevation of the ground, metres
 out float v_water_depth;  // water where above 0, metres (vertex_water_depth)
 out vec2 v_slope;       // true (dz/dx, dz/dy)
+out float v_sand;       // share of the sediment tint, 0 to 1
 out vec3 v_position;    // as drawn, relative to the anchor, for the haze
 
 // texelFetch outside the texture is undefined, so callers clamp the cell.
@@ -102,6 +108,9 @@ void main() {
     v_slope = vec2((ne + 2.0 * e + se) - (nw + 2.0 * w + sw),
                    (nw + 2.0 * n + ne) - (sw + 2.0 * s + se)) / (4.0 * span * u_dx);
     v_elevation = z;
+    v_sand = u_has_sediment
+                 ? clamp(texelFetch(u_sediment, cell, 0).r / u_sand_full, 0.0, 1.0)
+                 : 0.0;
     v_water_depth = water_depth(vertex, cell, z);
 
     // The cells are subtracted as integers, which is exact; only the small

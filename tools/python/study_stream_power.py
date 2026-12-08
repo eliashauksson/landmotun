@@ -3,7 +3,8 @@
 Usage: tools/.venv/bin/python tools/python/study_stream_power.py
            [--lmcli build/release/bin/lmcli] [--config configs/default.toml] [--out out/s27]
 
-Each case is the config with only nx, ny and dt_yr changed, run by `lmcli` in
+Each case is the config with only nx, ny, dt_yr and k_sediment changed (set to
+k: the study is of one material), run by `lmcli` in
 segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second
@@ -96,13 +97,16 @@ AT_END = (
 
 
 def case_config(text: str, cells: int, dt_yr: int) -> str:
-    """The config with nx, ny and dt_yr replaced, checked by reading it back."""
-    for key, value in (("nx", f"{cells}"), ("ny", f"{cells}"), ("dt_yr", f"{dt_yr}.0")):
+    """The config with nx, ny, dt_yr and k_sediment replaced, checked by reading it back."""
+    k = tomllib.loads(text)["erosion"]["k"]
+    values = (("nx", f"{cells}"), ("ny", f"{cells}"), ("dt_yr", f"{dt_yr}.0"), ("k_sediment", f"{k!r}"))
+    for key, value in values:
         text, found = re.subn(rf"^{key} = [^\s#]+", f"{key} = {value}", text, flags=re.MULTILINE)
         if found != 1:
             raise SystemExit(f"the config needs exactly one line starting '{key} = '")
     read = tomllib.loads(text)
     assert (read["map"]["nx"], read["map"]["ny"], read["time"]["dt_yr"]) == (cells, cells, dt_yr)
+    assert read["erosion"]["k_sediment"] == k
     return text
 
 
@@ -304,8 +308,9 @@ def main() -> None:
     args = parser.parse_args()
 
     base_text = args.config.read_text()
-    if tomllib.loads(base_text)["erosion"]["g"] != 0.0:
-        raise SystemExit("the study's eroded volume and steady slope assume [erosion] g = 0")
+    erosion = tomllib.loads(base_text)["erosion"]
+    if erosion["g"] != 0.0 or erosion["g_sediment"] != 0.0:
+        raise SystemExit("the study's eroded volume and steady slope assume no deposition")
     folders, results = {}, {}
     # Smallest first, so that a mistake shows early.
     for case in sorted(CASES, key=lambda c: c[0] ** 2 / c[1]):
