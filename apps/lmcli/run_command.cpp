@@ -45,7 +45,8 @@ lm::LoadedWorld load_run_world(const fs::path& path, const lm::Config& config) {
     // The edges decide which cells are base level, and a snapshot records them
     // only in its config text.
     try {
-        const lm::Config stored = lm::parse_stored_config(snapshot.config_text, "stored config", config.delta);
+        const lm::Config stored =
+            lm::parse_stored_config(snapshot.config_text, "stored config", config);
         if (stored.boundary != config.boundary) {
             std::cerr << "lmcli: warning: the config's [boundary] differs from the one stored "
                          "in the snapshot; the config's is used\n";

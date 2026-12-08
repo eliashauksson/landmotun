@@ -26,6 +26,7 @@
 #include "session/failure.hpp"
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
+#include "sim/geology.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/uplift.hpp"
 
@@ -105,6 +106,7 @@ const char* overlay_name(lm::Overlay overlay) {
         case lm::Overlay::log_area: return "log drainage area";
         case lm::Overlay::uplift: return "uplift factor";
         case lm::Overlay::sediment: return "sediment";
+        case lm::Overlay::hardness: return "rock hardness";
     }
     return "?";
 }
@@ -151,7 +153,7 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
 }
 
 // Whether an overlay can be chosen: the drainage ones need the area texture, the
-// uplift map and the sediment their own.
+// uplift map, the sediment and the hardness their own.
 bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
     switch (overlay) {
         case lm::Overlay::off: return true;
@@ -159,6 +161,7 @@ bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
         case lm::Overlay::log_area: return renderer.has_drainage_overlay();
         case lm::Overlay::uplift: return renderer.has_uplift_overlay();
         case lm::Overlay::sediment: return renderer.has_sediment_overlay();
+        case lm::Overlay::hardness: return renderer.has_hardness_overlay();
     }
     return false;
 }
@@ -170,7 +173,7 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
     if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
         for (const lm::Overlay choice :
              {lm::Overlay::off, lm::Overlay::rivers, lm::Overlay::log_area, lm::Overlay::uplift,
-              lm::Overlay::sediment}) {
+              lm::Overlay::sediment, lm::Overlay::hardness}) {
             ImGui::BeginDisabled(!overlay_available(renderer, choice));
             if (ImGui::Selectable(overlay_name(choice), choice == renderer.overlay())) {
                 renderer.set_overlay(choice);
@@ -203,6 +206,12 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
             ImGui::Text("colour: %.3g m or less (purple) to %.3g m or more (yellow)",
                         lm::sediment_scale_low_m, lm::sediment_scale_high_m);
         }
+    } else if (renderer.overlay() == lm::Overlay::hardness) {
+        if (mode == ViewMode::terrain_3d) {
+            ImGui::TextDisabled("the rock's hardness is drawn in 2D only");
+        } else {
+            ImGui::Text("colour: hard rock (yellow), other rock (purple)");
+        }
     }
     if (!renderer.has_drainage_overlay()) {
         ImGui::TextDisabled("no drainage overlay: the GPU could not hold it");
@@ -212,6 +221,9 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
     }
     if (!renderer.has_sediment_overlay()) {
         ImGui::TextDisabled("no sediment overlay or tint: the GPU could not hold it");
+    }
+    if (!renderer.has_hardness_overlay()) {
+        ImGui::TextDisabled("no rock hardness: the rock is uniform, or the GPU could not hold it");
     }
 }
 
@@ -279,7 +291,17 @@ void probe_value(const char* label, double shown, const char* unit, double exact
                 exact_unit);
 }
 
-// Always eight lines, so the panel does not jump as the mouse moves.
+// The rock at the bedrock's surface under cell k, one probe line.
+void rock_line(const lm::World& world, std::size_t k) {
+    if (world.geology.uniform()) {
+        ImGui::Text("rock: uniform");
+        return;
+    }
+    const double factor = lm::rock_k_factor_at(world.bedrock, world.geology, k);
+    ImGui::Text("rock: %s, %.3g of k", lm::is_hard_rock(factor) ? "hard" : "soft", factor);
+}
+
+// Always nine lines, so the panel does not jump as the mouse moves.
 void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode mode,
                    std::optional<lm::WorldPoint> pointer) {
     ImGui::SeparatorText("Probe");
@@ -291,7 +313,7 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
         ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
                                                      : "cell: the probe works in 2D only");
         for (const char* label : {"x, y:", "elevation:", "bedrock + sediment:", "lake depth:",
-                                  "area:", "discharge:", "flow:", "uplift:"}) {
+                                  "area:", "discharge:", "flow:", "uplift:", "rock:"}) {
             ImGui::TextDisabled("%s", label);
         }
         return;
@@ -339,6 +361,7 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
         ImGui::Text("uplift: %.3g of the rate, %.6g m/yr", map.world.uplift_factor.at(i, j),
                     rate(k));
     }
+    rock_line(map.world, k);
 }
 
 void edge_combo(const char* label, lm::EdgeKind& kind) {
@@ -363,6 +386,18 @@ void number_row(const char* section, const char* key, double& value) {
 void count_row(const char* section, const char* key, int& value) {
     ImGui::InputInt(key, &value);
     help_marker(section, key);
+}
+
+// Read by Generate only, so never locked.
+void geology_rows(lm::GeologyConfig& geology) {
+    ImGui::SeparatorText("Geology settings");
+    number_row("geology", "layer_thickness_m", geology.layer_thickness_m);
+    number_row("geology", "hard_fraction", geology.hard_fraction);
+    number_row("geology", "hard_k_factor", geology.hard_k_factor);
+    number_row("geology", "dip_deg", geology.dip_deg);
+    number_row("geology", "dip_direction_deg", geology.dip_direction_deg);
+    number_row("geology", "fold_amplitude_m", geology.fold_amplitude_m);
+    number_row("geology", "fold_wavelength_m", geology.fold_wavelength_m);
 }
 
 // run_locked: the settings a run reads when it starts cannot be edited.
@@ -434,6 +469,8 @@ void settings_section(lm::Config& settings, bool run_locked) {
     number_row("delta", "topset_slope", settings.delta.topset_slope);
     number_row("delta", "foreset_slope", settings.delta.foreset_slope);
     ImGui::EndDisabled();
+
+    geology_rows(settings.geology);
 
     ImGui::PopItemWidth();
 }
@@ -533,12 +570,20 @@ void update_camera(ViewState& views, const lm::Field2D<double>& surface,
     views.camera.target.z = lm::shown_height(views.target_level_m, views.exaggeration);
 }
 
+void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
+    renderer.upload(map.elevation, map.water->fill, map.water->drainage.area_m2,
+                    map.water->routing.receiver, map.world.uplift_factor, map.world.sediment,
+                    lm::rock_k_factor(map.world.bedrock, map.world.geology));
+}
+
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
-    renderer.upload(next.elevation, next.water->fill, next.water->drainage.area_m2,
-                    next.water->routing.receiver, next.world.uplift_factor, next.world.sediment);
-    // Uplift: a file saved before the map existed. Sediment: no room on the GPU.
-    if ((renderer.overlay() == lm::Overlay::uplift && !renderer.has_uplift_overlay()) ||
-        (renderer.overlay() == lm::Overlay::sediment && !renderer.has_sediment_overlay())) {
+    upload_map(renderer, next);
+    // An uplift, sediment or hardness overlay the new map lacks goes off: a world
+    // without an uplift map or rock layers, or no room on the GPU. A drainage
+    // overlay stays chosen; draw() shows a missing one as off.
+    const lm::Overlay overlay = renderer.overlay();
+    const bool drainage = overlay == lm::Overlay::rivers || overlay == lm::Overlay::log_area;
+    if (!drainage && !overlay_available(renderer, overlay)) {
         renderer.set_overlay(lm::Overlay::off);
     }
     state.map = std::move(next);

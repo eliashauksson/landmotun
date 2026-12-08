@@ -12,6 +12,7 @@ namespace {
 
 constexpr AllowedValues positive = RealRange{0.0, true, {}};
 constexpr AllowedValues non_negative = RealRange{0.0, false, {}};
+constexpr AllowedValues positive_up_to_one = RealRange{0.0, true, 1.0};
 constexpr AllowedValues cells = IntegerRange{2, 16384};
 constexpr AllowedValues edge = EdgeChoice{};
 constexpr AllowedValues control = std::monostate{};  // not a config key
@@ -48,7 +49,7 @@ constexpr std::array table = {
     SettingHelp{"terrain", "lacunarity", "", RealRange{1.0, true, {}},
                 "Wavelength ratio between octaves: each octave's wavelength is that of the "
                 "one before divided by this. Used by Generate."},
-    SettingHelp{"terrain", "gain", "", RealRange{0.0, true, 1.0},
+    SettingHelp{"terrain", "gain", "", positive_up_to_one,
                 "Amplitude ratio between octaves: each octave's height is that of the one "
                 "before times this. Higher is rougher. Used by Generate."},
 
@@ -144,6 +145,29 @@ constexpr std::array table = {
                 "A smaller value spreads the same volume wider. Used by Play and Step; "
                 "locked while playing."},
 
+    SettingHelp{"geology", "layer_thickness_m", "m", positive,
+                "The rock is layered: bins this thick, each hard or not on its own, so that "
+                "several like ones make a thicker layer. Used by Generate."},
+    SettingHelp{"geology", "hard_fraction", "", RealRange{0.0, false, 1.0},
+                "The share of the layers that are hard rock. 0 gives uniform rock, and the "
+                "other settings here then do nothing. Used by Generate."},
+    SettingHelp{"geology", "hard_k_factor", "", positive_up_to_one,
+                "Erodibility of hard rock as a share of [erosion] k: 0.1 erodes ten times "
+                "more slowly, and 1 gives uniform rock. Sediment is not changed. Used by "
+                "Generate."},
+    SettingHelp{"geology", "dip_deg", "degrees", RealRange{0.0, false, max_dip_deg},
+                "How steeply the layers tilt. Level layers tend to leave flat-topped "
+                "heights, tilted ones ridges with one gentle side, steep ones narrow "
+                "bands. Used by Generate."},
+    SettingHelp{"geology", "dip_direction_deg", "degrees", RealRange{0.0, false, 360.0},
+                "The compass direction the layers go down towards: 0 north, 90 east. Used "
+                "by Generate."},
+    SettingHelp{"geology", "fold_amplitude_m", "m", non_negative,
+                "Bends the layers up and down by smooth noise; a bend reaches at most about "
+                "0.7 of this. 0 leaves them flat planes. Used by Generate."},
+    SettingHelp{"geology", "fold_wavelength_m", "m", positive,
+                "The horizontal size of the folds. Used by Generate."},
+
     SettingHelp{"view", "vertical exaggeration", "times", control,
                 "3D view only: heights are drawn this many times taller. 1 is true scale. "
                 "It changes the picture, not the world."},
@@ -164,7 +188,10 @@ constexpr std::array table = {
                 "much loose sediment lies on the bedrock, on every cell, sea and lakes "
                 "included, by the logarithm of the thickness from 1 cm or less (purple) "
                 "to 100 m or more (yellow); 2D only. The 3D view always tints ground "
-                "under sediment towards sand, fully from 1 m."},
+                "under sediment towards sand, fully from 1 m. rock hardness: which cells "
+                "have hard rock (yellow) at the top of the bedrock, whatever lies on it; "
+                "2D only, and not there for uniform rock. It changes as erosion cuts into "
+                "other layers."},
     SettingHelp{"view", "river threshold", "km^2", control,
                 "The smallest drainage area drawn as a river. The panel shows the "
                 "discharge of that area at the world's rain. It changes the picture, not "

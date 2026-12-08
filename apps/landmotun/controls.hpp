@@ -88,6 +88,9 @@ void update_camera(ViewState& views, const lm::Field2D<double>& surface,
 // neither the panel nor the exaggeration notice.
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
+// Uploads all of the map that the renderer draws.
+void upload_map(lm::MapRenderer& renderer, const lm::MapData& map);
+
 // Uploads next and only then makes it the state's map, so a throw leaves both
 // as they were.
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next);

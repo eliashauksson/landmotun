@@ -11,6 +11,7 @@ add_executable(lm_tests
     test_evolution.cpp
     test_field2d.cpp
     test_flow.cpp
+    test_geology.cpp
     test_hash.cpp
     test_hillshade.cpp
     test_ledger.cpp
@@ -221,3 +222,26 @@ write_check_variant(k_sediment 3.0e-6 hard_config "${deposit_config}")
 write_check_variant(g_sediment 2.0 harder_config "${hard_config}")
 add_step_check_from("harder sediment" "${harder_config}" "${deposited}" lm_py_deposited
     --expect-full-cover --expect-part-cover --expect-deposits)
+# Rock layers (S34): the two materials again on ground with layers, made at
+# Generate, from a run long enough that uplift has moved their offsets. At n = 1
+# and 2.
+write_check_variant(hard_fraction 0.5 layered_config "${two_config}")
+write_check_variant(n 2.0 layered_square_config "${layered_config}")
+set(layered_before "${lm_py_tmp}/before-layered.lmsnap")
+set(test "python: routing snapshot of check-64 with rock layers")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${layered_config}" --save "${layered_before}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_layered_before)
+set(layered "${lm_py_tmp}/layered.lmsnap")
+set(test "python: a run of check-64 with rock layers")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${layered_config}" --from "${layered_before}" --years 20000
+        --save "${layered}")
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_layered_before
+    FIXTURES_SETUP lm_py_layered)
+add_step_check_from("rock layers" "${layered_config}" "${layered}" lm_py_layered
+    --expect-hard-rock --expect-soft-rock --expect-hard-rock-part-cover)
+add_step_check_from("rock layers, n = 2" "${layered_square_config}" "${layered}" lm_py_layered
+    --expect-hard-rock --expect-soft-rock)
+

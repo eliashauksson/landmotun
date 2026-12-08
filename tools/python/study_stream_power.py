@@ -3,8 +3,9 @@
 Usage: tools/.venv/bin/python tools/python/study_stream_power.py
            [--lmcli build/release/bin/lmcli] [--config configs/default.toml] [--out out/s27]
 
-Each case is the config with only nx, ny, dt_yr and k_sediment changed (set to
-k: the study is of one material), run by `lmcli` in
+Each case is the config with only nx, ny, dt_yr, k_sediment (set to k) and
+hard_fraction (set to 0) changed: the study is of one material. It is run by
+`lmcli` in
 segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second
@@ -97,9 +98,15 @@ AT_END = (
 
 
 def case_config(text: str, cells: int, dt_yr: int) -> str:
-    """The config with nx, ny, dt_yr and k_sediment replaced, checked by reading it back."""
+    """The config with the keys of the docstring replaced, checked by reading it back."""
     k = tomllib.loads(text)["erosion"]["k"]
-    values = (("nx", f"{cells}"), ("ny", f"{cells}"), ("dt_yr", f"{dt_yr}.0"), ("k_sediment", f"{k!r}"))
+    values = (
+        ("nx", f"{cells}"),
+        ("ny", f"{cells}"),
+        ("dt_yr", f"{dt_yr}.0"),
+        ("k_sediment", f"{k!r}"),
+        ("hard_fraction", "0.0"),
+    )
     for key, value in values:
         text, found = re.subn(rf"^{key} = [^\s#]+", f"{key} = {value}", text, flags=re.MULTILINE)
         if found != 1:
@@ -107,6 +114,7 @@ def case_config(text: str, cells: int, dt_yr: int) -> str:
     read = tomllib.loads(text)
     assert (read["map"]["nx"], read["map"]["ny"], read["time"]["dt_yr"]) == (cells, cells, dt_yr)
     assert read["erosion"]["k_sediment"] == k
+    assert read["geology"]["hard_fraction"] == 0.0
     return text
 
 

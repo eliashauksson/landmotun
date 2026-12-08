@@ -137,6 +137,22 @@ inline constexpr double min_delta_slope = 1e-6;
 inline constexpr double max_topset_slope = 1.0;
 inline constexpr double max_foreset_slope = 10.0;
 
+// [geology]: layers of hard and soft bedrock (sim/geology.hpp), read by
+// generate_world only: a world carries its own from then on.
+struct GeologyConfig {
+    double layer_thickness_m = 0.0;  // of one layer bin, metres, > 0
+    double hard_fraction = 0.0;      // the share of bins that are hard, 0..1; 0: uniform rock
+    double hard_k_factor = 0.0;      // hard rock's k over bedrock's k, above 0, at most 1
+    double dip_deg = 0.0;            // the layers' tilt from level, 0..max_dip_deg
+    double dip_direction_deg = 0.0;  // compass bearing they dip towards, 0..360
+    double fold_amplitude_m = 0.0;   // of the noise that bends them, metres, >= 0
+    double fold_wavelength_m = 0.0;  // of that noise, metres, > 0
+
+    bool operator==(const GeologyConfig&) const = default;
+};
+
+inline constexpr double max_dip_deg = 89.0;
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
@@ -147,6 +163,7 @@ struct Config {
     ErosionConfig erosion;
     HillslopeConfig hillslope;
     DeltaConfig delta;
+    GeologyConfig geology;
 
     bool operator==(const Config&) const = default;
 };

@@ -11,6 +11,7 @@
 #include "core/parallel.hpp"
 #include "core/view3d.hpp"
 #include "render/gl_context.hpp"
+#include "sim/geology.hpp"
 #include "sim/hillshade.hpp"
 
 namespace lm {
@@ -65,6 +66,15 @@ std::vector<float> float_texels(const Field2D<double>& field) {
     const auto values = field.values();
     std::vector<float> texels(field.size());
     set_texels(texels, [&](std::size_t k) { return finite_float(values[k]); });
+    return texels;
+}
+
+// 1 on hard rock (a k factor below 1), else 0: decided on the doubles, since a
+// factor just below 1 rounds to 1 as a float.
+std::vector<float> hardness_texels(const Field2D<double>& k_factor) {
+    const auto values = k_factor.values();
+    std::vector<float> texels(k_factor.size());
+    set_texels(texels, [&](std::size_t k) { return is_hard_rock(values[k]) ? 1.0f : 0.0f; });
     return texels;
 }
 
@@ -174,6 +184,7 @@ MapRenderer::~MapRenderer() {
     glDeleteTextures(1, &flow_texture_);
     glDeleteTextures(1, &uplift_texture_);
     glDeleteTextures(1, &sediment_texture_);
+    glDeleteTextures(1, &hardness_texture_);
     glDeleteVertexArrays(1, &vao_);
 }
 
@@ -181,7 +192,8 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                          const Field2D<double>& drainage_area_m2,
                          const Field2D<std::uint32_t>& receiver,
                          const Field2D<double>& uplift_factor,
-                         const Field2D<double>& sediment) {
+                         const Field2D<double>& sediment,
+                         const Field2D<double>& k_factor) {
     if (z.empty()) {
         throw std::invalid_argument("MapRenderer: field is empty");
     }
@@ -190,9 +202,11 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     };
     if (!(same_size(fill.lake_depth) && same_size(fill.sea) && same_size(drainage_area_m2) &&
           same_size(receiver) && same_size(sediment) &&
-          (uplift_factor.empty() || same_size(uplift_factor)))) {
+          (uplift_factor.empty() || same_size(uplift_factor)) &&
+          (k_factor.empty() || same_size(k_factor)))) {
         throw std::invalid_argument(
-            "MapRenderer: the water, drainage, uplift or sediment map is on a different grid");
+            "MapRenderer: the water, drainage, uplift, sediment or hardness map is on a "
+            "different grid");
     }
     require_fits(z, GL_MAX_TEXTURE_SIZE, "a texture");
 
@@ -232,6 +246,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     GLuint flow = 0;
     GLuint uplift = 0;
     GLuint loose = 0;
+    GLuint hardness = 0;
     try {
         water = make_float_texture(z.nx(), z.ny(), water_texels(fill), error);
         if (water != 0) {
@@ -244,6 +259,9 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
             uplift = make_float_texture(z.nx(), z.ny(), float_texels(uplift_factor), error);
         }
         loose = make_float_texture(z.nx(), z.ny(), float_texels(sediment), error);
+        if (!k_factor.empty()) {
+            hardness = make_float_texture(z.nx(), z.ny(), hardness_texels(k_factor), error);
+        }
     } catch (...) {
         glDeleteTextures(1, &texture);
         glDeleteTextures(1, &water);
@@ -251,6 +269,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
         glDeleteTextures(1, &flow);
         glDeleteTextures(1, &uplift);
         glDeleteTextures(1, &loose);
+        glDeleteTextures(1, &hardness);
         throw;
     }
 
@@ -260,6 +279,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                 area,
                 uplift,
                 loose,
+                hardness,
                 {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()},
                 lo,
                 hi,
@@ -273,9 +293,11 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     glDeleteTextures(1, &flow_texture_);
     glDeleteTextures(1, &uplift_texture_);
     glDeleteTextures(1, &sediment_texture_);
+    glDeleteTextures(1, &hardness_texture_);
     flow_texture_ = flow;  // only the 3D view reads it
     uplift_texture_ = next.uplift;
     sediment_texture_ = next.sediment;
+    hardness_texture_ = next.hardness;
     texture_ = next.elevation;
     colour_texture_ = next.colour;
     water_texture_ = next.water;
@@ -382,9 +404,9 @@ unsigned MapRenderer::make_colour_texture(const Source& source) const {
 }
 
 MapRenderer::Source MapRenderer::current() const {
-    return {texture_,        colour_texture_,   water_texture_, area_texture_,
-            uplift_texture_, sediment_texture_, extent_,        z_min_,
-            z_max_,          area_max_};
+    return {texture_,        colour_texture_,   water_texture_,    area_texture_,
+            uplift_texture_, sediment_texture_, hardness_texture_, extent_,
+            z_min_,          z_max_,            area_max_};
 }
 
 void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background_r,
@@ -440,6 +462,7 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     // An overlay whose texture is missing is off.
     const GLuint needed = layers.overlay == Overlay::uplift     ? source.uplift
                           : layers.overlay == Overlay::sediment ? source.sediment
+                          : layers.overlay == Overlay::hardness ? source.hardness
                                                                 : source.area;
     const bool has_overlay = needed != 0;
     const Overlay overlay = has_overlay ? layers.overlay : Overlay::off;
@@ -449,11 +472,13 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     const bool read_area = !use_colour_texture && drainage;
     const bool read_uplift = !use_colour_texture && overlay == Overlay::uplift;
     const bool read_sediment = !use_colour_texture && overlay == Overlay::sediment;
+    const bool read_hardness = !use_colour_texture && overlay == Overlay::hardness;
     glProgramUniform1i(program, uniform("u_show_water"), read_water && show_water ? 1 : 0);
     static_assert(static_cast<int>(Overlay::off) == 0 && static_cast<int>(Overlay::rivers) == 1 &&
                   static_cast<int>(Overlay::log_area) == 2 &&
                   static_cast<int>(Overlay::uplift) == 3 &&
-                  static_cast<int>(Overlay::sediment) == 4);  // as shaders/map.frag has them
+                  static_cast<int>(Overlay::sediment) == 4 &&
+                  static_cast<int>(Overlay::hardness) == 5);  // as shaders/map.frag has them
     const int overlay_code = use_colour_texture ? 0 : static_cast<int>(overlay);
     glProgramUniform1i(program, uniform("u_overlay"), overlay_code);
     glProgramUniform1f(program, uniform("u_river_threshold"),
@@ -488,6 +513,7 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     glBindTextureUnit(3, read_area ? source.area : 0);
     glBindTextureUnit(4, read_uplift ? source.uplift : 0);
     glBindTextureUnit(5, read_sediment ? source.sediment : 0);
+    glBindTextureUnit(6, read_hardness ? source.hardness : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
     glUseProgram(0);

@@ -121,6 +121,7 @@ private:
     Verdict check_export();
     Verdict check_uplift_overlay();
     Verdict check_sediment_overlay();
+    Verdict check_hardness_overlay();
     Verdict check_help_key();
     Verdict check_screenshot_key();
     Verdict check_wheel_2d();

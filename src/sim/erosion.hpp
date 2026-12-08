@@ -80,6 +80,10 @@
 //   cover = std::min(1.0, s / full_cover_m)
 //   k_dt  = bedrock's k_dt + cover * (sediment's k_dt - bedrock's k_dt)
 //   g     = bedrock's g    + cover * (sediment's g    - bedrock's g)
+// Where the rock has layers (S34, sim/geology.hpp), bedrock's k_dt above is the
+// cell's: law's k_dt * k_factor[c], of the rock at the surface at the start of
+// the step, taken before the blend. It also stays through the step. A factor of
+// 1 changes no bit. Factors are at most 1, so no cell erodes faster than k_dt.
 // So bare rock has bedrock's values, a cover of full_cover_m (1 m) or more has
 // sediment's (to rounding), and equal values give one material bit for bit. They
 // stay as they are through the passes, so the passes converge as with one
@@ -163,6 +167,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "core/field2d.hpp"
@@ -195,6 +200,9 @@ struct ErosionLaw {
     // built without them fails.
     double k_dt_sediment = -1.0;
     double g_sediment = -1.0;
+    // The factor of each cell's rock on bedrock's k_dt (sim/geology.hpp), above
+    // 0 and at most 1, one value per cell; empty: 1 everywhere.
+    std::span<const double> k_factor = {};
 };
 
 // What one erosion did. Volumes are dx2 times compensated sums.
@@ -226,7 +234,7 @@ struct ErosionReport {
 // Throws std::invalid_argument, before surface changes, for grids that differ, a
 // k_dt that is not finite or is negative, an m outside 0..2, an n outside
 // 0.5..4, a g outside 0..max_deposition_g (k_dt_sediment and g_sediment are
-// held to the same) or a rise that is not finite or is negative or lakes of
+// held to the same), a k_factor of another size or outside (0, 1] or a rise that is not finite or is negative or lakes of
 // another grid; std::runtime_error, with surface part done,
 // if PASSES fail. lakes (empty for none: lake cells then pass everything on) get
 // pending and river written: river holds what each group took at the final

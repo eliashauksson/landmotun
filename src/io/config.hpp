@@ -51,10 +51,12 @@ void check_config(const Config& config);
 
 // parse_config of the config text a snapshot records, which may be older than
 // the keys of today: without the fade keys (before S31) both are read as 0,
-// without [delta] (before S32) the result has if_no_delta, unchecked, and without
-// k_sediment and g_sediment (before S33) they are the text's k and g.
+// without [delta] (before S32) the result has fallback's, unchecked, without
+// k_sediment and g_sediment (before S33) they are the text's k and g, and without
+// [geology] (before S34) it has fallback's, unchecked, with hard_fraction 0:
+// uniform rock.
 Config parse_stored_config(const std::string& text, std::string_view source,
-                           const DeltaConfig& if_no_delta);
+                           const Config& fallback);
 
 // The settings to show after loading a snapshot. They only describe the loaded
 // map: its state comes from the snapshot's header and fields.
@@ -72,7 +74,8 @@ struct SnapshotSettings {
 // without the fade keys (saved before S31) is read with both 0: no fade, which is
 // what such a world has. One without [delta] (before S32) takes the fallback's,
 // as they are. One without k_sediment and g_sediment (before S33) is read with
-// them equal to its k and g.
+// them equal to its k and g. One without [geology] (before S34) takes the
+// fallback's with hard_fraction 0.
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

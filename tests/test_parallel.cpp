@@ -239,6 +239,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         lm::Config large = config;
         large.map.nx = 300;
         large.map.ny = 217;
+        large.geology.hard_fraction = 0.5;  // check-64's rock is uniform
         Results made{lm::generate_bedrock(large), {}, lm::generate_world(large)};
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);

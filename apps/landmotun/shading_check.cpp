@@ -514,7 +514,7 @@ void compare(const std::vector<Reference::Pixel>& cpu, const lm::OffscreenImage&
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map,
                        const lm::TerrainRenderer& terrain) {
-    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment);
+    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment, {});
     map.set_river_threshold_m2(scene_river_threshold_m2);
     map.set_overlay(scene.rivers ? lm::Overlay::rivers : lm::Overlay::off);
     SceneResult result;
