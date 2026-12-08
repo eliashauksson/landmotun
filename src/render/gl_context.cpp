@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <stdexcept>
 
 namespace lm {
 namespace {
@@ -124,6 +125,54 @@ std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px) {
     glPixelStorei(GL_PACK_ROW_LENGTH, 0);
     glReadPixels(0, 0, width_px, height_px, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
     return pixels;
+}
+
+OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
+                              const std::function<void()>& draw) {
+    GLint limit = 0;
+    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
+    if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
+        throw std::runtime_error("draw_offscreen: no offscreen buffer can have this size");
+    }
+    // Allocated first, so that only draw can throw while the buffers exist.
+    const std::size_t pixels =
+        static_cast<std::size_t>(width_px) * static_cast<std::size_t>(height_px);
+    OffscreenImage image{std::vector<std::uint8_t>(3 * pixels),
+                         std::vector<float>(with_depth ? pixels : 0)};
+
+    struct Buffers {
+        GLuint renderbuffers[2] = {};  // colour, depth
+        GLuint framebuffer = 0;
+        ~Buffers() {
+            glBindFramebuffer(GL_FRAMEBUFFER, 0);
+            glDeleteFramebuffers(1, &framebuffer);
+            glDeleteRenderbuffers(2, renderbuffers);
+        }
+    } buffers;
+    glCreateRenderbuffers(2, buffers.renderbuffers);
+    glNamedRenderbufferStorage(buffers.renderbuffers[0], GL_RGBA8, width_px, height_px);
+    glCreateFramebuffers(1, &buffers.framebuffer);
+    glNamedFramebufferRenderbuffer(buffers.framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+                                   buffers.renderbuffers[0]);
+    if (with_depth) {
+        glNamedRenderbufferStorage(buffers.renderbuffers[1], GL_DEPTH_COMPONENT32F, width_px,
+                                   height_px);
+        glNamedFramebufferRenderbuffer(buffers.framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                                       buffers.renderbuffers[1]);
+    }
+    if (glCheckNamedFramebufferStatus(buffers.framebuffer, GL_FRAMEBUFFER) !=
+        GL_FRAMEBUFFER_COMPLETE) {
+        throw std::runtime_error("draw_offscreen: the framebuffer is incomplete");
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, buffers.framebuffer);
+    draw();
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glPixelStorei(GL_PACK_ROW_LENGTH, 0);
+    glReadPixels(0, 0, width_px, height_px, GL_RGB, GL_UNSIGNED_BYTE, image.rgb.data());
+    if (with_depth) {
+        glReadPixels(0, 0, width_px, height_px, GL_DEPTH_COMPONENT, GL_FLOAT, image.depth.data());
+    }
+    return image;
 }
 
 }  // namespace lm

@@ -47,8 +47,18 @@ in vec2 v_slope;       // true (dz/dx, dz/dy)
 in vec3 v_position;    // as drawn, relative to the anchor
 out vec4 out_colour;
 
-// The light on ground facing away from the sun, as a share of the most.
-const float ambient = 0.25;
+// The look (LOOK in src/core/view3d.hpp).
+uniform float u_ambient;          // light on ground facing away from the sun
+uniform vec3 u_water_colour;      // sea, lakes and rivers
+uniform float u_rock_starts_cos;  // bare rock fades in between these slope
+uniform float u_all_rock_cos;     // angles, given as their cosines
+
+// The rivers' constants (RIVERS in src/core/view3d.hpp).
+uniform uint u_river_source_bit;
+uniform uint u_river_direction_mask;
+uniform float u_river_half_width_cells;
+uniform float u_river_min_half_width_px;
+uniform float u_river_max_cells_per_pixel;
 
 // The 2D map's colour stops (src/io/preview.cpp and shaders/map.frag), here
 // from sea level to the map's highest point. Change all three together.
@@ -60,26 +70,13 @@ const vec3 ramp[6] = vec3[6](
     vec3(0.62, 0.59, 0.57),   // grey
     vec3(0.97, 0.97, 0.97));  // near white
 
-const vec3 water = vec3(0.17, 0.36, 0.55);
-
-// Bare rock, the ramp's grey (ramp[4]), fades in between these slope angles,
-// given as their cosines.
-const float cos_rock_starts = 0.8660254;  // 30 degrees
-const float cos_all_rock = 0.7071068;     // 45 degrees
-
 vec3 ramp_colour(float t) {
     float position = clamp(t, 0.0, 1.0) * 5.0;
     int below = min(int(position), 4);
     return mix(ramp[below], ramp[below + 1], position - float(below));
 }
 
-// The rivers' constants and direction codes, as in src/core/view3d.
-const uint river_source_bit = 16u;
-const uint river_direction_mask = 15u;
-const float river_half_width_cells = 0.5;
-const float river_min_half_width_px = 0.75;
-const float river_max_reach_cells = 1.5;
-const float river_max_cells_per_pixel = river_max_reach_cells / (river_min_half_width_px + 0.5);
+// The rivers' direction codes, as in src/core/view3d.cpp.
 const ivec2 river_offsets[9] = ivec2[9](
     ivec2(0, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(1, -1),
     ivec2(0, -1), ivec2(-1, -1), ivec2(-1, 0), ivec2(-1, 1));
@@ -94,8 +91,8 @@ float segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
     vec2 u = d > 1e-6 ? away / d : normalize(vec2(-along.y, along.x));
     // Cells per pixel along u.
     float k = max(length(vec2(dot(across, u), dot(up, u))), 1e-6);
-    float capped = min(k, river_max_cells_per_pixel);
-    float half_width = max(river_half_width_cells, river_min_half_width_px * capped);
+    float capped = min(k, u_river_max_cells_per_pixel);
+    float half_width = max(u_river_half_width_cells, u_river_min_half_width_px * capped);
     return clamp((half_width - d) / capped + 0.5, 0.0, 1.0);
 }
 
@@ -104,8 +101,8 @@ float segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
 float river_coverage(vec2 at, vec2 across, vec2 up) {
     // How far any segment can reach in this pixel: k above is never more than
     // the length of (across, up).
-    float most = min(sqrt(dot(across, across) + dot(up, up)), river_max_cells_per_pixel);
-    float reach = max(river_half_width_cells, river_min_half_width_px * most) + 0.5 * most;
+    float most = min(sqrt(dot(across, across) + dot(up, up)), u_river_max_cells_per_pixel);
+    float reach = max(u_river_half_width_cells, u_river_min_half_width_px * most) + 0.5 * most;
     // A segment goes at most a cell from its start along each axis. Cell centres
     // are whole numbers.
     ivec2 first = max(u_anchor_cell + ivec2(ceil(at - 1.0 - reach)), ivec2(0));
@@ -116,11 +113,11 @@ float river_coverage(vec2 at, vec2 across, vec2 up) {
         for (int i = first.x; i <= last.x; ++i) {
             ivec2 cell = ivec2(i, j);
             uint link = texelFetch(u_flow, cell, 0).r;
-            if ((link & river_source_bit) == 0u ||
+            if ((link & u_river_source_bit) == 0u ||
                 !(texelFetch(u_area, cell, 0).r >= u_river_threshold)) {
                 continue;
             }
-            vec2 along = vec2(river_offsets[link & river_direction_mask]);
+            vec2 along = vec2(river_offsets[link & u_river_direction_mask]);
             covered = max(covered, segment_coverage(at - vec2(cell - u_anchor_cell), along,
                                                     across, up));
         }
@@ -130,7 +127,7 @@ float river_coverage(vec2 at, vec2 across, vec2 up) {
 
 // The share of the sun's light on a surface with this unit normal.
 float lit(vec3 normal) {
-    return ambient + (1.0 - ambient) * max(dot(normal, u_sun), 0.0);
+    return u_ambient + (1.0 - u_ambient) * max(dot(normal, u_sun), 0.0);
 }
 
 // The share of the colour replaced by haze, between the eye and this fragment.
@@ -152,13 +149,13 @@ void main() {
     vec2 up = dFdy(at);
 
     const vec3 flat_normal = vec3(0.0, 0.0, 1.0);
-    vec3 albedo = water;
+    vec3 albedo = u_water_colour;
     vec3 normal = flat_normal;
     float river = 0.0;
     if (!(v_water_depth > 0.0)) {
         // How steep the ground really is, whatever the exaggeration.
         float cos_slope = inversesqrt(dot(v_slope, v_slope) + 1.0);
-        float bare = 1.0 - smoothstep(cos_all_rock, cos_rock_starts, cos_slope);
+        float bare = 1.0 - smoothstep(u_all_rock_cos, u_rock_starts_cos, cos_slope);
         float t = (v_elevation - u_sea_level) * u_inverse_land_height;
         albedo = mix(ramp_colour(t), ramp[4], bare);
         // The light follows the surface as drawn.
@@ -167,6 +164,6 @@ void main() {
             river = river_coverage(at, across, up);
         }
     }
-    vec3 colour = mix(albedo * lit(normal), water * lit(flat_normal), river);
+    vec3 colour = mix(albedo * lit(normal), u_water_colour * lit(flat_normal), river);
     out_colour = vec4(mix(colour, u_haze_colour, haze_amount()), 1.0);
 }

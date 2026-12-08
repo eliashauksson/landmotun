@@ -7,6 +7,7 @@
 // that is not finite. The writers throw std::runtime_error if a file cannot
 // be written.
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <string_view>
@@ -33,6 +34,10 @@ void write_height_pgm(const std::filesystem::path& pgm_path, const Field2D<doubl
 // One grey byte per pixel, north-up: 0 -> black, 1 -> white. Values outside
 // [0, 1] are clamped.
 std::vector<std::uint8_t> grey_pixels(const Field2D<double>& values);
+
+// The colour ramp from low (t = 0) to high ground (t = 1), RGB each in [0, 1];
+// t is clamped. The shaders repeat it.
+std::array<double, 3> ramp_colour(double t);
 
 // Three bytes (RGB) per pixel, north-up: a colour ramp from the field's lowest
 // to its highest elevation, multiplied by shade (clamped to [0, 1]). A flat

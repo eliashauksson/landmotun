@@ -2,7 +2,8 @@
 // the 2D hillshade's sun and coloured by elevation and slope, with the sea and
 // lakes at their water surfaces and, if chosen, rivers, against a sky, with distant ground fading into
 // haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
-// sky.frag. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
+// sky.frag. `landmotun --check-shading` repeats draw()'s camera set-up (anchor,
+// heights, matrix) on the CPU. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
 // shader works out each vertex from its number and reads the elevation and water
 // textures that MapRenderer uploaded. The rivers come from its drainage area and
 // flow textures, its overlay choice and its river threshold.

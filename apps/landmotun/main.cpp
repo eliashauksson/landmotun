@@ -6,16 +6,14 @@
 
 #include "app_window.hpp"
 #include "controls.hpp"
-#include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "io/config.hpp"
-#include "io/preview.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
 #include "run_controls.hpp"
+#include "shading_check.hpp"
 #include "session/map_data.hpp"
-#include "sim/hillshade.hpp"
 #include "sim/world.hpp"
 #include "smoke.hpp"
 #include "view_input.hpp"
@@ -27,16 +25,11 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl3.h>
 
-#include <algorithm>
-#include <cstddef>
-#include <cstdint>
 #include <cstdio>
-#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <optional>
 #include <string_view>
-#include <vector>
 
 #ifdef LM_LSAN_SUPPRESSIONS
 // Read by LeakSanitizer at start-up. Flags in the LSAN_OPTIONS environment
@@ -55,8 +48,9 @@ constexpr const char* usage =
     "  --config <file>            terrain config to show\n"
     "                             (default: the project's configs/default.toml)\n"
     "  --play                     start stepping the map at once\n"
-    "  --check-shading            compare the map shader with the CPU preview, print\n"
-    "                             the difference and exit (status 1 if they differ)\n"
+    "  --check-shading            compare the map and 3D shaders with the same pictures\n"
+    "                             made on the CPU, print the differences and exit\n"
+    "                             (status 1 if they differ)\n"
     "  --smoke                    run the app's main paths in its window, with keys and\n"
     "                             mouse pushed as events (files under out/smoke), print\n"
     "                             a line per check and exit (status 1 if one fails)\n"
@@ -94,38 +88,6 @@ bool process_events(SDL_Window* window) {
         }
     }
     return keep_running;
-}
-
-// Renders the map with one pixel per cell and compares it with colour.png's
-// pixels. The shader works in float and the CPU in double, so a channel may
-// round to the neighbouring byte; anything more is a real difference.
-int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
-    const std::vector<std::uint8_t> cpu = lm::colour_pixels(z, lm::hillshade(z));
-    const std::vector<std::uint8_t> gpu = map.render_one_pixel_per_cell();
-    if (cpu.size() != gpu.size()) {
-        std::fprintf(stderr, "landmotun: shading check: image sizes differ\n");
-        return 1;
-    }
-    int largest = 0;
-    std::size_t differing = 0;
-    std::size_t too_different = 0;
-    for (std::size_t pixel = 0; pixel < cpu.size() / 3; ++pixel) {
-        int worst = 0;
-        for (std::size_t c = 3 * pixel; c < 3 * pixel + 3; ++c) {
-            worst = std::max(worst, std::abs(int{cpu[c]} - int{gpu[c]}));
-        }
-        largest = std::max(largest, worst);
-        differing += worst > 0 ? 1u : 0u;
-        too_different += worst > 1 ? 1u : 0u;
-    }
-    const bool passed = largest <= 1;
-    std::printf("shading check, %d x %d cells, shader against CPU (bytes, 0..255):\n", z.nx(),
-                z.ny());
-    std::printf("  largest channel difference: %d\n", largest);
-    std::printf("  pixels differing at all:    %zu of %zu\n", differing, cpu.size() / 3);
-    std::printf("  pixels differing by > 1:    %zu\n", too_different);
-    std::printf("%s\n", passed ? "OK" : "FAILED");
-    return passed ? 0 : 1;
 }
 
 // Says on screen that the 3D heights are not to scale, in the lower right
@@ -290,7 +252,7 @@ int run(const Options& options) {
                controls.map.water->drainage.area_m2, controls.map.water->routing.receiver,
                controls.map.world.uplift_factor);
     if (options.check_shading) {
-        return check_shading(map, controls.map.elevation);
+        return check_shading(map, controls.map.elevation, terrain);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {

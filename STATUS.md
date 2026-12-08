@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S32 (deltas) is done and merged into `main`; next come the 3D shading check and S33. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+The 3D shading check (between S32 and S33) is done and merged into `main`; next comes S33. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -47,6 +47,7 @@ S32 (deltas) is done and merged into `main`; next come the 3D shading check and 
 - App smoke run (between S30 and S31): `landmotun --smoke` drives the real window with SDL events (19 checks; needs a GPU, not in `ctest`); `lm::world_difference`. 384 tests. Approved 2026-12-06.
 - S31: uplift map. 404 tests. Approved 2026-12-07. Uplift per cell is the rate times a factor map made once from the starting coast (`[uplift] fade_inland_m` 2 km, `fade_offshore_m` 5 km; `src/sim/uplift.hpp`), saved with the world and shown by a 2D overlay and the probe.
 - S32: deltas (`[delta]`, `sim/deltas.hpp`): the sea keeps what rivers and creep bring; only what lands on outlet cells leaves. 418 tests. Approved 2026-12-07.
+- 3D shading check (between S32 and S33): `landmotun --check-shading` also compares the 3D shaders with a CPU picture on five scenes; the 3D look and river constants are uniforms. 418 tests. Approved 2026-12-08.
 
 ## Not yet checked
 
@@ -55,6 +56,7 @@ S32 (deltas) is done and merged into `main`; next come the 3D shading check and 
 - Peak memory with the uplift map against `main`, in `lmcli` and the app; anything at 16384² with it (S31).
 - The two delta rows of the panel and their help, by eye (S32).
 - Deltas in whole runs at other time steps or cell sizes; memory and time with them at 4096² and 16384² (S32).
+- `landmotun --check-shading` on any GPU or driver but this machine's Intel Iris Xe with Mesa (3D shading check).
 
 Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier entry.
 
@@ -94,7 +96,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The 3D shading check (`IMPLEMENTATION.md`, between S32 and S33).
+S33, sediment and bedrock differ, and sediment is shown (`IMPLEMENTATION.md`).
 
 ## Open questions
 
@@ -111,7 +113,6 @@ The 3D shading check (`IMPLEMENTATION.md`, between S32 and S33).
 - Long on purpose (S28), one reason per group: `write_snapshot`, `read_snapshot` and `lmio.read_snapshot` follow the file format top to bottom; `MapRenderer::upload` and `draw_pass` and `TerrainRenderer::draw` are straight-line GL setup; `accumulate_drainage` and `diffuse_hillslope` each follow one written definition; `main` in `check_routing.py` reads against the headers.
 - Kept (S28): `Drainage::upstream_cells` (the drainage definition's count, read by tests); no shared settings struct for `run`/`advance` and no shared same-grid helper (no need yet; the copies compare different things); `check_step.py` repeats `check_routing.py`'s fill-to-drainage calls; test files each read files their own way.
 - Not done, if wanted: the worker keeps extra copies of the world (a new map carries two); diffusion's full copy of the heights (8 bytes a cell, 2 GiB at 16384², every step) could be a two-row buffer (bit identical in a throwaway benchmark), and a byte mask for fixed cells gained about 8 % there; the "stored config not used" list could come from the schema; the study runs one case at a time (about 55 min) and repeats its 176 one-step probes on every analysis.
-- The river constants in `terrain.frag` could be passed as uniforms, as the haze ones are, which would remove those copies instead of testing them (noticed by `/simplify`, S28).
 - S29, speed and memory not done: the passes recompute F in every pass (caching it, 8 bytes a cell when g > 0, cut the erosion stage by 45 % at 512², g = 1, n = 1 in a throwaway build); the three working fields are allocated every step (a workspace kept by `run` saved about 0.1 s a step at 4096²); `after_uplift` could be recomputed from the layers instead of stored (134 MB at 4096², at some cost in time).
 - S29, for a buffer step: `StepReport` and `RunResult` copy `ErosionReport` field by field; `check_erosion_overflow` (`evolution.cpp`) repeats the F and G of `erosion.cpp`; erosion's `h_up` is `ground + rise`, and building it as the layers' sum would simplify one rounding term but change last bits; the two rise loops of `evolution.cpp` (S29) now both go through `CellRise` (S31). `settings_section` and `run` are now 61 lines, `diffuse_hillslope` 63.
 - S29: a step refused at the pass limit late in a long `lmcli run` saves nothing, and the message does not name the step or time.
@@ -121,3 +122,4 @@ The 3D shading check (`IMPLEMENTATION.md`, between S32 and S33).
 - S32 review: `fill_lakes` still allocates after a step has begun to change the world (the delta stage does not), so a `bad_alloc` there would leave it half stepped (not seen).
 - S32, long for a buffer step: `fill_fan` in `check_step.py` 108 lines (new, follows FILL and DEPOSITS top to bottom), `diffuse_hillslope` 75, `settings_section` 69, `run` 68, `format_config` 61; `check_step.py` is 829 lines (651 before).
 - S32, left by `/simplify`: the ledger's extra rounding term in `apply_deltas` could become a sum of the sizes of all output terms in `run`; `RiverMouths::add` is a binary search per creep contact into the sea (not measured); the fans' list of queued cells could go; `Sea` in `test_deltas.cpp` could be built on `flat_world`; the ledger test of `test_deltas.cpp` takes 9 s in debug.
+- 3D shading check, left by `/simplify`: `shading_check.cpp` makes its own water values and river link bytes, without SHALLOW LAKES (`render/map_view.cpp`), so a scene with a lake under 0.5 m would fail the check although no shader is wrong (its scenes keep lakes at 1 m or more). Moving `drawn_water` and the receiver-to-link-byte step into `core/view3d` would remove both copies. Its camera set-up repeats `TerrainRenderer::draw` on purpose. `Reference::shade` is 67 lines and follows `terrain.frag`'s `main`.

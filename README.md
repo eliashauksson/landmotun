@@ -118,7 +118,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 |---|---|
 | `--config <file>` | Terrain config to show (default: `configs/default.toml`) |
 | `--play` | Start stepping the map at once |
-| `--check-shading` | Compare the map shader with the CPU preview and exit |
+| `--check-shading` | Compare the map and 3D shaders, drawn offscreen, with the same pictures made on the CPU, and exit (status 1 if they differ) |
 | `--smoke` | Run the app's main paths in its window and exit (see Development) |
 | `--allow-software-renderer` | Run even if OpenGL is drawn on the CPU |
 
