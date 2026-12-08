@@ -279,7 +279,7 @@ landmotun/
   - A sun light (Lambert plus ambient).
   - Colour by elevation and slope.
   - A sea plane at sea level.
-  - **Vertical exaggeration defaults to 1×.** When it isn't 1×, show it on screen.
+  - **Vertical exaggeration defaults to 1×** (2× since 2026-12-08, see `PLAN.md`, Later decisions). When it isn't 1×, show it on screen.
 - **Done when:**
   1. The light direction matches the 2D hillshade.
   2. A 2048² map runs at 30 fps or more.

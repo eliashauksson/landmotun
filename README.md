@@ -38,7 +38,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
 
 **Viewing and tools**
-- Interactive app: 2D map with pan, zoom and a cell probe; 3D view with an orbit camera, lighting and haze.
+- Interactive app: 2D map with pan, zoom and a cell probe; 3D view with an orbit camera, lighting and haze, heights drawn 2× taller by default (1× is true scale).
 - River, lake, log drainage area and uplift factor overlays.
 - Play, pause and single-step through geological time, with the simulation on its own thread.
 - Built-in help for the settings (hover `(?)`, or press `F1`).

@@ -55,7 +55,7 @@ struct ViewState {
     ViewMode mode = ViewMode::map_2d;
     lm::View2D flat;
     lm::OrbitCamera camera;
-    double exaggeration = 1.0;  // 3D heights times this; 1 is true scale
+    double exaggeration = 2.0;  // 3D heights times this; 1 is true scale
     // The height of the 3D camera's target in true metres, before exaggeration,
     // taken from the ground there (seat_target). A run's pictures leave it
     // alone: a camera rising with the land would make the sea seem to sink.

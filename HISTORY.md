@@ -479,3 +479,4 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Runs:** `--smoke` 20 of 20 in debug and release (run with the 2x default exaggeration then uncommitted in the working tree).
   - Size: `Reference::shade` 67 lines (follows `terrain.frag`'s `main`); `shading_check.cpp` 554 lines.
   - Not checked: other GPUs; the sky; drawing without a water texture; the 2D map's water, river, area and uplift colours.
+- 3D view starts at 2x vertical exaggeration (the user's own change, 2026-12-08, after the 3D shading check; was 1x since S14). The README's 3D pictures were already taken at 2x.

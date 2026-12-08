@@ -31,6 +31,7 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 |---|---|---|
 | 2026-12-04 | M4: **uplift comes from a map that fades offshore** | Replaces "uplift everywhere", chosen earlier the same day: by uplift alone the default map's sea inside the edges would shrink from a third of the map to 2 % in 500 kyr. Until S31, base level is not uplifted (M3). |
 | 2026-12-04 | M4: sediment reaching an outlet cell on the map edge **leaves the map** | Counted in the rock ledger |
+| 2026-12-08 | 3D view: **vertical exaggeration starts at 2×** | Replaces 1× (S14). 1× is still true scale, and any other value is still shown on screen. |
 
 ---
 
