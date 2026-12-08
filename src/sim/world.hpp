@@ -1,7 +1,7 @@
 #pragma once
 
-// The simulation state: for now the two terrain layers, the forcing, the time
-// and the random generator.
+// The simulation state: the two terrain layers, the uplift map, the rock
+// layers, the forcing, the time and the random generator.
 
 #include <cstdint>
 #include <optional>
@@ -11,6 +11,7 @@
 #include "core/field2d.hpp"
 #include "core/rng.hpp"
 #include "core/snapshot.hpp"
+#include "sim/geology.hpp"
 
 namespace lm {
 
@@ -38,6 +39,14 @@ inline constexpr const char* rain_scalar_name = "rain_m_per_yr";
 // The name of the uplift map among a snapshot's fields.
 inline constexpr const char* uplift_factor_name = "uplift_factor";
 
+// The names of the rock layers (sim/geology.hpp) in a snapshot: one field and
+// the scalars. A snapshot has all of them or none.
+inline constexpr const char* geology_offset_name = "geology_offset_m";
+inline constexpr const char* geology_salt_name = "geology_salt";
+inline constexpr const char* geology_thickness_name = "geology_layer_thickness_m";
+inline constexpr const char* geology_hard_fraction_name = "geology_hard_fraction";
+inline constexpr const char* geology_hard_k_factor_name = "geology_hard_k_factor";
+
 // Layered heightfield (D5). Both layers have the same grid.
 struct World {
     Field2D<double> bedrock;   // top of the rock, metres
@@ -46,6 +55,9 @@ struct World {
     // or empty: the world of a snapshot saved before S31, which rises by M3's
     // rule (every cell that is not base level, at the forcing's rate).
     Field2D<double> uplift_factor;
+    // The rock layers (sim/geology.hpp); uniform rock in a world without them,
+    // as in a snapshot saved before S34.
+    Geology geology;
     Forcing forcing;
     double time_s = 0.0;  // simulation time, seconds
     // Random stream for simulation processes (none draws from it yet).
@@ -57,8 +69,8 @@ struct World {
 };
 
 // Which part of two worlds differs, bit for bit, or nothing if they are the
-// same: "grid", "bedrock", "sediment", "uplift", "time", "forcing" or "rng", the first in
-// that order. A field added to World belongs here, and so is compared by every
+// same: "grid", "bedrock", "sediment", "uplift", "geology", "time", "forcing" or "rng",
+// the first in that order. A field added to World belongs here, and so is compared by every
 // test and check that asks whether two worlds are equal.
 std::optional<std::string> world_difference(const World& a, const World& b);
 
@@ -73,11 +85,14 @@ std::optional<std::string> world_difference(const World& a, const World& b);
 Xoshiro256ss make_world_rng(std::uint64_t seed);
 
 // Initial state for a config: fBm bedrock (sim/terrain.hpp), no sediment, the
-// uplift map of that ground (make_uplift_factor), forcing_from_config(config), time 0, and make_world_rng(config.terrain.seed).
+// uplift map of that ground (make_uplift_factor), the rock layers of
+// make_geology, forcing_from_config(config), time 0, and
+// make_world_rng(config.terrain.seed).
 World generate_world(const Config& config);
 
 // The whole state as a snapshot, with fields "bedrock", "sediment" and, if the
-// world has one, "uplift_factor", and the forcing as scalars. config_text is stored as a record (lm::format_config
+// world has one, "uplift_factor", the rock layers if it has them (names above),
+// and the forcing as scalars. config_text is stored as a record (lm::format_config
 // gives suitable text); the program version is this build's. Both layers must
 // be on the same grid and the forcing must pass check_forcing, else
 // std::invalid_argument.
@@ -91,8 +106,11 @@ struct LoadedWorld {
 
 // The state saved in a snapshot. Needs the fields "bedrock" and "sediment", on
 // the snapshot's grid; "uplift_factor" is read if there is one (finite values
-// in [0, 1], else std::invalid_argument) and else left empty; other fields and
-// scalars are ignored. config_text is not read.
+// in [0, 1], else std::invalid_argument) and else left empty; the rock layers
+// are read if all their names are there, are uniform rock if none is, and are
+// std::invalid_argument for only some or for values check_geology refuses (or a
+// salt that is not a 32-bit integer); other fields and scalars are ignored.
+// config_text is not read.
 //
 // The forcing is the two scalars. A snapshot with neither, as every version 1
 // file is, says nothing about its forcing: the world gets fallback_forcing and

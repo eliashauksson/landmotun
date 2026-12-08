@@ -1,6 +1,6 @@
 # Model card: landscape evolution (uplift, stream power, deposition, hillslope diffusion, lakes and deltas)
 
-Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
+Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
 
 ## Purpose
 
@@ -8,7 +8,7 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 
     dz/dt = U - K * A^m * S^n + (g / N) * Q + D * lap(z)
 
-`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` (both materials') the law is detachment-limited: nothing is put down. Bedrock and sediment have their own `K` and `g` (below). Lakes and the sea keep what is brought to them (steps 6 and 7). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
+`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, in metres of height over one cell. With `g = 0` (both materials') the law is detachment-limited: nothing is put down. Bedrock and sediment have their own `K` and `g` (below), and bedrock's `K` changes with its rock layer (Rock layers). Lakes and the sea keep what is brought to them (steps 6 and 7). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
 
 ## One step
 
@@ -27,6 +27,12 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 7. **Deltas:** what rivers and creep brought to the sea is placed around each river mouth (below).
 
 Commands that change uplift or rain act between steps.
+
+## Rock layers
+
+Bedrock is made of level bins `layer_thickness_m` thick, each hard with probability `hard_fraction` (by a hash of its number) and soft otherwise. The bins are tilted `dip_deg` towards the compass bearing `dip_direction_deg` and folded by one octave of gradient noise. On hard rock bedrock's `K` is multiplied by `hard_k_factor`; on soft rock it is `K`. The factor is that of the layer at the bedrock surface at the start of the step, so erosion reaches other layers as it cuts down, while uplift carries rock and layers together. Rivers' incision is the only process it affects: sediment's `K`, both `g`, creep and deltas are the same everywhere. The layers are made when a world is generated and saved with it.
+
+This is a geometric picture, not a geological history: there are two kinds of rock, no faults, no unconformities, folds of one wavelength, and independent layers (real sequences repeat). Contrasts in `K` of about one order of magnitude between rock units are reported for real landscapes (from background research, not checked against the publications for this project). **The defaults have no source**: they were chosen so that hard rock shows on the default map. The default factor 0.2 is a contrast of 5.
 
 ## Deltas
 
@@ -61,9 +67,16 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[erosion] g_sediment` | 0 to 10 | 0 | The same on sediment; deposition is off with both 0 |
 | `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
 | `[delta] foreset_slope` | 1e-6 to 10 | 0.05 | Fall of a delta's front beyond its shoreline |
+| `[geology] layer_thickness_m` | finite, > 0 | 100 | Thickness of a layer's bin, m |
+| `[geology] hard_fraction` | 0 to 1 | 0.4 | Share of the bins that are hard; 0 gives uniform rock |
+| `[geology] hard_k_factor` | above 0, at most 1 | 0.2 | Factor on bedrock's `K` on hard rock; 1 gives uniform rock |
+| `[geology] dip_deg` | 0 to 89 | 3 | Tilt of the layers |
+| `[geology] dip_direction_deg` | 0 to 360 | 135 | Compass bearing they dip towards, clockwise from north |
+| `[geology] fold_amplitude_m` | finite, ≥ 0 | 150 | Scale of the folds (at most 0.71 of it) |
+| `[geology] fold_wavelength_m` | finite, > 0 | 15000 | Wavelength of the folds |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.01 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`) |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, `D` and the delta slopes belong to the run's config; uplift, rain and the uplift map belong to the world.
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, `D` and the delta slopes belong to the run's config; uplift, rain, the uplift map and the rock layers belong to the world (`[geology]` only shapes a new one).
 
 ## Steady state
 
@@ -71,11 +84,11 @@ Where uplift balances erosion and creep is small, each eroding cell satisfies, f
 
     S = ((1 + g) * U / K)^(1/n) * A^(-m/n)
 
-so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 100 m`; with the default creep channels are steeper, by an amount that depends on cell size (Valid range). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock, sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
+so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 100 m`; with the default creep channels are steeper, by an amount that depends on cell size (Valid range). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock (times its layer's factor, so hard rock stands `factor^(-1/n)` times as steep), sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
 
 ## Valid range
 
-From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates of that time, 1 Myr. It had one material: sediment was cut at bedrock's `K`. With the default `k_sediment = 2 k` the figures below have not been measured again.
+From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates of that time, 1 Myr. It had one material: sediment was cut at bedrock's `K`. With the default `k_sediment = 2 k` and rock layers the figures below have not been measured again.
 
 - **Cell size:** accepted is any grid the config accepts. Run in the study: 200, 100 and 50 m. **Results depend on cell size** and are not converged: mean dry height 305, 393 and 558 m (the last still rising). `theta = m/n` holds at all three.
 - **Creep and cell size:** without creep the channel steepness `S * sqrt(A)` is the theoretical 100 m at all three sizes; with the default `D` it is 106, 121 and 165 m.
@@ -102,7 +115,8 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 | Deltas: area of a fan on a flat floor against volume over depth, and a coast turned 45° (area, shoreline length), at 100 and 50 m cells; volume kept and what leaves at edge cells; order of mouths; islands and cut-off sea; ledger on a terrain map | `tests/test_deltas.cpp`; `check_step.py` on `check-64` |
 | Diffusion: decay of a sine hill (discrete factor; continuum rate at second order in `dx`), steady parabola `U x (L - x) / (2D)` under uplift, symmetry bit for bit, closed edges, lakes, sea, ledger | `tests/test_diffusion.cpp` |
 | Two materials: a cell under no, half and full cover by hand at n = 1 and 2; the steady slope of each, sediment softer and harder, cells of 100 and 50 m; ledger and split runs with differing values; equal values keep the bits of one material (the earlier tests) | `tests/test_materials.cpp` |
-| One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5, with several substeps, at g = 1 and 2, at g = 1 from a ground with sediment at n = 1 and 0.5, and with two materials | `tools/python/check_step.py`, run by `ctest` on `check-64` |
+| Rock layers: the lookup, uplift carrying them, dip and folds; one step by hand on hard and soft rock; the steady slope on hard rock at n = 1 and 2; layers that are all soft keep uniform rock's bits; ledger, split run, snapshots | `tests/test_geology.cpp` |
+| One whole step against a second version in Python, bit for bit, at n = 1, 2, 0.5, with several substeps, at g = 1 and 2, at g = 1 from a ground with sediment at n = 1 and 0.5, with two materials, and with rock layers at n = 1 and 2 | `tools/python/check_step.py`, run by `ctest` on `check-64` |
 | Fill, routing and drainage of an eroded map against Python | `tools/python/check_routing.py`, run by `ctest` after a 10 000 yr run |
 
 **The rock ledger** compares the change in volume with what went in and out. Its limit allows only for rounding (derived in the headers). It catches a height that changed without being recorded, not a wrong formula.
@@ -115,7 +129,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. The coast moves out through uplift and through deltas.
 - No landslides or slope limit. Outlet cells take no sediment: what rivers or creep bring to them is gone.
-- Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map that is 0.4 % of the fans' volume in the first 100 kyr and 0.6 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 16.7 % of cells at 100 kyr, 0.2 % at 500 kyr.
+- Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map (with rock layers) that is 0.2 % of the fans' volume in the first 100 kyr and 0.5 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 20 % of cells at 100 kyr, 0.6 % at 500 kyr.
 - A mouth in a small pocket whose only ways on are edge cells has no limit on how high it builds in one step (seen to 57 m on a 256² run of 200 kyr, before edge cells were given the inside floor; not measured since).
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
 - Straight-line distance: land in front of a mouth casts no shadow beyond its own cells.
@@ -125,8 +139,9 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
 - Diffusion raises hollows on dry land; that material becomes `sediment`.
 - A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input.
-- `D` is the same everywhere, and so is each material's `K`.
-- There is one kind of bedrock and one of sediment; sediment has no grain size, and what a river carries is not sorted by it.
+- `D` is the same everywhere, and so is sediment's `K`.
+- Hard rock steepens slopes by `factor^(-1/n)` with nothing to limit them: on the default map after 1 Myr the median slope on bare hard rock is about 0.9 (one run, seed 1).
+- There are two kinds of bedrock (hard and soft) and one of sediment; sediment has no grain size, and what a river carries is not sorted by it.
 - Not compared with real landscapes.
 
 ## Cost

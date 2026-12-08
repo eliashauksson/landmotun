@@ -63,7 +63,23 @@ const std::string base_text =
     "\n"                           // 41
     "[delta]\n"                    // 42
     "topset_slope = 0.002\n"       // 43
-    "foreset_slope = 0.2\n";       // 44
+    "foreset_slope = 0.2\n"        // 44
+    "\n"                           // 45
+    "[geology]\n"                  // 46
+    "layer_thickness_m = 50.0\n"   // 47
+    "hard_fraction = 0.25\n"       // 48
+    "hard_k_factor = 0.2\n"        // 49
+    "dip_deg = 4.0\n"              // 50
+    "dip_direction_deg = 120.0\n"  // 51
+    "fold_amplitude_m = 30.0\n"    // 52
+    "fold_wavelength_m = 900.0\n";  // 53
+
+// What a config saved before S34 is read as: the fallback's geology without hard
+// layers.
+lm::GeologyConfig without_hard_layers(lm::GeologyConfig geology) {
+    geology.hard_fraction = 0.0;
+    return geology;
+}
 
 // base_text with `from` (which must occur) replaced by `to`.
 std::string edited(std::string_view from, std::string_view to) {
@@ -116,6 +132,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.5, 0.25, 3e-5, 0.75});
     CHECK(c.hillslope == lm::HillslopeConfig{0.02});
     CHECK(c.delta == lm::DeltaConfig{0.002, 0.2});
+    CHECK(c.geology == lm::GeologyConfig{50.0, 0.25, 0.2, 4.0, 120.0, 30.0, 900.0});
 }
 
 TEST_CASE("config: the shipped default.toml loads", "[config]") {
@@ -140,10 +157,13 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.0, 0.0, 2e-5, 0.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.01});
     CHECK(c.delta == lm::DeltaConfig{0.001, 0.05});
+    CHECK(c.geology == lm::GeologyConfig{100.0, 0.4, 0.2, 3.0, 135.0, 150.0, 15000.0});
 }
 
 TEST_CASE("config: table and key order do not matter", "[config]") {
     const Config c = lm::parse_config(
+        "[geology]\nfold_wavelength_m = 6\nfold_amplitude_m = 5\ndip_direction_deg = 4\n"
+        "dip_deg = 3\nhard_k_factor = 1\nhard_fraction = 0\nlayer_thickness_m = 2\n"
         "[hillslope]\ndiffusivity_m2_per_yr = 4\n"
         "[delta]\nforeset_slope = 3\ntopset_slope = 1\n"
         "[erosion]\nm = 1\ng = 0.5\ng_sediment = 4\nk = 2\nn = 3\nk_sediment = 6\n"
@@ -175,6 +195,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0, 3.0, 0.5, 6.0, 4.0});
     CHECK(c.hillslope == lm::HillslopeConfig{4.0});
     CHECK(c.delta == lm::DeltaConfig{1.0, 3.0});
+    CHECK(c.geology == lm::GeologyConfig{2.0, 0.0, 1.0, 3.0, 4.0, 5.0, 6.0});
 }
 
 TEST_CASE("config: limits that are accepted", "[config]") {
@@ -211,10 +232,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 45, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 54, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 45, "unknown key 'nx' in [delta]");
+    check_error(base_text + "nx = 5\n", 54, "unknown key 'nx' in [geology]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -226,7 +247,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 44, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 53, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -270,6 +291,9 @@ TEST_CASE("config: missing keys and tables", "[config]") {
     check_error(base_text.substr(0, base_text.find("[delta]")), 0, "c.toml: missing table [delta]");
     check_error(edited("topset_slope = 0.002\n", ""), 42,
                 "missing key 'topset_slope' in [delta]");
+    check_error(base_text.substr(0, base_text.find("[geology]")), 0,
+                "c.toml: missing table [geology]");
+    check_error(edited("dip_deg = 4.0\n", ""), 46, "missing key 'dip_deg' in [geology]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -410,6 +434,7 @@ TEST_CASE("format_config: the written text reads back to an equal config", "[con
     awkward.erosion = {1e-300, 0.1 + 0.2, 0.5 + 0.1 + 0.2, 0.1 + 0.2, 1e-299, 0.1 + 0.7};
     awkward.hillslope = {0.1 + 0.2};
     awkward.delta = {0.1 + 0.2, 0.1 + 0.7};
+    awkward.geology = {1e-300, 0.1 + 0.2, 1e-300, 0.1 + 0.7, 360.0, 0.1 + 0.2, 1e300};
     round_trips(awkward);
 }
 
@@ -505,6 +530,21 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
     rejects([](Config& c) { c.delta.foreset_slope = 11.0; }, "[delta] foreset_slope must be");
     rejects([](Config& c) { c.delta.foreset_slope = nan; },
             "[delta] foreset_slope must be finite");
+    rejects([](Config& c) { c.geology.layer_thickness_m = 0.0; },
+            "[geology] layer_thickness_m must be greater than 0");
+    rejects([](Config& c) { c.geology.hard_fraction = 1.5; },
+            "[geology] hard_fraction must be at least 0");
+    rejects([](Config& c) { c.geology.hard_k_factor = 0.0; },
+            "[geology] hard_k_factor must be greater than 0");
+    rejects([](Config& c) { c.geology.dip_deg = 90.0; }, "[geology] dip_deg must be at least 0");
+    rejects([](Config& c) { c.geology.dip_direction_deg = -1.0; },
+            "[geology] dip_direction_deg must be at least 0");
+    rejects([](Config& c) { c.geology.fold_amplitude_m = -1.0; },
+            "[geology] fold_amplitude_m must be at least 0");
+    rejects([](Config& c) { c.geology.fold_wavelength_m = 0.0; },
+            "[geology] fold_wavelength_m must be greater than 0");
+    rejects([](Config& c) { c.geology.fold_wavelength_m = inf; },
+            "[geology] fold_wavelength_m must be finite");
     rejects([](Config& c) { c.map.width_m = nan; }, "[map] width_m must be finite");
     rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
     rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
@@ -562,6 +602,7 @@ TEST_CASE("settings_from_snapshot: a config saved before S32 takes the fallback'
     stored.map = {1000.0, 20, 10};
     stored.terrain.seed = 99;
     const std::string text = lm::format_config(stored, "");
+    stored.geology = without_hard_layers(fallback.geology);  // nor had it [geology]
     lm::Snapshot snapshot;
     snapshot.nx = 20;
     snapshot.ny = 10;
@@ -572,7 +613,7 @@ TEST_CASE("settings_from_snapshot: a config saved before S32 takes the fallback'
     CHECK(settings.config == stored);
     // The record's other settings are still read, for lmcli's comparison of edges
     // and when the panel's slopes are not valid ones.
-    CHECK(lm::parse_stored_config(snapshot.config_text, "c.toml", fallback.delta).boundary == stored.boundary);
+    CHECK(lm::parse_stored_config(snapshot.config_text, "c.toml", fallback).boundary == stored.boundary);
     for (const double bad : {0.0, std::numeric_limits<double>::quiet_NaN()}) {
         Config typed = fallback;
         typed.delta.topset_slope = bad;
@@ -608,6 +649,23 @@ TEST_CASE("settings_from_snapshot: a config saved before S33 has one material", 
     CHECK(settings.config == stored);
 }
 
+TEST_CASE("settings_from_snapshot: a config saved before S34 has uniform rock", "[config]") {
+    const Config fallback = lm::parse_config(base_text, "c.toml");  // rock layers
+    Config stored = fallback;
+    stored.map = {1000.0, 20, 10};
+    stored.terrain.seed = 99;
+    const std::string text = lm::format_config(stored, "");
+    lm::Snapshot snapshot;
+    snapshot.nx = 20;
+    snapshot.ny = 10;
+    snapshot.dx_m = stored.map.dx_m();
+    snapshot.config_text = text.substr(0, text.find("\n[geology]"));
+    const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
+    CHECK(settings.note.empty());
+    stored.geology = without_hard_layers(fallback.geology);
+    CHECK(settings.config == stored);
+}
+
 TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[config]") {
     const Config fallback = lm::parse_config(base_text, "c.toml");
     Config other = fallback;
@@ -632,7 +690,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         REQUIRE(snapshot.config_text.find("boundary") == std::string::npos);
         expected_reason =
             "missing table [boundary]); terrain, boundary, climate, time, uplift, erosion, "
-            "hillslope and delta";
+            "hillslope, delta and geology";
     }
     SECTION("config from before [climate] existed") {
         // As every snapshot saved by S16 or S17 has it.
@@ -684,6 +742,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
     CHECK(settings.config.hillslope == fallback.hillslope);
     CHECK(settings.config.erosion == fallback.erosion);
     CHECK(settings.config.delta == fallback.delta);
+    CHECK(settings.config.geology == fallback.geology);
     CHECK_THAT(settings.note, ContainsSubstring(expected_reason));
 }
 

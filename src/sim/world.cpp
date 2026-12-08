@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -39,6 +40,15 @@ std::optional<std::string> world_difference(const World& a, const World& b) {
         hash_field(a.uplift_factor) != hash_field(b.uplift_factor)) {
         return "uplift";
     }
+    const Geology& ga = a.geology;
+    const Geology& gb = b.geology;
+    if (!same_grid(ga.offset_m, gb.offset_m) ||
+        hash_field(ga.offset_m) != hash_field(gb.offset_m) ||
+        ga.salt != gb.salt ||
+        ga.layer_thickness_m != gb.layer_thickness_m || ga.hard_fraction != gb.hard_fraction ||
+        ga.hard_k_factor != gb.hard_k_factor) {
+        return "geology";
+    }
     if (a.time_s != b.time_s) {
         return "time";
     }
@@ -64,6 +74,37 @@ const Field2D<double>& required_field(const Snapshot& snapshot, const std::strin
                                     "' is on a different grid from the snapshot");
     }
     return *field;
+}
+
+// The rock layers of a snapshot: all their names, or none.
+Geology read_geology(const Snapshot& snapshot) {
+    Geology geology;
+    double salt = 0.0;
+    const std::pair<const char*, double*> scalars[] = {
+        {geology_salt_name, &salt},
+        {geology_thickness_name, &geology.layer_thickness_m},
+        {geology_hard_fraction_name, &geology.hard_fraction},
+        {geology_hard_k_factor_name, &geology.hard_k_factor}};
+    std::size_t found = snapshot.find(geology_offset_name) != nullptr ? 1 : 0;
+    for (const auto& [name, value] : scalars) {
+        if (const double* saved = snapshot.find_scalar(name)) {
+            *value = *saved;
+            ++found;
+        }
+    }
+    if (found == 0) {
+        return {};
+    }
+    if (found != std::size(scalars) + 1) {  // the offsets too
+        throw std::invalid_argument("snapshot has only part of the rock layers (geology_*)");
+    }
+    if (!(salt >= 0.0 && salt <= 4294967295.0 && salt == std::floor(salt))) {
+        throw std::invalid_argument(std::string("snapshot scalar '") + geology_salt_name +
+                                    "' is not a 32-bit integer");
+    }
+    geology.salt = static_cast<std::uint32_t>(salt);
+    geology.offset_m = required_field(snapshot, geology_offset_name);
+    return geology;
 }
 
 }  // namespace
@@ -114,6 +155,17 @@ Snapshot to_snapshot(const World& world, std::string config_text) {
         }
         snapshot.fields.emplace_back(uplift_factor_name, world.uplift_factor);
     }
+    const Geology& geology = world.geology;
+    if (!geology.uniform()) {
+        check_geology(geology, grid);
+        snapshot.fields.emplace_back(geology_offset_name, geology.offset_m);
+        snapshot.scalars.insert(
+            snapshot.scalars.end(),
+            {{geology_salt_name, static_cast<double>(geology.salt)},
+             {geology_thickness_name, geology.layer_thickness_m},
+             {geology_hard_fraction_name, geology.hard_fraction},
+             {geology_hard_k_factor_name, geology.hard_k_factor}});
+    }
     return snapshot;
 }
 
@@ -145,6 +197,8 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
             }
         }
     }
+    world.geology = read_geology(snapshot);
+    check_geology(world.geology, world.bedrock);
     world.time_s = snapshot.time_s;
     world.rng = Xoshiro256ss::from_state(snapshot.rng_state);
     return loaded;
@@ -156,6 +210,7 @@ World generate_world(const Config& config) {
     world.sediment = Field2D<double>(world.bedrock.nx(), world.bedrock.ny(), world.bedrock.dx(),
                                      world.bedrock.origin_x(), world.bedrock.origin_y());
     world.uplift_factor = make_uplift_factor(world.bedrock, config.boundary, config.uplift);
+    world.geology = make_geology(world.bedrock, config.terrain.seed, config.geology);
     world.forcing = forcing_from_config(config);
     world.rng = make_world_rng(config.terrain.seed);
     return world;

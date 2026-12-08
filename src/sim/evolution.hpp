@@ -16,7 +16,8 @@
 //      F grows with the area and with 1 / d, so without deposition nothing later
 //      can overflow. For n != 1, the same with G in place of F: G finite and
 //      G * (2 * the largest |ground after uplift|)^n finite, with d = dx.
-//      Also the two delta slopes within their limits (core/config.hpp).
+//      Also the two delta slopes within their limits (core/config.hpp), and
+//      rock layers that pass check_geology (sim/geology.hpp).
 //      Also hillslope.diffusivity_m2_per_yr finite and >= 0, and, when diffusion
 //      runs (d_dt_m2 != 0, step 4), nothing that diffusion_substeps
 //      (sim/diffusion.hpp) rejects, and four times the largest |ground after
@@ -38,12 +39,15 @@
 //   2. rise = forcing.uplift_m_per_yr * (dt_s / seconds_per_year), in that
 //      order, in metres. On every cell that is not base level,
 //      bedrock += rise. Base-level cells keep their height. Sediment does not
-//      change. If rise is 0, no value is touched.
+//      change. If rise is 0, no value is touched. On rock layers each cell's
+//      offset is lowered by what its bedrock was raised by (sim/geology.hpp).
 //   3. k_dt = erosion.k * (dt_s / seconds_per_year) for bedrock, and the same
 //      with erosion.k_sediment for sediment, in that order. If both are 0, there
 //      is no erosion and no deposition. Otherwise ONE EROSION
 //      (sim/erosion.hpp) acts on the ground, with the routing, area and counts
-//      of step 1 and the sediment at the start of the step (THE TWO MATERIALS):
+//      of step 1, the sediment at the start of the step (THE TWO MATERIALS)
+//      and, on rock layers, the factors of the bedrock and offsets of the
+//      step's start (sim/geology.hpp):
 //      it starts from the ground at the start of the step, and its
 //      h_up is that ground plus rise on every cell that is not base level
 //      (h_up = ground + rise, which with sediment can differ by rounding from

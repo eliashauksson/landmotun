@@ -13,9 +13,9 @@
 //
 // Water, if shown, is a flat colour over sea and lake cells. A drainage overlay,
 // if chosen, shows rivers or the log of the drainage area on cells that are not
-// sea. The uplift and sediment overlays show the uplift map, or the sediment's
-// thickness, on every cell. Only this shader draws them: the CPU preview has
-// none.
+// sea. The uplift, sediment and hardness overlays show the uplift map, the
+// sediment's thickness, or which rock is hard, on every cell. Only this shader
+// draws them: the CPU preview has none.
 //
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
@@ -34,7 +34,8 @@ uniform bool u_show_water;
 layout(binding = 3) uniform sampler2D u_area;
 layout(binding = 4) uniform sampler2D u_uplift;  // the uplift map, 0 to 1; bound only for overlay 3
 layout(binding = 5) uniform sampler2D u_sediment;  // thickness, m; bound only for overlay 4
-// 0 none, 1 rivers, 2 log of the area, 3 uplift map, 4 sediment
+layout(binding = 6) uniform sampler2D u_hard_rock;  // 1 on hard rock, else 0; bound only for overlay 5
+// 0 none, 1 rivers, 2 log of the area, 3 uplift map, 4 sediment, 5 hardness
 uniform int u_overlay;
 uniform float u_sediment_low;               // m: the bottom of the sediment's scale
 uniform float u_inverse_log_sediment_span;  // 1 / ln(top / bottom)
@@ -162,6 +163,10 @@ void main() {
         float thickness = max(texelFetch(u_sediment, cell, 0).r, u_sediment_low);
         float t = log(thickness / u_sediment_low) * u_inverse_log_sediment_span;
         out_colour = vec4(scale_colour(clamp(t, 0.0, 1.0), cell), 1.0);
+        return;
+    }
+    if (u_overlay == 5) {  // everywhere too: hard rock, or not
+        out_colour = vec4(scale_colour(texelFetch(u_hard_rock, cell, 0).r, cell), 1.0);
         return;
     }
     float water = u_show_water || u_overlay != 0 ? texelFetch(u_water, cell, 0).r : 0.0;

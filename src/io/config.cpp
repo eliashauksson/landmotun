@@ -34,13 +34,16 @@ constexpr std::array<std::string_view, 6> erosion_keys = {"k", "m",          "n"
                                                           "g", "k_sediment", "g_sediment"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 constexpr std::array<std::string_view, 2> delta_keys = {"topset_slope", "foreset_slope"};
+constexpr std::array<std::string_view, 7> geology_keys = {
+    "layer_thickness_m", "hard_fraction",    "hard_k_factor",    "dip_deg",
+    "dip_direction_deg", "fold_amplitude_m", "fold_wavelength_m"};
 
 struct TableSchema {
     std::string_view name;
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 9> schema = {{
+constexpr std::array<TableSchema, 10> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
@@ -50,6 +53,7 @@ constexpr std::array<TableSchema, 9> schema = {{
     {"erosion", erosion_keys},
     {"hillslope", hillslope_keys},
     {"delta", delta_keys},
+    {"geology", geology_keys},
 }};
 
 const TableSchema* find_schema(std::string_view name) {
@@ -296,6 +300,15 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "\n[delta]\n";
     out += "topset_slope = " + toml_float(config.delta.topset_slope) + "\n";
     out += "foreset_slope = " + toml_float(config.delta.foreset_slope) + "\n";
+    out += "\n[geology]\n";
+    const GeologyConfig& geology = config.geology;
+    out += "layer_thickness_m = " + toml_float(geology.layer_thickness_m) + "\n";
+    out += "hard_fraction = " + toml_float(geology.hard_fraction) + "\n";
+    out += "hard_k_factor = " + toml_float(geology.hard_k_factor) + "\n";
+    out += "dip_deg = " + toml_float(geology.dip_deg) + "\n";
+    out += "dip_direction_deg = " + toml_float(geology.dip_direction_deg) + "\n";
+    out += "fold_amplitude_m = " + toml_float(geology.fold_amplitude_m) + "\n";
+    out += "fold_wavelength_m = " + toml_float(geology.fold_wavelength_m) + "\n";
     return out;
 }
 
@@ -306,7 +319,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 19> numbers = {{
+    const std::array<std::pair<const char*, double>, 26> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -326,6 +339,13 @@ void check_config(const Config& config) {
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
+        {"[geology] layer_thickness_m", config.geology.layer_thickness_m},
+        {"[geology] hard_fraction", config.geology.hard_fraction},
+        {"[geology] hard_k_factor", config.geology.hard_k_factor},
+        {"[geology] dip_deg", config.geology.dip_deg},
+        {"[geology] dip_direction_deg", config.geology.dip_direction_deg},
+        {"[geology] fold_amplitude_m", config.geology.fold_amplitude_m},
+        {"[geology] fold_wavelength_m", config.geology.fold_wavelength_m},
     }};
     for (const auto& [key, value] : numbers) {
         if (!std::isfinite(value)) {
@@ -365,7 +385,7 @@ std::string with_keys(const std::string& text, std::string_view header, std::str
 }  // namespace
 
 Config parse_stored_config(const std::string& text, std::string_view source,
-                           const DeltaConfig& if_no_delta) {
+                           const Config& fallback) {
     // Before S31 there were no fade keys, and the world had no uplift map: no fade.
     const std::string faded =
         with_keys(text, "\n[uplift]\n", "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
@@ -379,9 +399,23 @@ Config parse_stored_config(const std::string& text, std::string_view source,
         // Any valid values, so that the rest of the record is read.
         record += "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
     }
+    // Before S34 the rock was uniform.
+    const bool has_geology = record.find("\n[geology]\n") != std::string::npos;
+    if (!has_geology) {
+        // Any valid values, as for [delta].
+        record +=
+            "\n[geology]\nlayer_thickness_m = 100.0\nhard_fraction = 0.0\n"
+            "hard_k_factor = 1.0\ndip_deg = 0.0\ndip_direction_deg = 0.0\n"
+            "fold_amplitude_m = 0.0\nfold_wavelength_m = 10000.0\n";
+    }
     Config config = parse_config(record, source);
     if (!has_delta) {
-        config.delta = if_no_delta;
+        config.delta = fallback.delta;
+    }
+    if (!has_geology) {
+        // Uniform, but with the rest kept: raising hard_fraction then gives layers.
+        config.geology = fallback.geology;
+        config.geology.hard_fraction = 0.0;
     }
     if (one_material) {
         config.erosion.k_sediment = config.erosion.k;
@@ -394,7 +428,7 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     std::string problem;
     try {
         const Config stored =
-            parse_stored_config(snapshot.config_text, "snapshot config", fallback.delta);
+            parse_stored_config(snapshot.config_text, "snapshot config", fallback);
         if (stored.map.nx == snapshot.nx && stored.map.ny == snapshot.ny &&
             stored.map.dx_m() == snapshot.dx_m) {
             return {stored, ""};
@@ -407,8 +441,8 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time, uplift, erosion, hillslope and delta "
-                        "settings are unchanged"};
+                        "); terrain, boundary, climate, time, uplift, erosion, hillslope, delta "
+                        "and geology settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -469,6 +503,15 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.delta.topset_slope = delta.between("topset_slope", min_delta_slope, max_topset_slope);
     config.delta.foreset_slope =
         delta.between("foreset_slope", min_delta_slope, max_foreset_slope);
+
+    const TableReader geology(doc, "geology", source);
+    config.geology.layer_thickness_m = geology.positive("layer_thickness_m");
+    config.geology.hard_fraction = geology.between("hard_fraction", 0.0, 1.0);
+    config.geology.hard_k_factor = geology.positive_up_to_one("hard_k_factor");
+    config.geology.dip_deg = geology.between("dip_deg", 0.0, max_dip_deg);
+    config.geology.dip_direction_deg = geology.between("dip_direction_deg", 0.0, 360.0);
+    config.geology.fold_amplitude_m = geology.non_negative("fold_amplitude_m");
+    config.geology.fold_wavelength_m = geology.positive("fold_wavelength_m");
 
     return config;
 }

@@ -18,6 +18,7 @@
 #include "sim/diffusion.hpp"
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
+#include "sim/geology.hpp"
 #include "sim/lakes.hpp"
 #include "sim/uplift.hpp"
 
@@ -76,6 +77,7 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
     if (world.sediment.nx() != bedrock.nx() || world.sediment.ny() != bedrock.ny()) {
         throw std::invalid_argument("advance: bedrock and sediment are on different grids");
     }
+    check_geology(world.geology, bedrock);
     for (const double k : {erosion.k, erosion.k_sediment}) {
         if (!(std::isfinite(k) && k >= 0.0)) {
             throw std::invalid_argument(
@@ -185,6 +187,7 @@ struct PreparedStep {
     // ground at the start of the step.
     Field2D<double> surface;
     Field2D<double> after_uplift;  // only if erosion runs
+    Field2D<double> k_factor;      // only if erosion runs on rock layers
     std::vector<double> space;     // the erosion's q_in, then the diffusion's
     LakeGroups lakes;              // empty unless erosion or diffusion runs, or no lake
     RiverMouths mouths;            // empty unless erosion or diffusion runs
@@ -254,11 +257,13 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     }
     find_water(step, world, boundary, water, timings);
     if (erodes) {
-        // F grows with k, so the larger of the two materials' is enough.
+        // F grows with k, so the larger of the two materials' is enough. Rock
+        // layers only lower bedrock's (a factor of at most 1).
         check_erosion_overflow(step.drainage().area_m2, erosion,
                                std::max(step.amounts.k_dt, step.amounts.k_dt_sediment),
                                largest_height_m);
         step.after_uplift = step.surface;
+        step.k_factor = rock_k_factor(world.bedrock, world.geology);
     }
     // Refuses an uplift map on another grid, before anything is changed.
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
@@ -284,7 +289,7 @@ void solve_erosion(PreparedStep& step, const Field2D<double>& sediment, const Ce
         step.drainage().area_m2, step.drainage().upstream_cells,
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
-         .g_sediment = erosion.g_sediment},
+         .g_sediment = erosion.g_sediment, .k_factor = step.k_factor.values()},
         step.space, step.lakes);
     // step.space holds the flux of the final heights, until diffusion reuses it.
     for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
@@ -304,12 +309,15 @@ void solve_erosion(PreparedStep& step, const Field2D<double>& sediment, const Ce
     report.iterations = eroded.iterations;
 }
 
-// Raises every cell by its rise, and enters the uplift in report.
-void apply_uplift(Field2D<double>& bedrock, const CellRise& rise, StepReport& report) {
+// Raises every cell by its rise, lowering the offsets of any rock layers with it
+// (UPLIFT, sim/geology.hpp), and enters the uplift in report.
+void apply_uplift(Field2D<double>& bedrock, Geology& geology, const CellRise& rise,
+                  StepReport& report) {
     if (rise.largest() == 0.0) {
         return;
     }
     const auto heights = bedrock.values();
+    const auto offsets = geology.offset_m.values();  // empty on uniform rock
     // The intended input: the rises, summed apart from the heights they raise.
     CompensatedSum intended_m;
     CompensatedSum rounding_m;
@@ -317,6 +325,9 @@ void apply_uplift(Field2D<double>& bedrock, const CellRise& rise, StepReport& re
         const double r = rise(k);
         if (r != 0.0) {
             heights[k] += r;
+            if (!offsets.empty()) {
+                offsets[k] -= r;
+            }
             intended_m.add(r);
             rounding_m.add(half_spacing(heights[k]));
         }
@@ -433,7 +444,7 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
     }
     {
         const ScopedTimer timer("uplift", timings);
-        apply_uplift(world.bedrock, rise, report);
+        apply_uplift(world.bedrock, world.geology, rise, report);
     }
     if (step.amounts.erodes()) {
         const ScopedTimer timer("layers", timings);

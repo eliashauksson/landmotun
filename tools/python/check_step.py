@@ -6,6 +6,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-base-exit-lake] [--expect-delta] [--expect-delta-land]
            [--expect-delta-edge]
            [--expect-delta-floor] [--expect-full-cover] [--expect-part-cover]
+           [--expect-hard-rock] [--expect-soft-rock] [--expect-hard-rock-part-cover]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -18,7 +19,8 @@ differences and exits with 1. Pure Python, meant for small grids such as 64 x 64
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
 (ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, PASSES, SLOPE EXPONENT),
-src/sim/diffusion.hpp (ONE
+src/sim/geology.hpp
+(THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
 src/sim/deltas.hpp (SOURCES, ORDER, SHAPE, FILL, DEPOSITS), not translated from
 the C++. It reuses the fill, the D8 routing and
@@ -52,7 +54,10 @@ config text, which is the run's config, checked against the two times; the uplif
 and the rain from AFTER's saved forcing (no command can have changed them in a
 one-step run); the uplift map from BEFORE's field "uplift_factor" (it is not made
 again here: only the step has a second version; a file without it rises by M3's
-rule); the edges, [erosion], [hillslope] and [delta] from AFTER's config text.
+rule); the rock layers from BEFORE's field "geology_offset_m" and geology_*
+scalars (not from [geology], which only Generate reads; a file without them has
+uniform rock), with the offsets that uplift moved also checked in AFTER; the edges,
+[erosion], [hillslope] and [delta] from AFTER's config text.
 """
 
 from __future__ import annotations
@@ -88,6 +93,35 @@ FULL_COVER_M = 1.0  # full_cover_m in erosion.hpp
 
 
 EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps of src/sim/lakes.cpp
+
+
+MASK_64 = (1 << 64) - 1
+
+
+def splitmix64_mix(z: int) -> int:
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK_64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK_64
+    return z ^ (z >> 31)
+
+
+def rock_factors(before: Snapshot, bedrock: list[float]) -> list[float]:
+    """THE ROCK AT THE SURFACE of geology.hpp: each cell's factor on bedrock's k."""
+    offset = before.fields.get("geology_offset_m")
+    if offset is None:
+        return [1.0] * len(bedrock)
+    offset = offset.reshape(-1).tolist()
+    salt = int(before.scalars["geology_salt"])
+    thickness = before.scalars["geology_layer_thickness_m"]
+    fraction = before.scalars["geology_hard_fraction"]
+    hard = before.scalars["geology_hard_k_factor"]
+    factors = []
+    for z, o in zip(bedrock, offset):
+        q = (z + o) / thickness
+        # Held within +/- 9e18, and NaN at the bottom, as the header says.
+        layer = -int(9e18) if not q > -9e18 else int(9e18) if q > 9e18 else math.floor(q)
+        h = splitmix64_mix((layer & MASK_64) ^ salt)
+        factors.append(hard if float(h >> 11) * 2.0**-53 < fraction else 1.0)
+    return factors
 
 
 class CompensatedSum:
@@ -219,6 +253,8 @@ class Case:
     foreset: float
     uplift: float
     factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
+    rock: list[float]  # each cell's factor on bedrock's k, from BEFORE's rock layers
+    offsets: list[float] | None  # of those layers in BEFORE; None for uniform rock
     start_s: float
     after: Snapshot
 
@@ -275,6 +311,11 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         raise Refusal("the uplift map has a value outside 0 to 1")
     if any(s < 0.0 for s in sediment):
         raise Refusal("sediment is negative")
+    offsets = before.fields.get("geology_offset_m")
+    try:
+        rock = rock_factors(before, bedrock)
+    except KeyError as e:
+        raise Refusal(f"BEFORE has only part of the rock layers: {e!r}") from e
     return Case(
         nx=before.nx,
         ny=before.ny,
@@ -294,6 +335,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         foreset=foreset,
         uplift=uplift,
         factor=factor,
+        rock=rock,
+        offsets=None if offsets is None else offsets.reshape(-1).tolist(),
         start_s=before.time_s,
         after=after,
     )
@@ -411,11 +454,17 @@ def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, stats) -
     b = water.filled[r] if water.wet[r] else h[r]
     # THE TWO MATERIALS, by the sediment at the start of the step.
     rock, loose = k_dts
+    rock = rock * case.rock[c]  # the cell's rock, before the blend
     cover = min(1.0, case.sediment[c] / FULL_COVER_M)
     k_dt = rock + cover * (loose - rock)
     g = case.g + cover * (case.g_sediment - case.g)
     stats["solves under full cover"] += cover == 1.0
     stats["solves under part cover"] += 0.0 < cover < 1.0
+    if case.offsets is not None and cover < 1.0:
+        hard = case.rock[c] < 1.0
+        stats["solves on hard rock"] += hard
+        stats["solves on soft rock"] += not hard
+        stats["solves on hard rock under part cover"] += hard and cover > 0.0
     a = g / float(water.upstream[c])
     h_dep = h_up[c] + (a * q_in[c]) / (1.0 + a)
     if not h_dep > b:
@@ -492,6 +541,9 @@ STATS = (
     "passes",
     "solves under full cover",
     "solves under part cover",
+    "solves on hard rock",
+    "solves on soft rock",
+    "solves on hard rock under part cover",
     "cells raised by rivers",
     "river changes taken by sediment",
     "river changes that cut through sediment",
@@ -768,10 +820,18 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     return bedrock, sediment, stats
 
 
-def differences(case: Case, bedrock: list[float], sediment: list[float]) -> int:
+def differences(case: Case, water: Water, bedrock: list[float], sediment: list[float]) -> int:
     """Prints where the C++ result differs from this one; returns how many checks failed."""
     wrong = compare("bedrock", bedrock, case.after.fields["bedrock"], case.nx)
     wrong += compare("sediment", sediment, case.after.fields["sediment"], case.nx)
+    got = case.after.fields.get("geology_offset_m")  # UPLIFT of geology.hpp
+    if (got is None) != (case.offsets is None):
+        print("only one of BEFORE and AFTER has geology_offset_m")
+        wrong += 1
+    elif got is not None:
+            rises = cell_rises(case, water, case.uplift * (case.dt_s / SECONDS_PER_YEAR))
+            offsets = [o if r == 0.0 else o - r for o, r in zip(case.offsets, rises)]
+            wrong += compare("geology_offset_m", offsets, got, case.nx)
     return wrong
 
 
@@ -780,6 +840,13 @@ EXPECTATIONS = {
     "bisection": ("solves that bisected", 1, "no cell bisected"),
     "full_cover": ("solves under full cover", 1, "no cell under full cover"),
     "part_cover": ("solves under part cover", 1, "no cell under part cover"),
+    "hard_rock": ("solves on hard rock", 1, "no cell on hard rock"),
+    "soft_rock": ("solves on soft rock", 1, "no cell on soft rock"),
+    "hard_rock_part_cover": (
+        "solves on hard rock under part cover",
+        1,
+        "no cell on hard rock under part cover",
+    ),
     "substeps": ("diffusion substeps", 2, "under 2 substeps"),
     "deposits": ("cells raised by rivers", 1, "no cell raised by a river"),
     "sediment_cut": (
@@ -839,7 +906,7 @@ def main() -> int:
     for label, number in stats.items():
         print(f"  {label:<42} {number}")
 
-    if differences(case, bedrock, sediment):
+    if differences(case, water, bedrock, sediment):
         print("FAIL: the step differs")
         return 1
     for name, (label, least, missing) in EXPECTATIONS.items():

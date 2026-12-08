@@ -46,6 +46,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"export", &Smoke::check_export},
         {"uplift overlay draws", &Smoke::check_uplift_overlay},
         {"sediment overlay draws", &Smoke::check_sediment_overlay},
+        {"rock hardness overlay draws", &Smoke::check_hardness_overlay},
         {"F1 opens and closes the help", &Smoke::check_help_key},
         {"F12 takes a screenshot", &Smoke::check_screenshot_key},
         {"2D wheel zooms", &Smoke::check_wheel_2d},

@@ -43,6 +43,12 @@
 // It takes another 4 bytes per cell. If the GPU cannot hold it, there is no such
 // overlay (has_sediment_overlay) and no tint.
 //
+// HARDNESS. The overlay `hardness` shows the rock under every cell, sediment or
+// water on it or not: the scale's yellow where the rock at the bedrock's surface
+// is hard (a k factor below 1, sim/geology.hpp), purple where not, half
+// hillshaded. It takes another 4 bytes per cell. There is none on uniform rock
+// or if the GPU cannot hold it (has_hardness_overlay).
+//
 // The 3D view draws rivers as segments from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
 // cell. It is made only if the area texture is; without it the 3D view has no
@@ -65,10 +71,10 @@
 namespace lm {
 
 // What the 2D map can show over the ground: the drainage (rivers, or the log of
-// the area), the uplift map (S31) or the sediment (S33). Of these the 3D view
+// the area), the uplift map (S31), the sediment (S33) or the rock's hardness (S34). Of these the 3D view
 // draws only the rivers. shaders/map.frag reads these as numbers (u_overlay), in
 // this order from 0.
-enum class Overlay { off, rivers, log_area, uplift, sediment };
+enum class Overlay { off, rivers, log_area, uplift, sediment, hardness };
 
 // The ends of the sediment overlay's scale (SEDIMENT above), metres.
 inline constexpr double sediment_scale_low_m = 0.01;
@@ -96,17 +102,19 @@ public:
     // throw the earlier map is still there. A water or drainage texture that
     // cannot be made is not an error (see WATER and DRAINAGE).
     // uplift_factor is the world's map, on the same grid, or empty. sediment is
-    // the thickness in metres, on the same grid.
+    // the thickness in metres, on the same grid. k_factor is rock_k_factor of the
+    // world (sim/geology.hpp), on the same grid, or empty for uniform rock.
     void upload(const Field2D<double>& z, const DepressionFill& fill,
                 const Field2D<double>& drainage_area_m2,
                 const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor,
-                const Field2D<double>& sediment);
+                const Field2D<double>& sediment, const Field2D<double>& k_factor);
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
     bool has_drainage_overlay() const { return area_texture_ != 0; }
     bool has_uplift_overlay() const { return uplift_texture_ != 0; }
     bool has_sediment_overlay() const { return sediment_texture_ != 0; }
+    bool has_hardness_overlay() const { return hardness_texture_ != 0; }
 
     // What draw() shows: at first water, and rivers from 1 km^2. All three are
     // kept across uploads. A change that alters the picture rebuilds the
@@ -168,6 +176,7 @@ private:
         unsigned area = 0;       // R32F, same layout; 0 if none, and without water
         unsigned uplift = 0;     // R32F, same layout; 0 if none
         unsigned sediment = 0;   // R32F, same layout; 0 if none
+        unsigned hardness = 0;   // R32F, 1 on hard rock else 0, same layout; 0 if none
         MapExtent extent;
         double z_min = 0.0;
         double z_max = 0.0;
@@ -206,6 +215,7 @@ private:
     unsigned flow_texture_ = 0;    // 0 if the GPU could not make it
     unsigned uplift_texture_ = 0;  // 0 if there is no map or the GPU could not make it
     unsigned sediment_texture_ = 0;  // 0 if the GPU could not make it
+    unsigned hardness_texture_ = 0;  // 0 on uniform rock or if the GPU could not make it
     bool show_water_ = true;
     Overlay overlay_ = Overlay::rivers;
     double river_threshold_m2_ = 1e6;

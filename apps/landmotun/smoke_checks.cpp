@@ -9,6 +9,7 @@
 #include "core/config.hpp"
 #include "core/units.hpp"
 #include "run_controls.hpp"
+#include "sim/geology.hpp"
 
 // The checks of the smoke run (smoke.hpp), in the order of Smoke::entries.
 
@@ -66,6 +67,9 @@ Smoke::Verdict Smoke::check_generate() {
         settings.map.nx = 128;
         settings.map.ny = 128;
         settings.terrain.seed += 1;
+        // Rock layers whatever the config says, for the hardness overlay's check.
+        settings.geology.hard_fraction = 0.4;
+        settings.geology.hard_k_factor = 0.2;
         settings.boundary = {lm::EdgeKind::closed, lm::EdgeKind::outlet, lm::EdgeKind::closed,
                              lm::EdgeKind::closed};
         generate_action(state);
@@ -213,6 +217,24 @@ Smoke::Verdict Smoke::check_sediment_overlay() {
     const auto values = controls().map.world.sediment.values();
     const double most = *std::max_element(values.begin(), values.end());
     return pass("up to " + num(most) + " m of sediment, drawn for one frame");
+}
+
+Smoke::Verdict Smoke::check_hardness_overlay() {
+    const lm::World& world = controls().map.world;
+    const lm::Field2D<double> factor = lm::rock_k_factor(world.bedrock, world.geology);
+    if (factor.empty()) {
+        return fail("the generated world has uniform rock");
+    }
+    if (!f_->map.has_hardness_overlay()) {
+        return fail("the renderer holds no rock hardness");
+    }
+    if (!drawn_for_one_frame(lm::Overlay::hardness)) {
+        return wait("a frame with the rock hardness overlay");
+    }
+    const auto values = factor.values();
+    const auto hard = std::count_if(values.begin(), values.end(), lm::is_hard_rock);
+    return pass(std::to_string(hard) + " of " + std::to_string(values.size()) +
+                " cells on hard rock, drawn for one frame");
 }
 
 // ---- the checks: keys ------------------------------------------------------

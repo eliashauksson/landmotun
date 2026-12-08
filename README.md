@@ -13,7 +13,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 | Freshly generated terrain | After 500 000 years |
 |---|---|
 | ![Smooth noise terrain dotted with many lakes](docs/images/map-generated.jpg) | ![The same map cut into branching river valleys](docs/images/map-eroded.jpg) |
-| Smooth fractal noise. Water collects in many lakes. | Rivers have cut branching valleys, and the lakes are gone. |
+| Smooth fractal noise. Water collects in many lakes. | Rivers have cut branching valleys through layers of hard and soft rock, and the many small lakes are gone. |
 
 ## Features
 
@@ -33,6 +33,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - River deposition (Yuan et al. 2019), off by default (`[erosion] g`, `g_sediment`).
 - Bedrock and sediment are kept apart: rivers and creep take sediment first, and each has its own erodibility and deposition coefficient (sediment erodes twice as readily by default).
 - Hillslope soil creep (linear diffusion).
+- Layers of hard and soft rock, tilted and folded: rivers cut hard rock more slowly, and reach new layers as they cut down (`[geology]`).
 - Lakes fill: the sediment that rivers and creep bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
 - Deltas: what rivers and creep bring to the sea stays there around each river mouth, with a gentle top and a steeper front, and the coast moves out.
 - A rock ledger that accounts for what goes in and out, within a stated rounding limit.
@@ -40,7 +41,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 
 **Viewing and tools**
 - Interactive app: 2D map with pan, zoom and a cell probe; 3D view with an orbit camera, lighting and haze, heights drawn 2× taller by default (1× is true scale).
-- River, lake, log drainage area, uplift factor and sediment thickness overlays; the 3D view tints ground under sediment sand-coloured, and the probe splits the elevation into bedrock and sediment.
+- River, lake, log drainage area, uplift factor, sediment thickness and rock hardness overlays; the 3D view tints ground under sediment sand-coloured, and the probe splits the elevation into bedrock and sediment.
 - Play, pause and single-step through geological time, with the simulation on its own thread.
 - Built-in help for the settings (hover `(?)`, or press `F1`).
 - Headless command-line tool, `lmcli`, for scripted runs.
@@ -132,7 +133,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | 2D: drag, wheel, hover | Pan, zoom, probe a cell |
 | 3D: drag, right-drag, wheel | Orbit, pan, zoom |
 
-The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**; the two fade settings shape the uplift map of a *new* world only, and Apply uplift changes the rate, not the map. The overlay combo's **uplift factor** shows the map in 2D, and the probe gives the factor and the rate of the cell; **sediment** shows the thickness of the sediment, from 1 cm to 100 m on a log scale. **Play** and **Step** are refused while any settings section is invalid.
+The panel also has **Generate** (make a new map from the settings), **Save**, **Load** and **Export**. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**; the two fade settings shape the uplift map of a *new* world only, and Apply uplift changes the rate, not the map. The overlay combo's **uplift factor** shows the map in 2D, and the probe gives the factor and the rate of the cell; **sediment** shows the thickness of the sediment, from 1 cm to 100 m on a log scale; **rock hardness** shows in 2D where the rock at the surface is hard (yellow) or soft (purple), also under sediment and water, and the probe gives the cell's rock and its factor on `k`. The geology settings shape a *new* world only. **Play** and **Step** are refused while any settings section is invalid.
 
 ## Using the command line
 
@@ -143,7 +144,7 @@ The panel also has **Generate** (make a new map from the settings), **Save**, **
 | `lmcli run <config> [--from <file>] --years N --save <file> [--routing]` | Step a world `N` years on and print the rock ledger |
 | `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
 
-Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift, rain and the uplift map come from the snapshot, and `[terrain]`, `[climate]` and `[uplift]` in the config do not change them. `--routing` also saves the routing fields.
+Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift, rain and the uplift map come from the snapshot, as do the rock layers, and `[terrain]`, `[climate]`, `[uplift]` and `[geology]` in the config do not change them. `--routing` also saves the routing fields.
 
 `lmcli --help` describes every command and option. Examples:
 
@@ -156,7 +157,7 @@ build/release/bin/lmcli info out/b.lmsnap
 
 ## Configuration
 
-A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, and `[erosion] k_sediment` and `g_sediment` if written before sediment had its own. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
+A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, `[erosion] k_sediment` and `g_sediment` if written before sediment had its own, and a `[geology]` section if written before rock layers. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
 
 | Section | Sets |
 |---|---|
@@ -169,6 +170,7 @@ A map and its processes are described by a small TOML file. Copy [`configs/defau
 | `[erosion]` | Stream power `m` and `n`; erodibility `k` and deposition `g` of bedrock, `k_sediment` and `g_sediment` of sediment |
 | `[hillslope]` | Soil creep diffusivity |
 | `[delta]` | The slopes of a delta's top and front |
+| `[geology]` | Layers of hard and soft rock: thickness, share that is hard, its factor on `k`, dip and folds (`hard_fraction = 0` for uniform rock) |
 
 ## Development
 
@@ -204,7 +206,7 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 
 - Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md).
 - Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps it as deltas. What reaches the map's edge is gone.
-- Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 17 % after 100 000 years and almost gone after 500 000. The foreset slope's default has no source.
+- Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 20 % after 100 000 years and under 1 % after 500 000. The foreset slope's default has no source.
 - The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
 - A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
 - A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas do not change this.
@@ -212,13 +214,14 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 - A cell's erodibility and deposition coefficient are fixed for a step by the sediment it starts with (bedrock's when bare, sediment's from 1 m, in proportion between). So a step that cuts through a cover keeps the cover's values to its end, and the result there depends on the step length.
 - With `g` above 0 a step takes several times longer, and a large `g` with a long time step can be refused.
 - Rain does not affect erosion, which uses drainage area.
+- Rock has two kinds, hard and soft, in layers of our own making, with no faults. A cell keeps for a whole step the rock it starts it on, so near a layer's boundary the result depends on the step length. Nothing limits a slope, so on the default map long runs make very steep, high ground on hard rock. The layers take 8 more bytes a cell in a snapshot and in each copy of the world, and a step that erodes needs 8 more while it runs; the rock hardness overlay takes 4 on the GPU, found again with every picture of a run. The overlay is 2D only. A snapshot from before the layers has uniform rock.
 - Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.
-- Large maps need a lot of memory and disk. At 4096² the app peaks at about 3 GiB while playing and a snapshot is about 670 MB; the app at 16384² is estimated at about 48 GiB.
+- Large maps need a lot of memory and disk. At 4096² the app peaks at about 3 GiB while playing and a snapshot is about 670 MB; the app at 16384² is estimated at about 48 GiB. These figures are for uniform rock; rock layers add to them (about 134 MB to a snapshot at 4096²), and the new totals have not been measured.
 
 How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md).
 
 ## Roadmap
 
-Next, with river deposition, filling lakes, the uplift map and deltas built: rock hardness and slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
+Next, with river deposition, filling lakes, the uplift map, deltas and rock hardness built: slope collapse (planned, not built yet). Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)
