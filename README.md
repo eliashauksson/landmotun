@@ -244,6 +244,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Next, with river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse built and studied: a review of the materials and sediment milestone. Later milestones include editing brushes and climate.
+Next, with river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse built and studied: a fix for the dependence on the time step, then a review of the materials and sediment milestone. Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

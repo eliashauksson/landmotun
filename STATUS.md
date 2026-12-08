@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S36 is done and merged into `main`; next comes S37. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+S36 is done and merged into `main`; next comes the time-step step, then S37. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -115,7 +115,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S37, buffer and M4 review (`IMPLEMENTATION.md`). To decide at its start: whether the time-step dependence S36 found (Open questions) gets a step of its own before M4 is tagged; not decided.
+The time-step step, between S36 and S37 (`IMPLEMENTATION.md`; added 2026-12-08): show the cause of the dependence on `dt` that S36 found, and fix it. Then S37, buffer and M4 review.
 
 ## Open questions
 
@@ -128,7 +128,7 @@ S37, buffer and M4 review (`IMPLEMENTATION.md`). To decide at its start: whether
 - S35, speed and memory left by `/simplify` (estimates): `LandslideSpace` (41 bytes a cell) is made and zeroed in every step, outside the stage's timer (about 10 % of a 4096² run and 0.7 GiB of peak); it could borrow `step.surface` and `step.space` (256 MiB), leave untouched pages unzeroed, or be kept by `run`; `stable_height` could take the least neighbour per distance before adding.
 - S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); the process configs are passed to `advance` and `run` one by one; `StepReport` copies `LandslideReport` field by field.
 
-- S36, found by the study, not fixed: with rock layers and two materials the results depend strongly on `dt` (mean height at g = 0: 7 to 11 % apart between 500 and 1000 yr, about a third between 500 and 5000), because a cell keeps its `k` for a whole step (`docs/studies/s36-sediment-real-land.md`). A fix would change numerics: let the step change `k` where it cuts through a cover or a layer, or take substeps. For S37 or a step of its own.
+- S36, found by the study, not fixed: with rock layers and two materials the results depend strongly on `dt` (mean height at g = 0: 7 to 11 % apart between 500 and 1000 yr, about a third between 500 and 5000), because a cell keeps its `k` for a whole step (`docs/studies/s36-sediment-real-land.md`). A fix would change numerics: let the step change `k` where it cuts through a cover or a layer, or take substeps. Has its own step before S37 (`IMPLEMENTATION.md`).
 - S36, found by the comparison: hillslopes are 2 to 4 times steeper than on real land at 100 and 200 m cells. Candidates, untested: stronger creep, a channel head area below which stream power does not act, lower landslide limits.
 - Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.

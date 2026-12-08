@@ -478,7 +478,7 @@ PLAN.md's check for M3: steady-state slope–area and knickpoint tests pass, and
 
 Added 2026-12-04 at the user's request, while M4 waited for approval: make generating and running terrain as fast as possible, with results bit for bit as before. What was done is in `HISTORY.md`.
 
-## M4: Materials and sediment (9 steps, and three added between them)
+## M4: Materials and sediment (9 steps, and four added between them)
 
 Drafted in S28. Approved by the user on 2026-12-05, with the real-land comparison added to S36.
 
@@ -613,6 +613,19 @@ Added 2026-12-06 at the user's request. Four rules exist in both C++ and GLSL an
 - **Decide at the start of the step:** the dataset and the regions (not shaped by glaciers, which the model lacks); the cell size both are measured at; how a real height grid gets through our routing.
 - **Watch out for:** the measures depend on cell size, so compare only at equal cell size. Real data comes in degrees and may include trees and buildings; lakes in it are flat. Check the data's licence; keep downloads in `out/`, not in git. This may need an extra session.
 - **Done when:** the tables are written down, ours beside the real ones with the differences stated, and the scripts that make them run. There is no pass limit: the comparison reports how far off the maps are.
+
+## Time-step step (between S36 and S37)
+
+Added 2026-12-08 at the user's request, after S36 (`docs/studies/s36-sediment-real-land.md`). With rock layers and softer sediment, as by default, mean height at 1 Myr is 7 to 11 % lower with 1000-year steps than with 500, and about a third lower with 5000 (`g = 0`). With landslides off, one rock and one material together, 500 and 5000 years agree within 1 % (256², `g = 0`).
+
+- **Tasks**
+  - Show the cause before fixing it. The likely one, not proven: a cell keeps for the whole step the `k` and `g` of its cover (`sim/erosion.hpp`, THE TWO MATERIALS) and of its rock (`sim/geology.hpp`) at the step's start. Measure the rock layers and the cover one at a time.
+  - Fix it, and write the changed definition in those headers and in `check_step.py`.
+  - Rerun `study_sediment.py`, and update the study document, the model card, the README's limit and `STATUS.md`.
+- **Decide at the start of the step:** the method (change `k` where a step cuts through a cover or a layer, substeps of the erosion, or another the measurements point to); how close short and long steps must come, as a number; how much slower a step may get.
+- **Watch out for:** S33 tried a rule that changed material within a step: it was discontinuous, and with harder sediment the passes did not converge (`HISTORY.md`, S33). Deposition, `n != 1`, lake cells and the deltas must still work. Landslides also keep a cell's rock limit for a step. If the measurements point to another cause, stop and report it before changing numerics.
+- **Tests:** uniform rock and one material give S36's results bit for bit; a step that cuts through a hard layer, and one that cuts through a cover, against many short steps; the ledger closes; `check_step.py` matches bit for bit.
+- **Done when:** the tests pass, the study's 500 to 5000 year comparison meets the number set at the start, and what difference remains is written down. This changes numerics, so the review is `/code-review high`.
 
 ### S37: Buffer and M4 review
 - Finish any overruns and tidy up.
