@@ -1,6 +1,6 @@
 # Model card: landscape evolution (uplift, stream power, deposition, hillslope diffusion, lakes and deltas)
 
-Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`.
+Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`; slope collapse, and what S36 measured of the whole model, are in `sediment.md`.
 
 ## Purpose
 
@@ -88,7 +88,7 @@ so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the de
 
 ## Valid range
 
-From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates of that time, 1 Myr. It had one material: sediment was cut at bedrock's `K`. With the default `k_sediment = 2 k` and rock layers the figures below have not been measured again.
+From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates of that time, 1 Myr. It had one material: sediment was cut at bedrock's `K`. **With the default `k_sediment = 2 k` and rock layers the time-step figures below do not hold:** the S36 study (`docs/studies/s36-sediment-real-land.md`) found heights depending strongly on the step even between 500 and 1000 yr.
 
 - **Cell size:** accepted is any grid the config accepts. Run in the study: 200, 100 and 50 m. **Results depend on cell size** and are not converged: mean dry height 305, 393 and 558 m (the last still rising). `theta = m/n` holds at all three.
 - **Creep and cell size:** without creep the channel steepness `S * sqrt(A)` is the theoretical 100 m at all three sizes; with the default `D` it is 106, 121 and 165 m.
@@ -97,7 +97,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - **Stable is not accurate:** every step size ran with finite heights and a closing ledger.
 - The study was made with `g = 0`. With `g > 0` only the checks below were made.
 - **Deposition passes:** the paper proves that they converge for `g ≤ 1` (`n = 1`) for its own grid form; that proof does not carry over to the form used here as it stands, so convergence rests on the cases tried. On `check-64`, `g = 10` with a 10 000 yr step and `K = 1e-4` does not converge and is refused.
-- Not compared with real landscapes, and no other `K`, `U`, `m`, `n`, `D`, seed or boundary was studied.
+- Compared with real landscapes in S36 (`sediment.md`). No other `K`, `U`, `m`, `n`, `D`, seed or boundary was studied.
 
 ## Tests and checks
 
@@ -128,7 +128,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. The coast moves out through uplift and through deltas.
-- Landslides came after this card (S35, `src/sim/landslides.hpp`); the card takes them up in S36. Outlet cells take no sediment: what rivers or creep bring to them is gone.
+- Landslides are described in `sediment.md`. Outlet cells take no sediment: what rivers or creep bring to them is gone.
 - Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map (with rock layers) that is 0.2 % of the fans' volume in the first 100 kyr and 0.5 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 20 % of cells at 100 kyr, 0.6 % at 500 kyr.
 - A mouth in a small pocket whose only ways on are edge cells has no limit on how high it builds in one step (seen to 57 m on a 256² run of 200 kyr, before edge cells were given the inside floor; not measured since).
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
@@ -142,7 +142,7 @@ From the time-step and resolution study (`docs/studies/s27-timestep-resolution.m
 - `D` is the same everywhere, and so is sediment's `K`.
 - Hard rock steepens slopes by `factor^(-1/n)` with nothing to limit them: on the default map after 1 Myr the median slope on bare hard rock is about 0.9 (one run, seed 1).
 - There are two kinds of bedrock (hard and soft) and one of sediment; sediment has no grain size, and what a river carries is not sorted by it.
-- Not compared with real landscapes.
+- Compared with real land, hillslopes are 2 to 4 times too steep (`sediment.md`).
 
 ## Cost
 

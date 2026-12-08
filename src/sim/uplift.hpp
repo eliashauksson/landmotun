@@ -2,7 +2,7 @@
 
 // The uplift map (M4, S31): how much of the forcing's rate each cell rises at.
 //
-// UPLIFT MAP. A field of factors in [0, 1], made once by generate_world from
+// UPLIFT MAP. A field of factors in [0, 1], made once by world_on_ground from
 // the starting ground, then world state (sim/world.hpp). Sea is found as
 // mark_base_level finds it (sim/depressions.hpp) on that ground. For a cell,
 //   n   = the number of cells (whole cells, Euclidean) from this cell's centre

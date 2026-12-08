@@ -3,6 +3,8 @@
 add_library(lm_io STATIC
     config.cpp
     config.hpp
+    heights.cpp
+    heights.hpp
     pgm16.cpp
     pgm16.hpp
     png.cpp

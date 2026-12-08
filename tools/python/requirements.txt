@@ -1,11 +1,13 @@
 # Analysis and code-generation tools (not linked into landmotun).
-# Top-level: numpy, matplotlib, glad2 (OpenGL loader, see THIRD_PARTY.md).
+# Top-level: numpy, matplotlib, glad2 (OpenGL loader, see THIRD_PARTY.md), and
+# tifffile with imagecodecs (elevation tiles, compare_real_land.py).
 # The rest are their dependencies, pinned from pip freeze for reproducibility.
 # Install: python3 -m venv tools/.venv && tools/.venv/bin/pip install -r tools/python/requirements.txt
 contourpy==1.4.0
 cycler==0.12.1
 fonttools==4.69.1
 glad2==2.0.8
+imagecodecs==2026.11.11
 Jinja2==3.1.6
 kiwisolver==1.5.1
 MarkupSafe==3.0.4
@@ -15,4 +17,5 @@ packaging==26.4
 pillow==13.0.0
 pyparsing==3.3.3
 python-dateutil==4.0.0
+tifffile==2026.11.26
 tzdata==2026.6

@@ -19,6 +19,7 @@
 #include "core/units.hpp"
 #include "core/version.hpp"
 #include "io/config.hpp"
+#include "io/heights.hpp"
 #include "io/pgm16.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
@@ -51,9 +52,11 @@ void print_usage(std::ostream& out) {
            "                    generate terrain and write ground.pgm (+ ground.toml),\n"
            "                    hillshade.png, colour.png and config.toml to <dir>;\n"
            "                    --save adds the snapshot world.lmsnap\n"
-           "  route <config> [--save <file.lmsnap> [--routing]]\n"
+           "  route <config> [--heights <file>] [--save <file.lmsnap> [--routing]]\n"
            "                    generate terrain, route its water and print the water ledger\n"
-           "                    and the time each stage took;\n"
+           "                    and the time each stage took; --heights takes the ground from\n"
+           "                    a file instead, nx * ny little-endian float64 metres, south\n"
+           "                    row first;\n"
            "                    fails if the ledger's relative residual is above 1e-12;\n"
            "                    --save writes a snapshot with drainage area, discharge and\n"
            "                    lake depth; --routing adds the filled surface, routing\n"
@@ -237,8 +240,18 @@ void print_route_report(const lm::Field2D<double>& z, double rain,
     lmcli::print_timings(timings);
 }
 
-int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapshot_path,
-              bool save_routing) {
+// The config's world, or the world of its settings on the heights of a file.
+lm::World route_world(const lm::Config& config, const std::optional<fs::path>& heights_path) {
+    if (!heights_path) {
+        return lm::generate_world(config);
+    }
+    lm::Field2D<double> ground(config.map.nx, config.map.ny, config.map.dx_m());
+    lm::read_heights(*heights_path, ground);
+    return lm::world_on_ground(config, std::move(ground));
+}
+
+int cmd_route(const fs::path& config_path, const std::optional<fs::path>& heights_path,
+              const std::optional<fs::path>& snapshot_path, bool save_routing) {
     const lm::Config config = lm::load_config(config_path);
 
     std::vector<lm::Timing> timings;
@@ -246,7 +259,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& snapsh
         const lm::ScopedTimer timer(stage, timings);
         return work();
     };
-    const lm::World world = timed("terrain", [&] { return lm::generate_world(config); });
+    const lm::World world = timed("terrain", [&] { return route_world(config, heights_path); });
     // A copy of the bedrock, since a new world has no sediment; too short to time apart.
     const lm::Field2D<double> z = world.elevation();
     const double rain = config.climate.rain_m_per_yr;
@@ -367,6 +380,30 @@ std::optional<int> try_run(int argc, char** argv) {
     return lmcli::cmd_run(argv[2], from, *years, argv[next + 3], last_is_routing);
 }
 
+// `route <config> [--heights F] [--save F [--routing]]`, carried out. Nothing if
+// the arguments are not that.
+std::optional<int> try_route(int argc, char** argv) {
+    std::optional<fs::path> heights;
+    std::optional<fs::path> save;
+    int next = 3;
+    if (next + 1 < argc && std::string_view(argv[next]) == "--heights") {
+        heights = fs::path(argv[next + 1]);
+        next += 2;
+    }
+    if (next + 1 < argc && std::string_view(argv[next]) == "--save") {
+        save = fs::path(argv[next + 1]);
+        next += 2;
+    }
+    const bool routing = save && next < argc && std::string_view(argv[next]) == "--routing";
+    if (routing) {
+        ++next;
+    }
+    if (next != argc) {
+        return std::nullopt;
+    }
+    return cmd_route(argv[2], heights, save, routing);
+}
+
 int run(int argc, char** argv) {
     if (argc < 2) {
         print_usage(std::cerr);
@@ -400,13 +437,9 @@ int run(int argc, char** argv) {
             return cmd_generate(argv[2], argv[4], save);
         }
     }
-    if (cmd == "route" && argc == 3) {
-        return cmd_route(argv[2], std::nullopt, false);
-    }
-    if (cmd == "route" && (argc == 5 || argc == 6) && std::string_view(argv[3]) == "--save") {
-        const bool routing = argc == 6 && std::string_view(argv[5]) == "--routing";
-        if (argc == 5 || routing) {
-            return cmd_route(argv[2], fs::path(argv[4]), routing);
+    if (cmd == "route" && argc >= 3) {
+        if (const auto code = try_route(argc, argv)) {
+            return *code;
         }
     }
     if (cmd == "run") {

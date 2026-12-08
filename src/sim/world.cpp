@@ -204,9 +204,9 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
     return loaded;
 }
 
-World generate_world(const Config& config) {
+World world_on_ground(const Config& config, Field2D<double> bedrock) {
     World world;
-    world.bedrock = generate_bedrock(config);
+    world.bedrock = std::move(bedrock);
     world.sediment = Field2D<double>(world.bedrock.nx(), world.bedrock.ny(), world.bedrock.dx(),
                                      world.bedrock.origin_x(), world.bedrock.origin_y());
     world.uplift_factor = make_uplift_factor(world.bedrock, config.boundary, config.uplift);
@@ -214,6 +214,10 @@ World generate_world(const Config& config) {
     world.forcing = forcing_from_config(config);
     world.rng = make_world_rng(config.terrain.seed);
     return world;
+}
+
+World generate_world(const Config& config) {
+    return world_on_ground(config, generate_bedrock(config));
 }
 
 }  // namespace lm

@@ -8,9 +8,9 @@
 // mix = splitmix64_mix (core/rng.hpp), unit = u64_to_unit_double.
 //
 // GEOLOGY is world state (Geology below, in World). It is made once by
-// generate_world from [geology] and the terrain seed and saved in the snapshot.
+// world_on_ground from [geology] and the terrain seed and saved in the snapshot.
 // A run changes only the offsets, with uplift (UPLIFT below). A world with no
-// offset field is of uniform rock: every factor is 1. generate_world gives that
+// offset field is of uniform rock: every factor is 1. world_on_ground gives that
 // when hard_fraction is 0 or hard_k_factor is 1, as no cell could then differ.
 //
 // MAKING IT, with x, y the cell centre in metres (Field2D::cell_x, cell_y):

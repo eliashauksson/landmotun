@@ -152,7 +152,7 @@ The panel also has **Generate** (make a new map from the settings), **Save**, **
 | Command | Does |
 |---|---|
 | `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap (`ground.pgm`), `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
-| `lmcli route <config> [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings |
+| `lmcli route <config> [--heights <file>] [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings; `--heights` routes a ground from a file instead (raw float64 metres, `nx × ny`, south row first) |
 | `lmcli run <config> [--from <file>] --years N --save <file> [--routing]` | Step a world `N` years on and print the rock ledger |
 | `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
 
@@ -206,6 +206,13 @@ Plot a snapshot with:
 tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
 ```
 
+The [sediment study and comparison with real land](docs/studies/s36-sediment-real-land.md) are made by (after a release build):
+
+```sh
+tools/.venv/bin/python tools/python/study_sediment.py            # many long runs
+tools/.venv/bin/python -I tools/python/compare_real_land.py      # downloads elevation tiles to out/
+```
+
 | Path | Holds |
 |---|---|
 | `src/core`, `src/sim`, `src/io` | Engine libraries, with no window or graphics dependency |
@@ -217,7 +224,8 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 
 ## Accuracy and limits
 
-- Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md).
+- Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md). **With rock layers and softer sediment, as by default, the time step matters a lot:** after 1 Myr, without deposition (the default), the mean height is about a third lower with 5000-year steps than with 500-year steps, and 500 and 1000 years still differ by about 10 % ([study](docs/studies/s36-sediment-real-land.md)).
+- Compared with real land, hillslopes are 2 to 4 times too steep; Hack's law and hypsometry are alike ([comparison](docs/studies/s36-sediment-real-land.md)).
 - Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps it as deltas. What reaches the map's edge is gone.
 - Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 20 % after 100 000 years and under 1 % after 500 000. The foreset slope's default has no source.
 - The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
@@ -232,10 +240,10 @@ tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot 
 - Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.
 - Large maps need a lot of memory and disk. At 4096² the app peaks at about 3 GiB while playing and a snapshot is about 670 MB; the app at 16384² is estimated at about 48 GiB. These figures are for uniform rock; rock layers add to them (about 134 MB to a snapshot at 4096²), and the new totals have not been measured.
 
-How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md).
+How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md).
 
 ## Roadmap
 
-Next, with river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse built: a study of how sediment depends on time step and cell size. Later milestones include editing brushes and climate.
+Next, with river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse built and studied: a review of the materials and sediment milestone. Later milestones include editing brushes and climate.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

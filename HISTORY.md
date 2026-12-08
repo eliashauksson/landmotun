@@ -510,3 +510,11 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Runs:** tsan 458 of 458 without warnings; `--smoke` 22 checks in release. README pictures retaken, and all five overlays added to the README (user).
   - Size: `settings_section` 81, `parse_config` 78, `run` 77, `format_config` 76, `read_case` 71, `check_step_amounts` 62 lines; `controls.cpp` 670, `evolution.cpp` 618 and `check_step.py` 1137 lines.
   - Not checked: the app by eye (approved without results reported); the sweep limit; other time steps and seeds; the app's memory at 4096².
+- S36: sediment study, comparison with real land, model card. 465 tests, passing in debug. Approved by the user on 2026-12-08 ("the regions look fine, commit and merge").
+  - **What it made:** `lmcli route --heights` (`io/heights.hpp`, `world_on_ground`); `landform.py` (the measures, one definition), `study_runs.py`, `study_sediment.py`, `compare_real_land.py`, `snapshot_heights.py`; `docs/studies/s36-sediment-real-land.md` and `docs/models/sediment.md`. No simulation numerics changed.
+  - **Decided** (user): Copernicus GLO-30; 100 and 200 m cells; several regions with one in the Swiss Alps; real heights through `lmcli route --heights`; landslides on; g = 0 and 1.
+  - **Sediment study** (1 Myr, 18 cases, none refused): mean height at g = 0 is 7 to 11 % lower at 1000 yr steps than at 500, and about a third lower at 5000. With landslides off, one rock and one material together, 500 and 5000 yr agree within 1 %. The sea fills to about 12 km² or less by 400 to 800 kyr.
+  - **Real land** (four unglaciated squares): Hack's law and the hypsometric integral alike; median slope 0.70 against 0.18 to 0.33 at 100 m; filled depressions far fewer on our maps.
+  - **Reviews:** `/code-review medium`, 7 findings, all fixed. `/simplify` applied; the S27 slope-area plot keeps its own binning. After it both studies' tables and the S27 analysis were unchanged; the code was not reviewed again.
+  - Size: no new or lengthened function over 60 lines and no file over 600.
+  - Not checked: the absent-tile case; the cause of the time-step dependence (a likely one is written down); the closed depressions; the odd patches in some hillshades (one is in the raw tile); dams and mines in the regions.

@@ -14,6 +14,7 @@ add_executable(lm_tests
     test_landslides.cpp
     test_geology.cpp
     test_hash.cpp
+    test_heights.cpp
     test_hillshade.cpp
     test_ledger.cpp
     test_math.cpp
@@ -84,6 +85,26 @@ set(test "python: check_routing.py on check-64")
 add_test(NAME "${test}"
     COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py" "${before}")
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_before)
+
+# check-64's own heights, given back with --heights, must give the same file.
+set(heights "${lm_py_tmp}/check-64.f64")
+set(from_heights "${lm_py_tmp}/from-heights.lmsnap")
+set(test "python: heights file of check-64")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/snapshot_heights.py"
+        "${before}" "${heights}")
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_before FIXTURES_SETUP lm_py_heights)
+set(test "python: routing snapshot of check-64 from its heights file")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${check_config}" --heights "${heights}"
+        --save "${from_heights}" --routing)
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_heights FIXTURES_SETUP lm_py_from_heights)
+set(test "route --heights gives the snapshot of the generated map")
+add_test(NAME "${test}"
+    COMMAND "${CMAKE_COMMAND}" -E compare_files "${before}" "${from_heights}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_before;lm_py_from_heights")
 
 # A copy of check-64 with the line of `key` changed to `value`; its path is put in
 # the variable named by `out`. A further argument names a config to copy instead.
