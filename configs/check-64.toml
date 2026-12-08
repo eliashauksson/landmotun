@@ -51,6 +51,13 @@ diffusivity_m2_per_yr = 0.01
 topset_slope = 0.001
 foreset_slope = 0.05
 
+# Landslides (sim/landslides.hpp): the steepest slopes of sediment, soft rock and
+# hard rock. Off here; the ctest cases of tests/CMakeLists.txt turn them on.
+[landslides]
+sediment_slope = 0.0
+soft_rock_slope = 0.0
+hard_rock_slope = 0.0
+
 # Rock layers: bedrock's k is multiplied by hard_k_factor where the rock at the
 # surface is hard. The layers are bins layer_thickness_m thick, a hard_fraction
 # of them hard, dipping dip_deg towards the compass bearing dip_direction_deg and

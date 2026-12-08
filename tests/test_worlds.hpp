@@ -120,11 +120,12 @@ inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
 
 inline const lm::HillslopeConfig no_creep{0.0};
 inline const lm::DeltaConfig test_delta{0.001, 0.05};
+inline const lm::LandslideConfig no_slides{};
 
 // One call of advance, of dt_s = 1 year if not said.
 inline lm::StepReport step_once(lm::World& world, const lm::BoundaryConfig& boundary,
                                 const lm::ErosionConfig& erosion, double dt_s = year,
                                 const lm::HillslopeConfig& creep = no_creep) {
     std::vector<lm::Timing> timings;
-    return lm::advance(world, boundary, erosion, creep, test_delta, dt_s, timings);
+    return lm::advance(world, boundary, erosion, creep, test_delta, no_slides, dt_s, timings);
 }

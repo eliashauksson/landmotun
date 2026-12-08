@@ -145,6 +145,22 @@ constexpr std::array table = {
                 "A smaller value spreads the same volume wider. Used by Play and Step; "
                 "locked while playing."},
 
+    SettingHelp{"landslides", "sediment_slope", "", RealRange{0.0, false, max_landslide_slope},
+                "The steepest slope (height over distance between neighbouring cells) that "
+                "sediment stands at. Steeper ground slides in the same step, and the debris "
+                "runs downhill, settling where it is gentler than this. 0 switches all "
+                "landslides off. Used by Play and Step; locked while playing."},
+    SettingHelp{"landslides", "soft_rock_slope", "", RealRange{0.0, false, max_landslide_slope},
+                "The steepest slope bare soft rock stands at; on uniform rock, all rock. A "
+                "value below sediment_slope counts as sediment_slope. A slope measured over "
+                "wide cells is gentler than the faces within them. Used by Play and Step; "
+                "locked while playing."},
+    SettingHelp{"landslides", "hard_rock_slope", "", RealRange{0.0, false, max_landslide_slope},
+                "The steepest slope bare hard rock stands at ([geology]). Higher than the "
+                "soft rock's, it lets hard layers stand as cliffs. A value below "
+                "sediment_slope counts as sediment_slope. Used by Play and Step; locked "
+                "while playing."},
+
     SettingHelp{"geology", "layer_thickness_m", "m", positive,
                 "The rock is layered: bins this thick, each hard or not on its own, so that "
                 "several like ones make a thicker layer. Used by Generate."},

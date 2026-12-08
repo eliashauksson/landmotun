@@ -20,6 +20,8 @@
 #include "sim/flow.hpp"
 #include "sim/geology.hpp"
 #include "sim/lakes.hpp"
+#include "sim/landslides.hpp"
+#include "sim/layers.hpp"
 #include "sim/uplift.hpp"
 
 namespace lm {
@@ -56,9 +58,22 @@ struct StepAmounts {
     double k_dt = 0.0;           // k * (dt in years), bedrock's
     double k_dt_sediment = 0.0;  // k_sediment * (dt in years); both 0: no erosion
     double d_dt_m2 = 0.0;        // diffusivity * (dt in years), m^2; 0: no diffusion
+    bool slides = false;         // landslides, whatever dt is
     bool erodes() const { return k_dt != 0.0 || k_dt_sediment != 0.0; }
     bool diffuses() const { return d_dt_m2 != 0.0; }
+    // Whether ground can move from one place to another.
+    bool moves() const { return erodes() || diffuses() || slides; }
 };
+
+void check_landslides(const LandslideConfig& landslides) {
+    for (const double slope : {landslides.sediment_slope, landslides.soft_rock_slope,
+                               landslides.hard_rock_slope}) {
+        if (!(slope >= 0.0 && slope <= max_landslide_slope)) {
+            static_assert(max_landslide_slope == 100.0, "the message states it");
+            throw std::invalid_argument("advance: the landslide slopes must be between 0 and 100");
+        }
+    }
+}
 
 // The checks of step 0 on the step, the forcing, the grids and the configs.
 StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
@@ -183,23 +198,24 @@ struct PreparedStep {
     std::optional<DepressionFill> own_fill;
     FlowRouting own_routing;
     std::optional<Drainage> own_drainage;
-    // Working space, empty unless erosion or diffusion runs. surface is the
+    // Working space, empty unless ground can move. surface is the
     // ground at the start of the step.
     Field2D<double> surface;
     Field2D<double> after_uplift;  // only if erosion runs
-    Field2D<double> k_factor;      // only if erosion runs on rock layers
+    Field2D<double> k_factor;      // only if erosion or landslides run on rock layers
     std::vector<double> space;     // the erosion's q_in, then the diffusion's
-    LakeGroups lakes;              // empty unless erosion or diffusion runs, or no lake
-    RiverMouths mouths;            // empty unless erosion or diffusion runs
+    LakeGroups lakes;              // empty unless ground can move, or no lake
+    RiverMouths mouths;            // empty unless ground can move
+    LandslideSpace slides;         // empty unless landslides run
 
     const DepressionFill& fill() const { return own_fill ? *own_fill : handed->fill; }
-    // These two only if erosion runs.
+    // routing if ground can move, drainage only if erosion runs.
     const FlowRouting& routing() const { return handed ? handed->routing : own_routing; }
     const Drainage& drainage() const { return own_drainage ? *own_drainage : handed->drainage; }
 };
 
 // Fills in the water of step 1, taking the caller's where it fits. step.surface
-// must hold the ground if the step erodes or diffuses.
+// must hold the ground if the step moves any.
 void find_water(PreparedStep& step, const World& world, const BoundaryConfig& boundary,
                 const GroundWater* water, std::vector<Timing>& timings) {
     if (water && water_fits(*water, world.bedrock, boundary)) {
@@ -217,7 +233,7 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
             step.own_drainage = accumulate_drainage(step.handed->routing, step.handed->fill, rain);
         }
     } else if (!step.handed) {
-        if (step.amounts.diffuses()) {
+        if (step.amounts.moves()) {
             // The lakes need the routing to find where they spill.
             FilledAndRouted own = fill_and_route(step.surface, boundary, timings);
             step.own_fill = std::move(own.fill);
@@ -233,14 +249,17 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
 // Step 0, with every refusal but that of the passes. Changes nothing in the world.
 PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                           const ErosionConfig& erosion, const HillslopeConfig& hillslope,
-                          const DeltaConfig& delta, double dt_s, const GroundWater* water,
-                          std::vector<Timing>& timings) {
+                          const DeltaConfig& delta, const LandslideConfig& landslides,
+                          double dt_s, const GroundWater* water, std::vector<Timing>& timings) {
     PreparedStep step;
     step.amounts = check_step_amounts(world, erosion, hillslope, delta, dt_s);
+    check_landslides(landslides);
+    step.amounts.slides = landslides.on();
     const bool erodes = step.amounts.erodes();
     const bool diffuses = step.amounts.diffuses();
+    const bool moves = step.amounts.moves();
     double largest_height_m = 0.0;
-    if (erodes || diffuses) {
+    if (moves) {
         check_sediment(world.sediment);
         largest_height_m = largest_height_after_uplift(world, step.amounts.rise_m);
     }
@@ -251,9 +270,12 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
 
     // The working space is allocated here, so that running out of memory cannot
     // stop a step half done.
-    if (erodes || diffuses) {
+    if (moves) {
         step.surface = world.elevation();
         step.space.resize(world.bedrock.size());
+    }
+    if (step.amounts.slides) {
+        step.slides = LandslideSpace(world.bedrock.size());
     }
     find_water(step, world, boundary, water, timings);
     if (erodes) {
@@ -263,11 +285,13 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                                std::max(step.amounts.k_dt, step.amounts.k_dt_sediment),
                                largest_height_m);
         step.after_uplift = step.surface;
+    }
+    if (erodes || step.amounts.slides) {
         step.k_factor = rock_k_factor(world.bedrock, world.geology);
     }
     // Refuses an uplift map on another grid, before anything is changed.
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
-    if (erodes || diffuses) {
+    if (moves) {
         step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(), rise);
         step.mouths = find_river_mouths(step.fill(), boundary);
     }
@@ -337,21 +361,6 @@ void apply_uplift(Field2D<double>& bedrock, Geology& geology, const CellRise& ri
     report.rounding_m3 += rounding_m.value() * dx2;
 }
 
-// TWO LAYERS for one cell. before_error bounds how far `before` is from the sum
-// of the layers. Returns the bound on the rounding of the split, m.
-double split_into_layers(double& bedrock, double& sediment, double before, double after,
-                         double before_error) {
-    const double d = after - before;
-    if (-d <= sediment) {
-        sediment = sediment + d;
-        return half_spacing(sediment);
-    }
-    const bool had_sediment = sediment != 0.0;
-    sediment = 0.0;
-    bedrock = std::min(bedrock, after);
-    return had_sediment ? 2.0 * before_error : 0.0;
-}
-
 // The erosion's new heights into the layers, which uplift has already raised.
 void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
     const auto bedrock = world.bedrock.values();
@@ -369,7 +378,7 @@ void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
                                  : half_spacing(h_up[k]) +
                                        half_spacing(std::abs(h_up[k]) + rise_m) +
                                        half_spacing(bedrock[k]);
-        rounding_m += split_into_layers(bedrock[k], sediment[k], h_up[k], h[k], error);
+        rounding_m += detail::split_into_layers(bedrock[k], sediment[k], h_up[k], h[k], error);
     }
     const double dx = world.bedrock.dx();
     report.rounding_m3 += rounding_m * (dx * dx);
@@ -393,7 +402,8 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
             continue;
         }
         rounding_m += half_spacing(h[k] - before) +
-                      split_into_layers(bedrock[k], sediment[k], before, h[k], half_spacing(before));
+                      detail::split_into_layers(bedrock[k], sediment[k], before, h[k],
+                                                half_spacing(before));
     }
     const double dx = world.bedrock.dx();
     report.diffusion_in_m3 = diffused.in_m3;
@@ -402,7 +412,23 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
     report.substeps = diffused.substeps;
 }
 
-// What the lakes keep of the river's flux and of creep, into their sediment.
+// The landslides of the ground as it now is (sim/landslides.hpp).
+void apply_landslides(World& world, PreparedStep& step, const LandslideConfig& landslides,
+                      StepReport& report) {
+    const LandslideReport slid =
+        collapse_slopes(world.bedrock, world.sediment, step.fill(), landslides,
+                        step.k_factor.values(), step.slides, &step.lakes, &step.mouths);
+    report.slide_cut_m3 = slid.cut_m3;
+    report.slide_deposited_m3 = slid.deposited_m3;
+    report.slide_lake_m3 = slid.lake_m3;
+    report.slide_out_m3 = slid.out_m3;
+    report.rounding_m3 += slid.rounding_m3;
+    report.slide_sweeps = slid.sweeps;
+    report.slid_cells = slid.cut_cells;
+    report.slide_left_over_m = slid.left_over_m;
+}
+
+// What the lakes keep of the river's flux, of creep and of debris, into their sediment.
 void apply_lakes(World& world, const PreparedStep& step, StepReport& report) {
     const LakeFill filled = fill_lakes(step.lakes, world.bedrock, world.sediment);
     report.lake_river_m3 = filled.river_m3;
@@ -412,7 +438,8 @@ void apply_lakes(World& world, const PreparedStep& step, StepReport& report) {
     report.rounding_m3 += filled.rounding_m3;
 }
 
-// What rivers and creep brought to the sea, into its sediment (sim/deltas.hpp).
+// What rivers, creep and slides brought to the sea, into its sediment
+// (sim/deltas.hpp).
 void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& boundary,
                   const DeltaConfig& delta, StepReport& report) {
     const DeltaFill filled = fill_deltas(step.mouths, step.fill(), boundary, delta,
@@ -426,15 +453,15 @@ void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& bounda
         report.rounding_m3 +=
             4.0 * unit_roundoff *
             (std::abs(report.delivered_m3) + std::abs(report.diffusion_out_m3) +
-             std::abs(filled.placed_m3));
+             std::abs(report.slide_out_m3) + std::abs(filled.placed_m3));
     }
 }
 
-// Uplift, erosion, diffusion, lakes and deltas. The erosion is solved first, on working space,
-// since it alone can still throw: after it, nothing does.
+// Uplift, erosion, diffusion, landslides, lakes and deltas. The erosion is solved
+// first, on working space, since it alone can still throw: after it, nothing does.
 StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
                       const ErosionConfig& erosion, const DeltaConfig& delta,
-                      std::vector<Timing>& timings) {
+                      const LandslideConfig& landslides, std::vector<Timing>& timings) {
     StepReport report;
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (step.amounts.erodes()) {
@@ -454,11 +481,15 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
         const ScopedTimer timer("diffusion", timings);
         apply_diffusion(world, step, report);
     }
+    if (step.amounts.slides) {
+        const ScopedTimer timer("landslides", timings);
+        apply_landslides(world, step, landslides, report);
+    }
     if (!step.lakes.empty()) {
         const ScopedTimer timer("lakes", timings);
         apply_lakes(world, step, report);
     }
-    if (step.amounts.erodes() || step.amounts.diffuses()) {
+    if (step.amounts.moves()) {
         const ScopedTimer timer("deltas", timings);
         apply_deltas(world, step, boundary, delta, report);
     }
@@ -468,13 +499,15 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
 }  // namespace
 
 StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
-                   const HillslopeConfig& hillslope, const DeltaConfig& delta, double dt_s,
-                   std::vector<Timing>& timings, const GroundWater* water) {
-    PreparedStep step =
-        prepare_step(world, boundary, erosion, hillslope, delta, dt_s, water, timings);
+                   const HillslopeConfig& hillslope, const DeltaConfig& delta,
+                   const LandslideConfig& landslides, double dt_s, std::vector<Timing>& timings,
+                   const GroundWater* water) {
+    PreparedStep step = prepare_step(world, boundary, erosion, hillslope, delta, landslides, dt_s,
+                                     water, timings);
     // Only the erosion's passes can still throw, before anything has changed, so
     // the world is changed whole or not at all.
-    const StepReport report = apply_step(world, step, boundary, erosion, delta, timings);
+    const StepReport report =
+        apply_step(world, step, boundary, erosion, delta, landslides, timings);
     world.time_s += dt_s;
     return report;
 }
@@ -483,15 +516,15 @@ bool RunResult::rock_balances() const { return std::abs(rock.residual()) <= rock
 
 RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
               const ErosionConfig& erosion, const HillslopeConfig& hillslope,
-              const DeltaConfig& delta, double dt_s, std::int64_t steps,
-              const GroundWater* water) {
+              const DeltaConfig& delta, const LandslideConfig& landslides, double dt_s,
+              std::int64_t steps, const GroundWater* water) {
     if (steps < 0) {
         throw std::invalid_argument("run: the number of steps must not be negative");
     }
     RunResult result;
     result.timings = {{"fill", 0.0},    {"routing", 0.0}, {"drainage", 0.0}, {"uplift", 0.0},
-                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0}, {"lakes", 0.0},
-                      {"deltas", 0.0}};
+                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0},
+                      {"landslides", 0.0}, {"lakes", 0.0}, {"deltas", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);
 
@@ -501,12 +534,21 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         commands.apply_due(world.forcing, world.time_s, dt_s);
         step_timings.clear();
         // The water handed in is of the first step's ground only.
-        const StepReport step = advance(world, boundary, erosion, hillslope, delta, dt_s,
-                                        step_timings, std::exchange(water, nullptr));
+        const StepReport step = advance(world, boundary, erosion, hillslope, delta, landslides,
+                                        dt_s, step_timings, std::exchange(water, nullptr));
         result.rock.inputs.add(step.uplift_m3);
         result.rock.inputs.add(step.diffusion_in_m3);
         result.rock.outputs.add(step.delivered_m3);
         result.rock.outputs.add(step.diffusion_out_m3);
+        result.rock.outputs.add(step.slide_out_m3);
+        result.slide_cut_m3.add(step.slide_cut_m3);
+        result.slide_deposited_m3.add(step.slide_deposited_m3);
+        result.slide_lake_m3.add(step.slide_lake_m3);
+        result.slide_out_m3.add(step.slide_out_m3);
+        result.slide_sweeps += step.slide_sweeps;
+        result.most_slide_sweeps = std::max(result.most_slide_sweeps, step.slide_sweeps);
+        result.slid_cells += step.slid_cells;
+        result.slide_left_over_m = std::max(result.slide_left_over_m, step.slide_left_over_m);
         result.rock.outputs.add(-step.delta_m3);  // what the sea kept did not leave
         result.delta_m3.add(step.delta_m3);
         result.delta_export_m3.add(step.delta_export_m3);

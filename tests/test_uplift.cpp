@@ -320,9 +320,11 @@ TEST_CASE("without a fade a run gives the ground of a world with no map, bit for
     without_map.uplift_factor = Field2D<double>{};
     lm::CommandQueue none;
     const lm::RunResult a =
-        lm::run(with_map, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 1);
+        lm::run(with_map, none, config.boundary, erosion, creep, test_delta, no_slides,
+                1000.0 * year, 1);
     const lm::RunResult b =
-        lm::run(without_map, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 1);
+        lm::run(without_map, none, config.boundary, erosion, creep, test_delta, no_slides,
+                1000.0 * year, 1);
     CHECK(lm::hash_field(with_map.bedrock) == lm::hash_field(without_map.bedrock));
     CHECK(lm::hash_field(with_map.sediment) == lm::hash_field(without_map.sediment));
     CHECK(a.rock_balances());
@@ -343,7 +345,8 @@ TEST_CASE("the ledger closes with uplift on the sea bed, and the sea bed rises",
         lm::CommandQueue none;
         const lm::ErosionConfig erosion = one_material(1e-5, 0.5, 1.0, g);
         const lm::RunResult result = lm::run(world, none, config.boundary, erosion,
-                                             lm::HillslopeConfig{0.01}, test_delta, 500.0 * year, 30);
+                                             lm::HillslopeConfig{0.01}, test_delta, no_slides,
+                                             500.0 * year, 30);
         for (std::size_t k = 0; k < start.size(); ++k) {
             const bool sea = fill.sea.values()[k] != 0;
             raised_sea += sea && world.bedrock.values()[k] > start.values()[k] ? 1u : 0u;
@@ -363,9 +366,9 @@ TEST_CASE("with a fade, a run saved and continued gives the same world as one ru
     World whole = lm::generate_world(config);
     World first = whole;
     lm::CommandQueue none;
-    lm::run(whole, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 10);
-    lm::run(first, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 4);
+    lm::run(whole, none, config.boundary, erosion, creep, test_delta, no_slides, 1000.0 * year, 10);
+    lm::run(first, none, config.boundary, erosion, creep, test_delta, no_slides, 1000.0 * year, 4);
     World second = save_and_load(first, "uplift_split.lmsnap");
-    lm::run(second, none, config.boundary, erosion, creep, test_delta, 1000.0 * year, 6);
+    lm::run(second, none, config.boundary, erosion, creep, test_delta, no_slides, 1000.0 * year, 6);
     check_same(second, whole);
 }

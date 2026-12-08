@@ -14,10 +14,12 @@
 //   erosion did not run),
 //   then, for every contact of diffusion that moved material into the cell, -f
 //   added to it with a plain sum, in the order the contacts are met
-//   (sim/diffusion.hpp).
+//   (sim/diffusion.hpp),
+//   then what landslides bring to the cell, added the same way
+//   (sim/landslides.hpp).
 // A mouth with V > 0 is a source. With V <= 0 (NEGATIVE FLUX, sim/erosion.hpp)
-// nothing happens there, and V stays part of what left. What rivers or creep bring
-// straight to an outlet cell, sea or dry, leaves the map.
+// nothing happens there, and V stays part of what left. What rivers, creep or
+// slides bring straight to an outlet cell, sea or dry, leaves the map.
 //
 // ORDER. Sources are filled one after another, by decreasing V, then by
 // increasing cell index. Each sees the ground the earlier ones left.

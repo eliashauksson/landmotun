@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/ledger.hpp"
+#include "sim/fixed_cells.hpp"
 
 namespace lm {
 
@@ -48,7 +49,6 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
     if (lakes && !lakes->empty() && lakes->slot.size() != heights.size()) {
         throw std::invalid_argument("diffuse_hillslope: the lakes are on a different grid");
     }
-    const bool lakey = lakes && !lakes->empty();
 
     CompensatedSum in_m;
     CompensatedSum out_m;
@@ -70,15 +70,9 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
                     const double f = r * (filled[nb] - z);
                     if (f > 0.0) {
                         in_m.add(f);
-                    } else if (f < 0.0) {
-                        if (lakey && lakes->is_lake(nb)) {
-                            lakes->creep[static_cast<std::size_t>(lakes->slot[nb])].add(-f);
-                        } else {
-                            out_m.add(-f);
-                            if (mouths && fill.sea.values()[nb] != 0) {
-                                mouths->add(nb, -f);
-                            }
-                        }
+                    } else if (f < 0.0 &&
+                               !detail::give_to_fixed_cell(fill, nb, -f, lakes, mouths)) {
+                        out_m.add(-f);
                     }
                     return f;
                 };

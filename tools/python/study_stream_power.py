@@ -3,9 +3,9 @@
 Usage: tools/.venv/bin/python tools/python/study_stream_power.py
            [--lmcli build/release/bin/lmcli] [--config configs/default.toml] [--out out/s27]
 
-Each case is the config with only nx, ny, dt_yr, k_sediment (set to k) and
-hard_fraction (set to 0) changed: the study is of one material. It is run by
-`lmcli` in
+Each case is the config with only nx, ny, dt_yr, k_sediment (set to k),
+hard_fraction and sediment_slope (both set to 0) changed: the study is of one
+material, without landslides. It is run by `lmcli` in
 segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second
@@ -26,7 +26,7 @@ cells) nor lake.
   S*sqrt(A)        median over the same cells; a steady map without diffusion has
                    U / K, 100 m, for the default config (it assumes m = 0.5, n = 1)
   drainage density D8 length of the channel cells / dry area
-  balance          (rivers + diffusion out - kept by deltas) / (uplift +
+  balance          (rivers + diffusion + landslides out - kept by deltas) / (uplift +
                    diffusion in) over the segment that ends there; 1 means rock
                    volume has stopped changing
   receivers moved  share of the cells dry both there and one step later whose
@@ -60,7 +60,7 @@ SEGMENT_YR = 100_000
 SEGMENTS = 10
 CHANNEL_AREA_M2 = 1e6
 PERCENTILES = (5, 25, 50, 75, 95)
-LEDGER_LINE = re.compile(r"^\s+(in|out):\s+(uplift|rivers|diffusion)\s+(\S+)$", re.MULTILINE)
+LEDGER_LINE = re.compile(r"^\s+(in|out):\s+(uplift|rivers|diffusion|landslides)\s+(\S+)$", re.MULTILINE)
 KEPT_LINE = re.compile(r"^\s+less: kept by deltas\s+(\S+)$", re.MULTILINE)
 
 # Over time: statistic, table title, number format.
@@ -106,6 +106,7 @@ def case_config(text: str, cells: int, dt_yr: int) -> str:
         ("dt_yr", f"{dt_yr}.0"),
         ("k_sediment", f"{k!r}"),
         ("hard_fraction", "0.0"),
+        ("sediment_slope", "0.0"),
     )
     for key, value in values:
         text, found = re.subn(rf"^{key} = [^\s#]+", f"{key} = {value}", text, flags=re.MULTILINE)
@@ -115,6 +116,7 @@ def case_config(text: str, cells: int, dt_yr: int) -> str:
     assert (read["map"]["nx"], read["map"]["ny"], read["time"]["dt_yr"]) == (cells, cells, dt_yr)
     assert read["erosion"]["k_sediment"] == k
     assert read["geology"]["hard_fraction"] == 0.0
+    assert read["landslides"]["sediment_slope"] == 0.0
     return text
 
 
@@ -225,13 +227,18 @@ def analyse(program: Path, folder: Path, dt_yr: int) -> list[dict[str, float]]:
             printed = (folder / f"t{i}.txt").read_text()
             found = LEDGER_LINE.findall(printed)
             ledger = {(side, what): float(value) for side, what, value in found}
-            if len(found) != 4 or len(ledger) != 4:
-                raise SystemExit(f"{folder}/t{i}.txt: expected 4 ledger lines, got {found}")
+            if len(found) != 5 or len(ledger) != 5:
+                raise SystemExit(f"{folder}/t{i}.txt: expected 5 ledger lines, got {found}")
             rock_in = ledger["in", "uplift"] + ledger["in", "diffusion"]
             kept = KEPT_LINE.search(printed)
             if kept is None:
                 raise SystemExit(f"{folder}/t{i}.txt: no line of what the deltas kept")
-            rock_out = ledger["out", "rivers"] + ledger["out", "diffusion"] - float(kept[1])
+            rock_out = (
+                ledger["out", "rivers"]
+                + ledger["out", "diffusion"]
+                + ledger["out", "landslides"]
+                - float(kept[1])
+            )
             row["balance"] = rock_out / rock_in
             eroded += ledger["out", "rivers"]  # all that was eroded, since the study has g = 0
             uplifted += ledger["in", "uplift"]

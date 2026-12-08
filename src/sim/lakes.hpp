@@ -44,10 +44,12 @@
 //
 // CREEP. diffuse_hillslope (sim/diffusion.hpp), given the groups, adds to
 // `creep` of the group of a lake cell the flux -f of every contact where f < 0,
-// with a compensated sum, in the order the contacts are met. Creep into other
+// with a compensated sum, in the order the contacts are met. Landslides then add
+// their debris to the same sum (sim/landslides.hpp), so `creep` below, and in
+// the report, is both. Creep into other
 // fixed cells leaves, as before.
 //
-// FILLING, once after diffusion, for each group with capacity > 0:
+// FILLING, once after diffusion and landslides, for each group with capacity > 0:
 //   remaining = capacity - river
 //   if creep >= remaining:  kept = remaining,  fraction = 1,  the group is full
 //   else:                   kept = creep,
@@ -106,7 +108,7 @@ struct LakeGroups {
     std::vector<double> capacity;             // m, the sum of the room of its cells
     std::vector<double> pending;              // working space of FLUX
     std::vector<double> river;                // what FLUX took, m
-    std::vector<CompensatedSum> creep;        // what diffusion gave, m
+    std::vector<CompensatedSum> creep;        // what creep and debris gave, m
 
     // The lake cells in increasing index, and the room and the top (water
     // surface) of each.
@@ -128,8 +130,8 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
 
 struct LakeFill {
     double river_m3 = 0.0;    // what rivers brought and the lakes kept
-    double creep_m3 = 0.0;    // what creep brought and the lakes kept
-    double excess_m3 = 0.0;   // creep that did not fit and leaves
+    double creep_m3 = 0.0;    // what creep and debris brought and the lakes kept
+    double excess_m3 = 0.0;   // of that, what did not fit and leaves
     double rounding_m3 = 0.0; // ROUNDING, m^3
     std::size_t full_groups = 0;  // groups that ended full
 };

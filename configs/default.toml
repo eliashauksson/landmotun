@@ -63,6 +63,15 @@ diffusivity_m2_per_yr = 0.01
 topset_slope = 0.001
 foreset_slope = 0.05
 
+# Landslides: ground steeper than its limit (height over distance to any of the 8
+# neighbours) slides, and the debris runs downhill. 0 to 100; sediment_slope = 0:
+# no landslides. A rock slope below sediment_slope counts as it. Slopes measured
+# over 100 m cells are gentler than the faces within them.
+[landslides]
+sediment_slope = 0.6
+soft_rock_slope = 0.8
+hard_rock_slope = 1.5
+
 # Rock layers: bedrock's k is multiplied by hard_k_factor where the rock at the
 # surface is hard. The layers are bins layer_thickness_m thick, a hard_fraction
 # of them hard, dipping dip_deg towards the compass bearing dip_direction_deg and

@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S34 is done and merged into `main`; next comes S35. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
+S35 is done and merged into `main`; next comes S36. M0, M1, M1b, M2 and M3 are complete (tags `m0`, `m1`, `m1b`, `m2`, `m3`). M4's steps are approved (2026-12-05).
 
 ## Done
 
@@ -50,6 +50,7 @@ S34 is done and merged into `main`; next comes S35. M0, M1, M1b, M2 and M3 are c
 - 3D shading check (between S32 and S33): `landmotun --check-shading` also compares the 3D shaders with a CPU picture on five scenes; the 3D look and river constants are uniforms. 418 tests. Approved 2026-12-08.
 - S33: sediment and bedrock differ (`[erosion] k_sediment`, `g_sediment`, blended by cover, `sim/erosion.hpp`), shown by a 2D overlay, the probe and a 3D sand tint; export writes `ground.pgm` and `sediment.pgm`. 430 tests. Approved 2026-12-08.
 - S34: rock hardness (`[geology]`, `sim/geology.hpp`): bedrock in tilted, folded layers of hard and soft rock, saved with the world, shown by a 2D overlay and the probe; on in the default config. 446 tests. Approved 2026-12-08.
+- S35: slope collapse (`[landslides]`, `sim/landslides.hpp`): ground above its material's slope limit slides, runs out downhill and settles, conserving volume; on in the default config (0.6 sediment, 0.8 soft rock, 1.5 hard rock). 458 tests. Approved 2026-12-08.
 
 ## Not yet checked
 
@@ -63,6 +64,8 @@ S34 is done and merged into `main`; next comes S35. M0, M1, M1b, M2 and M3 are c
 - How much two materials depend on time step and cell size; memory and time of the sediment texture at 4096² and 16384² (S33).
 - The rock hardness overlay, the probe's rock line, the `[geology]` rows with their help, and whether hard rock stands out in a default run: approved without results reported (S34).
 - Rock layers on other seeds and settings, at other time steps and cell sizes; their memory and time at 4096² and 16384² (S34).
+- Landslides by eye (cliffs on hard rock, debris aprons, no grid patterns), their panel rows and help, and `sediment_slope = 0` in the app: approved without results reported (S35).
+- Landslides: the sweep limit was never reached, so the left-over report has not appeared; only 1000 yr steps; no other seeds; the app's memory at 4096² and anything at 16384² (S35).
 
 Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier entry.
 
@@ -78,7 +81,7 @@ Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier 
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.4 s at 4096²). At 4096² a run shows a picture every 5 to 6 s (17 s before the speed step), with a peak memory of 3.0 GiB (2.9 before): the picture and the worker share the water. Scaled to 16384², the app would need about 48 GiB (46 before), more than this machine has (an estimate).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
-- What rivers and creep bring to an outlet cell is gone; the ground under a lake or the sea does not diffuse, and creep from a lake's or the sea's surface onto a shore counts as diffusion input, not taken from the lake or the deltas (S26, S29, S30, S32).
+- What rivers, creep and slides bring to an outlet cell is gone; the ground under a lake or the sea does not diffuse, and creep from a lake's or the sea's surface onto a shore counts as diffusion input, not taken from the lake or the deltas (S26, S29, S30, S32).
 - Only what a delta fan puts on the outlet cells leaves the map, counted above a floor no deeper than the cell the fan reached each from (`sim/deltas.hpp`, FILL), and nothing for ground beyond: 0.2 % of the fans' volume on the default map over 100 kyr, 0.5 % over 500 kyr (S34), so the sea fills (S32; the user chose this after seeing 65 % lost by stopping the whole fan and 46 % with the edge cells' own depth).
 - A fan in a pocket that only outlet cells lead out of has no height limit (highest seen 57 m on a 256² run, before the inside floor; not measured since).
 - Delta land rises by the uplift map's factor of its cell, made from the starting coast; straight-line distance gives islands no shadow (S32).
@@ -93,6 +96,8 @@ Otherwise nothing: the check-up step (2026-12-06) closed or moved every earlier 
 - Steps shorter than 1000 yr (check-up): at 1024², 200 kyr of the default map at dt = 250 yr takes 4× as long as at 1000 yr and matches it closely (mean height 80.73 vs 80.62 m, rms difference 2.0 m of a 290 m spread, up to 168 m at a few cells, where a river may have moved). One seed and one set of rates; S27's runs are not steady at 1 Myr.
 - Each cell takes its `k` and `g` from the sediment on it at the start of the step, so a step that cuts through a cover keeps them to its end. The 1 m of full cover and the default `k_sediment = 2·k` have no source (S33).
 - Rock is hard or soft only, in layers of our own making with no faults, and a step keeps the rock each cell starts it on. The `[geology]` defaults have no source for this map; `hard_k_factor = 0.2` was chosen by eye from runs (S34).
+- Landslides: every cell over its limit fails in every step, with no trigger. The limits have no source for this map. A cell keeps the rock limit it starts the step with, so a slide that exposes softer rock can leave it too steep until the next step. Slopes under lakes and the sea are not limited. Debris is dropped by a share per cell, so how far it runs depends on cell size, and the same slopes do less on coarser cells (almost nothing at 200 m). Excess left at the sweep limit stays for later steps (S35).
+- The S27 study script runs with landslides off, to stay comparable (S35).
 - Export no longer writes `bedrock.pgm`; one left from an earlier export stays in the folder, out of date (S33).
 - The paths where the GPU cannot make the lake, water, drainage, river link or sediment texture (S16, S19, S33) have never run: this machine's GPU always can, and no test forces the failure. Moved here by the check-up.
 - The S27 slope-area plot (`out/s27/slope-area.png`, not committed) was not looked at by the user; the user chose to skip it (check-up).
@@ -105,7 +110,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S35, slope collapse (`IMPLEMENTATION.md`). The method and the slope limits are decided at its start.
+S36, the sediment study, comparison with real land, and model card (`IMPLEMENTATION.md`). The dataset, the regions, the cell size and how real heights get through our routing are decided at its start; also whether the study runs with landslides.
 
 ## Open questions
 
@@ -114,6 +119,9 @@ S35, slope collapse (`IMPLEMENTATION.md`). The method and the slope limits are d
 - S30, the `ctest` case "creep on two layers gives the ground M3 gave" compares only the steps before a pit forms (one step).
 - Build hazard found in S30: an object with `#deps 0` in `ninja -t deps` is never rebuilt after a header change; `test_parallel` and `test_sim_thread` crashed under ASan until touched. Worth a check that no object has 0 deps.
 - The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`render/map_view.cpp`).
+- S35, not built: creep still rounds bare rock and wears cliffs down; no random or triggered slides; no limit that depends on a face's height or cohesion; no debris flows.
+- S35, speed and memory left by `/simplify` (estimates): `LandslideSpace` (41 bytes a cell) is made and zeroed in every step, outside the stage's timer (about 10 % of a 4096² run and 0.7 GiB of peak); it could borrow `step.surface` and `step.space` (256 MiB), leave untouched pages unzeroed, or be kept by `run`; `stable_height` could take the least neighbour per distance before adding.
+- S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); the process configs are passed to `advance` and `run` one by one; `StepReport` copies `LandslideReport` field by field.
 
 - Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
