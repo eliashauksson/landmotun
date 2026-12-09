@@ -18,12 +18,9 @@
 #include "help.hpp"
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
+#include "settings_controls.hpp"
 #include "session/map_data.hpp"
 #include "session/sim_thread.hpp"
-
-// Widths in font sizes, so they follow the display scale. They are fixed
-// because the panel sizes itself to its contents.
-inline constexpr float input_width = 11.0f;
 
 // Of text in the panel that reports something wrong.
 inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};

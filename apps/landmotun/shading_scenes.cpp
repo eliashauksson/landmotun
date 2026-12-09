@@ -35,9 +35,9 @@ void make_sea(Scene& scene, int i, int j) {
     scene.fill.sea(i, j) = 1;
 }
 
-// level_m must be at least 1 m above the ground: the renderer draws a shallower
-// lake as dry (SHALLOW LAKES, render/map_view.cpp), which the CPU's picture
-// does not repeat.
+// A lake shallower than lm::min_drawn_depth_m is drawn as dry, by the renderer and
+// by the CPU's picture alike (SHALLOW LAKES, core/view3d.hpp); the drawn-level scene
+// has one.
 void make_lake(Scene& scene, int i, int j, double level_m) {
     scene.fill.lake_depth(i, j) = level_m - scene.z(i, j);
 }
@@ -99,6 +99,12 @@ Scene water_scene() {
     for (int j = 36; j < 42; ++j) {
         for (int i = 30; i < 40; ++i) {
             make_lake(scene, i, j, scene.z(i, j) + 4.0);
+        }
+    }
+    // Shallower than lm::min_drawn_depth_m: drawn as dry, by the shader's texture and the CPU alike.
+    for (int j = 14; j < 18; ++j) {
+        for (int i = 21; i < 24; ++i) {
+            make_lake(scene, i, j, scene.z(i, j) + 0.3);
         }
     }
     scene.views = {view_of(scene, 23.5, 23.5, 10.0, 20.0, 55.0, 650.0),

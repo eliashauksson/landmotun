@@ -542,6 +542,12 @@ TEST_CASE("the water value and the drawn level tell sea, lakes and dry ground ap
     CHECK(lm::water_value(2.5, false) == 2.5);
     CHECK(lm::water_value(0.0, false) == 0.0);
 
+    // A lake shallower than the drawing cutoff is dry; sea and deeper lakes are as they are.
+    CHECK(lm::drawn_water(lm::min_drawn_depth_m * 0.99, false) == 0.0);
+    CHECK(lm::drawn_water(lm::min_drawn_depth_m, false) == lm::min_drawn_depth_m);
+    CHECK(lm::drawn_water(2.5, false) == 2.5);
+    CHECK(lm::drawn_water(0.0, true) == lm::water_sea);
+
     CHECK(lm::drawn_level(-40.0, lm::water_sea) == 0.0);  // sea: sea level
     CHECK(lm::drawn_level(-40.0, 55.0) == 15.0);          // lake: its surface
     CHECK(lm::drawn_level(120.0, 5.0) == 125.0);
