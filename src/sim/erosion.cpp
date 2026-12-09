@@ -70,6 +70,8 @@ struct Problem {
     std::uint32_t width;
     double dx;
     const ErosionLaw& law;
+    const Geology* layers;  // law.geology, or null for uniform rock
+    std::span<double> held;  // THE HELD COEFFICIENT; empty without deposition
 };
 
 // FLUX of the heights h into q_in, with the capture of the lakes. each(out, sum)
@@ -123,11 +125,97 @@ struct Pass {
     std::size_t iterations = 0;
 };
 
+// SLOPE EXPONENT's solves for one cell, one or two of them.
+struct CellRoots {
+    std::size_t iterations = 0;
+    bool bisected = false;
+    bool converged = true;
+
+    double solve(double g, double n, double x_up) {
+        const Root root = solve_slope_exponent(g, n, x_up);
+        iterations += static_cast<std::size_t>(root.iterations);
+        bisected = bisected || root.bisected;
+        converged = converged && root.converged;
+        return root.x;
+    }
+};
+
+// What is left to solve of a cell: from height top, with f, which is F or G
+// without deposition.
+struct CellSolve {
+    double top;
+    double f;
+};
+
+// THE SPLIT of cell c through THE COLUMN: top is h_up[c] if it crossed nothing.
+// coefficient(k_dt) is the cell's F or G without deposition.
+template <class Coefficient>
+CellSolve split_step(const Problem& p, std::uint32_t c, double b, Coefficient coefficient) {
+    const ErosionLaw& law = p.law;
+    std::int64_t surface_layer = 0;
+    double depth_m = 0.0;  // from the top of the rock to the foot of its first layer
+    double thickness_m = 0.0;
+    if (p.layers) {
+        thickness_m = p.layers->layer_thickness_m;
+        const double zr = law.bedrock[c] + p.layers->offset_m.values()[c];
+        surface_layer = rock_layer(*p.layers, zr);
+        depth_m = zr - static_cast<double>(surface_layer) * thickness_m;
+    }
+    const auto rock_k_dt = [&](std::int64_t layer) {
+        return p.layers ? law.k_dt * layer_k_factor(*p.layers, layer) : law.k_dt;
+    };
+
+    const double h_up = p.h_up[c];
+    const double cover_m = p.sediment[c];
+    const bool covered = cover_m > 0.0;
+    const double rock_top = h_up - cover_m;
+    double top = h_up;
+    double time = 1.0;
+    double k_dt = covered ? law.k_dt_sediment : rock_k_dt(surface_layer);
+    // Boundary -1 is the foot of the cover, boundary j >= 0 the foot of the j-th
+    // rock layer below the surface's.
+    const int first = covered ? -1 : 0;
+    for (int j = first; j - first <= max_layer_bins; ++j) {
+        const double z =
+            j < 0 ? rock_top : rock_top - (depth_m + static_cast<double>(j) * thickness_m);
+        if (!(z > b) || (!p.layers && j >= 0)) {
+            break;  // out of reach, or uniform rock all the way down
+        }
+        const double k_dt_below = rock_k_dt(surface_layer - j - 1);
+        if (k_dt_below == k_dt) {
+            continue;
+        }
+        if (z < top) {
+            const double x = z - b;
+            const double rate = coefficient(k_dt) * (law.n == 1.0 ? x : std::pow(x, law.n));
+            const double need = (top - z) / rate;
+            if (!(need < time)) {
+                break;
+            }
+            time -= need;
+            top = z;
+        }
+        k_dt = k_dt_below;
+    }
+
+    return {top, time * coefficient(k_dt)};
+}
+
+// THE EQUIVALENT COEFFICIENT of a split from h_up down towards b.
+double equivalent_coefficient(const CellSolve& split, double h_up, double b, double n,
+                              CellRoots& roots) {
+    if (!(split.top < h_up)) {
+        return split.f;  // nothing crossed
+    }
+    const double x =
+        n == 1.0 ? (split.top - b) / (1.0 + split.f) : roots.solve(split.f, n, split.top - b);
+    return ((h_up - b) - x) / (n == 1.0 ? x : std::pow(x, n));
+}
+
 // ONE PASS, with q_in as it is.
 Pass run_pass(const Problem& p) {
     const ErosionLaw& law = p.law;
     const bool direct = law.n == 1.0;
-    const bool layered = !law.k_factor.empty();
     // THE TWO MATERIALS: sediment's value minus bedrock's.
     const double g_more = law.g_sediment - law.g;
     const double diagonal_m = std::sqrt(2.0) * p.dx;
@@ -143,8 +231,6 @@ Pass run_pass(const Problem& p) {
         const std::uint32_t r = receiver[c];
         const double b = p.fill.holds_level(r) ? filled[r] : p.h[r];
         const double cover = std::min(1.0, p.sediment[c] / full_cover_m);
-        const double rock_k_dt = layered ? law.k_dt * law.k_factor[c] : law.k_dt;
-        const double k_dt = rock_k_dt + cover * (law.k_dt_sediment - rock_k_dt);
         const double g_cell = law.g + cover * g_more;
         // With g = 0, a is 0 and h_dep is h_up, without looking up N or q_in.
         const bool deposits = g_cell > 0.0;
@@ -152,19 +238,33 @@ Pass run_pass(const Problem& p) {
         const double h_dep = deposits ? p.h_up[c] + (a * p.q_in[c]) / (1.0 + a) : p.h_up[c];
         double z = h_dep;
         if (h_dep > b) {
-            const bool diagonal = c % width != r % width && c / width != r / width;
-            const double d = diagonal ? diagonal_m : p.dx;
+            CellRoots roots;
+            // Without deposition the split of this pass, else the held coefficient.
+            CellSolve solve{h_dep, p.held.empty() ? -1.0 : p.held[c]};
+            if (solve.f < 0.0) {
+                const bool diagonal = c % width != r % width && c / width != r / width;
+                const double d = diagonal ? diagonal_m : p.dx;
+                const double area_term = std::pow(p.area[c], law.m);
+                const double length_term = direct ? d : std::pow(d, law.n);
+                const auto coefficient = [&](double k_dt) {
+                    return (k_dt * area_term) / length_term;  // without deposition
+                };
+                const CellSolve split = split_step(p, c, b, coefficient);
+                if (p.held.empty()) {
+                    solve = split;  // its top is h_dep if nothing was crossed
+                } else {
+                    solve.f = equivalent_coefficient(split, p.h_up[c], b, law.n, roots);
+                    p.held[c] = solve.f;
+                }
+            }
+            const double f = solve.f / (1.0 + a);  // F, or G if n != 1
             if (direct) {
-                const double f = ((k_dt * std::pow(p.area[c], law.m)) / d) / (1.0 + a);
-                z = (h_dep + f * b) / (1.0 + f);
+                z = (solve.top + f * b) / (1.0 + f);
             } else {
-                const double g =
-                    ((k_dt * std::pow(p.area[c], law.m)) / std::pow(d, law.n)) / (1.0 + a);
-                const Root root = solve_slope_exponent(g, law.n, h_dep - b);
-                z = b + root.x;
-                pass.iterations += static_cast<std::size_t>(root.iterations);
-                pass.bisected_cells += root.bisected ? 1 : 0;
-                pass.unconverged_cells += root.converged ? 0 : 1;
+                z = b + roots.solve(f, law.n, solve.top - b);
+                pass.iterations += roots.iterations;
+                pass.bisected_cells += roots.bisected ? 1 : 0;
+                pass.unconverged_cells += roots.converged ? 0 : 1;
             }
             bool clamped = false;
             if (z < b) {
@@ -286,12 +386,12 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
             throw std::invalid_argument("erosion: k_dt must be finite and at least 0");
         }
     }
-    if (!(law.k_factor.empty() || law.k_factor.size() == surface.size())) {
-        throw std::invalid_argument("erosion: the k factors are on a different grid");
-    }
-    for (const double factor : law.k_factor) {
-        if (!(factor > 0.0 && factor <= 1.0)) {  // also refuses NaN
-            throw std::invalid_argument("erosion: a k factor must be above 0 and at most 1");
+    const Geology* layers =
+        law.geology && !law.geology->uniform() ? law.geology : nullptr;
+    if (layers) {
+        check_geology(*layers, surface);
+        if (law.bedrock.size() != surface.size()) {
+            throw std::invalid_argument("erosion: the bedrock is on a different grid");
         }
     }
     if (!(law.m >= 0.0 && law.m <= 2.0)) {
@@ -314,6 +414,8 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
         throw std::invalid_argument("erosion: the lakes are on a different grid");
     }
     q_in.resize(surface.size());
+    // Allocated before surface changes. Negative: the cell has not been solved.
+    std::vector<double> held(law.g > 0.0 || law.g_sediment > 0.0 ? surface.size() : 0, -1.0);
     const Problem problem{fill,
                           routing,
                           area_m2.values(),
@@ -325,7 +427,9 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                           lakes,
                           static_cast<std::uint32_t>(surface.nx()),
                           surface.dx(),
-                          law};
+                          law,
+                          layers,
+                          held};
     for (std::size_t c = 0; c < problem.h.size(); ++c) {
         if (fill.holds_level(c)) {
             problem.h[c] = problem.h_up[c];

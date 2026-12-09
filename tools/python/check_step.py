@@ -7,6 +7,8 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-delta-edge]
            [--expect-delta-floor] [--expect-full-cover] [--expect-part-cover]
            [--expect-hard-rock] [--expect-soft-rock] [--expect-hard-rock-part-cover]
+           [--expect-cover-split] [--expect-split-into-harder] [--expect-split-into-softer]
+           [--expect-split-twice] [--expect-split-deposit]
            [--expect-slides] [--expect-slide-sweeps] [--expect-slide-hard-rock] [--expect-slide-lake]
            [--expect-slide-sea]
            BEFORE AFTER
@@ -20,7 +22,8 @@ differences and exits with 1. Pure Python, meant for small grids such as 64 x 64
 
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
-(ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, PASSES, SLOPE EXPONENT),
+(ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, THE COLUMN, THE SPLIT, THE HELD COEFFICIENT, PASSES,
+SLOPE EXPONENT),
 src/sim/geology.hpp
 (THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
@@ -99,6 +102,7 @@ DEPOSITION_TOLERANCE = 1e-4  # deposition_tolerance in erosion.hpp
 DEPOSITION_FLOOR_SPACINGS = 16.0  # deposition_floor_spacings in erosion.hpp
 MAX_DEPOSITION_PASSES = 100  # max_deposition_passes in erosion.hpp
 FULL_COVER_M = 1.0  # full_cover_m in erosion.hpp
+MAX_LAYER_BINS = 1000  # max_layer_bins in erosion.hpp
 
 
 EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps of src/sim/lakes.cpp
@@ -118,24 +122,45 @@ def splitmix64_mix(z: int) -> int:
     return z ^ (z >> 31)
 
 
-def rock_factors(before: Snapshot, bedrock: list[float]) -> list[float]:
-    """THE ROCK AT THE SURFACE of geology.hpp: each cell's factor on bedrock's k."""
+@dataclass
+class Layers:
+    """The rock layers of BEFORE (geology.hpp)."""
+
+    offset: list[float]
+    salt: int
+    thickness: float
+    fraction: float
+    hard: float
+
+    def layer(self, zr: float) -> int:
+        q = zr / self.thickness
+        # Held within +/- 9e18, and NaN at the bottom, as the header says.
+        return -int(9e18) if not q > -9e18 else int(9e18) if q > 9e18 else math.floor(q)
+
+    def factor(self, layer: int) -> float:
+        h = splitmix64_mix((layer & MASK_64) ^ self.salt)
+        return self.hard if float(h >> 11) * 2.0**-53 < self.fraction else 1.0
+
+
+def read_layers(before: Snapshot) -> Layers | None:
+    """None for uniform rock."""
     offset = before.fields.get("geology_offset_m")
     if offset is None:
+        return None
+    return Layers(
+        offset=offset.reshape(-1).tolist(),
+        salt=int(before.scalars["geology_salt"]),
+        thickness=before.scalars["geology_layer_thickness_m"],
+        fraction=before.scalars["geology_hard_fraction"],
+        hard=before.scalars["geology_hard_k_factor"],
+    )
+
+
+def rock_factors(layers: Layers | None, bedrock: list[float]) -> list[float]:
+    """THE ROCK AT THE SURFACE of geology.hpp: each cell's factor on bedrock's k."""
+    if layers is None:
         return [1.0] * len(bedrock)
-    offset = offset.reshape(-1).tolist()
-    salt = int(before.scalars["geology_salt"])
-    thickness = before.scalars["geology_layer_thickness_m"]
-    fraction = before.scalars["geology_hard_fraction"]
-    hard = before.scalars["geology_hard_k_factor"]
-    factors = []
-    for z, o in zip(bedrock, offset):
-        q = (z + o) / thickness
-        # Held within +/- 9e18, and NaN at the bottom, as the header says.
-        layer = -int(9e18) if not q > -9e18 else int(9e18) if q > 9e18 else math.floor(q)
-        h = splitmix64_mix((layer & MASK_64) ^ salt)
-        factors.append(hard if float(h >> 11) * 2.0**-53 < fraction else 1.0)
-    return factors
+    return [layers.factor(layers.layer(z + o)) for z, o in zip(bedrock, layers.offset)]
 
 
 class CompensatedSum:
@@ -269,7 +294,7 @@ class Case:
     uplift: float
     factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
     rock: list[float]  # each cell's factor on bedrock's k, from BEFORE's rock layers
-    offsets: list[float] | None  # of those layers in BEFORE; None for uniform rock
+    layers: Layers | None  # those layers of BEFORE; None for uniform rock
     start_s: float
     after: Snapshot
 
@@ -332,9 +357,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         raise Refusal("the uplift map has a value outside 0 to 1")
     if any(s < 0.0 for s in sediment):
         raise Refusal("sediment is negative")
-    offsets = before.fields.get("geology_offset_m")
     try:
-        rock = rock_factors(before, bedrock)
+        layers = read_layers(before)
     except KeyError as e:
         raise Refusal(f"BEFORE has only part of the rock layers: {e!r}") from e
     return Case(
@@ -357,8 +381,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         slide_slopes=slide_slopes,
         uplift=uplift,
         factor=factor,
-        rock=rock,
-        offsets=None if offsets is None else offsets.reshape(-1).tolist(),
+        rock=rock_factors(layers, bedrock),
+        layers=layers,
         start_s=before.time_s,
         after=after,
     )
@@ -469,20 +493,70 @@ def flux(water: Water, lakes: Lakes, h_up, h) -> tuple[list[float], dict[int, fl
     return q_in, taken
 
 
-def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, stats) -> float:
-    """ONE PASS for one cell that is neither base level nor lake."""
+def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
+    """THE COLUMN and THE SPLIT, without deposition: top_s, the part of the step,
+    the k_dt and whether it crossed."""
+    rock_k_dt, sediment_k_dt = k_dts
+    s = case.sediment[c]
+    z_c = h_up[c] - s
+    layers = case.layers
+
+    def boundaries():
+        """Each boundary from the top down: its height and the k_dt below it."""
+        if layers is None:
+            if s > 0.0:
+                yield z_c, rock_k_dt
+            return
+        zr = case.bedrock[c] + layers.offset[c]
+        top_layer = layers.layer(zr)
+        depth = zr - float(top_layer) * layers.thickness
+        if s > 0.0:
+            yield z_c, rock_k_dt * layers.factor(top_layer)
+        j = 0
+        while True:  # the foot of layer top_layer - j, with the layer under it
+            z = z_c - (depth + float(j) * layers.thickness)
+            yield z, rock_k_dt * layers.factor(top_layer - j - 1)
+            j += 1
+
+    if s > 0.0:
+        k_dt = sediment_k_dt
+    else:
+        k_dt = rock_k_dt * case.rock[c]
+    top, time, splits = h_up[c], 1.0, 0
+    for looked, (z_b, below) in enumerate(boundaries()):
+        if looked > MAX_LAYER_BINS or not z_b > b:
+            break
+        if below == k_dt:
+            continue
+        if z_b < top:
+            x = z_b - b
+            rate = coefficient(k_dt) * (x if case.n == 1.0 else cpow(x, case.n))
+            need = (top - z_b) / rate if rate != 0.0 else math.inf
+            if not need < time:
+                break
+            time, top = time - need, z_b
+            splits += 1
+            at_cover = s > 0.0 and looked == 0
+            stats["solves split at the cover"] += at_cover
+            stats["solves split into harder rock"] += not at_cover and below < k_dt
+            stats["solves split into softer rock"] += not at_cover and below > k_dt
+        k_dt = below
+    stats["solves split twice or more"] += splits >= 2
+    return top, time, k_dt, splits > 0
+
+
+def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, held, stats) -> float:
+    """ONE PASS for one cell that is neither base level nor lake. held is None with
+    both g = 0, else the HELD COEFFICIENT of every cell solved so far."""
     nx, dx, n = case.nx, case.dx, case.n
     r = water.receiver[c]
     b = water.filled[r] if water.wet[r] else h[r]
     # THE TWO MATERIALS, by the sediment at the start of the step.
-    rock, loose = k_dts
-    rock = rock * case.rock[c]  # the cell's rock, before the blend
     cover = min(1.0, case.sediment[c] / FULL_COVER_M)
-    k_dt = rock + cover * (loose - rock)
     g = case.g + cover * (case.g_sediment - case.g)
     stats["solves under full cover"] += cover == 1.0
     stats["solves under part cover"] += 0.0 < cover < 1.0
-    if case.offsets is not None and cover < 1.0:
+    if case.layers is not None and cover < 1.0:
         hard = case.rock[c] < 1.0
         stats["solves on hard rock"] += hard
         stats["solves on soft rock"] += not hard
@@ -494,12 +568,37 @@ def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, stats) -
         return h_dep
     diagonal = c % nx != r % nx and c // nx != r // nx
     d = math.sqrt(2.0) * dx if diagonal else dx
+    area_term = math.pow(water.area[c], case.m)
+    length_term = d if n == 1.0 else math.pow(d, n)
+
+    def coefficient(k_dt: float) -> float:  # F, or G if n != 1, without deposition
+        return (k_dt * area_term) / length_term
+
+    if held is None:  # both g = 0
+        top, time, k_dt, _ = split_step(case, c, h_up, b, coefficient, k_dts, stats)
+        f = time * coefficient(k_dt)
+    else:  # THE HELD COEFFICIENT
+        top = h_dep
+        if c not in held:
+            top_s, time, k_dt, crossed = split_step(case, c, h_up, b, coefficient, k_dts, stats)
+            f = time * coefficient(k_dt)
+            if crossed:  # THE EQUIVALENT COEFFICIENT
+                if n == 1.0:
+                    x = (top_s - b) / (1.0 + f)
+                else:
+                    x, iterations, bisected, converged = solve_slope_exponent(f, n, top_s - b)
+                    stats["Newton iterations"] += iterations
+                    stats["solves that bisected"] += bisected
+                    stats["solves that did not converge"] += not converged
+                f = ((h_up[c] - b) - x) / (x if n == 1.0 else cpow(x, n))
+                stats["split solves with deposition"] += 1
+            held[c] = f
+        f = held[c]
+    f = f / (1.0 + a)
     if n == 1.0:
-        f = ((k_dt * math.pow(water.area[c], case.m)) / d) / (1.0 + a)
-        z = (h_dep + f * b) / (1.0 + f)
+        z = (top + f * b) / (1.0 + f)
     else:
-        f = ((k_dt * math.pow(water.area[c], case.m)) / math.pow(d, n)) / (1.0 + a)  # G
-        x, iterations, bisected, converged = solve_slope_exponent(f, n, h_dep - b)
+        x, iterations, bisected, converged = solve_slope_exponent(f, n, top - b)
         z = b + x
         stats["Newton iterations"] += iterations
         stats["solves that bisected"] += bisected
@@ -526,6 +625,7 @@ def erode(
     years = case.dt_s / SECONDS_PER_YEAR
     k_dts = case.k * years, case.k_sediment * years  # bedrock's, sediment's
     order = water.order
+    held = {} if deposits else None
     tolerance = 0.0
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
         q_in = flux(water, lakes, h_up, h)[0] if deposits else [0.0] * count
@@ -533,7 +633,7 @@ def erode(
         for c in order:
             if water.wet[c]:
                 continue
-            z = cell_height(case, water, c, h_up, h, q_in, k_dts, stats)
+            z = cell_height(case, water, c, h_up, h, q_in, k_dts, held, stats)
             change = max(change, abs(z - h[c]))
             h[c] = z
         stats["passes"] = number
@@ -566,6 +666,11 @@ STATS = (
     "solves on hard rock",
     "solves on soft rock",
     "solves on hard rock under part cover",
+    "solves split at the cover",
+    "solves split into harder rock",
+    "solves split into softer rock",
+    "solves split twice or more",
+    "split solves with deposition",
     "cells raised by rivers",
     "river changes taken by sediment",
     "river changes that cut through sediment",
@@ -1032,18 +1137,23 @@ def differences(case: Case, water: Water, bedrock: list[float], sediment: list[f
     wrong = compare("bedrock", bedrock, case.after.fields["bedrock"], case.nx)
     wrong += compare("sediment", sediment, case.after.fields["sediment"], case.nx)
     got = case.after.fields.get("geology_offset_m")  # UPLIFT of geology.hpp
-    if (got is None) != (case.offsets is None):
+    if (got is None) != (case.layers is None):
         print("only one of BEFORE and AFTER has geology_offset_m")
         wrong += 1
     elif got is not None:
             rises = cell_rises(case, water, case.uplift * (case.dt_s / SECONDS_PER_YEAR))
-            offsets = [o if r == 0.0 else o - r for o, r in zip(case.offsets, rises)]
+            offsets = [o if r == 0.0 else o - r for o, r in zip(case.layers.offset, rises)]
             wrong += compare("geology_offset_m", offsets, got, case.nx)
     return wrong
 
 
 # What a flag asks for: the count that must not be 0 (or, for substeps, 1).
 EXPECTATIONS = {
+    "split_twice": ("solves split twice or more", 1, "no step crossed two boundaries"),
+    "split_deposit": ("split solves with deposition", 1, "no split solve with deposition"),
+    "cover_split": ("solves split at the cover", 1, "no step cut through a cover"),
+    "split_into_harder": ("solves split into harder rock", 1, "no step cut into harder rock"),
+    "split_into_softer": ("solves split into softer rock", 1, "no step cut into softer rock"),
     "bisection": ("solves that bisected", 1, "no cell bisected"),
     "full_cover": ("solves under full cover", 1, "no cell under full cover"),
     "part_cover": ("solves under part cover", 1, "no cell under part cover"),

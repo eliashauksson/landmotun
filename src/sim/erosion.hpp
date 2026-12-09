@@ -13,7 +13,7 @@
 // (Drainage::upstream_cells, the cell itself included). g has no unit.
 // BEDROCK AND SEDIMENT each have their own k and g (S33): k and g are
 // bedrock's, k_sediment and g_sediment sediment's. THE TWO MATERIALS says which
-// a cell takes.
+// g a cell takes, THE COLUMN which k lies at which depth.
 //
 // A DEPARTURE FROM THE PAPER (decided 2026-12-05): Q here includes the cell's
 // own U - dh/dt, as the integral of Eq. 11 does. The paper's grid form (Eqs. 13
@@ -56,7 +56,7 @@
 //     step, or, for a dry outlet cell, its ground. Otherwise b = h[r], which has
 //     its new height already. Slopes are taken from heights and water levels,
 //     never from the routing surface, whose slopes on flats are made by epsilon.
-//   - k_dt and g below are the cell's own, by THE TWO MATERIALS.
+//   - g below is the cell's own, by THE TWO MATERIALS.
 //   - a = g / double(N[c]), and h_dep = h_up[c] + (a * q_in[c]) / (1.0 + a): the
 //     height the cell would have with deposition but no erosion.
 //   - If h_dep <= b, there is no erosion: h = h_dep. This happens on a plateau,
@@ -64,33 +64,84 @@
 //     the routing surface.
 //   - d = dx if r is in the same row or column, and std::sqrt(2.0) * dx if not
 //     (the expression of flow.hpp).
-//   - n = 1 (exactly): F = ((k_dt * std::pow(area_m2[c], m)) / d) / (1.0 + a)
-//     and z = (h_dep + F * b) / (1.0 + F).
-//   - Any other n: SLOPE EXPONENT below gives x from
-//     G = ((k_dt * std::pow(area_m2[c], m)) / std::pow(d, n)) / (1.0 + a) and
-//     x_up = h_dep - b, and z = b + x.
+//   - The coefficient of a k_dt is
+//       (k_dt * std::pow(area_m2[c], m)) / d              for n = 1 (exactly),
+//       (k_dt * std::pow(area_m2[c], m)) / std::pow(d, n) else,
+//     F and G below respectively, without deposition.
+//   - THE SPLIT below gives k_dt, top_s and time. With both g = 0:
+//       top = top_s (h_up[c] = h_dep if it crossed nothing)
+//       f   = time * (the coefficient of k_dt)
+//     With deposition (law.g > 0 or law.g_sediment > 0):
+//       top = h_dep, f = THE HELD COEFFICIENT
+//     and f = f / (1.0 + a).
+//   - n = 1: z = (top + f * b) / (1.0 + f).
+//   - Any other n: SLOPE EXPONENT below gives x from G = f and x_up = top - b,
+//     and z = b + x.
 //   Then z = std::max(z, b), then z = std::min(z, h_dep), in that order. The two
 //   clamps can change a result only by rounding. Cells for which a clamp changed
 //   z are counted. h = z.
 // With g = 0, a is 0, so h_dep is h_up and F and G are undivided, bit for bit:
 // the erosion of M3.
 //
-// THE TWO MATERIALS (S33). Each cell takes one k_dt and one g for the whole
-// step, from s, its sediment at the start of the step:
+// THE TWO MATERIALS (S33). Each cell takes one g for the whole step, from s, its
+// sediment at the start of the step:
 //   cover = std::min(1.0, s / full_cover_m)
-//   k_dt  = bedrock's k_dt + cover * (sediment's k_dt - bedrock's k_dt)
-//   g     = bedrock's g    + cover * (sediment's g    - bedrock's g)
-// Where the rock has layers (S34, sim/geology.hpp), bedrock's k_dt above is the
-// cell's: law's k_dt * k_factor[c], of the rock at the surface at the start of
-// the step, taken before the blend. It also stays through the step. A factor of
-// 1 changes no bit. Factors are at most 1, so no cell erodes faster than k_dt.
-// So bare rock has bedrock's values, a cover of full_cover_m (1 m) or more has
-// sediment's (to rounding), and equal values give one material bit for bit. They
-// stay as they are through the passes, so the passes converge as with one
-// material. A step that cuts through a cover keeps the values it started with.
-// Decided 2026-12-08. Changing material within the step was tried and dropped:
-// where sediment was the harder, either the passes never settled or bare rock
-// took sediment's values.
+//   g     = bedrock's g + cover * (sediment's g - bedrock's g)
+// It stays as it is through the passes. A cover of full_cover_m (1 m) or more has
+// sediment's g (to rounding). k does not blend: it is that of the material being
+// cut (THE COLUMN).
+//
+// THE COLUMN (the time-step step, after S36). Under cell c, from the top down, at
+// heights of the erosion's frame (after uplift):
+//   - If s > 0, sediment, with sediment's k_dt, down to z_c = h_up[c] - s. What
+//     the step deposits is not part of the column.
+//   - Below z_c = h_up[c] - s (h_up[c] itself on bare rock), bedrock. Uniform
+//     rock: bedrock's k_dt all the way down. Rock layers (sim/geology.hpp): with
+//       zr = bedrock[c] + offset_m[c]   (both at the start of the step)
+//       L  = rock_layer(zr);  depth = zr - double(L) * layer_thickness_m
+//     the rock down to z_c - depth is layer L, and layer L - j (j >= 1) ends at
+//     z_c - (depth + double(j) * layer_thickness_m). A layer's k_dt is
+//     bedrock's k_dt * layer_k_factor. Factors are at most 1, so no cell erodes
+//     faster than the larger of the two k_dt.
+//
+// THE SPLIT. The implicit step is cut in time where the material changes, so that
+// a long step does not carry one material's k into the next. It is that of the
+// cell WITHOUT deposition, from h_up[c] to b. It starts with top_s = h_up[c],
+// time = 1.0 and k_dt the top material's, and takes the boundaries of THE COLUMN
+// from the top down, each at a height z_B with the k_dt below it:
+//   - stop unless z_B > b
+//   - if the k_dt below equals the current one, it is no boundary: go on
+//   - if z_B < top_s:
+//       need = (top_s - z_B) / (F * (z_B - b))            for n = 1
+//       need = (top_s - z_B) / (F * std::pow(z_B - b, n)) else, F being G
+//     with F or G the coefficient of the current k_dt: the part of the step an
+//     implicit step from top_s takes to end at z_B. Stop unless need < time.
+//     Else time = time - need and top_s = z_B: the split has crossed.
+//   - k_dt = the k_dt below
+// At most 1 + max_layer_bins boundaries are looked at; the current k_dt then
+// holds to the end.
+//
+// THE HELD COEFFICIENT, with deposition. A cell's f is found once, the first time
+// a pass solves it (h_dep > b), with that pass's b, and every later pass keeps it.
+// With f_s = time * (the coefficient of k_dt) it is f_s if the split crossed
+// nothing, else THE EQUIVALENT COEFFICIENT, which ends in one implicit step from
+// h_up[c] where the split does:
+//   x = (top_s - b) / (1.0 + f_s) for n = 1, else SLOPE EXPONENT's root for
+//       G = f_s and x_up = top_s - b
+//   F = ((h_up[c] - b) - x) / x for n = 1, else G = ((h_up[c] - b) - x) / pow(x, n)
+// The passes need the new height to move less than h_dep and b do, which one
+// fixed coefficient gives and a split made anew in every pass does not: where
+// the material below was softer it moved up to many times as far, and the passes
+// were refused. The price: with deposition a step cuts into the next material as
+// if nothing were deposited meanwhile, down to where the first solve's b puts it.
+//
+// The result is continuous in h_dep and, without deposition, in b. With one k in
+// the whole column nothing is split, which is the solve of one material bit for
+// bit. A split step is two or more implicit steps, so it cuts further than one of
+// the same total, and where F is large a cell under a harder cover can end
+// slightly below a bare one. Until S36 a cell kept the k it started the step
+// with, and results depended strongly on the step
+// (docs/studies/s36-sediment-real-land.md).
 //
 // K is in m^(1 - 2m) per year (m = 0.5: 1/yr), A in m^2, S has no unit, so n
 // does not change K's unit.
@@ -116,7 +167,7 @@
 // erosion fails. The paper proves convergence for g <= 1 and n = 1, for its own
 // grid form, and only shows it beyond; the proof does not carry over to the form
 // used here as it stands, so convergence rests on the cases tried, two materials
-// among them.
+// and rock layers among them.
 //
 // NEGATIVE FLUX. With the passes converged exactly, every cell passes on at
 // least 0. Stopped at tol, a cell passes on at least -(N - 1) * tol, up to
@@ -173,6 +224,7 @@
 #include "core/field2d.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
+#include "sim/geology.hpp"
 #include "sim/lakes.hpp"
 
 namespace lm {
@@ -186,8 +238,11 @@ inline constexpr double deposition_tolerance = 1e-4;
 inline constexpr double deposition_floor_spacings = 16.0;
 inline constexpr int max_deposition_passes = 100;
 
-// The cover of THE TWO MATERIALS from which a cell has sediment's values, m.
+// The cover of THE TWO MATERIALS from which a cell has sediment's g, m.
 inline constexpr double full_cover_m = 1.0;
+
+// How many layers below the surface one THE SPLIT looks into.
+inline constexpr int max_layer_bins = 1000;
 
 // The numbers of ONE EROSION.
 struct ErosionLaw {
@@ -200,9 +255,11 @@ struct ErosionLaw {
     // built without them fails.
     double k_dt_sediment = -1.0;
     double g_sediment = -1.0;
-    // The factor of each cell's rock on bedrock's k_dt (sim/geology.hpp), above
-    // 0 and at most 1, one value per cell; empty: 1 everywhere.
-    std::span<const double> k_factor = {};
+    // The rock layers of THE COLUMN and the bedrock under each cell at the start
+    // of the step, before uplift. No layers (or uniform ones): bedrock's k_dt
+    // everywhere, and bedrock is not read.
+    const Geology* geology = nullptr;
+    std::span<const double> bedrock = {};
 };
 
 // What one erosion did. Volumes are dx2 times compensated sums.
@@ -224,7 +281,7 @@ struct ErosionReport {
 
 // ONE EROSION with its PASSES. surface holds the ground at the start of the step
 // on entry and the new ground on return; after_uplift is h_up and sediment the
-// thickness at the start of the step (s of THE TWO MATERIALS). fill and routing
+// thickness at the start of the step (s of THE TWO MATERIALS and THE COLUMN). fill and routing
 // are those of the ground at the start of the step, area_m2 and upstream_cells
 // are on their grid: for each cell the drainage area in m^2 and N, from
 // accumulate_drainage or, in a test, made up. q_in is working space, which is
@@ -234,7 +291,8 @@ struct ErosionReport {
 // Throws std::invalid_argument, before surface changes, for grids that differ, a
 // k_dt that is not finite or is negative, an m outside 0..2, an n outside
 // 0.5..4, a g outside 0..max_deposition_g (k_dt_sediment and g_sediment are
-// held to the same), a k_factor of another size or outside (0, 1] or a rise that is not finite or is negative or lakes of
+// held to the same), layers that check_geology refuses for surface or whose
+// bedrock has another size, a rise that is not finite or is negative or lakes of
 // another grid; std::runtime_error, with surface part done,
 // if PASSES fail. lakes (empty for none: lake cells then pass everything on) get
 // pending and river written: river holds what each group took at the final

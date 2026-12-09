@@ -236,14 +236,20 @@ add_step_check_from("g = 1.0 on sediment, n = 0.5" "${deposit_half_config}" "${d
 write_check_variant(k_sediment 3.0e-5 soft_config "${deposit_config}")
 write_check_variant(g_sediment 0.25 two_config "${soft_config}")
 add_step_check_from("two materials" "${two_config}" "${deposited}" lm_py_deposited
-    --expect-full-cover --expect-part-cover --expect-sediment-cut --expect-deposits)
+    --expect-full-cover --expect-part-cover --expect-sediment-cut --expect-deposits
+    --expect-cover-split --expect-split-deposit)
 write_check_variant(n 2.0 two_square_config "${two_config}")
+write_check_variant(n 0.5 two_half_config "${two_config}")
+add_step_check_from("two materials, n = 0.5" "${two_half_config}" "${deposited}"
+    lm_py_deposited --expect-cover-split --expect-split-deposit)
 add_step_check_from("two materials, n = 2" "${two_square_config}" "${deposited}"
-    lm_py_deposited --expect-full-cover --expect-part-cover --expect-sediment-cut)
+    lm_py_deposited --expect-full-cover --expect-part-cover --expect-sediment-cut
+    --expect-cover-split --expect-split-deposit)
 write_check_variant(k_sediment 3.0e-6 hard_config "${deposit_config}")
 write_check_variant(g_sediment 2.0 harder_config "${hard_config}")
 add_step_check_from("harder sediment" "${harder_config}" "${deposited}" lm_py_deposited
-    --expect-full-cover --expect-part-cover --expect-deposits)
+    --expect-full-cover --expect-part-cover --expect-deposits --expect-cover-split
+    --expect-split-deposit)
 # Rock layers (S34): the two materials again on ground with layers, made at
 # Generate, from a run long enough that uplift has moved their offsets. At n = 1
 # and 2.
@@ -263,9 +269,23 @@ set_tests_properties("${test}" PROPERTIES
     FIXTURES_REQUIRED lm_py_layered_before
     FIXTURES_SETUP lm_py_layered)
 add_step_check_from("rock layers" "${layered_config}" "${layered}" lm_py_layered
-    --expect-hard-rock --expect-soft-rock --expect-hard-rock-part-cover)
+    --expect-hard-rock --expect-soft-rock --expect-hard-rock-part-cover
+    --expect-cover-split --expect-split-into-harder)
 add_step_check_from("rock layers, n = 2" "${layered_square_config}" "${layered}" lm_py_layered
-    --expect-hard-rock --expect-soft-rock)
+    --expect-hard-rock --expect-soft-rock --expect-cover-split --expect-split-into-harder
+    --expect-split-twice)
+# Layers of 0.5 m, so that one step cuts through several, from hard rock into soft
+# and back (THE SPLIT, sim/erosion.hpp). At n = 1 and 0.5.
+write_check_variant(layer_thickness_m 0.5 thin_config "${layered_config}")
+write_check_variant(n 0.5 thin_half_config "${thin_config}")
+set(thin "${lm_py_tmp}/before-thin.lmsnap")
+set(test "python: routing snapshot of check-64 with thin rock layers")
+add_test(NAME "${test}" COMMAND lmcli route "${thin_config}" --save "${thin}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_thin)
+add_step_check_from("thin rock layers" "${thin_config}" "${thin}" lm_py_thin
+    --expect-split-into-harder --expect-split-into-softer --expect-split-twice)
+add_step_check_from("thin rock layers, n = 0.5" "${thin_half_config}" "${thin}" lm_py_thin
+    --expect-split-into-harder --expect-split-into-softer)
 # Landslides (S35), with slopes low enough that much fails: on the rock layers'
 # ground with the two materials, then with creep too, so that debris joins its
 # contacts in the lakes and at the mouths.

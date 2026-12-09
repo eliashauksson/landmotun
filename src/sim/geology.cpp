@@ -92,15 +92,21 @@ void check_geology(const Geology& geology, const Field2D<double>& grid) {
     }
 }
 
-double rock_k_factor_at(const Field2D<double>& bedrock, const Geology& geology, std::size_t k) {
-    const double zr = bedrock.values()[k] + geology.offset_m.values()[k];
+std::int64_t rock_layer(const Geology& geology, double zr) {
     constexpr double limit = 9e18;  // within std::int64_t
     const double bin = std::floor(zr / geology.layer_thickness_m);
     // Written so that a NaN becomes -limit.
-    const double layer = bin > -limit ? std::min(bin, limit) : -limit;
-    const std::uint64_t h = splitmix64_mix(
-        static_cast<std::uint64_t>(static_cast<std::int64_t>(layer)) ^ geology.salt);
+    return static_cast<std::int64_t>(bin > -limit ? std::min(bin, limit) : -limit);
+}
+
+double layer_k_factor(const Geology& geology, std::int64_t layer) {
+    const std::uint64_t h = splitmix64_mix(static_cast<std::uint64_t>(layer) ^ geology.salt);
     return u64_to_unit_double(h) < geology.hard_fraction ? geology.hard_k_factor : 1.0;
+}
+
+double rock_k_factor_at(const Field2D<double>& bedrock, const Geology& geology, std::size_t k) {
+    const double zr = bedrock.values()[k] + geology.offset_m.values()[k];
+    return layer_k_factor(geology, rock_layer(geology, zr));
 }
 
 Field2D<double> rock_k_factor(const Field2D<double>& bedrock, const Geology& geology) {

@@ -202,7 +202,7 @@ struct PreparedStep {
     // ground at the start of the step.
     Field2D<double> surface;
     Field2D<double> after_uplift;  // only if erosion runs
-    Field2D<double> k_factor;      // only if erosion or landslides run on rock layers
+    Field2D<double> k_factor;      // only if landslides run on rock layers
     std::vector<double> space;     // the erosion's q_in, then the diffusion's
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
@@ -269,7 +269,8 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     }
 
     // The working space is allocated here, so that running out of memory cannot
-    // stop a step half done.
+    // stop a step half done. (What the erosion allocates itself, it does before
+    // anything of the world changes; it runs first.)
     if (moves) {
         step.surface = world.elevation();
         step.space.resize(world.bedrock.size());
@@ -280,13 +281,15 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     find_water(step, world, boundary, water, timings);
     if (erodes) {
         // F grows with k, so the larger of the two materials' is enough. Rock
-        // layers only lower bedrock's (a factor of at most 1).
+        // layers only lower bedrock's (a factor of at most 1). With deposition a
+        // split's equivalent coefficient can be larger than this bound; if it
+        // overflowed, the passes would refuse the height as not finite.
         check_erosion_overflow(step.drainage().area_m2, erosion,
                                std::max(step.amounts.k_dt, step.amounts.k_dt_sediment),
                                largest_height_m);
         step.after_uplift = step.surface;
     }
-    if (erodes || step.amounts.slides) {
+    if (step.amounts.slides) {
         step.k_factor = rock_k_factor(world.bedrock, world.geology);
     }
     // Refuses an uplift map on another grid, before anything is changed.
@@ -298,8 +301,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     return step;
 }
 
-// ONE EROSION on the working surface. The world is not touched.
-void solve_erosion(PreparedStep& step, const Field2D<double>& sediment, const CellRise& rise,
+// ONE EROSION on the working surface. The world is not touched; its layers are
+// still those of the step's start.
+void solve_erosion(PreparedStep& step, const World& world, const CellRise& rise,
                    const ErosionConfig& erosion, StepReport& report) {
     const double rise_m = step.amounts.rise_m;
     if (rise_m != 0.0) {
@@ -309,11 +313,12 @@ void solve_erosion(PreparedStep& step, const Field2D<double>& sediment, const Ce
         }
     }
     const ErosionReport eroded = erode_and_deposit(
-        step.surface, step.after_uplift, sediment, step.fill(), step.routing(),
+        step.surface, step.after_uplift, world.sediment, step.fill(), step.routing(),
         step.drainage().area_m2, step.drainage().upstream_cells,
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
-         .g_sediment = erosion.g_sediment, .k_factor = step.k_factor.values()},
+         .g_sediment = erosion.g_sediment, .geology = &world.geology,
+         .bedrock = world.bedrock.values()},
         step.space, step.lakes);
     // step.space holds the flux of the final heights, until diffusion reuses it.
     for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
@@ -466,8 +471,8 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (step.amounts.erodes()) {
         const ScopedTimer timer("erosion", timings);
-        // The sediment is still that of the step's start: the layers change later.
-        solve_erosion(step, world.sediment, rise, erosion, report);
+        // The layers are still those of the step's start: they change later.
+        solve_erosion(step, world, rise, erosion, report);
     }
     {
         const ScopedTimer timer("uplift", timings);

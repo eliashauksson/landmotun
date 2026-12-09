@@ -13,7 +13,10 @@ the message in OUT/<case>/refused.txt.
 
 To find what makes results depend on the time step, VARIANTS also runs 256 cells
 at g = 0 with the shortest and the longest step and with landslides off, uniform
-rock, sediment as hard as rock (k_sediment = k), and all three.
+rock, sediment as hard as rock (k_sediment = k), and all three; and with two of
+those three, naming what is left on (*-only). "layers-only" does not separate the
+layers fully: sediment keeps bedrock's k, so a cover over hard rock still differs
+from it.
 
 Prints markdown tables and writes them to OUT/tables.md, with OUT/sediment.png.
 The statistics of landform.py (`statistics`), and:
@@ -226,6 +229,9 @@ VARIANTS = {
     "one-rock": {"hard_fraction": "0.0"},
     "one-material": {"k_sediment": "k"},
     "all-three": {"sediment_slope": "0.0", "hard_fraction": "0.0", "k_sediment": "k"},
+    "layers-only": {"sediment_slope": "0.0", "k_sediment": "k"},
+    "cover-only": {"sediment_slope": "0.0", "hard_fraction": "0.0"},
+    "slides-only": {"hard_fraction": "0.0", "k_sediment": "k"},
 }
 VARIANT_STEPS = (500, 5000)
 VARIANT_CELLS = 256

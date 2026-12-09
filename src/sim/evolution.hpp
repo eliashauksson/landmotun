@@ -47,9 +47,9 @@
 //      with erosion.k_sediment for sediment, in that order. If both are 0, there
 //      is no erosion and no deposition. Otherwise ONE EROSION
 //      (sim/erosion.hpp) acts on the ground, with the routing, area and counts
-//      of step 1, the sediment at the start of the step (THE TWO MATERIALS)
-//      and, on rock layers, the factors of the bedrock and offsets of the
-//      step's start (sim/geology.hpp):
+//      of step 1, the sediment at the start of the step (THE TWO MATERIALS,
+//      THE COLUMN) and, on rock layers, the bedrock and offsets of the step's
+//      start (sim/geology.hpp):
 //      it starts from the ground at the start of the step, and its
 //      h_up is that ground plus rise on every cell that is not base level
 //      (h_up = ground + rise, which with sediment can differ by rounding from
@@ -62,7 +62,7 @@
 //      split into the layers.
 //   4s. If [landslides] sediment_slope is not 0 (whatever dt_s is), LANDSLIDES
 //      (sim/landslides.hpp) on the ground as steps 2 to 4 left it, with the
-//      fill of step 1 and the rock factors of step 3 (found for the step's start).
+//      fill of step 1 and the surface rock's factors of the step's start.
 //   4a. If erosion, diffusion or landslides ran, FILLING (sim/lakes.hpp): what
 //      the lakes took from the rivers' flux (step 3), and what creep (step 4)
 //      and debris (step 4s) gave them, goes into their sediment. What creep and

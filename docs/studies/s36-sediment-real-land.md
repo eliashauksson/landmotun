@@ -1,5 +1,7 @@
 # S36: sediment study and comparison with real land
 
+**The numbers here are those of S36's rule.** The time-step dependence it found has since been fixed, which changed the results with the default config; see `time-step.md`.
+
 Run on 2026-12-08, release build, on the development machine. The measures are defined in `tools/python/landform.py`, the cases in the docstrings of the two scripts.
 
 ## How to run it

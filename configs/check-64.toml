@@ -58,8 +58,8 @@ sediment_slope = 0.0
 soft_rock_slope = 0.0
 hard_rock_slope = 0.0
 
-# Rock layers: bedrock's k is multiplied by hard_k_factor where the rock at the
-# surface is hard. The layers are bins layer_thickness_m thick, a hard_fraction
+# Rock layers: bedrock's k is multiplied by hard_k_factor where rivers cut hard
+# rock. The layers are bins layer_thickness_m thick, a hard_fraction
 # of them hard, dipping dip_deg towards the compass bearing dip_direction_deg and
 # folded by noise. Erosion cuts down into deeper layers; uplift carries them with
 # the ground. Read by Generate only. hard_fraction = 0: uniform rock.

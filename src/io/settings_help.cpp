@@ -115,10 +115,9 @@ constexpr std::array table = {
                 "long step). Lakes keep what reaches them, up to their volume; "
                 "what reaches the sea builds deltas ([delta]); what reaches an outlet is gone. Used by Play and Step; locked while playing."},
     SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year", non_negative,
-                "Erodibility of sediment, as k is of bedrock. A cell with 1 m of sediment or "
-                "more at the start of a step is cut at this value for that step, bare rock at "
-                "k, and a thinner cover in between, in proportion. Used by Play and Step; "
-                "locked while playing."},
+                "Erodibility of sediment, as k is of bedrock. A river cuts a cell's sediment "
+                "at this value until it is gone, then the rock under it at k, within one step "
+                "too. Used by Play and Step; locked while playing."},
     SettingHelp{"erosion", "g_sediment", "", RealRange{0.0, false, max_deposition_g},
                 "g on sediment: used from 1 m of cover, g on bare rock, in proportion between, "
                 "by the sediment at the start of each step. 0 for both switches deposition off. "

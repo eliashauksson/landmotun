@@ -177,6 +177,39 @@ TEST_CASE("each cell erodes at its own rock's k", "[sim][geology]") {
     CHECK(seen == std::set<double>{0.25, 1.0});
 }
 
+TEST_CASE("one step through a layer boundary is close to many short ones", "[sim][geology]") {
+    // As above, with the boundary 0.2 m under the surface of cell 1 and about
+    // three times that cut. From soft rock into hard and from hard into soft.
+    World start = flat_world(2, 3, 100.0);
+    for (int j = 0; j < 3; ++j) {
+        start.bedrock(1, j) = 110.0;
+    }
+    start.forcing = {0.0, 1.0};
+    add_layers(start, 1000.0, 0.5, 1.0 / 3.0);
+    std::set<double> seen;
+    for (int bin = 1; bin < 40; ++bin) {
+        World once = start;
+        once.geology.offset_m.fill(1000.0 * bin + 0.2 - 110.0);
+        const std::int64_t layer = lm::rock_layer(once.geology, 1000.0 * bin + 0.2);
+        const double above = lm::layer_k_factor(once.geology, layer);
+        const double below = lm::layer_k_factor(once.geology, layer - 1);
+        if (above == below || !seen.insert(above).second) {
+            continue;
+        }
+        CAPTURE(above, below);
+        const double k = above == 1.0 ? 5.0 : 15.0;
+        World often = once;
+        step_once(once, west_outlet, one_material(k, 0.0, 1.0));
+        for (int step = 0; step < 1000; ++step) {
+            step_once(often, west_outlet, one_material(k, 0.0, 1.0), year / 1000.0);
+        }
+        const double drop = 110.0 - often.bedrock(1, 1);
+        CHECK(drop > 0.25);  // past the boundary
+        CHECK(once.bedrock(1, 1) == Approx(often.bedrock(1, 1)).margin(0.05 * drop));
+    }
+    CHECK(seen.size() == 2);
+}
+
 TEST_CASE("harder rock makes a steady slope steeper, by its factor", "[sim][geology][analytic]") {
     // Steady: factor * k A^m S^n = U.
     constexpr int cells = 12;

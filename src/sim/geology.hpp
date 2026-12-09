@@ -1,7 +1,7 @@
 #pragma once
 
 // Rock hardness (M4, S34): layers of hard and soft bedrock, tilted and folded.
-// Hardness is a factor on bedrock's k (sim/erosion.hpp, THE TWO MATERIALS), so
+// Hardness is a factor on bedrock's k (sim/erosion.hpp, THE COLUMN), so
 // it changes from cell to cell and, as erosion cuts down, with depth.
 //
 // FROZEN DEFINITION, since saved worlds and replayed runs depend on it.
@@ -28,16 +28,19 @@
 // THE ROCK AT THE SURFACE of cell k:
 //   zr    = bedrock[k] + offset_m[k]
 //   layer = std::floor(zr / layer_thickness_m), held within +/- 9e18
+// and the factor of a layer is
 //   h     = mix(std::uint64_t(std::int64_t(layer)) ^ salt)
 //   hard  = unit(h) < hard_fraction
 //   factor = hard_k_factor if hard, else exactly 1.0
 // zr is the height of the surface in the rock's own frame. Layers are bins of
 // one thickness, each hard or soft on its own, so runs of like bins give layers
-// of different thickness, and they never run out.
+// of different thickness, and they never run out. Below the surface of a cell lie
+// the layers layer - 1, layer - 2, and so on, which erosion reaches within a step
+// (THE COLUMN, sim/erosion.hpp).
 //
 // UPLIFT. Where a step raises a cell's bedrock by its rise (CellRise,
 // sim/uplift.hpp), it lowers the cell's offset by the same, after the factors
-// of the step were found. So uplift moves a cell's rock and its layers
+// of the step were found and after its erosion was solved. So uplift moves a cell's rock and its layers
 // together (zr stays, to rounding), whatever raised or did not raise it in
 // earlier steps, and only erosion brings other layers to the top.
 
@@ -67,6 +70,11 @@ Geology make_geology(const Field2D<double>& grid, std::uint64_t seed, const Geol
 // Throws std::invalid_argument unless geology is uniform, or its numbers are in
 // their ranges and its offsets finite and on the grid of `grid`.
 void check_geology(const Geology& geology, const Field2D<double>& grid);
+
+// The layer that height zr of the rock's own frame is in, and a layer's factor,
+// by THE ROCK AT THE SURFACE. geology must not be uniform.
+std::int64_t rock_layer(const Geology& geology, double zr);
+double layer_k_factor(const Geology& geology, std::int64_t layer);
 
 // The factor of cell k, by THE ROCK AT THE SURFACE. geology must not be uniform
 // and must pass check_geology for this bedrock.

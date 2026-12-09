@@ -39,10 +39,11 @@ fade_offshore_m = 5000.0
 # year, so 1/yr at m = 0.5, whatever n is. n is 0.5 to 4; n = 1 is the direct
 # solver. g is river deposition (Yuan et al. 2019), no unit, 0 to 10; about 1 and
 # above makes a step several times slower, and a large g with a long step can be
-# refused. k and g are bedrock's, k_sediment and g_sediment sediment's: a cell
-# takes sediment's values for a step if it starts it under 1 m of sediment or
-# more, bedrock's if bare, and in between in proportion. Both k at 0 switch
-# erosion off, both g at 0 deposition.
+# refused. k and g are bedrock's, k_sediment and g_sediment sediment's. Sediment
+# is cut at k_sediment until it is gone, then the rock under it at k. g is taken
+# for a step from the sediment a cell starts it with: sediment's from 1 m of
+# cover, bedrock's if bare, in between in proportion. Both k at 0 switch erosion
+# off, both g at 0 deposition.
 [erosion]
 k = 1.0e-5
 m = 0.5
@@ -72,8 +73,8 @@ sediment_slope = 0.6
 soft_rock_slope = 0.8
 hard_rock_slope = 1.5
 
-# Rock layers: bedrock's k is multiplied by hard_k_factor where the rock at the
-# surface is hard. The layers are bins layer_thickness_m thick, a hard_fraction
+# Rock layers: bedrock's k is multiplied by hard_k_factor where rivers cut hard
+# rock. The layers are bins layer_thickness_m thick, a hard_fraction
 # of them hard, dipping dip_deg towards the compass bearing dip_direction_deg and
 # folded by noise. Erosion cuts down into deeper layers; uplift carries them with
 # the ground. Read by Generate only. hard_fraction = 0: uniform rock.
