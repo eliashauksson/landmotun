@@ -58,10 +58,7 @@ namespace lm {
 // What a run needs besides the world.
 struct RunSettings {
     BoundaryConfig boundary;
-    ErosionConfig erosion;
-    HillslopeConfig hillslope;
-    DeltaConfig delta;
-    LandslideConfig landslides;
+    Processes processes;
     double dt_s = 0.0;        // length of a step, seconds
     std::string config_text;  // the record that goes into the maps of the run
 };

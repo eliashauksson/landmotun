@@ -84,9 +84,8 @@ void add_step(RunResult& result, const StepReport& step) {
 bool RunResult::rock_balances() const { return std::abs(rock.residual()) <= rock_limit_m3; }
 
 RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
-              const ErosionConfig& erosion, const HillslopeConfig& hillslope,
-              const DeltaConfig& delta, const LandslideConfig& landslides, double dt_s,
-              std::int64_t steps, const GroundWater* water) {
+              const Processes& processes, double dt_s, std::int64_t steps,
+              const GroundWater* water) {
     if (steps < 0) {
         throw std::invalid_argument("run: the number of steps must not be negative");
     }
@@ -103,8 +102,8 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         commands.apply_due(world.forcing, world.time_s, dt_s);
         step_timings.clear();
         // The water handed in is of the first step's ground only.
-        const StepReport step = advance(world, boundary, erosion, hillslope, delta, landslides,
-                                        dt_s, step_timings, std::exchange(water, nullptr));
+        const StepReport step = advance(world, boundary, processes, dt_s, step_timings,
+                                        std::exchange(water, nullptr));
         add_step(result, step);
         rounding_m3.add(step.rounding_m3);
         for (const Timing& timing : step_timings) {

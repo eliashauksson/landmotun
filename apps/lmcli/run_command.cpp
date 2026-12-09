@@ -217,9 +217,8 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
     const lm::Forcing forcing = world.forcing;
     const double start_s = world.time_s;
     lm::CommandQueue commands;
-    const lm::RunResult result = lm::run(world, commands, config.boundary, config.erosion,
-                                         config.hillslope, config.delta,
-                                         config.landslides, dt_s, steps);
+    const lm::RunResult result =
+        lm::run(world, commands, config.boundary, config.processes(), dt_s, steps);
     const bool water_balanced = save_run(world, config, save_path, save_routing);
 
     const lm::Field2D<double>& z = world.bedrock;

@@ -282,8 +282,9 @@ TEST_CASE("landslides: wrong inputs are refused before anything changes", "[sim]
     lm::World world = flat_world(9, 9, 100.0);
     std::vector<lm::Timing> timings;
     for (const double bad : {-1.0, 101.0, std::nan("")}) {
-        CHECK_THROWS_AS(lm::advance(world, all_outlet, no_erosion, {0.0}, {0.001, 0.05},
-                                    {0.5, bad, 1.0}, year, timings),
+        CHECK_THROWS_AS(lm::advance(world, all_outlet,
+                                    {no_erosion, {0.0}, {0.001, 0.05}, {0.5, bad, 1.0}}, year,
+                                    timings),
                         std::invalid_argument);
     }
     CHECK(world.time_s == 0.0);
@@ -294,8 +295,9 @@ TEST_CASE("a run with landslides split in two matches one in one piece", "[sim][
     const lm::World start = lm::generate_world(config);
     const auto run = [&](lm::World& world, int steps) {
         lm::CommandQueue commands;
-        return lm::run(world, commands, config.boundary, one_material(1e-5, 0.5, 1.0), {0.01},
-                       {0.001, 0.05}, {0.05, 0.1, 0.2}, 1000.0 * year, steps);
+        return lm::run(world, commands, config.boundary,
+                       {one_material(1e-5, 0.5, 1.0), {0.01}, {0.001, 0.05}, {0.05, 0.1, 0.2}},
+                       1000.0 * year, steps);
     };
     lm::World whole = start;
     CHECK(run(whole, 6).slid_cells > 0);

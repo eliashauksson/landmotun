@@ -168,6 +168,15 @@ struct GeologyConfig {
 
 inline constexpr double max_dip_deg = 89.0;
 
+// The configs of the processes a step runs. Like each of its parts, it belongs
+// to a run, not to the world.
+struct Processes {
+    ErosionConfig erosion;
+    HillslopeConfig hillslope;
+    DeltaConfig delta;
+    LandslideConfig landslides;
+};
+
 struct Config {
     MapConfig map;
     TerrainConfig terrain;
@@ -182,6 +191,7 @@ struct Config {
     GeologyConfig geology;
 
     bool operator==(const Config&) const = default;
+    Processes processes() const { return {erosion, hillslope, delta, landslides}; }
 };
 
 }  // namespace lm

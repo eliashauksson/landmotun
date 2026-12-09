@@ -634,7 +634,7 @@ Added 2026-12-08 at the user's request, after S36 (`docs/studies/s36-sediment-re
 
 ## E1: Engine check (2 steps)
 
-Drafted in S37, not yet approved. PLAN.md's check for E1: a script creates, runs, edits and reads a world without the app. Decision D2 chose a simulation library with the app and `lmcli` as clients, and Python bindings "once the API settles (after about M4)". E1 is the first review of that interface: it tidies what two real clients show to be awkward and adds a script as a third client. It adds no process and no engine feature (PLAN.md §5, over-engineering: extract interfaces from working code).
+Drafted in S37, approved 2026-12-09. PLAN.md's check for E1: a script creates, runs, edits and reads a world without the app. Decision D2 chose a simulation library with the app and `lmcli` as clients, and Python bindings "once the API settles (after about M4)". E1 is the first review of that interface: it tidies what two real clients show to be awkward and adds a script as a third client. It adds no process and no engine feature (PLAN.md §5, over-engineering: extract interfaces from working code).
 
 **Where things stand (S37).** The clients of `lm_sim` and `lm_io` are `lmcli` (`run_command.cpp`), `lm_session`'s worker (`sim_thread.cpp`), 17 call sites in 11 test files, and Python, which only reads snapshots (`lmio.py`) and checks them (`check_*.py`). `advance` and `run` take the world, the boundary and four process configs one by one (erosion, hillslope, delta, landslides). A running world can be edited by two commands only: the uplift rate and the rain (`sim/commands.hpp`). Nothing in Python creates or steps a world.
 
@@ -643,6 +643,7 @@ Drafted in S37, not yet approved. PLAN.md's check for E1: a script creates, runs
   - Write down how each client creates, steps, edits, saves and reads a world, and where they repeat each other or work around the library. Output: `docs/engine-api.md`, a page per call chain, with what is stable and what is not.
   - Change what two or more clients would gain from, and nothing for a later use. The candidates the S28 and S35 reviews left: one struct for the process configs that `advance` and `run` take (two production callers and 17 test call sites); `StepReport` copied into `RunResult` field by field; `parse_stored_config`'s splices into old config text.
 - **Decide at the start of the step:** which candidates are worth their churn; whether a snapshot should carry the run's process configs, so that `lmcli run --from` needs fewer arguments.
+- **Decided** (user, 2026-12-09): only the one struct (`Processes`); the report copies and the splices stay (`docs/engine-api.md`, "Reviewed and left"). Snapshots do not carry the process configs.
 - **Watch out for:** every change keeps results bit for bit (compare saved `lmcli run` outputs and `check_step.py`, as S37 did); a header's comments are the definitions, so move them with the code.
 - **Tests:** the existing ones, edited for the new signatures; no new behaviour.
 - **Done when:** `docs/engine-api.md` is written; the tests pass; saved outputs from before and after match bit for bit; `STATUS.md`'s lists of interface leftovers are cleared or kept with a reason.

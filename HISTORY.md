@@ -534,3 +534,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Conventions:** four 3D rules merged into one bullet pointing at the tests. **Reviews:** `/code-review high` (no bugs, 7 nits fixed) and `/simplify`.
   - **Plan:** decision D16 added for deltas. E1 drafted (E1a interface review, E1b a script drives a world).
   - Not checked: the app at 16384²; `--check-shading` on other GPUs; ThreadSanitizer after the refactors.
+- E1a (interface review): approved 2026-12-09. 475 tests, passing in debug.
+  - **Decided** (user): of the three candidates only the one struct for the process configs; snapshots do not carry the processes.
+  - **Built:** `Processes` and `Config::processes()` (`core/config.hpp`), taken by `advance` and `run` and held by `RunSettings`; `docs/engine-api.md`.
+  - **Left, with reasons** (`docs/engine-api.md`): the report field copies, `check_erosion_overflow`'s F and G, the splices in `parse_stored_config`, a refused late step saving nothing.
+  - **Same results:** `generate`, `run` and `run --from` on default, check-64 and a two-materials variant of it: all snapshot fields and scalars, exports and logs (timings removed) the same; only the version string gained `-dirty`.
+  - **Reviews:** `/code-review medium`, no bugs, 5 nits fixed (one older). `/simplify` skipped (under 500 lines). `landmotun --smoke` 22 checks.
+  - Not checked: ThreadSanitizer; `--check-shading` (rendering unchanged).

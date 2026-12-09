@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S37 is done and merged; M4 is complete (tag `m4`), as are M0, M1, M1b, M2 and M3 (tags `m0` to `m3`). The E1 steps are drafted in `IMPLEMENTATION.md` and wait for approval.
+E1a (interface review) is done and merged; E1b is next. M4 is complete (tag `m4`), as are M0 to M3.
 
 ## Done
 
@@ -54,6 +54,7 @@ S37 is done and merged; M4 is complete (tag `m4`), as are M0, M1, M1b, M2 and M3
 - S36: sediment study over time steps and cell sizes and a comparison with real land (`docs/studies/s36-sediment-real-land.md`), a model card (`docs/models/sediment.md`), `lmcli route --heights`. Found: results depend strongly on `dt`, and hillslopes are far steeper than real ones (Open questions). 465 tests. Approved 2026-12-08.
 - Time-step step: the dependence on `dt` fixed by splitting each river step at material boundaries. 475 tests. Approved 2026-12-09.
 - S37: buffer step and M4 review. Four bit-for-bit refactors (`sim/run.cpp`, `settings_controls.cpp`, `check_step.py` in five files, `drawn_water` once), every Not-yet-checked entry closed, Conventions merged, E1 drafted. 475 tests. Approved 2026-12-09; `m4` tagged.
+- E1a: interface review. `advance` and `run` take one `Processes` struct; `docs/engine-api.md` says which client calls what and what is stable; results unchanged. 475 tests. Approved 2026-12-09.
 
 ## Not yet checked
 
@@ -109,7 +110,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The user approves, changes or rejects the drafted E1 steps (`IMPLEMENTATION.md`); then E1a starts.
+E1b (a script drives a world, `IMPLEMENTATION.md`; what it lacks today is in `docs/engine-api.md`).
 
 ## Open questions
 
@@ -120,7 +121,7 @@ The user approves, changes or rejects the drafted E1 steps (`IMPLEMENTATION.md`)
 - The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`core/view3d.hpp`, `min_drawn_depth_m`).
 - S35, not built: creep still rounds bare rock and wears cliffs down; no random or triggered slides; no limit that depends on a face's height or cohesion; no debris flows.
 - S35, speed and memory left by `/simplify` (estimates): `LandslideSpace` (41 bytes a cell) is made and zeroed in every step, outside the stage's timer (about 10 % of a 4096² run and 0.7 GiB of peak); it could borrow `step.surface` and `step.space` (256 MiB), leave untouched pages unzeroed, or be kept by `run`; `stable_height` could take the least neighbour per distance before adding.
-- S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); the process configs are passed to `advance` and `run` one by one; `StepReport` copies `LandslideReport` field by field.
+- S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); `StepReport` copies `LandslideReport` field by field (kept at E1a: internal to `lm_sim`).
 
 - Time-step step, left: split `g` as `k` is (not needed at the default g = 0); count what a step deposits as sediment in the column; a split that follows the passes while still converging; landslides keep the rock limit of the step's start.
 - S36, found by the comparison: hillslopes are steeper than on real land at 100 and 200 m cells (median 1.2 to 2.6 times after the time-step step). Candidates, untested: stronger creep, a channel head area below which stream power does not act, lower landslide limits.
@@ -128,15 +129,15 @@ The user approves, changes or rejects the drafted E1 steps (`IMPLEMENTATION.md`)
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
 - Speed and memory left over (speed step): lake depth, drainage area and discharge are stored though they could be computed again exactly (about 0.25 GiB at 4096² per copy of the water, estimated); the app holds several copies of the world, and diffusion a full working copy where two rows would do (a few hundred MiB, estimated; better looked at in or after M4, which adds sediment); Export at 4096² takes about 10 s in `lmcli generate`, mostly writing the PNGs, one after another; the first step after Generate or Load computes its water again.
 - Deltas and moving coasts (asked for by the user, 2026-12-03) are M4 (`IMPLEMENTATION.md`; decisions in `PLAN.md`). Research notes are in `out/research/` (not committed, claims not re-checked). Choices left open are listed under each step.
-- Kept (S28): `Drainage::upstream_cells` (the drainage definition's count, read by tests); no shared settings struct for `run`/`advance` and no shared same-grid helper (no need yet; the copies compare different things); `check_step.py` repeats `check_routing.py`'s fill-to-drainage calls; test files each read files their own way.
+- Kept (S28): `Drainage::upstream_cells` (the drainage definition's count, read by tests); no shared same-grid helper (no need yet; the copies compare different things); `check_step.py` repeats `check_routing.py`'s fill-to-drainage calls; test files each read files their own way.
 - Not done, if wanted: the worker keeps extra copies of the world (a new map carries two); diffusion's full copy of the heights (8 bytes a cell, 2 GiB at 16384², every step) could be a two-row buffer (bit identical in a throwaway benchmark), and a byte mask for fixed cells gained about 8 % there; the "stored config not used" list could come from the schema; the study runs one case at a time (about 55 min) and repeats its 176 one-step probes on every analysis.
 - S29, speed and memory not done: the three working fields are allocated every step (a workspace kept by `run` saved about 0.1 s a step at 4096²); `after_uplift` could be recomputed from the layers instead of stored (134 MB at 4096², at some cost in time).
-- S29, for a buffer step: `StepReport` and `RunResult` copy `ErosionReport` field by field (`add_step` in `sim/run.cpp` is where `RunResult` is filled); `check_erosion_overflow` (`evolution.cpp`) repeats the F and G of `erosion.cpp`; erosion's `h_up` is `ground + rise`, and building it as the layers' sum would simplify one rounding term but change last bits; the two rise loops of `evolution.cpp` (S29) now both go through `CellRise` (S31).
-- S29: a step refused at the pass limit late in a long `lmcli run` saves nothing, and the message does not name the step or time.
+- S29, for a buffer step (the report copies and the repeated F and G were kept at E1a): `StepReport` and `RunResult` copy `ErosionReport` field by field (`add_step` in `sim/run.cpp` is where `RunResult` is filled); `check_erosion_overflow` (`evolution.cpp`) repeats the F and G of `erosion.cpp`; erosion's `h_up` is `ground + rise`, and building it as the layers' sum would simplify one rounding term but change last bits; the two rise loops of `evolution.cpp` (S29) now both go through `CellRise` (S31).
+- S29: a step refused at the pass limit late in a long `lmcli run` saves nothing, and the message does not name the step or time (left at E1a, which changes no behaviour).
 - S31, speed and memory left by `/simplify` (16384² figures are the review's estimates): the unchanging uplift map is converted and uploaded to the GPU with every picture, and copied with every `World` (2 GiB a copy; a shared pointer, as `MapData::water`, would do both); `squared_distance_to` runs on one thread (twice per Generate with a fade, 0.8 s each at 4096² in a throwaway benchmark) and `make_uplift_factor` holds about 6.5 GiB while it runs.
-- S31, for a buffer step: `with_fade_keys` (`io/config.cpp`) splices the two keys into old config text, and another new key would need its own splice; which texture an overlay needs is written in `draw_pass` and `overlay_available`; the map's grid refusal in a step comes from building `CellRise`; the "no uplift map" sentence is written in `lmcli` and `map_data.cpp`.
+- S31, for a buffer step: which texture an overlay needs is written in `draw_pass` and `overlay_available`; the map's grid refusal in a step comes from building `CellRise`; the "no uplift map" sentence is written in `lmcli` and `map_data.cpp`.
 - S34, speed and memory left by `/simplify` (not measured): `Geology::offset_m` (8 bytes a cell) is copied with every `World`; the app builds a double field of factors on the UI thread for every picture, though the overlay needs only hard or not; a step holds doubles for a two-valued factor; `check_geology` scans the offsets twice in an eroding step; the hardness texture is R32F where R8 would do.
-- S32 and S33, for a buffer step: `parse_stored_config` (`io/config.cpp`) holds splices into old config text (`[delta]`, the fade keys, the sediment's `k` and `g`, and since S34 `[geology]`); another new key would need one more.
+- S31 to S33, kept at E1a (`docs/engine-api.md`): `parse_stored_config` (`io/config.cpp`) holds splices into old config text (`[delta]`, the fade keys, the sediment's `k` and `g`, `[geology]` since S34 and `[landslides]` since S35); another new key would need one more (`with_keys`).
 - S32 review: `fill_lakes` still allocates after a step has begun to change the world (the delta stage does not), so a `bad_alloc` there would leave it half stepped (not seen).
 - S32, left by `/simplify`: the ledger's extra rounding term in `apply_deltas` could become a sum of the sizes of all output terms in `run`; `RiverMouths::add` is a binary search per creep contact into the sea (not measured); the fans' list of queued cells could go; `Sea` in `test_deltas.cpp` could be built on `flat_world`; the ledger test of `test_deltas.cpp` takes 9 s in debug.
 - 3D shading check: its camera set-up repeats `TerrainRenderer::draw` on purpose. `Reference::shade` is 73 lines and follows `terrain.frag`'s `main`.

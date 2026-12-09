@@ -245,8 +245,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
         lm::CommandQueue commands;
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
-        lm::run(made.stepped, commands, large.boundary, large.erosion, large.hillslope, large.delta,
-                large.landslides, dt_s, 3);
+        lm::run(made.stepped, commands, large.boundary, large.processes(), dt_s, 3);
         return made;
     };
     const Results one = results(1);
