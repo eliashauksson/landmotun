@@ -127,5 +127,5 @@ inline lm::StepReport step_once(lm::World& world, const lm::BoundaryConfig& boun
                                 const lm::ErosionConfig& erosion, double dt_s = year,
                                 const lm::HillslopeConfig& creep = no_creep) {
     std::vector<lm::Timing> timings;
-    return lm::advance(world, boundary, erosion, creep, test_delta, no_slides, dt_s, timings);
+    return lm::advance(world, boundary, {erosion, creep, test_delta, no_slides}, dt_s, timings);
 }

@@ -172,7 +172,7 @@ TEST_CASE("with two materials the ledger closes and a split run matches", "[sim]
         World first = whole;
         lm::CommandQueue none;
         const lm::RunResult result =
-            lm::run(whole, none, config.boundary, erosion, creep, test_delta, no_slides,
+            lm::run(whole, none, config.boundary, {erosion, creep, test_delta, no_slides},
                     700.0 * year, 30);
         CAPTURE(result.rock.residual(), result.rock_limit_m3, result.most_passes);
         CHECK(result.rock_balances());
@@ -181,17 +181,16 @@ TEST_CASE("with two materials the ledger closes and a split run matches", "[sim]
         CHECK(std::ranges::all_of(whole.sediment.values(), [](double s) { return s >= 0.0; }));
         // The materials differ, so the result is not that of one material.
         World one = first;
-        lm::run(one, none, config.boundary,
-                one_material(erosion.k, erosion.m, erosion.n,
-                             erosion.g), creep, test_delta, no_slides,
-                700.0 * year, 30);
+        const lm::ErosionConfig same =
+            one_material(erosion.k, erosion.m, erosion.n, erosion.g);
+        lm::run(one, none, config.boundary, {same, creep, test_delta, no_slides}, 700.0 * year, 30);
         CHECK_FALSE(std::ranges::equal(one.bedrock.values(), whole.bedrock.values()));
 
-        lm::run(first, none, config.boundary, erosion, creep, test_delta, no_slides, 700.0 * year,
+        lm::run(first, none, config.boundary, {erosion, creep, test_delta, no_slides}, 700.0 * year,
                 13);
         World second = save_and_load(first, "materials_split.lmsnap");
-        lm::run(second, none, config.boundary, erosion, creep, test_delta, no_slides, 700.0 * year,
-                17);
+        lm::run(second, none, config.boundary, {erosion, creep, test_delta, no_slides},
+                700.0 * year, 17);
         check_same(second, whole);
     }
 }
@@ -236,8 +235,9 @@ TEST_CASE("deposition converges where a step is split", "[sim][materials]") {
                     REQUIRE(world.geology.uniform() == !layered);
                     lm::CommandQueue none;
                     lm::RunResult result;
-                    CHECK_NOTHROW(result = lm::run(world, none, config.boundary, law, {0.5},
-                                                   test_delta, no_slides, 1000.0 * year, 100));
+                    CHECK_NOTHROW(result = lm::run(world, none, config.boundary,
+                                                   {law, {0.5}, test_delta, no_slides},
+                                                   1000.0 * year, 100));
                     CHECK(result.rock_balances());
                     CHECK(result.most_passes <= 30);
                 }

@@ -475,16 +475,15 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
 
 }  // namespace
 
-StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
-                   const HillslopeConfig& hillslope, const DeltaConfig& delta,
-                   const LandslideConfig& landslides, double dt_s, std::vector<Timing>& timings,
-                   const GroundWater* water) {
-    PreparedStep step = prepare_step(world, boundary, erosion, hillslope, delta, landslides, dt_s,
-                                     water, timings);
+StepReport advance(World& world, const BoundaryConfig& boundary, const Processes& processes,
+                   double dt_s, std::vector<Timing>& timings, const GroundWater* water) {
+    PreparedStep step =
+        prepare_step(world, boundary, processes.erosion, processes.hillslope, processes.delta,
+                     processes.landslides, dt_s, water, timings);
     // Only the erosion's passes can still throw, before anything has changed, so
     // the world is changed whole or not at all.
-    const StepReport report =
-        apply_step(world, step, boundary, erosion, delta, landslides, timings);
+    const StepReport report = apply_step(world, step, boundary, processes.erosion,
+                                         processes.delta, processes.landslides, timings);
     world.time_s += dt_s;
     return report;
 }

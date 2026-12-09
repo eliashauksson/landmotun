@@ -22,8 +22,8 @@ constexpr double longest_wait_s = 1e9;
 }  // namespace
 
 RunSettings run_settings(const Config& config) {
-    return {config.boundary, config.erosion, config.hillslope, config.delta, config.landslides,
-            config.time.dt_yr * seconds_per_year, format_config(config, resolved_config_header())};
+    return {config.boundary, config.processes(), config.time.dt_yr * seconds_per_year,
+            format_config(config, resolved_config_header())};
 }
 
 SimThread::SimThread() : thread_([this] { work(); }) {}
@@ -259,9 +259,8 @@ void SimThread::take_step(std::unique_lock<std::mutex>& lock) {
                 change.time_s = world_->time_s;
                 commands.push(change);
             }
-            const RunResult result = run(*world_, commands, settings.boundary, settings.erosion,
-                                         settings.hillslope, settings.delta,
-                                         settings.landslides, settings.dt_s, 1, water_.get());
+            const RunResult result = run(*world_, commands, settings.boundary,
+                                         settings.processes, settings.dt_s, 1, water_.get());
             // The ground has changed. After a refused step it has not, and the
             // water stays for the next.
             water_.reset();

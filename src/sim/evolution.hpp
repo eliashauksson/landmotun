@@ -223,9 +223,8 @@ struct StepReport {
 // no time. water is only read, and only fill, routing.receiver, routing.stack
 // and drainage of it (so the rest of the routing may have been dropped); it
 // must not change during the call.
-StepReport advance(World& world, const BoundaryConfig& boundary, const ErosionConfig& erosion,
-                   const HillslopeConfig& hillslope, const DeltaConfig& delta,
-                   const LandslideConfig& landslides, double dt_s, std::vector<Timing>& timings,
+StepReport advance(World& world, const BoundaryConfig& boundary, const Processes& processes,
+                   double dt_s, std::vector<Timing>& timings,
                    const GroundWater* water = nullptr);
 
 struct RunResult {
@@ -281,9 +280,7 @@ struct RunResult {
 // world restores the forcing itself. water is handed to the first step (see
 // advance).
 RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& boundary,
-              const ErosionConfig& erosion, const HillslopeConfig& hillslope,
-              const DeltaConfig& delta, const LandslideConfig& landslides, double dt_s,
-              std::int64_t steps,
+              const Processes& processes, double dt_s, std::int64_t steps,
               const GroundWater* water = nullptr);
 
 // The number of steps of dt_yr years that make up `years`. years / dt_yr must

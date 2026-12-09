@@ -221,6 +221,7 @@ tools/.venv/bin/python -I tools/python/compare_real_land.py      # downloads ele
 | `apps/` | `landmotun` (app) and `lmcli` (command line) |
 | `tests/`, `tools/python/` | Tests, independent checks and analysis scripts |
 | `docs/models/` | One model card per process |
+| `docs/engine-api.md` | How the programs use the library, and what is stable |
 
 ## Accuracy and limits
 
@@ -244,6 +245,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed. Next: an engine check (E1: tidy the library interface and drive a world from a Python script; drafted in `IMPLEMENTATION.md`, not yet approved). Later milestones include editing brushes, climate, snow and glaciers. Better rivers on flatter ground are also wished for, with no milestone yet.
+Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed. Now: an engine check (E1). Its first step reviewed the [library interface](docs/engine-api.md); next, a Python script drives a world. Later milestones include editing brushes, climate, snow and glaciers. Better rivers on flatter ground are also wished for, with no milestone yet.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)
