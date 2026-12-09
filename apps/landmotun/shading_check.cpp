@@ -177,7 +177,7 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
         inverse_land_height_ = 1.0 / (map.max_elevation_m() - lm::sea_level_m);
     }
     for (std::size_t k = 0; k < water_.size(); ++k) {
-        water_.values()[k] = lm::water_value(scene.fill.lake_depth.values()[k],
+        water_.values()[k] = lm::drawn_water(scene.fill.lake_depth.values()[k],
                                              scene.fill.sea.values()[k] != 0);
     }
     const int nx = extent.nx;

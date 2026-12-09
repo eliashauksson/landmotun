@@ -2,7 +2,8 @@
 # drawing. The only target that links SDL.
 add_executable(landmotun
     app_window.cpp app_window.hpp controls.cpp controls.hpp help.cpp help.hpp main.cpp
-    run_controls.cpp run_controls.hpp shading_check.cpp shading_check.hpp
+    run_controls.cpp run_controls.hpp settings_controls.cpp settings_controls.hpp
+    shading_check.cpp shading_check.hpp
     shading_scenes.cpp shading_scenes.hpp smoke.cpp smoke_checks.cpp smoke.hpp view_input.cpp view_input.hpp)
 target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_io lm_session lm_render lm_imgui SDL3::SDL3-static lm_options)

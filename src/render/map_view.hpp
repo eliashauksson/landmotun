@@ -15,8 +15,8 @@
 // flat sea blue and a lake a flat blue, darker the deeper, with no hillshade.
 // The 3D view reads the same texture. It takes 4 more bytes per cell of GPU
 // memory. If the GPU cannot hold it, the map is shown without water
-// (has_water_overlay). A lake shallower than 0.5 m is drawn as dry
-// ground (SHALLOW LAKES in map_view.cpp): pits in a filled lake bed come and go.
+// (has_water_overlay). A lake shallower than min_drawn_depth_m is drawn as dry
+// ground (SHALLOW LAKES in core/view3d.hpp): pits in a filled lake bed come and go.
 //
 // DRAINAGE. One of two overlays can show the drainage area, never on sea:
 // rivers (cells with at least the threshold area in a flat river blue, darker

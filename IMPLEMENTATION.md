@@ -630,7 +630,36 @@ Added 2026-12-08 at the user's request, after S36 (`docs/studies/s36-sediment-re
 ### S37: Buffer and M4 review
 - Finish any overruns and tidy up.
 - You review the whole milestone, then tag `m4`.
-- Claude drafts the E1 steps for your approval.
+- Claude drafts the E1 steps for your approval (below, drafted 2026-12-09).
+
+## E1: Engine check (2 steps)
+
+Drafted in S37, not yet approved. PLAN.md's check for E1: a script creates, runs, edits and reads a world without the app. Decision D2 chose a simulation library with the app and `lmcli` as clients, and Python bindings "once the API settles (after about M4)". E1 is the first review of that interface: it tidies what two real clients show to be awkward and adds a script as a third client. It adds no process and no engine feature (PLAN.md §5, over-engineering: extract interfaces from working code).
+
+**Where things stand (S37).** The clients of `lm_sim` and `lm_io` are `lmcli` (`run_command.cpp`), `lm_session`'s worker (`sim_thread.cpp`), 17 call sites in 11 test files, and Python, which only reads snapshots (`lmio.py`) and checks them (`check_*.py`). `advance` and `run` take the world, the boundary and four process configs one by one (erosion, hillslope, delta, landslides). A running world can be edited by two commands only: the uplift rate and the rain (`sim/commands.hpp`). Nothing in Python creates or steps a world.
+
+### E1a: Interface review
+- **Tasks**
+  - Write down how each client creates, steps, edits, saves and reads a world, and where they repeat each other or work around the library. Output: `docs/engine-api.md`, a page per call chain, with what is stable and what is not.
+  - Change what two or more clients would gain from, and nothing for a later use. The candidates the S28 and S35 reviews left: one struct for the process configs that `advance` and `run` take (two production callers and 17 test call sites); `StepReport` copied into `RunResult` field by field; `parse_stored_config`'s splices into old config text.
+- **Decide at the start of the step:** which candidates are worth their churn; whether a snapshot should carry the run's process configs, so that `lmcli run --from` needs fewer arguments.
+- **Watch out for:** every change keeps results bit for bit (compare saved `lmcli run` outputs and `check_step.py`, as S37 did); a header's comments are the definitions, so move them with the code.
+- **Tests:** the existing ones, edited for the new signatures; no new behaviour.
+- **Done when:** `docs/engine-api.md` is written; the tests pass; saved outputs from before and after match bit for bit; `STATUS.md`'s lists of interface leftovers are cleared or kept with a reason.
+
+### E1b: A script drives a world
+- **Tasks**
+  - A Python script, `tools/python/drive_world.py`, that makes a small world from a config, steps it, changes the uplift rate and the rain part-way, reads the fields and the rock ledger after each stage, and saves a snapshot; with the same config it matches `lmcli run` bit for bit.
+  - Whatever `lmcli` or the library lacks for that, as small as it can be.
+- **Decide at the start of the step:** the way the script reaches the library, from three:
+  1. **`lmcli` as a subprocess plus `lmio`** (no new dependency; creating is `generate`, stepping is `run --from`; edits would need `lmcli run` to read commands from a file);
+  2. **a C interface the script loads with `ctypes`** (PLAN.md D2 option B: no dependency, a stable surface to keep up);
+  3. **a binding library** (pybind11: a dependency, a licence to record in `THIRD_PARTY.md`, and D13's rule on borrowing applies).
+
+  Recommended: 1 first, because it needs no new library, and it shows what the API lacks; move to 2 only if the script cannot do its job through files.
+- **Watch out for:** the script must not re-implement a process (`check_*.py` already do, as checks); a world saved and loaded through files must equal one stepped in memory; `lmcli run --from` takes its process configs from the config, not the snapshot (`docs/conventions.md`), so the script passes one.
+- **Tests:** the script's comparison with `lmcli run` runs in `ctest` on `check-64`, like the other Python checks.
+- **Done when:** the script runs and `ctest` runs it; its README section shows the calls; the decision is recorded in `PLAN.md`'s decision log.
 
 ## Later milestones (steps written when M4 is done)
 
@@ -639,9 +668,13 @@ PLAN.md §4 covers these:
 - **M5:** sandbox brushes.
 - **G1:** GPU benchmark.
 - **M6:** climate, including your own FFT.
-- **M7 and later.**
+- **M7:** seasons and snow.
+- **M7b:** glaciers.
+- **M8 and later.**
 
 Later sediment work with no step yet: depth-dependent marine diffusion, spreading flow on delta tops, avulsion, sea level change, and sinking under a delta's weight. Waves are M10.
+
+Better rivers on flatter ground have no step or milestone yet (PLAN.md §4).
 
 ## Verification: how each milestone is confirmed
 

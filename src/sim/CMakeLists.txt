@@ -31,6 +31,7 @@ add_library(lm_sim STATIC
     neighbours.hpp
     noise.cpp
     noise.hpp
+    run.cpp
     terrain.cpp
     terrain.hpp
     uplift.cpp

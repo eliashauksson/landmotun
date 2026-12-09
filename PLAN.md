@@ -33,6 +33,8 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-04 | M4: sediment reaching an outlet cell on the map edge **leaves the map** | Counted in the rock ledger |
 | 2026-12-08 | 3D view: **vertical exaggeration starts at 2×** | Replaces 1× (S14). 1× is still true scale, and any other value is still shown on screen. |
 | 2026-12-08 | M4: **the time-step dependence is fixed in its own step before S37** | Found by S36: with rock layers and softer sediment, results change strongly with `dt`. Fixed before `m4` is tagged. |
+| 2026-12-08 | **Glaciers are in scope** (M7b): how they grow and melt, and how they shape the rock | Wished by the user. Replaces "not in your vision" (§3.6). |
+| 2026-12-08 | **Better rivers on flatter ground** are wished for | Too many rivers run side by side instead of merging into bigger ones, and they are too straight with odd angles. No milestone or method chosen yet (§4). |
 
 ---
 
@@ -96,6 +98,7 @@ The boundaries between rows are gradual, and my cell-size limits later in this d
 | D13 | Build vs borrow | Write the core processes; borrow infrastructure; use research codes as references |
 | D14 | Saves and reproducibility | Versioned binary snapshots plus a human-readable text config |
 | D15 | Tooling | CMake, a small test framework, git, field inspector from the start |
+| D16 | Deltas and moving coasts (M4, added 2026-12-03 at the user's request) | Rivers deposit into the sea as fans that build new land; lakes fill to their spill level; both are in the ledger. Built in S32 and S33; choices are in `IMPLEMENTATION.md` and `docs/models/sediment.md`. M4 ran 9 steps plus the added ones against 6 to 10 sessions planned |
 
 ---
 
@@ -483,7 +486,7 @@ Suggested ladder: parametric → linear orographic → stochastic variability �
 | Snowpack state | Single water-equivalent field; add density or cold content; multilayer | O(N) | Anderson 1976 |
 | Avalanches and sliding | Slope-threshold redistribution | Like thermal erosion | Bernhardt & Schulz 2010 (SnowSlide); ✓ Cordonnier et al. 2018 |
 | Wind drift | Transport by the wind field | O(N) per step plus wind | Liston & Sturm 1998 (SnowTran-3D) |
-| Glaciers (not in your vision) | Shallow-ice flow and glacial erosion | Stiff, diffusion-like; costly | ✓ Cordonnier et al. 2023 |
+| Glaciers (M7b) | Shallow-ice flow and glacial erosion | Stiff, diffusion-like; costly | ✓ Cordonnier et al. 2023 |
 
 ### 3.7 Later: biomes and vegetation
 Start with a lookup from temperature and precipitation (Whittaker or Köppen style). Later add plant competition and feedback on erosion and moisture (Deussen et al. 1998; Cordonnier et al. 2017). Leave room for per-cell vegetation cover that changes erodibility.
@@ -509,6 +512,7 @@ The order follows the decision log: regional first, terrain before general engin
 | **G1** | **Decision gate, benchmark:** one stencil kernel on scalar, SIMD+threads and GPU, timed alone **and in the whole program with simulation and drawing running together** | Measured table at three grid sizes, including frame rate and simulation speed together; GPU compute choice recorded | 2–4 | D8 |
 | **M6** | **Climate v1:** temperature, wind, orographic precipitation feeding discharge | Rain shadows visibly reshape valleys; single-ridge case checked; climate refresh rule works | 5–8 | D6, D11 |
 | **M7** | **Seasons and snow:** accumulation, degree-day melt, meltwater runoff, simple avalanching | Snow ledger closes; seasonal snow line moves; melt reaches rivers | 4–8 | D6 |
+| **M7b** | **Glaciers:** ice that grows, flows and melts; erosion of the rock beneath; moraines | Ice and rock ledgers close; a V-shaped valley becomes U-shaped; a warmer climate makes the ice retreat | not estimated | M6, M7 |
 | **M8** | **Live water** on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1) |
 | **M9** | **Local erosion and wandering rivers:** sediment transport, bank erosion, meanders or avulsion | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8 |
 | **M10** | **Coasts:** wave exposure, cliff retreat, longshore transport | Headlands retreat and beaches form; one-line test passes | 8–15 | D11; regional or local variant |
@@ -524,6 +528,8 @@ Flexibility:
 **Writing it yourself (D13):** the session counts were rough guesses made before this choice. Treat them as more likely to be too low, especially where you write your own FFT (needed by M6; check it against NumPy), noise and later physics.
 
 **A gap to accept:** under the recommended order, "rivers changing course" appears first only as drainage reorganisation (M3–M4). Visible meandering waits for M9.
+
+**Wished, not yet placed (2026-12-08):** better rivers on flatter ground. Seen by the user: too many rivers that should merge into bigger ones, too straight, odd angles. Related: the flat-bed flicker (`STATUS.md`, Known limits), "Flats and depressions" and "Grid direction artefacts" (§5), spreading flow and avulsion (`IMPLEMENTATION.md`, Later milestones), and meanders (M9).
 
 ---
 
@@ -543,7 +549,7 @@ Flexibility:
 | **Boundary artefacts** | Edges can dictate drainage; FFT methods wrap rain around the map | Padding; boundary tests; crop margins if needed |
 | **Time-scale compression** | Acceleration or averaged climate can erase flood-driven behaviour | Compare accelerated and unaccelerated runs on short cases; keep forcing distributions |
 | **Weather expectations** | Believable moving storms are much harder than believable *climate*. On small maps, most weather comes from outside. | Climate first; stochastic generator; treat dynamic atmosphere as optional |
-| **Snow that never melts** | Above the permanent snow line it grows without limit unless slides or glaciers move it | Avalanche redistribution; documented cap or sink in the ledger; glaciers out of scope |
+| **Snow that never melts** | Above the permanent snow line it grows without limit unless slides or glaciers move it | Avalanche redistribution; documented cap or sink in the ledger until glaciers (M7b) move it |
 | **Coasts** | Wave refraction, sheltering and a moving, branching shoreline are hard on a grid; long-term validation is thin | Scope as qualitative; start with exposure and retreat |
 | **Calibration and "does it look right?"** | Many interacting, weakly constrained parameters; correct code can still look dull | Dimensionally consistent presets; parameter sweeps in Python; compare with real DEMs |
 | **GPU effort** | Little visibility when debugging, driver quirks, two code versions; limited speed-up on shared memory | Gate at G1; CPU version stays the reference |

@@ -63,6 +63,21 @@ inline constexpr double water_sea = -1.0;
 // lake_depth_m must be at least 0, and 0 on sea.
 double water_value(double lake_depth_m, bool sea);
 
+// SHALLOW LAKES. Where a lake filled, the old lake bed is a flat of sediment, and
+// creep and uplift leave pits of millimetres to decimetres in it that the next fill
+// finds as lakes and fills again, one step on and one off (S30). Drawn, that
+// flickers. On a 32 kyr default map, no cell deeper than 0.5 m changed in 30 steps
+// and 0.25 m left 31 cells flipping, so a lake shallower than min_drawn_depth_m is
+// drawn as dry ground. Probes and saved fields keep the true fill.
+inline constexpr double min_drawn_depth_m = 0.5;
+
+// The water value (above) the renderers draw: a lake shallower than
+// min_drawn_depth_m is dry. The 2D and 3D views and the shading check's CPU
+// picture all take their water from it.
+inline double drawn_water(double lake_depth_m, bool sea) {
+    return water_value(lake_depth_m < min_drawn_depth_m ? 0.0 : lake_depth_m, sea);
+}
+
 // The DRAWN LEVEL of a cell, in true metres: sea level on sea, the water surface
 // z + depth on a lake, and the ground z where it is dry. shaders/terrain.vert
 // repeats it.

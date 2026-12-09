@@ -1,0 +1,312 @@
+"""What check_step.py reads and shares: the case (BEFORE and AFTER, the layers, the
+water at the start), the lakes it finds, and the numeric helpers the other modules
+share (compensated sums, the power function, the 64-bit mix).
+
+Second definition, not translated from the C++; see check_step.py."""
+
+from __future__ import annotations
+
+import math
+import tomllib
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from check_routing import (
+    EPSILON_M,
+    SEA_LEVEL_M,
+    SECONDS_PER_YEAR,
+    choose_receivers,
+    count_upstream,
+    find_sea,
+    neighbour_lists,
+    outlet_cells,
+    relax,
+)
+from lmio import Snapshot, read_snapshot
+
+
+MASK_64 = (1 << 64) - 1
+
+
+def splitmix64_mix(z: int) -> int:
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & MASK_64
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & MASK_64
+    return z ^ (z >> 31)
+
+
+@dataclass
+class Layers:
+    """The rock layers of BEFORE (geology.hpp)."""
+
+    offset: list[float]
+    salt: int
+    thickness: float
+    fraction: float
+    hard: float
+
+    def layer(self, zr: float) -> int:
+        q = zr / self.thickness
+        # Held within +/- 9e18, and NaN at the bottom, as the header says.
+        return -int(9e18) if not q > -9e18 else int(9e18) if q > 9e18 else math.floor(q)
+
+    def factor(self, layer: int) -> float:
+        h = splitmix64_mix((layer & MASK_64) ^ self.salt)
+        return self.hard if float(h >> 11) * 2.0**-53 < self.fraction else 1.0
+
+
+def read_layers(before: Snapshot) -> Layers | None:
+    """None for uniform rock."""
+    offset = before.fields.get("geology_offset_m")
+    if offset is None:
+        return None
+    return Layers(
+        offset=offset.reshape(-1).tolist(),
+        salt=int(before.scalars["geology_salt"]),
+        thickness=before.scalars["geology_layer_thickness_m"],
+        fraction=before.scalars["geology_hard_fraction"],
+        hard=before.scalars["geology_hard_k_factor"],
+    )
+
+
+def rock_factors(layers: Layers | None, bedrock: list[float]) -> list[float]:
+    """THE ROCK AT THE SURFACE of geology.hpp: each cell's factor on bedrock's k."""
+    if layers is None:
+        return [1.0] * len(bedrock)
+    return [layers.factor(layers.layer(z + o)) for z, o in zip(bedrock, layers.offset)]
+
+
+class CompensatedSum:
+    """Neumaier's sum, as core/ledger.hpp writes it."""
+
+    def __init__(self) -> None:
+        self.total = 0.0
+        self.correction = 0.0
+
+    def add(self, x: float) -> None:
+        nxt = self.total + x
+        if abs(self.total) >= abs(x):
+            self.correction += (self.total - nxt) + x
+        else:
+            self.correction += (x - nxt) + self.total
+        self.total = nxt
+
+    def value(self) -> float:
+        return self.total + self.correction
+
+
+def cpow(x: float, y: float) -> float:
+    """math.pow, with C's results for what Python raises on."""
+    try:
+        return math.pow(x, y)
+    except OverflowError:
+        return math.inf
+    except ValueError:
+        if x == 0.0 and y < 0.0:
+            return math.inf
+        raise
+
+
+class Refusal(Exception):
+    """The two snapshots cannot be compared; the text says why."""
+
+
+@dataclass
+class Case:
+    """The ground and settings of the one step, and the C++ result."""
+
+    nx: int
+    ny: int
+    dx: float
+    dt_s: float
+    bedrock: list[float]
+    sediment: list[float]
+    boundary: dict
+    k: float
+    m: float
+    n: float
+    g: float
+    k_sediment: float
+    g_sediment: float
+    diffusivity: float
+    topset: float
+    foreset: float
+    slide_slopes: tuple[float, float, float]  # sediment, soft rock, hard rock
+    uplift: float
+    factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
+    rock: list[float]  # each cell's factor on bedrock's k, from BEFORE's rock layers
+    layers: Layers | None  # those layers of BEFORE; None for uniform rock
+    start_s: float
+    after: Snapshot
+
+
+@dataclass
+class Water:
+    """Step 1: base level, fill, routing and drainage of the ground at the start."""
+
+    base: list[bool]
+    sea: list[bool]
+    filled: list[float]
+    surface: list[float]
+    receiver: list[int]
+    area: list[float]
+    upstream: list[int]  # N: the cells of the catchment, the cell included
+    lake_depth: list[float]
+    wet: list[bool]  # base level or lake
+    order: list[int]  # ascending on the routing surface: receivers first
+    donors: list[list[int]]  # of each cell, in decreasing index order
+
+
+def read_case(before_path: Path, after_path: Path) -> Case:
+    try:
+        before = read_snapshot(before_path)
+        after = read_snapshot(after_path)
+        config = tomllib.loads(after.config_text)
+        boundary = config["boundary"]
+        erosion = config["erosion"]
+        k = float(erosion["k"])
+        m = float(erosion["m"])
+        n = float(erosion["n"])
+        g = float(erosion["g"])
+        k_sediment = float(erosion["k_sediment"])
+        g_sediment = float(erosion["g_sediment"])
+        dt_s = float(config["time"]["dt_yr"]) * SECONDS_PER_YEAR
+        diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
+        topset = float(config["delta"]["topset_slope"])
+        foreset = float(config["delta"]["foreset_slope"])
+        slides = config["landslides"]
+        slide_slopes = (
+            float(slides["sediment_slope"]),
+            float(slides["soft_rock_slope"]),
+            float(slides["hard_rock_slope"]),
+        )
+        uplift = after.scalars["uplift_m_per_yr"]
+    except (OSError, ValueError, KeyError) as e:
+        raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
+    if after.time_s != before.time_s + dt_s:
+        raise Refusal(f"{after_path} is not one step of {dt_s!r} s after {before_path}")
+    if (before.nx, before.ny, before.dx_m) != (after.nx, after.ny, after.dx_m):
+        raise Refusal("the two snapshots are on different grids")
+    for name, snapshot in (("BEFORE", before), ("AFTER", after)):
+        if "bedrock" not in snapshot.fields or "sediment" not in snapshot.fields:
+            raise Refusal(f"{name} has no bedrock or sediment")
+    bedrock = before.fields["bedrock"].reshape(-1).tolist()
+    sediment = before.fields["sediment"].reshape(-1).tolist()
+    factor = before.fields.get("uplift_factor")
+    factor = None if factor is None else factor.reshape(-1).tolist()
+    if factor is not None and not all(0.0 <= f <= 1.0 for f in factor):
+        raise Refusal("the uplift map has a value outside 0 to 1")
+    if any(s < 0.0 for s in sediment):
+        raise Refusal("sediment is negative")
+    try:
+        layers = read_layers(before)
+    except KeyError as e:
+        raise Refusal(f"BEFORE has only part of the rock layers: {e!r}") from e
+    return Case(
+        nx=before.nx,
+        ny=before.ny,
+        dx=before.dx_m,
+        dt_s=dt_s,
+        bedrock=bedrock,
+        sediment=sediment,
+        boundary=boundary,
+        k=k,
+        m=m,
+        n=n,
+        g=g,
+        k_sediment=k_sediment,
+        g_sediment=g_sediment,
+        diffusivity=diffusivity,
+        topset=topset,
+        foreset=foreset,
+        slide_slopes=slide_slopes,
+        uplift=uplift,
+        factor=factor,
+        rock=rock_factors(layers, bedrock),
+        layers=layers,
+        start_s=before.time_s,
+        after=after,
+    )
+
+
+def ground(bedrock: list[float], sediment: list[float]) -> list[float]:
+    return [b + s for b, s in zip(bedrock, sediment)]
+
+
+def water_at_start(case: Case) -> Water:
+    nx, ny, dx = case.nx, case.ny, case.dx
+    count = nx * ny
+    z = ground(case.bedrock, case.sediment)
+    neighbours = neighbour_lists(nx, ny)
+    outlet = outlet_cells(nx, ny, case.boundary)
+    sea = find_sea(z, outlet, neighbours)
+    base = [sea[i] or outlet[i] for i in range(count)]
+    fixed = {i: SEA_LEVEL_M if sea[i] else z[i] for i in range(count) if base[i]}
+    filled = relax(fixed, count, neighbours, lambda i, lowest: max(z[i], lowest))
+    surface = relax(
+        fixed, count, neighbours, lambda i, lowest: z[i] if z[i] > lowest else lowest + EPSILON_M
+    )
+    receiver, _ = choose_receivers(surface, base, dx, neighbours)
+    upstream = count_upstream(receiver)
+    area = [float(c) * (dx * dx) for c in upstream]
+    lake_depth = [0.0 if sea[i] else filled[i] - z[i] for i in range(count)]
+    wet = [base[i] or lake_depth[i] > 0.0 for i in range(count)]
+    order = sorted(range(count), key=lambda i: surface[i])
+    donors: list[list[int]] = [[] for _ in range(count)]
+    for c in reversed(range(count)):
+        if receiver[c] != c:
+            donors[receiver[c]].append(c)
+    return Water(base, sea, filled, surface, receiver, area, upstream, lake_depth, wet, order, donors)
+
+
+@dataclass
+class Lakes:
+    """GROUPS, ROOM and CAPACITY of lakes.hpp, for the ground at the start."""
+
+    exit: dict[int, int]  # lake cell -> the first cell on its way that is not a lake cell
+    room: dict[int, float]  # lake cell -> its room
+    capacity: dict[int, float]  # exit cell -> the compensated sum of the room of its cells
+
+
+def cell_rises(case: Case, water: Water, rise: float) -> list[float]:
+    """RISE of uplift.hpp: what each cell rises in the step."""
+    rises = []
+    for c in range(len(water.base)):
+        if water.base[c] and (case.factor is None or not water.sea[c]):
+            rises.append(0.0)
+        elif case.factor is None:
+            rises.append(rise)
+        else:
+            rises.append(rise * case.factor[c])
+    return rises
+
+
+def find_lakes(water: Water, start: list[float], rises: list[float]) -> Lakes:
+    exit_of: dict[int, int] = {}
+    for c in range(len(start)):
+        if water.lake_depth[c] > 0.0:
+            x = c
+            while water.lake_depth[x] > 0.0:
+                x = water.receiver[x]
+            exit_of[c] = x
+    room: dict[int, float] = {}
+    sums: dict[int, CompensatedSum] = {}
+    for c in range(len(start)):  # increasing index
+        if c not in exit_of:
+            continue
+        x = exit_of[c]
+        top = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
+        room[c] = max(0.0, top - (start[c] + rises[c]))
+        sums.setdefault(x, CompensatedSum()).add(room[c])
+    return Lakes(exit_of, room, {x: total.value() for x, total in sums.items()})
+
+
+def split_into_layers(bedrock: list, sediment: list, c: int, before: float, after: float) -> str:
+    """TWO LAYERS for one cell. Returns which layer took the change."""
+    d = after - before
+    if -d <= sediment[c]:
+        sediment[c] = sediment[c] + d
+        return "sediment"
+    sediment[c] = 0.0
+    bedrock[c] = min(bedrock[c], after)
+    return "bedrock"
