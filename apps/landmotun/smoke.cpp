@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <cmath>
 #include <cstdio>
 #include <stdexcept>
 #include <utility>
@@ -43,7 +44,10 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"step", &Smoke::check_step},
         {"save", &Smoke::check_save},
         {"load", &Smoke::check_load},
+        {"a file from the dialog is loaded", &Smoke::check_picked_file},
         {"export", &Smoke::check_export},
+        {"clicking a folder in the path list", &Smoke::check_path_list},
+        {"Tab completes the snapshot path", &Smoke::check_path_tab},
         {"uplift overlay draws", &Smoke::check_uplift_overlay},
         {"sediment overlay draws", &Smoke::check_sediment_overlay},
         {"rock hardness overlay draws", &Smoke::check_hardness_overlay},
@@ -172,7 +176,7 @@ void Smoke::press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down) {
     queue(key_step(key, scancode, false));
 }
 
-Smoke::Step Smoke::move_to(ImVec2 point) {
+Smoke::Step Smoke::move_to(ImVec2 point, bool over_panel) {
     pointer_ = point;
     SDL_Event event{};
     event.type = SDL_EVENT_MOUSE_MOTION;
@@ -181,18 +185,19 @@ Smoke::Step Smoke::move_to(ImVec2 point) {
     event.motion.which = script_mouse;
     event.motion.x = point.x;
     event.motion.y = point.y;
-    // The pointer must be where it was put, with no panel under it, or the real
+    // The pointer must be where it was put, on a panel or not as meant, or the real
     // pointer is being mixed in (Dear ImGui's backend reads it while the app has
     // focus and the pointer is outside the window).
-    Seen seen = [this, point]() -> std::optional<std::string> {
+    Seen seen = [this, point, over_panel]() -> std::optional<std::string> {
         const ImGuiIO& io = ImGui::GetIO();
         if (io.MousePos.x != point.x || io.MousePos.y != point.y) {
             return "the pointer is at (" + num(io.MousePos.x) + ", " + num(io.MousePos.y) +
                    "), not (" + num(point.x) + ", " + num(point.y) +
                    "): the real pointer is interfering; keep it out of the window";
         }
-        if (io.WantCaptureMouse) {
-            return "a panel is under the point (" + num(point.x) + ", " + num(point.y) + ")";
+        if (io.WantCaptureMouse != over_panel) {
+            return std::string(over_panel ? "no panel" : "a panel") + " is under the point (" +
+                   num(point.x) + ", " + num(point.y) + ")";
         }
         return std::nullopt;
     };
@@ -226,6 +231,46 @@ Smoke::Step Smoke::button_step(std::uint8_t button, bool down, Seen seen) {
     event.button.x = pointer_.x;
     event.button.y = pointer_.y;
     return {event, std::move(seen)};
+}
+
+void Smoke::click(ImVec2 point, bool over_panel, Seen after_up) {
+    // Dear ImGui keeps whole units, and move_to compares with what it kept.
+    queue(move_to({std::floor(point.x), std::floor(point.y)}, over_panel));
+    queue(button_step(SDL_BUTTON_LEFT, true));
+    queue(button_step(SDL_BUTTON_LEFT, false, std::move(after_up)));
+}
+
+Smoke::Step Smoke::text_step(const char* text, Seen seen) {
+    SDL_Event event{};
+    event.type = SDL_EVENT_TEXT_INPUT;
+    event.text.timestamp = SDL_GetTicksNS();
+    event.text.windowID = SDL_GetWindowID(f_->window);
+    event.text.text = text;
+    return {event, std::move(seen)};
+}
+
+bool Smoke::click_path_field(const std::string& path) {
+    int width = 0;
+    int height = 0;
+    SDL_GetWindowSize(f_->window, &width, &height);
+    const ImVec2 centre = controls().snapshot_field.centre;
+    const float margin = 40.0f;
+    if (centre.y > margin && centre.y < static_cast<float>(height) - margin) {
+        controls().snapshot_path = path;
+        click(centre, true);
+        return true;
+    }
+    queue(move_to({std::floor(centre.x), std::floor(0.5f * static_cast<float>(height))}, true));
+    queue(wheel_step(centre.y > margin ? -1.0f : 1.0f, {}));
+    return false;
+}
+
+Smoke::Seen Smoke::path_is(std::string expected, const char* after) {
+    return [this, expected = std::move(expected), after]() -> std::optional<std::string> {
+        const std::string& path = controls().snapshot_path;
+        return path == expected ? std::nullopt
+                                : std::optional<std::string>(std::string(after) + " left " + path);
+    };
 }
 
 Smoke::Step Smoke::wheel_step(float y, Seen seen) {

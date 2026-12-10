@@ -388,7 +388,7 @@ void generate_row(ControlsState& state) {
 void files_section(ControlsState& state) {
     ImGui::SeparatorText("Files");
     ImGui::PushItemWidth(ImGui::GetFontSize() * path_width);
-    ImGui::InputText("snapshot", &state.snapshot_path);
+    path_field("snapshot", state.snapshot_path, state.snapshot_field);
     // Not while a new map is made: Save could overwrite the file being loaded.
     ImGui::BeginDisabled(state.run.status.busy);
     if (ImGui::Button("Save")) {
@@ -397,6 +397,10 @@ void files_section(ControlsState& state) {
     ImGui::SameLine();
     if (ImGui::Button("Load")) {
         load_action(state);
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Browse...")) {
+        browse_action(state);
     }
     ImGui::EndDisabled();
     ImGui::InputText("export folder", &state.export_dir);
@@ -511,6 +515,29 @@ void load_action(ControlsState& state) {
         state.sim.load(state.snapshot_path, state.settings);
         return "loading " + state.snapshot_path + "...";
     });
+}
+
+void browse_action(ControlsState& state) {
+    open_snapshot_dialog(state.picked, state.snapshot_path);
+}
+
+void take_picked_file(ControlsState& state) {
+    std::optional<std::string> error;
+    std::optional<std::string> path;
+    {
+        const std::lock_guard<std::mutex> lock(state.picked->mutex);
+        error = std::exchange(state.picked->error, std::nullopt);
+        if (!state.run.status.busy) {
+            path = std::exchange(state.picked->path, std::nullopt);
+        }
+    }
+    if (error) {
+        report_error(state, "Browse failed: " + *error);
+    }
+    if (path) {
+        replace_path(state.snapshot_path, std::move(*path), state.snapshot_field);
+        load_action(state);
+    }
 }
 
 void export_action(ControlsState& state) {

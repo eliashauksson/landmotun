@@ -138,6 +138,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
     if (apply_sim_update(controls, map)) {
         seat_target(views, controls.map.water->fill.filled, map.extent());
     }
+    take_picked_file(controls);
     handle_keys(controls, views, drags);
     const std::optional<lm::WorldPoint> pointer =
         handle_view_input(views, drags, controls.map.water->fill.filled, map, frame);

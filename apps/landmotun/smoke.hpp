@@ -4,11 +4,14 @@
 // pushes keys, the wheel and drags into SDL's event queue, so that the app's own
 // event loop, Dear ImGui's SDL backend and the handlers (view_input.cpp) run as
 // they do for a person. The panel's buttons are not clicked: the buttons and the
-// script call the same functions (generate_action, save_action, ...). A check
-// passes or fails on the app's state, not on how anything looks.
+// script call the same functions (generate_action, save_action, ...). The
+// snapshot path field and its list are clicked. The desktop's file dialog is not
+// opened: its callback is called as SDL would. A check passes or fails on the
+// app's state, not on how anything looks.
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
-// smoke_checks.cpp; the engine and the events are in smoke.cpp. Each is called
+// smoke_checks.cpp and smoke_file_checks.cpp; the engine and the events are in
+// smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
 // function runs after the frame that handled it. A check ends passed, or failed
@@ -101,7 +104,15 @@ private:
     void queue(Step step) { script_.push_back(std::move(step)); }
     Step key_step(SDL_Keycode key, SDL_Scancode scancode, bool down, Seen seen = {});
     void press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down = {});
-    Step move_to(ImVec2 point);
+    // over_panel: whether the point is meant to be on a panel or on the map.
+    Step move_to(ImVec2 point, bool over_panel = false);
+    void click(ImVec2 point, bool over_panel, Seen after_up = {});
+    Step text_step(const char* text, Seen seen);  // text must outlive the run
+    // Scrolls the panel with the wheel until the path field is in the window, then
+    // puts path in it and queues a click on it; true once that is queued.
+    bool click_path_field(const std::string& path);
+    // Fails, naming what was done, unless the path field holds expected.
+    Seen path_is(std::string expected, const char* after);
     Step move_by(float dx, float dy, Seen seen = {});
     Step button_step(std::uint8_t button, bool down, Seen seen = {});
     Step wheel_step(float y, Seen seen);
@@ -118,7 +129,10 @@ private:
     Verdict check_step();
     Verdict check_save();
     Verdict check_load();
+    Verdict check_picked_file();
     Verdict check_export();
+    Verdict check_path_list();
+    Verdict check_path_tab();
     Verdict check_uplift_overlay();
     Verdict check_sediment_overlay();
     Verdict check_hardness_overlay();

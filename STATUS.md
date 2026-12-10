@@ -6,6 +6,8 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 S41b (rough delta surfaces) is done and merged. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
 
+The file picker (between S41b and S42) is done and merged.
+
 ## Done
 
 - Step 0: build tools and SDL3 dependencies installed (CMake 4.2.3, Ninja 1.11.1, GCC 13.3).
@@ -64,10 +66,12 @@ S41b (rough delta surfaces) is done and merged. E1 is complete (tag `e1`). M4 is
 
 ## Not yet checked
 
+- File picker: the user's try in the app. **Browse...** with the real desktop dialog (pick, cancel, start folder; `--smoke` does not open it, and the `zenity` fallback was not tried), and the match list: its place under the buttons, `Tab`, clicking a folder, keypad `Enter`, scrolling the field out of the panel. While the list is open it covers the export folder field and **Export**, so a click there takes an entry.
 - S41b: the user's look in the app, which the step's done-when asks for, is not recorded: rivers on delta plains with and without roughness (`out/s41b/runs/g0-dt1000-n512-rough3/t100.lmsnap` against `out/s41/runs/g0-dt1000-n512/t100.lmsnap`), and the new roughness row and its help.
 
 ## Known limits
 
+- The snapshot field reads its folder on the UI thread when the typed text changes, so a folder with very many files or a hung network mount would stall the app (file picker, not measured).
 - Results depend on cell size and are not converged at 200, 100 or 50 m: with creep, channels get steeper as cells shrink, and without it heights still grow. Large steps (10 000 yr at 100 m or finer) give clearly different maps. No step below 1000 yr was run at 50 m, and its runs were not steady at 1 Myr (S27, `docs/studies/s27-timestep-resolution.md`).
 - `landmotun --smoke` sees only that the app's paths run and the views match the view functions, not how anything looks; it does not click the panel's buttons (their `*_action` functions are called); not run on X11 (smoke run; by design, S37).
 - `landmotun --check-shading` has been run only on this machine's Intel Iris Xe with Mesa; no other GPU or driver is at hand (3D shading check, S37).
@@ -123,6 +127,7 @@ M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-1
 
 ## Open questions
 
+- File picker: `landmotun --smoke` in the tsan build (under `setarch -R`) passes but exits 66 on two warnings, neither in code the step changed: a "data race" in `SimThread::poll` against a Mesa driver thread's `pthread_barrier_destroy` on the same stack address, and a lock-order inversion inside `libdbus` at SDL's start and quit. Both look like false positives from uninstrumented libraries (not confirmed; not tried on `main`).
 - S41: rivers on plains still do not merge (3 to 4 crossings per 10 km against 1.0 to 1.9 real), which M4b's check asks for, and straight reaches remain in wide filled bays. No step covers either; river-fed fills (S41's method 2) are the likely candidate. Decide by S43.
 - S41: with smooth deltas (`roughness = 0`), straight river reaches on former sea floor depend strongly on the time step (39, 23, 15 and 20 % of low-ground river cells at 100, 500, 1000 and 5000 yr; 100 m, 1 Myr), though mean height does not. Rough deltas (S41b) bring them to 6.2, 9.2, 7.7 and 10.3 %. The cause was not established (`docs/studies/s41-experiments.md`).
 - S39: the real-land measures cannot see drainage that enters a square from outside, and our maps have hardly any low ground that is not delta. S41 and S43 compare under the same limits unless larger real squares or a basin cut out whole are used.

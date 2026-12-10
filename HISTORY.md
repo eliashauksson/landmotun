@@ -588,3 +588,8 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** `/code-review high`, 5 nits: 4 fixed (among them `study_deposition.py` would have replaced S41's saved runs), the pictures retaken. `/simplify` skipped (under 500 lines).
   - **Runs:** `--smoke` 22 checks in release. README pictures retaken (they predated the time-step step) with a temporary patch to the app, from a segmented run's 500 kyr snapshot.
   - Not checked: the app by eye (`STATUS.md`); rough runs at 200 m (S41 measured them); tsan; `--check-shading` (no shader or renderer change).
+- File picker (between S41b and S42): approved 2026-12-10. 487 tests, passing in debug. No simulation, config or snapshot change.
+  - **Built:** **Browse...** opens the desktop's file dialog and loads the pick; the snapshot field completes with `Tab` and a list to click (`apps/landmotun/path_field.*`, `src/io/path_complete.*`). S10 had chosen text fields over a system dialog; the text field stays.
+  - **Reviews:** `/code-review medium`, 9 findings: 8 fixed (among them the list covered Save, Load and Browse, and a dialog that never answered blocked the next), the folder scan recorded as a limit. `/simplify`: two small cleanups; left: ImGui's reload call instead of the widget counter, the list's offset written for the one caller.
+  - **Runs:** `--smoke` 25 checks in debug and release; the new checks each failed with their feature broken. tsan: the tests pass; `--smoke` passes 25 checks with two warnings, one against a Mesa driver thread and one inside `libdbus`.
+  - Not checked: the real file dialog and the look of the list (`STATUS.md`); the `zenity` fallback.
