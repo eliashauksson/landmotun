@@ -593,3 +593,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** `/code-review medium`, 9 findings: 8 fixed (among them the list covered Save, Load and Browse, and a dialog that never answered blocked the next), the folder scan recorded as a limit. `/simplify`: two small cleanups; left: ImGui's reload call instead of the widget counter, the list's offset written for the one caller.
   - **Runs:** `--smoke` 25 checks in debug and release; the new checks each failed with their feature broken. tsan: the tests pass; `--smoke` passes 25 checks with two warnings, one against a Mesa driver thread and one inside `libdbus`.
   - Not checked: the real file dialog and the look of the list (`STATUS.md`); the `zenity` fallback.
+- S42 (hillslopes): approved 2026-12-11. 487 tests, passing in debug. No simulation code or snapshot change; `check-64` unchanged.
+  - **Decided** (user): median hillslope at most 1.2 times and 95th percentile at most 1.3 times the top of the real range, mean height and relief inside it, at 100 and 200 m; then to adopt `k` 1.25e-5, `k_sediment` 2.5e-5, `hard_k_factor` 0.5 and `D` 0.2 (were 1e-5, 2e-5, 0.2, 0.01).
+  - **Measured** (`docs/studies/s42-hillslopes.md`, seeds 1 to 3): median 0.91 to 1.13 times the real top (was 1.28 to 1.93), 95th percentile 0.86 to 0.95 (was about 2). `ksn` stays above real at 100 m. The straight share of rivers on low ground rose at 200 m on all three seeds. Ten steps at 4096² take about 15 % longer (6 diffusion substeps).
+  - **Not built:** the channel head and nonlinear creep, since config values met the targets.
+  - **Reviews:** `/code-review high`, 6 findings, all fixed. `/simplify` skipped (under 500 lines).
+  - **Runs:** the ledger closed in all 600 segments of the study. README pictures retaken with a temporary patch to the app.
+  - Not checked: `g > 0`, other time steps, cells finer than 100 m (S43); tsan, `--smoke`, `--check-shading` (no threading, control or shader change). The app by eye: see `STATUS.md`.

@@ -126,7 +126,8 @@ constexpr std::array table = {
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "
                 "and fills hollows. 0 switches it off. On temperate, soil-covered slopes "
-                "values of about 0.001 to 0.01 are common. Sea, outlet and lake cells do "
+                "values of about 0.001 to 0.01 are common; the default is larger, to stand for "
+                "gullies and small slides that the cells cannot hold. Sea, outlet and lake cells do "
                 "not change by creep; what creeps into the sea joins its deltas, and into "
                 "a lake fills it. A large value with a long "
                 "step and small cells is split into substeps, which take longer, and a "

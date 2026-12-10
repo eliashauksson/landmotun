@@ -160,11 +160,11 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.uplift.rate_m_per_yr == 0.001);
     CHECK(c.uplift.fade_inland_m == 2000.0);
     CHECK(c.uplift.fade_offshore_m == 5000.0);
-    CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.0, 0.0, 2e-5, 0.0});
-    CHECK(c.hillslope == lm::HillslopeConfig{0.01});
+    CHECK(c.erosion == lm::ErosionConfig{1.25e-5, 0.5, 1.0, 0.0, 2.5e-5, 0.0});
+    CHECK(c.hillslope == lm::HillslopeConfig{0.2});
     CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0});
     CHECK(c.landslides == lm::LandslideConfig{0.6, 0.8, 1.5});
-    CHECK(c.geology == lm::GeologyConfig{100.0, 0.4, 0.2, 3.0, 135.0, 150.0, 15000.0});
+    CHECK(c.geology == lm::GeologyConfig{100.0, 0.4, 0.5, 3.0, 135.0, 150.0, 15000.0});
 }
 
 TEST_CASE("config: table and key order do not matter", "[config]") {
