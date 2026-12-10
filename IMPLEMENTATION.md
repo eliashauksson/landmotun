@@ -663,7 +663,7 @@ Drafted in S37, approved 2026-12-09. PLAN.md's check for E1: a script creates, r
 - **Done when:** the script runs and `ctest` runs it; its README section shows the calls; the decision is recorded in `PLAN.md`'s decision log.
 - **Decided** (user, 2026-12-09): option 1. Edits are timed commands, `lmcli run --command <time_yr> <name> <value>`, in place of a commands file.
 
-## M4b: Rivers and hillslopes (6 steps; S40 skipped)
+## M4b: Rivers and hillslopes (7 steps; S40 skipped)
 
 Drafted 2026-12-10 at the user's request, after E1, for the user's approval. It comes before M5 (`PLAN.md`, decision log). PLAN.md's check for M4b: measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; the ledger closes.
 
@@ -717,6 +717,7 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Done when:** the tests pass; S39's measures on a default run show the change on filled lakes; the step's time cost is reported.
 
 ### S41: Rivers build the plains
+**Experiments done** (`docs/studies/s41-experiments.md`). Chosen (user, 2026-12-10): none of methods 1 to 3 yet; roughness on the delta surface, built in S41b. Merging rivers and the straight reaches left over have no step yet. The text below is the draft the experiments were run from.
 - **Decide at the start of the step**, from S38's research and S39's numbers, one or two of (or another method S38 found):
   1. **Deposition on land by default** (`g > 0`, S29): rivers deposit as they slow, so plains slope toward their rivers. It exists, but costs several passes a step and is refused at the pass limit with long steps (Known limits).
   2. **Lakes and deltas fill from where rivers enter:** a lake fills as a fan from its inlets that grows toward the outlet, and a delta's surface follows its river rather than a cone around one cell. The new surface must drain to the outlet without new pits, and must give water somewhere to gather: it keeps a lowest line along the main river, or takes its slope from each river's water and sediment (our deposition law, which then needs its own `g`).
@@ -728,6 +729,18 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Watch out for:** the ledger must close, with what spreads counted; `check_step.py` gains a version of whatever changes erosion, deposition or the fills; the time-step dependence fixed before S37 must not come back (compare 500 and 5000 yr as the time-step step did); results depend on cell size.
 - **Tests:** chosen with the method; at least a hand-made plain where two rivers merge, at two cell sizes, symmetric under rotations and mirrors.
 - **Done when:** S39's measures on the default run move toward the real ones by an amount set at the start; the ledger closes; `check_step.py` matches. This changes numerics, so the review is `/code-review high`.
+
+### S41b: Rough delta surfaces
+Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus a small fixed offset per cell, so rivers on former sea floor no longer follow the cone in straight lines. At 100 m and 1 Myr the experiment cut the straight share from 39 to 6 % at 100 yr steps and from 15 to 8 % at 1000 yr. It does not make rivers merge.
+- **Tasks**
+  - A key `[delta] roughness`, no unit, 0 to 10, 3 by default, in every file of `configs/`, the settings panel and its help. The offset is uniform in ±`roughness * topset_slope * dx`. 0 keeps today's bits. An old snapshot's text without the key reads as 0.
+  - `sim/deltas.hpp`: the offset enters the definition, which sees every cell's ground lowered by it (SHAPE, FILL, DEPOSITS), as the experiment's patch did. Lake fills stay as they are. No new world state and no snapshot version change.
+  - The same offsets bit for bit in `step_fills.py`; a `check_step.py` case with roughness in `ctest`.
+  - Update the model card (`sediment.md`), Conventions and the README.
+- **Decide at the start of the step:** what the offset is hashed from (the cell index alone, as in the experiment, or with the terrain seed, so that worlds differ); whether `check-64.toml` has 0 or 3.
+- **Watch out for:** the volume a fan places must not change, so the ledger closes as before; the offsets must not move with uplift or erosion, or they add up; find which tests pin results that deltas reach.
+- **Tests:** roughness 0 gives today's bits; a hand-made delta ends at the cone plus the offsets, holding the same volume; the rule is symmetric under rotations and mirrors when the offsets are turned with the ground (the test supplies them); two cell sizes.
+- **Done when:** at 100 m and 1 Myr with the config's seed, the straight share is 8 % or less at 1000 yr and 10 % or less at 100, 500 and 5000 yr, crossings do not rise at 1000 yr, and the largest river's share stays at 48 % or more; the ledger closes; `check_step.py` matches; the user looks in the app. S41's target for the mean over seeds (10 %) is not asked of this step: the experiment gave 14 %. This changes numerics, so the review is `/code-review high`.
 
 ### S42: Hillslopes
 - **Try in this order** (user, 2026-12-10, after S38; `docs/research/m4b-m4c-methods.md`), measuring median and 95th percentile at 100 and 200 m after each, and stopping when both targets are met:
@@ -802,7 +815,7 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | M3 | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | S24: both tests and the Python comparison. S27: the study and model card. S22–S26: ledger. |
 | M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
-| M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41 and S42: ledger and `check_step.py`. S42: the number. |
+| M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | S45: linear growth test. S48: the comparison. S46: ledger. S47: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.

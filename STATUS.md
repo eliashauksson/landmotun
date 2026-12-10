@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S39 (measure the plains and hillslopes) is done and merged. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
+S41 (experiments on the straight rivers) is done and merged. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
 
 ## Done
 
@@ -59,6 +59,7 @@ S39 (measure the plains and hillslopes) is done and merged. E1 is complete (tag 
 - M4b and M4c planned (2026-12-10, documents only): rivers and hillslopes, then meanders, before M5; S38 to S49 drafted in `IMPLEMENTATION.md`, starting with a research step. Approved 2026-12-10.
 - S38: research for M4b and M4c (`docs/research/m4b-m4c-methods.md`): no method found that is shown to merge rivers on plains; S39 to S42 changed, meander proposals left for S44. Documents only. Approved 2026-12-10.
 - S39: measured rivers on low ground and hillslopes (`docs/studies/s39-plains.md`). The side-by-side, straight rivers are on delta ground (former sea); filled lake beds are a small part. Python and documents only. 476 tests. Approved 2026-12-10.
+- S41: two experiments on the straight rivers (`docs/studies/s41-experiments.md`): roughness on the delta surface helps at every time step, deposition on land does not; neither merges rivers. Roughness is built in S41b. Python and documents only. 476 tests. Approved 2026-12-10.
 
 ## Not yet checked
 
@@ -115,10 +116,12 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). Next: S41, rivers build the plains, starting with its two experiments (`IMPLEMENTATION.md`).
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). S41's two experiments are done on branch `step/s41-plains` (`docs/studies/s41-experiments.md`). Next: S41b, rough delta surfaces (`IMPLEMENTATION.md`).
 
 ## Open questions
 
+- S41: rivers on plains still do not merge (3 to 4 crossings per 10 km against 1.0 to 1.9 real), which M4b's check asks for, and straight reaches remain in wide filled bays. No step covers either; river-fed fills (S41's method 2) are the likely candidate. Decide by S43.
+- S41: on `main`, straight river reaches on former sea floor depend strongly on the time step (39, 23, 15 and 20 % of low-ground river cells at 100, 500, 1000 and 5000 yr; 100 m, 1 Myr), though mean height does not. The cause was not established (`docs/studies/s41-experiments.md`).
 - S39: the real-land measures cannot see drainage that enters a square from outside, and our maps have hardly any low ground that is not delta. S41 and S43 compare under the same limits unless larger real squares or a basin cut out whole are used.
 - S39: very flat real plains (slope near 0.0005) could not be measured from the Copernicus surface model: forest, or a few metres of noise, turns a quarter of a square into filled depressions. Bare-earth data (USGS 3DEP, US only) was needed.
 - S38, not researched or not obtained: no river width law (needed at S44, `docs/research/m4b-m4c-methods.md` C52); the 1981 and 1984 meander papers and Roering et al. 1999 were not obtained (C35, C42).
