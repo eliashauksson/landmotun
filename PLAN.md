@@ -36,6 +36,8 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-08 | **Glaciers are in scope** (M7b): how they grow and melt, and how they shape the rock | Wished by the user. Replaces "not in your vision" (§3.6). |
 | 2026-12-08 | **Better rivers on flatter ground** are wished for | Too many rivers run side by side instead of merging into bigger ones, and they are too straight with odd angles. No milestone or method chosen yet (§4). |
 | 2026-12-09 | E1: scripts reach the library through **`lmcli` and snapshot files**; no C interface or binding library | D4 and D13: no new dependency or second surface to keep up, and files carried everything E1's check needs. The rock ledger reaches a script as printed text. Look again when a script needs to edit the ground (M5) or to step too often for a process per call. |
+| 2026-12-10 | **M4b, rivers and hillslopes, comes before M5**: rivers on plains merge into a few large ones, and hillslopes come closer to real ones | Replaces "no milestone or method chosen yet" for better rivers on flatter ground (2026-12-08). Seen by the user mostly after a run, once lakes have dried out and large sediment plains have formed. Likely cause, to be confirmed first: by default (`g = 0`) rivers never deposit on land, so the plains are filled lakes (flat, crossed by ε paths) and delta cones (crossed radially). The hillslope part answers S36 (1.2 to 2.6 times too steep). |
+| 2026-12-10 | **M4c, meanders, comes right after M4b**, with a **centreline** for large rivers and no live water | Replaces "visible meandering waits for M9" (§4) and M9's dependence on M8 for meanders. The user wants rivers on plains to merge into one large river that winds "like a snake". At 50 to 200 m cells only large rivers can show bends, so a line with its own points (Howard & Knutson 1984) carries them, not the grid. M9 keeps bank erosion and wandering with live water at the local scale. |
 
 ---
 
@@ -509,28 +511,30 @@ The order follows the decision log: regional first, terrain before general engin
 | **M3** | **Landscape evolution:** uplift + stream power + hillslope diffusion, time-lapse | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | 6–10 | D1, D3, D6, D7, D12 |
 | **M4** | **Materials and sediment:** bedrock and sediment layers, slope collapse, deposition, rock hardness, ledger | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | 6–10 | D5 |
 | **E1** | **Engine check:** tidy the library API; drive it from a Python script | A script creates, runs, edits and reads a world without the app | 2–4 | D2 |
+| **M4b** | **Rivers and hillslopes:** research into how others simulate them first; rivers on plains merge into a few large ones; hillslopes closer to real ones | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | 6–8 | M4, S36 |
+| **M4c** | **Meanders:** large rivers on plains wind, migrate and cut off oxbow lakes, as a centreline | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | 5–8 | M4b |
 | **M5** | **Sandbox:** extend the 3D view; parameter panels, brushes, play/pause/speed | Edit while it runs; edits replay from a log | 6–12 | D9, D12 |
 | **G1** | **Decision gate, benchmark:** one stencil kernel on scalar, SIMD+threads and GPU, timed alone **and in the whole program with simulation and drawing running together** | Measured table at three grid sizes, including frame rate and simulation speed together; GPU compute choice recorded | 2–4 | D8 |
 | **M6** | **Climate v1:** temperature, wind, orographic precipitation feeding discharge | Rain shadows visibly reshape valleys; single-ridge case checked; climate refresh rule works | 5–8 | D6, D11 |
 | **M7** | **Seasons and snow:** accumulation, degree-day melt, meltwater runoff, simple avalanching | Snow ledger closes; seasonal snow line moves; melt reaches rivers | 4–8 | D6 |
 | **M7b** | **Glaciers:** ice that grows, flows and melts; erosion of the rock beneath; moraines | Ice and rock ledgers close; a V-shaped valley becomes U-shaped; a warmer climate makes the ice retreat | not estimated | M6, M7 |
 | **M8** | **Live water** on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1) |
-| **M9** | **Local erosion and wandering rivers:** sediment transport, bank erosion, meanders or avulsion | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8 |
+| **M9** | **Local erosion and wandering rivers:** sediment transport and bank erosion with live water, at the local scale; braiding and avulsion where water is resolved | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8; M4c's centreline |
 | **M10** | **Coasts:** wave exposure, cliff retreat, longshore transport | Headlands retreat and beaches form; one-line test passes | 8–15 | D11; regional or local variant |
 | **M11** | **Dynamic weather and clouds** (optional ladder step) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8 |
 | **M12+** | Biomes, vegetation, wildlife | — | open | — |
 
 Flexibility:
-- **After M4,** M6–M7 (climate and snow) and M8–M9 (live water) are fairly independent. Pick by interest.
-- **Natural stopping points** that would each be a satisfying project: M2 (map generator), M4/M5 (erosion sandbox), M7 (living mountain landscape).
+- **After M4c,** M6–M7 (climate and snow) and M8–M9 (live water) are fairly independent. Pick by interest.
+- **Natural stopping points** that would each be a satisfying project: M2 (map generator), M4c/M5 (erosion sandbox), M7 (living mountain landscape).
 
 **General engine work (D2)** is **not yet scoped or included in the session counts.** E1 covers only the first review of the simulation's interface. Rigid bodies, audio, asset handling and other engine features each need their own milestone, added when you decide what the engine must do. Terrain comes first, and parts are pulled out of working code.
 
 **Writing it yourself (D13):** the session counts were rough guesses made before this choice. Treat them as more likely to be too low, especially where you write your own FFT (needed by M6; check it against NumPy), noise and later physics.
 
-**A gap to accept:** under the recommended order, "rivers changing course" appears first only as drainage reorganisation (M3–M4). Visible meandering waits for M9.
+**Rivers changing course:** drainage reorganisation came with M3–M4. Since 2026-12-10, large rivers on plains meander at M4c, at geological time steps and without live water. Bank erosion with resolved water stays at M9.
 
-**Wished, not yet placed (2026-12-08):** better rivers on flatter ground. Seen by the user: too many rivers that should merge into bigger ones, too straight, odd angles. Related: the flat-bed flicker (`STATUS.md`, Known limits), "Flats and depressions" and "Grid direction artefacts" (§5), spreading flow and avulsion (`IMPLEMENTATION.md`, Later milestones), and meanders (M9).
+**Better rivers on flatter ground (wished 2026-12-08, placed 2026-12-10):** M4b makes rivers on plains merge, and M4c makes them meander. Seen by the user: too many rivers that should merge into bigger ones, too straight, odd angles, mostly after a run on plains of filled lakes and deltas. Related: the flat-bed flicker (`STATUS.md`, Known limits), "Flats and depressions" and "Grid direction artefacts" (§5).
 
 ---
 

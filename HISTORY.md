@@ -548,3 +548,8 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** `/code-review medium`, 6 nits fixed. `/simplify` skipped (under 500 lines).
   - **Milestone:** E1's check (a script creates, runs, edits and reads a world without the app) is met; edits are to the forcing only, the ground from M5.
   - Not checked: ThreadSanitizer, the app and shading (untouched).
+- M4b and M4c planned (2026-12-10, at the user's request; documents only, no code, shader or config changed). Approved by the user on 2026-12-10.
+  - **Decided** (user): before M5, a milestone for rivers on plains and hillslopes (M4b), then one for meanders (M4c), as a centreline for large rivers and without live water (`PLAN.md`, decision log). The rivers the user sees side by side appear mostly after a run, on plains of filled lakes and deltas; the likely cause (with `g = 0` these plains are flat lake beds and delta cones) is to be confirmed by S39 before anything is built.
+  - **Added at the user's request:** S38, a research step on how others simulate plains, hillslopes and meanders, whose document the method choices of S41, S42 and S45 start from.
+  - **Drafted:** S38 to S44 (M4b) in detail, S45 to S49 (M4c) coarsely, to be detailed at S44. `PLAN.md` §4: M4b and M4c rows, M9 no longer holds meanders. README's Roadmap, `STATUS.md`'s next action and two Open questions point at the new steps.
+  - Checks: build, tests, second definitions, rules that exist twice, review and size not affected (documents only); `/simplify` skipped (about 140 lines).

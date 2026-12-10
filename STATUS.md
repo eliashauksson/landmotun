@@ -56,6 +56,7 @@ E1b is done and merged; E1 is complete (tag `e1`). M4 is complete (tag `m4`), as
 - S37: buffer step and M4 review. Four bit-for-bit refactors (`sim/run.cpp`, `settings_controls.cpp`, `check_step.py` in five files, `drawn_water` once), every Not-yet-checked entry closed, Conventions merged, E1 drafted. 475 tests. Approved 2026-12-09; `m4` tagged.
 - E1a: interface review. `advance` and `run` take one `Processes` struct; `docs/engine-api.md` says which client calls what and what is stable; results unchanged. 475 tests. Approved 2026-12-09.
 - E1b: a script drives a world. `tools/python/drive_world.py` through `lmcli` and snapshot files, matching one run bit for bit; `lmcli run --command` changes uplift and rain. 476 tests. Approved 2026-12-10. Closes E1.
+- M4b and M4c planned (2026-12-10, documents only): rivers and hillslopes, then meanders, before M5; S38 to S49 drafted in `IMPLEMENTATION.md`, starting with a research step. Approved 2026-12-10.
 
 ## Not yet checked
 
@@ -111,7 +112,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-Draft the next milestone's steps (M5, sandbox brushes, `PLAN.md` §4).
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). Their steps are drafted in `IMPLEMENTATION.md` for the user's approval; then S38, research into how others simulate them.
 
 ## Open questions
 
@@ -119,13 +120,13 @@ Draft the next milestone's steps (M5, sandbox brushes, `PLAN.md` §4).
 - S30, structure left for a buffer step (`/simplify`): capture sits inside FLUX and diffusion takes a nullable `LakeGroups*`; `LakeGroups` mixes layout with working space; a `LakeReport` struct would replace four parallel accumulators and the excess creep now folded into `diffusion_out_m3`; diffusion-only steps now route (a lake-free step could skip it); `find_lake_groups` allocates every step; `fill_lakes` 77 and `find_lake_groups` 66 lines; `least_sediment` and `total_sediment` could move to `tests/test_worlds.hpp`.
 - S30, the exit nudge (`exit_nudge_ulps`) came from a review argument; no test distinguishes it (40 steps of terrain found no persistent rounding-deep lake with it off).
 - S30, the `ctest` case "creep on two layers gives the ground M3 gave" compares only the steps before a pit forms (one step).
-- The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`core/view3d.hpp`, `min_drawn_depth_m`).
+- The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`core/view3d.hpp`, `min_drawn_depth_m`). S40 (flats) may change it.
 - S35, not built: creep still rounds bare rock and wears cliffs down; no random or triggered slides; no limit that depends on a face's height or cohesion; no debris flows.
 - S35, speed and memory left by `/simplify` (estimates): `LandslideSpace` (41 bytes a cell) is made and zeroed in every step, outside the stage's timer (about 10 % of a 4096² run and 0.7 GiB of peak); it could borrow `step.surface` and `step.space` (256 MiB), leave untouched pages unzeroed, or be kept by `run`; `stable_height` could take the least neighbour per distance before adding.
 - S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); `StepReport` copies `LandslideReport` field by field (kept at E1a: internal to `lm_sim`).
 
 - Time-step step, left: split `g` as `k` is (not needed at the default g = 0); count what a step deposits as sediment in the column; a split that follows the passes while still converging; landslides keep the rock limit of the step's start.
-- S36, found by the comparison: hillslopes are steeper than on real land at 100 and 200 m cells (median 1.2 to 2.6 times after the time-step step). Candidates, untested: stronger creep, a channel head area below which stream power does not act, lower landslide limits.
+- S36, found by the comparison: hillslopes are steeper than on real land at 100 and 200 m cells (median 1.2 to 2.6 times after the time-step step). Candidates, untested: stronger creep, a channel head area below which stream power does not act, lower landslide limits. Taken up by S42.
 - Waiting for the user: the repository is private and has no licence file; `README.md` names none. Choose a licence before sharing it (README work, 2026-12-05).
 - Further speed (speed step, 1024²): the two floods are the floor (about 0.13 s of a 0.23 s step, side by side). Erosion, drainage counts and diffusion run on one thread (about 0.07 s of the step); threading them bit for bit would need their ledger terms buffered and summed in order. A GPU (float32 on the Iris Xe) or other changes that alter results were ruled out for that step (user, 2026-12-04); the GPU decision stays at G1.
 - Speed and memory left over (speed step): lake depth, drainage area and discharge are stored though they could be computed again exactly (about 0.25 GiB at 4096² per copy of the water, estimated); the app holds several copies of the world, and diffusion a full working copy where two rows would do (a few hundred MiB, estimated; better looked at in or after M4, which adds sediment); Export at 4096² takes about 10 s in `lmcli generate`, mostly writing the PNGs, one after another; the first step after Generate or Load computes its water again.
