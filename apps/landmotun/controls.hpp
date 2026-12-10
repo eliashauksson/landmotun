@@ -1,11 +1,12 @@
 // The settings panel: the 2D/3D switch, the water and drainage overlays, the run
-// controls (run_controls.hpp), the map's config, Generate, Save, Load, Export,
-// the screenshot button, the cell probe and the Help window (help.hpp). The
+// controls (run_controls.hpp), the map's config, Generate, Save, Load, Browse (path_field.hpp),
+// Export, the screenshot button, the cell probe and the Help window (help.hpp). The
 // terrain, water and file work is done by the same lm_sim and lm_io functions
 // that lmcli calls, through lm_session where it runs on the worker thread.
 #pragma once
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -16,6 +17,7 @@
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
 #include "help.hpp"
+#include "path_field.hpp"
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
 #include "settings_controls.hpp"
@@ -29,6 +31,8 @@ struct ControlsState {
     lm::Config settings;  // what the panel shows and edits
     lm::MapData map;      // must be the map last uploaded to the renderer
     std::string snapshot_path;
+    PathField snapshot_field;
+    std::shared_ptr<PickedFile> picked = std::make_shared<PickedFile>();
     std::string export_dir;
     std::string screenshot_dir;
     // Set by the button or F12; the app takes the picture once this frame's map
@@ -100,13 +104,19 @@ void report_error(ControlsState& state, std::string message);
 void run_action(ControlsState& state, const char* name,
                 const std::function<std::string()>& action);
 
-// What the panel's buttons do, each through run_action. Generate and Load are
+// What the panel's buttons do, each but Browse through run_action. Generate and Load are
 // handed to the worker (apply_sim_update shows what they make). The buttons and
 // `landmotun --smoke` both call these.
 void generate_action(ControlsState& state);
 void save_action(ControlsState& state);
 void load_action(ControlsState& state);
+// Opens the file dialog; take_picked_file loads what is chosen.
+void browse_action(ControlsState& state);
 void export_action(ControlsState& state);
+
+// Takes what the file dialog has left: a chosen file becomes the snapshot path
+// and is loaded, once no map is being made; a failure is reported. Every frame.
+void take_picked_file(ControlsState& state);
 
 // Draws the panel and carries out its buttons. pointer is the world point under
 // the mouse, or nothing if the mouse is not over the 2D map. Generate and Load

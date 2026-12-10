@@ -5,6 +5,8 @@ add_library(lm_io STATIC
     config.hpp
     heights.cpp
     heights.hpp
+    path_complete.cpp
+    path_complete.hpp
     pgm16.cpp
     pgm16.hpp
     png.cpp
