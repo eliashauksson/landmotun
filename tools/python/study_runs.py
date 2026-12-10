@@ -39,11 +39,12 @@ def replace_key(text: str, key: str, value: str) -> str:
     return text
 
 
-def run_segments(program: Path, folder: Path, case_text: str) -> None:
-    """Leaves FOLDER with t0 to tSEGMENTS of this config, and each segment's output."""
+def run_segments(program: Path, folder: Path, case_text: str,
+                 segment_yr: int = SEGMENT_YR, segments: int = SEGMENTS) -> None:  # fmt: skip
+    """Leaves FOLDER with t0 to t<segments> of this config, and each segment's output."""
     config = folder / "config.toml"
     # The segment length is part of the case: another one starts it again.
-    text = f"# segments of {SEGMENT_YR} years\n" + case_text
+    text = f"# segments of {segment_yr} years\n" + case_text
     if config.exists() and config.read_text() != text:
         shutil.rmtree(folder)
     folder.mkdir(parents=True, exist_ok=True)
@@ -52,14 +53,14 @@ def run_segments(program: Path, folder: Path, case_text: str) -> None:
     if not start.exists():
         lmcli(program, "route", config, "--save", folder / "part.lmsnap", "--routing")
         (folder / "part.lmsnap").rename(start)
-    for i in range(1, SEGMENTS + 1):
+    for i in range(1, segments + 1):
         snapshot, log = folder / f"t{i}.lmsnap", folder / f"t{i}.txt"
         if snapshot.exists() and log.exists():
             continue
-        print(f"{folder.name}: segment {i} of {SEGMENTS}", flush=True)
+        print(f"{folder.name}: segment {i} of {segments}", flush=True)
         printed = lmcli(
             program, "run", config, "--from", folder / f"t{i - 1}.lmsnap",
-            "--years", SEGMENT_YR, "--save", folder / "part.lmsnap", "--routing",
+            "--years", segment_yr, "--save", folder / "part.lmsnap", "--routing",
         )  # fmt: skip
         log.write_text(printed)
         (folder / "part.lmsnap").rename(snapshot)

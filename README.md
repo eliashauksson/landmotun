@@ -242,6 +242,8 @@ tools/.venv/bin/python tools/python/study_sediment.py            # many long run
 tools/.venv/bin/python -I tools/python/compare_real_land.py      # downloads elevation tiles to out/
 ```
 
+The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.venv/bin/python -I tools/python/study_plains.py`, which downloads USGS elevation tiles and writes about 12 GB under `out/`.
+
 | Path | Holds |
 |---|---|
 | `src/core`, `src/sim`, `src/io` | Engine libraries, with no window or graphics dependency |
@@ -256,6 +258,7 @@ tools/.venv/bin/python -I tools/python/compare_real_land.py      # downloads ele
 
 - Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md). With rock layers and softer sediment, as by default, the time step matters little without deposition (the default): after 1 Myr the mean height with 500 to 5000-year steps agrees within 0.5 %. With `g = 1` it agrees within 4 %, but up to a quarter more rock leaves the map with the long step ([study](docs/studies/time-step.md)). Cell size matters more: mean heights of 597, 650 and 696 m at 200, 100 and 50 m.
 - Compared with real land, hillslopes are 1.2 to 3 times too steep; Hack's law and, roughly, hypsometry are alike ([method](docs/studies/s36-sediment-real-land.md), [current numbers](docs/studies/time-step.md)).
+- On the plains where deltas filled the sea, rivers run side by side in long straight lines, unlike on the real plains measured ([study](docs/studies/s39-plains.md)).
 - Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps it as deltas. What reaches the map's edge is gone.
 - Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 20 % after 100 000 years, 5 % after 500 000 and under 1 % after 1 million. The foreset slope's default has no source.
 - The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
