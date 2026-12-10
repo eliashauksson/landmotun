@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-E1b is done and merged; E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
+S38 (research for M4b and M4c) is done and merged; next is S39. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
 
 ## Done
 
@@ -57,6 +57,7 @@ E1b is done and merged; E1 is complete (tag `e1`). M4 is complete (tag `m4`), as
 - E1a: interface review. `advance` and `run` take one `Processes` struct; `docs/engine-api.md` says which client calls what and what is stable; results unchanged. 475 tests. Approved 2026-12-09.
 - E1b: a script drives a world. `tools/python/drive_world.py` through `lmcli` and snapshot files, matching one run bit for bit; `lmcli run --command` changes uplift and rain. 476 tests. Approved 2026-12-10. Closes E1.
 - M4b and M4c planned (2026-12-10, documents only): rivers and hillslopes, then meanders, before M5; S38 to S49 drafted in `IMPLEMENTATION.md`, starting with a research step. Approved 2026-12-10.
+- S38: research for M4b and M4c (`docs/research/m4b-m4c-methods.md`): no method found that is shown to merge rivers on plains; S39 to S42 changed, meander proposals left for S44. Documents only. Approved 2026-12-10.
 
 ## Not yet checked
 
@@ -83,7 +84,7 @@ Empty: S37 closed or moved every entry (2026-12-09).
 - A fan in a pocket that only outlet cells lead out of has no height limit (highest seen 57 m on a 256² run, before the inside floor; not measured since).
 - Delta land rises by the uplift map's factor of its cell, made from the starting coast; straight-line distance gives islands no shadow (S32).
 - Two layers cost time and memory also at `g = 0`: about 10 to 14 % more time per `lmcli run` (512² and 4096²), 19 % more peak memory in `lmcli` at 4096² and 2 % in the app (S29; numbers in `docs/studies/s29-measurements.md`).
-- Deposition (`g > 0`) costs several passes a step (about 4 to 11 on average at g = 0.1 to 2, and a step 12× slower at g = 1 than at g = 0 at 4096²). A large `g` with a long step is refused at the pass limit. Convergence is not proven for the form used, so it rests on the cases tried (S29; numbers in `docs/studies/s29-measurements.md`).
+- Deposition (`g > 0`) costs several passes a step (about 4 to 11 on average at g = 0.1 to 2, and at 4096² the erosion stage is 12× slower at g = 1 than at g = 0). A large `g` with a long step is refused at the pass limit. Convergence is not proven for the form used, so it rests on the cases tried (S29; numbers in `docs/studies/s29-measurements.md`).
 - The passes' tolerance is looser than `U * dt` alone would make it where the first pass moves heights by more than that: 0.11 mm on the first step, up to 0.75 m after 300 kyr at `g = 0.1`, against a tolerance of 1e-8 (S29, `PASSES` in `sim/erosion.hpp`; other maps and settings were not compared; details in `docs/studies/s29-measurements.md`).
 - A water surface can give rock back to a shore cell that erosion brought below it within the step; the ledger counts it as an input (S26).
 - The lag case (a river mouth left below a lake level raised by uplift) has never been built: at n = 1 with one K it cannot occur, and at n != 1 nothing was tried (S23, S24; check-up).
@@ -112,10 +113,13 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). Their steps are drafted in `IMPLEMENTATION.md` for the user's approval; then S38, research into how others simulate them.
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S38's research is done (`docs/research/m4b-m4c-methods.md`). Next: S39, measure the plains and the hillslopes (`IMPLEMENTATION.md`).
 
 ## Open questions
 
+- S38, not researched or not obtained: no river width law (needed at S44, `docs/research/m4b-m4c-methods.md` C52); the 1981 and 1984 meander papers and Roering et al. 1999 were not obtained (C35, C42).
+- S38, found while checking: our landslide runout (`sim/landslides.hpp`, RUNOUT) cites HyLands, which differs: it uses `L = dx` on flooded slopes, takes `Sc` from a friction angle and does not say which downhill slope `S` is (C55). Not looked at further.
+- Asked by the user (S38): lakes and sea fill up and disappear, since sediment stays and nothing makes new room. Possible later addition, not placed in a milestone: let the uplift map go negative so parts of the map sink. Glaciers (M7b) would make new basins. Sea-level change and sinking under a delta's weight are already listed as later sediment work with no step (`IMPLEMENTATION.md`, Later milestones).
 - S36, found by the comparison: real land has far more closed depressions than our maps; the cause is not known, nor is what the odd rounded patches in some hillshades are, and the regions were not checked for dams or mines. Research, not a check.
 - S30, structure left for a buffer step (`/simplify`): capture sits inside FLUX and diffusion takes a nullable `LakeGroups*`; `LakeGroups` mixes layout with working space; a `LakeReport` struct would replace four parallel accumulators and the excess creep now folded into `diffusion_out_m3`; diffusion-only steps now route (a lake-free step could skip it); `find_lake_groups` allocates every step; `fill_lakes` 77 and `find_lake_groups` 66 lines; `least_sediment` and `total_sediment` could move to `tests/test_worlds.hpp`.
 - S30, the exit nudge (`exit_nudge_ulps`) came from a review argument; no test distinguishes it (40 steps of terrain found no persistent rounding-deep lake with it off).
