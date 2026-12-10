@@ -571,3 +571,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Checked:** the new measures on hand-made grids with known answers (by hand, not kept); the 100 kyr snapshot matches the time-step study's bit for bit.
   - **Reviews:** `/code-review medium`, 6 findings fixed. `/simplify` applied, both studies' tables unchanged; left: tile code in `compare_real_land.py`, two like path walks, small repeats.
   - Not checked: the app.
+- S41 (experiments before rivers build the plains): approved 2026-12-10. 476 tests, passing in debug. A Python study script and documents; no C++, config or snapshot change is kept.
+  - **Target set at the start** (user): straight river cells on low ground 15 to 8 % at the config's seed, 22 to 10 % for the mean of seeds 1 to 3; crossings not up; largest river's share 48 % or more.
+  - **Built:** `study_deposition.py`; `docs/studies/s41-experiments.md`. The roughness patch was throwaway: its diff is in the study, its binary in `out/s41/`.
+  - **Changed from the plan:** the roughness is a fixed offset per cell that fans see, not noise on each step's deposit, which would have random-walked. Roughness runs added for seeds 2 and 3, the other time steps and 200 m.
+  - **Found:** straight reaches depend strongly on the time step (39, 23, 15, 20 % at 100 to 5000 yr), which S39 did not see; most were sea earlier. Roughness 3: 6 to 10 % at every step; `g = 1`: 8 to 42 % and more crossings. The seed mean target is missed (14 %), and neither merges rivers.
+  - **By eye** (user): at 1000 yr a little better with straight lines left; at 100 yr a big difference, a few longer diagonals left.
+  - **Decided** (user): build the roughness as S41b; merging and the leftover straight reaches have no step yet.
+  - **Reviews:** `/code-review medium`, 9 findings fixed, tables unchanged. `/simplify` skipped (276 lines).
+
