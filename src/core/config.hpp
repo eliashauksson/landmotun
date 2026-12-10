@@ -129,6 +129,10 @@ struct DeltaConfig {
     // Slopes, no unit, min_delta_slope up to the limits below.
     double topset_slope = 0.0;   // of the top, rising inland from the shoreline
     double foreset_slope = 0.0;  // of the front, falling seaward below sea level
+    // How uneven the fans are laid down, no unit, 0..max_delta_roughness: each
+    // cell's offset is within roughness * topset_slope * dx (ROUGHNESS,
+    // sim/deltas.hpp). 0 gives smooth cones.
+    double roughness = 0.0;
 
     bool operator==(const DeltaConfig&) const = default;
 };
@@ -136,6 +140,7 @@ struct DeltaConfig {
 inline constexpr double min_delta_slope = 1e-6;
 inline constexpr double max_topset_slope = 1.0;
 inline constexpr double max_foreset_slope = 10.0;
+inline constexpr double max_delta_roughness = 10.0;
 
 // [landslides]: the steepest slopes (height over distance, no unit) that
 // sediment, soft rock and hard rock stand at (sim/landslides.hpp). Like

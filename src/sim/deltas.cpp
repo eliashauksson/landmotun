@@ -7,6 +7,7 @@
 #include <tuple>
 
 #include "core/ledger.hpp"
+#include "core/rng.hpp"
 #include "core/sea_level.hpp"
 #include "sim/neighbours.hpp"
 
@@ -42,12 +43,15 @@ struct FanTotals {
 class Fan {
 public:
     Fan(const DepressionFill& fill, const BoundaryConfig& boundary, const DeltaConfig& delta,
-        const Field2D<double>& bedrock, Field2D<double>& sediment, FanSpace& space)
+        const Field2D<double>& bedrock, Field2D<double>& sediment,
+        const Field2D<double>* offsets, FanSpace& space)
         : fill_(fill),
           boundary_(boundary),
           delta_(delta),
           bedrock_(bedrock),
           sediment_(sediment),
+          offsets_(offsets),
+          amplitude_m_(delta.roughness * delta.topset_slope * bedrock.dx()),
           space_(space),
           width_(static_cast<std::uint32_t>(bedrock.nx())) {}
 
@@ -75,8 +79,20 @@ private:
     double distance(std::uint64_t d2) const {
         return bedrock_.dx() * std::sqrt(static_cast<double>(d2));
     }
+    // The o of ROUGHNESS.
+    double offset(std::uint32_t c) const {
+        if (offsets_ != nullptr) {
+            return offsets_->values()[c];
+        }
+        if (amplitude_m_ == 0.0) {
+            return 0.0;
+        }
+        const double u = u64_to_unit_double(splitmix64_mix(std::uint64_t{c} + 1));
+        return amplitude_m_ * (2.0 * u - 1.0);
+    }
+    // The z of ROUGHNESS.
     double ground(std::uint32_t c) const {
-        return bedrock_.values()[c] + sediment_.values()[c];
+        return (bedrock_.values()[c] - offset(c)) + sediment_.values()[c];
     }
     double surface(double r, double d) const {
         const double slope = r >= d ? delta_.topset_slope : delta_.foreset_slope;
@@ -221,6 +237,8 @@ private:
     const DeltaConfig& delta_;
     const Field2D<double>& bedrock_;
     Field2D<double>& sediment_;
+    const Field2D<double>* offsets_;
+    double amplitude_m_;
 
     FanSpace& space_;
     std::uint32_t width_;
@@ -278,14 +296,19 @@ RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& 
 
 DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
                       const BoundaryConfig& boundary, const DeltaConfig& delta,
-                      const Field2D<double>& bedrock, Field2D<double>& sediment) {
+                      const Field2D<double>& bedrock, Field2D<double>& sediment,
+                      const Field2D<double>* offsets) {
     if (!(same_grid(sediment, bedrock) && same_grid(fill.sea, bedrock) &&
+          (offsets == nullptr || same_grid(*offsets, bedrock)) &&
           mouths.space.is_queued.size() == bedrock.size())) {
         throw std::invalid_argument("fill_deltas: the layers are on different grids");
     }
     if (!(std::isfinite(delta.topset_slope) && delta.topset_slope > 0.0 &&
           std::isfinite(delta.foreset_slope) && delta.foreset_slope > 0.0)) {
         throw std::invalid_argument("fill_deltas: the slopes must be finite and positive");
+    }
+    if (!(std::isfinite(delta.roughness) && delta.roughness >= 0.0)) {
+        throw std::invalid_argument("fill_deltas: the roughness must be finite and 0 or more");
     }
     std::vector<std::size_t>& order = mouths.space.order;
     order.clear();
@@ -304,7 +327,7 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
 
     FanTotals totals;
     totals.rounding_m = mouths.rounding_m;
-    Fan fan(fill, boundary, delta, bedrock, sediment, mouths.space);
+    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.space);
     for (const std::size_t k : order) {
         fan.place(mouths.cells[k], mouths.volume_m[k], totals);
     }

@@ -21,6 +21,11 @@ simulation, delete OUT/runs. lmcli fails a run whose rock or
 water ledger does not balance, which stops the script.
 
 Writes OUT/tables.md and a picture of the classes at the last time per group.
+
+S41's record: it runs only on a config from before S41b, whose deltas had no
+roughness (check out commit 501c2e7, or give that commit's config as --config).
+With a later one its baselines would be rough, the saved runs would be replaced
+and the patched binary would refuse the key, so it stops at once.
 """
 
 from __future__ import annotations
@@ -248,6 +253,8 @@ def main() -> None:
     parser.add_argument("--out", type=Path, default=root / "out/s41")
     parser.add_argument("--jobs", type=int, default=3)
     args = parser.parse_args()
+    if "\nroughness = " in args.config.read_text():
+        raise SystemExit(f"{args.config} has [delta] roughness: see this script's docstring")
     (args.out / "runs").mkdir(parents=True, exist_ok=True)
 
     cases = all_cases(args.rough_lmcli is not None)

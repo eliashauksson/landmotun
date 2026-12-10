@@ -58,11 +58,14 @@ g_sediment = 0.0
 diffusivity_m2_per_yr = 0.01
 
 # Deltas: what rivers and creep bring to the sea stays there, around each mouth.
-# Both are slopes (no unit): the top rises inland from the shoreline, the front
-# falls to the sea floor. topset 1e-6 to 1, foreset 1e-6 to 10.
+# The slopes (no unit): the top rises inland from the shoreline, the front
+# falls to the sea floor. topset 1e-6 to 1, foreset 1e-6 to 10. roughness (no
+# unit, 0 to 10) offsets each cell by up to roughness * topset_slope * cell
+# size, so that rivers on new land do not run straight; 0 gives smooth cones.
 [delta]
 topset_slope = 0.001
 foreset_slope = 0.05
+roughness = 3.0
 
 # Landslides: ground steeper than its limit (height over distance to any of the 8
 # neighbours) slides, and the debris runs downhill. 0 to 100; sediment_slope = 0:

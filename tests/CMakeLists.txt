@@ -185,6 +185,8 @@ set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_ran)
 add_step_check(n 1.0 --expect-lake-river --expect-lake-creep --expect-full-lake
     --expect-sea-uplift --expect-lake-rise --expect-delta --expect-delta-land
     --expect-delta-floor)
+# Rough deltas (S41b): check-64 has roughness 0, so the same step again at 3.
+add_step_check(roughness 3.0 --expect-delta --expect-delta-land --expect-delta-floor)
 write_check_variant(seed 3 seed_config)
 set(seed_before "${lm_py_tmp}/before-seed-3.lmsnap")
 set(test "python: routing snapshot of check-64 at seed = 3")

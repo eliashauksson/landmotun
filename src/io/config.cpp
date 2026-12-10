@@ -33,7 +33,8 @@ constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_
 constexpr std::array<std::string_view, 6> erosion_keys = {"k", "m",          "n",
                                                           "g", "k_sediment", "g_sediment"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
-constexpr std::array<std::string_view, 2> delta_keys = {"topset_slope", "foreset_slope"};
+constexpr std::array<std::string_view, 3> delta_keys = {"topset_slope", "foreset_slope",
+                                                       "roughness"};
 constexpr std::array<std::string_view, 3> landslide_keys = {"sediment_slope", "soft_rock_slope",
                                                            "hard_rock_slope"};
 constexpr std::array<std::string_view, 7> geology_keys = {
@@ -303,6 +304,7 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "\n[delta]\n";
     out += "topset_slope = " + toml_float(config.delta.topset_slope) + "\n";
     out += "foreset_slope = " + toml_float(config.delta.foreset_slope) + "\n";
+    out += "roughness = " + toml_float(config.delta.roughness) + "\n";
     out += "\n[landslides]\n";
     out += "sediment_slope = " + toml_float(config.landslides.sediment_slope) + "\n";
     out += "soft_rock_slope = " + toml_float(config.landslides.soft_rock_slope) + "\n";
@@ -326,7 +328,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 29> numbers = {{
+    const std::array<std::pair<const char*, double>, 30> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -346,6 +348,7 @@ void check_config(const Config& config) {
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
+        {"[delta] roughness", config.delta.roughness},
         {"[landslides] sediment_slope", config.landslides.sediment_slope},
         {"[landslides] soft_rock_slope", config.landslides.soft_rock_slope},
         {"[landslides] hard_rock_slope", config.landslides.hard_rock_slope},
@@ -401,13 +404,15 @@ Config parse_stored_config(const std::string& text, std::string_view source,
         with_keys(text, "\n[uplift]\n", "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
     // Before S33 sediment was eroded as bedrock. Zeros hold the places, so that
     // the rest of the record is read.
-    std::string record =
+    const std::string layered =
         with_keys(faded, "\n[erosion]\n", "k_sediment = 0.0\ng_sediment = 0.0\n");
-    const bool one_material = record != faded;
+    const bool one_material = layered != faded;
+    // Before S41b the fans were smooth.
+    std::string record = with_keys(layered, "\n[delta]\n", "roughness = 0.0\n");
     const bool has_delta = record.find("\n[delta]\n") != std::string::npos;
     if (!has_delta) {
         // Any valid values, so that the rest of the record is read.
-        record += "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
+        record += "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\nroughness = 0.0\n";
     }
     // Before S35 there were no landslides.
     if (record.find("\n[landslides]\n") == std::string::npos) {
@@ -518,6 +523,7 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.delta.topset_slope = delta.between("topset_slope", min_delta_slope, max_topset_slope);
     config.delta.foreset_slope =
         delta.between("foreset_slope", min_delta_slope, max_foreset_slope);
+    config.delta.roughness = delta.between("roughness", 0.0, max_delta_roughness);
 
     const TableReader landslides(doc, "landslides", source);
     config.landslides.sediment_slope =

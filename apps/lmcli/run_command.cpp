@@ -172,7 +172,8 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
         std::cout << "; substeps per step: " << result.substeps;
     }
     std::cout << "\ndelta: topset slope " << lm::toml_float(config.delta.topset_slope)
-              << ", foreset slope " << lm::toml_float(config.delta.foreset_slope) << '\n';
+              << ", foreset slope " << lm::toml_float(config.delta.foreset_slope)
+              << ", roughness " << lm::toml_float(config.delta.roughness) << '\n';
     print_landslides(config.landslides, result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
         std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()

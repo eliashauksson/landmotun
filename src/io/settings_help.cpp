@@ -143,6 +143,11 @@ constexpr std::array table = {
                 "Slope of a delta's front, falling from the shoreline to the sea floor. "
                 "A smaller value spreads the same volume wider. Used by Play and Step; "
                 "locked while playing."},
+    SettingHelp{"delta", "roughness", "", RealRange{0.0, false, max_delta_roughness},
+                "How uneven deltas are laid down. Each sea cell gets a fixed height "
+                "offset of up to this many times the top's drop across one cell, so "
+                "rivers on the new land wind instead of running straight. 0 gives smooth "
+                "cones. Used by Play and Step; locked while playing."},
 
     SettingHelp{"landslides", "sediment_slope", "", RealRange{0.0, false, max_landslide_slope},
                 "The steepest slope (height over distance between neighbouring cells) that "

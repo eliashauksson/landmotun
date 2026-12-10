@@ -17,7 +17,7 @@
 //      F grows with the area and with 1 / d, so without deposition nothing later
 //      can overflow. For n != 1, the same with G in place of F: G finite and
 //      G * (2 * the largest |ground after uplift|)^n finite, with d = dx.
-//      Also the two delta slopes and the three landslide slopes within their
+//      Also the two delta slopes, the delta roughness and the three landslide slopes within their
 //      limits (core/config.hpp), and rock layers that pass check_geology
 //      (sim/geology.hpp).
 //      Also hillslope.diffusivity_m2_per_yr finite and >= 0, and, when diffusion
