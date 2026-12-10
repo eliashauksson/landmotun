@@ -674,7 +674,7 @@ Drafted 2026-12-10 at the user's request, after E1, for the user's approval. It 
 **Defaults, for approval with the steps**
 - Read first (S38), then measure (S39); build nothing for the rivers until the cause is shown. If it is not the lake beds and delta cones, stop and report.
 - Every process that depends on cell size is tested at two or more cell sizes. The ledger closes with all processes on. A formula is checked against its paper before it is used. Implement from the papers' equations (fastscapelib and goSPL are GPL-3.0).
-- The implicit solver keeps one receiver per cell (Braun & Willett 2013). Spreading flow, if chosen, feeds what the tree cannot carry (drainage area or deposition), not the solve.
+- The implicit solver keeps one receiver per cell (Braun & Willett 2013). Spreading flow, if chosen, feeds deposition only, never drainage area or the solve (user, 2026-12-10, after S38: split water works against one large river).
 - Each step names at its start the frozen definitions and second definitions it touches (`docs/conventions.md`), and says which pinned hashes change.
 
 ### S38: Research: how others simulate plains, hillslopes and meanders
@@ -696,13 +696,16 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 ### S39: Measure the plains and the hillslopes
 - **Tasks**
   - Extend S36's comparison with measures of the rivers on low ground: how many rivers above a drainage-area threshold a line across a plain crosses; the share of river cells that are junctions; junction angles; how straight a river is over a set length (sinuosity); the distribution of flow directions.
+  - Also (S38): on each line across a plain, the largest river's share of the drainage area crossing it; the distance between confluences; junction angles taken over several cells, each incoming branch's angle (θ1, θ2) on its own, as the published values are defined.
   - Run a default map until the plains form (S36's runs reached it by 400 to 800 kyr), saving snapshots along the way, and measure separately the rivers on ground that was lake or sea in an earlier snapshot (now lake bed or delta) and on the rest. That shows whether the side-by-side rivers sit on filled lakes and delta cones. The lake fill and the deltas have no off switch, so mark the ground in the study script from the snapshots, with no new config key or stored field.
   - Real plains not shaped by glaciers, measured through the same routing at the same cell size, so D8's staircase cancels in sinuosity and junction angles.
+  - Report those rivers separately for each kind of ground, a cell taking the first class that fits (S38, `docs/research/m4b-m4c-methods.md`): current lakes; dried lake beds (including sea once cut off); former sea with sediment (delta); former sea without; the rest. The user sees weird rivers on dried lake beds and also where the sea used to be (2026-12-10). The classes matter because S40's method acts only on exact flats (current lakes). Delta sediment later eroded away reads as "without".
 - **Decide at the start of the step:** the real regions (low-gradient alluvial plains; S36's regions were hilly); the thresholds; whether S36's slope measures need anything more for the hillslope step.
 - **Watch out for:** real rivers on plains are flat in the data and may be lakes after the fill (S36). Measures depend on cell size, so compare only at equal cell size. Keep downloads in `out/`.
 - **Done when:** the tables are written down (`docs/studies/s39-plains.md`), ours beside the real ones; the cause of the side-by-side rivers is stated with the runs that show it; the scripts that make them run. If the cause is not the lake beds and delta cones, the step ends with a report and S40 to S42 are redrafted.
 
 ### S40: Water across flats converges
+**Only if S39 shows that a real share of the side-by-side rivers cross current lakes** (user, 2026-12-10, after S38). The method acts only on exact flats, not on dried lake beds or the former sea (`docs/research/m4b-m4c-methods.md`). Otherwise skip to S41, which then decides from S39 alone.
 - **Tasks**
   - Flow directions across flats after Barnes, Lehman & Mulla (2014b), "An efficient assignment of drainage direction over flat surfaces in raster digital elevation models": toward lower ground and away from higher ground together, so paths across a flat curve toward its outlet and gather.
   - Write the new rule in `src/sim/flow.hpp` and in `check_routing.py`, and update `docs/models/flow-routing.md` and `docs/conventions.md` (the frozen routing definition).
@@ -714,21 +717,26 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 ### S41: Rivers build the plains
 - **Decide at the start of the step**, from S38's research, S39's numbers and S40's result, one or two of (or another method S38 found):
   1. **Deposition on land by default** (`g > 0`, S29): rivers deposit as they slow, so plains slope toward their rivers. It exists, but costs several passes a step and is refused at the pass limit with long steps (Known limits).
-  2. **Lakes and deltas fill from where rivers enter:** a lake fills as a fan from its inlets that grows toward the outlet, and a delta's surface follows its river rather than a cone around one cell.
-  3. **Spreading flow and avulsion on delta tops and plains:** what a river carries spreads over several neighbours where the ground is nearly flat, and a river that has raised its bed above the plain jumps to lower ground.
+  2. **Lakes and deltas fill from where rivers enter:** a lake fills as a fan from its inlets that grows toward the outlet, and a delta's surface follows its river rather than a cone around one cell. The new surface must drain to the outlet without new pits, and must give water somewhere to gather: it keeps a lowest line along the main river, or takes its slope from each river's water and sediment (our deposition law, which then needs its own `g`).
+  3. **Spreading deposits on delta tops and plains:** the sediment a river carries spreads over several neighbours where the ground is nearly flat; the water does not. No avulsion rule (a river jumping once it has raised its bed): real switching can be faster than our step, and the published rules do not conserve volume (`docs/research/m4b-m4c-methods.md`).
 
-  Recommended: measure what (1) does alone on S39's runs before building (2) or (3). If more than one is chosen, this becomes two steps.
-- **Watch out for:** the ledger must close, with what spreads or jumps counted; `check_step.py` gains a version of whatever changes erosion, deposition or the fills; the time-step dependence fixed before S37 must not come back (compare 500 and 5000 yr as the time-step step did); results depend on cell size.
+  Start with two experiments, measured with S39's numbers, before building (2) or (3) (user, 2026-12-10; `docs/research/m4b-m4c-methods.md`). If more than one method is chosen, this becomes two steps.
+  - (a) `g` and `g_sediment` both 0 and both 1 (`g` alone deposits nothing on sediment-covered plains), at `dt` 100, 500, 1000 and 5000 yr and two cell sizes.
+  - (b) A throwaway run with volume-neutral roughness on fresh deposit, its slopes about 1 to 10 times the 0.001 topset. Not a feature.
+- **Watch out for:** the ledger must close, with what spreads counted; `check_step.py` gains a version of whatever changes erosion, deposition or the fills; the time-step dependence fixed before S37 must not come back (compare 500 and 5000 yr as the time-step step did); results depend on cell size.
 - **Tests:** chosen with the method; at least a hand-made plain where two rivers merge, at two cell sizes, symmetric under rotations and mirrors.
 - **Done when:** S39's measures on the default run move toward the real ones by an amount set at the start; the ledger closes; `check_step.py` matches. This changes numerics, so the review is `/code-review high`.
 
 ### S42: Hillslopes
-- **Decide at the start of the step**, from S38's research and S36's candidates (`STATUS.md`, Open questions):
-  1. **Creep that speeds up near a critical slope** (Roering, Kirchner & Dietrich 1999): flux `D·S / (1 − (S/Sc)²)`. Its effective diffusivity grows without bound as `S` nears `Sc`, so the explicit substeps would shrink without limit: it needs an implicit or limited form, to be chosen before building. Say how it lives with S35's landslides, which already cut slopes above a limit.
-  2. **A channel head:** stream power acts only above a drainage area (or `A·S²`) threshold, and creep and slides shape the ground above it.
-  3. **Lower landslide limits:** a config change only, and it cuts only the steepest slopes.
+- **Try in this order** (user, 2026-12-10, after S38; `docs/research/m4b-m4c-methods.md`), measuring median and 95th percentile at 100 and 200 m after each, and stopping when both targets are met:
+  1. **`K`, or `U/K`,** until channel steepness (`ksn`) fits: channels are 1.6 to 2.6 times too steep.
+  2. **Softer hard rock** (`hard_k_factor`) **and a lower hard-rock landslide limit** (config only; limits cut only the steepest slopes).
+  3. **Stronger linear creep** (`D`), an effective value that stands in for gullies and slides the grid cannot hold.
+  4. **A channel head:** stream power acts only above a drainage area (or `A·S²`) threshold. Only with stronger creep; on its own it steepens hillslopes.
+  5. **Creep that speeds up near a critical slope** (Roering, Kirchner & Dietrich 1999): flux `D·S / (1 − (S/Sc)²)`. Its effective diffusivity grows without bound as `S` nears `Sc`, so cap `S/Sc` inside the flux (say at 0.95) and keep explicit substeps; no implicit solver (user, 2026-12-10). The substeps grow with `D`, the cap and `dx⁻²`: at 0.95 and `D` = 1 m²/yr about 81 at 100 m, and over the substep limit at 25 m. S35's landslides stay as they are, after creep.
+- **Decide at the start of the step:** separate targets for the median and the 95th percentile; how far mean height and relief may move (they are inside the real range now, and a larger `K` lowers them).
 - **Watch out for:** whatever changes diffusion or erosion changes `check_step.py`'s second definition and the pinned hashes; the substep count and time per step; results at two or more cell sizes; S36 found real slopes at 100 and 200 m cells, so a limit measured on real slopes does not carry over unchanged.
-- **Tests:** for (1), the analytic steady hillslope profile at two cell sizes; for (2), a hand-made ridge where no channel forms above the threshold; the ledger closes; `check_step.py` matches.
+- **Tests:** for (5), the analytic steady hillslope profile at two cell sizes; for (4), a hand-made ridge where no channel forms above the threshold, and the median slope on a default run does not rise; the ledger closes; `check_step.py` matches.
 - **Done when:** S36's hillslope ratios (median and 95th percentile against real land at 100 and 200 m) are within a number set at the start; the tests pass. Numerics change: `/code-review high`.
 
 ### S43: Study and model cards
@@ -744,6 +752,8 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 Drafted coarsely 2026-12-10, with M4b, for the user's approval; detailed at S44, with what S38's research found on meanders. It comes right after M4b and before M5 (`PLAN.md`, decision log). PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
 
 **Start condition:** M4b gives single large rivers on the plains. If it does not, M4c waits.
+
+**For S44** (user, 2026-12-10): decide proposals 9 to 13 of `docs/research/m4b-m4c-methods.md` (river widths first, centreline or channel belt, S45's defaults and growth test, two steps for S46). The research also found that `PLAN.md` §3.4, cited below, lists grid lateral erosion as one approach and names no fallback.
 
 **Why a centreline.** A bend's wavelength is about 10 to 14 river widths, so a 100 m wide river makes bends 1 to 1.5 km long: 10 to 15 cells at 100 m. Small rivers cannot show bends at these cell sizes, and D8 cannot draw a smooth one. A line with its own points, for rivers above a discharge threshold, migrates by bank erosion from its curvature (Ikeda, Parker & Sawai 1981; Howard & Knutson 1984), cuts off loops into oxbow lakes and is written into the grid. Grid-only lateral erosion (Langston & Tucker 2018) is the fallback (`PLAN.md` §3.4).
 
@@ -777,7 +787,7 @@ PLAN.md §4 covers these:
 - **M7b:** glaciers.
 - **M8 and later.**
 
-Later sediment work with no step yet: depth-dependent marine diffusion, sea level change, and sinking under a delta's weight. Spreading flow on delta tops and avulsion are options in S41. Waves are M10.
+Later sediment work with no step yet: depth-dependent marine diffusion, sea level change, and sinking under a delta's weight. Spreading deposits on delta tops is an option in S41. Waves are M10.
 
 ## Verification: how each milestone is confirmed
 

@@ -553,3 +553,13 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Added at the user's request:** S38, a research step on how others simulate plains, hillslopes and meanders, whose document the method choices of S41, S42 and S45 start from.
   - **Drafted:** S38 to S44 (M4b) in detail, S45 to S49 (M4c) coarsely, to be detailed at S44. `PLAN.md` §4: M4b and M4c rows, M9 no longer holds meanders. README's Roadmap, `STATUS.md`'s next action and two Open questions point at the new steps.
   - Checks: build, tests, second definitions, rules that exist twice, review and size not affected (documents only); `/simplify` skipped (about 140 lines).
+- S38 (research: plains, hillslopes, meanders): approved 2026-12-10. Documents only; no code, shader or config changed. 476 tests passed at the start of the step.
+  - **Decided at the start** (user): 5 to 8 sources per question, searched in parallel by research agents; S39's real-land data left to S39.
+  - **Built:** `docs/research/m4b-m4c-methods.md`, with 60 numbered claims, a sources table with licences and 13 proposals.
+  - **How it was checked:** separate AI agents read the sources, the code and the arithmetic; no human checked them. They found, among others: "plains are mostly former sea" not established; goSPL's fill and FastScape's marine step misdescribed; one delta slope fit reversed; one wrong citation and one wrong claim on how coarse a grid keeps bank history.
+  - **Main answers:** no source found shows any method merging parallel rivers on a plain in a grid model; converging flat routing acts only on exact flats, not on dried lake beds or former sea; for hillslopes calibrate existing settings first; no published coupling of a meander line to a one-receiver grid.
+  - **Decided** (user, one at a time): proposals 1 to 8 accepted (S39 splits the ground and adds three measures; S40 only if S39 shows the problem on current lakes; S41 starts with two experiments, new surfaces must drain and gather, spreading is of sediment only, which changes an M4b default; S42's order and capped nonlinear creep). 9 to 13 (meanders) wait for S44.
+  - **Asked by the user:** why lakes and sea disappear; noted in Open questions. The user also sees odd rivers where the sea was (in S39).
+  - Also fixed: `STATUS.md` said a whole step was 12x slower with deposition at 4096²; it was the erosion stage.
+  - Checks: second definitions, rules that exist twice, size and README not affected; review and `/simplify` skipped (documents only).
+  - Not obtained: Ikeda et al. 1981, Howard & Knutson 1984, Roering et al. 1999. River widths are from memory.
