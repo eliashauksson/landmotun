@@ -694,6 +694,7 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Done when:** the document is written, every claim later steps use is marked as checked against its source, and the proposed changes to S39 to S49 are put to the user. No code changes.
 
 ### S39: Measure the plains and the hillslopes
+**Done** (`docs/studies/s39-plains.md`). Decided at its start: three US plains in bare-earth 3DEP data; a river from 10 km²; low ground under a slope of 0.01; hillslope-only slopes added for S42. Found: the side-by-side, straight rivers are on delta ground. Current lakes hold 3 to 9 % of low-ground river cells at 1 Myr (one transient shallow lake held 16 % at 600 kyr), so whether S40 is built is the user's call.
 - **Tasks**
   - Extend S36's comparison with measures of the rivers on low ground: how many rivers above a drainage-area threshold a line across a plain crosses; the share of river cells that are junctions; junction angles; how straight a river is over a set length (sinuosity); the distribution of flow directions.
   - Also (S38): on each line across a plain, the largest river's share of the drainage area crossing it; the distance between confluences; junction angles taken over several cells, each incoming branch's angle (θ1, θ2) on its own, as the published values are defined.

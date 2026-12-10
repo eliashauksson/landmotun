@@ -47,7 +47,14 @@ import numpy as np  # noqa: E402
 import tifffile  # noqa: E402
 from matplotlib.colors import LightSource  # noqa: E402
 
-from landform import binned_median, cells_of, landform, sea_of  # noqa: E402
+from landform import (  # noqa: E402
+    DRAWN_DEPTH_M,
+    binned_median,
+    cells_of,
+    hillslopes_by_surface,
+    landform,
+    sea_of,
+)
 from study_runs import SEGMENTS, cell, lmcli, replace_key, table  # noqa: E402
 from study_sediment import DEPOSITION, case_name  # noqa: E402
 
@@ -74,6 +81,8 @@ MEASURES = (
     ("hypsometric", "hypsometric integral", ".3f"),
     ("slope_p50", "slope, median", ".3f"),
     ("slope_p95", "slope, 95th percentile", ".3f"),
+    ("hill_p50", "hillslope slope, median", ".3f"),
+    ("hill_p95", "hillslope slope, 95th percentile", ".3f"),
     ("density", "drainage density 1/km", ".3f"),
     ("closed_share", "closed channel cells %", ".0f"),
     ("flat_share", "closed channel cells not downhill %", ".1f"),
@@ -118,6 +127,14 @@ def curl(*args: str) -> str:
     return done.stdout
 
 
+def download(url: str, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    print(f"downloading {path.name}", flush=True)
+    part = path.with_suffix(".part")
+    curl("-o", str(part), url)
+    part.rename(path)
+
+
 def fetch_tile(folder: Path, name: str) -> Path | None:
     """The tile's file, downloaded if not there; None if the bucket has no such tile."""
     path = folder / name / f"{name}.tif"
@@ -129,29 +146,41 @@ def fetch_tile(folder: Path, name: str) -> Path | None:
         if "<KeyCount>0</KeyCount>" not in listing:
             raise SystemExit(f"unexpected listing for {key}:\n{listing}")
         return None
-    path.parent.mkdir(parents=True, exist_ok=True)
-    print(f"downloading {name}", flush=True)
-    part = path.with_suffix(".part")
-    curl("-o", str(part), f"{BUCKET}/{key}")
-    part.rename(path)
+    download(f"{BUCKET}/{key}", path)
     return path
 
 
-def read_tile(path: Path, south: int, west: int) -> np.ndarray:
-    """The tile's samples; row r is at latitude south + 1 - r * SAMPLE_DEG."""
+def read_geotiff(path: Path):
+    """A north-up GeoTIFF's samples, its pixel scale and its tie point."""
     with tifffile.TiffFile(path) as tif:
         page = tif.pages[0]
         scale = page.tags["ModelPixelScaleTag"].value
         tie = page.tags["ModelTiepointTag"].value
         samples = page.asarray()
+    return samples, scale, tie
+
+
+def copernicus_tile(folder: Path, south: int, west: int):
+    """The latitudes, longitudes and samples of the GLO-30 tile of the degree whose
+    south-west corner this is, and its name; None for the samples if there is none."""
+    name = tile_name(south, west)
+    path = fetch_tile(folder, name)
+    lats = south + 1 - np.arange(3600) * SAMPLE_DEG
+    lons = west + np.arange(3600) * SAMPLE_DEG
+    if path is None:
+        return lats, lons, None, name
+    samples, scale, tie = read_geotiff(path)
     expected = (0.0, 0.0, 0.0, float(west), float(south + 1), 0.0)
     if not (np.allclose(scale[:2], SAMPLE_DEG) and np.allclose(tie, expected)
             and samples.shape == (3600, 3600)):  # fmt: skip
         raise SystemExit(f"{path}: not the grid expected: {scale}, {tie}, {samples.shape}")
-    return samples
+    return lats, lons, samples, name
 
 
-def region_heights(folder: Path, latitude: float, longitude: float, width_m: float, cells: int):
+def region_heights(
+    folder: Path, latitude: float, longitude: float, width_m: float, cells: int,
+    tile=copernicus_tile,
+):  # fmt: skip
     """The square's cell means and cell minima, row 0 south, with the fewest samples
     in a cell and the names of the tiles that do not exist."""
     south, north, west, east = square_degrees(latitude, longitude, width_m)
@@ -162,17 +191,14 @@ def region_heights(folder: Path, latitude: float, longitude: float, width_m: flo
     ocean = []
     for lat0 in range(math.floor(south), math.floor(north) + 1):
         for lon0 in range(math.floor(west), math.floor(east) + 1):
-            name = tile_name(lat0, lon0)
-            path = fetch_tile(folder, name)
-            lats = lat0 + 1 - np.arange(3600) * SAMPLE_DEG
-            lons = lon0 + np.arange(3600) * SAMPLE_DEG
+            lats, lons, samples, name = tile(folder, lat0, lon0)
             rows = np.flatnonzero((lats >= south) & (lats <= north))
             cols = np.flatnonzero((lons >= west) & (lons <= east))
-            if path is None:
+            if samples is None:
                 ocean.append(name)
                 values = np.zeros((rows.size, cols.size))
             else:
-                values = read_tile(path, lat0, lon0)[np.ix_(rows, cols)]
+                values = samples[np.ix_(rows, cols)]
             y = np.radians(lats[rows] - latitude) * radius_north_m(latitude)
             x = radius_parallel_m(lats[rows])[:, None] * np.radians(lons[cols] - longitude)
             i = np.floor((x + 0.5 * width_m) / dx).astype(np.int64)
@@ -194,15 +220,17 @@ def shear(latitude: float, longitude: float, width_m: float) -> float:
     return math.sin(math.radians(max(abs(south), abs(north)))) * math.radians((east - west) / 2)
 
 
-def route_region(args, name: str, cells: int, notes: list[str]) -> tuple[Path, Path]:
+def route_region(
+    args, name: str, latitude: float, longitude: float, cells: int, notes: list[str],
+    tile=copernicus_tile,
+) -> tuple[Path, Path]:  # fmt: skip
     """The snapshots of the region's cell means and cell minima."""
     text = args.config.read_text()
     for key in ("nx", "ny"):
         text = replace_key(text, key, f"{cells}")
     width_m = tomllib.loads(text)["map"]["width_m"]
-    _, latitude, longitude, _ = REGIONS[name]
     mean, lowest, fewest, ocean = region_heights(
-        args.out / "dem", latitude, longitude, width_m, cells
+        args.out / "dem", latitude, longitude, width_m, cells, tile
     )
     folder = args.out / "compare" / "maps"
     folder.mkdir(parents=True, exist_ok=True)
@@ -220,6 +248,16 @@ def route_region(args, name: str, cells: int, notes: list[str]) -> tuple[Path, P
         f"{', '.join(ocean) or 'none'}"
     )
     return snapshots[0], snapshots[1]
+
+
+def surface_table(maps: dict[str, Path]) -> str:
+    """Our hillslope cells by what is at their surface (landform.py)."""
+    head = ["surface", "map", "share of hillslopes %", "slope, median", "slope, 95th percentile"]
+    rows = []
+    for name, file in maps.items():
+        for surface, values in hillslopes_by_surface(file).items():
+            rows.append([surface, name, *(cell(v, f) for v, f in zip(values, (".0f", ".3f", ".3f")))])
+    return table(head, rows)
 
 
 # The measures that the choice of cell mean or minimum is shown for.
@@ -285,7 +323,8 @@ def plot_hillshades(maps: dict[str, Path], path: Path) -> None:
         shade = sun.hillshade(z, vert_exag=1.0, dx=snapshot.dx_m, dy=-snapshot.dx_m)
         # Row 0 is south, which the negative dy tells LightSource.
         axis.imshow(shade, cmap="gray", vmin=0.0, vmax=1.0, origin="lower")
-        water = sea_of(ground, base).reshape(z.shape) | (snapshot.fields["lake_depth_m"] > 0.5)
+        deep = snapshot.fields["lake_depth_m"] > DRAWN_DEPTH_M
+        water = sea_of(ground, base).reshape(z.shape) | deep
         axis.imshow(np.where(water, 1.0, np.nan), cmap="Blues", vmin=0.0, vmax=1.5, origin="lower")
         axis.set_title(f"{name}\n{z.min():.0f} to {z.max():.0f} m")
     for axis in axes.flat:
@@ -309,9 +348,12 @@ def main() -> None:
     for cells in CELLS:
         maps = {f"ours g={g:g}": args.ours / case_name(g, cells, 1000) / f"t{SEGMENTS}.lmsnap"
                 for g in DEPOSITION}  # fmt: skip
+        ours = dict(maps)
         lowest = {}
-        for name, (heading, *_) in REGIONS.items():
-            maps[heading], lowest[heading] = route_region(args, name, cells, notes)
+        for name, (heading, latitude, longitude, _) in REGIONS.items():
+            maps[heading], lowest[heading] = route_region(
+                args, name, latitude, longitude, cells, notes
+            )
         results, arrays = {}, {}
         for name, file in maps.items():
             print(f"measuring {name}, {cells} cells", flush=True)
@@ -319,6 +361,7 @@ def main() -> None:
         real = [heading for heading, _, _, glaciated in REGIONS.values() if not glaciated]
         minima = {name: landform(file)[0] for name, file in lowest.items()}
         text.append(f"## {cells} cells\n\n{comparison_table(results, real)}")
+        text.append(f"### {cells} cells: our hillslopes by surface\n\n{surface_table(ours)}")
         text.append(f"### {cells} cells: real heights by cell mean or by lowest sample\n\n"
                     f"{sensitivity_table(results, minima)}")  # fmt: skip
         plot_curves(arrays, cells, out / f"curves-{cells}.png")

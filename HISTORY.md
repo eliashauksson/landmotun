@@ -563,3 +563,11 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Also fixed: `STATUS.md` said a whole step was 12x slower with deposition at 4096²; it was the erosion stage.
   - Checks: second definitions, rules that exist twice, size and README not affected; review and `/simplify` skipped (documents only).
   - Not obtained: Ikeda et al. 1981, Howard & Knutson 1984, Roering et al. 1999. River widths are from memory.
+- S39 (measure the plains and hillslopes): approved 2026-12-10. 476 tests, passing in debug. Python study tooling and documents; no C++, config or snapshot change.
+  - **Decided** (user, one at a time): a river from 10 km², low ground under a slope of 0.01, hillslope-only slopes for S42. Real plains first Taquari, Llanos and Kansas in Copernicus data; the pilot showed forest and noise fill a quarter of the flat squares, so Texas coastal plain, Yazoo basin and Kansas in bare-earth USGS 3DEP data.
+  - **Built:** `plain_measures` and hillslope measures in `landform.py`; `study_plains.py`; `docs/studies/s39-plains.md`.
+  - **Found:** the side-by-side, straight rivers are on delta ground (78 to 88 % of low-ground river cells with the former sea around it); current lakes 4 to 9 % at 1 Myr. Straight reaches of 1 km or more: 15 to 31 % at 100 m against 4, 14 and 0 % real and 5 % off low ground (a measure added after seeing the maps; sinuosity did not tell them apart). Hillslope median 1.4 to 2.9 times too steep.
+  - **Limits:** real trunks enter the squares from outside, so the crossing counts are weak; our maps have hardly any plain that is not delta.
+  - **Checked:** the new measures on hand-made grids with known answers (by hand, not kept); the 100 kyr snapshot matches the time-step study's bit for bit.
+  - **Reviews:** `/code-review medium`, 6 findings fixed. `/simplify` applied, both studies' tables unchanged; left: tile code in `compare_real_land.py`, two like path walks, small repeats.
+  - Not checked: the app.

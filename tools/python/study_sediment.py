@@ -51,7 +51,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
-from landform import cells_of, sea_of, statistics  # noqa: E402
+from landform import COVER_M, cells_of, sea_of, statistics  # noqa: E402
 from study_runs import (  # noqa: E402
     SEGMENT_YR,
     SEGMENTS,
@@ -75,7 +75,6 @@ CASES = [
 ]  # fmt: skip
 
 
-COVER_M = 1.0
 # Key, heading, number format.
 MEASURES = (
     ("mean", "mean m", ".1f"),

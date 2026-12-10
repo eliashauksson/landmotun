@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S38 (research for M4b and M4c) is done and merged; next is S39. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
+S39 (measure the plains and hillslopes) is done and merged. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
 
 ## Done
 
@@ -58,6 +58,7 @@ S38 (research for M4b and M4c) is done and merged; next is S39. E1 is complete (
 - E1b: a script drives a world. `tools/python/drive_world.py` through `lmcli` and snapshot files, matching one run bit for bit; `lmcli run --command` changes uplift and rain. 476 tests. Approved 2026-12-10. Closes E1.
 - M4b and M4c planned (2026-12-10, documents only): rivers and hillslopes, then meanders, before M5; S38 to S49 drafted in `IMPLEMENTATION.md`, starting with a research step. Approved 2026-12-10.
 - S38: research for M4b and M4c (`docs/research/m4b-m4c-methods.md`): no method found that is shown to merge rivers on plains; S39 to S42 changed, meander proposals left for S44. Documents only. Approved 2026-12-10.
+- S39: measured rivers on low ground and hillslopes (`docs/studies/s39-plains.md`). The side-by-side, straight rivers are on delta ground (former sea); filled lake beds are a small part. Python and documents only. 476 tests. Approved 2026-12-10.
 
 ## Not yet checked
 
@@ -105,6 +106,7 @@ Empty: S37 closed or moved every entry (2026-12-09).
 
 - The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31, one material). With deltas and rock layers it is 20 % at 100 kyr and 0.6 % at 500 kyr (S34). With landslides too and 1000 yr steps (time-step step): 5.0 % at 500 kyr and 0.2 % at 1 Myr.
 - With the default rock layers and two materials, results depend on cell size more than on `dt`: mean height 597, 650 and 696 m at 200, 100 and 50 m (time-step step).
+- On delta plains, rivers run side by side and in long straight lines. The straight-reach share is the clearest measure (15 to 31 % of low-ground river cells at 100 m, 5 % off low ground). The comparison is limited: real trunks enter their squares from outside, 30 to 87 % of the real low-ground river cells are on filled ground, and our low ground is a small sample (S39, `docs/studies/s39-plains.md`).
 - Against real land at 100 and 200 m cells, the median hillslope is 1.2 to 2.6 times and the 95th percentile 2 to 3 times too steep, and filled depressions are far fewer (S36, numbers from `docs/studies/time-step.md`).
 
 ## Conventions
@@ -113,10 +115,12 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S38's research is done (`docs/research/m4b-m4c-methods.md`). Next: S39, measure the plains and the hillslopes (`IMPLEMENTATION.md`).
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). Next: decide whether to skip S40 (current lakes hold 3 to 9 % of low-ground river cells at 1 Myr), then S41, rivers build the plains (`IMPLEMENTATION.md`).
 
 ## Open questions
 
+- S39: the real-land measures cannot see drainage that enters a square from outside, and our maps have hardly any low ground that is not delta. S41 and S43 compare under the same limits unless larger real squares or a basin cut out whole are used.
+- S39: very flat real plains (slope near 0.0005) could not be measured from the Copernicus surface model: forest, or a few metres of noise, turns a quarter of a square into filled depressions. Bare-earth data (USGS 3DEP, US only) was needed.
 - S38, not researched or not obtained: no river width law (needed at S44, `docs/research/m4b-m4c-methods.md` C52); the 1981 and 1984 meander papers and Roering et al. 1999 were not obtained (C35, C42).
 - S38, found while checking: our landslide runout (`sim/landslides.hpp`, RUNOUT) cites HyLands, which differs: it uses `L = dx` on flooded slopes, takes `Sc` from a friction angle and does not say which downhill slope `S` is (C55). Not looked at further.
 - Asked by the user (S38): lakes and sea fill up and disappear, since sediment stays and nothing makes new room. Possible later addition, not placed in a milestone: let the uplift map go negative so parts of the map sink. Glaciers (M7b) would make new basins. Sea-level change and sinking under a delta's weight are already listed as later sediment work with no step (`IMPLEMENTATION.md`, Later milestones).
