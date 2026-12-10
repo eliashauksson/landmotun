@@ -744,6 +744,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - **Done when:** at 100 m and 1 Myr with the config's seed, the straight share is 8 % or less at 1000 yr and 10 % or less at 100, 500 and 5000 yr, crossings do not rise at 1000 yr, and the largest river's share stays at 48 % or more; the ledger closes; `check_step.py` matches; the user looks in the app. S41's target for the mean over seeds (10 %) is not asked of this step: the experiment gave 14 %. This changes numerics, so the review is `/code-review high`.
 
 ### S42: Hillslopes
+**Done.** Decided at its start: median at most 1.2 times and 95th percentile at most 1.3 times the top of the real range; mean height and relief inside it. Met by config values alone (`k`, `k_sediment`, `hard_k_factor`, `D`), so (4) and (5) were not built (`docs/studies/s42-hillslopes.md`).
 - **Try in this order** (user, 2026-12-10, after S38; `docs/research/m4b-m4c-methods.md`), measuring median and 95th percentile at 100 and 200 m after each, and stopping when both targets are met:
   1. **`K`, or `U/K`,** until channel steepness (`ksn`) fits: channels are 1.6 to 2.6 times too steep.
   2. **Softer hard rock** (`hard_k_factor`) **and a lower hard-rock landslide limit** (config only; limits cut only the steepest slopes).
