@@ -362,7 +362,7 @@ def main() -> int:
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
         f"g_sediment {case.g_sediment!r}, D {case.diffusivity!r} m2/yr, delta slopes "
-        f"{case.topset!r} and {case.foreset!r}"
+        f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
     for label, number in stats.items():

@@ -36,6 +36,18 @@
 // where P(E, d) = z. In a fan, z is the cell's FLOOR (FILL), which is its ground
 // but for some outlet cells.
 //
+// ROUGHNESS (S41b). So that rivers on the new land do not follow the smooth
+// cone in straight lines, SHAPE, FILL and DEPOSITS see each cell lowered by an
+// offset of its own: wherever they say a cell's ground, or bedrock + sediment,
+// it is z = (bedrock - o) + sediment, in this order, with
+//   a = roughness * topset_slope * dx,   (left to right)
+//   o = a * (2 * u - 1),  u = u64_to_unit_double(splitmix64_mix(cell index + 1))
+// (core/rng.hpp), so o is in [-a, a). A cell filled to the surface P then lies
+// at P + o. The offset depends on the cell alone: it is not stored, does not
+// move with uplift or erosion, and does not add up over the steps. The volumes
+// are those of DEPOSITS, so the ledger is unchanged. roughness = 0 gives a = 0
+// and z the ground itself. Lake fills have no offsets.
+//
 // FILL. A fan covers only cells that were sea at the start of the step, reached
 // from m through 8-neighbours it already covers. Events are taken in the order
 // (R, kind, di * di + dj * dj, cell index), smallest first, where kind 0 is a
@@ -157,9 +169,11 @@ struct DeltaFill {
 // (not checked). fill is that
 // of the ground at the start of the step; bedrock is read only. Throws
 // std::invalid_argument for grids that differ and slopes that are not finite and
-// positive.
+// positive or a roughness that is not finite and 0 or more. offsets, for tests
+// that turn them with the ground, replaces the o of ROUGHNESS cell by cell.
 DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
                       const BoundaryConfig& boundary, const DeltaConfig& delta,
-                      const Field2D<double>& bedrock, Field2D<double>& sediment);
+                      const Field2D<double>& bedrock, Field2D<double>& sediment,
+                      const Field2D<double>* offsets = nullptr);
 
 }  // namespace lm

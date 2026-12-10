@@ -731,6 +731,7 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Done when:** S39's measures on the default run move toward the real ones by an amount set at the start; the ledger closes; `check_step.py` matches. This changes numerics, so the review is `/code-review high`.
 
 ### S41b: Rough delta surfaces
+**Done.** Decided at its start: the offset is hashed from the cell index alone; `check-64.toml` has 0, with one `ctest` case at 3. At 5000 yr the straight share is 10.3 % against the 10 % asked; accepted (user, 2026-12-10).
 Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus a small fixed offset per cell, so rivers on former sea floor no longer follow the cone in straight lines. At 100 m and 1 Myr the experiment cut the straight share from 39 to 6 % at 100 yr steps and from 15 to 8 % at 1000 yr. It does not make rivers merge.
 - **Tasks**
   - A key `[delta] roughness`, no unit, 0 to 10, 3 by default, in every file of `configs/`, the settings panel and its help. The offset is uniform in ±`roughness * topset_slope * dx`. 0 keeps today's bits. An old snapshot's text without the key reads as 0.

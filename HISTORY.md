@@ -580,3 +580,11 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Decided** (user): build the roughness as S41b; merging and the leftover straight reaches have no step yet.
   - **Reviews:** `/code-review medium`, 9 findings fixed, tables unchanged. `/simplify` skipped (276 lines).
 
+- S41b (rough delta surfaces): approved 2026-12-10. 483 tests, passing in debug.
+  - **Built:** `[delta] roughness` (0 to 10, 3 by default; 0 keeps the old bits): fans see each cell lowered by a fixed offset within `roughness * topset_slope * dx` (ROUGHNESS, `sim/deltas.hpp`), with `step_fills.py` as its second version. `fill_deltas` takes given offsets, used by tests only. An old snapshot's text without the key reads as 0. No new world state or snapshot version.
+  - **Decided** (user): the offset from the cell index alone; `check-64` at 0 with one case at 3.
+  - **Measured:** 100 m, 1 Myr, the config's seed: straight 6.2, 9.2, 7.7 and 10.3 % at 100, 500, 1000 and 5000 yr; crossings 3.57, 3.03, 3.82 (3.86 smooth) and 3.49; largest river 63 to 70 %. Four rough runs and two smooth ones match S41's patched and `main` runs at all 101 snapshots.
+  - **Missed:** 10.3 % at 5000 yr against 10 % (S41's table had rounded it to 10); accepted (user).
+  - **Reviews:** `/code-review high`, 5 nits: 4 fixed (among them `study_deposition.py` would have replaced S41's saved runs), the pictures retaken. `/simplify` skipped (under 500 lines).
+  - **Runs:** `--smoke` 22 checks in release. README pictures retaken (they predated the time-step step) with a temporary patch to the app, from a segmented run's 500 kyr snapshot.
+  - Not checked: the app by eye (`STATUS.md`); rough runs at 200 m (S41 measured them); tsan; `--check-shading` (no shader or renderer change).

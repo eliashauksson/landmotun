@@ -98,6 +98,10 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
             "advance: the delta slopes must be at least 1e-6, the topset at most 1 and the "
             "foreset at most 10");
     }
+    if (!(delta.roughness >= 0.0 && delta.roughness <= max_delta_roughness)) {
+        static_assert(max_delta_roughness == 10.0, "the message states it");
+        throw std::invalid_argument("advance: the delta roughness must be 0 to 10");
+    }
     const double diffusivity = hillslope.diffusivity_m2_per_yr;
     if (!(std::isfinite(diffusivity) && diffusivity >= 0.0)) {
         throw std::invalid_argument(

@@ -100,6 +100,7 @@ void process_rows(lm::Config& settings, bool run_locked) {
     ImGui::BeginDisabled(run_locked);
     number_row("delta", "topset_slope", settings.delta.topset_slope);
     number_row("delta", "foreset_slope", settings.delta.foreset_slope);
+    number_row("delta", "roughness", settings.delta.roughness);
     ImGui::EndDisabled();
 
     ImGui::SeparatorText("Landslide settings");

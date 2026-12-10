@@ -1,5 +1,6 @@
 // Deltas (S32): sim/deltas.hpp.
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/ledger.hpp"
+#include "core/rng.hpp"
 #include "sim/commands.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
@@ -61,7 +63,9 @@ const auto no_land = [](int, int) { return false; };
 using Sources = std::vector<std::pair<std::uint32_t, double>>;
 
 // Fills the fans of the given (cell, volume in m) sources, in the sea of fill.
-lm::DeltaFill pour(Sea& sea, const Sources& sources, const lm::DepressionFill& fill) {
+lm::DeltaFill pour(Sea& sea, const Sources& sources, const lm::DepressionFill& fill,
+                   const lm::DeltaConfig& delta = test_delta,
+                   const Field2D<double>* offsets = nullptr) {
     lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet);
     mouths.cells.clear();
     mouths.volume_m.clear();
@@ -69,12 +73,37 @@ lm::DeltaFill pour(Sea& sea, const Sources& sources, const lm::DepressionFill& f
         mouths.cells.push_back(cell);
         mouths.volume_m.push_back(volume);
     }
-    return lm::fill_deltas(mouths, fill, all_outlet, test_delta, sea.bedrock, sea.sediment);
+    return lm::fill_deltas(mouths, fill, all_outlet, delta, sea.bedrock, sea.sediment, offsets);
 }
 
 // The same, in the sea of the ground as it is.
 lm::DeltaFill pour(Sea& sea, const Sources& sources) {
     return pour(sea, sources, lm::fill_depressions(sea.ground(), all_outlet));
+}
+
+// Offsets as ROUGHNESS (sim/deltas.hpp) makes them, uniform in [-a, a); with a
+// salt, another pattern of the same kind.
+Field2D<double> offsets_of(int cells, double dx, double a, std::uint64_t salt = 0) {
+    Field2D<double> o(cells, cells, dx);
+    for (std::size_t c = 0; c < o.size(); ++c) {
+        const double u = lm::u64_to_unit_double(lm::splitmix64_mix(c + 1 + salt));
+        o.values()[c] = a * (2.0 * u - 1.0);
+    }
+    return o;
+}
+
+// cell (i, j) of f after `turns` quarter turns of the map, then a mirror.
+double turned(const Field2D<double>& f, int turns, bool mirror, int i, int j) {
+    const int last = f.nx() - 1;
+    if (mirror) {
+        i = last - i;
+    }
+    for (int k = 0; k < turns; ++k) {
+        const int was_i = i;
+        i = j;
+        j = last - was_i;
+    }
+    return f(i, j);
 }
 
 // The length of the contour at height 0 through the squares of four cell
@@ -319,8 +348,11 @@ TEST_CASE("the mouth cells are the sea cells beside land, without the outlet cel
 }
 
 TEST_CASE("the rock ledger closes with deltas, at two cell sizes", "[sim][delta]") {
-    for (const int refine : {1, 2}) {
-        CAPTURE(refine);
+    for (const auto& [refine, roughness] :
+         {std::pair{1, 0.0}, std::pair{2, 0.0}, std::pair{1, 3.0}, std::pair{2, 3.0}}) {
+        CAPTURE(refine, roughness);
+        lm::DeltaConfig delta = test_delta;
+        delta.roughness = roughness;
         lm::Config config = terrain_config();
         config.map.nx *= refine;
         config.map.ny *= refine;
@@ -328,7 +360,7 @@ TEST_CASE("the rock ledger closes with deltas, at two cell sizes", "[sim][delta]
         lm::CommandQueue none;
         const lm::RunResult result = lm::run(
                 world, none, config.boundary,
-                {one_material(1e-4, 0.5, 1.0), {0.5}, test_delta, no_slides}, 1000.0 * year, 40);
+                {one_material(1e-4, 0.5, 1.0), {0.5}, delta, no_slides}, 1000.0 * year, 40);
         CAPTURE(result.rock.residual(), result.rock_limit_m3, result.delta_m3.value(),
                 result.delta_export_m3.value());
         CHECK(result.rock_balances());
@@ -352,12 +384,132 @@ TEST_CASE("creep alone into the sea stays there", "[sim][delta]") {
     CHECK(std::abs(report.delta_m3 - report.diffusion_out_m3) <= 1e-12 * report.diffusion_out_m3);
 }
 
+TEST_CASE("rough fans come to rest at the cone plus each cell's offset", "[sim][delta]") {
+    constexpr double depth = 20.0;
+    for (const double dx : {100.0, 50.0}) {
+        CAPTURE(dx);
+        const int cells = static_cast<int>(6000.0 / dx) + 1;
+        const double volume = depth * std::numbers::pi * std::pow(1500.0 / dx, 2);
+        const lm::DeltaConfig delta{test_delta.topset_slope, test_delta.foreset_slope, 3.0};
+        const double a = 3.0 * delta.topset_slope * dx;
+        const Field2D<double> offsets = offsets_of(cells, dx, a, 1000);
+        Sea sea(cells, dx, depth, no_land);
+        const lm::DeltaFill filled =
+            pour(sea, {{sea.index(cells / 2, cells / 2), volume}},
+                 lm::fill_depressions(sea.ground(), all_outlet), delta, &offsets);
+        CHECK(std::abs(sea.sediment_m() - volume) <= 1e-12 * volume);
+        CHECK(filled.export_m3 == 0.0);
+        // The R of P(R, d) = z - o is one and the same for every cell the fan
+        // raised, but for the one that took the rest.
+        std::vector<double> radius;
+        std::size_t above = 0;
+        for (int j = 0; j < cells; ++j) {
+            for (int i = 0; i < cells; ++i) {
+                if (sea.sediment(i, j) == 0.0) {
+                    continue;
+                }
+                const double z = sea.bedrock(i, j) - offsets(i, j) + sea.sediment(i, j);
+                const double d = dx * std::hypot(i - cells / 2, j - cells / 2);
+                radius.push_back(d + z / (z > 0.0 ? delta.topset_slope : delta.foreset_slope));
+                above += z > 0.0 ? 1 : 0;
+            }
+        }
+        REQUIRE(above > 100);
+        std::vector<double> sorted = radius;
+        std::sort(sorted.begin(), sorted.end());
+        const double r = sorted[sorted.size() / 2];
+        std::size_t off = 0;
+        for (const double each : radius) {
+            off += std::abs(each - r) > 1e-6 ? 1 : 0;
+        }
+        CHECK(off <= 1);
+    }
+}
+
+TEST_CASE("a fan's offsets are those of ROUGHNESS, from the cell index", "[sim][delta]") {
+    constexpr int cells = 41;
+    constexpr double dx = 100.0;
+    const lm::DeltaConfig delta{test_delta.topset_slope, test_delta.foreset_slope, 3.0};
+    Sea hashed(cells, dx, 10.0, no_land);
+    Sea given = hashed;
+    Sea smooth = hashed;
+    const lm::DepressionFill fill = lm::fill_depressions(hashed.ground(), all_outlet);
+    const Sources source = {{hashed.index(20, 20), 3000.0}};
+    const Field2D<double> offsets = offsets_of(cells, dx, 3.0 * delta.topset_slope * dx);
+    pour(hashed, source, fill, delta);
+    pour(given, source, fill, delta, &offsets);
+    pour(smooth, source, fill);
+    bool as_given = true;
+    bool as_smooth = true;
+    for (std::size_t c = 0; c < hashed.sediment.size(); ++c) {
+        as_given = as_given && hashed.sediment.values()[c] == given.sediment.values()[c];
+        as_smooth = as_smooth && hashed.sediment.values()[c] == smooth.sediment.values()[c];
+    }
+    CHECK(as_given);
+    CHECK(!as_smooth);
+}
+
+TEST_CASE("rough fans turn with the ground and its offsets", "[sim][delta]") {
+    constexpr int cells = 41;
+    constexpr double dx = 100.0;
+    const lm::DeltaConfig delta{test_delta.topset_slope, test_delta.foreset_slope, 3.0};
+    const Field2D<double> offsets = offsets_of(cells, dx, 0.3);
+    const auto filled = [&](const Field2D<double>& o) {
+        Sea sea(cells, dx, 10.0, no_land);
+        pour(sea, {{sea.index(20, 20), 3000.0}},
+             lm::fill_depressions(sea.ground(), all_outlet), delta, &o);
+        return sea.sediment;
+    };
+    const Field2D<double> as_is = filled(offsets);
+    for (int turns = 0; turns < 4; ++turns) {
+        for (const bool mirror : {false, true}) {
+            CAPTURE(turns, mirror);
+            Field2D<double> o(cells, cells, dx);
+            for (int j = 0; j < cells; ++j) {
+                for (int i = 0; i < cells; ++i) {
+                    o(i, j) = turned(offsets, turns, mirror, i, j);
+                }
+            }
+            const Field2D<double> result = filled(o);
+            std::size_t differing = 0;
+            for (int j = 0; j < cells; ++j) {
+                for (int i = 0; i < cells; ++i) {
+                    differing += result(i, j) != turned(as_is, turns, mirror, i, j) ? 1 : 0;
+                }
+            }
+            CHECK(differing == 0);
+        }
+    }
+}
+
+TEST_CASE("offsets do not add up from one fan to the next", "[sim][delta]") {
+    constexpr int cells = 61;
+    constexpr double dx = 100.0;
+    const lm::DeltaConfig delta{test_delta.topset_slope, test_delta.foreset_slope, 10.0};
+    Sea once(cells, dx, 10.0, no_land);
+    Sea twice = once;
+    const lm::DepressionFill fill = lm::fill_depressions(once.ground(), all_outlet);
+    const std::uint32_t m = once.index(30, 30);
+    pour(once, {{m, 8000.0}}, fill, delta);
+    pour(twice, {{m, 4000.0}}, fill, delta);
+    pour(twice, {{m, 4000.0}}, fill, delta);
+    // The same surface, but for rounding and the cells that took a rest. The
+    // offsets are up to 1 m, so adding them twice would show.
+    std::size_t apart = 0;
+    for (std::size_t c = 0; c < once.sediment.size(); ++c) {
+        apart += std::abs(once.sediment.values()[c] - twice.sediment.values()[c]) > 1e-6 ? 1 : 0;
+    }
+    CHECK(apart <= 2);
+}
+
 TEST_CASE("advance refuses delta slopes out of range before anything changes", "[sim][delta]") {
     const lm::Config config = terrain_config();
     const lm::World start = lm::generate_world(config);
     for (const lm::DeltaConfig delta : {lm::DeltaConfig{0.0, 0.05}, lm::DeltaConfig{2.0, 0.05},
                                         lm::DeltaConfig{0.001, 0.0},
-                                        lm::DeltaConfig{0.001, 11.0}}) {
+                                        lm::DeltaConfig{0.001, 11.0},
+                                        lm::DeltaConfig{0.001, 0.05, -1.0},
+                                        lm::DeltaConfig{0.001, 0.05, 11.0}}) {
         lm::World world = start;
         std::vector<lm::Timing> timings;
         CHECK_THROWS_AS(lm::advance(world, config.boundary,

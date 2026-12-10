@@ -1,5 +1,6 @@
 """What check_step.py puts back after the rivers: lakes filling (src/sim/lakes.hpp,
-FILLING) and the deltas' fans (src/sim/deltas.hpp, SHAPE, FILL, DEPOSITS)."""
+FILLING) and the deltas' fans (src/sim/deltas.hpp, SHAPE, ROUGHNESS,
+FILL, DEPOSITS)."""
 
 from __future__ import annotations
 
@@ -76,6 +77,20 @@ def fill_lakes(
             sediment[c] = raise_to_top(bedrock[c], before + lakes.room[c], top)
 
 
+def splitmix64_mix(z: int) -> int:
+    """splitmix64_mix of src/core/rng.hpp."""
+    mask = (1 << 64) - 1
+    z = ((z ^ (z >> 30)) * 0xBF58476D1CE4E5B9) & mask
+    z = ((z ^ (z >> 27)) * 0x94D049BB133111EB) & mask
+    return z ^ (z >> 31)
+
+
+def offset(amplitude: float, c: int) -> float:
+    """The o of ROUGHNESS, deltas.hpp, for a = amplitude."""
+    u = float(splitmix64_mix(c + 1) >> 11) * 2.0**-53
+    return amplitude * (2.0 * u - 1.0)
+
+
 def find_mouths(water: Water, outlet: list[bool], neighbours) -> list[int]:
     """The mouth cells of SOURCES, deltas.hpp."""
     return [
@@ -106,8 +121,10 @@ def fill_fan(
     def distance(c: int) -> float:
         return dx * math.sqrt(float(dist2(c)))
 
+    amplitude = case.roughness * topset * dx
+
     def ground(c: int) -> float:
-        return bedrock[c] + sediment[c]
+        return (bedrock[c] - offset(amplitude, c)) + sediment[c]
 
     def level(r: float, d: float) -> float:
         return SEA_LEVEL_M + (topset if r >= d else foreset) * (r - d)

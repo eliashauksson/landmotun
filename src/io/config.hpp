@@ -54,7 +54,7 @@ void check_config(const Config& config);
 // without [delta] (before S32) the result has fallback's, unchecked, without
 // k_sediment and g_sediment (before S33) they are the text's k and g, and without
 // [geology] (before S34) it has fallback's, unchecked, with hard_fraction 0:
-// uniform rock.
+// uniform rock. A [delta] without roughness (before S41b) is read with 0.
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const Config& fallback);
 
@@ -75,7 +75,8 @@ struct SnapshotSettings {
 // what such a world has. One without [delta] (before S32) takes the fallback's,
 // as they are. One without k_sediment and g_sediment (before S33) is read with
 // them equal to its k and g. One without [geology] (before S34) takes the
-// fallback's with hard_fraction 0.
+// fallback's with hard_fraction 0. A [delta] without roughness (before S41b) is
+// read with 0.
 SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback);
 
 }  // namespace lm

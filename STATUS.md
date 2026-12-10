@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S41 (experiments on the straight rivers) is done and merged. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
+S41b (rough delta surfaces) is done and merged. E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
 
 ## Done
 
@@ -60,10 +60,11 @@ S41 (experiments on the straight rivers) is done and merged. E1 is complete (tag
 - S38: research for M4b and M4c (`docs/research/m4b-m4c-methods.md`): no method found that is shown to merge rivers on plains; S39 to S42 changed, meander proposals left for S44. Documents only. Approved 2026-12-10.
 - S39: measured rivers on low ground and hillslopes (`docs/studies/s39-plains.md`). The side-by-side, straight rivers are on delta ground (former sea); filled lake beds are a small part. Python and documents only. 476 tests. Approved 2026-12-10.
 - S41: two experiments on the straight rivers (`docs/studies/s41-experiments.md`): roughness on the delta surface helps at every time step, deposition on land does not; neither merges rivers. Roughness is built in S41b. Python and documents only. 476 tests. Approved 2026-12-10.
+- S41b: rough delta surfaces (`[delta] roughness`, 3 by default, ROUGHNESS in `sim/deltas.hpp`): fans settle unevenly, so rivers on former sea floor run less straight; they do not merge. 483 tests. Approved 2026-12-10.
 
 ## Not yet checked
 
-Empty: S37 closed or moved every entry (2026-12-09).
+- S41b: the user's look in the app, which the step's done-when asks for, is not recorded: rivers on delta plains with and without roughness (`out/s41b/runs/g0-dt1000-n512-rough3/t100.lmsnap` against `out/s41/runs/g0-dt1000-n512/t100.lmsnap`), and the new roughness row and its help.
 
 ## Known limits
 
@@ -82,7 +83,7 @@ Empty: S37 closed or moved every entry (2026-12-09).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
 - What rivers, creep and slides bring to an outlet cell is gone; the ground under a lake or the sea does not diffuse, and creep from a lake's or the sea's surface onto a shore counts as diffusion input, not taken from the lake or the deltas (S26, S29, S30, S32).
-- Only what a delta fan puts on the outlet cells leaves the map, counted above a floor no deeper than the cell the fan reached each from (`sim/deltas.hpp`, FILL), and nothing for ground beyond: 0.2 % of the fans' volume on the default map over 100 kyr, 0.5 % over 500 kyr (S34), so the sea fills (S32; the user chose this after seeing 65 % lost by stopping the whole fan and 46 % with the edge cells' own depth).
+- Only what a delta fan puts on the outlet cells leaves the map, counted above a floor no deeper than the cell the fan reached each from (`sim/deltas.hpp`, FILL), and nothing for ground beyond: 0.1 % of the fans' volume on the default map over 100 kyr, 0.5 % over 500 kyr (S34, S41b), so the sea fills (S32; the user chose this after seeing 65 % lost by stopping the whole fan and 46 % with the edge cells' own depth).
 - A fan in a pocket that only outlet cells lead out of has no height limit (highest seen 57 m on a 256² run, before the inside floor; not measured since).
 - Delta land rises by the uplift map's factor of its cell, made from the starting coast; straight-line distance gives islands no shadow (S32).
 - Two layers cost time and memory also at `g = 0`: about 10 to 14 % more time per `lmcli run` (512² and 4096²), 19 % more peak memory in `lmcli` at 4096² and 2 % in the app (S29; numbers in `docs/studies/s29-measurements.md`).
@@ -101,13 +102,15 @@ Empty: S37 closed or moved every entry (2026-12-09).
 - Rock is hard or soft only, in layers of our own making with no faults, and rivers cut each at its own `k` within a step. The `[geology]` defaults have no source for this map; `hard_k_factor = 0.2` was chosen by eye from runs (S34).
 - Landslides: every cell over its limit fails in every step, with no trigger. The limits have no source for this map. A cell keeps the rock limit it starts the step with, so a slide that exposes softer rock can leave it too steep until the next step. Slopes under lakes and the sea are not limited. Debris is dropped by a share per cell, so how far it runs depends on cell size, and the same slopes do less on coarser cells (almost nothing at 200 m). Excess left at the sweep limit stays for later steps (S35).
 - The S27 study script runs with landslides off, to stay comparable (S35).
+- The other study scripts take their settings from `configs/default.toml`, now with rough deltas, so a rerun does not repeat the numbers of studies before S41b; `study_deposition.py` refuses such a config (S41b).
+- The delta roughness offsets are the same on every map of the same size (from the cell index alone; user, 2026-12-10). The size of the offsets has no source, and part of the drop in the straight share may be the cell-sized noise itself (S41b).
 - Export no longer writes `bedrock.pgm`; one left from an earlier export stays in the folder, out of date (S33).
 - The paths where the GPU cannot make the lake, water, drainage, river link or sediment texture (S16, S19, S33) have never run: this machine's GPU always can, and no test forces the failure. Moved here by the check-up.
 - The S27 slope-area plot (`out/s27/slope-area.png`, not committed) was not looked at by the user; the user chose to skip it (check-up).
 
-- The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31, one material). With deltas and rock layers it is 20 % at 100 kyr and 0.6 % at 500 kyr (S34). With landslides too and 1000 yr steps (time-step step): 5.0 % at 500 kyr and 0.2 % at 1 Myr.
+- The uplift map is made once from the starting coast and nothing sinks, so the sea floor rises where the factor is above 0 and coasts move out: the default map's sea falls from 33.8 % to 13.9 % at 500 kyr and 10.0 % at 1 Myr (S31, one material). With deltas and rock layers it is 20 % at 100 kyr and 0.6 % at 500 kyr (S34). With landslides too and 1000 yr steps (time-step step): 5.0 % at 500 kyr and 0.2 % at 1 Myr (21, 4.6 and 0.15 % at 100, 500 kyr and 1 Myr with rough deltas, S41b).
 - With the default rock layers and two materials, results depend on cell size more than on `dt`: mean height 597, 650 and 696 m at 200, 100 and 50 m (time-step step).
-- On delta plains, rivers run side by side and in long straight lines. The straight-reach share is the clearest measure (15 to 31 % of low-ground river cells at 100 m, 5 % off low ground). The comparison is limited: real trunks enter their squares from outside, 30 to 87 % of the real low-ground river cells are on filled ground, and our low ground is a small sample (S39, `docs/studies/s39-plains.md`).
+- On delta plains, rivers run side by side. Rough deltas (S41b) break up most long straight lines (the config's seed at 100 m: 6.2 to 10.3 % of low-ground river cells on straight reaches across the time steps; seeds 2 and 3 at 1000 yr: 17 and 16 %), but do not merge rivers. Before them, the straight-reach share was the clearest measure (15 to 31 %, 5 % off low ground). The comparison is limited: real trunks enter their squares from outside, 30 to 87 % of the real low-ground river cells are on filled ground, and our low ground is a small sample (S39, `docs/studies/s39-plains.md`).
 - Against real land at 100 and 200 m cells, the median hillslope is 1.2 to 2.6 times and the 95th percentile 2 to 3 times too steep, and filled depressions are far fewer (S36, numbers from `docs/studies/time-step.md`).
 
 ## Conventions
@@ -116,12 +119,12 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). S41's two experiments are done on branch `step/s41-plains` (`docs/studies/s41-experiments.md`). Next: S41b, rough delta surfaces (`IMPLEMENTATION.md`).
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). S41's experiments (`docs/studies/s41-experiments.md`) and S41b, rough delta surfaces, are done. Next: S42, hillslopes (`IMPLEMENTATION.md`).
 
 ## Open questions
 
 - S41: rivers on plains still do not merge (3 to 4 crossings per 10 km against 1.0 to 1.9 real), which M4b's check asks for, and straight reaches remain in wide filled bays. No step covers either; river-fed fills (S41's method 2) are the likely candidate. Decide by S43.
-- S41: on `main`, straight river reaches on former sea floor depend strongly on the time step (39, 23, 15 and 20 % of low-ground river cells at 100, 500, 1000 and 5000 yr; 100 m, 1 Myr), though mean height does not. The cause was not established (`docs/studies/s41-experiments.md`).
+- S41: with smooth deltas (`roughness = 0`), straight river reaches on former sea floor depend strongly on the time step (39, 23, 15 and 20 % of low-ground river cells at 100, 500, 1000 and 5000 yr; 100 m, 1 Myr), though mean height does not. Rough deltas (S41b) bring them to 6.2, 9.2, 7.7 and 10.3 %. The cause was not established (`docs/studies/s41-experiments.md`).
 - S39: the real-land measures cannot see drainage that enters a square from outside, and our maps have hardly any low ground that is not delta. S41 and S43 compare under the same limits unless larger real squares or a basin cut out whole are used.
 - S39: very flat real plains (slope near 0.0005) could not be measured from the Copernicus surface model: forest, or a few metres of noise, turns a quarter of a square into filled depressions. Bare-earth data (USGS 3DEP, US only) was needed.
 - S38, not researched or not obtained: no river width law (needed at S44, `docs/research/m4b-m4c-methods.md` C52); the 1981 and 1984 meander papers and Roering et al. 1999 were not obtained (C35, C42).
