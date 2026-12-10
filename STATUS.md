@@ -115,7 +115,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). Next: decide whether to skip S40 (current lakes hold 3 to 9 % of low-ground river cells at 1 Myr), then S41, rivers build the plains (`IMPLEMENTATION.md`).
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). Next: S41, rivers build the plains, starting with its two experiments (`IMPLEMENTATION.md`).
 
 ## Open questions
 
@@ -128,7 +128,7 @@ M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-1
 - S30, structure left for a buffer step (`/simplify`): capture sits inside FLUX and diffusion takes a nullable `LakeGroups*`; `LakeGroups` mixes layout with working space; a `LakeReport` struct would replace four parallel accumulators and the excess creep now folded into `diffusion_out_m3`; diffusion-only steps now route (a lake-free step could skip it); `find_lake_groups` allocates every step; `fill_lakes` 77 and `find_lake_groups` 66 lines; `least_sediment` and `total_sediment` could move to `tests/test_worlds.hpp`.
 - S30, the exit nudge (`exit_nudge_ulps`) came from a review argument; no test distinguishes it (40 steps of terrain found no persistent rounding-deep lake with it off).
 - S30, the `ctest` case "creep on two layers gives the ground M3 gave" compares only the steps before a pit forms (one step).
-- The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`core/view3d.hpp`, `min_drawn_depth_m`). S40 (flats) may change it.
+- The flat-bed flicker (Known limits) is still open after S32; if it is fixed, look again at the 0.5 m drawing cutoff (`core/view3d.hpp`, `min_drawn_depth_m`).
 - S35, not built: creep still rounds bare rock and wears cliffs down; no random or triggered slides; no limit that depends on a face's height or cohesion; no debris flows.
 - S35, speed and memory left by `/simplify` (estimates): `LandslideSpace` (41 bytes a cell) is made and zeroed in every step, outside the stage's timer (about 10 % of a 4096² run and 0.7 GiB of peak); it could borrow `step.surface` and `step.space` (256 MiB), leave untouched pages unzeroed, or be kept by `run`; `stable_height` could take the least neighbour per distance before adding.
 - S35, structure left for a buffer step: debris shares the lakes' `creep` sum, so debris that overfills a lake is counted in `diffusion_out_m3` (with S30's entry above); `StepReport` copies `LandslideReport` field by field (kept at E1a: internal to `lm_sim`).

@@ -663,7 +663,7 @@ Drafted in S37, approved 2026-12-09. PLAN.md's check for E1: a script creates, r
 - **Done when:** the script runs and `ctest` runs it; its README section shows the calls; the decision is recorded in `PLAN.md`'s decision log.
 - **Decided** (user, 2026-12-09): option 1. Edits are timed commands, `lmcli run --command <time_yr> <name> <value>`, in place of a commands file.
 
-## M4b: Rivers and hillslopes (7 steps)
+## M4b: Rivers and hillslopes (6 steps; S40 skipped)
 
 Drafted 2026-12-10 at the user's request, after E1, for the user's approval. It comes before M5 (`PLAN.md`, decision log). PLAN.md's check for M4b: measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; the ledger closes.
 
@@ -694,7 +694,7 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Done when:** the document is written, every claim later steps use is marked as checked against its source, and the proposed changes to S39 to S49 are put to the user. No code changes.
 
 ### S39: Measure the plains and the hillslopes
-**Done** (`docs/studies/s39-plains.md`). Decided at its start: three US plains in bare-earth 3DEP data; a river from 10 km²; low ground under a slope of 0.01; hillslope-only slopes added for S42. Found: the side-by-side, straight rivers are on delta ground. Current lakes hold 3 to 9 % of low-ground river cells at 1 Myr (one transient shallow lake held 16 % at 600 kyr), so whether S40 is built is the user's call.
+**Done** (`docs/studies/s39-plains.md`). Decided at its start: three US plains in bare-earth 3DEP data; a river from 10 km²; low ground under a slope of 0.01; hillslope-only slopes added for S42. Found: the side-by-side, straight rivers are on delta ground. Current lakes hold 3 to 9 % of low-ground river cells at 1 Myr (one transient shallow lake held 16 % at 600 kyr), so S40 was the user's call: skipped.
 - **Tasks**
   - Extend S36's comparison with measures of the rivers on low ground: how many rivers above a drainage-area threshold a line across a plain crosses; the share of river cells that are junctions; junction angles; how straight a river is over a set length (sinuosity); the distribution of flow directions.
   - Also (S38): on each line across a plain, the largest river's share of the drainage area crossing it; the distance between confluences; junction angles taken over several cells, each incoming branch's angle (θ1, θ2) on its own, as the published values are defined.
@@ -706,6 +706,7 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Done when:** the tables are written down (`docs/studies/s39-plains.md`), ours beside the real ones; the cause of the side-by-side rivers is stated with the runs that show it; the scripts that make them run. If the cause is not the lake beds and delta cones, the step ends with a report and S40 to S42 are redrafted.
 
 ### S40: Water across flats converges
+**Skipped** (user, 2026-12-10, after S39): current lakes hold too few of the low-ground rivers, and the step would change the frozen routing definition and the pinned hashes. The draft below is kept in case flats come back into question.
 **Only if S39 shows that a real share of the side-by-side rivers cross current lakes** (user, 2026-12-10, after S38). The method acts only on exact flats, not on dried lake beds or the former sea (`docs/research/m4b-m4c-methods.md`). Otherwise skip to S41, which then decides from S39 alone.
 - **Tasks**
   - Flow directions across flats after Barnes, Lehman & Mulla (2014b), "An efficient assignment of drainage direction over flat surfaces in raster digital elevation models": toward lower ground and away from higher ground together, so paths across a flat curve toward its outlet and gather.
@@ -716,7 +717,7 @@ Added 2026-12-10 at the user's request. A deep research step: gather from the in
 - **Done when:** the tests pass; S39's measures on a default run show the change on filled lakes; the step's time cost is reported.
 
 ### S41: Rivers build the plains
-- **Decide at the start of the step**, from S38's research, S39's numbers and S40's result, one or two of (or another method S38 found):
+- **Decide at the start of the step**, from S38's research and S39's numbers, one or two of (or another method S38 found):
   1. **Deposition on land by default** (`g > 0`, S29): rivers deposit as they slow, so plains slope toward their rivers. It exists, but costs several passes a step and is refused at the pass limit with long steps (Known limits).
   2. **Lakes and deltas fill from where rivers enter:** a lake fills as a fan from its inlets that grows toward the outlet, and a delta's surface follows its river rather than a cone around one cell. The new surface must drain to the outlet without new pits, and must give water somewhere to gather: it keeps a lowest line along the main river, or takes its slope from each river's water and sediment (our deposition law, which then needs its own `g`).
   3. **Spreading deposits on delta tops and plains:** the sediment a river carries spreads over several neighbours where the ground is nearly flat; the water does not. No avulsion rule (a river jumping once it has raised its bed): real switching can be faster than our step, and the published rules do not conserve volume (`docs/research/m4b-m4c-methods.md`).
@@ -801,7 +802,7 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | M3 | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | S24: both tests and the Python comparison. S27: the study and model card. S22–S26: ledger. |
 | M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
-| M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S40 to S42: ledger and `check_step.py`. S42: the number. |
+| M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41 and S42: ledger and `check_step.py`. S42: the number. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | S45: linear growth test. S48: the comparison. S46: ledger. S47: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.
