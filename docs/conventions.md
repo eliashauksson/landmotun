@@ -95,6 +95,7 @@ Moved out of `STATUS.md` on 2026-12-06 so that a session reads only the groups i
 
 - **Release builds are `-O3`,** with `-ffp-contract=off` and without `-march=native` (`PLAN.md`: nothing CPU-specific). Link-time optimisation gained nothing (speed step).
 - **The debug build treats our warnings as errors** (`LM_WERROR`, on in the debug preset only; third-party code never gets our flags). `ctest` includes the Python checks, so it needs `tools/.venv` (`tools/python/requirements.txt`).
+- **A run through files equals a run in memory:** `tools/python/drive_world.py`, which `ctest` runs, compares the snapshot of segments of `lmcli run --from`, with commands, byte for byte with one run. State added to `World` that a snapshot does not carry fails it. It also checks what `lmcli run --command` refuses.
 - **Measures of a map** (slope–area, Hack, hypsometry and the rest) are defined once, in `tools/python/landform.py`, for the studies and the comparison with real land. Downloads (elevation tiles) stay under `out/`, and the script that reads them runs with `python -I`.
 - Tests that write files use `LM_TEST_TMP_DIR` (in the build tree), with a unique file name per test case.
 - **The `tsan` preset runs our executables under `setarch`** with address randomisation off, since GCC 13's ThreadSanitizer aborts on this kernel otherwise. The app too: `setarch -R build/tsan/bin/landmotun`. Run that way it reports two findings inside system libraries (Mesa's shader thread, libdbus), seen in S25.

@@ -299,3 +299,13 @@ add_step_check_from("landslides and creep" "${slide_creep_config}" "${layered_be
     lm_py_layered_before --expect-slides --expect-slide-sweeps --expect-slide-lake
     --expect-slide-sea)
 
+
+# A world driven through lmcli and its files (E1b): segments, each from the file
+# before, with forcing commands, give the bytes of one run; and what
+# `lmcli run --command` refuses. On the variant with the most state to carry: two
+# materials, rock layers, landslides and creep.
+set(test "python: drive_world.py on check-64")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+        --lmcli $<TARGET_FILE:lmcli> --config "${slide_creep_config}"
+        --out "${lm_py_tmp}/drive")

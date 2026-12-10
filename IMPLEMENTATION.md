@@ -661,11 +661,11 @@ Drafted in S37, approved 2026-12-09. PLAN.md's check for E1: a script creates, r
 - **Watch out for:** the script must not re-implement a process (`check_*.py` already do, as checks); a world saved and loaded through files must equal one stepped in memory; `lmcli run --from` takes its process configs from the config, not the snapshot (`docs/conventions.md`), so the script passes one.
 - **Tests:** the script's comparison with `lmcli run` runs in `ctest` on `check-64`, like the other Python checks.
 - **Done when:** the script runs and `ctest` runs it; its README section shows the calls; the decision is recorded in `PLAN.md`'s decision log.
+- **Decided** (user, 2026-12-09): option 1. Edits are timed commands, `lmcli run --command <time_yr> <name> <value>`, in place of a commands file.
 
 ## Later milestones (steps written when M4 is done)
 
 PLAN.md §4 covers these:
-- **E1:** engine interface review.
 - **M5:** sandbox brushes.
 - **G1:** GPU benchmark.
 - **M6:** climate, including your own FFT.
@@ -687,5 +687,6 @@ Better rivers on flatter ground have no step or milestone yet (PLAN.md §4).
 | M2 | Hand-made cases; water balances; no unexplained sinks; timed at 512²–4096² | S16–S18 tests. S18: ledger residual. S17: every cell reaches an outlet. S20: timing table and the independent Python comparison. |
 | M3 | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | S24: both tests and the Python comparison. S27: the study and model card. S22–S26: ledger. |
 | M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
+| E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.

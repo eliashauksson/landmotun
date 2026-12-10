@@ -35,6 +35,7 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-08 | M4: **the time-step dependence is fixed in its own step before S37** | Found by S36: with rock layers and softer sediment, results change strongly with `dt`. Fixed before `m4` is tagged. |
 | 2026-12-08 | **Glaciers are in scope** (M7b): how they grow and melt, and how they shape the rock | Wished by the user. Replaces "not in your vision" (§3.6). |
 | 2026-12-08 | **Better rivers on flatter ground** are wished for | Too many rivers run side by side instead of merging into bigger ones, and they are too straight with odd angles. No milestone or method chosen yet (§4). |
+| 2026-12-09 | E1: scripts reach the library through **`lmcli` and snapshot files**; no C interface or binding library | D4 and D13: no new dependency or second surface to keep up, and files carried everything E1's check needs. The rock ledger reaches a script as printed text. Look again when a script needs to edit the ground (M5) or to step too often for a process per call. |
 
 ---
 
