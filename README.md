@@ -153,10 +153,12 @@ The panel also has **Generate** (make a new map from the settings), **Save**, **
 |---|---|
 | `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap (`ground.pgm`), `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
 | `lmcli route <config> [--heights <file>] [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings; `--heights` routes a ground from a file instead (raw float64 metres, `nx × ny`, south row first) |
-| `lmcli run <config> [--from <file>] --years N --save <file> [--routing]` | Step a world `N` years on and print the rock ledger |
+| `lmcli run <config> [--from <file>] --years N --save <file> [--command <time_yr> <name> <value>]... [--routing]` | Step a world `N` years on and print the rock ledger |
 | `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
 
 Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift, rain and the uplift map come from the snapshot, as do the rock layers, and `[terrain]`, `[climate]`, `[uplift]` and `[geology]` in the config do not change them. `--routing` also saves the routing fields.
+
+`--command` changes the uplift rate or the rain during a run (`<name>` is `uplift_m_per_yr` or `rain_m_per_yr`), and may be repeated. `<time_yr>` is the world's own time, which a snapshot carries, not counted from the start of this run. The change acts from the step boundary nearest to that time (the later one if half way), or at once if that time has passed. One that no step of the run reaches is an error, and nothing is saved. Commands are not saved in snapshots.
 
 `lmcli --help` describes every command and option. Examples:
 
@@ -166,6 +168,33 @@ build/release/bin/lmcli run configs/default.toml --years 100000 --save out/a.lms
 build/release/bin/lmcli run configs/default.toml --from out/a.lmsnap --years 100000 --save out/b.lmsnap
 build/release/bin/lmcli info out/b.lmsnap
 ```
+
+## Driving a world from Python
+
+There are no Python bindings: a script starts `lmcli` and reads the snapshot files with `tools/python/lmio.py`. `tools/python/drive_world.py` does this from start to end. It makes a world, steps it in three parts of five steps, doubles the uplift rate and then halves the rain, prints the fields and rock ledger after each part, and checks that the result is, byte for byte, that of one `lmcli run` with the same changes. After a release build:
+
+```sh
+tools/.venv/bin/python tools/python/drive_world.py   # files go to out/drive/
+```
+
+Its calls, for a config with `dt_yr = 1000`, uplift of 0.001 m/yr and 1 m/yr of rain:
+
+```sh
+lmcli generate configs/default.toml --out out/drive/t0 --save
+lmcli run configs/default.toml --from out/drive/t0/world.lmsnap --years 5000 --save out/drive/t1.lmsnap
+lmcli run configs/default.toml --from out/drive/t1.lmsnap --years 5000 --save out/drive/t2.lmsnap --command 5000 uplift_m_per_yr 0.002
+lmcli run configs/default.toml --from out/drive/t2.lmsnap --years 5000 --save out/drive/t3.lmsnap --command 10000 rain_m_per_yr 0.5
+```
+
+```python
+import lmio  # in tools/python
+
+world = lmio.read_snapshot("out/drive/t3.lmsnap")
+ground = world.fields["bedrock"] + world.fields["sediment"]  # [j, i], south row first
+rain = world.scalars["rain_m_per_yr"]
+```
+
+The ground cannot be edited yet. The rock ledger is read from what `lmcli run` prints.
 
 ## Configuration
 
@@ -245,6 +274,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed. Now: an engine check (E1). Its first step reviewed the [library interface](docs/engine-api.md); next, a Python script drives a world. Later milestones include editing brushes, climate, snow and glaciers. Better rivers on flatter ground are also wished for, with no milestone yet.
+Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed. So is the engine check (E1): the [library interface](docs/engine-api.md) was reviewed, and a Python script drives a world without the app. Later milestones include editing brushes, climate, snow and glaciers. Better rivers on flatter ground are also wished for, with no milestone yet.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)

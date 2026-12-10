@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-E1a (interface review) is done and merged; E1b is next. M4 is complete (tag `m4`), as are M0 to M3.
+E1b is done and merged; E1 is complete (tag `e1`). M4 is complete (tag `m4`), as are M0 to M3.
 
 ## Done
 
@@ -55,6 +55,7 @@ E1a (interface review) is done and merged; E1b is next. M4 is complete (tag `m4`
 - Time-step step: the dependence on `dt` fixed by splitting each river step at material boundaries. 475 tests. Approved 2026-12-09.
 - S37: buffer step and M4 review. Four bit-for-bit refactors (`sim/run.cpp`, `settings_controls.cpp`, `check_step.py` in five files, `drawn_water` once), every Not-yet-checked entry closed, Conventions merged, E1 drafted. 475 tests. Approved 2026-12-09; `m4` tagged.
 - E1a: interface review. `advance` and `run` take one `Processes` struct; `docs/engine-api.md` says which client calls what and what is stable; results unchanged. 475 tests. Approved 2026-12-09.
+- E1b: a script drives a world. `tools/python/drive_world.py` through `lmcli` and snapshot files, matching one run bit for bit; `lmcli run --command` changes uplift and rain. 476 tests. Approved 2026-12-10. Closes E1.
 
 ## Not yet checked
 
@@ -110,7 +111,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-E1b (a script drives a world, `IMPLEMENTATION.md`; what it lacks today is in `docs/engine-api.md`).
+Draft the next milestone's steps (M5, sandbox brushes, `PLAN.md` §4).
 
 ## Open questions
 

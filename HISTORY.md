@@ -541,3 +541,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Same results:** `generate`, `run` and `run --from` on default, check-64 and a two-materials variant of it: all snapshot fields and scalars, exports and logs (timings removed) the same; only the version string gained `-dirty`.
   - **Reviews:** `/code-review medium`, no bugs, 5 nits fixed (one older). `/simplify` skipped (under 500 lines). `landmotun --smoke` 22 checks.
   - Not checked: ThreadSanitizer; `--check-shading` (rendering unchanged).
+- E1b (a script drives a world): approved 2026-12-10. 476 tests, passing in debug. Closes E1.
+  - **Decided** (user): `lmcli` and `lmio`, no C interface or bindings (`PLAN.md`); edits are timed commands.
+  - **Built:** `lmcli run --command <time_yr> <name> <value>`, refused before stepping if the run would not reach it; `tools/python/drive_world.py`, in `ctest` on a `check-64` variant with rock layers and landslides: three segments through files give the bytes of one run; it also checks the refusals. `lmcli run` labels its forcing "at the start".
+  - **By hand:** the default 512² map matches; the README's calls give the script's last snapshot.
+  - **Reviews:** `/code-review medium`, 6 nits fixed. `/simplify` skipped (under 500 lines).
+  - **Milestone:** E1's check (a script creates, runs, edits and reads a world without the app) is met; edits are to the forcing only, the ground from M5.
+  - Not checked: ThreadSanitizer, the app and shading (untouched).

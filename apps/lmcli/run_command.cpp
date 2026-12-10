@@ -136,10 +136,11 @@ void print_landslides(const lm::LandslideConfig& slopes, const lm::RunResult& re
     }
 }
 
-// The forcing the steps ran with, and the processes of the config.
+// The forcing the run started with (commands may change it), and the processes
+// of the config.
 void print_processes(const lm::Forcing& forcing, const lm::Config& config,
                      const lm::RunResult& result, bool from_snapshot, bool from_fallback) {
-    std::cout << "forcing\n";
+    std::cout << "forcing at the start\n";
     const lm::Forcing configured = lm::forcing_from_config(config);
     print_forcing(lm::uplift_scalar_name, forcing.uplift_m_per_yr, configured.uplift_m_per_yr,
                   from_snapshot, from_fallback);
@@ -202,23 +203,65 @@ void print_rock_ledger(const lm::RunResult& result) {
     }
 }
 
+// How many of the commands no step of this run reaches, by the queue's own rule
+// over the times the steps start at, added up as the steps add them.
+std::size_t unreached(lm::CommandQueue commands, double time_s, double dt_s, std::int64_t steps) {
+    lm::Forcing scratch;
+    for (std::int64_t n = 0; n < steps && commands.pending() > 0; ++n) {
+        commands.apply_due(scratch, time_s, dt_s);
+        time_s += dt_s;
+    }
+    return commands.pending();
+}
+
+// The commands as given, and the forcing the run ended with.
+void print_commands(const std::vector<lm::Command>& changes, const lm::Forcing& at_end) {
+    if (changes.empty()) {
+        return;
+    }
+    std::cout << std::setprecision(15);
+    for (const lm::Command& change : changes) {
+        const char* const name = change.kind == lm::CommandKind::set_rain
+                                     ? lm::rain_scalar_name
+                                     : lm::uplift_scalar_name;
+        std::cout << "command: at " << change.time_s / lm::seconds_per_year << " yr, " << name
+                  << " = " << change.value << '\n';
+    }
+    std::cout << "forcing at the end: " << lm::uplift_scalar_name << ' '
+              << at_end.uplift_m_per_yr << ", " << lm::rain_scalar_name << ' '
+              << at_end.rain_m_per_yr << '\n'
+              << std::setprecision(3);
+}
+
 }  // namespace
 
 int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, double years,
-            const fs::path& save_path, bool save_routing) {
+            const fs::path& save_path, const std::vector<lm::Command>& changes,
+            bool save_routing) {
     const lm::Config config = lm::load_config(config_path);
     // Both checked before any work is done.
     const std::int64_t steps = lm::whole_steps(years, config.time.dt_yr);
     const double dt_s = config.time.dt_yr * lm::seconds_per_year;
+    lm::CommandQueue commands;
+    for (const lm::Command& change : changes) {
+        commands.push(change);
+    }
 
     lm::LoadedWorld loaded = start_world(from, config);
     lm::World& world = loaded.world;
-    // The command has no commands to queue, so the forcing stays as it is now.
+    // The forcing the run starts with; commands may change the world's.
     const lm::Forcing forcing = world.forcing;
     const double start_s = world.time_s;
-    lm::CommandQueue commands;
+    if (const std::size_t late = unreached(commands, start_s, dt_s, steps); late > 0) {
+        std::cerr << "lmcli: error: commands left after the run's last step: " << late
+                  << "; nothing saved\n";
+        return 1;
+    }
     const lm::RunResult result =
         lm::run(world, commands, config.boundary, config.processes(), dt_s, steps);
+    if (commands.pending() > 0) {  // unreached() and run disagree about a time
+        throw std::logic_error("a command was left over after the run; nothing saved");
+    }
     const bool water_balanced = save_run(world, config, save_path, save_routing);
 
     const lm::Field2D<double>& z = world.bedrock;
@@ -228,6 +271,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
               << " yr, from " << start_s / lm::seconds_per_year << " yr to "
               << world.time_s / lm::seconds_per_year << " yr\n";
     print_processes(forcing, config, result, from.has_value(), loaded.forcing_from_fallback);
+    print_commands(changes, world.forcing);
     std::cout << "uplift map: "
               << (world.uplift_factor.empty()
                       ? "none (the snapshot has none: ground that is not base level rises at the "

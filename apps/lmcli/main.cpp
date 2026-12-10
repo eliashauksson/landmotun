@@ -9,6 +9,7 @@
 #include <numbers>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,6 +28,7 @@
 #include "io/toml_write.hpp"
 #include "report.hpp"
 #include "run_command.hpp"
+#include "sim/commands.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
@@ -61,7 +63,8 @@ void print_usage(std::ostream& out) {
            "                    --save writes a snapshot with drainage area, discharge and\n"
            "                    lake depth; --routing adds the filled surface, routing\n"
            "                    surface and receivers, for tools/python/check_routing.py\n"
-           "  run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap> [--routing]\n"
+           "  run <config> [--from <file.lmsnap>] --years N --save <file.lmsnap>\n"
+           "      [--command <time_yr> <name> <value>]... [--routing]\n"
            "                    step a world N years on, in steps of [time] dt_yr (N must\n"
            "                    be a whole number of them), save it and print the rock\n"
            "                    ledger; fails if its residual is above its rounding limit.\n"
@@ -74,6 +77,13 @@ void print_usage(std::ostream& out) {
            "                    and [landslides] come from the config ([map] must match\n"
            "                    the snapshot's grid), [terrain] and [geology] are not\n"
            "                    used: they make a new world.\n"
+           "                    --command changes the forcing during the run: <name>\n"
+           "                    is uplift_m_per_yr or rain_m_per_yr, <time_yr> the\n"
+           "                    world's time (a snapshot's, not counted from the\n"
+           "                    start of this run). It acts from the step boundary\n"
+           "                    nearest to that time, or at once if that has passed;\n"
+           "                    one that no step of this run reaches is an error and\n"
+           "                    nothing is saved. Commands are not saved.\n"
            "                    --routing adds route's fields, drainage and routing, for\n"
            "                    the saved ground and the world's rain\n"
            "  info <file.lmsnap>\n"
@@ -351,24 +361,40 @@ std::optional<T> parse_number(std::string_view text) {
     return value;
 }
 
-// `run <config> [--from F] --years N --save F [--routing]`, the options in the
-// order shown by --help, carried out. Nothing if the arguments are not that.
-std::optional<int> try_run(int argc, char** argv) {
-    const bool last_is_routing = std::string_view(argv[argc - 1]) == "--routing";
-    const int run_args = last_is_routing ? argc - 1 : argc;
-    if (run_args != 7 && run_args != 9) {
+// The command of `--command <time_yr> <name> <value>`. Nothing if the time or the
+// value is not a number; throws for a name that is not a forcing's.
+std::optional<lm::Command> parse_command(std::string_view time, std::string_view name,
+                                         std::string_view value) {
+    const auto time_yr = parse_number<double>(time);
+    const auto rate = parse_number<double>(value);
+    if (!time_yr || !rate) {
         return std::nullopt;
     }
+    lm::CommandKind kind;
+    if (name == lm::uplift_scalar_name) {
+        kind = lm::CommandKind::set_uplift_rate;
+    } else if (name == lm::rain_scalar_name) {
+        kind = lm::CommandKind::set_rain;
+    } else {
+        throw std::runtime_error("--command: unknown name '" + std::string(name) + "'; use " +
+                                 lm::uplift_scalar_name + " or " + lm::rain_scalar_name);
+    }
+    return lm::Command{*time_yr * lm::seconds_per_year, kind, *rate};
+}
+
+// `run <config> [--from F] --years N --save F [--command T NAME V]... [--routing]`,
+// the options in the order shown by --help, carried out. Nothing if the arguments
+// are not that.
+std::optional<int> try_run(int argc, char** argv) {
+    const bool routing = std::string_view(argv[argc - 1]) == "--routing";
+    const int end = routing ? argc - 1 : argc;
     std::optional<fs::path> from;
     int next = 3;
-    if (run_args == 9) {
-        if (std::string_view(argv[next]) != "--from") {
-            return std::nullopt;
-        }
+    if (next + 1 < end && std::string_view(argv[next]) == "--from") {
         from = fs::path(argv[next + 1]);
         next += 2;
     }
-    if (std::string_view(argv[next]) != "--years" ||
+    if (next + 3 >= end || std::string_view(argv[next]) != "--years" ||
         std::string_view(argv[next + 2]) != "--save") {
         return std::nullopt;
     }
@@ -377,7 +403,19 @@ std::optional<int> try_run(int argc, char** argv) {
     if (!years) {
         return std::nullopt;
     }
-    return lmcli::cmd_run(argv[2], from, *years, argv[next + 3], last_is_routing);
+    const fs::path save = argv[next + 3];
+    std::vector<lm::Command> commands;
+    for (next += 4; next + 3 < end && std::string_view(argv[next]) == "--command"; next += 4) {
+        const auto command = parse_command(argv[next + 1], argv[next + 2], argv[next + 3]);
+        if (!command) {
+            return std::nullopt;
+        }
+        commands.push_back(*command);
+    }
+    if (next != end) {
+        return std::nullopt;
+    }
+    return lmcli::cmd_run(argv[2], from, *years, save, commands, routing);
 }
 
 // `route <config> [--heights F] [--save F [--routing]]`, carried out. Nothing if
