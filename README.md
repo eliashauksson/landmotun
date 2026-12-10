@@ -274,6 +274,6 @@ How each process works: [terrain noise](docs/models/terrain-noise.md), [flow rou
 
 ## Roadmap
 
-Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed. So is the engine check (E1): the [library interface](docs/engine-api.md) was reviewed, and a Python script drives a world without the app. Later milestones include editing brushes, climate, snow and glaciers. Better rivers on flatter ground are also wished for, with no milestone yet.
+Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed. So is the engine check (E1): the [library interface](docs/engine-api.md) was reviewed, and a Python script drives a world without the app. Next: rivers on plains that merge into a few large ones and hillslopes closer to real ones (M4b), then large rivers that meander (M4c). Later milestones include editing brushes, climate, snow and glaciers.
 
 Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)
