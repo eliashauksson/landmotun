@@ -66,9 +66,9 @@
 //             never erodes. When the exit's ground did not change in the
 //             step, a full group is no lake at the next fill. Where the exit's
 //             ground (bedrock + sediment, as stored) lies above top by at most
-//             8 spacings of top (uplift adds to the two layers in another
-//             order than top does), that ground is the top: the lake is not left
-//             a rounding below its exit. When it did change,
+//             exit_nudge_ulps spacings of top (uplift adds to the two layers in
+//             another order than top does), that ground is the top: the lake is
+//             not left a rounding below its exit. When it did change,
 //             the lake follows it, as it does for erosion (a lake's level follows
 //             its spill one step late).
 // Every lake cell of a group rises by the same fraction of its room, so a lake
@@ -94,6 +94,9 @@
 #include "sim/uplift.hpp"
 
 namespace lm {
+
+// How many spacings above its top a lake is raised to meet its exit (FILLING).
+inline constexpr double exit_nudge_ulps = 8.0;
 
 struct LakeGroups {
     // One value per cell, or empty if the ground has no lake cell. A lake cell

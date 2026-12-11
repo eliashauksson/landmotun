@@ -18,7 +18,7 @@ from step_case import (
 )
 
 
-EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps of src/sim/lakes.cpp
+EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps in lakes.hpp
 
 
 def raise_to_top(bedrock: float, start: float, top: float) -> float:

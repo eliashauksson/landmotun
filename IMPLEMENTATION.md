@@ -667,7 +667,7 @@ Drafted in S37, approved 2026-12-09. PLAN.md's check for E1: a script creates, r
 
 Drafted 2026-12-10 at the user's request, after E1, for the user's approval. It comes before M5 (`PLAN.md`, decision log). PLAN.md's check for M4b: measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; the ledger closes.
 
-**What the user sees.** After a run, once lakes have dried out and large sediment plains have formed, many rivers run side by side instead of merging into a few large ones, and they are too straight with odd angles. On real plains they merge into one large river (which then winds; that is M4c). Separately, S36 found hillslopes 1.2 to 2.6 times too steep at the median (`docs/studies/s36-sediment-real-land.md`).
+**What the user sees.** After a run, once lakes have dried out and large sediment plains have formed, many rivers run side by side instead of merging into a few large ones, and they are too straight with odd angles. On real plains they merge into one large river (which then winds; that is M4c, which waits). Separately, S36 found hillslopes 1.2 to 2.6 times too steep at the median (`docs/studies/s36-sediment-real-land.md`).
 
 **Likely cause of the rivers, not yet shown.** By default `g = 0`, so rivers never deposit on land. The plains are made by two geometric rules: a filled lake is a flat bed at the spill level (S30), and a delta is a cone around its mouth rising inland at `topset_slope` (S32). Water crosses a flat along ε paths, straight and in D8's directions (`docs/models/flow-routing.md`, "Paths across lakes are much more biased"), and runs straight down a cone, radially, so rivers fan out and do not merge. Stream power barely changes ground at a slope of 0.001, and nothing moves a river sideways. On real plains, rivers build the plain themselves and are gathered along its lowest line.
 
@@ -764,14 +764,74 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 ### S44: Buffer and M4b review
 - Finish any overruns and tidy up. You review the whole milestone, then tag `m4b`.
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
+- **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4c: Meanders (5 steps)
+## M4d: Zoom into detail (7 steps; drafted at S44, approved 2026-12-11)
 
-Drafted coarsely 2026-12-10, with M4b, for the user's approval; detailed at S44, with what S38's research found on meanders. It comes right after M4b and before M5 (`PLAN.md`, decision log). PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
+Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
-**Start condition:** M4b gives single large rivers on the plains. If it does not, M4c waits.
+**Rules for all steps**
+- The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
+- Finer detail is a pure function of the seed, the world and the tile's place and level. It is made on demand, may be cached, and is not saved.
+- The seed is fixed with the world and does not change as it steps or is run on under another config. A `World` keeps no seed today (only its generator's state, `sim/world.hpp`), so S46 saves one (how, and whether the snapshot version changes, is decided at its start). Detail draws from a stream of its own, not the seed directly, as `make_world_rng` does.
+- A refined tile averaged over a simulated cell gives that cell's height, within a tested tolerance.
+- Neighbouring tiles agree because they share inputs: the cells' fields, river lines made once for the world, and noise hashed from world coordinates.
+- The app says which of what it shows is simulated and which is made up from it.
+- Detail code is a library of its own (no GL), outside the stable surface of `docs/engine-api.md`; the renderer, `lmcli` and tests use it.
 
-**For S44** (user, 2026-12-10): decide proposals 9 to 13 of `docs/research/m4b-m4c-methods.md` (river widths first, centreline or channel belt, S45's defaults and growth test, two steps for S46). The research also found that `PLAN.md` §3.4, cited below, lists grid lateral erosion as one approach and names no fallback.
+Each step is timeboxed (`PLAN.md` §5, "3D rendering rabbit hole"): agree at its start how many sessions it gets, and cut scope or split it when they run out. Each names at its start the conventions it touches (`docs/conventions.md`).
+
+### S45: Terrain that gets finer near the camera
+- **Tasks:** draw the 3D terrain in tiles that get finer towards the camera, down to every cell (today the mesh has about 1024 vertices a side, so at 4096² it shows every 4th cell); keep positions relative to the camera; let the 2D view zoom past 16 pixels per cell.
+- **Decide at the start:** the level-of-detail scheme (recommended: a quadtree of tiles of one size, with skirts or edge stitching); whether the heights stay in the one float texture; the frame-rate target at 4096².
+- **Watch out for:** `mesh_vertex_cell`, the lighting normal, the water values, the river coverage and the haze exist twice (C++ and shaders); the stride is in all of them. At 200 km, 32-bit floats are about 1.6 cm apart, so rounding in vertex and matrix arithmetic can make metre-sized detail jitter up close. Texture names change on every upload.
+- **Tests:** `ctest` for the tile and level choice (no cracks: neighbouring tiles give the same shared vertices); `--check-shading` scenes with more than one level, each shown to fail when broken; `--smoke` for the zoom.
+- **Done when:** every cell is seen up close at 4096² with no cracks; the frame rate is measured and meets the target; `--check-shading` and `--smoke` pass.
+
+### S46: Finer ground
+- **Tasks:** a detail library (no GL) that makes a refined tile, to about 10 m and then 1 m, from the seed, the world and the tile's place and level: smooth between cells, plus noise that follows material and slope (rough on hard rock, smooth on sediment, flat under lakes). The renderer draws it; `lmcli` writes a tile.
+- **Decide at the start:** how the world keeps its seed. Snapshot scalars are `f64` and a seed has up to 63 bits, so it is a version 3 header field or two scalars of 32 bits each (recommended: two scalars, which keep version 2). What older files without a seed get. The smoothing between cells, which must keep each cell's mean.
+- **Watch out for:** new world state goes into the snapshot, `lm::world_difference` and `drive_world.py`'s comparison. Tiles made on threads follow `core/parallel.hpp`, and then the tsan preset is run.
+- **Tests:** the cell's mean within a stated tolerance; the same bits every time and for any number of threads; neighbouring tiles and levels agree along their edges; the snapshot round trip with the seed.
+- **Done when:** the tests pass; the app and `lmcli` make the same tile; you have looked at it close up.
+
+### S47: River channels and shores
+- **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge; lake and sea shores on the finer ground.
+- **Decide at the start:** how a channel follows D8 without its 45° zigzags (recommended: a smoothed line through the cells' centres, made once for the world and shared by all tiles, with junctions kept); the width and depth laws (`w ∝ Q^0.5` is an assumption: S38 found no width law to follow); the smallest river that gets a channel.
+- **Watch out for:** a channel must fall downstream across tile and cell borders; cutting it must be made up elsewhere in the cell, or the mean fails; rivers on plains run side by side (known limit), which will show close up; the two views draw rivers differently (`docs/conventions.md`).
+- **Tests:** channels continue across tiles; the bed never rises downstream, on hand-made cases and on a generated map; the cell's mean still holds.
+- **Done when:** the tests pass and you have followed a river from its head to the sea.
+
+### S48: Surface materials
+- **Tasks:** outcrops on steep hard rock, sediment, gravel and sand in channels, scree below cliffs.
+- **Decide at the start:** which materials, from which fields, and the thresholds; what the app shows to say what is simulated and what is made up.
+- **Watch out for:** the colour ramp exists three times and the sediment tint twice; every copy of a colour rule changes together.
+- **Tests:** new `--check-shading` scenes that reach each material, each shown to fail when broken.
+- **Done when:** the scenes pass and you accept the look.
+
+### S49: Rocks, trees and plants
+- **Tasks:** rocks, trees, shrubs and grass placed per tile from the seed, density from slope, height, sediment and discharge until M6 and M12 give climate and vegetation.
+- **Decide at the start:** the shapes (made in code, or files with a licence in `THIRD_PARTY.md`); how far each kind is drawn; whether this is one step or two.
+- **Watch out for:** instance counts and memory at 4096²; nothing stands in water; the haze applies to everything drawn in the 3D view.
+- **Tests:** same seed, same objects; density follows its fields; no seams between tiles.
+- **Done when:** the tests pass and it runs at 30 frames a second or more on this GPU at 4096² (D10).
+
+### S50: Study and model card
+- **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances; the largest error in a cell's mean; `docs/models/detail.md`; README features, limits and pictures.
+- **Done when:** the tables are written down.
+
+### S51: Buffer and M4d review
+- Finish any overruns and tidy up. You review the whole milestone, then tag `m4d`. Claude drafts M5's steps.
+
+**Live water is M8**, not part of M4d: a window of refined ground with real flowing water at steps of seconds, fed by the discharge of the simulated grid. Open until M8: whether what changes in the window (a channel the water cuts, a brush edit) is thrown away, or stored and its volume written back to the cells and the ledger. Writing back needs conservation between two grids, part of why D1 rejected nested grids, so choosing it means looking at D1 again.
+
+## M4c: Meanders (waiting; 5 coarse drafts)
+
+Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed when it starts, with what S38's research found on meanders. It waits since S44 (`PLAN.md`, decision log, 2026-12-11), and has no place in the order and no step numbers until then. PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
+
+**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43).
+
+**At its start:** decide proposals 9 to 13 of `docs/research/m4b-m4c-methods.md` (river widths first, centreline or channel belt, C1's defaults and growth test, two steps for C2). The research also found that `PLAN.md` §3.4, cited below, lists grid lateral erosion as one approach and names no fallback.
 
 **Why a centreline.** A bend's wavelength is about 10 to 14 river widths, so a 100 m wide river makes bends 1 to 1.5 km long: 10 to 15 cells at 100 m. Small rivers cannot show bends at these cell sizes, and D8 cannot draw a smooth one. A line with its own points, for rivers above a discharge threshold, migrates by bank erosion from its curvature (Ikeda, Parker & Sawai 1981; Howard & Knutson 1984), cuts off loops into oxbow lakes and is written into the grid. Grid-only lateral erosion (Langston & Tucker 2018) is the fallback (`PLAN.md` §3.4).
 
@@ -779,44 +839,21 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; detailed at S44,
 - **Time scale.** Large rivers migrate metres a year and cut off loops in decades to centuries. A 1000 yr step is kilometres of migration and many cut-offs, so the line needs substeps of its own, or a form averaged over time (a channel belt that sweeps the plain). Say which, and what it costs at 4096².
 - **The tree.** The implicit solver needs one receiver per cell, so the line must still give a valid receiver tree: the cells under it pass water along it, and tributaries join it where they meet it.
 
-### S45: Design and the line on its own
+### C1: Design and the line on its own
 - From S38's research, choose the migration law, how a river becomes a line (threshold, smoothing, resampling), cut-offs, substeps, and how the line and the grid stay consistent. Write `docs/models/meanders.md` as a draft.
 - Build the line alone, with no world: migration, resampling, cut-offs. Tests: a small sine bend grows at the rate the linear theory gives; the result does not depend on the point spacing or on rotating the line; cut-offs leave a closed loop.
 
-### S46: The line and the grid
+### C2: The line and the grid
 - The line carves its channel and builds its inner bank; an abandoned loop becomes a lake; the receivers follow the line; tributaries join it. The ledger closes with what bank erosion moves. `check_step.py` gains what changes erosion or routing. The line is saved with the world (snapshot version bump).
 
-### S47: The line in the app
+### C3: The line in the app
 - Both views draw the line instead of D8 segments where a river has one (the river drawing exists twice: `shaders/map.frag` and `river_link_byte` in `core/view3d.cpp`; `docs/conventions.md`). The probe shows a river's sinuosity. `landmotun --check-shading` and `--smoke` cover it.
 
-### S48: Study and model card
+### C4: Study and model card
 - Sinuosity, bend wavelength against width, and how fast bends move, against real rivers; dependence on `dt`, cell size and the point spacing; timing. Finish `docs/models/meanders.md`.
 
-### S49: Buffer and M4c review
-- Finish any overruns and tidy up. You review the whole milestone, then tag `m4c`. Claude drafts M4d's steps.
-
-## M4d: Zoom into detail (coarse; steps drafted at S49)
-
-Decided 2026-12-11 (`PLAN.md`, decision log). A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
-
-**Rules for all pieces**
-- The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
-- Finer detail is a pure function of the seed, the world and the tile's place and level. It is made on demand, may be cached, and is not saved.
-- The seed is fixed with the world and does not change as it steps or is run on under another config. A `World` keeps no seed today (only its generator's state, `sim/world.hpp`), so Z2 saves one (snapshot version bump). Detail draws from a stream of its own, not the seed directly, as `make_world_rng` does.
-- A refined tile averaged over a simulated cell gives that cell's height, within a tested tolerance.
-- Neighbouring tiles agree because they share inputs: the cells' fields, river lines made once for the world, and noise hashed from world coordinates.
-- The app says which of what it shows is simulated and which is made up from it.
-- Detail code is a library of its own (no GL), outside the stable surface of `docs/engine-api.md`; the renderer, `lmcli` and tests use it.
-
-| Piece | What it adds | Done when |
-|---|---|---|
-| Z1 | Terrain tiles that get finer near the camera, down to every cell, with positions relative to the camera (at 200 km, 32-bit floats are about 1.6 cm apart, and the rounding in vertex and matrix arithmetic would make metre-sized detail jitter up close); the 2D view zooms past 16 pixels per cell. Today the 3D mesh has about 1024 vertices a side, so at 4096² it shows every 4th cell | Every cell seen up close at 4096², no cracks, frame rate measured, `--check-shading` passes |
-| Z2 | Finer ground, to about 10 m and then 1 m: smooth between cells, plus noise that follows material and slope (rough on hard rock, smooth on sediment, flat under lakes) | Mean test; same bits every time; no seams; the app and `lmcli` make the same tile |
-| Z3 | River channels along the drainage lines and M4c's centreline, width and depth from discharge (`w ∝ Q^0.5` is an assumption: S38 found no width law to follow); lake and sea shores on the finer ground | Channels continue across tiles and fall downstream; the cell's mean still holds |
-| Z4 | Surface materials: outcrops on steep hard rock, sediment, gravel and sand in channels, scree below cliffs | New scenes in `--check-shading`; every copy of a colour rule changed |
-| Z5 | Rocks, trees, shrubs and grass, placed per tile from the seed, density from slope, height, sediment and discharge until M6 and M12 give climate and vegetation | Same seed, same objects; density follows its fields; 30 frames a second or more on this GPU at 4096² (D10) |
-
-**Live water is M8**, not part of M4d: a window of refined ground with real flowing water at steps of seconds, fed by the discharge of the simulated grid. Open until M8: whether what changes in the window (a channel the water cuts, a brush edit) is thrown away, or stored and its volume written back to the cells and the ledger. Writing back needs conservation between two grids, part of why D1 rejected nested grids, so choosing it means looking at D1 again.
+### C5: Buffer and M4c review
+- Finish any overruns and tidy up. You review the whole milestone, then tag `m4c`.
 
 ## Later milestones (steps written when the milestone before is done)
 
@@ -841,8 +878,8 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | M3 | Steady-state slope–area and knickpoint tests pass; time-step and resolution study written down | S24: both tests and the Python comparison. S27: the study and model card. S22–S26: ledger. |
 | M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
-| M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. |
-| M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | S45: linear growth test. S48: the comparison. S46: ledger. S47: the views. |
-| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | Z1 to Z5's checks, in steps drafted at S49. |
+| M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. **Not met:** fewer rivers side by side on plains (S43); closed without it (S44). |
+| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | S45: every cell. S46 and S47: the mean. S46 and S49: same seed, no seams. S45 and S49: frame rate. |
+| M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | Waiting. C1: linear growth test. C4: the comparison. C2: ledger. C3: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.
