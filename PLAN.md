@@ -39,6 +39,8 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-10 | **M4b, rivers and hillslopes, comes before M5**: rivers on plains merge into a few large ones, and hillslopes come closer to real ones | Replaces "no milestone or method chosen yet" for better rivers on flatter ground (2026-12-08). Seen by the user mostly after a run, once lakes have dried out and large sediment plains have formed. Likely cause, to be confirmed first: by default (`g = 0`) rivers never deposit on land, so the plains are filled lakes (flat, crossed by ε paths) and delta cones (crossed radially). The hillslope part answers S36 (1.2 to 2.6 times too steep). |
 | 2026-12-10 | **M4c, meanders, comes right after M4b**, with a **centreline** for large rivers and no live water | Replaces "visible meandering waits for M9" (§4) and M9's dependence on M8 for meanders. The user wants rivers on plains to merge into one large river that winds "like a snake". At 50 to 200 m cells only large rivers can show bends, so a line with its own points (Howard & Knutson 1984) carries them, not the grid. M9 keeps bank erosion and wandering with live water at the local scale. |
 | 2026-12-10 | **Delta surfaces get a small roughness** (a fixed offset per cell; S41b) | S41's experiments: it keeps rivers on former sea floor from running straight, at every time step. Deposition on land by default depended on the step and put more rivers side by side. It does not make rivers merge; that is still open. |
+| 2026-12-11 | **Zooming in shows derived detail**, down to rocks and plants; **real simulation at fine scale only in a local window** (M8) | Wished by the user. The simulated grid stays the truth: finer tiles are made on demand from the seed, the world and the tile's place, are not stored, and keep each cell's mean height. Bounds D1: option D (nested simulated grids) stays out of scope. Real-time steps exist only in the window; the coarse world keeps steps of years. |
+| 2026-12-11 | **M4d, zoom into detail, comes after M4c** and before M5 | So that river channels can follow M4c's centreline from the start |
 
 ---
 
@@ -514,20 +516,21 @@ The order follows the decision log: regional first, terrain before general engin
 | **E1** | **Engine check:** tidy the library API; drive it from a Python script | A script creates, runs, edits and reads a world without the app | 2–4 | D2 |
 | **M4b** | **Rivers and hillslopes:** research into how others simulate them first; rivers on plains merge into a few large ones; hillslopes closer to real ones | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | 6–8 | M4, S36 |
 | **M4c** | **Meanders:** large rivers on plains wind, migrate and cut off oxbow lakes, as a centreline | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | 5–8 | M4b |
+| **M4d** | **Zoom into detail:** every simulated cell drawn up close, then finer ground, river channels, surface materials, rocks, trees and plants, all derived from the simulated world | Every cell seen up close at 4096²; refined ground keeps each cell's mean; the same seed gives the same detail with no seams; 30 frames a second or more (D10) | not estimated | M4c, D9 |
 | **M5** | **Sandbox:** extend the 3D view; parameter panels, brushes, play/pause/speed | Edit while it runs; edits replay from a log | 6–12 | D9, D12 |
 | **G1** | **Decision gate, benchmark:** one stencil kernel on scalar, SIMD+threads and GPU, timed alone **and in the whole program with simulation and drawing running together** | Measured table at three grid sizes, including frame rate and simulation speed together; GPU compute choice recorded | 2–4 | D8 |
 | **M6** | **Climate v1:** temperature, wind, orographic precipitation feeding discharge | Rain shadows visibly reshape valleys; single-ridge case checked; climate refresh rule works | 5–8 | D6, D11 |
 | **M7** | **Seasons and snow:** accumulation, degree-day melt, meltwater runoff, simple avalanching | Snow ledger closes; seasonal snow line moves; melt reaches rivers | 4–8 | D6 |
 | **M7b** | **Glaciers:** ice that grows, flows and melts; erosion of the rock beneath; moraines | Ice and rock ledgers close; a V-shaped valley becomes U-shaped; a warmer climate makes the ice retreat | not estimated | M6, M7 |
-| **M8** | **Live water** on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1) |
+| **M8** | **Live water** in a local window of a large map, or on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1); M4d's finer ground |
 | **M9** | **Local erosion and wandering rivers:** sediment transport and bank erosion with live water, at the local scale; braiding and avulsion where water is resolved | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8; M4c's centreline |
 | **M10** | **Coasts:** wave exposure, cliff retreat, longshore transport | Headlands retreat and beaches form; one-line test passes | 8–15 | D11; regional or local variant |
 | **M11** | **Dynamic weather and clouds** (optional ladder step) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8 |
 | **M12+** | Biomes, vegetation, wildlife | — | open | — |
 
 Flexibility:
-- **After M4c,** M6–M7 (climate and snow) and M8–M9 (live water) are fairly independent. Pick by interest.
-- **Natural stopping points** that would each be a satisfying project: M2 (map generator), M4c/M5 (erosion sandbox), M7 (living mountain landscape).
+- **After M5,** M6–M7 (climate and snow) and M8–M9 (live water) are fairly independent. Pick by interest.
+- **Natural stopping points** that would each be a satisfying project: M2 (map generator), M5 (erosion sandbox), M4d (a world to zoom into), M7 (living mountain landscape).
 
 **General engine work (D2)** is **not yet scoped or included in the session counts.** E1 covers only the first review of the simulation's interface. Rigid bodies, audio, asset handling and other engine features each need their own milestone, added when you decide what the engine must do. Terrain comes first, and parts are pulled out of working code.
 
@@ -559,7 +562,7 @@ Flexibility:
 | **Coasts** | Wave refraction, sheltering and a moving, branching shoreline are hard on a grid; long-term validation is thin | Scope as qualitative; start with exposure and retreat |
 | **Calibration and "does it look right?"** | Many interacting, weakly constrained parameters; correct code can still look dull | Dimensionally consistent presets; parameter sweeps in Python; compare with real DEMs |
 | **GPU effort** | Little visibility when debugging, driver quirks, two code versions; limited speed-up on shared memory | Gate at G1; CPU version stays the reference |
-| **3D rendering rabbit hole** | LOD, shadows and water shading can absorb months | Timebox visual work; keep the 2D view first-class |
+| **3D rendering rabbit hole** | LOD, shadows and water shading can absorb months | Timebox visual work, also each step of M4d; keep the 2D view first-class |
 | **Over-engineering the engine** | Plugin systems and abstract interfaces before two real processes exist | Extract interfaces from working code; E1 is the first API review |
 | **General engine scope (D2)** | Rigid bodies, audio and assets are each large subjects and can crowd out the terrain work | Terrain first; add one engine feature at a time for a concrete use; give each its own milestone and stopping point |
 | **Writing everything (D13)** | Self-written FFT, noise and physics need their own testing, and subtle errors look like simulation bugs | Test each part on its own first; compare with reference tools; write only what the next milestone needs |

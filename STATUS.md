@@ -65,6 +65,7 @@ The file picker (between S41b and S42) is done and merged.
 - S41b: rough delta surfaces (`[delta] roughness`, 3 by default, ROUGHNESS in `sim/deltas.hpp`): fans settle unevenly, so rivers on former sea floor run less straight; they do not merge. 483 tests. Approved 2026-12-10.
 - S42: hillslopes brought near real ones by config values alone (`k`, `k_sediment`, `hard_k_factor`, creep `D`; `docs/studies/s42-hillslopes.md`). 487 tests. Approved 2026-12-11.
 - S43: M4's measurements rerun on the default config (`docs/studies/s43-study.md`): slopes nearer real, but results depend on the time step and cell size again, mainly through S42's creep and hard-rock values. 487 tests. Approved 2026-12-11.
+- M4d planned (2026-12-11, documents only): zoom into detail, made from the simulated world, after M4c and before M5; real simulation at fine scale only in a local window (M8). Approved 2026-12-11.
 
 ## Not yet checked
 
@@ -125,10 +126,11 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). S41's experiments (`docs/studies/s41-experiments.md`) and S41b, rough delta surfaces, are done. S42, hillslopes, is done. S43, the study and model cards, is done. Next: S44, buffer and M4b review (`IMPLEMENTATION.md`); it looks again at the unmerged rivers and at the time-step dependence (Open questions).
+M4b (rivers and hillslopes) and M4c (meanders) come before M5 (decided 2026-12-10; `PLAN.md`, decision log). S39's measurements are done (`docs/studies/s39-plains.md`). S40 (water across flats) is skipped (user, 2026-12-10). S41's experiments (`docs/studies/s41-experiments.md`) and S41b, rough delta surfaces, are done. S42, hillslopes, is done. S43, the study and model cards, is done. Next: S44, buffer and M4b review (`IMPLEMENTATION.md`); it looks again at the unmerged rivers and at the time-step dependence (Open questions). After M4c comes M4d, zoom into detail (decided 2026-12-11; `IMPLEMENTATION.md`), then M5.
 
 ## Open questions
 
+- M4d: M4c waits if M4b does not give single large rivers on plains (its start condition), and rivers there do not merge now. Decide at S44 whether M4d then goes ahead without the centreline (channels along the grid's drainage), where its steps are then drafted (now S49, which would not run), and whether M5 waits for it.
 - S43: with today's defaults the time step matters again (mean height 500 to 5000 yr: -4.9 % at 200 m, -6.4 % at 100 m, `g = 0`; M4: -0.4 and -0.3 %), past the time-step step's targets at 100 m, and the cell-size dependence grew (each halving about +30 % in mean height; M4: +9 and +7 %). Cause (S43 diagnosis): mainly S42's `D = 0.2` (with 0.01, +0.3 % at 100 m), partly `hard_k_factor = 0.5`; not `k` or roughness. The mechanism is not shown, and no fix is placed in a step (`docs/studies/s43-study.md`).
 - File picker: `landmotun --smoke` in the tsan build (under `setarch -R`) passes but exits 66 on two warnings, neither in code the step changed: a "data race" in `SimThread::poll` against a Mesa driver thread's `pthread_barrier_destroy` on the same stack address, and a lock-order inversion inside `libdbus` at SDL's start and quit. Both look like false positives from uninstrumented libraries (not confirmed; not tried on `main`).
 - S41: rivers on plains still do not merge (3 to 4 crossings per 10 km against 1.0 to 1.9 real), which M4b's check asks for, and straight reaches remain in wide filled bays. No step covers either; river-fed fills (S41's method 2) are the likely candidate. Kept as a known limit (user, S43, 2026-12-11); look again at S44. S43: 2.8 to 3.6 crossings on three seeds at 100 m. S42's values raised the straight share at 200 m on all three seeds (5, 11 and 17 to 9, 20 and 19 %; `docs/studies/s42-hillslopes.md`).

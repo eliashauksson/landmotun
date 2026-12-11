@@ -607,3 +607,9 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Decided** (user): rivers that do not merge are a known limit, to look at again at S44.
   - **Reviews:** `/code-review medium`, 9 findings, all fixed; later edits not re-reviewed. `/simplify` skipped (under 500 lines).
   - Not checked: time steps above 5000 yr; other seeds except for the plains; the app timing against M4's values on the same day.
+- M4d planned (zoom into detail; documents only): approved 2026-12-11. 487 tests, passing in debug. No code, config or snapshot change.
+  - **Asked** (user): zoom far into a large map, with more detail the closer one gets, down to trees, rocks, vegetation and simulated rivers; and whether this allows time steps down to real time.
+  - **Decided** (user): detail is derived from the simulated world, with real simulation only in a local window (M8); M4d comes after M4c and before M5. Real-time steps exist only in the window.
+  - **Written:** `PLAN.md` decision log and roadmap, `IMPLEMENTATION.md` (M4d, pieces Z1 to Z5), `README.md` roadmap, `STATUS.md`.
+  - **Reviews:** `/code-review medium`, 9 findings fixed except the small-maps wording in `PLAN.md` §2, kept as the reasoning record. `/simplify` skipped (under 500 lines).
+  - Not checked: nothing was tried in code, so neither the Z checks nor the 30 frames a second target.
