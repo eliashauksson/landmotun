@@ -793,12 +793,35 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; detailed at S44,
 - Sinuosity, bend wavelength against width, and how fast bends move, against real rivers; dependence on `dt`, cell size and the point spacing; timing. Finish `docs/models/meanders.md`.
 
 ### S49: Buffer and M4c review
-- Finish any overruns and tidy up. You review the whole milestone, then tag `m4c`. Claude drafts M5's steps.
+- Finish any overruns and tidy up. You review the whole milestone, then tag `m4c`. Claude drafts M4d's steps.
+
+## M4d: Zoom into detail (coarse; steps drafted at S49)
+
+Decided 2026-12-11 (`PLAN.md`, decision log). A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
+
+**Rules for all pieces**
+- The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
+- Finer detail is a pure function of the seed, the world and the tile's place and level. It is made on demand, may be cached, and is not saved.
+- The seed is fixed with the world and does not change as it steps or is run on under another config. A `World` keeps no seed today (only its generator's state, `sim/world.hpp`), so Z2 saves one (snapshot version bump). Detail draws from a stream of its own, not the seed directly, as `make_world_rng` does.
+- A refined tile averaged over a simulated cell gives that cell's height, within a tested tolerance.
+- Neighbouring tiles agree because they share inputs: the cells' fields, river lines made once for the world, and noise hashed from world coordinates.
+- The app says which of what it shows is simulated and which is made up from it.
+- Detail code is a library of its own (no GL), outside the stable surface of `docs/engine-api.md`; the renderer, `lmcli` and tests use it.
+
+| Piece | What it adds | Done when |
+|---|---|---|
+| Z1 | Terrain tiles that get finer near the camera, down to every cell, with positions relative to the camera (at 200 km, 32-bit floats are about 1.6 cm apart, and the rounding in vertex and matrix arithmetic would make metre-sized detail jitter up close); the 2D view zooms past 16 pixels per cell. Today the 3D mesh has about 1024 vertices a side, so at 4096² it shows every 4th cell | Every cell seen up close at 4096², no cracks, frame rate measured, `--check-shading` passes |
+| Z2 | Finer ground, to about 10 m and then 1 m: smooth between cells, plus noise that follows material and slope (rough on hard rock, smooth on sediment, flat under lakes) | Mean test; same bits every time; no seams; the app and `lmcli` make the same tile |
+| Z3 | River channels along the drainage lines and M4c's centreline, width and depth from discharge (`w ∝ Q^0.5` is an assumption: S38 found no width law to follow); lake and sea shores on the finer ground | Channels continue across tiles and fall downstream; the cell's mean still holds |
+| Z4 | Surface materials: outcrops on steep hard rock, sediment, gravel and sand in channels, scree below cliffs | New scenes in `--check-shading`; every copy of a colour rule changed |
+| Z5 | Rocks, trees, shrubs and grass, placed per tile from the seed, density from slope, height, sediment and discharge until M6 and M12 give climate and vegetation | Same seed, same objects; density follows its fields; 30 frames a second or more on this GPU at 4096² (D10) |
+
+**Live water is M8**, not part of M4d: a window of refined ground with real flowing water at steps of seconds, fed by the discharge of the simulated grid. Open until M8: whether what changes in the window (a channel the water cuts, a brush edit) is thrown away, or stored and its volume written back to the cells and the ledger. Writing back needs conservation between two grids, part of why D1 rejected nested grids, so choosing it means looking at D1 again.
 
 ## Later milestones (steps written when the milestone before is done)
 
 PLAN.md §4 covers these:
-- **M5:** sandbox brushes (steps drafted at S49).
+- **M5:** sandbox brushes.
 - **G1:** GPU benchmark.
 - **M6:** climate, including your own FFT.
 - **M7:** seasons and snow.
@@ -820,5 +843,6 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
 | M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | S45: linear growth test. S48: the comparison. S46: ledger. S47: the views. |
+| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | Z1 to Z5's checks, in steps drafted at S49. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.
