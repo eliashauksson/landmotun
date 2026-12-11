@@ -2,6 +2,8 @@
 
 Run on 2026-12-10, release build, on the development machine. The measures are defined in `tools/python/landform.py` (`plain_measures`, `landform`), the cases and the classes of ground in the docstring of `tools/python/study_plains.py`.
 
+The numbers are those of the config at M4; for today's see `s43-study.md`.
+
 ## How to run it
 
     cmake --build --preset release

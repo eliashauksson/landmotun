@@ -236,12 +236,15 @@ Plot a snapshot with:
 tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
 ```
 
-The [sediment study and comparison with real land](docs/studies/s36-sediment-real-land.md) are made by (after a release build):
+The [sediment study, comparison with real land and river measures](docs/studies/s43-study.md) are made by (after a release build):
 
 ```sh
-tools/.venv/bin/python tools/python/study_sediment.py            # many long runs
-tools/.venv/bin/python -I tools/python/compare_real_land.py      # downloads elevation tiles to out/
+tools/.venv/bin/python tools/python/study_sediment.py --out out/s43/sediment   # many long runs
+tools/.venv/bin/python -I tools/python/compare_real_land.py --ours out/s43/sediment --out out/s43
+tools/.venv/bin/python -I tools/python/study_plains.py --out out/s43/plains
 ```
+
+The last two download elevation tiles to `out/`.
 
 The [study of hillslopes](docs/studies/s42-hillslopes.md) is made by `tools/.venv/bin/python -I tools/python/study_hillslopes.py` (needs the elevation tiles of the comparison; about 8 GB under `out/`).
 
@@ -259,8 +262,8 @@ The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.v
 
 ## Accuracy and limits
 
-- Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells. See the [time-step and resolution study](docs/studies/s27-timestep-resolution.md). With rock layers and softer sediment, as by default, the time step matters little without deposition (the default): after 1 Myr the mean height with 500 to 5000-year steps agrees within 0.5 %. With `g = 1` it agrees within 4 %, but up to a quarter more rock leaves the map with the long step ([study](docs/studies/time-step.md)). Cell size matters more: mean heights of 597, 650 and 696 m at 200, 100 and 50 m. (These figures were measured with earlier default values.)
-- The default erosion, creep and hard-rock values were set so that hillslopes match real land at 100 and 200 m cells ([study](docs/studies/s42-hillslopes.md)); soil creep is far stronger than measured in the field, standing in for gullies and slides the cells cannot hold. River channels are still steeper than real at 100 m. Hack's law was alike with the earlier values ([method](docs/studies/s36-sediment-real-land.md)). A world saved earlier keeps its old, harder rock, which is fixed at generation; loaded in the app it also keeps the `k` and creep it was saved with.
+- Results depend on cell size and time step, and are not converged at 200, 100 or 50 m cells ([study](docs/studies/s43-study.md)). Cell size matters most: after 1 Myr the mean height is 336, 438 and 564 m at those sizes. Longer time steps give lower land: from 500 to 5000 years by about 5 to 6 % (about 7 % with deposition, `g = 1`, where 11 to 15 % more rock also leaves the map).
+- The default erosion, creep and hard-rock values were set so that hillslopes match real land at 100 and 200 m cells ([study](docs/studies/s42-hillslopes.md)); soil creep is far stronger than measured in the field, standing in for gullies and slides the cells cannot hold. River channels are still steeper than real at 100 m, and real land has many more closed depressions ([comparison](docs/studies/s43-study.md)). A world saved earlier keeps its old, harder rock, which is fixed at generation; loaded in the app it also keeps the `k` and creep it was saved with.
 - On the plains where deltas filled the sea, rivers run side by side, unlike on the real plains measured ([study](docs/studies/s39-plains.md)). `[delta] roughness` breaks up most of their long straight lines, not all, and does not make them merge ([experiments](docs/studies/s41-experiments.md)).
 - Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps it as deltas. What reaches the map's edge is gone.
 - Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 17 % after 100 000 years and under 1 % after 500 000. The foreset slope's default has no source.
@@ -273,9 +276,9 @@ The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.v
 - With `g` above 0 a step takes several times longer, and a large `g` with a long time step can be refused.
 - Rain does not affect erosion, which uses drainage area.
 - Rock has two kinds, hard and soft, in layers of our own making, with no faults. Landslides take a cell's rock at the start of the step. The layers take 8 more bytes a cell in a snapshot and in each copy of the world, and a step with landslides needs 8 more while it runs; the rock hardness overlay takes 4 on the GPU, found again with every picture of a run. The overlay is 2D only. A snapshot from before the layers has uniform rock.
-- Landslides are a threshold on the slope between neighbouring cells, with no trigger such as rain or earthquakes, and no dependence on a face's height. The default slopes have no source and are far gentler than real rock faces, since a slope over 100 m cells hides the cliffs within them; the same slopes do less on larger cells, and debris runs a number of cells rather than a distance. Slopes under the sea and under lakes are not limited, and creep still wears cliffs down. With landslides a 4096² run in `lmcli` takes about 10 % longer and peaks about 0.7 GiB higher; the app's memory with them has not been measured.
+- Landslides are a threshold on the slope between neighbouring cells, with no trigger such as rain or earthquakes, and no dependence on a face's height. The default slopes have no source and are far gentler than real rock faces, since a slope over 100 m cells hides the cliffs within them; the same slopes do less on larger cells, and debris runs a number of cells rather than a distance. Slopes under the sea and under lakes are not limited, and creep still wears cliffs down. With the default creep few slopes reach the limits. With landslides a 4096² run in `lmcli` takes about 10 % longer and peaks about 0.7 GiB higher; the app's memory with them has not been measured.
 - Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.
-- Large maps need a lot of memory and disk. At 4096² the app peaks at about 4.9 GiB while playing (a picture every 7.6 s, measured with weaker creep: a step there is now about 15 % slower) and `lmcli run` at about 2.9 GiB; a snapshot from `generate --save` is 537 MB (8.6 GB at 16384²). `generate` at 16384² works (18 GiB, 4 minutes), but loading and stepping that map would need about 45 GiB and the app about 78 GiB (estimates), more than 31 GB; so 16384² cannot be stepped on a machine of that size.
+- Large maps need a lot of memory and disk. At 4096² the app peaks at about 4.6 GiB while playing (a picture every 9 s or so) and `lmcli run` at about 2.9 GiB; a snapshot from `generate --save` is 537 MB (8.6 GB at 16384²). `generate` at 16384² works (18 GiB, 4 minutes), but loading and stepping that map would need about 45 GiB and the app about 78 GiB (estimates), more than 31 GB; so 16384² cannot be stepped on a machine of that size.
 
 How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md).
 
