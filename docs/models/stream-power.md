@@ -88,20 +88,18 @@ Where uplift balances erosion and creep is small, each eroding cell satisfies, f
 
     S = ((1 + g) * U / K)^(1/n) * A^(-m/n)
 
-so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 80 m`; creep makes channels steeper, by an amount that depends on cell size (Valid range has figures for `D = 0.01`; for today's `D` only the `ksn` of `docs/studies/s42-hillslopes.md` was measured). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock (times its layer's factor, so hard rock stands `factor^(-1/n)` times as steep), sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
+so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 80 m`; creep makes channels steeper, by an amount that depends on cell size (Valid range gives figures). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock (times its layer's factor, so hard rock stands `factor^(-1/n)` times as steep), sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
 
 ## Valid range
 
-**The figures here were made before S42 changed `K`, `D` and `hard_k_factor`** (then 1e-5, 0.01 and 0.2) and have not been rerun; S43 does that. From the time-step and resolution study (`docs/studies/s27-timestep-resolution.md`): one map, the default rates of that time, 1 Myr. It had one material: sediment was cut at bedrock's `K`. **With the default `k_sediment = 2 k` and rock layers other figures hold** (`docs/studies/time-step.md`, 1000 yr): mean height at 1 Myr 597, 650 and 696 m at 200, 100 and 50 m; at `g = 0` it agrees within 0.5 % from 500 to 5000 yr, at `g = 1` within 4 %, though exported rock then grows by up to a quarter with the longer step.
+One map (default config, seed 1), 1 Myr, `g = 0` unless said (`docs/studies/s43-study.md`). The maps are not steady by then.
 
-- **Cell size:** accepted is any grid the config accepts. Run in the study: 200, 100 and 50 m. **Results depend on cell size** and are not converged: mean dry height 305, 393 and 558 m (the last still rising). `theta = m/n` holds at all three.
-- **Creep and cell size:** without creep the channel steepness `S * sqrt(A)` is the theoretical 100 m at all three sizes; with `D = 0.01` it is 106, 121 and 165 m.
-- **Without creep** height still grows with finer cells (mean 295, 346, 399 m), and so does drainage density.
-- **Time step:** statistics at 1 Myr agree with those of dt = 100 yr within about 1 % up to 5000 yr at 200 m and 2000 yr at 100 m (relief, which rests on two cells, within 2 %). 10 000 yr at 100 m or finer gives clearly different maps. At 50 m no step below 1000 yr was run.
+- **Cell size:** accepted is any grid the config accepts. Run: 200, 100 and 50 m. **Results depend on cell size** and are not converged: mean dry height 336, 438 and 564 m, channel steepness `S * sqrt(A)` 109, 139 and 177 m.
+- **Creep and cell size:** channels get steeper as cells shrink where creep is strong. The study of one material (`docs/studies/s27-timestep-resolution.md`, `K` = 1e-5, `D` = 0.01) found the theoretical steepness at all three sizes without creep, though height and drainage density still grew with finer cells.
+- **Time step:** mean height falls with a longer step, from 500 to 5000 yr by 4.9 % at 200 m and 6.4 % at 100 m (500 to 1000 yr: 0 and 2 %). At `g = 1` about 7 %, and exported rock grows by 11 to 15 %. With M4's defaults the figure at `g = 0` was under 0.5 % (`docs/studies/time-step.md`); the difference comes mainly from the stronger creep (`D = 0.2`), and partly from `hard_k_factor = 0.5` (`docs/studies/s43-study.md`). At 50 m only 1000 yr was run. No step above 5000 yr was run with today's defaults; with one material and the values before S42, 10 000 yr at 100 m or finer gave clearly different maps (S27).
 - **Stable is not accurate:** every step size ran with finite heights and a closing ledger.
-- The study was made with `g = 0`. With `g > 0` only the checks below were made.
 - **Deposition passes:** the paper proves that they converge for `g ≤ 1` (`n = 1`) for its own grid form; that proof does not carry over to the form used here as it stands, so convergence rests on the cases tried. On `check-64`, `g = 10` with a 10 000 yr step and `K = 1e-4` does not converge and is refused. With two materials or rock layers, some settings at `g = 2` are refused that were not before steps were split, and the reverse (`docs/studies/time-step.md`).
-- Compared with real landscapes in S36 (`sediment.md`). No other `U`, `m`, `n` or boundary was studied; S42 varied `K`, `D` and the seed, for slopes and heights only.
+- Compared with real landscapes (`sediment.md`). No other `U`, `m`, `n` or boundary was studied; S42 varied `K`, `D` and the seed.
 
 ## Tests and checks
 
@@ -151,6 +149,8 @@ so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the de
 ## Cost
 
 Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config (with one material, before S33), after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24). Since S29 (on battery, not comparable with the figures above), 300 steps at 512² take 20.1 s at `g = 0` and 30, 43 and 51 s at `g` = 0.1, 1 and 2, with about 4, 8 and 10 passes a step on average.
+
+With today's defaults (S43, `lmcli run`, generate included, mains power): 100 steps at 1024² take 37 s (66 s at `g = 1`), peak 0.3 GiB; 10 steps at 4096² take 89 s, of which creep's 6 substeps are 15 s, peak 2.9 GiB.
 
 ## References
 

@@ -600,3 +600,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** `/code-review high`, 6 findings, all fixed. `/simplify` skipped (under 500 lines).
   - **Runs:** the ledger closed in all 600 segments of the study. README pictures retaken with a temporary patch to the app.
   - Not checked: `g > 0`, other time steps, cells finer than 100 m (S43); tsan, `--smoke`, `--check-shading` (no threading, control or shader change). The app by eye: see `STATUS.md`.
+- S43 (study and model cards): approved 2026-12-11. 487 tests, passing in debug. No code, config or snapshot change.
+  - **Measured** (`docs/studies/s43-study.md`): S27's check with today's processes (`study_sediment.py`), the real-land and plains comparisons, and timing, beside M4's values. Slopes, `ksn` and drainage density nearer real; landslides under a tenth of M4's volume; straight river reaches fewer, crossings still about twice real; about 15 % more time per run at 4096², a picture every 9.4 s in the app.
+  - **Found:** from 500 to 5000 yr mean height falls 4.9 % at 200 m and 6.4 % at 100 m (M4: under 0.5 %), past the time-step step's targets; each halving of the cell size adds about 30 % (M4: 7 to 9 %).
+  - **Diagnosis** (asked for by the user in the step): the time-step effect comes mainly from S42's `D = 0.2`, partly from `hard_k_factor = 0.5`; not from `k` or roughness. The mechanism is not shown. Cell size: no single value, `hard_k_factor` most.
+  - **Decided** (user): rivers that do not merge are a known limit, to look at again at S44.
+  - **Reviews:** `/code-review medium`, 9 findings, all fixed; later edits not re-reviewed. `/simplify` skipped (under 500 lines).
+  - Not checked: time steps above 5000 yr; other seeds except for the plains; the app timing against M4's values on the same day.

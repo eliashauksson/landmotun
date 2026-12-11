@@ -100,7 +100,7 @@ Multiple-flow-direction methods (e.g. Freeman 1991) and D∞ (Tarboton 1997) spr
 
 **Accepted** is any grid the config accepts: 2 to 16384 cells per side, with any positive width.
 
-**Claimed meaningful: cells of about 25 to 200 m** (the regional range, D1). There a river is narrower than a cell, and a line carrying discharge is a reasonable picture of it. Below that, hillslope flow that does not spread, one-cell rivers and permanently full lakes become poor approximations. This range is a judgement from `PLAN.md`: results have **not been compared with real landscapes** at any cell size. Drainage areas of static terrain have not been compared between cell sizes. For eroded maps, S27 compared drainage density and other statistics at 200, 100 and 50 m and found no convergence (`docs/studies/s27-timestep-resolution.md`).
+**Claimed meaningful: cells of about 25 to 200 m** (the regional range, D1). There a river is narrower than a cell, and a line carrying discharge is a reasonable picture of it. Below that, hillslope flow that does not spread, one-cell rivers and permanently full lakes become poor approximations. This range is a judgement from `PLAN.md`: routing on static terrain has **not been compared with real landscapes**, nor its drainage areas between cell sizes. Eroded maps were compared with real land at 100 and 200 m (`sediment.md`), and between 200, 100 and 50 m, with no convergence (`docs/studies/s43-study.md`).
 
 On the default 51.2 km map, 512² has 100 m cells and 2048² has 25 m cells, the lower end of the range. The 4096² grids that were timed have 12.5 m cells, outside it: they test cost, not realism.
 

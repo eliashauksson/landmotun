@@ -757,6 +757,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - **Done when:** S36's hillslope ratios (median and 95th percentile against real land at 100 and 200 m) are within a number set at the start; the tests pass. Numerics change: `/code-review high`.
 
 ### S43: Study and model cards
+**Done** (`docs/studies/s43-study.md`). Found: with today's defaults the time step and cell size matter much more than at M4, mainly because of S42's `D` and `hard_k_factor`. Rivers that do not merge are kept as a known limit; both are looked at again at S44.
 - **Tasks:** rerun S36's and S39's comparisons on the default config, S27's time-step and cell-size check with the new processes, and timing at 1024² and 4096². Update the model cards (`flow-routing.md`, `sediment.md`, `stream-power.md`) and the README's limits and pictures.
 - **Done when:** the tables are written down beside the M4 ones, with what moved and what did not.
 

@@ -1,6 +1,6 @@
 # Time step: the dependence S36 found, and its fix
 
-Run on 2026-12-09, release build, on the development machine. It follows `s36-sediment-real-land.md`, whose numbers are those of the old rule. "Mean height" is the mean dry height at 1 Myr; unless said otherwise 256², `g = 0`, `configs/default.toml`.
+Run on 2026-12-09, release build, on the development machine. It follows `s36-sediment-real-land.md`, whose numbers are those of the old rule. **The results below are those of the config as it was then; with today's defaults the time step matters more again** (`s43-study.md`). "Mean height" is the mean dry height at 1 Myr; unless said otherwise 256², `g = 0`, `configs/default.toml`.
 
 Set at the start: 500 and 5000 yr within 5 %, and 500 and 1000 yr within 2 %.
 
