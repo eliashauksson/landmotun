@@ -41,6 +41,8 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-10 | **Delta surfaces get a small roughness** (a fixed offset per cell; S41b) | S41's experiments: it keeps rivers on former sea floor from running straight, at every time step. Deposition on land by default depended on the step and put more rivers side by side. It does not make rivers merge; that is still open. |
 | 2026-12-11 | **Zooming in shows derived detail**, down to rocks and plants; **real simulation at fine scale only in a local window** (M8) | Wished by the user. The simulated grid stays the truth: finer tiles are made on demand from the seed, the world and the tile's place, are not stored, and keep each cell's mean height. Bounds D1: option D (nested simulated grids) stays out of scope. Real-time steps exist only in the window; the coarse world keeps steps of years. |
 | 2026-12-11 | **M4d, zoom into detail, comes after M4c** and before M5 | So that river channels can follow M4c's centreline from the start |
+| 2026-12-11 | **M4b is closed though rivers on plains do not merge; M4c waits; M4d goes next**, then M5 (S44) | Hillslopes, the comparison with real land and the ledger meet M4b's check; fewer rivers side by side does not (2.8 to 3.6 crossings per 10 km against 1.0 to 1.9 real; S43). M4c's start condition is not met. Replaces "M4d comes after M4c" above and "right after M4b" for M4c: M4d's channels follow the grid's drainage, without a centreline. |
+| 2026-12-11 | **Dependence on the time step and cell size is a known limit**, not fixed at S44 | It returned mainly with S42's creep `D = 0.2`, which was set so that hillslopes match real ones, and the mechanism is not shown (`docs/studies/s43-study.md`). |
 
 ---
 
@@ -515,8 +517,8 @@ The order follows the decision log: regional first, terrain before general engin
 | **M4** | **Materials and sediment:** bedrock and sediment layers, slope collapse, deposition, rock hardness, ledger | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | 6–10 | D5 |
 | **E1** | **Engine check:** tidy the library API; drive it from a Python script | A script creates, runs, edits and reads a world without the app | 2–4 | D2 |
 | **M4b** | **Rivers and hillslopes:** research into how others simulate them first; rivers on plains merge into a few large ones; hillslopes closer to real ones | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | 6–8 | M4, S36 |
-| **M4c** | **Meanders:** large rivers on plains wind, migrate and cut off oxbow lakes, as a centreline | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | 5–8 | M4b |
-| **M4d** | **Zoom into detail:** every simulated cell drawn up close, then finer ground, river channels, surface materials, rocks, trees and plants, all derived from the simulated world | Every cell seen up close at 4096²; refined ground keeps each cell's mean; the same seed gives the same detail with no seams; 30 frames a second or more (D10) | not estimated | M4c, D9 |
+| **M4d** | **Zoom into detail:** every simulated cell drawn up close, then finer ground, river channels, surface materials, rocks, trees and plants, all derived from the simulated world | Every cell seen up close at 4096²; refined ground keeps each cell's mean; the same seed gives the same detail with no seams; 30 frames a second or more (D10) | 7 or more | M4b, D9 |
+| **M4c** | **Meanders (waits for rivers that merge):** large rivers on plains wind, migrate and cut off oxbow lakes, as a centreline | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | 5–8 | single large rivers on plains |
 | **M5** | **Sandbox:** extend the 3D view; parameter panels, brushes, play/pause/speed | Edit while it runs; edits replay from a log | 6–12 | D9, D12 |
 | **G1** | **Decision gate, benchmark:** one stencil kernel on scalar, SIMD+threads and GPU, timed alone **and in the whole program with simulation and drawing running together** | Measured table at three grid sizes, including frame rate and simulation speed together; GPU compute choice recorded | 2–4 | D8 |
 | **M6** | **Climate v1:** temperature, wind, orographic precipitation feeding discharge | Rain shadows visibly reshape valleys; single-ridge case checked; climate refresh rule works | 5–8 | D6, D11 |
@@ -536,9 +538,9 @@ Flexibility:
 
 **Writing it yourself (D13):** the session counts were rough guesses made before this choice. Treat them as more likely to be too low, especially where you write your own FFT (needed by M6; check it against NumPy), noise and later physics.
 
-**Rivers changing course:** drainage reorganisation came with M3–M4. Since 2026-12-10, large rivers on plains meander at M4c, at geological time steps and without live water. Bank erosion with resolved water stays at M9.
+**Rivers changing course:** drainage reorganisation came with M3–M4. Since 2026-12-10, meanders of large rivers on plains are M4c, at geological time steps and without live water; since 2026-12-11 it waits until rivers there merge. Bank erosion with resolved water stays at M9.
 
-**Better rivers on flatter ground (wished 2026-12-08, placed 2026-12-10):** M4b makes rivers on plains merge, and M4c makes them meander. Seen by the user: too many rivers that should merge into bigger ones, too straight, odd angles, mostly after a run on plains of filled lakes and deltas. Related: the flat-bed flicker (`STATUS.md`, Known limits), "Flats and depressions" and "Grid direction artefacts" (§5).
+**Better rivers on flatter ground (wished 2026-12-08, placed 2026-12-10):** M4b was to make rivers on plains merge, and M4c to make them meander. M4b did not make them merge (S44, 2026-12-11), so both wishes are open. Seen by the user: too many rivers that should merge into bigger ones, too straight, odd angles, mostly after a run on plains of filled lakes and deltas. Related: the flat-bed flicker (`STATUS.md`, Known limits), "Flats and depressions" and "Grid direction artefacts" (§5).
 
 ---
 

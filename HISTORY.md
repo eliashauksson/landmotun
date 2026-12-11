@@ -613,3 +613,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** `PLAN.md` decision log and roadmap, `IMPLEMENTATION.md` (M4d, pieces Z1 to Z5), `README.md` roadmap, `STATUS.md`.
   - **Reviews:** `/code-review medium`, 9 findings fixed except the small-maps wording in `PLAN.md` §2, kept as the reasoning record. `/simplify` skipped (under 500 lines).
   - Not checked: nothing was tried in code, so neither the Z checks nor the 30 frames a second target.
+- S44 (buffer and M4b review): approved 2026-12-11. 489 tests, passing in debug. No behaviour, config or snapshot change. Closes M4b (tag `m4b`).
+  - **Decided** (user): M4b closes though rivers on plains do not merge; M4c waits and its drafts are C1 to C5; M4d goes next without a centreline, then M5; the dependence on the time step and cell size is a known limit. M4d's steps S45 to S51 approved.
+  - **Not yet checked:** the user tried all three app entries (S41b, file picker, S42) and reported them good.
+  - **Copies:** `tests/test_python_copies.cpp` (new) holds the constants Python repeats from C++; `exit_nudge_ulps` moved to `sim/lakes.hpp`. A drifted value was shown to fail it.
+  - **Complexity:** no new long function from M4b; `parse_word` (98 lines) added to the list; no source file over 600 lines. No refactor: two candidates were kept at E1a already, a shared number formatter and a lake report struct are not worth a change now.
+  - **Documents:** conventions tidied; plan drift checked (skipping S40 is in `IMPLEMENTATION.md`, not the decision log, left so).
+  - **Reviews:** `/code-review high`, 5 small findings, all fixed. `/simplify`: small fixes; a `tsan.supp` left as an open question.
+  - **Runs:** tsan `--smoke` passed 25 checks with the two system-library warnings known since S25, and exited 66.
+  - Not checked: `--check-shading` and release builds (no shader or app change).

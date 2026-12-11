@@ -1,0 +1,70 @@
+// Constants the Python scripts repeat from the C++, read from the scripts'
+// text. check_step.py compares what its runs reach, but no run reaches the
+// iteration and sweep limits, and nothing else compares the studies' values.
+
+#include <fstream>
+#include <regex>
+#include <stdexcept>
+#include <string>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/sea_level.hpp"
+#include "core/units.hpp"
+#include "core/view3d.hpp"
+#include "io/snapshot.hpp"
+#include "sim/erosion.hpp"
+#include "sim/flow.hpp"
+#include "sim/lakes.hpp"
+#include "sim/landslides.hpp"
+
+namespace {
+
+// The number of the line "NAME = number" at the left margin of tools/python/<file>.
+double python_constant(const std::string& file, const std::string& name) {
+    const std::string path = LM_SOURCE_DIR "/tools/python/" + file;
+    std::ifstream in(path);
+    if (!in) {
+        throw std::runtime_error("cannot read " + path);
+    }
+    const std::regex assignment(name + R"( = ([0-9][0-9_.eE+-]*)\s*(#.*)?)");
+    for (std::string line; std::getline(in, line);) {
+        std::smatch found;
+        if (std::regex_match(line, found, assignment)) {
+            std::string number = found[1].str();
+            std::erase(number, '_');
+            return std::stod(number);
+        }
+    }
+    throw std::runtime_error("no constant " + name + " in " + path);
+}
+
+}  // namespace
+
+TEST_CASE("the Python checks' constants are the C++ ones") {
+    const std::string routing = "check_routing.py";
+    CHECK(python_constant(routing, "SEA_LEVEL_M") == lm::sea_level_m);
+    CHECK(python_constant(routing, "EPSILON_M") == lm::routing_epsilon_m);
+    CHECK(python_constant(routing, "SECONDS_PER_YEAR") == lm::seconds_per_year);
+
+    const std::string erosion = "step_erosion.py";
+    CHECK(python_constant(erosion, "NEWTON_TOLERANCE") == lm::newton_tolerance);
+    CHECK(python_constant(erosion, "NEWTON_MAX_ITERATIONS") == lm::newton_max_iterations);
+    CHECK(python_constant(erosion, "DEPOSITION_TOLERANCE") == lm::deposition_tolerance);
+    CHECK(python_constant(erosion, "DEPOSITION_FLOOR_SPACINGS") == lm::deposition_floor_spacings);
+    CHECK(python_constant(erosion, "MAX_DEPOSITION_PASSES") == lm::max_deposition_passes);
+    CHECK(python_constant(erosion, "FULL_COVER_M") == lm::full_cover_m);
+    CHECK(python_constant(erosion, "MAX_LAYER_BINS") == lm::max_layer_bins);
+
+    CHECK(python_constant("step_fills.py", "EXIT_NUDGE_ULPS") == lm::exit_nudge_ulps);
+
+    const std::string landslides = "step_landslides.py";
+    CHECK(python_constant(landslides, "MAX_LANDSLIDE_SWEEPS") == lm::max_landslide_sweeps);
+    CHECK(python_constant(landslides, "LANDSLIDE_TOLERANCE_M") == lm::landslide_tolerance_m);
+    CHECK(python_constant(landslides, "LANDSLIDE_TRACE_M") == lm::landslide_trace_m);
+}
+
+TEST_CASE("the Python reader's and studies' constants are the C++ ones") {
+    CHECK(python_constant("lmio.py", "_SNAPSHOT_VERSION") == lm::snapshot_format_version);
+    CHECK(python_constant("landform.py", "DRAWN_DEPTH_M") == lm::min_drawn_depth_m);
+}

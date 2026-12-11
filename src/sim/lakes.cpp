@@ -77,9 +77,6 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
 
 namespace {
 
-// How many spacings above its top a lake is raised to meet its exit (FILLING).
-constexpr double exit_nudge_ulps = 8.0;
-
 // The sediment s of a cell with this bedrock after FILLING of a full group: the
 // least value from `start` up that keeps bedrock + s at or above top.
 double raise_to_top(double bedrock, double start, double top) {

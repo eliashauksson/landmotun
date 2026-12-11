@@ -98,7 +98,7 @@ BIN_AREAS_M2 = (1e6, 3e7)
 REACH_M = 1000.0
 LOW_SLOPE = 0.01
 HILL_AREA_M2 = 1e6
-COVER_M = 1.0
+COVER_M = 1.0  # the measures' own threshold, not a copy of full_cover_m
 # The depth from which the views draw a lake: min_drawn_depth_m, core/view3d.hpp.
 DRAWN_DEPTH_M = 0.5
 RIVER_AREA_M2 = 1e7
