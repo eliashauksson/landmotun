@@ -8,7 +8,7 @@ namespace lm {
 
 namespace {
 
-constexpr double closest_pixels_per_cell = 16.0;
+constexpr double closest_pixels_per_cell = 256.0;
 constexpr double furthest_zoom_out = 8.0;  // times the fitted scale
 
 double fitted_scale(const MapExtent& map, ViewportPx viewport) {

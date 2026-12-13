@@ -23,6 +23,8 @@ constexpr float edge_drag_px = 60.0f;
 // One wheel step. Dear ImGui clears io.MouseWheel when the frame ends, so the
 // checks use what was pushed.
 constexpr float wheel_notch = 1.0f;
+// More notches than any zoom range has: 1.1 to this power is above 10^8.
+constexpr float wheel_to_limit = 200.0f;
 
 bool same(const lm::View2D& a, const lm::View2D& b) {
     return a.centre_x == b.centre_x && a.centre_y == b.centre_y &&
@@ -301,6 +303,29 @@ Smoke::Verdict Smoke::check_wheel_2d() {
                 " m per pixel");
 }
 
+Smoke::Verdict Smoke::check_closest_2d() {
+    if (phase_ == 0) {
+        start_flat_ = views().flat;
+        queue(move_to(map_point()));
+        queue(wheel_step(wheel_to_limit, [this]() -> std::optional<std::string> {
+            const double closest =
+                lm::scale_limits(f_->map.extent(), f_->size.viewport).min_metres_per_pixel;
+            if (!(closest < start_flat_.metres_per_pixel)) {
+                return "the view was at its closest already; the script is void";
+            }
+            return views().flat.metres_per_pixel == closest
+                       ? std::nullopt
+                       : std::optional<std::string>(
+                             "the view is at " + num(views().flat.metres_per_pixel) +
+                             " m per pixel, not at the closest, " + num(closest));
+        }));
+        phase_ = 1;
+        return wait("the events");
+    }
+    return pass(num(views().flat.metres_per_pixel) + " m per pixel, " +
+                num(f_->map.extent().dx / views().flat.metres_per_pixel) + " pixels per cell");
+}
+
 Smoke::Verdict Smoke::check_drag_2d() {
     if (phase_ == 0) {
         start_flat_ = shadow_flat_ = views().flat;
@@ -344,9 +369,6 @@ Smoke::Verdict Smoke::check_home_2d() {
 
 Smoke::Verdict Smoke::check_key_v_to_3d() {
     if (phase_ == 0) {
-        if (!views().has_depth) {
-            return fail("the window has no depth buffer, so there is no 3D");
-        }
         press(SDLK_V, SDL_SCANCODE_V, [this]() -> std::optional<std::string> {
             return views().mode == ViewMode::terrain_3d
                        ? std::nullopt
@@ -398,6 +420,35 @@ Smoke::Verdict Smoke::check_wheel_3d() {
     }
     return pass(num(start_camera_.distance_m / 1000.0) + " to " +
                 num(views().camera.distance_m / 1000.0) + " km");
+}
+
+Smoke::Verdict Smoke::check_closest_3d() {
+    if (phase_ == 0) {
+        start_camera_ = views().camera;
+        queue(move_to(map_point()));
+        queue(wheel_step(wheel_to_limit, [this]() -> std::optional<std::string> {
+            const FrameSize& size = f_->size;
+            const double closest =
+                lm::orbit_limits(f_->map.extent(),
+                                 lm::shown_heights(
+                                     {f_->map.min_elevation_m(), f_->map.max_elevation_m()},
+                                     views().exaggeration),
+                                 static_cast<double>(size.viewport.width) / size.viewport.height)
+                    .min_distance_m;
+            if (!(closest < start_camera_.distance_m)) {
+                return "the camera was at its closest already; the script is void";
+            }
+            return views().camera.distance_m == closest
+                       ? std::nullopt
+                       : std::optional<std::string>("the camera is at " +
+                                                    num(views().camera.distance_m) +
+                                                    " m, not at the closest, " + num(closest));
+        }));
+        phase_ = 1;
+        return wait("the events");
+    }
+    return pass(num(views().camera.distance_m) + " m from the target, " +
+                num(views().camera.distance_m / f_->map.extent().dx) + " cells");
 }
 
 Smoke::Verdict Smoke::check_right_drag_3d() {

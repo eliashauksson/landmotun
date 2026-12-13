@@ -44,11 +44,11 @@ void check_vec(lm::vec3 actual, lm::vec3 expected, double tolerance) {
     CHECK_THAT(actual.z, WithinAbs(expected.z, tolerance));
 }
 
-// Every corner of the box around the map is in front of the camera, between the
-// clip planes and inside the screen.
+// Every corner of the box around the map is in front of the near plane and inside
+// the screen.
 void check_box_in_view(const lm::OrbitCamera& camera, const lm::MapExtent& extent,
                        lm::HeightRange range, double aspect) {
-    const lm::mat4 m = lm::view_projection(camera, aspect, extent, range, {});
+    const lm::mat4 m = lm::view_projection(camera, aspect, {});
     for (const double x : {extent.origin_x, extent.origin_x + extent.nx * extent.dx}) {
         for (const double y : {extent.origin_y, extent.origin_y + extent.ny * extent.dx}) {
             for (const double z : {range.min_m, range.max_m}) {
@@ -57,7 +57,8 @@ void check_box_in_view(const lm::OrbitCamera& camera, const lm::MapExtent& exten
                 CHECK(corner.w > 0.0);
                 CHECK(std::abs(corner.x) <= 1.0);
                 CHECK(std::abs(corner.y) <= 1.0);
-                CHECK(std::abs(corner.z) <= 1.0);
+                CHECK(corner.z > 0.0);
+                CHECK(corner.z <= 1.0);
             }
         }
     }
@@ -124,7 +125,7 @@ TEST_CASE("the target is at the middle of the screen, east is right when facing 
     camera.target = {3000.0, 500.0, 40.0};
     camera.distance_m = 2500.0;
     camera.azimuth_deg = 0.0;
-    const lm::mat4 m = lm::view_projection(camera, 1.6, map, heights, {});
+    const lm::mat4 m = lm::view_projection(camera, 1.6, {});
 
     const Ndc middle = project(m, camera.target);
     CHECK_THAT(middle.x, WithinAbs(0.0, 1e-12));
@@ -160,24 +161,21 @@ TEST_CASE("a fitted camera keeps the whole map in view from any angle") {
     CHECK(lm::map_centre(map).y == 500.0);
 }
 
-TEST_CASE("near is a thousandth of the distance and far reaches past the whole map") {
+TEST_CASE("near is a thousandth of the distance") {
     lm::OrbitCamera camera = lm::fit_orbit(large, large_heights, 0.0, 1.6);
     camera.distance_m = 2000.0;
-    camera.target = {50.0, 50.0, 0.0};  // the south-west corner
-    camera.azimuth_deg = 45.0;
-    camera.elevation_deg = 1.0;
-    const lm::ClipPlanes planes = lm::clip_planes(camera, large, large_heights);
-    CHECK(planes.near_m == 2.0);
+    CHECK(lm::near_distance(camera) == 2.0);
 
-    const lm::vec3 eye = lm::eye_position(camera);
-    const double opposite = lm::length(lm::vec3{102400.0, 102400.0, -1500.0} - eye);
-    CHECK(planes.far_m >= opposite);
-    CHECK(planes.far_m <= 1.02 * lm::length(lm::vec3{102400.0, 102400.0, 1500.0} - eye) + 1.0);
+    // The matrix uses it: the ray to the target meets the near plane there.
+    const lm::mat4 m = lm::view_projection(camera, 1.6, {});
+    const lm::vec3 ahead = lm::camera_basis(camera).forward;
+    CHECK_THAT(project(m, lm::eye_position(camera) + ahead * 2.0).z, WithinAbs(1.0, 1e-9));
+    CHECK_THAT(project(m, camera.target).z, WithinAbs(1e-3, 1e-12));
 }
 
-TEST_CASE("zoom stops at ten cells and at four times the fitted distance") {
+TEST_CASE("zoom stops at two cells and at four times the fitted distance") {
     const lm::OrbitLimits limits = lm::orbit_limits(large, large_heights, 1.6);
-    CHECK(limits.min_distance_m == 1000.0);
+    CHECK(limits.min_distance_m == 200.0);
     const double fitted = lm::fit_orbit(large, large_heights, 0.0, 1.6).distance_m;
     CHECK_THAT(limits.max_distance_m, WithinRel(4.0 * fitted, 1e-12));
 
@@ -207,10 +205,10 @@ TEST_CASE("zoom stops at ten cells and at four times the fitted distance") {
     CHECK_THROWS_AS(lm::zoom_orbit(camera, limits, std::numeric_limits<double>::quiet_NaN()),
                     std::invalid_argument);
 
-    // A map of 2 x 2 cells fits closer than ten cells.
-    const lm::MapExtent tiny{.nx = 2, .ny = 2, .dx = 10.0};
+    // A map of a single cell fits closer than two cells.
+    const lm::MapExtent tiny{.nx = 1, .ny = 1, .dx = 10.0};
     const lm::OrbitLimits tiny_limits = lm::orbit_limits(tiny, {}, 1.0);
-    CHECK(tiny_limits.min_distance_m < 100.0);
+    CHECK(tiny_limits.min_distance_m < 20.0);
     CHECK(tiny_limits.min_distance_m <= tiny_limits.max_distance_m);
 }
 
@@ -259,8 +257,7 @@ TEST_CASE("view_projection works at every limit") {
                         for (double azimuth = 0.0; azimuth < 360.0; azimuth += 15.0) {
                             camera.azimuth_deg = azimuth;
                             CAPTURE(extent.nx, aspect, distance, elevation, azimuth);
-                            REQUIRE_NOTHROW(
-                                lm::view_projection(camera, aspect, extent, range, {}));
+                            REQUIRE_NOTHROW(lm::view_projection(camera, aspect, {}));
                         }
                     }
                 }
@@ -296,7 +293,7 @@ TEST_CASE("panning moves the target along the camera's own directions") {
     camera.target = {3000.0, 500.0, 0.0};
     const lm::vec3 before = camera.target;
     lm::pan_orbit(camera, map, viewport, 50.0, 0.0);
-    const lm::mat4 m = lm::view_projection(camera, 800.0 / 600.0, map, heights, {});
+    const lm::mat4 m = lm::view_projection(camera, 800.0 / 600.0, {});
     const Ndc moved = project(m, before);
     CHECK_THAT(moved.x, WithinAbs(2.0 * 50.0 / 800.0, 1e-9));
     CHECK_THAT(moved.y, WithinAbs(0.0, 1e-9));
@@ -327,8 +324,8 @@ TEST_CASE("an anchored matrix puts relative positions where the world ones go") 
     camera.elevation_deg = 12.0;
     const lm::CellIndex cell = lm::anchor_cell(large, {camera.target.x, camera.target.y});
     const lm::vec3 anchor = lm::anchor_position(large, cell);
-    const lm::mat4 world = lm::view_projection(camera, 1.6, large, large_heights, {});
-    const lm::mat4 relative = lm::view_projection(camera, 1.6, large, large_heights, anchor);
+    const lm::mat4 world = lm::view_projection(camera, 1.6, {});
+    const lm::mat4 relative = lm::view_projection(camera, 1.6, anchor);
 
     for (const lm::vec3 offset : {lm::vec3{0.0, 0.0, 200.0}, lm::vec3{300.0, -400.0, -50.0},
                                   lm::vec3{-700.0, 100.0, 900.0}}) {
@@ -516,7 +513,7 @@ TEST_CASE("the camera basis is the one the view matrix uses") {
             // The sky's ray for a screen position projects back to it.
             constexpr double aspect = 1.6;
             const double half = std::tan(lm::orbit_fovy_deg * std::numbers::pi / 360.0);
-            const lm::mat4 m = lm::view_projection(camera, aspect, map, heights, {});
+            const lm::mat4 m = lm::view_projection(camera, aspect, {});
             for (const double x : {-1.0, 0.0, 0.5}) {
                 for (const double y : {-0.5, 0.0, 1.0}) {
                     const lm::vec3 ray = basis.forward + basis.right * (x * half * aspect) +

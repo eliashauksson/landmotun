@@ -43,7 +43,11 @@ uniform float u_river_threshold;         // m^2: rivers have at least this area
 uniform float u_cell_area;               // m^2
 uniform float u_inverse_log_area_span;   // 1 / ln(largest area / one cell), or 0
 
-uniform vec2 u_cell_origin;         // position of the screen's lower-left corner, in cells
+// The screen's lower-left corner, in cells: a whole cell and the offset within it,
+// in [0, 1). Their sum as one float would be too coarse for pixels far smaller
+// than a cell.
+uniform ivec2 u_origin_cell;
+uniform vec2 u_origin_offset;
 uniform float u_cells_per_pixel;
 uniform float u_dx;                 // cell size, metres
 // The height colours run from u_ramp_low to the highest ground on the whole
@@ -139,8 +143,8 @@ vec3 scale_colour(float t, ivec2 cell) {
 
 void main() {
     // gl_FragCoord is this pixel's centre, from the lower-left corner, y up.
-    vec2 position = u_cell_origin + gl_FragCoord.xy * u_cells_per_pixel;
-    ivec2 cell = ivec2(floor(position));
+    vec2 within = u_origin_offset + gl_FragCoord.xy * u_cells_per_pixel;
+    ivec2 cell = u_origin_cell + ivec2(floor(within));
     ivec2 size = textureSize(u_elevation, 0);
     if (any(lessThan(cell, ivec2(0))) || any(greaterThanEqual(cell, size))) {
         out_colour = vec4(u_background, 1.0);
@@ -151,6 +155,7 @@ void main() {
         // explicitly: GLSL's automatic choice is undefined after the early
         // return above.
         float level = log2(u_cells_per_pixel);
+        vec2 position = vec2(u_origin_cell) + within;
         out_colour = vec4(textureLod(u_colour, position / vec2(size), level).rgb, 1.0);
         return;
     }

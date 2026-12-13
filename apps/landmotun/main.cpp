@@ -7,6 +7,7 @@
 #include "app_window.hpp"
 #include "controls.hpp"
 #include "core/view2d.hpp"
+#include "frame_times.hpp"
 #include "io/config.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
@@ -44,7 +45,7 @@ namespace {
 
 constexpr const char* usage =
     "usage: landmotun [--config <file>] [--play] [--check-shading] [--smoke]\n"
-    "                 [--allow-software-renderer] [--help]\n"
+    "                 [--frame-times] [--allow-software-renderer] [--help]\n"
     "  --config <file>            terrain config to show\n"
     "                             (default: the project's configs/default.toml)\n"
     "  --play                     start stepping the map at once\n"
@@ -54,6 +55,8 @@ constexpr const char* usage =
     "  --smoke                    run the app's main paths in its window, with keys and\n"
     "                             mouse pushed as events (files under out/smoke), print\n"
     "                             a line per check and exit (status 1 if one fails)\n"
+    "  --frame-times              draw the map in 3D from fixed cameras, print how long\n"
+    "                             a frame takes and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
     "F12 saves a screenshot of the map or 3D view, without the panel\n"
@@ -66,6 +69,7 @@ struct Options {
     bool play = false;
     bool check_shading = false;
     bool smoke = false;
+    bool frame_times = false;
     bool allow_software_renderer = false;
 };
 
@@ -156,16 +160,18 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
 }
 
 // Draws the view and the built UI into the back buffer, taking a screenshot that
-// was asked for.
+// was asked for. scene is where the 3D view is drawn first.
 void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                const lm::TerrainRenderer& terrain, const ViewState& views,
-                lm::ViewportPx viewport) {
+                const lm::TerrainRenderer& terrain, lm::SceneTarget& scene,
+                const ViewState& views, lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
     } else {
+        scene.bind(viewport);
         terrain.draw(map, views.camera, viewport, views.exaggeration);
+        scene.copy_to_window();
     }
     // Before ImGui draws: the picture has no panel.
     if (controls.screenshot_requested) {
@@ -177,7 +183,8 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              const lm::TerrainRenderer& terrain, ViewState& views, Smoke* smoke) {
+              const lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+              Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
     while (process_events(window)) {
@@ -203,7 +210,7 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
         }
 
         build_ui(controls, map, views, drags, *frame);
-        draw_frame(controls, map, terrain, views, frame->viewport);
+        draw_frame(controls, map, terrain, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");
         }
@@ -237,21 +244,24 @@ int run(const Options& options) {
     }
 
     AppWindow app;
-    // --check-shading draws offscreen.
-    if (!open_window(app, options.check_shading)) {
+    // --check-shading and --frame-times draw offscreen.
+    if (!open_window(app, options.check_shading || options.frame_times)) {
         return 1;
     }
-    const std::optional<lm::GlInfo> info = check_renderer(options.allow_software_renderer);
-    if (!info) {
+    if (!check_renderer(options.allow_software_renderer)) {
         return 1;
     }
 
     // Declared after the window, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     const lm::TerrainRenderer terrain(LM_SHADER_DIR);
+    lm::SceneTarget scene;
     upload_map(map, controls.map);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation, terrain);
+    }
+    if (options.frame_times) {
+        return frame_times(map, terrain, controls.map);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {
@@ -274,8 +284,7 @@ int run(const Options& options) {
     }
 
     ViewState views;
-    views.has_depth = info->depth_bits > 0;
-    const int status = main_loop(app.window.get(), controls, map, terrain, views,
+    const int status = main_loop(app.window.get(), controls, map, terrain, scene, views,
                                  smoke ? &*smoke : nullptr);
     if (status == 0) {
         print_picture_stats(controls.run.stats);
@@ -297,6 +306,8 @@ int main(int argc, char** argv) {
             options.check_shading = true;
         } else if (arg == "--smoke") {
             options.smoke = true;
+        } else if (arg == "--frame-times") {
+            options.frame_times = true;
         } else if (arg == "--config") {
             if (i + 1 == argc) {
                 std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage);
@@ -311,9 +322,9 @@ int main(int argc, char** argv) {
             return 2;
         }
     }
-    if (options.smoke && (options.play || options.check_shading)) {
-        std::fprintf(stderr, "landmotun: --smoke cannot be combined with --play or "
-                             "--check-shading\n%s", usage);
+    if (options.smoke && (options.play || options.check_shading || options.frame_times)) {
+        std::fprintf(stderr, "landmotun: --smoke cannot be combined with --play, "
+                             "--check-shading or --frame-times\n%s", usage);
         return 2;
     }
     try {

@@ -8,10 +8,9 @@
 namespace lm {
 namespace {
 
-constexpr double closest_cells = 10.0;
+constexpr double closest_cells = 2.0;
 constexpr double furthest_of_fitted = 4.0;
 constexpr double near_of_distance = 1.0 / 1000.0;
-constexpr double far_margin = 1.01;
 
 constexpr double radians(double degrees) { return degrees * std::numbers::pi / 180.0; }
 
@@ -275,10 +274,7 @@ void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, d
         std::clamp(y, map.origin_y + 0.5 * map.dx, map.origin_y + height_m(map) - 0.5 * map.dx);
 }
 
-ClipPlanes clip_planes(const OrbitCamera& camera, const MapExtent& map, HeightRange heights) {
-    return {camera.distance_m * near_of_distance,
-            far_margin * furthest_corner(map, heights, eye_position(camera))};
-}
+double near_distance(const OrbitCamera& camera) { return camera.distance_m * near_of_distance; }
 
 CellIndex anchor_cell(const MapExtent& map, WorldPoint point) {
     // Clamped as a double, so that a distant point cannot overflow an int.
@@ -293,11 +289,9 @@ vec3 anchor_position(const MapExtent& map, CellIndex cell) {
     return {map.origin_x + (cell.i + 0.5) * map.dx, map.origin_y + (cell.j + 0.5) * map.dx, 0.0};
 }
 
-mat4 view_projection(const OrbitCamera& camera, double aspect, const MapExtent& map,
-                     HeightRange heights, vec3 anchor) {
-    const ClipPlanes planes = clip_planes(camera, map, heights);
+mat4 view_projection(const OrbitCamera& camera, double aspect, vec3 anchor) {
     const mat4 projection =
-        perspective(radians(orbit_fovy_deg), aspect, planes.near_m, planes.far_m);
+        perspective_reversed(radians(orbit_fovy_deg), aspect, near_distance(camera));
     const mat4 view = look_at(eye_position(camera), camera.target, {0.0, 0.0, 1.0});
     return projection * view * translation(anchor);
 }

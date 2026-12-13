@@ -62,7 +62,6 @@ struct ViewState {
     // alone: a camera rising with the land would make the sea seem to sink.
     double target_level_m = 0.0;
     bool camera_fitted = false;  // false until camera shows the current grid
-    bool has_depth = false;      // the window has a depth buffer, so 3D works
 };
 
 // Sets views.target_level_m to the height of surface under the camera's target,
@@ -76,6 +75,11 @@ void seat_target(ViewState& views, const lm::Field2D<double>& surface,
 // (lm::fit_orbit), with the target on surface, as for seat_target.
 void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
                 const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+
+// How near and far the wheel takes the camera from its target, on this map as drawn
+// with views.exaggeration.
+lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& renderer,
+                              lm::ViewportPx viewport);
 
 // Readies the camera for a frame: fits it if it does not yet show this grid, and
 // draws its target's height (views.target_level_m) with the exaggeration.

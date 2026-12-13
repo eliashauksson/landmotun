@@ -175,20 +175,40 @@ TEST_CASE("identity and transpose") {
           from_rows({1, 5, 9, 13, 2, 6, 10, 14, 3, 7, 11, 15, 4, 8, 12, 16}));
 }
 
-TEST_CASE("perspective puts the near plane at z = -1 and the far plane at +1") {
-    const mat4 p = lm::perspective(pi / 3.0, 1.5, 2.0, 1000.0);
-    check_close(project(p, {0, 0, -2}), {0, 0, -1}, 1e-12);
-    check_close(project(p, {0, 0, -1000}), {0, 0, 1}, 1e-12);
+TEST_CASE("reversed perspective puts the near plane at z = 1 and infinity at 0") {
+    const mat4 p = lm::perspective_reversed(pi / 3.0, 1.5, 2.0);
+    CHECK_THAT(project(p, {0, 0, -2}).z, WithinAbs(1.0, 1e-12));
+    CHECK_THAT(project(p, {0, 0, -1000}).z, WithinAbs(0.002, 1e-12));
+    // No far plane: however far, it stays in front of infinity.
+    CHECK(project(p, {0, 0, -1e12}).z > 0.0);
+    CHECK(project(p, {0, 0, -1e12}).z < 1e-11);
+    // Closer than the near plane is outside.
+    CHECK(project(p, {0, 0, -1.9}).z > 1.0);
 
-    // Closer than the near plane and beyond the far plane are outside.
-    CHECK(project(p, {0, 0, -1.9}).z < -1.0);
-    CHECK(project(p, {0, 0, -1001}).z > 1.0);
+    // Nearer is always greater, also off the middle of the view.
+    double before = 2.0;
+    for (double distance = 1.5; distance < 1e6; distance *= 1.7) {
+        CAPTURE(distance);
+        const double z = project(p, {0.3 * distance, -0.2 * distance, -distance}).z;
+        CHECK(z < before);
+        before = z;
+    }
 }
 
-TEST_CASE("perspective maps the edges of the field of view to -1 and 1") {
+TEST_CASE("as floats, reversed depths tell 10 cm apart 400 km away") {
+    // The closest camera at 100 m cells: 200 m from its target, so near is 0.2 m.
+    const mat4 p = lm::perspective_reversed(pi / 4.0, 1.6, 0.2);
+    const auto depth = [&](double distance) {
+        return static_cast<float>(project(p, {0, 0, -distance}).z);
+    };
+    CHECK(depth(400e3) > depth(400e3 + 0.1));
+    CHECK(depth(200.0) > depth(200.0 + 1e-4));
+}
+
+TEST_CASE("reversed perspective maps the edges of the field of view to -1 and 1") {
     const double fovy = pi / 3.0;
     const double aspect = 1.5;
-    const mat4 p = lm::perspective(fovy, aspect, 2.0, 1000.0);
+    const mat4 p = lm::perspective_reversed(fovy, aspect, 2.0);
 
     const double depth = 50.0;
     const double half_height = depth * std::tan(fovy / 2.0);
@@ -206,27 +226,24 @@ TEST_CASE("perspective maps the edges of the field of view to -1 and 1") {
     CHECK((p * vec4{3, 4, depth, 1}).w < 0.0);
 }
 
-TEST_CASE("perspective refuses arguments without a meaningful projection") {
-    const auto throws = [](double fovy, double aspect, double near_dist, double far_dist) {
-        CAPTURE(fovy, aspect, near_dist, far_dist);
-        CHECK_THROWS_AS(lm::perspective(fovy, aspect, near_dist, far_dist),
+TEST_CASE("reversed perspective refuses arguments without a meaningful projection") {
+    const auto throws = [](double fovy, double aspect, double near_dist) {
+        CAPTURE(fovy, aspect, near_dist);
+        CHECK_THROWS_AS(lm::perspective_reversed(fovy, aspect, near_dist),
                         std::invalid_argument);
     };
-    throws(0.0, 1.0, 1.0, 10.0);
-    throws(pi, 1.0, 1.0, 10.0);
-    throws(-1.0, 1.0, 1.0, 10.0);
-    throws(nan_value, 1.0, 1.0, 10.0);
-    throws(1.0, 0.0, 1.0, 10.0);
-    throws(1.0, -1.0, 1.0, 10.0);
-    throws(1.0, nan_value, 1.0, 10.0);
-    throws(1.0, inf, 1.0, 10.0);
-    throws(1.0, 1.0, 0.0, 10.0);
-    throws(1.0, 1.0, -1.0, 10.0);
-    throws(1.0, 1.0, nan_value, 10.0);
-    throws(1.0, 1.0, 10.0, 10.0);
-    throws(1.0, 1.0, 10.0, 1.0);
-    throws(1.0, 1.0, 1.0, nan_value);
-    throws(1.0, 1.0, 1.0, inf);
+    throws(0.0, 1.0, 1.0);
+    throws(pi, 1.0, 1.0);
+    throws(-1.0, 1.0, 1.0);
+    throws(nan_value, 1.0, 1.0);
+    throws(1.0, 0.0, 1.0);
+    throws(1.0, -1.0, 1.0);
+    throws(1.0, nan_value, 1.0);
+    throws(1.0, inf, 1.0);
+    throws(1.0, 1.0, 0.0);
+    throws(1.0, 1.0, -1.0);
+    throws(1.0, 1.0, nan_value);
+    throws(1.0, 1.0, inf);
 }
 
 TEST_CASE("look_at puts the eye at the origin and the target straight ahead") {
@@ -304,9 +321,9 @@ TEST_CASE("inverse of a hand-made matrix") {
 }
 
 TEST_CASE("inverse of a view-projection matrix over a 100 km map") {
-    // Poorly scaled: near 0.1 m, far 100 km, coordinates up to 1e5 m.
+    // Poorly scaled: near 0.1 m, coordinates up to 1e5 m.
     const mat4 view = lm::look_at({-20000, -30000, 40000}, {50000, 50000, 0}, {0, 0, 1});
-    const mat4 view_projection = lm::perspective(pi / 4.0, 16.0 / 9.0, 0.1, 1e5) * view;
+    const mat4 view_projection = lm::perspective_reversed(pi / 4.0, 16.0 / 9.0, 0.1) * view;
     const mat4 back = lm::inverse(view_projection);
     check_product_is_identity(view_projection, back);
     check_product_is_identity(back, view_projection);

@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S44 (buffer and M4b review) is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S45 (depth range, a closer camera and frame times), the first step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -68,10 +68,15 @@ S44 (buffer and M4b review) is done and merged. M4b is complete (tag `m4b`), tho
 - Model workflow (between S44 and S45): a step is planned in one session (Fable) and built in another (Opus), with the plan in `docs/plans/sNN-plan.md`; the rules are in `model-workflow.md`, `IMPLEMENTATION.md` ("How every session runs") and `CLAUDE.md`. A one-month trial on the Max plan. Documents only. 489 tests. Approved 2026-12-13.
 - M4d draft revised (between S44 and S45, documents only): after a review of S45 to S51, shores are S46b and trees and plants S49b (9 steps); new rules for all steps (levels agree or show a stand-in, what is drawn during a run, a switch that turns detail off, budgets measured in every step); S45 gains the camera's closest distance and the depth range. 489 tests. Approved 2026-12-13.
 - S45 split and planned (between S44 and S45, documents only): the depth range, the closer camera and the frame times are S45, the patches that get finer near the camera S45b (10 steps); S45's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 489 tests. Approved 2026-12-13.
+- S45: the 3D view has reversed float depth with no far plane, in its own framebuffer (`lm::SceneTarget`); the camera comes as close as 2 cells and the 2D map zooms to 256 pixels per cell; `landmotun --frame-times` measures the 3D view. 490 tests. Approved 2026-12-13.
 
 ## Not yet checked
 
-Nothing. The three app entries (S41b, the file picker, S42) were tried by the user and reported good at S44.
+By eye in the app (S45), with a 4096² map (100 m cells):
+
+- 3D at the closest zoom and a low angle: far ground neither flickers nor shows stripes.
+- 3D while the window is resized: the picture follows.
+- 2D at the closest zoom near the map's far corner: cell edges are sharp.
 
 ## Known limits
 
@@ -87,7 +92,8 @@ Nothing. The three app entries (S41b, the file picker, S42) were tried by the us
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
-- The 3D view's drawing limits: no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- The 3D view's drawing limits: every 4th cell at 4096², also up close, where the camera now comes as near as 2 cells (until S45b); no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- 3D frame times (S45, `landmotun --frame-times`, release, Intel Iris Xe, 1920 x 1200, median of 100 frames, drawing only, on battery; two runs agreed within 0.3 ms), for S45b to compare with: whole map 6.9 ms at 1024² and 11.3 at 4096², halfway 5.3 and 6.8, closest from above 4.1 and 5.8, closest low 4.1 and 6.1, closest low along the diagonal 4.2 and 6.5. Slowest single frame 12.9 ms.
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 9.4 s (S43; step 4.9 s, copy 0.39, water 4.02, upload 0.79; peak 4.56 GiB). At S37 it was every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37, S43).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
@@ -127,7 +133,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S45, reversed float depth, a closer camera and frame times, the first step of M4d (zoom into detail; `IMPLEMENTATION.md`), then S45b, terrain patches that get finer near the camera. Both are planned: `docs/plans/s45-plan.md` on the branch `step/s45-depth-zoom` and `docs/plans/s45b-plan.md` on `step/s45b-terrain-lod`, so each starts with an execute session (`model-workflow.md`). S45b's plan was written before S45 was built: its execute session reads S45's "Execute notes" and what S45 measured first. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S45b, terrain patches that get finer near the camera (M4d, zoom into detail; `IMPLEMENTATION.md`). It is planned: `docs/plans/s45b-plan.md` on the branch `step/s45b-terrain-lod`, so it starts with an execute session (`model-workflow.md`). The plan was written before S45 was built: its execute session rebases the branch on `main` and first reads the "Execute notes" of `docs/plans/s45-plan.md` (differences, today's frame times, the cameras that had to be lifted clear of the ground). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 

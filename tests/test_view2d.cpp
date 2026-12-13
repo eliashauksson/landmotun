@@ -116,12 +116,12 @@ TEST_CASE("zoom stops at the limits") {
     lm::View2D view = lm::fit_view(map, viewport);
 
     lm::zoom_about(view, map, viewport, 10.0, 10.0, 1e9);
-    CHECK(view.metres_per_pixel == 25.0 / 16.0);
+    CHECK(view.metres_per_pixel == 25.0 / 256.0);
     lm::zoom_about(view, map, viewport, 10.0, 10.0, 1e-9);
     CHECK(view.metres_per_pixel == 16.0);
 }
 
-TEST_CASE("a map that fits at more than 16 pixels per cell can still be fitted") {
+TEST_CASE("a map that fits at more than 256 pixels per cell can still be fitted") {
     const lm::MapExtent tiny{.nx = 2, .ny = 2, .dx = 100.0};
     const lm::ViewportPx viewport{800, 800};  // fitted: 400 pixels per cell
     const lm::ScaleLimits limits = lm::scale_limits(tiny, viewport);
@@ -130,7 +130,7 @@ TEST_CASE("a map that fits at more than 16 pixels per cell can still be fitted")
 }
 
 TEST_CASE("a view beyond a limit does not jump when zoomed") {
-    const lm::ViewportPx viewport{500, 500};  // limits: 25/16 to 16 m/px
+    const lm::ViewportPx viewport{500, 500};  // limits: 25/256 to 16 m/px
     lm::View2D view{.metres_per_pixel = 100.0};
 
     lm::zoom_about(view, map, viewport, 0.0, 0.0, 0.5);  // further out: refused

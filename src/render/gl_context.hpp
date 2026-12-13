@@ -11,6 +11,8 @@
 #include <string_view>
 #include <vector>
 
+#include "core/view2d.hpp"
+
 namespace lm {
 
 using GlProc = void (*)();
@@ -27,9 +29,6 @@ struct GlInfo {
     std::string version;
     std::string glsl_version;
     bool debug_context = false;  // what the driver reports, not what was asked
-    // Bits per pixel of the window's depth buffer, as the driver reports them;
-    // 0 if it has none. The 3D view needs one.
-    int depth_bits = 0;
 };
 
 [[nodiscard]] GlInfo query_gl_info();
@@ -43,8 +42,11 @@ struct GlInfo {
 void install_debug_callback();
 
 // Sets the viewport to the whole framebuffer (size in pixels) and clears the
-// colour and depth buffers.
+// colour.
 void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
+
+// Waits until the GPU has carried out everything asked of it, to time it.
+void finish_drawing();
 
 // The window's back buffer, so call it after drawing and before the buffers are
 // swapped. width_px * height_px * 3 bytes (RGB), the BOTTOM row first, as GL
@@ -55,7 +57,8 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
 // What was drawn offscreen, both with the BOTTOM row first, as GL has them.
 struct OffscreenImage {
     std::vector<std::uint8_t> rgb;  // 3 bytes a pixel
-    // 1 a pixel, as cleared where nothing was drawn; empty without a depth buffer.
+    // 1 a pixel; empty without a depth buffer. The 3D view (render/terrain_view.hpp)
+    // leaves 0 where only sky was drawn, and more the nearer the ground is.
     std::vector<float> depth;
 };
 
@@ -65,5 +68,29 @@ struct OffscreenImage {
 // std::runtime_error if the buffer cannot be made; both sizes must be positive.
 [[nodiscard]] OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
                                             const std::function<void()>& draw);
+
+// A framebuffer for the 3D view: RGBA8 colour and a float depth buffer, which a
+// window cannot have and reversed depth needs (core/math.hpp, NDC). Must be made
+// and destroyed while its GL context is current.
+class SceneTarget {
+public:
+    SceneTarget();
+    ~SceneTarget();
+    SceneTarget(const SceneTarget&) = delete;
+    SceneTarget& operator=(const SceneTarget&) = delete;
+
+    // Makes the next drawing go here. The buffers are made again, with undefined
+    // contents, when the size differs from the last call's. Throws
+    // std::runtime_error if they cannot be made or the size is not positive.
+    void bind(ViewportPx size);
+    // Copies the colour to the window's back buffer, whose size in pixels must be
+    // bind's, and makes the next drawing go to the window.
+    void copy_to_window() const;
+
+private:
+    unsigned renderbuffers_[2] = {};  // colour, depth
+    unsigned framebuffer_ = 0;
+    ViewportPx size_{};  // 0 x 0 until the buffers are made
+};
 
 }  // namespace lm

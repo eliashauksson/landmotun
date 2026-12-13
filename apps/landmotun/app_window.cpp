@@ -20,7 +20,8 @@ bool set_gl_attributes() {
            SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE) &&
            SDL_GL_SetAttribute(SDL_GL_CONTEXT_FLAGS, context_flags) &&
            SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1) &&
-           SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+           // None: the 3D view has its own (lm::SceneTarget). SDL's default is 16.
+           SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 0);
 }
 
 }  // namespace
@@ -74,7 +75,7 @@ bool open_window(AppWindow& app, bool hidden) {
     return true;
 }
 
-std::optional<lm::GlInfo> check_renderer(bool allow_software_renderer) {
+bool check_renderer(bool allow_software_renderer) {
     const char* video_driver = SDL_GetCurrentVideoDriver();
     const lm::GlInfo info = lm::query_gl_info();
     std::printf("%s\n", lm::version_string().c_str());
@@ -84,7 +85,6 @@ std::optional<lm::GlInfo> check_renderer(bool allow_software_renderer) {
     std::printf("GL_VERSION:    %s\n", info.version.c_str());
     std::printf("GLSL version:  %s\n", info.glsl_version.c_str());
     std::printf("debug context: %s\n", info.debug_context ? "yes" : "no");
-    std::printf("depth bits:    %d\n", info.depth_bits);
     std::fflush(stdout);
 
     if (lm::is_software_renderer(info.renderer)) {
@@ -94,7 +94,7 @@ std::optional<lm::GlInfo> check_renderer(bool allow_software_renderer) {
                          "Check the graphics driver, or pass --allow-software-renderer "
                          "to run anyway.\n",
                          info.renderer.c_str());
-            return std::nullopt;
+            return false;
         }
         std::fprintf(stderr, "landmotun: warning: using a software renderer\n");
     }
@@ -102,7 +102,7 @@ std::optional<lm::GlInfo> check_renderer(bool allow_software_renderer) {
 #ifndef NDEBUG
     lm::install_debug_callback();
 #endif
-    return info;
+    return true;
 }
 
 ImGuiContextGuard::ImGuiContextGuard() { ImGui::CreateContext(); }

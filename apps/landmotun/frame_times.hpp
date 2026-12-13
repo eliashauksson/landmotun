@@ -1,0 +1,17 @@
+// `landmotun --frame-times`: how long the 3D view of the loaded map takes to draw,
+// from fixed cameras, so that two versions of the renderer can be compared.
+//
+// It measures drawing the sky and the terrain into an offscreen picture of 1920 x
+// 1200 pixels, whatever the window's size, until the GPU has finished. Not in it:
+// the copy to the window, Dear ImGui, the swap and vsync, so the app's own frame
+// takes longer. Needs a GPU; compare figures of a release build only.
+#pragma once
+
+#include "render/map_view.hpp"
+#include "render/terrain_view.hpp"
+#include "session/map_data.hpp"
+
+// map and data are the same map. Prints a table, one line a camera, and returns the
+// exit status, 0.
+int frame_times(const lm::MapRenderer& map, const lm::TerrainRenderer& terrain,
+                const lm::MapData& data);

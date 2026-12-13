@@ -185,4 +185,23 @@ Checks of `CLAUDE.md`: 2 (second definitions) not affected; 3: no rule that exis
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Opus, 2026-12-13. Nothing in the plan proved wrong; small differences:
+
+- `glFinish` is called through a new `lm::finish_drawing()` in `render/gl_context.hpp`: the app does not link glad (graphics boundary).
+- `test_view3d.cpp`: the "tiny map fits closer than the limit" case used 2 x 2 cells, which no longer fits closer than the new limit, so it would have tested nothing. It is 1 x 1 cells now.
+- `check_shading` no longer clears the framebuffer before `draw`, as the new contract says.
+- The closest cameras of `--frame-times` are lifted, where needed, until the eye is a tenth of a cell above the highest cell within 4 cells (`lift_clear`), keeping their angles. With the target on the ground as planned, the eye of "closest, low, diagonal" was 14 m under the mesh at 4096² (found by the code review). S45b's test writes these poses again: it needs the same lift if its ground is not flat.
+- After `/simplify`: `clear_framebuffer` clears the colour only (the window has no depth buffer), `draw` clears depth with `glClearBufferfv` so that no clear value needs restoring, and `camera_limits` (`controls.hpp`) gives the wheel and `--frame-times` the same limits.
+- Depth scene: plateaus at 32 km, ridges 8 to 12 km high. It failed on the first try with each break and needed no tuning: 909 of 188 180 pixels over the limit (largest 79 bytes) without `glClipControl`, 525 (largest 72) with 24-bit depth. Every other scene still passed with both breaks.
+
+Frame times of today's mesh (release, Intel Iris Xe, 1920 x 1200, median ms of 100 frames; on battery; the two runs agreed within 0.3 ms, and the first three cameras within 0.1 ms with two earlier runs on mains power):
+
+| Camera | 1024² | 4096² |
+|---|---|---|
+| whole map | 6.94, 6.88 | 11.27, 11.32 |
+| halfway | 5.35, 5.21 | 6.77, 6.79 |
+| closest, from above | 4.13, 4.11 | 5.78, 5.78 |
+| closest, low | 4.11, 4.06 | 6.07, 6.05 |
+| closest, low, diagonal | 4.15, 4.16 | 6.38, 6.67 |
+
+So S45b's stop condition (already slower than 33 ms) is not met.

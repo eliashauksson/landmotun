@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numbers>
 
 namespace {
 
@@ -188,9 +189,43 @@ Scene sediment_scene() {
     return scene;
 }
 
+// The depth buffer: ground a few hundred metres and 170 to 400 km from the eye in
+// one picture, at the closest distance of 100 m cells (2 cells, so near is 0.2 m).
+// A strip 410 km long has a high plateau at each end and ridges across it, 25.6 km
+// apart (256 cells, so that a coarser mesh still has them). The eye stands on a
+// plateau, whose edge hides the nearer ridges, and looks down along the strip. A
+// line of sight through one ridge meets the next, and every other ridge has the
+// full sediment tint, so a pixel where the depth cannot tell the two apart is far
+// off. The mesh is drawn from west to east and a tie keeps what was drawn first:
+// that is right looking east and wrong looking west, hence a view from each end.
+// The ground is high up, where there is little haze.
+Scene depth_scene() {
+    constexpr int nx = 4096;
+    constexpr int ny = 256;
+    constexpr int ridge_cells = 256;
+    constexpr int plateau_cells = 8;
+    constexpr double plateau_m = 32000.0;
+    Scene scene = dry_scene("depth, near and far", nx, ny, 100.0, [](int i, int) {
+        if (i <= plateau_cells || i >= nx - 1 - plateau_cells) {
+            return plateau_m;
+        }
+        return 10000.0 + 2000.0 * std::cos(2.0 * std::numbers::pi * i / ridge_cells);
+    });
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            const int ridge = (i + ridge_cells / 2) / ridge_cells;
+            scene.sediment(i, j) = ridge % 2 == 1 ? 2.0 * lm::sand_full_m : 0.0;
+        }
+    }
+    scene.views = {view_of(scene, 4.0, 127.5, plateau_m, 90.0, 20.0, 200.0),
+                   view_of(scene, nx - 5.0, 127.5, plateau_m, 270.0, 20.0, 200.0)};
+    scene.needs = {Branch::land, Branch::sand};
+    return scene;
+}
+
 }  // namespace
 
 std::vector<Scene> shading_scenes() {
     return {slopes_scene(), water_scene(), river_scene(), haze_scene(), mesh_scene(),
-            sediment_scene()};
+            sediment_scene(), depth_scene()};
 }
