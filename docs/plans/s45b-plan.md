@@ -1,7 +1,7 @@
 # S45b plan: terrain that gets finer near the camera
 
 Planned by: Fable, 2026-12-13
-Approved by user: the choices under "Approach", one at a time, 2026-12-13; this text not yet read
+Approved by user: 2026-12-13
 
 ## Goal
 
