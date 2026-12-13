@@ -148,16 +148,19 @@ Scene haze_scene() {
     return scene;
 }
 
-// The mesh vertices: a strip long enough for a stride of 2, with a shorter last
-// step, seen at its eastern end, with sea on the last columns' southern part.
-// The sea starts at cell (1020, 8): two cells from the dry vertices beside it,
-// so that taking neighbouring cells for neighbouring mesh vertices shows.
+// The patches and their slide: a strip long enough for five levels, whose last index
+// is odd at levels 0 and 1, with sea on the last columns' southern part. The sea
+// starts at cell (1020, 8): two cells from the dry vertices of level 1 beside it, so
+// that taking neighbouring cells for neighbouring mesh vertices shows. Seen at its
+// eastern end from near by, at level 0, and from further west, at level 1 sliding
+// to level 2: with these pictures level 1 ends at 512 cells from the eye and slides
+// between 358 and 486.
 Scene mesh_scene() {
     constexpr int nx = 1030;
     constexpr int ny = 24;
-    Scene scene = dry_scene("mesh with a stride", nx, ny, 1.0, [](int i, int j) {
-        // Different on odd cells, which the mesh skips but the normal must not
-        // read either.
+    Scene scene = dry_scene("patches and sliding", nx, ny, 1.0, [](int i, int j) {
+        // Different on odd cells, which a coarser level skips but its normals must
+        // not read either.
         return 4.0 + 2.5 * std::sin(0.55 * i) * std::cos(0.45 * j) + (i % 2 + j % 2) * 0.8 -
                (i >= 1020 && j <= 8 ? 8.0 : 0.0);
     });
@@ -168,8 +171,21 @@ Scene mesh_scene() {
             }
         }
     }
-    scene.views = {view_of(scene, 1014.0, 11.0, 4.0, 40.0, 50.0, 55.0, 2.0)};
-    scene.needs = {Branch::land, Branch::water, Branch::last_band};
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            scene.sediment(i, j) = (i + 2 * j) % 5 * 0.3 * lm::sand_full_m;
+        }
+    }
+    const auto from_afar = [&](double azimuth_deg, double elevation_deg, double distance_m) {
+        SceneView view = view_of(scene, 1014.0, 11.0, 4.0, azimuth_deg, elevation_deg,
+                                 distance_m, 2.0);
+        view.viewport = {400, 400};
+        return view;
+    };
+    scene.views = {view_of(scene, 1014.0, 11.0, 4.0, 40.0, 50.0, 55.0, 2.0),
+                   from_afar(90.0, 20.0, 400.0), from_afar(75.0, 50.0, 440.0)};
+    scene.needs = {Branch::land,      Branch::water,  Branch::last_band,
+                   Branch::part_sand, Branch::coarse, Branch::sliding};
     return scene;
 }
 

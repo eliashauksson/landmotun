@@ -29,6 +29,8 @@ enum class Branch : std::size_t {
     last_band,     // the mesh's easternmost step
     sand,          // ground with the full sediment tint
     part_sand,     // ground with part of it
+    coarse,        // ground of a patch above level 0
+    sliding,       // a triangle with a corner between two levels
     count
 };
 

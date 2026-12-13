@@ -427,14 +427,8 @@ Smoke::Verdict Smoke::check_closest_3d() {
         start_camera_ = views().camera;
         queue(move_to(map_point()));
         queue(wheel_step(wheel_to_limit, [this]() -> std::optional<std::string> {
-            const FrameSize& size = f_->size;
             const double closest =
-                lm::orbit_limits(f_->map.extent(),
-                                 lm::shown_heights(
-                                     {f_->map.min_elevation_m(), f_->map.max_elevation_m()},
-                                     views().exaggeration),
-                                 static_cast<double>(size.viewport.width) / size.viewport.height)
-                    .min_distance_m;
+                camera_limits(views(), f_->map, f_->size.viewport).min_distance_m;
             if (!(closest < start_camera_.distance_m)) {
                 return "the camera was at its closest already; the script is void";
             }

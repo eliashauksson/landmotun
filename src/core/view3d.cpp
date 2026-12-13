@@ -37,10 +37,6 @@ double distance_to_show(double radius, double aspect) {
 
 }  // namespace
 
-int mesh_stride(int nx, int ny) {
-    return std::max(1, (std::max(nx, ny) + mesh_target_vertices - 1) / mesh_target_vertices);
-}
-
 int mesh_vertices(int n, int stride) {
     // One more than the number of steps from cell 0 to cell n - 1, rounded up.
     return (n - 1 + stride - 1) / stride + 1;
@@ -256,11 +252,14 @@ void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, dou
         orbit_min_elevation_deg, orbit_max_elevation_deg);
 }
 
+double orbit_metres_per_pixel(double distance_m, ViewportPx viewport) {
+    return 2.0 * distance_m * std::tan(radians(orbit_fovy_deg) / 2.0) /
+           static_cast<double>(viewport.height);
+}
+
 void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
                double dy_px) {
-    const double metres_per_pixel = 2.0 * camera.distance_m *
-                                    std::tan(radians(orbit_fovy_deg) / 2.0) /
-                                    static_cast<double>(viewport.height);
+    const double metres_per_pixel = orbit_metres_per_pixel(camera.distance_m, viewport);
     const double azimuth = radians(camera.azimuth_deg);
     const double s = std::sin(azimuth);
     const double c = std::cos(azimuth);

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "controls.hpp"
+#include "core/terrain_lod.hpp"
 #include "core/timer.hpp"
 #include "core/view3d.hpp"
 #include "render/gl_context.hpp"
@@ -88,24 +89,27 @@ int frame_times(const lm::MapRenderer& map, const lm::TerrainRenderer& terrain,
                 map.extent().dx);
     std::printf("picture: %d x %d pixels\n", picture.width, picture.height);
     std::printf("build:   %s\n", build);
-    std::printf("%-24s %12s %12s %12s\n", "camera", "distance km", "median ms", "slowest ms");
+    std::printf("%-24s %12s %12s %12s %12s %12s\n", "camera", "distance km", "median ms",
+                "slowest ms", "patches", "triangles");
 
     const double exaggeration = ViewState{}.exaggeration;
     lm::SceneTarget scene;
     scene.bind(picture);
     for (const Pose& pose : poses(map, data.water->fill.filled)) {
         std::vector<double> ms;
+        int patches = 0;
         for (int frame = -warm_up_frames; frame < measured_frames; ++frame) {
             const auto start = std::chrono::steady_clock::now();
-            terrain.draw(map, pose.camera, picture, exaggeration);
+            patches = terrain.draw(map, pose.camera, picture, exaggeration);
             lm::finish_drawing();
             if (frame >= 0) {
                 ms.push_back(1000.0 * lm::seconds_since(start));
             }
         }
         std::sort(ms.begin(), ms.end());
-        std::printf("%-24s %12.4g %12.2f %12.2f\n", pose.name,
-                    pose.camera.distance_m / 1000.0, ms[ms.size() / 2], ms.back());
+        std::printf("%-24s %12.4g %12.2f %12.2f %12d %12d\n", pose.name,
+                    pose.camera.distance_m / 1000.0, ms[ms.size() / 2], ms.back(),
+                    patches, patches * 2 * lm::patch_quads * lm::patch_quads);
         std::fflush(stdout);
     }
     return 0;

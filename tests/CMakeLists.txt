@@ -32,6 +32,7 @@ add_executable(lm_tests
     test_sim_thread.cpp
     test_snapshot.cpp
     test_terrain.cpp
+    test_terrain_lod.cpp
     test_timer.cpp
     test_uplift.cpp
     test_toml_subset.cpp

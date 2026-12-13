@@ -14,6 +14,7 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
+#include "core/terrain_lod.hpp"
 #include "core/units.hpp"
 #include "help.hpp"
 #include "io/config.hpp"
@@ -23,6 +24,7 @@
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
 #include "render/gl_context.hpp"
+#include "render/terrain_view.hpp"
 #include "session/failure.hpp"
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
@@ -267,9 +269,18 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& 
     const lm::OrbitCamera& camera = views.camera;
     ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
                 camera.elevation_deg, camera.distance_m / 1000.0);
-    const int stride = lm::mesh_stride(extent.nx, extent.ny);
-    ImGui::Text("mesh %d x %d vertices (stride %d)", lm::mesh_vertices(extent.nx, stride),
-                lm::mesh_vertices(extent.ny, stride), stride);
+    const lm::LodView lod =
+        lm::lod_view(camera, extent, lm::drawn_heights(renderer, views.exaggeration), viewport);
+    const int finest = lm::finest_level(lod, extent);
+    if (lod.top_level == 0) {
+        ImGui::Text("ground: every cell");
+    } else if (finest == 0) {
+        // Beyond it, vertices slide to the next level's, every second cell.
+        ImGui::Text("ground: every cell within %.4g km",
+                    lm::slide_start * lod.range0_m / 1000.0);
+    } else {
+        ImGui::Text("ground: every %d cells at its finest", 1 << finest);
+    }
     exaggeration_row(views.exaggeration);
     drainage_rows(renderer, map, views.mode);
     if (ImGui::Button("Fit (Home)")) {
@@ -438,9 +449,7 @@ void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
     // The ground at the map centre, where fit_orbit puts the target.
     const double level = height_at(surface, extent, lm::map_centre(extent));
     views.camera = lm::fit_orbit(
-        extent,
-        lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()},
-                          views.exaggeration),
+        extent, lm::drawn_heights(renderer, views.exaggeration),
         lm::shown_height(level, views.exaggeration),
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
     views.camera_fitted = true;
@@ -450,9 +459,7 @@ void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
 lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& renderer,
                               lm::ViewportPx viewport) {
     return lm::orbit_limits(
-        renderer.extent(),
-        lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()},
-                          views.exaggeration),
+        renderer.extent(), lm::drawn_heights(renderer, views.exaggeration),
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
 }
 
