@@ -66,6 +66,7 @@ S44 (buffer and M4b review) is done and merged. M4b is complete (tag `m4b`), tho
 - M4d planned (2026-12-11, documents only): zoom into detail, made from the simulated world, after M4c and before M5; real simulation at fine scale only in a local window (M8). Approved 2026-12-11.
 - S44: buffer and M4b review. M4b closed with unmerged rivers and the time-step dependence as known limits; M4c waits; M4d's steps (S45 to S51) drafted and approved; a test holds the constants copied into Python. 489 tests. Closes M4b. Approved 2026-12-11.
 - Model workflow (between S44 and S45): a step is planned in one session (Fable) and built in another (Opus), with the plan in `docs/plans/sNN-plan.md`; the rules are in `model-workflow.md`, `IMPLEMENTATION.md` ("How every session runs") and `CLAUDE.md`. A one-month trial on the Max plan. Documents only. 489 tests. Approved 2026-12-13.
+- M4d draft revised (between S44 and S45, documents only): after a review of S45 to S51, shores are S46b and trees and plants S49b (9 steps); new rules for all steps (levels agree or show a stand-in, what is drawn during a run, a switch that turns detail off, budgets measured in every step); S45 gains the camera's closest distance and the depth range. 489 tests. Approved 2026-12-13.
 
 ## Not yet checked
 
@@ -125,7 +126,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S45, terrain that gets finer near the camera, the first step of M4d (zoom into detail; `IMPLEMENTATION.md`). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11). S45 starts with a plan session (`model-workflow.md`); the branch `step/s45-terrain-lod` exists and has no commits of its own.
+S45, terrain that gets finer near the camera, the first step of M4d (zoom into detail; `IMPLEMENTATION.md`, revised 2026-12-13: read its "Decide at the start" again). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11). S45 starts with a plan session (`model-workflow.md`); the branch `step/s45-terrain-lod` exists and has no commits of its own.
 
 ## Open questions
 
