@@ -43,6 +43,7 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-11 | **M4d, zoom into detail, comes after M4c** and before M5 | So that river channels can follow M4c's centreline from the start |
 | 2026-12-11 | **M4b is closed though rivers on plains do not merge; M4c waits; M4d goes next**, then M5 (S44) | Hillslopes, the comparison with real land and the ledger meet M4b's check; fewer rivers side by side does not (2.8 to 3.6 crossings per 10 km against 1.0 to 1.9 real; S43). M4c's start condition is not met. Replaces "M4d comes after M4c" above and "right after M4b" for M4c: M4d's channels follow the grid's drainage, without a centreline. |
 | 2026-12-11 | **Dependence on the time step and cell size is a known limit**, not fixed at S44 | It returned mainly with S42's creep `D = 0.2`, which was set so that hillslopes match real ones, and the mechanism is not shown (`docs/studies/s43-study.md`). |
+| 2026-12-13 | **Big picture: one world from planet to a 100 × 100 m patch, at any time speed** (§4.1) | Wished by the user as a long-term direction. Changes no milestone or its order. |
 
 ---
 
@@ -541,6 +542,32 @@ Flexibility:
 **Rivers changing course:** drainage reorganisation came with M3–M4. Since 2026-12-10, meanders of large rivers on plains are M4c, at geological time steps and without live water; since 2026-12-11 it waits until rivers there merge. Bank erosion with resolved water stays at M9.
 
 **Better rivers on flatter ground (wished 2026-12-08, placed 2026-12-10):** M4b was to make rivers on plains merge, and M4c to make them meander. M4b did not make them merge (S44, 2026-12-11), so both wishes are open. Seen by the user: too many rivers that should merge into bigger ones, too straight, odd angles, mostly after a run on plains of filled lakes and deltas. Related: the flat-bed flicker (`STATUS.md`, Known limits), "Flats and depressions" and "Grid direction artefacts" (§5).
+
+### 4.1 Big picture (long term)
+
+Wished by the user (2026-12-13). A direction, not a milestone: nothing here has steps, and nothing is built for it ahead of time.
+
+**Goal.** Look at a whole planet and zoom fluently down to a patch of about 100 × 100 m with simulated water, vegetation and animals. A time control goes from 1× (real time) to many thousands of years a step. Zoom and time speed are chosen independently.
+
+**Zoom decides what is drawn; the time step decides what is simulated.**
+- Above a critical time step, individual plants and animals are replaced by **statistics**, which are then the simulation: for example how many trees can grow in the current environment. Water and sediment switch the same way, from live flow to averaged amounts.
+- Going back to small steps fills in individuals again from the new statistics.
+- Each kind of thing has its own critical step (for example animals at days or weeks, grass at about a season, trees at years or decades).
+
+**What the switch needs.**
+- Statistics rich enough to rebuild from: for plants, species and age mix, not only a count.
+- After a short jump the same individuals are still there, changed only by what the statistics add or remove; the longer the jump, the fresher the fill.
+- Check: a small patch run once with individuals and once with statistics over the same years ends with roughly the same totals.
+
+**Levels and climate.**
+- Planet: a coarse globe (grid on a sphere, continents, climate by latitude). Regions and patches take their starting state from the level above. An Earth-sized planet cannot be simulated everywhere at fine cells (about 510 million 1 km cells); a smaller planet is one way out.
+- Biomes follow from temperature and precipitation (§3.7), not painted areas: rainforest, desert, snow and ice.
+
+**Partly or not in the milestones yet:** the planet, plate tectonics, animals and the two-way switch between individuals and statistics. Also sand dunes (wind moving sand), and lakes that never overflow with their salt flats (evaporation; Fill–Spill–Merge).
+
+**Open, to decide when the work is close:**
+- Do local changes persist, such as a dam after 1000 years, and do they reach the coarser levels?
+- How finer levels hand water and sediment to each other. This reopens D1 (no nested grids) and the 2026-12-11 decision that fine detail is derived and not stored.
 
 ---
 
