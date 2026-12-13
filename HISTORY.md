@@ -636,3 +636,9 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** `/code-review medium`, 5 findings, all fixed (the noise rule alone keeps no mean; reversed depth touches the window's depth buffer, the depth test and `--check-shading`; S39's data is about 30 m; the mean rule had no exception for wide rivers; a channel constant against the painted line's view threshold); the fixes were not reviewed again. `/simplify` skipped (under 500 lines).
   - Models: one session, Fable (saved effort high), advisor off. Review rounds before approval: 1.
   - Not checked: none of the recommendations was tried in code; the width coefficient in S47 is from memory and marked "(verify)".
+- S45 split and planned (between S44 and S45; documents only): 489 tests, passing in debug. No code, config or snapshot change.
+  - **Asked** (user): plan the next step.
+  - **Decided** (user, one choice at a time): patches in a quadtree with sliding vertices, no skirts; a patch named (level, x, y) with the level counted from the cell, so S46 goes on to negative levels; a coarse level shows every 2^L-th cell, not an average; the heights stay in the one float texture; reversed float depth with no far plane; closest 3D distance 2 cells; 2D zoom to 256 pixels per cell; aim for 60 frames a second in the worst pose at 4096² and require 30; S45 split into S45 (depth, camera, zoom, `--frame-times`) and S45b (patches).
+  - **Written:** `IMPLEMENTATION.md` (M4d has 10 steps; S45 and S45b with their choices), `STATUS.md`; the plans `docs/plans/s45-plan.md` and `docs/plans/s45b-plan.md` on their step branches.
+  - Models: one session, Fable (saved effort), advisor off.
+  - Not checked: nothing was tried in code; today's frame time is not known, so whether a quad of 2 to 4 pixels reaches 60 frames a second is open until S45 measures it.
