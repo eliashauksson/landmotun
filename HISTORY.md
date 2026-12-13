@@ -651,3 +651,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `TerrainRenderer::draw` (about 90 lines) and `MapRenderer::draw_pass` (106) grew a little; `smoke_checks.cpp` is 605 lines.
   - Models: plan Fable (saved effort), execute Opus (saved effort), advisor off. Review rounds before approval: 1. Plan changes during execute: none (small differences in the plan's "Execute notes"). Fixes needed after merge: (filled in later).
   - Not checked: the app by eye (three entries in `STATUS.md`); tsan (no threading change); other GPUs.
+- S45b (terrain that gets finer near the camera; M4d): approved 2026-12-14. 503 tests, passing in debug. No config or snapshot change.
+  - **Built:** `core/terrain_lod` (patches of 32 x 32 quads named (level, x, y), chosen from a quadtree by distance from the eye, near ones first; vertices that slide to the next level between 70 and 95 % of a level's range; culling); `terrain.vert` and `TerrainRenderer::draw` use it with instanced patches. `mesh_stride` is gone. The 3D panel says how far every cell is shown. `--frame-times` prints patches and triangles.
+  - **Measured** (release, Intel Iris Xe, 1920 x 1200, on battery): the table in `STATUS.md`, Known limits. At 4096² the slowest camera takes about 7 ms, against 11.3 before.
+  - **Decided** (user): a quad of 2 pixels at its range's end (the plan's rule), not 1, which shows the whole map nearly as before but takes about 13 ms at worst.
+  - **Checks:** `--check-shading` (scene "patches and sliding") and `--smoke` pass in debug and release. Five deliberate faults fail it; the four in the shader were repeated on the final code, the culling one was not. The no-crack test fails with wrong constants.
+  - **Reviews:** `/code-review medium`, 1 finding, fixed (the panel said "every cell within ..." with the eye too far away for it). `/simplify`: one owner for the drawn heights and the metres per pixel, a simpler shader and shading check, and near patches first (a low camera looking south-west took 12.9 ms, now 6.6). The fixes were tested, not reviewed again.
+  - **Size:** `TerrainRenderer::draw` 103 lines (was 91), `Reference::shade` 83 (was 73).
+  - Models: plan Fable (saved effort), execute Opus (saved effort), advisor off. Review rounds before approval: 1. Plan changes during execute: none (small differences in the plan's "Execute notes"). Fixes needed after merge: (filled in later).
+  - Not checked: the app by eye (three entries in `STATUS.md`); tsan (no threading change); other GPUs.

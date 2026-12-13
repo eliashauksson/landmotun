@@ -66,19 +66,6 @@ void check_box_in_view(const lm::OrbitCamera& camera, const lm::MapExtent& exten
 
 }  // namespace
 
-TEST_CASE("the mesh stride keeps the longer side at 1024 vertices or fewer") {
-    CHECK(lm::mesh_stride(2, 2) == 1);
-    CHECK(lm::mesh_stride(512, 512) == 1);
-    CHECK(lm::mesh_stride(1024, 1024) == 1);
-    CHECK(lm::mesh_stride(1025, 1025) == 2);
-    CHECK(lm::mesh_stride(2048, 2048) == 2);
-    CHECK(lm::mesh_stride(4096, 4096) == 4);
-    CHECK(lm::mesh_stride(16384, 16384) == 16);
-    CHECK(lm::mesh_stride(301, 157) == 1);
-    CHECK(lm::mesh_stride(100, 4096) == 4);
-    CHECK(lm::mesh_stride(4096, 100) == 4);
-}
-
 TEST_CASE("the mesh runs from the first cell to the last without longer gaps") {
     for (const int n : {2, 3, 157, 301, 1023, 1025, 2048, 4096, 16383, 16384}) {
         for (const int stride : {1, 2, 3, 4, 16}) {

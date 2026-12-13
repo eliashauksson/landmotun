@@ -10,6 +10,8 @@ add_library(lm_core STATIC
     parallel.hpp
     rng.hpp
     snapshot.hpp
+    terrain_lod.cpp
+    terrain_lod.hpp
     timer.hpp
     units.hpp
     version.cpp

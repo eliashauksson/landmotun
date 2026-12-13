@@ -41,7 +41,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
 
 **Viewing and tools**
-- Interactive app: 2D map with pan, zoom (to 256 pixels a cell) and a cell probe; 3D view with an orbit camera that comes as close as 2 cells, lighting and haze, heights drawn 2× taller by default (1× is true scale).
+- Interactive app: 2D map with pan, zoom (to 256 pixels a cell) and a cell probe; 3D view that shows every cell near the camera and fewer further away, with an orbit camera that comes as close as 2 cells, lighting and haze, heights drawn 2× taller by default (1× is true scale).
 - River, lake, log drainage area, uplift factor, sediment thickness and rock hardness overlays; the 3D view tints ground under sediment sand-coloured, and the probe splits the elevation into bedrock and sediment.
 - Play, pause and single-step through geological time, with the simulation on its own thread.
 - Built-in help for the settings (hover `(?)`, or press `F1`).
@@ -231,7 +231,7 @@ There is also a `tsan` preset (ThreadSanitizer).
 
 `landmotun --smoke` is a check of the app itself, which `ctest` does not run because it needs a window and a GPU. It opens the window and drives it with the app's own code: it generates a small map, plays, pauses, steps, saves, loads (and compares the loaded world with the saved one bit for bit), exports, completes the snapshot path with `Tab` and a click in its list, loads a file as if picked in the file dialog (which is not opened), and pushes keys (`V`, `F1`, `F12`, `Home`), the wheel and left and right drags into SDL's event queue, so the app's real input handling runs. It prints a line per check and exits with status 1 and the failing check's name if one fails. Its files go to `out/smoke/`. Run it after changing the app's input, panel or worker thread. It sees only that things run and that the views are what the view functions give, not how anything looks, and it does not click the panel's buttons (their actions are called directly). Keep the real mouse pointer out of the window while it runs; the run fails and says so if the pointer interferes.
 
-`landmotun --frame-times` measures how fast the 3D view is drawn, from five fixed cameras at 1920 × 1200 pixels, whatever the window's size. Use the release build. It times the drawing alone, so a frame of the app takes longer. On an Intel Iris Xe the slowest camera, the whole map, takes 6.9 ms at 1024² and 11.3 ms at 4096².
+`landmotun --frame-times` measures how fast the 3D view is drawn, from five fixed cameras at 1920 × 1200 pixels, whatever the window's size. Use the release build. It times the drawing alone, so a frame of the app takes longer. It also prints how many ground patches and triangles each camera draws. On an Intel Iris Xe the slowest camera takes 5 to 7 ms, at 1024² as at 4096².
 
 Plot a snapshot with:
 
@@ -271,7 +271,7 @@ The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.v
 - Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps it as deltas. What reaches the map's edge is gone.
 - Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 17 % after 100 000 years and under 1 % after 500 000. The foreset slope's default has no source.
 - The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
-- The 3D view draws at most about 1024 × 1024 points of the map, so at 4096² it shows every 4th cell, also up close.
+- The 3D view shows every cell near the camera (at 1200 pixels high and 100 m cells, within about 50 km) and every 2nd, 4th, 8th and so on further away, so that a step is about 2 to 4 pixels. Those are single cells, not averages, so small islands and peaks can be missing from a distance.
 - Typing in the snapshot field reads that folder, so a very large folder or a hung network mount would stall the app.
 - A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
 - A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas do not change this.

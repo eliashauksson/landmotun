@@ -2,11 +2,13 @@
 // the 2D hillshade's sun and coloured by elevation, slope and sediment, with the sea and
 // lakes at their water surfaces and, if chosen, rivers, against a sky, with distant ground fading into
 // haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
-// sky.frag. `landmotun --check-shading` repeats draw()'s camera set-up (anchor
-// and matrix) on the CPU. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
-// shader works out each vertex from its number and reads the elevation and water
-// textures that MapRenderer uploaded. The rivers come from its drainage area and
-// flow textures, its overlay choice and its river threshold.
+// sky.frag. `landmotun --check-shading` repeats draw()'s set-up (anchor, matrix
+// and patches) on the CPU. The ground is drawn in patches that get finer towards the
+// eye (core/terrain_lod.hpp), chosen anew in each frame. A patch is only its name:
+// the vertex shader works out each vertex from that and its number, and reads the
+// elevation, water and sediment textures that MapRenderer uploaded. The rivers come
+// from its drainage area and flow textures, its overlay choice and its river
+// threshold.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once
@@ -19,6 +21,9 @@
 #include "render/shader.hpp"
 
 namespace lm {
+
+// The range of heights the 3D view draws, which its patches and camera limits go by.
+HeightRange drawn_heights(const MapRenderer& map, double exaggeration);
 
 // Must be destroyed while its GL context is still current.
 class TerrainRenderer {
@@ -37,14 +42,16 @@ public:
     // Heights are drawn times exaggeration (> 0), and camera.target.z must be such
     // a drawn height (core/view3d.hpp). Leaves the depth test off and the clip
     // control and depth compare at OpenGL's defaults. Draws nothing before
-    // map.upload().
-    void draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
-              double exaggeration) const;
+    // map.upload(). Returns the number of patches drawn.
+    int draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
+             double exaggeration) const;
 
 private:
     ShaderProgram program_;
     ShaderProgram sky_program_;
-    unsigned vao_ = 0;  // empty: the vertex shader needs no vertex data
+    unsigned vao_ = 0;
+    unsigned index_buffer_ = 0;  // the triangles of one patch
+    unsigned patch_buffer_ = 0;  // the PatchIds of the frame
 };
 
 }  // namespace lm

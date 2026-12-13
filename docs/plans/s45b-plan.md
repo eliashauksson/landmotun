@@ -261,4 +261,20 @@ Checks of `CLAUDE.md`: 2 not affected; 3: the mesh vertices, the normal, the wat
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Opus, 2026-12-13. Nothing in the plan proved wrong; small differences:
+
+- The panel's line says "every cell within" 0.70 R(0) (`slide_start`), not R(0): beyond that, cells are already sliding together.
+- `patch_vertex`'s grids in the tests also include 9000 x 5, so that six levels occur; 1030 x 24 reaches five.
+- The strip scene also got sediment that differs from cell to cell, so that the tint's slide is compared (its pixels: `part sand`). Its two far views are 400 x 400 pixels, from 400 and 440 m.
+- `controls.cpp` had the drawn heights written twice; the panel's line would have been the third, so they are one helper now (`drawn_heights`).
+- `shading_check.cpp` stayed under 600 lines (576), so `Reference` was not moved.
+
+The no-crack test fails with `slide_start` 0.5 (17 of 64 cases) and with `lod_min_range_quads` 2 P (6 cases). The shading breaks, all on "patches and sliding": (1) slopes 7967 pixels over the limit, (2) water depth 14 (largest 76 bytes), (3) last cell slides 85 and 93 stray, (4) upper neighbour 8533, (5) cull box a quarter too narrow 71 stray. Also the tint (6077), the drawn level (7215), the elevation (5641) and the parent's values at the own stride (9619). S45's break (a), no `glClipControl`: 901 over on the depth scene.
+
+Frame times: the first run, one quad size after another, gave the same 4 patches 4.3 to 6.6 ms, so the GPU's clock had moved between builds. Measured again with the builds interleaved, S45's mesh among them; the table is in `STATUS.md`, Known limits. By the rule of "Approach" 5, `lod_quad_pixels` = 2 (worst pose 7.2 ms at 4096²). q = 1, which the plan did not offer, would meet 16.7 ms too (worst 13.2 ms).
+
+`/simplify` found that the five cameras all look north, the good direction: patches were drawn from the south-west on, so a camera looking back over the map drew far ground first and shaded what was then hidden. Measured with three more low cameras (a try, not kept): 12.9 ms looking south-west. `choose_patches` now visits the quarters nearest to the eye first, which gives 5.9 to 7.2 ms in every direction at q = 2, and 11.4 to 13.3 at q = 1. A test holds that the first patch is the nearest.
+
+`/code-review` found that the panel could say "every cell within ..." with the eye far above or outside the map. `finest_level` now takes the map too, and is the finest level that some ground has without sliding.
+
+With q = 2 the fitted view at 4096² shows every 16th cell, where the old mesh showed every 4th. Side by side the smallest coast details are softer; otherwise the two look alike.

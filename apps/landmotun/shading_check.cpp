@@ -11,6 +11,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/terrain_lod.hpp"
 #include "core/view3d.hpp"
 #include "io/preview.hpp"
 #include "render/gl_context.hpp"
@@ -37,7 +38,8 @@ constexpr double edge_margin_px = 1.0 / 128.0;
 
 constexpr std::size_t branch_count = static_cast<std::size_t>(Branch::count);
 constexpr std::array<const char*, branch_count> branch_names = {
-    "land", "water", "rock", "unlit", "river", "river capped", "last band", "sand", "part sand"};
+    "land", "water", "rock", "unlit", "river", "river capped", "last band", "sand", "part sand",
+    "coarse", "sliding"};
 
 using Branches = std::array<std::size_t, branch_count>;
 using Shows = std::bitset<branch_count>;  // what one pixel shows
@@ -88,11 +90,7 @@ bool check_map(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
 struct Vertex {
     lm::vec4 clip;
     lm::vec3 position;  // as drawn, relative to the anchor
-    double elevation = 0.0;
-    double water_depth = 0.0;
-    double slope_x = 0.0;  // true dz/dx
-    double slope_y = 0.0;
-    double sand = 0.0;  // share of the sediment tint
+    lm::PatchVertex ground;
 };
 
 // One view of one scene on the CPU: the mesh and what the shading reads.
@@ -113,14 +111,14 @@ public:
 private:
     struct Triangle {
         std::array<std::size_t, 3> corner;
-        bool last_band = false;
+        bool coarse = false;  // of a patch above level 0
     };
     using Weights = std::array<double, 3>;
     struct Box {
         int x0, x1, y0, y1;  // pixels, inclusive
     };
 
-    void add_vertices(const lm::MapExtent& extent, const lm::mat4& mvp);
+    void add_patch(lm::PatchId patch, const lm::LodView& lod, const lm::mat4& mvp);
     // The weights of the triangle's corners, for perspective-correct values, at
     // pixel position (px, py) of its plane. Nothing where that is not defined.
     std::optional<Weights> weights(const Triangle& triangle, double px, double py) const;
@@ -150,7 +148,6 @@ private:
     const Scene& scene_;
     SceneView view_;
     double dx_;
-    int stride_;
     lm::CellIndex anchor_;
     lm::vec3 eye_;  // relative to the anchor
     double inverse_land_height_ = 0.0;
@@ -164,7 +161,6 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     : scene_(scene),
       view_(view),
       dx_(map.extent().dx),
-      stride_(lm::mesh_stride(map.extent().nx, map.extent().ny)),
       anchor_(lm::anchor_cell(map.extent(), {view.camera.target.x, view.camera.target.y})),
       water_(scene.z),
       links_(map.extent().nx, map.extent().ny, map.extent().dx) {
@@ -188,40 +184,37 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     }
     const double aspect = static_cast<double>(view.viewport.width) /
                           static_cast<double>(view.viewport.height);
-    add_vertices(extent, lm::view_projection(view.camera, aspect, anchor));
+    const lm::mat4 mvp = lm::view_projection(view.camera, aspect, anchor);
+    const lm::LodView lod = lm::lod_view(
+        view.camera, extent, lm::drawn_heights(map, view.exaggeration), view.viewport);
+    // All of them, so that one the renderer leaves out by mistake is seen to be missing.
+    for (const lm::PatchId patch : lm::choose_patches(lod, extent)) {
+        add_patch(patch, lod, mvp);
+    }
 }
 
-void Reference::add_vertices(const lm::MapExtent& extent, const lm::mat4& mvp) {
-    const int columns = lm::mesh_vertices(extent.nx, stride_);
-    const int rows = lm::mesh_vertices(extent.ny, stride_);
-    for (int row = 0; row < rows; ++row) {
-        for (int column = 0; column < columns; ++column) {
-            const int i = lm::mesh_vertex_cell(column, extent.nx, stride_);
-            const int j = lm::mesh_vertex_cell(row, extent.ny, stride_);
+void Reference::add_patch(lm::PatchId patch, const lm::LodView& lod, const lm::mat4& mvp) {
+    const std::size_t first = vertices_.size();
+    for (int row = 0; row <= lm::patch_quads; ++row) {
+        for (int column = 0; column <= lm::patch_quads; ++column) {
             Vertex v;
-            v.elevation = scene_.z(i, j);
-            v.sand = std::clamp(scene_.sediment(i, j) / lm::sand_full_m, 0.0, 1.0);
-            v.water_depth = lm::vertex_water_depth(scene_.z, water_, column, row, stride_);
-            // The normal is (-p, -q, 1) normalised.
-            const lm::vec3 n = lm::mesh_normal(scene_.z, i, j, stride_, 1.0);
-            v.slope_x = -n.x / n.z;
-            v.slope_y = -n.y / n.z;
-            v.position = {(i - anchor_.i) * dx_, (j - anchor_.j) * dx_,
-                          lm::drawn_level(v.elevation, water_(i, j)) * view_.exaggeration};
+            v.ground = lm::patch_vertex(scene_.z, water_, scene_.sediment, lod, patch, column, row);
+            v.position = {(v.ground.cell.x - anchor_.i) * dx_,
+                          (v.ground.cell.y - anchor_.j) * dx_,
+                          v.ground.level_m * view_.exaggeration};
             v.clip = mvp * lm::vec4{v.position.x, v.position.y, v.position.z, 1.0};
             vertices_.push_back(v);
         }
     }
-    const auto width = static_cast<std::size_t>(columns);
-    for (int row = 0; row + 1 < rows; ++row) {
-        for (int column = 0; column + 1 < columns; ++column) {
-            const std::size_t south_west =
-                static_cast<std::size_t>(row) * width + static_cast<std::size_t>(column);
+    constexpr std::size_t width = lm::patch_quads + 1;
+    for (std::size_t row = 0; row + 1 < width; ++row) {
+        for (std::size_t column = 0; column + 1 < width; ++column) {
+            const std::size_t south_west = first + row * width + column;
             const std::size_t north_west = south_west + width;
-            const bool last = column + 2 == columns;
-            // The strip's two triangles share the north-west to south-east edge.
-            triangles_.push_back({{south_west, north_west, south_west + 1}, last});
-            triangles_.push_back({{north_west, south_west + 1, north_west + 1}, last});
+            const bool coarse = patch.level > 0;
+            // The two triangles share the north-west to south-east edge.
+            triangles_.push_back({{south_west, north_west, south_west + 1}, coarse});
+            triangles_.push_back({{north_west, south_west + 1, north_west + 1}, coarse});
         }
     }
 }
@@ -384,13 +377,16 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     const Weights b = weights(triangle, x + 0.5, y + 0.5).value();
     const auto value = [&](auto get) { return mix(triangle, b, get); };
     const lm::vec3 position = position_at(triangle, b);
-    const double water_depth = value([](const Vertex& v) { return v.water_depth; });
+    const double water_depth = value([](const Vertex& v) { return v.ground.water_depth_m; });
+    const auto any_corner = [&](auto is) {
+        return std::any_of(triangle.corner.begin(), triangle.corner.end(),
+                           [&](std::size_t k) { return is(vertices_[k].ground); });
+    };
 
     Pixel pixel;
     pixel.covered = true;
     pixel.on_shore = std::abs(water_depth) < shore_margin_m &&
-                     std::any_of(triangle.corner.begin(), triangle.corner.end(),
-                                 [&](std::size_t k) { return vertices_[k].water_depth > 0.0; });
+                     any_corner([](const lm::PatchVertex& v) { return v.water_depth_m > 0.0; });
 
     const lm::SunDirection sun = lm::sun_direction(lm::hillshade_default_azimuth_deg,
                                                    lm::hillshade_default_altitude_deg);
@@ -404,17 +400,17 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     lm::vec3 normal = flat;
     double river = 0.0;
     if (!(water_depth > 0.0)) {
-        const double p = value([](const Vertex& v) { return v.slope_x; });
-        const double q = value([](const Vertex& v) { return v.slope_y; });
+        const double p = value([](const Vertex& v) { return v.ground.slope_x; });
+        const double q = value([](const Vertex& v) { return v.ground.slope_y; });
         const double cos_slope = 1.0 / std::sqrt(p * p + q * q + 1.0);
         const double s = std::clamp(
             (cos_slope - lm::all_rock_cos) / (lm::rock_starts_cos - lm::all_rock_cos), 0.0, 1.0);
         const double bare = 1.0 - s * s * (3.0 - 2.0 * s);
-        const double elevation = value([](const Vertex& v) { return v.elevation; });
+        const double elevation = value([](const Vertex& v) { return v.ground.elevation_m; });
         const Rgb ground =
             lm::ramp_colour((elevation - lm::sea_level_m) * inverse_land_height_);
         const Rgb rock = lm::ramp_colour(0.8);  // the ramp's grey, its fifth stop
-        const double sand = value([](const Vertex& v) { return v.sand; });
+        const double sand = value([](const Vertex& v) { return v.ground.sand; });
         for (std::size_t c = 0; c < 3; ++c) {
             albedo[c] = std::lerp(std::lerp(ground[c], rock[c], bare), lm::sand_colour[c], sand);
         }
@@ -436,8 +432,15 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     } else {
         mark(pixel.shows, Branch::water);
     }
-    if (triangle.last_band) {
+    // Only vertices on the last cell are drawn there: none slides onto it.
+    if (any_corner([&](const lm::PatchVertex& v) { return v.cell.x == scene_.z.nx() - 1; })) {
         mark(pixel.shows, Branch::last_band);
+    }
+    if (triangle.coarse) {
+        mark(pixel.shows, Branch::coarse);
+    }
+    if (any_corner([](const lm::PatchVertex& v) { return v.slide > 0.0 && v.slide < 1.0; })) {
+        mark(pixel.shows, Branch::sliding);
     }
 
     const double haze = lm::haze_amount(lm::length(eye_ - position), eye_.z, position.z);

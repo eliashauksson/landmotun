@@ -18,15 +18,10 @@ namespace lm {
 // THE MESH has its vertices at cell centres, every stride-th cell along each
 // axis: cells 0, s, 2s, ... and always the last cell, n - 1, so the last step
 // may be shorter than s. The mesh therefore spans from the first cell centre to
-// the last and ends half a cell inside the 2D map's edge. shaders/terrain.vert
-// repeats mesh_vertex_cell.
-
-// The mesh has at most about this many vertices per side.
-inline constexpr int mesh_target_vertices = 1024;
-
-// The smallest stride that gives max(nx, ny) / stride <= mesh_target_vertices.
-// nx, ny >= 1.
-int mesh_stride(int nx, int ny);
+// the last and ends half a cell inside the 2D map's edge. The stride grows with
+// the distance from the eye: the ground is drawn in patches of different levels,
+// whose vertices slide from one level's mesh to the next (core/terrain_lod.hpp).
+// shaders/terrain.vert repeats mesh_vertex_cell.
 
 // The number of vertices along an axis of n >= 1 cells with this stride >= 1.
 int mesh_vertices(int n, int stride);
@@ -295,6 +290,9 @@ void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor);
 // azimuth once round (kept in [0, 360)); its height changes the elevation by
 // 180 degrees, within the elevation limits.
 void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px);
+
+// The size on the ground, seen face on at this distance from the eye, of a pixel.
+double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);
 
 // Moves the target horizontally for a drag of (dx_px, dy_px) pixels, y up, so
 // that the ground follows the mouse: dx along the camera's right, dy along its

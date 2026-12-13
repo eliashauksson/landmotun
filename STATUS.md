@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S45 (depth range, a closer camera and frame times), the first step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S45b (terrain that gets finer near the camera), the second step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -69,6 +69,7 @@ S45 (depth range, a closer camera and frame times), the first step of M4d, is do
 - M4d draft revised (between S44 and S45, documents only): after a review of S45 to S51, shores are S46b and trees and plants S49b (9 steps); new rules for all steps (levels agree or show a stand-in, what is drawn during a run, a switch that turns detail off, budgets measured in every step); S45 gains the camera's closest distance and the depth range. 489 tests. Approved 2026-12-13.
 - S45 split and planned (between S44 and S45, documents only): the depth range, the closer camera and the frame times are S45, the patches that get finer near the camera S45b (10 steps); S45's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 489 tests. Approved 2026-12-13.
 - S45: the 3D view has reversed float depth with no far plane, in its own framebuffer (`lm::SceneTarget`); the camera comes as close as 2 cells and the 2D map zooms to 256 pixels per cell; `landmotun --frame-times` measures the 3D view. 490 tests. Approved 2026-12-13.
+- S45b: the 3D ground is drawn in patches that get finer towards the camera, down to every cell, with vertices that slide between levels so that there are no seams (`core/terrain_lod.hpp`). 503 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -77,6 +78,12 @@ By eye in the app (S45), with a 4096² map (100 m cells):
 - 3D at the closest zoom and a low angle: far ground neither flickers nor shows stripes.
 - 3D while the window is resized: the picture follows.
 - 2D at the closest zoom near the map's far corner: cell edges are sharp.
+
+By eye in the app (S45b), 3D with a 4096² map:
+
+- No cracks, flicker or jumps in the ground while panning, orbiting and zooming.
+- Shores and rivers do not jump where the detail changes.
+- A run plays as before.
 
 ## Known limits
 
@@ -92,8 +99,18 @@ By eye in the app (S45), with a 4096² map (100 m cells):
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
-- The 3D view's drawing limits: every 4th cell at 4096², also up close, where the camera now comes as near as 2 cells (until S45b); no ground collision, aliasing with a stride above 1, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
-- 3D frame times (S45, `landmotun --frame-times`, release, Intel Iris Xe, 1920 x 1200, median of 100 frames, drawing only, on battery; two runs agreed within 0.3 ms), for S45b to compare with: whole map 6.9 ms at 1024² and 11.3 at 4096², halfway 5.3 and 6.8, closest from above 4.1 and 5.8, closest low 4.1 and 6.1, closest low along the diagonal 4.2 and 6.5. Slowest single frame 12.9 ms.
+- The 3D view's drawing limits: ground further away shows every 2nd, 4th, ... cell (level L every 2^L-th) and not an average, against M4d's rule that levels agree, so it aliases and small features can appear on the way in (S45b, by choice); its distance takes the ground as lying within the map's range of heights, so a peak close under the eye can be a level coarser than its true distance would give (S45b); no ground collision, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- 3D frame times at 4096² (S45b, `landmotun --frame-times`, release, Intel Iris Xe, 1920 x 1200, drawing only, on battery; median ms of 100 frames, the middle of three runs interleaved between builds), for a quad of q pixels at the end of its level's range. q = 2 is used (`lod_quad_pixels`; kept by the user, 2026-12-14, though the whole map then shows every 16th cell and not every 4th, so that the smallest islands are lost); the target is 16.7 ms.
+
+  | Camera | S45's mesh | q = 1 | q = 2 | q = 3 | q = 4 | patches at q = 2 |
+  |---|---|---|---|---|---|---|
+  | whole map | 11.3 | 10.2 | 5.7 | 4.1 | 3.3 | 64 |
+  | halfway | 6.8 | 11.6 | 7.1 | 5.6 | 4.1 | 89 |
+  | closest, from above | 5.8 | 6.7 | 6.6 | 4.7 | 4.2 | 4 |
+  | closest, low | 6.1 | 11.6 | 7.2 | 5.5 | 5.2 | 734 |
+  | closest, low, diagonal | 6.4 | 13.2 | 6.5 | 5.4 | 4.9 | 985 |
+
+  At 1024² with q = 2: 4.4, 4.9, 4.2, 4.4 and 4.7 ms (the last one 5.0 to 7.4 in four later runs), against 6.9, 5.2, 4.1, 4.0 and 4.0 with S45's mesh. Slowest single frame at q = 2: 11.2 ms. Two more runs of q = 1 after the last change gave 13.3 ms at worst. Near patches are drawn first: without that, the low cameras took up to 12.9 ms looking south or west and 6.5 to 7.2 looking north (the five cameras look north); with it, 5.9 to 7.2 in every direction. The figures move with the GPU's clock: the same 4 patches took 3.9 to 6.6 ms.
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 9.4 s (S43; step 4.9 s, copy 0.39, water 4.02, upload 0.79; peak 4.56 GiB). At S37 it was every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37, S43).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
@@ -133,7 +150,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S45b, terrain patches that get finer near the camera (M4d, zoom into detail; `IMPLEMENTATION.md`). It is planned: `docs/plans/s45b-plan.md` on the branch `step/s45b-terrain-lod`, so it starts with an execute session (`model-workflow.md`). The plan was written before S45 was built: its execute session rebases the branch on `main` and first reads the "Execute notes" of `docs/plans/s45-plan.md` (differences, today's frame times, the cameras that had to be lifted clear of the ground). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46, finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`). It has no plan yet, so it starts with a plan session (`model-workflow.md`), which makes its "Decide at the start" choices. Patches below level 0 go on from `core/terrain_lod.hpp`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
