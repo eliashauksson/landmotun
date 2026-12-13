@@ -65,6 +65,7 @@ S44 (buffer and M4b review) is done and merged. M4b is complete (tag `m4b`), tho
 - S43: M4's measurements rerun on the default config (`docs/studies/s43-study.md`): slopes nearer real, but results depend on the time step and cell size again, mainly through S42's creep and hard-rock values. 487 tests. Approved 2026-12-11.
 - M4d planned (2026-12-11, documents only): zoom into detail, made from the simulated world, after M4c and before M5; real simulation at fine scale only in a local window (M8). Approved 2026-12-11.
 - S44: buffer and M4b review. M4b closed with unmerged rivers and the time-step dependence as known limits; M4c waits; M4d's steps (S45 to S51) drafted and approved; a test holds the constants copied into Python. 489 tests. Closes M4b. Approved 2026-12-11.
+- Model workflow (between S44 and S45): a step is planned in one session (Fable) and built in another (Opus), with the plan in `docs/plans/sNN-plan.md`; the rules are in `model-workflow.md`, `IMPLEMENTATION.md` ("How every session runs") and `CLAUDE.md`. A one-month trial on the Max plan. Documents only. 489 tests. Approved 2026-12-13.
 
 ## Not yet checked
 
@@ -124,7 +125,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S45, terrain that gets finer near the camera, the first step of M4d (zoom into detail; `IMPLEMENTATION.md`). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S45, terrain that gets finer near the camera, the first step of M4d (zoom into detail; `IMPLEMENTATION.md`). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11). S45 starts with a plan session (`model-workflow.md`); the branch `step/s45-terrain-lod` exists and has no commits of its own.
 
 ## Open questions
 

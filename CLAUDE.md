@@ -2,9 +2,18 @@
 
 Follow `IMPLEMENTATION.md`, "How every session runs". Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, Open questions) and the groups of `docs/conventions.md` the step touches. `HISTORY.md` is the full record of past steps.
 
+## Two sessions per step
+
+A step is planned in one session and built in another. `model-workflow.md` has the models, effort levels, plan file template, advisor and usage limits.
+
+- **Plan session** (Fable, plan mode): also read the code the step changes, agree the plan with the user, then leave plan mode, write only `docs/plans/sNN-plan.md` and commit it on the step branch. No code changes. A milestone draft or `PLAN.md` decision is the exception: write those documents, on their own branch.
+- **Execute session** (Opus): also read `docs/plans/sNN-plan.md`. Follow it and don't plan again. If it proves wrong, stop, write what was found under its "Execute notes" and tell the user.
+- Asked to build a numbered step that has no plan file: say so before writing code.
+- Don't change the model in the middle of a session.
+
 ## Before writing code
 
-- In the first message, name the Conventions the step touches: frozen definitions, rules that exist twice, config keys, snapshot version, Python second definitions.
+- In the first message, name the Conventions the step touches (in an execute session, from the plan file): frozen definitions, rules that exist twice, config keys, snapshot version, Python second definitions.
 - Build only what the step asks for: no options or extension points for later, and no abstraction without a second user now.
 - Out-of-scope findings go into `STATUS.md` Open questions, not the code.
 
@@ -27,6 +36,7 @@ Then say what most deserves close reading, and what wasn't checked and why.
 
 On top of what `IMPLEMENTATION.md` lists:
 
+- **Sessions.** The plan session does the reading below (complexity, rules that exist twice, Conventions, plan) and sorts the Not-yet-checked entries. The execute session checks those entries, does the approved refactors and runs checks 1 to 8.
 - **Not yet checked.** Check every entry (the user tries app items, Claude the rest), move it to Known limits with a reason, or delete it. None carries over unexamined. Report what closed and what remains.
 - **Complexity.** Review the largest files and functions, duplication and dead code; propose refactors and do those the user approves. Open questions lists what was left long on purpose.
 - **Rules that exist twice.** Can a copy go, or a test check that they match?
