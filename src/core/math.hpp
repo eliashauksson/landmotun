@@ -14,8 +14,11 @@
 // EYE coordinates are right-handed, as in OpenGL: the camera is at the origin
 // and looks along -z, with x to the right and y up.
 //
-// NDC are OpenGL's default: x, y and z all run from -1 to 1 inside the view,
-// with the near plane at z = -1 and the far plane at z = +1.
+// NDC: x and y run from -1 to 1 inside the view. The depth is REVERSED: z is 1 on
+// the near plane and falls towards 0 with distance, with no far plane. Far
+// distances crowd together near 0, which is where floats are finest, so the two
+// even out: a float depth buffer tells apart distances that differ by about 1e-7
+// of themselves, near and far alike. OpenGL has to be told (perspective_reversed).
 //
 // Functions that cannot give a meaningful result throw std::invalid_argument.
 // The arithmetic operators, dot, cross, length, transpose and translation never
@@ -108,13 +111,15 @@ mat4 inverse(const mat4& a);
 // Moves points (w = 1) by t and leaves directions (w = 0) unchanged.
 mat4 translation(vec3 t);
 
-// The matrix of gluPerspective: eye coordinates to clip coordinates. fovy_rad
-// is the full vertical field of view in radians, aspect is width / height, and
-// near_dist and far_dist are positive distances in front of the camera. A point
-// in front of the camera gets clip w > 0, equal to its distance along the view
-// direction. Throws unless 0 < fovy_rad < pi, aspect > 0 and
-// 0 < near_dist < far_dist, all finite.
-mat4 perspective(double fovy_rad, double aspect, double near_dist, double far_dist);
+// Eye coordinates to clip coordinates, with reversed depth (NDC above) and no far
+// plane. fovy_rad is the full vertical field of view in radians, aspect is width
+// / height, and near_dist is the distance of the near plane in front of the
+// camera. A point in front of the camera gets clip w > 0, equal to its distance
+// along the view direction, and NDC z = near_dist / w: 1 on the near plane, above
+// 1 nearer than it. Needs glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE), a depth
+// compare of "greater", a depth cleared to 0 and a float depth buffer. Throws
+// unless 0 < fovy_rad < pi and aspect and near_dist are positive and finite.
+mat4 perspective_reversed(double fovy_rad, double aspect, double near_dist);
 
 // The matrix of gluLookAt: world coordinates to eye coordinates, for a camera
 // at eye looking at target. up sets which way is up on screen; it need not be

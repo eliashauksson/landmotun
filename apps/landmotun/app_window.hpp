@@ -36,10 +36,10 @@ struct AppWindow {
 // and loads OpenGL. Prints what failed and returns false.
 bool open_window(AppWindow& app, bool hidden);
 
-// Prints the program and OpenGL versions. Nothing, with a message, if OpenGL is
+// Prints the program and OpenGL versions. False, with a message, if OpenGL is
 // drawn on the CPU and that is not allowed. Installs the debug callback in a
 // debug build.
-std::optional<lm::GlInfo> check_renderer(bool allow_software_renderer);
+bool check_renderer(bool allow_software_renderer);
 
 struct ImGuiContextGuard {
     ImGuiContextGuard();

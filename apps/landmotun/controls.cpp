@@ -241,16 +241,11 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& 
         views.mode = ViewMode::map_2d;
     }
     ImGui::SameLine();
-    ImGui::BeginDisabled(!views.has_depth);
     if (ImGui::RadioButton("3D", views.mode == ViewMode::terrain_3d)) {
         views.mode = ViewMode::terrain_3d;
     }
-    ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::TextDisabled("(V)");
-    if (!views.has_depth) {
-        ImGui::TextDisabled("no 3D: the window has no depth buffer");
-    }
     if (ImGui::Button("Screenshot (F12)")) {
         screenshot_requested = true;
     }
@@ -450,6 +445,15 @@ void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
     views.camera_fitted = true;
     views.target_level_m = level;
+}
+
+lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& renderer,
+                              lm::ViewportPx viewport) {
+    return lm::orbit_limits(
+        renderer.extent(),
+        lm::shown_heights({renderer.min_elevation_m(), renderer.max_elevation_m()},
+                          views.exaggeration),
+        static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
 }
 
 void update_camera(ViewState& views, const lm::Field2D<double>& surface,

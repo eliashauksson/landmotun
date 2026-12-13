@@ -139,11 +139,13 @@ private:
     Verdict check_help_key();
     Verdict check_screenshot_key();
     Verdict check_wheel_2d();
+    Verdict check_closest_2d();
     Verdict check_drag_2d();
     Verdict check_home_2d();
     Verdict check_key_v_to_3d();
     Verdict check_drag_3d();
     Verdict check_wheel_3d();
+    Verdict check_closest_3d();
     Verdict check_right_drag_3d();
     Verdict check_home_3d();
     Verdict check_edge_drag_during_run();

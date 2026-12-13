@@ -54,18 +54,27 @@ void GLAD_API_PTR debug_callback(GLenum source, GLenum type, GLuint id, GLenum s
                  source_name(source), type_name(type), id, message);
 }
 
-// Of the default framebuffer.
-int window_depth_bits() {
-    GLint type = GL_NONE;
-    glGetNamedFramebufferAttachmentParameteriv(
-        0, GL_DEPTH, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
-    if (type == GL_NONE) {
-        return 0;  // asking for its size would be an error
+// Gives framebuffer new storage of this size: RGBA8 in renderbuffers[0] and, if
+// asked, a float depth buffer in renderbuffers[1]. The names must exist. what
+// begins the message of the std::runtime_error thrown if that fails.
+void attach_buffers(GLuint framebuffer, const GLuint (&renderbuffers)[2], int width_px,
+                    int height_px, bool with_depth, const char* what) {
+    GLint limit = 0;
+    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
+    if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
+        throw std::runtime_error(std::string(what) + ": no offscreen buffer can have this size");
     }
-    GLint bits = 0;
-    glGetNamedFramebufferAttachmentParameteriv(0, GL_DEPTH,
-                                               GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE, &bits);
-    return bits;
+    glNamedRenderbufferStorage(renderbuffers[0], GL_RGBA8, width_px, height_px);
+    glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+                                   renderbuffers[0]);
+    if (with_depth) {
+        glNamedRenderbufferStorage(renderbuffers[1], GL_DEPTH_COMPONENT32F, width_px, height_px);
+        glNamedFramebufferRenderbuffer(framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                                       renderbuffers[1]);
+    }
+    if (glCheckNamedFramebufferStatus(framebuffer, GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+        throw std::runtime_error(std::string(what) + ": the framebuffer is incomplete");
+    }
 }
 
 }  // namespace
@@ -88,7 +97,6 @@ GlInfo query_gl_info() {
     GLint flags = 0;
     glGetIntegerv(GL_CONTEXT_FLAGS, &flags);
     info.debug_context = (static_cast<GLuint>(flags) & GL_CONTEXT_FLAG_DEBUG_BIT) != 0;
-    info.depth_bits = window_depth_bits();
     return info;
 }
 
@@ -112,8 +120,10 @@ void install_debug_callback() {
 void clear_framebuffer(int width_px, int height_px, float r, float g, float b) {
     glViewport(0, 0, width_px, height_px);
     glClearColor(r, g, b, 1.0f);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glClear(GL_COLOR_BUFFER_BIT);
 }
+
+void finish_drawing() { glFinish(); }
 
 std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px) {
     std::vector<std::uint8_t> pixels(3 * static_cast<std::size_t>(width_px) *
@@ -129,41 +139,25 @@ std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px) {
 
 OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
                               const std::function<void()>& draw) {
-    GLint limit = 0;
-    glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
-    if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
-        throw std::runtime_error("draw_offscreen: no offscreen buffer can have this size");
-    }
-    // Allocated first, so that only draw can throw while the buffers exist.
-    const std::size_t pixels =
-        static_cast<std::size_t>(width_px) * static_cast<std::size_t>(height_px);
-    OffscreenImage image{std::vector<std::uint8_t>(3 * pixels),
-                         std::vector<float>(with_depth ? pixels : 0)};
-
     struct Buffers {
         GLuint renderbuffers[2] = {};  // colour, depth
         GLuint framebuffer = 0;
+        Buffers() {
+            glCreateRenderbuffers(2, renderbuffers);
+            glCreateFramebuffers(1, &framebuffer);
+        }
         ~Buffers() {
             glBindFramebuffer(GL_FRAMEBUFFER, 0);
             glDeleteFramebuffers(1, &framebuffer);
             glDeleteRenderbuffers(2, renderbuffers);
         }
     } buffers;
-    glCreateRenderbuffers(2, buffers.renderbuffers);
-    glNamedRenderbufferStorage(buffers.renderbuffers[0], GL_RGBA8, width_px, height_px);
-    glCreateFramebuffers(1, &buffers.framebuffer);
-    glNamedFramebufferRenderbuffer(buffers.framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
-                                   buffers.renderbuffers[0]);
-    if (with_depth) {
-        glNamedRenderbufferStorage(buffers.renderbuffers[1], GL_DEPTH_COMPONENT32F, width_px,
-                                   height_px);
-        glNamedFramebufferRenderbuffer(buffers.framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
-                                       buffers.renderbuffers[1]);
-    }
-    if (glCheckNamedFramebufferStatus(buffers.framebuffer, GL_FRAMEBUFFER) !=
-        GL_FRAMEBUFFER_COMPLETE) {
-        throw std::runtime_error("draw_offscreen: the framebuffer is incomplete");
-    }
+    attach_buffers(buffers.framebuffer, buffers.renderbuffers, width_px, height_px, with_depth,
+                   "draw_offscreen");
+    const std::size_t pixels =
+        static_cast<std::size_t>(width_px) * static_cast<std::size_t>(height_px);
+    OffscreenImage image{std::vector<std::uint8_t>(3 * pixels),
+                         std::vector<float>(with_depth ? pixels : 0)};
     glBindFramebuffer(GL_FRAMEBUFFER, buffers.framebuffer);
     draw();
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
@@ -173,6 +167,32 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
         glReadPixels(0, 0, width_px, height_px, GL_DEPTH_COMPONENT, GL_FLOAT, image.depth.data());
     }
     return image;
+}
+
+SceneTarget::SceneTarget() {
+    glCreateRenderbuffers(2, renderbuffers_);
+    glCreateFramebuffers(1, &framebuffer_);
+}
+
+SceneTarget::~SceneTarget() {
+    glDeleteFramebuffers(1, &framebuffer_);
+    glDeleteRenderbuffers(2, renderbuffers_);
+}
+
+void SceneTarget::bind(ViewportPx size) {
+    if (size_.width == 0 || size.width != size_.width || size.height != size_.height) {
+        size_ = {};  // until it has worked, so that a failure is tried again
+        attach_buffers(framebuffer_, renderbuffers_, size.width, size.height, true,
+                       "SceneTarget");
+        size_ = size;
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
+}
+
+void SceneTarget::copy_to_window() const {
+    glBlitNamedFramebuffer(framebuffer_, 0, 0, 0, size_.width, size_.height, 0, 0, size_.width,
+                           size_.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 }  // namespace lm

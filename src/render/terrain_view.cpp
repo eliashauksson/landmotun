@@ -59,8 +59,6 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
         return;
     }
     const MapExtent& extent = map.extent();
-    const HeightRange heights =
-        shown_heights({map.min_elevation_m(), map.max_elevation_m()}, exaggeration);
     const int stride = mesh_stride(extent.nx, extent.ny);
     const int columns = mesh_vertices(extent.nx, stride);
     const int rows = mesh_vertices(extent.ny, stride);
@@ -69,7 +67,7 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
     const vec3 anchor = anchor_position(extent, cell);
-    const auto mvp = to_float_array(view_projection(camera, aspect, extent, heights, anchor));
+    const auto mvp = to_float_array(view_projection(camera, aspect, anchor));
 
     const GLuint sky = sky_program_.id();
     const CameraBasis basis = camera_basis(camera);
@@ -118,14 +116,18 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glDisable(GL_SCISSOR_TEST);
     glDisable(GL_CULL_FACE);
     glBindVertexArray(vao_);
-    // The sky first, over every pixel; it leaves the depth buffer as it was.
+    // The sky first, over every pixel and without depth.
     glDisable(GL_DEPTH_TEST);
     glUseProgram(sky);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
+    // Reversed depth (core/math.hpp, NDC). The clear needs the depth mask on.
+    glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
     glEnable(GL_DEPTH_TEST);
     glDepthMask(GL_TRUE);
-    glDepthFunc(GL_LESS);
+    const float infinitely_far = 0.0f;
+    glClearBufferfv(GL_DEPTH, 0, &infinitely_far);
+    glDepthFunc(GL_GREATER);
     glUseProgram(program);
     glBindTextureUnit(0, map.elevation_texture());
     glBindTextureUnit(1, map.water_texture());  // 0 unbinds
@@ -136,8 +138,11 @@ void TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 2 * columns, rows - 1);
     glBindVertexArray(0);
     glUseProgram(0);
-    // The 2D map and ImGui are drawn without it.
+    // The 2D map and ImGui are drawn after this, without depth and with OpenGL's
+    // own clip space.
     glDisable(GL_DEPTH_TEST);
+    glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+    glDepthFunc(GL_LESS);
 }
 
 }  // namespace lm

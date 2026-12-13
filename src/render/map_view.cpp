@@ -413,13 +413,20 @@ void MapRenderer::draw(const View2D& view, ViewportPx viewport, float background
 void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layers layers,
                             const View2D& view, ViewportPx viewport, float background_r,
                             float background_g, float background_b) const {
-    // The shader works in cell units: cell = floor(origin + pixel * step).
-    // Doing the large subtraction here, in double, keeps the shader's floats
-    // precise.
+    // The shader works in cell units: cell = floor(origin + pixel * step). Doing
+    // the large subtraction here, in double, and passing the origin as a whole
+    // cell and an offset keeps the shader's floats precise.
     const WorldPoint corner = pixel_to_world(view, viewport, 0.0, 0.0);
     const MapExtent& extent = source.extent;
     const double cell_origin_x = (corner.x - extent.origin_x) / extent.dx;
     const double cell_origin_y = (corner.y - extent.origin_y) / extent.dx;
+    const double whole_x = std::floor(cell_origin_x);
+    const double whole_y = std::floor(cell_origin_y);
+    // A view can be panned arbitrarily far; clamped, its cells stay off the map and
+    // fit an int.
+    const auto as_cell = [](double whole) {
+        return static_cast<int>(std::clamp(whole, -1e9, 1e9));
+    };
     const double cells_per_pixel = view.metres_per_pixel / extent.dx;
 
     const SunDirection sun =
@@ -433,8 +440,10 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     const auto uniform = [program](const char* name) {
         return glGetUniformLocation(program, name);
     };
-    glProgramUniform2f(program, uniform("u_cell_origin"), static_cast<float>(cell_origin_x),
-                       static_cast<float>(cell_origin_y));
+    glProgramUniform2i(program, uniform("u_origin_cell"), as_cell(whole_x), as_cell(whole_y));
+    glProgramUniform2f(program, uniform("u_origin_offset"),
+                       static_cast<float>(cell_origin_x - whole_x),
+                       static_cast<float>(cell_origin_y - whole_y));
     glProgramUniform1f(program, uniform("u_cells_per_pixel"),
                        static_cast<float>(cells_per_pixel));
     glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent.dx));

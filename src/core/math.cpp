@@ -159,25 +159,25 @@ mat4 translation(vec3 t) {
     return result;
 }
 
-mat4 perspective(double fovy_rad, double aspect, double near_dist, double far_dist) {
+mat4 perspective_reversed(double fovy_rad, double aspect, double near_dist) {
     // Written as negated conditions so that NaN fails them.
     if (!(fovy_rad > 0.0 && fovy_rad < std::numbers::pi)) {
-        throw std::invalid_argument("perspective: fovy_rad must be between 0 and pi");
+        throw std::invalid_argument("perspective_reversed: fovy_rad must be between 0 and pi");
     }
     if (!(aspect > 0.0) || !std::isfinite(aspect)) {
-        throw std::invalid_argument("perspective: aspect must be positive and finite");
+        throw std::invalid_argument("perspective_reversed: aspect must be positive and finite");
     }
-    if (!(near_dist > 0.0 && far_dist > near_dist) || !std::isfinite(far_dist)) {
-        throw std::invalid_argument("perspective: needs 0 < near_dist < far_dist, finite");
+    if (!(near_dist > 0.0) || !std::isfinite(near_dist)) {
+        throw std::invalid_argument(
+            "perspective_reversed: near_dist must be positive and finite");
     }
 
     const double f = 1.0 / std::tan(fovy_rad / 2.0);
     mat4 result;
     result.at(0, 0) = f / aspect;
     result.at(1, 1) = f;
-    result.at(2, 2) = (far_dist + near_dist) / (near_dist - far_dist);
-    result.at(2, 3) = 2.0 * far_dist * near_dist / (near_dist - far_dist);
-    result.at(3, 2) = -1.0;  // clip w = -z_eye
+    result.at(2, 3) = near_dist;  // clip z, the same everywhere
+    result.at(3, 2) = -1.0;       // clip w = -z_eye
     return result;
 }
 

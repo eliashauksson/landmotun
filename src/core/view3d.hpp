@@ -275,7 +275,7 @@ CameraBasis camera_basis(const OrbitCamera& camera);
 OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
                       double aspect);
 
-// Distance limits: closest 10 cells (or the fitted distance, if a tiny map
+// Distance limits: closest 2 cells (or the fitted distance, if a tiny map
 // makes that closer), furthest 4 times the fitted distance.
 struct OrbitLimits {
     double min_distance_m = 0.0;
@@ -305,14 +305,9 @@ void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, dou
 void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
                double dy_px);
 
-// Near is distance / 1000. Far is just past the furthest corner of the box
-// around the map.
-struct ClipPlanes {
-    double near_m = 0.0;
-    double far_m = 0.0;
-};
-
-ClipPlanes clip_planes(const OrbitCamera& camera, const MapExtent& map, HeightRange heights);
+// The distance of the near plane: camera.distance_m / 1000. There is no far plane
+// (perspective_reversed, core/math.hpp).
+double near_distance(const OrbitCamera& camera);
 
 // ANCHOR: large world coordinates would lose precision in the shader's floats.
 // Vertices are therefore given relative to a point near the target, the centre
@@ -325,9 +320,8 @@ CellIndex anchor_cell(const MapExtent& map, WorldPoint point);
 vec3 anchor_position(const MapExtent& map, CellIndex cell);
 
 // Takes positions relative to anchor (world minus anchor) to clip coordinates:
-// perspective * look_at * translation(anchor). anchor = {0, 0, 0} takes world
+// perspective_reversed * look_at * translation(anchor). anchor = {0, 0, 0} takes world
 // positions.
-mat4 view_projection(const OrbitCamera& camera, double aspect, const MapExtent& map,
-                     HeightRange heights, vec3 anchor);
+mat4 view_projection(const OrbitCamera& camera, double aspect, vec3 anchor);
 
 }  // namespace lm

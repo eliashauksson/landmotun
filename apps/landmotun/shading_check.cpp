@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <limits>
 #include <optional>
 #include <vector>
 
@@ -128,14 +127,13 @@ private:
     // The pixels the triangle can cover.
     Box screen_box(const Triangle& triangle) const;
     // At each pixel's centre: the nearest triangle, if any, and whether an edge
-    // of it, or of one that would be nearer, passes within edge_margin_px.
+    // of it, or of one that would be nearer, passes within edge_margin_px. Depths
+    // are reversed NDC z (core/math.hpp): nearer is greater, and 0 is nothing.
     struct Seen {
         std::optional<std::size_t> triangle;
-        double depth = std::numeric_limits<double>::infinity();
-        double edge_depth = std::numeric_limits<double>::infinity();
-        bool on_edge() const {
-            return edge_depth < std::numeric_limits<double>::infinity() && edge_depth <= depth;
-        }
+        double depth = 0.0;
+        double edge_depth = 0.0;
+        bool on_edge() const { return edge_depth > 0.0 && edge_depth >= depth; }
     };
     std::vector<Seen> visible() const;
     // Whether (px, py) is inside the triangle, and its depth there in NDC.
@@ -190,9 +188,7 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     }
     const double aspect = static_cast<double>(view.viewport.width) /
                           static_cast<double>(view.viewport.height);
-    const lm::HeightRange heights = lm::shown_heights(
-        {map.min_elevation_m(), map.max_elevation_m()}, view.exaggeration);
-    add_vertices(extent, lm::view_projection(view.camera, aspect, extent, heights, anchor));
+    add_vertices(extent, lm::view_projection(view.camera, aspect, anchor));
 }
 
 void Reference::add_vertices(const lm::MapExtent& extent, const lm::mat4& mvp) {
@@ -274,13 +270,13 @@ Reference::Box Reference::screen_box(const Triangle& triangle) const {
         bottom = std::min(bottom, py);
         top = std::max(top, py);
     };
-    // The part in front of the near plane, where z + w >= 0: its corners are the
+    // The part in front of the near plane, where w - z >= 0: its corners are the
     // triangle's own and the points where edges cross the plane.
     for (std::size_t k = 0; k < 3; ++k) {
         const lm::vec4& a = vertices_[triangle.corner[k]].clip;
         const lm::vec4& b = vertices_[triangle.corner[(k + 1) % 3]].clip;
-        const double in_a = a.z + a.w;
-        const double in_b = b.z + b.w;
+        const double in_a = a.w - a.z;
+        const double in_b = b.w - b.z;
         if (in_a >= 0.0) {
             add(a);
         }
@@ -306,7 +302,7 @@ std::optional<double> Reference::depth_at(const Triangle& triangle, double px,
     }
     const double w = mix(triangle, *b, [](const Vertex& v) { return v.clip.w; });
     const double z = mix(triangle, *b, [](const Vertex& v) { return v.clip.z; });
-    if (!(w > 0.0 && std::abs(z) <= w)) {
+    if (!(w > 0.0 && z <= w)) {
         return std::nullopt;
     }
     return z / w;
@@ -323,7 +319,7 @@ std::vector<Reference::Seen> Reference::visible() const {
                 Seen& pixel = seen[static_cast<std::size_t>(y) * width +
                                    static_cast<std::size_t>(x)];
                 const std::optional<double> centre = depth_at(triangle, x + 0.5, y + 0.5);
-                if (centre && *centre < pixel.depth) {
+                if (centre && *centre > pixel.depth) {
                     pixel.depth = *centre;
                     pixel.triangle = t;
                 }
@@ -333,7 +329,7 @@ std::vector<Reference::Seen> Reference::visible() const {
                     for (const double dy : {-edge_margin_px, edge_margin_px}) {
                         const auto beside = depth_at(triangle, x + 0.5 + dx, y + 0.5 + dy);
                         if (beside.has_value() != centre.has_value()) {
-                            pixel.edge_depth = std::min(pixel.edge_depth,
+                            pixel.edge_depth = std::max(pixel.edge_depth,
                                                         centre ? *centre : *beside);
                         }
                     }
@@ -493,7 +489,7 @@ void compare(const std::vector<Reference::Pixel>& cpu, const lm::OffscreenImage&
                (k + width < cpu.size() && cpu[k + width].covered != here);
     };
     for (std::size_t k = 0; k < cpu.size(); ++k) {
-        const bool drawn = gpu.depth[k] < 1.0f;  // the sky leaves the depth as cleared
+        const bool drawn = gpu.depth[k] > 0.0f;  // the sky leaves the depth as cleared
         if (cpu[k].on_edge) {
             ++result.left_out;
         } else if (drawn != cpu[k].covered) {
@@ -521,8 +517,6 @@ SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map,
     for (const SceneView& view : scene.views) {
         const lm::OffscreenImage gpu =
             lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
-                lm::clear_framebuffer(view.viewport.width, view.viewport.height, 0.0f, 0.0f,
-                                      0.0f);
                 terrain.draw(map, view.camera, view.viewport, view.exaggeration);
             });
         const Reference reference(scene, view, map);

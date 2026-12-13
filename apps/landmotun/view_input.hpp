@@ -23,8 +23,8 @@ struct ViewDrags {
     bool pan = false;    // 3D, right button
 };
 
-// The keys that act in both views: V (2D/3D, given a depth buffer), F12
-// (screenshot) and F1 (settings help). Home belongs to handle_view_input.
+// The keys that act in both views: V (2D/3D), F12 (screenshot) and F1 (settings
+// help). Home belongs to handle_view_input.
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags);
 
 // Mouse and Home on the view shown. surface is the map's filled height, as for

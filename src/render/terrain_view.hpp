@@ -2,8 +2,8 @@
 // the 2D hillshade's sun and coloured by elevation, slope and sediment, with the sea and
 // lakes at their water surfaces and, if chosen, rivers, against a sky, with distant ground fading into
 // haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
-// sky.frag. `landmotun --check-shading` repeats draw()'s camera set-up (anchor,
-// heights, matrix) on the CPU. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
+// sky.frag. `landmotun --check-shading` repeats draw()'s camera set-up (anchor
+// and matrix) on the CPU. The mesh (core/view3d.hpp) has no vertex buffer: the vertex
 // shader works out each vertex from its number and reads the elevation and water
 // textures that MapRenderer uploaded. The rivers come from its drainage area and
 // flow textures, its overlay choice and its river threshold.
@@ -30,11 +30,13 @@ public:
     TerrainRenderer& operator=(const TerrainRenderer&) = delete;
 
     // Draws the sky and map's surface over the whole viewport of the current
-    // framebuffer, whose colour and depth buffers the caller has cleared
-    // (clear_framebuffer).
-    // Without a depth buffer the picture is wrong. Heights are drawn times
-    // exaggeration (> 0), and camera.target.z must be such a drawn height
-    // (core/view3d.hpp). Leaves the depth test off. Draws nothing before
+    // framebuffer, which must have a float depth buffer (SceneTarget or
+    // draw_offscreen, render/gl_context.hpp): the depth is reversed (core/math.hpp,
+    // NDC), and fixed-point depth would show far ground through near. The sky covers
+    // every pixel and the depth is cleared here, so the caller clears nothing.
+    // Heights are drawn times exaggeration (> 0), and camera.target.z must be such
+    // a drawn height (core/view3d.hpp). Leaves the depth test off and the clip
+    // control and depth compare at OpenGL's defaults. Draws nothing before
     // map.upload().
     void draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
               double exaggeration) const;

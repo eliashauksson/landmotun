@@ -65,9 +65,9 @@ WorldPoint pixel_to_world(const View2D& view, ViewportPx viewport, double px, do
 // dragging mouse.
 void pan_by_pixels(View2D& view, double dx_px, double dy_px);
 
-// Zoom limits. The closest is 16 pixels per cell. The furthest has the map at
+// Zoom limits. The closest is 256 pixels per cell. The furthest has the map at
 // 1/8 of its fitted size. For a map so small that fitting it already needs more
-// than 16 pixels per cell, the fitted scale is the closest.
+// than 256 pixels per cell, the fitted scale is the closest.
 struct ScaleLimits {
     double min_metres_per_pixel = 0.0;
     double max_metres_per_pixel = 0.0;

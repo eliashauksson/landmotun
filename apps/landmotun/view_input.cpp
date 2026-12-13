@@ -81,12 +81,7 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
         }
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
-        const double aspect = static_cast<double>(viewport.width) / viewport.height;
-        const lm::OrbitLimits limits = lm::orbit_limits(
-            map.extent(),
-            lm::shown_heights({map.min_elevation_m(), map.max_elevation_m()}, views.exaggeration),
-            aspect);
-        lm::zoom_orbit(views.camera, limits,
+        lm::zoom_orbit(views.camera, camera_limits(views, map, viewport),
                        std::pow(1.1, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
@@ -97,8 +92,7 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
 }  // namespace
 
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags) {
-    if (views.has_depth && !ImGui::GetIO().WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_V, false)) {
         views.mode = views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d;
         drags = {};
     }
