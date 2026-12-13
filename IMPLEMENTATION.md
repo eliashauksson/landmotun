@@ -777,11 +777,13 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (9 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13)
+## M4d: Zoom into detail (10 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
 Revised 2026-12-13 after a review of the draft, before any of it was built: shores (S46b) are split from channels (S47) and trees and plants (S49b) from rocks (S49); two rules for all steps are new (levels, a run); the camera and depth range, the budgets and the switch that turns detail off have a step.
+
+Split 2026-12-13 at S45's plan session: the depth range, the closer camera and the frame times are S45, the patches S45b. S45's "Decide at the start" choices were made there and are written under the two steps; the plans are `docs/plans/s45-plan.md` and `docs/plans/s45b-plan.md`.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -797,24 +799,36 @@ Revised 2026-12-13 after a review of the draft, before any of it was built: shor
 
 Each step is timeboxed (`PLAN.md` §5, "3D rendering rabbit hole"): agree in its plan session how many execute sessions it gets, and cut scope or split it when they run out. Each names at its start the conventions it touches (`docs/conventions.md`).
 
-### S45: Terrain that gets finer near the camera
-- **Tasks:** draw the 3D terrain in tiles that get finer towards the camera, down to every cell (today the mesh has about 1024 vertices a side, so at 4096² it shows every 4th cell); keep positions relative to the camera; let the camera come close enough to see single cells (today no closer than 10 cells, `closest_cells` in `core/view3d.cpp`: 1 km at 100 m cells) and keep the depth buffer usable there; let the 2D view zoom past 16 pixels per cell.
-- **Decide at the start:**
-  - The level-of-detail scheme (recommended: a quadtree of tiles of one size, with skirts or edge stitching), and how a tile is named by place and level so that S46 can go on below one cell. The naming is decided here; nothing below one cell is built.
-  - Whether the heights stay in the one float texture.
-  - Whether a coarse level shows every stride-th cell, as now (aliasing with a stride above 1 is a known limit), or an average.
-  - How a change of level looks: a jump, or vertices that slide from one level to the next.
-  - The closest distance and the depth range. Near is the distance / 1000 and far the map's furthest corner (`clip_planes`), so on a 400 km map far / near is several 10^5 at 1 km from the target and several 10^7 at the 10 m S46 needs, more than the usual depth buffer resolves; skirts rely on it. Recommended: reversed depth on a float depth buffer (`glClipControl`). That changes what `perspective` gives (`docs/conventions.md`, Matrices), and more: the window asks for 24 fixed bits (`app_window.cpp`), so the 3D view on screen needs a float depth attachment of its own; the clear value and `GL_LESS` (`terrain_view.cpp`) turn round; `--check-shading` tells ground from sky by depth below 1 (`shading_check.cpp`).
-  - The frame-rate target at 4096².
-- **Watch out for:** `mesh_vertex_cell`, the lighting normal, the water values, the river coverage and the haze exist twice (C++ and shaders); the stride is in all of them. `mesh_normal` and `vertex_water_depth` take their neighbours a stride away, so a vertex shared by two levels gets two normals and two water depths: equal positions alone do not give a picture without seams. Grids need not be square or a power of two, and the mesh always has the last cell. At 200 km, 32-bit floats are about 1.6 cm apart, so rounding in vertex and matrix arithmetic can make metre-sized detail jitter up close. Texture names change on every upload.
-- **Tests:** `ctest` for the tile and level choice (no cracks: neighbouring tiles give the same shared vertices, and the same normal and water depth there, or the plan says where they differ and why it does not show); `--check-shading` scenes with more than one level, and one at the closest distance on a large map with ground near and far, each shown to fail when broken; `--smoke` for the zoom.
-- **Done when:** every cell is seen up close at 4096² with no cracks and no flickering depth; the frame rate is measured and meets the target; `--check-shading` and `--smoke` pass.
+### S45: Depth range, a closer camera and frame times
+- **Tasks:** draw the 3D view with reversed depth on a float depth buffer, in a framebuffer of its own that is copied to the window; let the camera come as close as 2 cells (was 10, `closest_cells` in `core/view3d.cpp`: 1 km at 100 m cells); let the 2D view zoom to 256 pixels per cell (was 16); `landmotun --frame-times`, which measures the 3D view's frame time in fixed camera poses, and with it the frame times of today's mesh at 1024² and 4096².
+- **Decided (2026-12-13):**
+  - Reversed depth: 1 at the near plane, falling to 0 at infinity, with no far plane (`glClipControl`, compare "greater", cleared to 0). Near stays the distance / 1000. Today far / near is several 10^5 at the closest distance on a 400 km map, more than the window's 24 fixed bits resolve. `perspective` is replaced by a reversed version (`docs/conventions.md`, Matrices).
+  - The window no longer asks for a depth buffer; the 3D view has a colour and a float depth attachment of its own.
+  - The closest distance is 2 cells. S46 sets its own, in metres.
+  - The 2D view's closest zoom is 256 pixels per cell, each cell a flat square as now.
+  - The frame-rate target at 4096², for S45b and the steps after it: aim for 60 frames a second in the worst pose (16.7 ms), require 30 (D10).
+- **Watch out for:** `--check-shading` tells ground from sky by depth below 1 (`shading_check.cpp`), and its CPU picture clips at the near plane and compares depths; `glClipControl` is global state, and the 2D map and ImGui are drawn after the 3D view; screenshots are read from the window before ImGui is drawn; until S45b the mesh at 4096² shows every 4th cell, also up close.
+- **Tests:** `ctest` for the reversed matrix, the camera's limits and the 2D limit; a `--check-shading` scene at the closest distance on a 400 km map with ground near and far, shown to fail when the depth is broken; `--smoke` for both zooms to their limits.
+- **Done when:** no flickering depth at the closest distance at 4096²; `--check-shading` and `--smoke` pass; the frame times of today's mesh are written down.
+
+### S45b: Terrain that gets finer near the camera
+- **Tasks:** draw the 3D terrain in patches that get finer towards the camera, down to every cell (today the mesh has about 1024 vertices a side, so at 4096² it shows every 4th cell).
+- **Decided (2026-12-13):**
+  - A quadtree of square patches of one size (32 by 32 quads). Level L shows every 2^L-th cell. The level is chosen by distance from the eye, with ranges that double from level to level and follow from the size a quad may have on screen.
+  - Sliding vertices: towards the far edge of its range a patch's odd vertices slide onto those of the next coarser level, and the lighting normal, the water depth and the sediment tint blend with them. Neighbouring patches then share the same vertices and the same values there: no skirts and no jumps.
+  - A patch is named (level, x, y) and starts at cell coordinate x · 32 · 2^level, counted from the first cell centre. Level 0 has one vertex per cell; S46 goes on to negative levels, with 2^-level vertices per cell. Nothing below level 0 is built here.
+  - A coarse level shows every 2^L-th cell, as now, not an average: a known limit against the levels rule above.
+  - The heights stay in the one float texture; a patch stores nothing.
+  - The size of a quad on screen (2, 3 or 4 pixels) is the finest that meets S45's frame-rate target, measured with `--frame-times`.
+- **Watch out for:** `mesh_vertex_cell`, the lighting normal and the water values exist twice (C++ and shaders), and the level is in all of them; the sliding rule is new in both, and in the shading check's CPU picture. Grids need not be square or a power of two, and the mesh always has the last cell, which must not slide. The ranges must be wide enough against the patch size that a patch never meets one two levels away, also in a small viewport. Texture names change on every upload.
+- **Tests:** `ctest` for the patch choice and the sliding rule (the patches cover the map once; along every edge that two patches share, both give the same vertices, normals and water depths, on grids of odd sizes and from many cameras); `--check-shading` scenes with more than one level, each shown to fail when broken; `--smoke` still passes.
+- **Done when:** every cell is seen up close at 4096² with no cracks; the frame times are measured and meet the target; `--check-shading` and `--smoke` pass.
 
 ### S46: Finer ground
 - **Tasks:** a detail library (no GL) that makes a refined tile, to about 10 m and then 1 m, from the seed, the world and the tile's place and level: smooth between cells, plus noise that follows material and slope (rough on hard rock, smooth on sediment, flat under lakes). The renderer draws it; `lmcli` writes a tile.
 - **Decide at the start:**
   - How the world keeps its seed. Snapshot scalars are `f64` and a seed has up to 63 bits, so it is a version 3 header field or two scalars of 32 bits each (recommended: two scalars, which keep version 2). What older files without a seed get.
-  - The smoothing between cells, which must keep each cell's mean, with the tolerance as a number, and how it meets S45's finest level. Straight lines between cell centres average over a cell, in one dimension, to (h[i-1] + 6 h[i] + h[i+1]) / 8 and not h[i]: either the surface does not pass through the centres' heights, and the ground moves where the levels meet, or the mean is off where the ground curves.
+  - The smoothing between cells, which must keep each cell's mean, with the tolerance as a number, and how it meets S45b's finest level. Straight lines between cell centres average over a cell, in one dimension, to (h[i-1] + 6 h[i] + h[i+1]) / 8 and not h[i]: either the surface does not pass through the centres' heights, and the ground moves where the levels meet, or the mean is off where the ground curves.
   - The noise's amplitudes and where they come from; none has a source yet. Recommended: each level adds only wavelengths the coarser one cannot hold, as the fBm's Nyquist rule does (`sim/terrain.hpp`); S50 compares the result with real ground. That alone keeps neither the cell's mean nor the average between levels: a wave of 1.5 to 2 cells leaves 0.4 to 0.6 of its amplitude in a cell's average (sin x / x). So also say how the mean is kept: noise with no mean over each cell of the level above, without a step at the cell's border, or wavelengths well below a cell and the tolerance that follows.
   - What is drawn while a run plays (recommended: the simulated cells alone, and detail again on pause); which thread makes tiles, the time a frame may spend on them, and what is shown while a tile is not ready.
   - The budgets: time per tile and memory for all tiles.
@@ -931,7 +945,7 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
 | M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. **Not met:** fewer rivers side by side on plains (S43); closed without it (S44). |
-| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | S45: every cell. S46, S46b and S47: the mean (S47 says whether wide rivers are excepted). S46, S49 and S49b: same seed, no seams. S45 to S49b: frame rate, measured in each; S50: the table. |
+| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | S45b: every cell. S46, S46b and S47: the mean (S47 says whether wide rivers are excepted). S46, S49 and S49b: same seed, no seams. S45 to S49b: frame rate, measured in each; S50: the table. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | Waiting. C1: linear growth test. C4: the comparison. C2: ledger. C3: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.
