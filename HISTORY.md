@@ -622,3 +622,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** `/code-review high`, 5 small findings, all fixed. `/simplify`: small fixes; a `tsan.supp` left as an open question.
   - **Runs:** tsan `--smoke` passed 25 checks with the two system-library warnings known since S25, and exited 66.
   - Not checked: `--check-shading` and release builds (no shader or app change).
+- Model workflow (between S44 and S45; documents only): approved 2026-12-13. 489 tests, passing in debug. No code, config or snapshot change.
+  - **Asked** (user): use `model-workflow.md` (written by the user: Fable plans, Opus builds, a handoff file between them, a one-month trial on the Max plan from S45) as the coding workflow.
+  - **Written:** `IMPLEMENTATION.md` "How every session runs" as a plan session and an execute session; `CLAUDE.md` "Two sessions per step" and a line under "Buffer steps"; `model-workflow.md` committed with gaps filled. The local `.claude/settings.json` (not committed) pins `opus` instead of `opusplan`.
+  - **Decided** (Claude, where the file was silent; accepted by the user with the change): the plan session commits the plan file on the step branch; the execute session rebases that branch if `main` moved; when a plan proves wrong the work so far is committed on the step branch and a fresh execute session continues after the plan is corrected; a buffer step uses both sessions; milestone drafts and `PLAN.md` decisions are written by the plan session on their own branch; one-session work checks `main` and uses its own branch.
+  - **Reviews:** `/code-review medium`, 7 findings, all fixed; the fixes were not reviewed again. `/simplify` skipped (under 500 lines).
+  - Models: one session, Fable/high, advisor off. Review rounds before approval: 1.
+  - Not checked: the workflow in use (S45 is its first step); the user's `advisorModel` setting, which is `opus`.
