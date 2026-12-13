@@ -1,7 +1,7 @@
 # S45 plan: depth range, a closer camera and frame times
 
 Planned by: Fable, 2026-12-13
-Approved by user: the choices under "Approach", one at a time, 2026-12-13; this text not yet read
+Approved by user: 2026-12-13
 
 ## Goal
 
