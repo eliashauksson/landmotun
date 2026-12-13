@@ -101,6 +101,8 @@ LodView lod_view(const OrbitCamera& camera, const MapExtent& map, HeightRange dr
                  ViewportPx viewport);
 
 double lod_distance(const LodView& view, WorldPoint at);
+// The finest level any ground can have in this frame: that of the point under the eye.
+int finest_level(const LodView& view);
 double slide(const LodView& view, int level, double distance_m);   // m
 
 // Every patch of the frame, culled or not, in a fixed order.
@@ -167,6 +169,10 @@ PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
   4. the shader slides an odd vertex to its upper neighbour;
   5. `patch_in_view` culls with a box that is too small (stray pixels).
 
+### `apps/landmotun/controls.cpp`
+
+- `info_section` shows "mesh %d x %d vertices (stride %d)" in 3D, from `mesh_stride`. Replace the line by one from `lod_view` and `finest_level` of the frame's camera and viewport: "ground: every cell within %.4g km" (`range0_m`) when the finest level is 0, else "ground: every %d cells at its finest" (`2^level`). No help entry exists for the old line and none is added.
+
 ### `apps/landmotun/frame_times.cpp`
 
 - Print, per pose, the patches drawn and their triangles beside the times.
@@ -196,6 +202,7 @@ See "Tests". Remove "the mesh stride keeps the longer side at 1024 vertices or f
 
 - "the top level's one node covers the grid" (64 -> 0, 66 -> 1, 4096 -> 6, 16384 -> 8, a 4096 x 3 strip).
 - "the range grows with the viewport and never falls below eight patches".
+- "the finest level is 0 near the ground and rises with the eye's height above the map".
 - "the chosen patches cover every cell quad once": a count per quad `[i, i + 1] x [j, j + 1]`.
 - "neighbouring patches differ by at most one level".
 - "patches that share an edge give the same vertices there": for every pair of patches that touch, the vertices on the shared edge, after sliding, are the same set on both sides, with every field of `PatchVertex` but `slide` equal bit for bit; and no vertex of one side lies inside a segment of the other. This is the no-crack test. It must fail when `slide_start` is set to 0.5 or `lod_min_range_quads` to `2 * patch_quads` (try once, say so in the summary).
