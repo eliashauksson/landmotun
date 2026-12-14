@@ -725,3 +725,4 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `TerrainRenderer::draw` 133 lines (134 before), `Reference::shade` 118 (99), `Reference`'s constructor 71 (56); each is one sequence of steps. `controls.cpp` has 599 lines and `smoke_checks.cpp` 598.
   - Models: plan Fable/high, execute Opus/high, advisor off. Review rounds before approval: 1. Plan changes during execute: those above. Fixes needed after merge: (filled in later).
   - Not checked: other GPUs; windows larger than 1920 x 1200; frame times on the charger. The user gave no results per item for the look in motion (`STATUS.md`, Not yet checked).
+  - After the merge (2026-12-14): the user confirmed the three by-eye items of S46c (detail stays while orbiting and zooming, the jump does not disturb, no cracks, flicker or holes while tiles are missing), so they are closed in `STATUS.md`.

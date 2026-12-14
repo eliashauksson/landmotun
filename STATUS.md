@@ -98,12 +98,6 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 - 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
 - The switch; a run plays on the cells and detail returns on Pause; the eye stays above the ground.
 
-By eye in the app (S46c), release, 3D with detail on, at 512² and 4096² (the user approved the step without results per item):
-
-- Orbiting and zooming close to the ground: detail does not vanish, and new ground sharpens place by place until it settles.
-- The jump of a place to its finer tile does not disturb.
-- No cracks, flicker or holes while tiles are missing, also at the picture's edge.
-
 ## Known limits
 
 - While the snapshot field's match list is open it covers the export folder field and **Export**, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
