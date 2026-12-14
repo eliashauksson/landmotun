@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S46 (the finer ground: a library and two `lmcli` commands, nothing drawn in the app yet), the third step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46a (the 3D view draws the finer ground), the fourth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -72,6 +72,7 @@ S46 (the finer ground: a library and two `lmcli` commands, nothing drawn in the 
 - S45b: the 3D ground is drawn in patches that get finer towards the camera, down to every cell, with vertices that slide between levels so that there are no seams (`core/terrain_lod.hpp`). 503 tests. Approved 2026-12-14.
 - S46 split and planned (between S45b and S46, documents only): the seed, the detail library and its tests are S46, drawing it S46a (M4d has 11 steps); S46's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 503 tests. Approved 2026-12-14.
 - S46: the world keeps its seed (two snapshot scalars); `lm_detail` makes ground finer than a cell from the world, the seed and the place (`detail/ground.hpp`), as points and as tiles of 33 x 33 vertices, with each cell's height as its mean away from water; `lmcli tile` and `lmcli detail` write it. 531 tests. Approved 2026-12-14.
+- S46a: the 3D view draws the ground finer than a cell near the camera, level by level from tiles on the GPU (`detail/tile_cache.hpp`, FRAME), down to points 0.78 m apart on 100 m cells; a switch draws the cells alone, as a playing run does; the camera comes to 50 m and stays above the ground. 544 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -90,7 +91,7 @@ By eye in the app (S45b), 3D with a 4096² map:
 By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 
 - 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
-- Detail arrives level by level and settles. Whether its loss in a steady turn disturbs (Known limits).
+- Detail arrives level by level and settles.
 - The switch; a run plays on the cells and detail returns on Pause; the eye stays above the ground.
 
 ## Known limits
@@ -120,7 +121,7 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 
   At 1024² with q = 2: 4.4, 4.9, 4.2, 4.4 and 4.7 ms (the last one 5.0 to 7.4 in four later runs), against 6.9, 5.2, 4.1, 4.0 and 4.0 with S45's mesh. Slowest single frame at q = 2: 11.2 ms. Two more runs of q = 1 after the last change gave 13.3 ms at worst. Near patches are drawn first: without that, the low cameras took up to 12.9 ms looking south or west and 6.5 to 7.2 looking north (the five cameras look north); with it, 5.9 to 7.2 in every direction. The figures move with the GPU's clock: the same 4 patches took 3.9 to 6.6 ms.
 - The ground finer than a cell (S46, `detail/ground.hpp`):
-  - Within two cells of water a cell is not the mean of its detail, and beside water the ground is the cells' flat triangles, with creases (until S46b).
+  - Within two cells of water a cell is not the mean of its detail, and beside water the ground is the cells' flat triangles, with creases and no detail (until S46b). It shows most on a new map, which is full of small lakes: on the default map 13.5 % of the dry land lies beside water, and after one step 8.8 %, so detail seems to arrive with the first step (found by the user, S46a).
   - The curved pieces do not pass through the cells' heights at their centres: on the default map after 990 kyr (cells with only land in their 5 x 5) the surface there is 3.7 m off rms and 53 m at worst. They deepen valley floors below the river bed the solver has, and 1.9 % of those cells go more than 0.5 m below all 25 cells around, by 21 m at worst (S47).
   - Sharing the slope at cell borders leaves a soft lighter band along some borders on the steepest valley walls.
   - The octaves of 50 and 25 m are tied to the cell grid: the 50 m one has full gradients only at cell centres.
@@ -171,7 +172,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46a, drawing the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46a-plan.md` (branch `step/s46a-drawing`, to be rebased onto `main`), which reads the execute notes of `docs/plans/s46-plan.md` first: the curved pieces changed there, so the ground moves more where level 0 hands over to level -1 than S46a was planned with (53 m at worst, not 38). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46c, detail that stays (M4d; `IMPLEMENTATION.md`): a plan session. A missing tile then makes only its own place coarser. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
