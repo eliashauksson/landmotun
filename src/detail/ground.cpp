@@ -1,6 +1,7 @@
 #include "detail/ground.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <cmath>
 #include <numbers>
@@ -23,9 +24,22 @@ int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
 
-// The 7, 7, -1, -1 rule of THE CURVED PIECES, for the border between b and c.
-double between(double a, double b, double c, double d) {
-    return (7.0 * (b + c) - (a + d)) / 12.0;
+// W of THE CURVED PIECES, from z-2 to z2.
+std::array<double, 5> curved_weights(double t) {
+    // What each of the quartic's five conditions adds: its heights and slopes at the
+    // two borders, as a cubic has them, less a hump that takes away the mean it brings,
+    // and the mean itself.
+    const double r = 1.0 - t;
+    const double hump = 30.0 * t * t * r * r;  // of mean 1, level 0 at both borders
+    const double height0 = (1.0 + 2.0 * t) * r * r - hump / 2.0;
+    const double height1 = (1.0 + 2.0 * r) * t * t - hump / 2.0;
+    const double slope0 = t * r * r - hump / 12.0;
+    const double slope1 = hump / 12.0 - r * t * t;
+    return {(slope0 - height0) / 12.0,
+            (7.0 * height0 - height1 - 15.0 * slope0 + slope1) / 12.0,
+            (7.0 * (height0 + height1) + 15.0 * (slope0 - slope1)) / 12.0 + hump,
+            (7.0 * height1 - height0 + 15.0 * slope1 - slope0) / 12.0,
+            (-slope1 - height1) / 12.0};
 }
 
 // The part of the map that a box of cells needs, as fields for the functions of
@@ -50,10 +64,6 @@ struct Window {
         }
     }
 
-    double z(int i, int j) const {
-        return ground(std::clamp(i - first.i, 0, ground.nx() - 1),
-                      std::clamp(j - first.j, 0, ground.ny() - 1));
-    }
     bool wet_around(int i, int j) const {
         for (int dj = -1; dj <= 1; ++dj) {
             for (int di = -1; di <= 1; ++di) {
@@ -64,17 +74,6 @@ struct Window {
             }
         }
         return false;
-    }
-    // Fx, Fy and the corner of THE CURVED PIECES, towards the east and north of (i, j).
-    double border_x(int i, int j) const {
-        return between(z(i - 1, j), z(i, j), z(i + 1, j), z(i + 2, j));
-    }
-    double border_y(int i, int j) const {
-        return between(z(i, j - 1), z(i, j), z(i, j + 1), z(i, j + 2));
-    }
-    double corner(int i, int j) const {
-        return between(border_x(i, j - 1), border_x(i, j), border_x(i, j + 1),
-                       border_x(i, j + 2));
     }
 };
 
@@ -132,7 +131,7 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
     first_cell_ = inside(floor_int(first.x), floor_int(first.y));
     const CellIndex last_cell = inside(floor_int(last.x) + 2, floor_int(last.y) + 2);
     // Each cell's curved piece needs the 5 x 5 around it.
-    const Window window(source, inside(first_cell_.i - 2, first_cell_.j - 2),
+    Window window(source, inside(first_cell_.i - 2, first_cell_.j - 2),
                         inside(last_cell.i + 2, last_cell.j + 2));
     width_ = last_cell.i - first_cell_.i + 1;
     cells_.reserve(static_cast<std::size_t>(width_) *
@@ -155,13 +154,11 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
                  .slope_x = slopes.x,
                  .slope_y = slopes.y,
                  .inland = inland ? 1.0 : 0.0,
-                 .rough = inland ? cell_roughness(source, k, sand, slope) : 0.0,
-                 .piece = {{window.corner(i - 1, j - 1), window.corner(i, j - 1),
-                            window.border_y(i, j - 1)},
-                           {window.corner(i - 1, j), window.corner(i, j), window.border_y(i, j)},
-                           {window.border_x(i - 1, j), window.border_x(i, j), z}}});
+                 .rough = inland ? cell_roughness(source, k, sand, slope) : 0.0});
         }
     }
+    first_height_ = window.first;
+    heights_ = std::move(window.ground);
     const std::uint64_t detail_seed =
         splitmix64_mix(source.seed ^ 0x64657461696c5f5fULL);  // "detail__"
     for (int octave_level = -2; octave_level >= level; --octave_level) {
@@ -256,15 +253,24 @@ GroundPoint DetailGround::cells_mesh(double u, double v) const {
 double DetailGround::curved_piece(double u, double v) const {
     const int i = floor_int(u + 0.5);
     const int j = floor_int(v + 0.5);
-    const double xi = u - i + 0.5;
-    const double eta = v - j + 0.5;
-    const auto along = [](double t, double start, double end, double mean) {
-        return start * ((1.0 - t) * (1.0 - 3.0 * t)) + end * (t * (3.0 * t - 2.0)) +
-               mean * (6.0 * t * (1.0 - t));
-    };
-    const auto& d = cell(i, j).piece;
-    return along(eta, along(xi, d[0][0], d[0][1], d[0][2]), along(xi, d[1][0], d[1][1], d[1][2]),
-                 along(xi, d[2][0], d[2][1], d[2][2]));
+    const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
+    const std::array<double, 5> along_y = curved_weights(v - j + 0.5);
+    // Only at the map's own edges is a cell held.
+    std::array<int, 5> columns{};
+    for (int p = 0; p < 5; ++p) {
+        columns[static_cast<std::size_t>(p)] =
+            std::clamp(i + p - 2, 0, grid_last_.i) - first_height_.i;
+    }
+    double sum = 0.0;
+    for (int q = 0; q < 5; ++q) {
+        const int row = std::clamp(j + q - 2, 0, grid_last_.j) - first_height_.j;
+        double in_row = 0.0;
+        for (std::size_t p = 0; p < 5; ++p) {
+            in_row += along_x[p] * heights_(columns[p], row);
+        }
+        sum += along_y[static_cast<std::size_t>(q)] * in_row;
+    }
+    return sum;
 }
 
 double DetailGround::octave_at(const Octave& octave, double u, double v) const {

@@ -27,22 +27,19 @@
 // of the corners' values over the point's triangle. It is used for z (giving G0), the
 // drawn level, the water depth (vertex_water_depth at stride 1), sand and the slopes.
 //
-// THE CURVED PIECES. B(u, v) is quadratic along each axis within a cell, continuous
-// across borders, and has the cell's z as its mean over the cell. With
-// i = floor(u + 0.5), j = floor(v + 0.5), xi = u - i + 0.5, eta = v - j + 0.5 and
-//   l0(t) = (1 - t)(1 - 3t),  l1(t) = t (3t - 2),  lm(t) = 6t (1 - t),
-// which are 1 at t = 0, 1 at t = 1 and of mean 1, and 0 for the other two:
-//   row_b = D_0b l0(xi) + D_1b l1(xi) + D_mb lm(xi)          for b = 0, 1, m
-//   B     = row_0 l0(eta) + row_1 l1(eta) + row_m lm(eta).
-// D_mm is z(i, j). D_0m and D_1m are the means of the west and east borders, D_m0 and
-// D_m1 of the south and north ones, and the other four the corners:
-//   border mean between cells i and i + 1 of row j
-//     Fx(i, j) = (7 (z(i, j) + z(i+1, j)) - (z(i-1, j) + z(i+2, j))) / 12,
-//   Fy(i, j) the same along y, and a corner the same rule along y applied to Fx.
-// Neighbours share border means and corners, hence no steps. B does not pass through
-// z at the centre. It stays within the range of the 5 x 5 cells around, widened by
-// curved_widening of that range at each end: the weights of the 25 cells add up to 1
-// and their sizes to at most 2.25.
+// THE CURVED PIECES. B(u, v) is quartic along each axis within a cell, has the same
+// height and the same slope on both sides of every border, and has the cell's z as its
+// mean over the cell. With i = floor(u + 0.5), j = floor(v + 0.5):
+//   B = the sum over p, q = -2 .. 2 of W_p(u - i + 0.5) W_q(v - j + 0.5) z(i + p, j + q).
+// W_p(t) are the weights of five cells in a row, z-2 to z2, at t = 0 to 1 across the
+// middle one. They are those of the one quartic with
+//   height (7 (a + b) - (a' + b')) / 12 and slope (15 (b - a) - (b' - a')) / 12
+//   at the border between cells a and b, where a' is the one before a and b' after b
+//   (so at t = 0 from z-2 to z1, and at t = 1 from z-1 to z2), and with mean z0.
+// The two sides of a border work out the same height and slope, hence no steps and no
+// creases. B does not pass through z at the centre. It stays within the range of the
+// 5 x 5 cells around, widened by curved_widening of that range at each end: the W_p add
+// up to 1 and their sizes to at most 41 / 24, at the centre.
 //
 // DRYNESS d(u, v) is inland, bilinear. It is 0 in every square with a wet corner, and
 // 1 over the whole of a cell with no wet cell within two cells.
@@ -118,7 +115,7 @@ inline constexpr double rough_sediment = 0.02;
 inline constexpr double rough_flat_share = 0.3;   // of it on level ground
 inline constexpr double rough_steep_slope = 0.5;  // all of it from here on
 
-inline constexpr double curved_widening = 0.625;
+inline constexpr double curved_widening = (41.0 * 41.0 / (24.0 * 24.0) - 1.0) / 2.0;
 
 // What the detail of one map is made from. Views: nothing is copied, and what they
 // point to must outlive it. World state that detail comes to depend on belongs here.
@@ -179,7 +176,6 @@ private:
         double slope_y;
         double inland;
         double rough;
-        double piece[3][3];  // D_ab at [b][a], in the order 0, 1, m
     };
     // The square of centres around a point, and where the point is in it.
     struct Square {
@@ -211,6 +207,8 @@ private:
     CellIndex first_cell_;  // of cells_
     int width_ = 0;
     std::vector<Cell> cells_;
+    CellIndex first_height_;   // of heights_
+    Field2D<double> heights_;  // z of the cells and two more on each side, for B
     std::vector<Octave> octaves_;  // from level -2 on
 };
 

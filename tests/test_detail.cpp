@@ -118,30 +118,40 @@ TEST_CASE("the cells' mesh is level 0's vertices with straight triangles between
           surface.cells_mesh(3.25, 4.5).ground_m);
 }
 
-TEST_CASE("a curved piece has its cell's height as mean and shares its borders", "[detail]") {
+TEST_CASE("a curved piece has its cell's height as mean, and no step or crease at a border",
+          "[detail]") {
     const DetailMap map = rough_map(24, 24, 100.0);
     const lm::DetailGround all(map.source(), -1, {-0.5, -0.5}, {23.5, 23.5});
+    // The slope per cell at distance 0 from five heights h apart, exact for a quartic.
+    constexpr double h = 0.125;
+    const auto slope_from = [](auto height) {
+        return (-25.0 * height(0.0) + 48.0 * height(h) - 36.0 * height(2.0 * h) +
+                16.0 * height(3.0 * h) - 3.0 * height(4.0 * h)) /
+               (12.0 * h);
+    };
+    // Along a line across a border at 0: the far side owns the border itself.
+    const auto check_border = [&](auto height) {
+        constexpr double near_side = -1e-13;
+        REQUIRE_THAT(height(near_side), WithinAbs(height(0.0), 1e-9));
+        const double ahead = slope_from([&](double t) { return height(t); });
+        const double behind =
+            -slope_from([&](double t) { return height(t == 0.0 ? near_side : -t); });
+        REQUIRE_THAT(ahead, WithinAbs(behind, 1e-8));
+    };
     for (int j = 0; j < 24; ++j) {
         for (int i = 0; i < 24; ++i) {
-            // Simpson's rule, exact for a quadratic. The points just inside the cell.
-            const double inside = 0.5 - 1e-13;
-            double sum = 0.0;
-            for (const auto& [dv, wv] : {std::pair{-0.5, 1.0}, {0.0, 4.0}, {inside, 1.0}}) {
-                for (const auto& [du, wu] : {std::pair{-0.5, 1.0}, {0.0, 4.0}, {inside, 1.0}}) {
-                    sum += wu * wv * all.curved_piece(i + du, j + dv);
-                }
-            }
-            REQUIRE_THAT(sum / 36.0, WithinAbs(map.ground(i, j), 1e-9));
-            // Just west and just north of a border, against on it.
+            const double mean = mean_over_cell(
+                i, j, 1, [&](double u, double v) { return all.curved_piece(u, v); });
+            REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
             // The map's own far borders have no other side.
             for (const double along : {-0.5, -0.2, 0.0, 0.37}) {
                 if (i < 23) {
-                    REQUIRE_THAT(all.curved_piece(i + inside, j + along),
-                                 WithinAbs(all.curved_piece(i + 0.5, j + along), 1e-9));
+                    check_border(
+                        [&](double t) { return all.curved_piece(i + 0.5 + t, j + along); });
                 }
                 if (j < 23) {
-                    REQUIRE_THAT(all.curved_piece(i + along, j + inside),
-                                 WithinAbs(all.curved_piece(i + along, j + 0.5), 1e-9));
+                    check_border(
+                        [&](double t) { return all.curved_piece(i + along, j + 0.5 + t); });
                 }
             }
         }

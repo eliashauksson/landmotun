@@ -30,10 +30,10 @@ The definition below goes, as written, into the header comment of `src/detail/gr
 
 **THE CURVED PIECES.** B(u, v) for the cell i = floor(u + 0.5), j = floor(v + 0.5), with xi = u - i + 0.5, eta = v - j + 0.5:
 
-- l0(t) = (1 - t)(1 - 3t), l1(t) = t(3t - 2), lm(t) = 6t(1 - t): value 1 at one end, at the other, or mean 1, and 0 for the other two.
-- Border mean between cells i and i + 1 of row j: `Fx(i, j) = (7 (z(i,j) + z(i+1,j)) - (z(i-1,j) + z(i+2,j))) / 12`; `Fy` the same along y. Corner between four cells: the same rule along y applied to Fx of rows j - 1 to j + 2.
-- `row_b = D_0b l0(xi) + D_1b l1(xi) + D_mb lm(xi)` for b = 0, 1, m; `B = row_0 l0(eta) + row_1 l1(eta) + row_m lm(eta)`, with D_mm = z(i, j), D_0m, D_1m the west and east border means, D_m0, D_m1 south and north, and the four corners.
-- The mean of B over the cell is D_mm = z exactly. Neighbours share border means and corners, so B is continuous. B lies within the range of the cell's 5 x 5 cells widened by 0.625 of that range (the weights' absolute sum is 2.25).
+- Changed 2026-12-14 in the execute session, approved by the user; the first version was quadratic per axis and shared only the heights at borders, which left creases there (see "Execute notes").
+- `B = sum over p, q = -2 .. 2 of W_p(xi) W_q(eta) z(i + p, j + q)`. W(t) are the weights of five cells in a row, for the one quartic over the middle cell with the five conditions below.
+- At the border between cells a and b, with a' before a and b' after b: height `(7 (a + b) - (a' + b')) / 12`, slope per cell `(15 (b - a) - (b' - a')) / 12`. Both borders give four conditions; the fifth is that the mean is the middle cell's height.
+- The mean of B over the cell is z exactly. Neighbours share border heights and slopes, so B has no steps and no creases. B lies within the range of the cell's 5 x 5 cells widened by ((41/24)^2 - 1) / 2 = 0.959 of that range.
 
 **DRYNESS.** d(u, v) is the bilinear interpolation of `inland` between the four centres around the point: 0 in every square with a wet corner.
 
@@ -53,7 +53,7 @@ The definition below goes, as written, into the header comment of `src/detail/gr
 
 **LEVELS.** Level K is level K + 1 plus one octave, so a vertex has the same ground on every level below 0 that has it, bit for bit, and a finer level adds at most `detail_octave_bound`. Level 0 shows the cells: each is the mean of the surface over it.
 
-**THE MEAN.** For a cell with no wet cell within two cells, the mean of the surface over the cell is z, at every level, to rounding. A tile's vertices only sample it: their trapezoid mean converges as 4^K (curved pieces alone on the rough map: 17 m, 1.1 m, 0.07 m, 0.004 m at 2, 8, 32, 128 vertices per cell).
+**THE MEAN.** For a cell with no wet cell within two cells, the mean of the surface over the cell is z, at every level, to rounding. A tile's vertices only sample it: their trapezoid mean converges as 4^K (figures under "Execute notes").
 
 **Finest level:** the K with dx 2^K <= `detail_finest_spacing_m` (1.0) < dx 2^(K+1), found by halving, no deeper than -14; 0 when dx <= 1 m.
 
@@ -152,7 +152,7 @@ Cost: the finest octave of a level has 4^(-level - 1) lattice cells per cell, an
 - Seed: round trip through a snapshot file; a file without the scalars gives 0 and the flag; one scalar alone, a fraction or 2^32 is refused; `world_difference` says "seed"; `generate_world` sets it.
 - `level_vertices` and `level_vertex_cell` at levels 2, 0, -1, -7; the last vertex is the last cell's centre.
 - The cells' mesh equals `patch_vertex` of level 0 at the centres and is straight on each triangle.
-- Curved pieces: Simpson's rule on the 3 x 3 points of a cell (centre, borders, corners) gives z to 1e-9 m; a plane is reproduced away from the edge; both cells give the same value on a shared border (to rounding); the 0.625 bound holds on the rough grid, a checkerboard and a spike.
+- Curved pieces: Gauss-Legendre over a cell gives z to 1e-9 m; a plane is reproduced away from the edge; both cells give the same value and slope on a shared border (to rounding); the 0.959 bound holds on the rough grid, a checkerboard and a spike.
 - Noise: each octave's mean over each of those cells is 0 to 1e-12 of its size, by 4-point Gauss-Legendre per lattice cell (exact for its polynomials); breaking TIED makes it fail (try once); an octave is exactly 0 at the coarser level's vertices; it stays within `detail_octave_bound`; it is not 0 everywhere.
 - THE MEAN: for those cells with no wet cell within two, the Gauss mean of `detail_point` is z to 1e-9 m at the levels named above.
 - Tiles' mean: the trapezoid mean of the vertices of level -7 over each of the rough grid's nine cells (16 tiles a cell) is within 0.05 m of z; the worst per level from -1 to -7 is printed for the summary.
@@ -202,11 +202,11 @@ Checks of `CLAUDE.md`: 2 not affected; 3 not affected (no copy changes); 4 `/cod
 
 ## Execute notes
 
-Execute session 2026-12-14 (Opus). Built: the seed, `lm_detail`, its tests, `lmcli tile` and `lmcli detail`. Not done: the documents, `/code-review`, `/simplify`. Stopped at the look at the hillshades, for the finding below.
+Execute session 2026-12-14 (Opus).
 
-**The cell grid shows in steep ground.** "Done when" asks for no cell grid. At level -7 in the valley of `out/s46/world.lmsnap` (cells 278 338 to 282 342) straight lines follow the cell borders. At -3, and on gentle ground at -7, none were seen in the eight pictures. The cause is THE CURVED PIECES as defined above, not the code: neighbours share border means and corners, so B has no steps, but nothing makes its slope the same on both sides. Between dry cells of that world (more than 3 m above the sea, along x) the slope jumps at a border by 0.006 at the median, 0.044 at the 90th percentile, 0.13 at the 99th and 0.58 at most.
+**The cell grid showed in steep ground, and the curved pieces were changed for it.** As first planned the pieces shared only heights at cell borders. At level -7 in the valley of `out/s46/world.lmsnap` (cells 278 338 to 282 342) straight creases followed the borders: between dry cells of that world the slope jumped there by 0.006 at the median, 0.13 at the 99th percentile and 0.58 at most. The session stopped and told the user, who chose the quartic above. The creases are gone (`out/s46/look/closeup_before.png` and `closeup.png`); a soft lighter band is left along some borders on the steepest walls.
 
-A fix to decide on, computed in one dimension and not built: per axis a quartic in place of the quadratic, which also takes the slope at each border, `(15 (z1 - z0) - (z2 - z-1)) / 12` per cell. It reads the same 5 x 5 cells and keeps the cell's mean exactly. The widening of the bound goes from 0.625 to about 0.96, and pits get no deeper in that world (99th percentile 18 m and most 86 m below the cell's height, as now, along x). The tests of the curved piece, its bound and the number of Gauss points would change with it.
+What it costs, on the default map after 990 kyr, cells with only land in their 5 x 5, before and after: the surface at a cell's centre is off the cell's height by 2.7 and 3.7 m rms, 38 and 53 m at worst (the jump where level 0 hands over to level -1, S46a); 1.4 and 1.9 % of the cells go more than 0.5 m below all 25 cells around, by 17 and 21 m at worst. The lowest point below a cell's own height is the same (57 m at the 99th percentile, 120 m at worst). A tile takes up to 0.1 ms more.
 
 Differences from the plan:
 
@@ -217,7 +217,7 @@ Differences from the plan:
 
 Measured:
 
-- Time per tile on one thread, release, 100 m cells: 0.39 ms at levels -1 and -2, 0.48 at -3 and -4, 0.56 at -5, 0.64 at -6, 0.63 at -7.
-- Worst distance of a cell's vertex mean from its height on the rough grid's nine cells, levels -1 to -7: 9.7, 2.6, 0.65, 0.16, 0.041, 0.010, 0.0026 m.
+- Time per tile on one thread, release, 100 m cells: 0.43, 0.46, 0.50, 0.55, 0.63, 0.68 and 0.72 ms at levels -1 to -7.
+- Worst distance of a cell's vertex mean from its height on the rough grid's nine cells, levels -1 to -7: 6.1, 1.3, 0.32, 0.078, 0.020, 0.0049, 0.0012 m.
 - With TIED broken on purpose the four tests of the mean fail.
-- Pictures: `out/s46/look/hillshades.png` (four places at -3 and -7) and `closeup.png`.
+- Pictures: `out/s46/look/hillshades.png` (four places at -3 and -7).
