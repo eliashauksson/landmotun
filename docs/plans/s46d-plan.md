@@ -184,7 +184,7 @@ At 512² once more after the last change, on mains, closest low camera: 15.6 ste
 
 Steps with detail on are 56 and 60 % of those without at 512² (stop limit 40 %). The stall grows by about 0.12 s at 512² and 0.15 s at 4096². The peak memory at 4096² is 6.2 to 6.3 GiB with detail against 6.0 to 6.2 before it in the same run, the table's own copies of the map included.
 
-**Without the margin** (step 4 left out of `fill`), closest low camera, detail on, in turn with it, twice at 512²: 1.8 and 1.9 pictures a second against 1.6 and 1.6; detail 231 and 219 ms (2442 tiles) against 268 and 260 (2855); the frame that shows a picture 123 and 124 ms against 135 and 137; but the frames between take 16.6 and 16.8 ms against 14.0 and 14.2, since they make the margin themselves. Steps a second are the same. At 4096², once: 279 ms and 2612 tiles.
+**Without the margin** (step 4 left out of `fill`), closest low camera, detail on, in turn with it, twice at 512²: 1.8 and 1.9 pictures a second against 1.6 and 1.6; detail 231 and 219 ms (2442 tiles) against 268 and 260 (2855); the frame that shows a picture 123 and 124 ms against 135 and 137; but the frames between take 16.6 and 16.8 ms against 14.0 and 14.2, since they make the margin themselves. Steps a second are the same. At 4096², once: 279 ms and 2612 tiles. The user keeps the margin (2026-12-14).
 
 **Settled frames** are not slower. All runs were on battery, where `main` is slower too than in S46c's table (on mains), so `main` (S46b) and this step were run in turn, twice. Median ms, detail on:
 
