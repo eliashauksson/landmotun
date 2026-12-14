@@ -708,3 +708,10 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** no `/code-review`; `/simplify` skipped (under 500 lines).
   - Models: one session, Opus, advisor off. Review rounds before approval: 1.
   - Not checked: nothing was built or profiled, so how much faster a run can get is not known.
+- M4d, accuracy review added (between S46a and S46c, documents only): approved 2026-12-14. 544 tests as before, not run again. No code, config or snapshot change.
+  - **Asked** (user): whether a step is planned in which Fable goes through the simulation and reassesses how accurate it is and where corners were cut. None was: the studies measured results, and S50 and S51 cover the made-up detail and a general review.
+  - **Decided** (user): the step comes between S46e and speed step 2, as a review that changes no code; the user then chooses the fixes, and each becomes a step. Those that change numerics are built before speed step 2, or put off on purpose.
+  - **Written:** `IMPLEMENTATION.md` (Accuracy review; speed step 2 starts when the chosen fixes are in `main`; M4d's heading and introduction), `STATUS.md`.
+  - **Reviews:** no `/code-review`; `/simplify` skipped (under 500 lines).
+  - Models: one session, Opus, advisor off. Review rounds before approval: 1.
+  - Not checked: nothing was run; the shortcuts listed in the step come from the model cards and Known limits, not from a new reading of the code.
