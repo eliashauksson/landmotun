@@ -180,15 +180,15 @@ Checks of `CLAUDE.md`: 2 not affected; 3 none changed (say so: SHORES exists onc
 ## Execute notes
 
 (Filled in by the execute session.)
-Built 2026-12-14 by Opus, in one session. The rules are built as planned, and every property named under Tests held the first time. Where the plan was changed or added to:
+Built 2026-12-14 by Opus, in one session. The rules are built as planned but for the L of dry cells away from water (Review, 1), and every property named under Tests held the first time. Where the plan was changed or added to:
 
 - **The Limits test also looks at the ground.** With the floor left out (break 1) the planned test still passed, since the depth is at most 0 on those lines whatever the ground does. Between shore cells the ground must now also be at or above the water.
 - **`two_levels_map`'s dry cells between the waters are at 31 to 35 m,** below the upper lake, which no real fill leaves. As first built they were above both waters, nothing had to be held, and break 4 passed every test.
-- **No free shore cell exists on two of the six maps,** so "required counts of such shore cells on each map" holds for four: `wet_map` with 12.5 m cells is all cliffs, and on `shallow_margin_map` the shore cells lie below the lake. Free wet cells are required on all six.
-- **The larger maps are tested at 4 points a cell along each axis,** not 8, and the mean on every third cell, every ninth at level -6: the tests took too long in the debug build.
+- **No free shore cell exists on two of the maps,** so "required counts of such shore cells on each map" holds for the other five: `wet_map` with 12.5 m cells is all cliffs, and on `shallow_margin_map` the shore cells lie below the lake. Free wet cells are required on all seven, `steep_bank_map` (Review, 1) included.
+- **The larger maps are tested at 4 points a cell along each axis,** not 8, and the mean on every third cell, every ninth at level -6: the tests took too long in the debug build. The whole-map cases stop at level -3, and "no step" at -4: their points are vertices of those levels, where every finer octave is 0.
 - **`DetailGround::side(u, v)`** is public too. `lmcli detail` needs it to tell the kinds of cells apart.
 - **`lmcli detail` prints three lines,** not one: shore cells, wet cells beside land and other wet cells, since the report below wants them apart.
-- **A cell without an L** holds minus infinity in `held_to_m` and has no flag of its own.
+- **A cell without an L** holds 0 in `held_to_m`, which the division in `at()` leaves out, and has no flag of its own.
 
 **Breaks 1 to 5 each failed** where they should (`out/s46b/breaks.txt`, not in git): 1, 3 and 4 in Limits and others, 2 in Limits and "held towards the water only", 4 in "two levels" too, 5 on "finer ground" (1749 pixels over the limit) and "tiles missing" (9890).
 
@@ -228,10 +228,20 @@ New and after 100 kyr this is below the quarter named under Risks. After 990 kyr
 
 **Review** (`/code-review medium`, 2 findings, both about two waters at different levels close together; both reproduced):
 
-1. **Open: the floor can raise ground that holds no water back.** The plan gives a dry cell that is no shore cell the highest L of its neighbours. Beside a lower water, that lake's level then goes into the floor of the squares by the lower water, and the ground there rises where the free ground is already right. This is against choice 2, "held only where needed". In a row of 12.5 m cells (sea, sea, 1 m, 5 m, 51 m, lake at 50 m) the ground midway between the 1 m and 5 m cells is 12.5 m where the free ground is -0.3 m. On the default map it is 0.09 m at most, in 98 squares at level -5 of the new map, and nowhere after 100 or 990 kyr.
-   Not changed, since the formula is the approved one. Tried on a copy outside the repository: where s < 0, the floor's L is the bilinear L of the square's shore corners alone (the sum of weight times L over them, divided by their weight 1 - |s|). The other dry cells then need no L. The false ridge is gone in the row and on the default map, and all 21 cases of `test_detail.cpp` pass. It needs a test of its own.
+1. **Fixed, and the one change of an approved rule** (user, 2026-12-14): the floor could raise ground that holds no water back. The plan gave a dry cell that is no shore cell the highest L of its neighbours. Beside a lower water, a lake's level then went into the floor of the squares by the lower water, and the ground there rose where the free ground was already right, against choice 2, "held only where needed". In a row of 12.5 m cells (sea, sea, 1 m, 5 m, 51 m, lake at 50 m) the ground midway between the 1 m and 5 m cells was 12.5 m where the free ground is -0.3 m. On the default map it was 0.09 m at most, in 98 squares at level -5 of the new map. Now only wet and shore cells have an L, and L at a point is the bilinear value over those, divided by their share of the weight (SHORES in `ground.hpp`). "a higher lake nearby raises no ground beside a lower water" on `steep_bank_map` tests it; it and "held towards the water only" failed before (`out/s46b/break-7.txt`).
+   It also left less to do: where no touching square has a wet corner the depth is 0, not L - ground, and `tile_level_bound` looks for water 2 cells away, not 3.
 2. **Fixed: the lower water was drawn up the bank.** A point on a line between two centres took W from the square north-east of it alone. With the higher lake on that side, its depth was about 0 and not far below 0, and the water's edge was interpolated up to the crest: 75 squares at level -1 and 2 at level -5 on the new default map. W is now the lowest level of the wet corners of every square that touches the point. "waters of two levels" tests it, and failed before the fix (`out/s46b/break-6.txt`).
 
-After fix 2: the 44 `[detail]` cases pass in debug, `--check-shading` (release) prints the same, and tiles are still faster than on `main` (level -1 0.32 against 0.33 ms, -3 0.30 against 0.37, -5 0.40 against 0.47, -7 0.45 against 0.52; three runs in turn). The full `ctest` (560 of 560), `--smoke`, the debug shading check, the frame times and the held cells are from before it; it changes no ground.
+**`/simplify`** (the diff is over 500 lines). Done: side and L are worked out in `DetailGround`'s constructor, with no second pass over the window; `at()` holds all of THE SURFACE; `tile_level_bound` and `map_level_bound` share `surface_bound`; the test maps share `set_ground`, `put_lake` and `put_sea`; "a held shore cell comes out higher than its height" is a case of its own. The pictures and held-cell counts of 15 boxes on the three worlds were the same bytes before and after it. Left, for Open questions: the cells' mesh has moved out of the surface and could be a class of its own (only level -1's next level, `cells_point` and the shading reference read it); HELD is found by comparing `at()` with `free_ground()` in `lmcli` and the tests, which works the free ground out twice.
 
-**Stopped at finding 1. Not done:** the tsan run, the full `ctest` again, `/simplify` (the diff is over 500 lines), checks 5 and 6, `STATUS.md` and `HISTORY.md`, the README pictures, the user's look at the app.
+**On the final code:**
+
+- 562 of 562 tests in debug, and 562 of 562 in tsan without a warning.
+- `--check-shading` in release and debug prints the same as before the two fixes. `--smoke`: 32 ok in both; release failed twice first, with the real mouse pointer in the window.
+- Breaks 1 to 4 again, and W taken from one square: each fails at least two cases (`out/s46b/breaks-2.txt`).
+- The held cells are those of the table above, to the digits shown (`out/s46b/held-final.txt`).
+- Time per tile, `main` against this step, in turn, twice: level -1 0.33 against 0.30 ms, -3 0.37 against 0.30, -5 0.47 against 0.39, -7 0.52 against 0.44. The frame times were not taken again after the two fixes.
+- **Size:** `Reference::shade` 124 lines (118 before), `cmd_detail` 81 (68), `Reference::Reference` 73 (71), `fine_scene` 69 (68), `print_usage` 62 (60); `make_tile` stays at 64. No source file is over 600 lines but the tests `test_detail.cpp` (798) and `test_detail_tile.cpp` (701).
+- **Not done:** the README pictures (made at 47 km, where the cells are drawn), and the frame times after the two fixes.
+
+**The user's review, 2026-12-14:** looked at the app and approved; the held cells after 990 kyr stay as a known limit.

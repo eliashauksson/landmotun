@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S46c (a missing tile makes only its own place coarser), the fifth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46b (shores on the finer ground), the sixth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -78,6 +78,7 @@ S46c (a missing tile makes only its own place coarser), the fifth step of M4d, i
 - M4d: speed step 2 added at the user's request (documents only), between S46e and S47: faster runs, with results bit for bit as before. 544 tests (not run again). Approved 2026-12-14.
 - M4d: an accuracy review added at the user's request (documents only), between S46e and speed step 2: how accurate the simulation is, where corners were cut, and which to fix; fixes that change numerics come before speed step 2. 544 tests (not run again). Approved 2026-12-14.
 - S46c: a missing tile makes only its own place coarser, and the rest of the view keeps its detail (`core/terrain_lod.hpp`, HELD BACK and FORCED; `detail/tile_cache.hpp`, FRAME); the tiles above a drawn one are kept, and the coarsest missing ones are made first. 48 tiles a frame stays, the user's choice. 553 tests. Approved 2026-12-14.
+- S46b: shores on the finer ground (SHORES in `detail/ground.hpp`): water is level and ends where the refined ground meets it, at most half a cell from the wet cells; the ground is held to the water level only where it would break that, and every other cell keeps its height as mean, beside water too. 562 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -112,7 +113,7 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
-- The 3D view's drawing limits: ground further away shows every 2nd, 4th, ... cell (level L every 2^L-th) and not an average, against M4d's rule that levels agree, so it aliases and small features can appear on the way in (S45b, by choice); its distance takes the ground as lying within the map's range of heights, so a peak close under the eye can be a level coarser than its true distance would give (S45b); the eye stays 2 m above the ground under it (S46a), but ground between the eye and the target can hide the target; water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- The 3D view's drawing limits: ground further away shows every 2nd, 4th, ... cell (level L every 2^L-th) and not an average, against M4d's rule that levels agree, so it aliases and small features can appear on the way in (S45b, by choice); its distance takes the ground as lying within the map's range of heights, so a peak close under the eye can be a level coarser than its true distance would give (S45b); the eye stays 2 m above the ground under it (S46a), but ground between the eye and the target can hide the target; water sloping on coast triangles (below level 0 only within one quad of the shore, S46b), haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
 - 3D frame times at 4096² (S45b, `landmotun --frame-times`, release, Intel Iris Xe, 1920 x 1200, drawing only, on battery; median ms of 100 frames, the middle of three runs interleaved between builds), for a quad of q pixels at the end of its level's range. q = 2 is used (`lod_quad_pixels`; kept by the user, 2026-12-14, though the whole map then shows every 16th cell and not every 4th, so that the smallest islands are lost); the target is 16.7 ms.
 
   | Camera | S45's mesh | q = 1 | q = 2 | q = 3 | q = 4 | patches at q = 2 |
@@ -125,7 +126,7 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 
   At 1024² with q = 2: 4.4, 4.9, 4.2, 4.4 and 4.7 ms (the last one 5.0 to 7.4 in four later runs), against 6.9, 5.2, 4.1, 4.0 and 4.0 with S45's mesh. Slowest single frame at q = 2: 11.2 ms. Two more runs of q = 1 after the last change gave 13.3 ms at worst. Near patches are drawn first: without that, the low cameras took up to 12.9 ms looking south or west and 6.5 to 7.2 looking north (the five cameras look north); with it, 5.9 to 7.2 in every direction. The figures move with the GPU's clock: the same 4 patches took 3.9 to 6.6 ms.
 - The ground finer than a cell (S46, `detail/ground.hpp`):
-  - Within two cells of water a cell is not the mean of its detail, and beside water the ground is the cells' flat triangles, with creases and no detail (until S46b). It shows most on a new map, which is full of small lakes: on the default map 13.5 % of the dry land lies beside water, and after one step 8.8 %, so detail seems to arrive with the first step (found by the user, S46a).
+  - A cell held to the water level beside it (HELD, S46b) is not the mean of its detail, and can show a straight sill along the line between two cell centres. On the default map at level -5, shore cells held and how far their means are off (rms, most): new 16.6 %, 0.03 and 0.6 m; after 100 kyr 9.5 %, 0.11 and 1.1 m; after 990 kyr 68 %, 28 and 45 m. Wet cells beside land: 2.5 %, 0.02 and 0.1 m; 10.3 %, 0.94 and 6.4 m; 68 %, 62 and 131 m. The last is above the plan's quarter and accepted (user, 2026-12-14): the water left then is the map's outermost ring, outlet cells a median of 446 m below the sea beside land that deltas filled. `shore_slope` and `shore_least_depth_m` have no source.
   - The curved pieces do not pass through the cells' heights at their centres: on the default map after 990 kyr (cells with only land in their 5 x 5) the surface there is 3.7 m off rms and 53 m at worst. They deepen valley floors below the river bed the solver has, and 1.9 % of those cells go more than 0.5 m below all 25 cells around, by 21 m at worst (S47).
   - Sharing the slope at cell borders leaves a soft lighter band along some borders on the steepest valley walls.
   - The octaves of 50 and 25 m are tied to the cell grid: the 50 m one has full gradients only at cell centres.
@@ -176,10 +177,11 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46b, shores (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46d, detail while a run plays (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
+- S46b, left by `/simplify`, for a buffer step: the cells' mesh has moved out of the surface and could be a class of its own (only level -1's next level, `cells_point` and the shading reference read it); whether a cell is HELD is found by comparing `at()` with `free_ground()`, in `lmcli` and the tests, which works the free ground out twice. Long: `cmd_detail` 81 lines, `Reference::shade` 124; `tests/test_detail.cpp` 798 lines and `tests/test_detail_tile.cpp` 701.
 - Time step and cell size (S43; kept as a known limit, user, S44; figures in Known limits): the cause is mainly S42's `D = 0.2` (with 0.01, +0.3 % at 100 m), partly `hard_k_factor = 0.5`, not `k` or roughness. The mechanism is not shown, and no fix is placed in a step (`docs/studies/s43-study.md`).
 - Rivers on plains do not merge (kept as a known limit, user, S43 and S44; figures in Known limits). M4b's check asked for it and M4c waits on it. No step covers it, nor the straight reaches left in wide filled bays; river-fed fills (S41's method 2) are the likely candidate. S42's values raised the straight share at 200 m on all three seeds (5, 11 and 17 to 9, 20 and 19 %; `docs/studies/s42-hillslopes.md`).
 - S46a: the test "python: drive_world.py on check-64" starts `lmcli` itself, without `setarch`, so `ctest --preset tsan` fails on it ("unexpected memory mapping") while `setarch -R ctest --preset tsan` passes. Its `--lmcli` could be given the launcher that the other tests get.
