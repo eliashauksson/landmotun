@@ -276,9 +276,10 @@ Scene fine_scene() {
                    seated(11.2, 20.3, 300.0, 35.0, 700.0),
                    seated(30.0, 23.0, 10.0, 45.0, 2000.0),
                    seated(115.0, 23.0, 90.0, 35.0, 10000.0)};
-    scene.needs = {Branch::land,         Branch::water,  Branch::rock,
-                   Branch::sand,         Branch::fine,   Branch::fine_sliding,
-                   Branch::finest,       Branch::to_cells, Branch::from_cells};
+    scene.needs = {Branch::land,         Branch::water,    Branch::rock,
+                   Branch::sand,         Branch::fine,     Branch::fine_sliding,
+                   Branch::finest,       Branch::to_cells, Branch::from_cells,
+                   Branch::fine_water_beyond, Branch::fine_land_beyond};
     return scene;
 }
 

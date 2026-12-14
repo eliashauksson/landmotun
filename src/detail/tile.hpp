@@ -7,11 +7,9 @@
 // index x patch_quads + column along x, held at the level's last vertex, and the same
 // along y. Past the map's edge a tile therefore repeats the last vertex.
 //
-// OWN is the surface of level K there (detail_point), with
-//   slopes = mix(the cells' mesh of the slopes, H, d),
-// where H is mesh_normal's rule on the ground of level K's own vertices: their spacing
-// in place of a cell, and the last vertex held at the map's edge. Where there is water
-// (d = 0) the slopes are the cells', as the ground is.
+// OWN is the surface of level K there (detail_point), and the slopes by mesh_normal's
+// rule on the ground of level K's own vertices, under water too: their spacing in place
+// of a cell, and the last vertex held at the map's edge.
 //
 // NEXT is OWN of level K + 1, at the vertices that level has too: those with both
 // indices even. Elsewhere it is zeros. Above level -1 comes level 0, which shows the

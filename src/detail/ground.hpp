@@ -17,15 +17,19 @@
 //   z       the ground, metres
 //   wet     its drawn water value (drawn_water, core/view3d.hpp) is not 0, so a lake
 //           too shallow to be drawn is dry
-//   inland  1 if no cell of its 3 x 3 is wet, else 0
+//   side    1 if it is wet; 0 if it is dry with a wet cell in its 3 x 3 (a SHORE CELL);
+//           else -1
+//   L       the water level it is held to (SHORES). Wet: its drawn level. A shore cell:
+//           the highest drawn level of the wet cells in its 3 x 3. Another dry cell with
+//           shore cells in its 3 x 3: the highest L of those. Else it has none
 //   sand    clamp(sediment / sand_full_m, 0, 1)
 //   slope   the length of (dz/dx, dz/dy), the true slopes of mesh_normal at stride 1
 //   hard    is_hard_rock of the rock at its surface; false on uniform rock
 //
 // THE CELLS' MESH is what level 0 draws: in the square of the four centres around the
 // point, cut along its north-west to south-east diagonal, the straight interpolation
-// of the corners' values over the point's triangle. It is used for z (giving G0), the
-// drawn level, the water depth (vertex_water_depth at stride 1), sand and the slopes.
+// of the corners' values over the point's triangle. It is used for z, the drawn level,
+// the water depth (vertex_water_depth at stride 1), sand and the slopes.
 //
 // THE CURVED PIECES. B(u, v) is quartic along each axis within a cell, has the same
 // height and the same slope on both sides of every border, and has the cell's z as its
@@ -41,12 +45,10 @@
 // 5 x 5 cells around, widened by curved_widening of that range at each end: the W_p add
 // up to 1 and their sizes to at most 41 / 24, at the centre.
 //
-// DRYNESS d(u, v) is inland, bilinear. It is 0 in every square with a wet corner, and
-// 1 over the whole of a cell with no wet cell within two cells.
-//
-// ROUGHNESS r, per cell and bilinear between the centres, without unit:
-//   inland * mix(hard ? rough_hard : rough_soft, rough_sediment, sand)
-//          * (rough_flat_share + (1 - rough_flat_share) min(slope / rough_steep_slope, 1))
+// ROUGHNESS r, per cell and bilinear between the centres, without unit: 0 on a wet cell,
+// and on a dry one
+//   mix(hard ? rough_hard : rough_soft, rough_sediment, sand)
+//   * (rough_flat_share + (1 - rough_flat_share) min(slope / rough_steep_slope, 1))
 //
 // NOISE. Octave L <= -2 is gradient noise on M = 2^(-L-1) lattice cells along a cell
 // (2, 4, 8, ...), so of wavelength dx / M, at lattice coordinates p = (u + 0.5) M,
@@ -68,20 +70,45 @@
 // An octave is 0 at its lattice points, which are the vertices of level L + 1, and at
 // most (sqrt(2) / 2) (dx / M) rough_hard (detail_octave_bound).
 //
-// THE SURFACE of level K < 0 is
-//   lift        = d (B - G0) + the octaves L = -2, -3, .. K, added in that order
-//   ground      = G0 + lift
-//   drawn level = the cells' mesh of the drawn level + lift
-// with the water depth and sand of the cells' mesh. In a square with a wet corner the
-// lift is 0, so lakes, the sea and their shores are exactly the cells' mesh.
+// THE FREE GROUND of level K < 0 is
+//   S = B + the octaves -2, -3, .. K, added in that order,
+// everywhere, under water too. Its mean over every cell is z.
 //
-// LEVELS. Level K is level K + 1 plus one octave that is 0 at level K + 1's vertices.
-// So a vertex has the same ground on every level below 0 that has it, bit for bit, and
-// a finer level adds at most detail_octave_bound. Level 0 shows the cells, which are
-// the means of this surface, not points on it.
+// SHORES. The free ground crosses the water level where it will. It is held to the water
+// only where water would stand further than half a cell from a wet cell, or dry ground
+// further than that from a dry one. In a square of four centres that all have an L, with
+// s = side and L both bilinear:
+//   floor  = L - shore_slope dx |s| / (1 - |s|)                    none where |s| = 1
+//   cap    = L - shore_least_depth_m + shore_slope dx (1 - s) / s  none where s <= 0
+//   ground = min(max(S, floor), cap)
+// and in every other square ground = S. So on a line between two shore cells' centres
+// (s = 0) the ground is at least L, and between wet centres (s = 1) it is at least
+// shore_least_depth_m under water. In between it is held only where it is far on the
+// wrong side. The ground has no step where a rule ends: the floor has gone down out of
+// reach at s = -1 and s = 1, and the cap up at s = 0. A cell is HELD if its ground
+// differs from S anywhere on it.
 //
-// THE MEAN. Over a cell with no wet cell within two cells, the mean of the surface is
-// z, at every level, to rounding. Nearer to water it is not (until S46b). A tile's
+// Water stands only in a square with a wet corner, level: at W, the lowest drawn level of
+// the wet corners of every square that touches the point (two on an edge between squares,
+// four at a centre). Cells of one lake have the same level to rounding, and wet cells that
+// touch are of one water. A shore cell between two waters has the higher L, so its centre
+// lines hold back both; W there is the lower level, or the lower water would be drawn up
+// the bank to them. A lake cell too shallow to be drawn is dry, also beside drawn
+// water: a shore cell, held up to that water's level.
+//
+// THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
+//   water depth = W - ground, at most 0 where s <= 0; with the bilinear L for W where no
+//                 touching square has a wet corner, and 0 where a corner has no L
+//   drawn level = W where the water depth is above 0, else the ground.
+//
+// LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
+// level K + 1's vertices, and holding depends on the place and on S alone. So a vertex has
+// the same ground, depth and drawn level on every level below 0 that has it, bit for bit,
+// and a finer level moves the ground and the drawn level by at most detail_octave_bound.
+// Level 0 shows the cells, which are the means of this surface, not points on it.
+//
+// THE MEAN. Over a cell that is not HELD the mean of the ground is z, at every level, to
+// rounding. A held dry cell is usually too high and a held wet one too low. A tile's
 // vertices only sample the surface, so their mean comes near z but is not exactly it.
 //
 // REPRODUCIBLE: the same build gives the same bits, on any number of threads and
@@ -117,6 +144,10 @@ inline constexpr double rough_sediment = 0.02;
 inline constexpr double rough_flat_share = 0.3;   // of it on level ground
 inline constexpr double rough_steep_slope = 0.5;  // all of it from here on
 
+// SHORES. Neither has a source.
+inline constexpr double shore_slope = 1.0;  // of floor and cap where they leave L
+inline constexpr double shore_least_depth_m = 0.01;
+
 inline constexpr double curved_widening = (41.0 * 41.0 / (24.0 * 24.0) - 1.0) / 2.0;
 
 // What the detail of one map is made from. Views: nothing is copied, and what they
@@ -148,7 +179,7 @@ double detail_octave_bound(double dx_m, int octave_level);
 struct GroundPoint {
     double ground_m = 0.0;
     double level_m = 0.0;        // the drawn level, before exaggeration
-    double water_depth_m = 0.0;  // vertex_water_depth's: the drawn water is where it is > 0
+    double water_depth_m = 0.0;  // the drawn water is where it is > 0
     double sand = 0.0;           // share of the sediment tint, 0 to 1
 };
 
@@ -164,7 +195,8 @@ public:
     GroundPoint at(double u, double v) const;           // THE SURFACE
     GroundPoint cells_mesh(double u, double v) const;   // THE CELLS' MESH
     double curved_piece(double u, double v) const;      // B
-    double dryness(double u, double v) const;           // d
+    double free_ground(double u, double v) const;       // S
+    double side(double u, double v) const;              // s
     double roughness(double u, double v) const;         // r
     double octave(int octave_level, double u, double v) const;  // level to -2
     vec2 cells_slopes(double u, double v) const;        // the cells' mesh of the slopes
@@ -177,7 +209,8 @@ private:
         double sand;
         double slope_x;
         double slope_y;
-        double inland;
+        double side;
+        double held_to_m;  // L, or no_level
         double rough;
     };
     // The square of centres around a point, and where the point is in it.
@@ -191,6 +224,7 @@ private:
 
         double mesh(double Cell::*value) const;
         double bilinear(double Cell::*value) const;
+        bool has_levels() const;  // whether every corner has an L
     };
     struct Octave {
         double per_cell;  // M
@@ -202,10 +236,13 @@ private:
 
     const Cell& cell(int i, int j) const;
     Square square_at(double u, double v) const;
+    double water_level(double u, double v) const;  // W, or infinity without a wet corner
+    GroundPoint at_shore(const Square& square, double water_m, double free_m,
+                         double sand) const;
     double octave_at(const Octave& octave, double u, double v) const;
-    void add_octave(int octave_level, std::uint64_t detail_seed, double dx_m, vec2 first,
-                    vec2 last);
+    void add_octave(int octave_level, std::uint64_t detail_seed, vec2 first, vec2 last);
 
+    double dx_m_;
     CellIndex grid_last_;   // of the whole map
     CellIndex first_cell_;  // of cells_
     int width_ = 0;

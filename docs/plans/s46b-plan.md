@@ -180,3 +180,58 @@ Checks of `CLAUDE.md`: 2 not affected; 3 none changed (say so: SHORES exists onc
 ## Execute notes
 
 (Filled in by the execute session.)
+Built 2026-12-14 by Opus, in one session. The rules are built as planned, and every property named under Tests held the first time. Where the plan was changed or added to:
+
+- **The Limits test also looks at the ground.** With the floor left out (break 1) the planned test still passed, since the depth is at most 0 on those lines whatever the ground does. Between shore cells the ground must now also be at or above the water.
+- **`two_levels_map`'s dry cells between the waters are at 31 to 35 m,** below the upper lake, which no real fill leaves. As first built they were above both waters, nothing had to be held, and break 4 passed every test.
+- **No free shore cell exists on two of the six maps,** so "required counts of such shore cells on each map" holds for four: `wet_map` with 12.5 m cells is all cliffs, and on `shallow_margin_map` the shore cells lie below the lake. Free wet cells are required on all six.
+- **The larger maps are tested at 4 points a cell along each axis,** not 8, and the mean on every third cell, every ninth at level -6: the tests took too long in the debug build.
+- **`DetailGround::side(u, v)`** is public too. `lmcli detail` needs it to tell the kinds of cells apart.
+- **`lmcli detail` prints three lines,** not one: shore cells, wet cells beside land and other wet cells, since the report below wants them apart.
+- **A cell without an L** holds minus infinity in `held_to_m` and has no flag of its own.
+
+**Breaks 1 to 5 each failed** where they should (`out/s46b/breaks.txt`, not in git): 1, 3 and 4 in Limits and others, 2 in Limits and "held towards the water only", 4 in "two levels" too, 5 on "finer ground" (1749 pixels over the limit) and "tiles missing" (9890).
+
+**The shading scenes.** The seven scenes without tiles keep their numbers. "finer ground" reaches water beyond the cells' in 1572 pixels and land beyond it in 4511, with no view moved; 21 624 pixels are left out (21 848 before), "tiles missing" 14 953 (15 105).
+
+**Time per tile,** ms on one thread (release, default map new, `main` and this step run in turn, twice each). Nothing is mixed with the cells' mesh any more, so it fell by about a fifth:
+
+| Level | -1 | -2 | -3 | -4 | -5 | -6 | -7 |
+|---|---|---|---|---|---|---|---|
+| before | 0.38, 0.39 | 0.40, 0.40 | 0.41, 0.41 | 0.40, 0.40 | 0.42, 0.42 | 0.44, 0.44 | 0.46, 0.47 |
+| S46b | 0.34, 0.32 | 0.33, 0.33 | 0.32, 0.32 | 0.31, 0.31 | 0.34, 0.34 | 0.35, 0.36 | 0.36, 0.39 |
+
+**Frame times,** settled, median ms with detail on (`--frame-times`, release, Intel Iris Xe, 1920 x 1200, on mains; `main` and this step in turn, twice each). Unchanged:
+
+| Camera | 1024² before | S46b | 4096² before | S46b |
+|---|---|---|---|---|
+| whole map | 3.5, 3.5 | 3.5, 3.4 | 5.9, 5.8 | 5.8, 5.8 |
+| halfway | 11.4, 11.5 | 11.5, 11.5 | 8.7, 8.6 | 8.6, 8.5 |
+| 2 cells, from above | 5.9, 6.0 | 6.0, 5.9 | 5.2, 5.1 | 5.1, 5.2 |
+| 2 cells, low | 9.9, 10.0 | 10.1, 10.0 | 11.8, 11.7 | 11.7, 11.7 |
+| 2 cells, low, diagonal | 11.1, 11.1 | 11.0, 10.9 | 12.4, 12.5 | 12.5, 12.5 |
+| closest, from above | 4.1, 4.3 | 4.1, 4.1 | 3.9, 4.0 | 4.0, 3.9 |
+| closest, low | 8.0, 8.0 | 8.0, 8.0 | 11.3, 11.3 | 11.1, 11.1 |
+| closest, low, diagonal | 10.0, 10.0 | 9.9, 9.9 | 13.4, 13.5 | 13.5, 13.5 |
+
+The tile work of a frame that makes 48 tiles is 7.4 to 8.2 ms, against 8.2 to 9.4 before; of a settled frame at most 2.7 ms, as before.
+
+**Held cells** on the whole default map (512², 100 m), at level -5, `lmcli detail` (`out/s46b/held.txt`). "Off" is the distance of a held cell's mean from the free ground's:
+
+| Map | Shore cells held | off, rms and most | Wet cells beside land held | off, rms and most | Other wet cells held |
+|---|---|---|---|---|---|
+| new | 3434 of 20 630, 16.6 % | 0.03, 0.6 m | 303 of 12 111, 2.5 % | 0.02, 0.1 m | 16 of 90 779 |
+| 100 kyr | 222 of 2345, 9.5 % | 0.11, 1.1 m | 236 of 2301, 10.3 % | 0.94, 6.4 m | 95 of 43 213 |
+| 990 kyr | 281 of 415, 68 % | 27.6, 45 m | 271 of 399, 68 % | 61.6, 131 m | none |
+
+New and after 100 kyr this is below the quarter named under Risks. After 990 kyr it is far above it, and no rule was added. The water left then is the map's outermost ring alone (397 of 399 wet cells): outlet cells of the sea keep their ground, a median of 446 m below the sea, while deltas have filled everything beside them, so the land drops by 444 m (median) from one cell to the next. The free ground between two such cells swings far past both.
+
+**Review** (`/code-review medium`, 2 findings, both about two waters at different levels close together; both reproduced):
+
+1. **Open: the floor can raise ground that holds no water back.** The plan gives a dry cell that is no shore cell the highest L of its neighbours. Beside a lower water, that lake's level then goes into the floor of the squares by the lower water, and the ground there rises where the free ground is already right. This is against choice 2, "held only where needed". In a row of 12.5 m cells (sea, sea, 1 m, 5 m, 51 m, lake at 50 m) the ground midway between the 1 m and 5 m cells is 12.5 m where the free ground is -0.3 m. On the default map it is 0.09 m at most, in 98 squares at level -5 of the new map, and nowhere after 100 or 990 kyr.
+   Not changed, since the formula is the approved one. Tried on a copy outside the repository: where s < 0, the floor's L is the bilinear L of the square's shore corners alone (the sum of weight times L over them, divided by their weight 1 - |s|). The other dry cells then need no L. The false ridge is gone in the row and on the default map, and all 21 cases of `test_detail.cpp` pass. It needs a test of its own.
+2. **Fixed: the lower water was drawn up the bank.** A point on a line between two centres took W from the square north-east of it alone. With the higher lake on that side, its depth was about 0 and not far below 0, and the water's edge was interpolated up to the crest: 75 squares at level -1 and 2 at level -5 on the new default map. W is now the lowest level of the wet corners of every square that touches the point. "waters of two levels" tests it, and failed before the fix (`out/s46b/break-6.txt`).
+
+After fix 2: the 44 `[detail]` cases pass in debug, `--check-shading` (release) prints the same, and tiles are still faster than on `main` (level -1 0.32 against 0.33 ms, -3 0.30 against 0.37, -5 0.40 against 0.47, -7 0.45 against 0.52; three runs in turn). The full `ctest` (560 of 560), `--smoke`, the debug shading check, the frame times and the held cells are from before it; it changes no ground.
+
+**Stopped at finding 1. Not done:** the tsan run, the full `ctest` again, `/simplify` (the diff is over 500 lines), checks 5 and 6, `STATUS.md` and `HISTORY.md`, the README pictures, the user's look at the app.

@@ -33,7 +33,7 @@ constexpr std::array<int, 6> frames_missing_tiles = {1, 2, 6, 10, 20, 26};
 constexpr std::array<const char*, branch_count> branch_names = {
     "land", "water", "rock", "unlit", "river", "river capped", "last band", "sand", "part sand",
     "coarse", "sliding", "fine", "fine sliding", "finest", "to cells", "from cells", "held",
-    "held to cells", "held corner"};
+    "held to cells", "held corner", "fine water beyond", "fine land beyond"};
 
 using Branches = std::array<std::size_t, branch_count>;
 

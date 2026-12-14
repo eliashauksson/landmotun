@@ -126,6 +126,60 @@ inline DetailMap wet_map(int nx, int ny, double dx) {
     return map;
 }
 
+// Puts a cell of a dry_map under a lake.
+inline void put_lake(DetailMap& map, int i, int j, double level_m, double depth_m) {
+    map.ground(i, j) = level_m - depth_m;
+    map.world.bedrock(i, j) = level_m - depth_m;
+    map.fill.lake_depth(i, j) = depth_m;
+}
+
+// Two lakes, at 30 and 40 m, and the sea, with one dry cell between each two of them:
+// column 3 between the sea and both lakes, and row 9 between the lakes. Those cells are
+// lower than the upper lake, which no real fill leaves, so that the ground must be held.
+inline DetailMap two_levels_map() {
+    lm::Xoshiro256ss rng(21);
+    lm::Field2D<double> ground(24, 24, 100.0);
+    for (int j = 0; j < 24; ++j) {
+        for (int i = 0; i < 24; ++i) {
+            const bool between = i <= 7 && j >= 4 && j <= 14;
+            ground(i, j) = i < 3     ? -6.0 - i
+                           : between ? 31.0 + 4.0 * rng.uniform01()
+                                     : 41.0 + 40.0 * rng.uniform01();
+        }
+    }
+    DetailMap map = dry_map(std::move(ground));
+    for (int j = 0; j < 24; ++j) {
+        for (int i = 0; i < 3; ++i) {
+            map.fill.sea(i, j) = 1;
+        }
+    }
+    for (int i = 4; i < 8; ++i) {
+        for (int j = 4; j < 9; ++j) {
+            put_lake(map, i, j, 30.0, 1.0 + i % 3);
+            put_lake(map, i, j + 6, 40.0, 1.0 + j % 3);
+        }
+    }
+    return map;
+}
+
+// A lake at 30 m, 2 m deep, with a ring of cells around it that are 0.2 m deep and so
+// drawn as dry, in ground a few metres higher.
+inline DetailMap shallow_margin_map() {
+    lm::Xoshiro256ss rng(22);
+    lm::Field2D<double> ground(16, 16, 100.0);
+    for (double& z : ground.values()) {
+        z = 30.5 + 8.0 * rng.uniform01();
+    }
+    DetailMap map = dry_map(std::move(ground));
+    for (int j = 4; j < 11; ++j) {
+        for (int i = 4; i < 11; ++i) {
+            const bool ring = i == 4 || i == 10 || j == 4 || j == 10;
+            put_lake(map, i, j, 30.0, ring ? 0.2 : 2.0);
+        }
+    }
+    return map;
+}
+
 // configs/check-64.toml with rock layers, stepped `years` on: sea, lakes, and sediment
 // in both once it has run.
 inline DetailMap check_map(double years) {

@@ -18,8 +18,9 @@ int cmd_tile(const std::filesystem::path& config_path,
              const std::optional<std::filesystem::path>& from, lm::PatchId patch,
              const std::filesystem::path& out_path);
 
-// Writes pictures of a level's ground from the centre of one cell to that of another,
-// and prints how long the tiles took.
+// Writes pictures of a level's ground from the centre of one cell to that of another, with
+// water at its level, and prints how many of those cells SHORES holds and how far that moves
+// their means (over the level's points), and how long the tiles took.
 int cmd_detail(const std::filesystem::path& config_path,
                const std::optional<std::filesystem::path>& from, int level, lm::CellIndex first,
                lm::CellIndex last, const std::filesystem::path& out_dir);

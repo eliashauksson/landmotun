@@ -1,6 +1,7 @@
 #include "detail_command.hpp"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -54,6 +55,80 @@ double milliseconds_per_tile(const lm::DetailSource& source,
         lm::make_tiles(source, patches);
     }
     return 1000.0 * lm::seconds_since(start) / (passes * static_cast<double>(patches.size()));
+}
+
+// How far holding the ground at shores (SHORES, detail/ground.hpp) moves the means of
+// the cells of one kind.
+struct HeldCells {
+    std::size_t cells = 0;
+    std::size_t held = 0;
+    double sum_squares_m2 = 0.0;
+    double largest_m = 0.0;
+
+    void add(const HeldCells& other) {
+        cells += other.cells;
+        held += other.held;
+        sum_squares_m2 += other.sum_squares_m2;
+        largest_m = std::max(largest_m, other.largest_m);
+    }
+};
+
+constexpr std::array<const char*, 3> held_kinds = {"shore cells", "wet cells beside land",
+                                                   "other wet cells"};
+using HeldByKind = std::array<HeldCells, held_kinds.size()>;
+
+// One cell, from the level's points within it.
+void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j, HeldByKind& kinds) {
+    const double side = surface.side(i, j);
+    if (side < 0.0) {
+        return;
+    }
+    bool beside_land = false;
+    for (int dj = -1; dj <= 1; ++dj) {
+        for (int di = -1; di <= 1; ++di) {
+            beside_land = beside_land || surface.side(i + di, j + dj) < 1.0;
+        }
+    }
+    bool held = false;
+    double moved_m = 0.0;
+    for (int b = 0; b < per_cell; ++b) {
+        for (int a = 0; a < per_cell; ++a) {
+            const double u = i - 0.5 + static_cast<double>(a) / per_cell;
+            const double v = j - 0.5 + static_cast<double>(b) / per_cell;
+            const double by = surface.at(u, v).ground_m - surface.free_ground(u, v);
+            held = held || by != 0.0;
+            moved_m += by;
+        }
+    }
+    moved_m = std::abs(moved_m) / (per_cell * per_cell);
+    const std::size_t kind = side < 1.0 ? 0 : beside_land ? 1 : 2;
+    kinds[kind].add({.cells = 1,
+                     .held = held ? 1u : 0u,
+                     .sum_squares_m2 = moved_m * moved_m,
+                     .largest_m = moved_m});
+}
+
+// The cells from `first` to `last`, both included.
+HeldByKind held_cells(const lm::DetailSource& source, int level, lm::CellIndex first,
+                      lm::CellIndex last) {
+    std::vector<HeldByKind> rows(static_cast<std::size_t>(last.j - first.j + 1));
+    lm::parallel_for(rows.size(), 1, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t row = begin; row < end; ++row) {
+            const int j = first.j + static_cast<int>(row);
+            const lm::DetailGround surface(source, level, {first.i - 1.0, j - 1.0},
+                                           {last.i + 1.0, j + 1.0});
+            for (int i = first.i; i <= last.i; ++i) {
+                add_cell(surface, 1 << -level, i, j, rows[row]);
+            }
+        }
+    });
+    HeldByKind total;
+    for (const HeldByKind& row : rows) {
+        for (std::size_t kind = 0; kind < total.size(); ++kind) {
+            total[kind].add(row[kind]);
+        }
+    }
+    return total;
 }
 
 }  // namespace
@@ -118,7 +193,7 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
     const std::vector<lm::Tile> tiles = lm::make_tiles(source, patches);
 
     const double spacing_m = std::ldexp(detail.ground.dx(), level);
-    lm::Field2D<double> ground(to_vertex.i - from_vertex.i + 1, to_vertex.j - from_vertex.j + 1,
+    lm::Field2D<double> levels(to_vertex.i - from_vertex.i + 1, to_vertex.j - from_vertex.j + 1,
                                spacing_m, detail.ground.cell_x(first.i) - 0.5 * spacing_m,
                                detail.ground.cell_y(first.j) - 0.5 * spacing_m);
     for (const lm::Tile& tile : tiles) {
@@ -126,20 +201,33 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
             for (int column = 0; column <= lm::patch_quads; ++column) {
                 const int i = tile.patch.x * lm::patch_quads + column - from_vertex.i;
                 const int j = tile.patch.y * lm::patch_quads + row - from_vertex.j;
-                if (ground.in_bounds(i, j)) {
-                    ground(i, j) = tile.vertices[static_cast<std::size_t>(
+                if (levels.in_bounds(i, j)) {
+                    levels(i, j) = tile.vertices[static_cast<std::size_t>(
                                                      row * (lm::patch_quads + 1) + column)]
-                                       .own.ground_m;
+                                       .own.level_m;
                 }
             }
         }
     }
-    const lm::Field2D<double> shade = lm::hillshade(ground);
-    for (const fs::path& path : lm::write_pictures(out_dir, ground, shade)) {
+    const lm::Field2D<double> shade = lm::hillshade(levels);
+    for (const fs::path& path : lm::write_pictures(out_dir, levels, shade)) {
         std::cout << "wrote " << path.string() << '\n';
     }
-    std::cout << "level " << level << ", " << spacing_m << " m between points, " << ground.nx()
-              << " x " << ground.ny() << " points, " << tiles.size() << " tiles\n";
+    std::cout << "level " << level << ", " << spacing_m << " m between points, " << levels.nx()
+              << " x " << levels.ny() << " points, " << tiles.size() << " tiles\n";
+
+    const HeldByKind held = held_cells(source, level, first, last);
+    for (std::size_t kind = 0; kind < held.size(); ++kind) {
+        const HeldCells& cells = held[kind];
+        std::cout << held_kinds[kind] << ": " << cells.held << " of " << cells.cells
+                  << " held at the water level";
+        if (cells.held > 0) {
+            std::cout << ", their means off by "
+                      << std::sqrt(cells.sum_squares_m2 / static_cast<double>(cells.held))
+                      << " m rms, " << cells.largest_m << " m at most";
+        }
+        std::cout << '\n';
+    }
 
     // About 400 tiles, for a steady figure whatever the size of the picture.
     const std::span<const lm::PatchId> timed =

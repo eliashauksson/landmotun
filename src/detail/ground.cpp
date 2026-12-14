@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 #include <utility>
@@ -16,6 +17,12 @@ namespace lm {
 namespace {
 
 int floor_int(double value) { return static_cast<int>(std::floor(value)); }
+
+// The last whole number below a value: the first cell of the squares that touch a point.
+int before(double value) { return static_cast<int>(std::ceil(value)) - 1; }
+
+// In place of L where a cell has none.
+constexpr double no_level = -std::numeric_limits<double>::infinity();
 
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
@@ -40,40 +47,69 @@ std::array<double, 5> curved_weights(double t) {
 
 // The part of the map that a box of cells needs, as fields for the functions of
 // core/view3d.hpp. Those hold a neighbour at the field's edge, so the window reaches
-// further than what is asked of it, except at the map's own edges.
+// two cells further than what is asked of it, except at the map's own edges. That is also
+// as far as a cell's L looks for wet cells.
 struct Window {
     CellIndex first;
     Field2D<double> ground;
     Field2D<double> water;
+    Field2D<double> side;
+    Field2D<double> held_to;  // L, or no_level
 
     Window(const DetailSource& source, CellIndex from, CellIndex to)
         : first(from),
           ground(to.i - from.i + 1, to.j - from.j + 1, source.ground->dx()),
-          water(ground) {
+          water(ground),
+          side(ground),
+          held_to(ground) {
+        for_cells([&](int i, int j) {
+            const std::size_t k = source.ground->index(from.i + i, from.j + j);
+            ground(i, j) = source.ground->values()[k];
+            water(i, j) =
+                drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+            const bool wet = water(i, j) != 0.0;
+            side(i, j) = wet ? 1.0 : -1.0;
+            held_to(i, j) = wet ? drawn_level(ground(i, j), water(i, j)) : no_level;
+        });
+        // Shore cells from the wet ones, then their dry neighbours from the shore cells.
+        for_cells([&](int i, int j) {
+            if (side(i, j) == -1.0) {
+                held_to(i, j) = highest_around(i, j, 1.0);
+                side(i, j) = held_to(i, j) != no_level ? 0.0 : -1.0;
+            }
+        });
+        for_cells([&](int i, int j) {
+            if (side(i, j) == -1.0) {
+                held_to(i, j) = highest_around(i, j, 0.0);
+            }
+        });
+    }
+
+private:
+    template <typename Visit>
+    void for_cells(Visit visit) const {
         for (int j = 0; j < ground.ny(); ++j) {
             for (int i = 0; i < ground.nx(); ++i) {
-                const std::size_t k = source.ground->index(from.i + i, from.j + j);
-                ground(i, j) = source.ground->values()[k];
-                water(i, j) =
-                    drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+                visit(i, j);
             }
         }
     }
 
-    bool wet_around(int i, int j) const {
-        for (int dj = -1; dj <= 1; ++dj) {
-            for (int di = -1; di <= 1; ++di) {
-                if (water(std::clamp(i + di - first.i, 0, ground.nx() - 1),
-                          std::clamp(j + dj - first.j, 0, ground.ny() - 1)) != 0.0) {
-                    return true;
+    // The highest L of the cells of this side in the 3 x 3 around a cell.
+    double highest_around(int i, int j, double of_side) const {
+        double highest = no_level;
+        for (int nj = std::max(j - 1, 0); nj <= std::min(j + 1, ground.ny() - 1); ++nj) {
+            for (int ni = std::max(i - 1, 0); ni <= std::min(i + 1, ground.nx() - 1); ++ni) {
+                if (side(ni, nj) == of_side) {
+                    highest = std::max(highest, held_to(ni, nj));
                 }
             }
         }
-        return false;
+        return highest;
     }
 };
 
-// r of a cell that is inland.
+// r of a dry cell.
 double cell_roughness(const DetailSource& source, std::size_t k, double sand, double slope) {
     const bool hard = !source.geology->uniform() &&
                       is_hard_rock(rock_k_factor_at(*source.bedrock, *source.geology, k));
@@ -113,7 +149,8 @@ double detail_octave_bound(double dx_m, int octave_level) {
     return std::numbers::sqrt2 / 2.0 * (dx_m / lattice_cells(octave_level)) * rough_hard;
 }
 
-DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, vec2 last) {
+DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, vec2 last)
+    : dx_m_(source.ground->dx()) {
     if (level >= 0 || level < detail_deepest_level) {
         throw std::invalid_argument("DetailGround: the level must be -14 to -1");
     }
@@ -122,9 +159,9 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
     const auto inside = [this](int i, int j) {
         return CellIndex{std::clamp(i, 0, grid_last_.i), std::clamp(j, 0, grid_last_.j)};
     };
-    // The squares of the points start at cell floor(u) and end a cell further. A lattice
-    // point just past the last point can be on the next square's edge, hence 2.
-    first_cell_ = inside(floor_int(first.x), floor_int(first.y));
+    // The squares that touch the points start at cell before(u) and end at floor(u) + 1. A
+    // lattice point just past the last point can be on the next square's edge, hence 2.
+    first_cell_ = inside(before(first.x), before(first.y));
     const CellIndex last_cell = inside(floor_int(last.x) + 2, floor_int(last.y) + 2);
     // Each cell's curved piece needs the 5 x 5 around it.
     Window window(source, inside(first_cell_.i - 2, first_cell_.j - 2),
@@ -140,7 +177,7 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
             const double z = window.ground(wi, wj);
             const double sand = sand_share(source.sediment->values()[k]);
             const vec2 slopes = mesh_slopes(window.ground, wi, wj, 1);
-            const bool inland = !window.wet_around(i, j);
+            const bool wet = window.water(wi, wj) != 0.0;
             const double slope = std::sqrt(slopes.x * slopes.x + slopes.y * slopes.y);
             cells_.push_back(
                 {.ground_m = z,
@@ -149,8 +186,9 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
                  .sand = sand,
                  .slope_x = slopes.x,
                  .slope_y = slopes.y,
-                 .inland = inland ? 1.0 : 0.0,
-                 .rough = inland ? cell_roughness(source, k, sand, slope) : 0.0});
+                 .side = window.side(wi, wj),
+                 .held_to_m = window.held_to(wi, wj),
+                 .rough = wet ? 0.0 : cell_roughness(source, k, sand, slope)});
         }
     }
     first_height_ = window.first;
@@ -158,12 +196,12 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
     const std::uint64_t detail_seed =
         splitmix64_mix(source.seed ^ 0x64657461696c5f5fULL);  // "detail__"
     for (int octave_level = -2; octave_level >= level; --octave_level) {
-        add_octave(octave_level, detail_seed, ground.dx(), first, last);
+        add_octave(octave_level, detail_seed, first, last);
     }
 }
 
-void DetailGround::add_octave(int octave_level, std::uint64_t detail_seed, double dx_m,
-                              vec2 first, vec2 last) {
+void DetailGround::add_octave(int octave_level, std::uint64_t detail_seed, vec2 first,
+                              vec2 last) {
     const std::int64_t per_cell = lattice_cells(octave_level);
     const double m = static_cast<double>(per_cell);
     const auto lattice = [m](double at) {
@@ -182,7 +220,7 @@ void DetailGround::add_octave(int octave_level, std::uint64_t detail_seed, doubl
     for (std::int64_t iy = octave.first_y; iy < end_y; ++iy) {
         for (std::int64_t ix = octave.first_x; ix < end_x; ++ix) {
             const auto& g = noise_gradients[noise_lattice_hash(ix, iy, seed) >> 60];
-            const double size = dx_m / m * roughness(static_cast<double>(ix) / m - 0.5,
+            const double size = dx_m_ / m * roughness(static_cast<double>(ix) / m - 0.5,
                                                      static_cast<double>(iy) / m - 0.5);
             // TIED.
             octave.gradients.push_back({ix % per_cell == 0 ? 0.0 : g[0] * size,
@@ -225,8 +263,13 @@ double DetailGround::Square::bilinear(double Cell::*value) const {
     return mix(mix(sw.*value, se.*value, fx), mix(nw.*value, ne.*value, fx), fy);
 }
 
-double DetailGround::dryness(double u, double v) const {
-    return square_at(u, v).bilinear(&Cell::inland);
+bool DetailGround::Square::has_levels() const {
+    return sw.held_to_m != no_level && se.held_to_m != no_level && nw.held_to_m != no_level &&
+           ne.held_to_m != no_level;
+}
+
+double DetailGround::side(double u, double v) const {
+    return square_at(u, v).bilinear(&Cell::side);
 }
 
 double DetailGround::roughness(double u, double v) const {
@@ -295,15 +338,56 @@ double DetailGround::octave(int octave_level, double u, double v) const {
     return octave_at(octaves_.at(static_cast<std::size_t>(-octave_level - 2)), u, v);
 }
 
-GroundPoint DetailGround::at(double u, double v) const {
-    GroundPoint point = cells_mesh(u, v);
-    double lift = dryness(u, v) * (curved_piece(u, v) - point.ground_m);
+double DetailGround::free_ground(double u, double v) const {
+    double ground = curved_piece(u, v);
     for (const Octave& octave : octaves_) {
-        lift += octave_at(octave, u, v);
+        ground += octave_at(octave, u, v);
     }
-    point.ground_m += lift;
-    point.level_m += lift;
-    return point;
+    return ground;
+}
+
+double DetailGround::water_level(double u, double v) const {
+    double lowest = std::numeric_limits<double>::infinity();
+    for (int j = before(v); j <= floor_int(v) + 1; ++j) {
+        for (int i = before(u); i <= floor_int(u) + 1; ++i) {
+            const Cell& corner = cell(i, j);
+            if (corner.side == 1.0) {
+                lowest = std::min(lowest, corner.level_m);
+            }
+        }
+    }
+    return lowest;
+}
+
+// THE SURFACE in a square whose corners all have an L. water_m is W.
+GroundPoint DetailGround::at_shore(const Square& square, double water_m, double free_m,
+                                   double sand) const {
+    const double s = square.bilinear(&Cell::side);
+    const double held_to = square.bilinear(&Cell::held_to_m);
+    const double reach = shore_slope * dx_m_;
+    double ground = free_m;
+    if (std::abs(s) < 1.0) {
+        ground = std::max(ground, held_to - reach * std::abs(s) / (1.0 - std::abs(s)));
+    }
+    if (s > 0.0) {
+        ground = std::min(ground, held_to - shore_least_depth_m + reach * (1.0 - s) / s);
+    }
+    const double level = std::isfinite(water_m) ? water_m : held_to;
+    const double depth = s > 0.0 ? level - ground : std::min(level - ground, 0.0);
+    return {.ground_m = ground,
+            .level_m = depth > 0.0 ? level : ground,
+            .water_depth_m = depth,
+            .sand = sand};
+}
+
+GroundPoint DetailGround::at(double u, double v) const {
+    const Square square = square_at(u, v);
+    const double ground = free_ground(u, v);
+    const double sand = square.mesh(&Cell::sand);
+    if (square.has_levels()) {
+        return at_shore(square, water_level(u, v), ground, sand);
+    }
+    return {.ground_m = ground, .level_m = ground, .water_depth_m = 0.0, .sand = sand};
 }
 
 GroundPoint cells_point(const DetailSource& source, double u, double v) {

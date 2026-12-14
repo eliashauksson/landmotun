@@ -108,6 +108,7 @@ std::vector<DetailMap> maps() {
     all.push_back(rough_map(2, 2, 100.0));
     all.push_back(wet_map(65, 70, 12.5));
     all.push_back(rough_map(130, 3, 100.0));
+    all.push_back(two_levels_map());
     return all;
 }
 
@@ -142,8 +143,7 @@ TEST_CASE("a tile's vertices are the surface at their places", "[detail][tile]")
     }
 }
 
-TEST_CASE("a tile's slopes are Horn's on its level's vertices, and the cells' by water",
-          "[detail][tile]") {
+TEST_CASE("a tile's slopes are Horn's on its level's vertices", "[detail][tile]") {
     const DetailMap map = wet_map(24, 24, 100.0);
     const lm::DetailSource source = map.source();
     const int level = -2;
@@ -165,19 +165,11 @@ TEST_CASE("a tile's slopes are Horn's on its level's vertices, and the cells' by
                 for (int column = 0; column <= patch_quads; ++column) {
                     const int i = held(x, column, 24, level);
                     const int j = held(y, row, 24, level);
-                    const double d = surface.dryness(0.25 * i, 0.25 * j);
                     const lm::TileValues& own = vertex(tile, column, row).own;
-                    const lm::vec2 want = d == 0.0 ? surface.cells_slopes(0.25 * i, 0.25 * j)
-                                                   : lm::mesh_slopes(ground, i, j, 1);
-                    if (d == 0.0) {
-                        ++wet;
-                        REQUIRE(own.slope_x == want.x);
-                        REQUIRE(own.slope_y == want.y);
-                    } else if (d == 1.0) {
-                        ++dry;
-                        REQUIRE_THAT(own.slope_x, WithinAbs(want.x, 1e-12));
-                        REQUIRE_THAT(own.slope_y, WithinAbs(want.y, 1e-12));
-                    }
+                    const lm::vec2 want = lm::mesh_slopes(ground, i, j, 1);
+                    REQUIRE_THAT(own.slope_x, WithinAbs(want.x, 1e-12));
+                    REQUIRE_THAT(own.slope_y, WithinAbs(want.y, 1e-12));
+                    ++(own.water_depth_m > 0.0 ? wet : dry);
                 }
             }
         }

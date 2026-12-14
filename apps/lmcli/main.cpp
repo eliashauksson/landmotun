@@ -96,9 +96,11 @@ void print_usage(std::ostream& out) {
            "  detail <config> [--from <file.lmsnap>] --level L --cells I0 J0 I1 J1\n"
            "      --out <dir>\n"
            "                    pictures of that ground from the centre of cell (I0, J0)\n"
-           "                    to that of (I1, J1): ground.pgm (+ ground.toml),\n"
-           "                    hillshade.png and colour.png, at most 4096 points a side;\n"
-           "                    prints the time a tile takes\n"
+           "                    to that of (I1, J1), lakes and sea at their level:\n"
+           "                    ground.pgm (+ ground.toml), hillshade.png and colour.png,\n"
+           "                    at most 4096 points a side; prints how many cells at\n"
+           "                    shores are held to the water and no longer have their\n"
+           "                    height as mean, and the time a tile takes\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
