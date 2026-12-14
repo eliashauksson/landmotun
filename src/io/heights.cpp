@@ -9,7 +9,7 @@
 
 namespace lm {
 
-static_assert(std::endian::native == std::endian::little, "read_heights reads raw doubles");
+static_assert(std::endian::native == std::endian::little, "heights files are raw doubles");
 
 void read_heights(const std::filesystem::path& path, Field2D<double>& heights) {
     const std::string name = path.string();
@@ -34,6 +34,17 @@ void read_heights(const std::filesystem::path& path, Field2D<double>& heights) {
         if (!std::isfinite(value)) {
             throw std::runtime_error("read_heights: " + name + " holds a value that is not finite");
         }
+    }
+}
+
+void write_heights(const std::filesystem::path& path, const Field2D<double>& heights) {
+    std::ofstream out(path, std::ios::binary | std::ios::trunc);
+    const std::span<const double> cells = heights.values();
+    out.write(reinterpret_cast<const char*>(cells.data()),
+              static_cast<std::streamsize>(cells.size_bytes()));
+    out.close();
+    if (!out) {
+        throw std::runtime_error("write_heights: cannot write " + path.string());
     }
 }
 

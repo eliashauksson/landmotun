@@ -639,6 +639,58 @@ TEST_CASE("half a forcing or a bad one is refused", "[sim][world]") {
     CHECK_THROWS_AS(lm::to_snapshot(bad, ""), std::invalid_argument);
 }
 
+TEST_CASE("a world's seed survives a snapshot", "[sim][world]") {
+    lm::Config config = small_config();
+    // Both halves in use, and the largest seed a config takes.
+    for (const std::uint64_t seed :
+         {std::uint64_t{0}, std::uint64_t{7}, std::uint64_t{0x12345678'9abcdef0},
+          (std::uint64_t{1} << 63) - 1}) {
+        config.terrain.seed = seed;
+        const lm::World world = lm::generate_world(config);
+        CHECK(world.seed == seed);
+        const fs::path path = tmp_path("snapshot_seed.lmsnap");
+        lm::write_snapshot(path, lm::to_snapshot(world, ""));
+        const lm::LoadedWorld loaded = lm::world_from_snapshot(lm::read_snapshot(path), {});
+        CHECK(loaded.world.seed == seed);
+        CHECK_FALSE(loaded.seed_from_fallback);
+    }
+    lm::World bad = lm::generate_world(config);
+    bad.seed = std::uint64_t{1} << 63;
+    CHECK_THROWS_AS(lm::to_snapshot(bad, ""), std::invalid_argument);
+}
+
+TEST_CASE("a snapshot without a seed gets 0 and says so; a broken one is refused",
+          "[sim][world]") {
+    const Snapshot whole = lm::to_snapshot(lm::generate_world(small_config()), "");
+    const auto without = [&whole](const std::string& name) {
+        Snapshot s = whole;
+        std::erase_if(s.scalars, [&](const lm::NamedScalar& scalar) { return scalar.name == name; });
+        REQUIRE(s.scalars.size() + 1 == whole.scalars.size());
+        return s;
+    };
+    Snapshot none = without(lm::seed_low_name);
+    std::erase_if(none.scalars, [](const lm::NamedScalar& scalar) {
+        return scalar.name == lm::seed_high_name;
+    });
+    const lm::LoadedWorld loaded = lm::world_from_snapshot(none, {});
+    CHECK(loaded.world.seed == 0);
+    CHECK(loaded.seed_from_fallback);
+
+    for (const std::string name : {lm::seed_low_name, lm::seed_high_name}) {
+        CHECK_THROWS_MATCHES(lm::world_from_snapshot(without(name), {}), std::invalid_argument,
+                             MessageMatches(ContainsSubstring("no scalar '" + name + "'")));
+        for (const double value : {0.5, -1.0, 0x1p32}) {
+            Snapshot s = without(name);
+            s.scalars.push_back({name, value});
+            CHECK_THROWS_MATCHES(lm::world_from_snapshot(s, {}), std::invalid_argument,
+                                 MessageMatches(ContainsSubstring("'" + name + "' is not a")));
+        }
+    }
+    Snapshot s = without(lm::seed_high_name);
+    s.scalars.push_back({lm::seed_high_name, 0x1p31});  // a seed of 2^63
+    CHECK_THROWS_AS(lm::world_from_snapshot(s, {}), std::invalid_argument);
+}
+
 TEST_CASE("worlds with mismatched grids are refused", "[sim][world]") {
     lm::World world = lm::generate_world(small_config());
     Snapshot s = lm::to_snapshot(world, "");

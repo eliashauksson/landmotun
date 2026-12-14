@@ -49,6 +49,9 @@ int mesh_vertex_cell(int k, int n, int stride);
 // elevation, including ground below sea level.
 vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exaggeration);
 
+// The true slopes (dz/dx, dz/dy) that mesh_normal's normal has without exaggeration.
+vec2 mesh_slopes(const Field2D<double>& z, int i, int j, int stride);
+
 // WATER. What stands on each cell is told by its WATER VALUE: water_sea on sea,
 // the lake depth in metres (above 0) on a lake, and 0 on dry ground
 // (sim/depressions.hpp says which is which). The renderers keep these values in

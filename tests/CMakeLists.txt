@@ -1,4 +1,4 @@
-# Tests link only engine libraries (core, sim, io, session), never SDL or GL.
+# Tests link only engine libraries (core, sim, detail, io, session), never SDL or GL.
 add_executable(lm_tests
     test_config.cpp
     test_deltas.cpp
@@ -6,6 +6,8 @@ add_executable(lm_tests
     test_materials.cpp
     test_lakes.cpp
     test_depressions.cpp
+    test_detail.cpp
+    test_detail_tile.cpp
     test_diffusion.cpp
     test_drainage.cpp
     test_evolution.cpp
@@ -39,7 +41,7 @@ add_executable(lm_tests
     test_view2d.cpp
     test_view3d.cpp)
 target_link_libraries(lm_tests PRIVATE
-    lm_core lm_sim lm_io lm_session lm_options Catch2::Catch2WithMain)
+    lm_core lm_sim lm_detail lm_io lm_session lm_options Catch2::Catch2WithMain)
 # test_sim_thread compares the worker's run with one by lmcli.
 add_dependencies(lm_tests lmcli)
 

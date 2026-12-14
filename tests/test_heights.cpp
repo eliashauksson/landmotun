@@ -38,6 +38,22 @@ TEST_CASE("a heights file is read with the south row first") {
     CHECK(heights(2, 1) == -6.5);
 }
 
+TEST_CASE("written heights are read back bit for bit") {
+    const fs::path path = fs::path(LM_TEST_TMP_DIR) / "heights-written.f64";
+    lm::Field2D<double> heights(3, 2, 100.0);
+    for (std::size_t k = 0; k < heights.size(); ++k) {
+        heights.values()[k] = -1.0 / (3.0 + static_cast<double>(k));
+    }
+    lm::write_heights(path, heights);
+    lm::Field2D<double> back(3, 2, 100.0);
+    lm::read_heights(path, back);
+    for (std::size_t k = 0; k < heights.size(); ++k) {
+        CHECK(back.values()[k] == heights.values()[k]);
+    }
+    CHECK_THROWS_AS(lm::write_heights(fs::path(LM_TEST_TMP_DIR) / "no-folder" / "a", heights),
+                    std::runtime_error);
+}
+
 TEST_CASE("a heights file of the wrong size, or not there, is refused") {
     lm::Field2D<double> heights(3, 2, 100.0);
     const fs::path five = write_doubles("heights-short.f64", std::vector<double>(5, 1.0));

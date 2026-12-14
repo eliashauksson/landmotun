@@ -202,4 +202,22 @@ Checks of `CLAUDE.md`: 2 not affected; 3 not affected (no copy changes); 4 `/cod
 
 ## Execute notes
 
-(execute session only)
+Execute session 2026-12-14 (Opus). Built: the seed, `lm_detail`, its tests, `lmcli tile` and `lmcli detail`. Not done: the documents, `/code-review`, `/simplify`. Stopped at the look at the hillshades, for the finding below.
+
+**The cell grid shows in steep ground.** "Done when" asks for no cell grid. At level -7 in the valley of `out/s46/world.lmsnap` (cells 278 338 to 282 342) straight lines follow the cell borders. At -3, and on gentle ground at -7, none were seen in the eight pictures. The cause is THE CURVED PIECES as defined above, not the code: neighbours share border means and corners, so B has no steps, but nothing makes its slope the same on both sides. Between dry cells of that world (more than 3 m above the sea, along x) the slope jumps at a border by 0.006 at the median, 0.044 at the 90th percentile, 0.13 at the 99th and 0.58 at most.
+
+A fix to decide on, computed in one dimension and not built: per axis a quartic in place of the quadratic, which also takes the slope at each border, `(15 (z1 - z0) - (z2 - z-1)) / 12` per cell. It reads the same 5 x 5 cells and keeps the cell's mean exactly. The widening of the bound goes from 0.625 to about 0.96, and pits get no deeper in that world (99th percentile 18 m and most 86 m below the cell's height, as now, along x). The tests of the curved piece, its bound and the number of Gauss points would change with it.
+
+Differences from the plan:
+
+- `curved_piece` and the octave are members of a class `DetailGround` (one level over one box), which both `detail_point` and `make_tile` use, so their bits agree by construction.
+- `core/view3d.hpp` gained `mesh_slopes`, which `level_vertex` now uses too, with the same arithmetic. The plan had nothing else change there.
+- "No libm" does not hold for the roughness: its slope comes from `mesh_normal`, which uses `std::hypot`. The header says so.
+- The surface is defined to the far borders of the last cells, but not on them; what is drawn ends at the last centres.
+
+Measured:
+
+- Time per tile on one thread, release, 100 m cells: 0.39 ms at levels -1 and -2, 0.48 at -3 and -4, 0.56 at -5, 0.64 at -6, 0.63 at -7.
+- Worst distance of a cell's vertex mean from its height on the rough grid's nine cells, levels -1 to -7: 9.7, 2.6, 0.65, 0.16, 0.041, 0.010, 0.0026 m.
+- With TIED broken on purpose the four tests of the mean fail.
+- Pictures: `out/s46/look/hillshades.png` (four places at -3 and -7) and `closeup.png`.

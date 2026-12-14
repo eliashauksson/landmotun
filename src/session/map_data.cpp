@@ -48,6 +48,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     MapData& next = result.map;
     SnapshotSettings settings;
     bool forcing_from_panel = false;
+    bool no_seed = false;
     {
         // Freed before the water is computed: it holds a second copy of the
         // fields.
@@ -70,6 +71,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
         LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(panel_settings));
         next.world = std::move(loaded.world);
         forcing_from_panel = loaded.forcing_from_fallback;
+        no_seed = loaded.seed_from_fallback;
         next.config_text = std::move(snapshot.config_text);
     }
     next.elevation = next.world.elevation();
@@ -88,6 +90,9 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
         result.message +=
             "\nno uplift map (a file saved before it existed): ground that is not base level "
             "rises at the rate, the sea does not";
+    }
+    if (no_seed) {
+        result.message += "\nno seed saved: detail uses seed 0";
     }
     if (!settings.note.empty()) {
         result.message += "\n" + settings.note;

@@ -1,7 +1,7 @@
 #pragma once
 
 // The simulation state: the two terrain layers, the uplift map, the rock
-// layers, the forcing, the time and the random generator.
+// layers, the forcing, the time, the random generator and the seed.
 
 #include <cstdint>
 #include <optional>
@@ -47,6 +47,11 @@ inline constexpr const char* geology_thickness_name = "geology_layer_thickness_m
 inline constexpr const char* geology_hard_fraction_name = "geology_hard_fraction";
 inline constexpr const char* geology_hard_k_factor_name = "geology_hard_k_factor";
 
+// The names of the seed's low and high 32 bits among a snapshot's scalars: a
+// double holds every whole number of 32 bits, but not of 64.
+inline constexpr const char* seed_low_name = "seed_low32";
+inline constexpr const char* seed_high_name = "seed_high32";
+
 // Layered heightfield (D5). Both layers have the same grid.
 struct World {
     Field2D<double> bedrock;   // top of the rock, metres
@@ -63,14 +68,18 @@ struct World {
     // Random stream for simulation processes (none draws from it yet).
     // generate_world seeds it with make_world_rng.
     Xoshiro256ss rng{0};
+    // The terrain seed the world was made with, below 2^63 as a config's. No step
+    // changes it, nor does running the world on under another config. The detail
+    // between the cells is drawn from it (detail/ground.hpp).
+    std::uint64_t seed = 0;
 
     // Ground surface, bedrock + sediment, metres. Returns a new field.
     Field2D<double> elevation() const;
 };
 
 // Which part of two worlds differs, bit for bit, or nothing if they are the
-// same: "grid", "bedrock", "sediment", "uplift", "geology", "time", "forcing" or "rng",
-// the first in that order. A field added to World belongs here, and so is compared by every
+// same: "grid", "bedrock", "sediment", "uplift", "geology", "time", "forcing", "seed" or
+// "rng", the first in that order. A field added to World belongs here, and so is compared by every
 // test and check that asks whether two worlds are equal.
 std::optional<std::string> world_difference(const World& a, const World& b);
 
@@ -86,7 +95,8 @@ Xoshiro256ss make_world_rng(std::uint64_t seed);
 
 // Initial state for a config on this bedrock: no sediment, the uplift map of that
 // ground (make_uplift_factor), its rock layers (make_geology),
-// forcing_from_config(config), time 0, and make_world_rng(config.terrain.seed).
+// forcing_from_config(config), time 0, the seed config.terrain.seed and its
+// make_world_rng.
 // The bedrock's grid is taken as it is; the config's [map] is not compared.
 World world_on_ground(const Config& config, Field2D<double> bedrock);
 
@@ -96,16 +106,18 @@ World generate_world(const Config& config);
 
 // The whole state as a snapshot, with fields "bedrock", "sediment" and, if the
 // world has one, "uplift_factor", the rock layers if it has them (names above),
-// and the forcing as scalars. config_text is stored as a record (lm::format_config
+// and the forcing and the seed as scalars. config_text is stored as a record (lm::format_config
 // gives suitable text); the program version is this build's. Both layers must
-// be on the same grid and the forcing must pass check_forcing, else
-// std::invalid_argument.
+// be on the same grid, the forcing must pass check_forcing and the seed must be
+// below 2^63, else std::invalid_argument.
 Snapshot to_snapshot(const World& world, std::string config_text);
 
 struct LoadedWorld {
     World world;
     // The snapshot held no forcing, so world.forcing is the fallback.
     bool forcing_from_fallback = false;
+    // The snapshot held no seed (a file saved before S46), so world.seed is 0.
+    bool seed_from_fallback = false;
 };
 
 // The state saved in a snapshot. Needs the fields "bedrock" and "sediment", on
@@ -121,6 +133,10 @@ struct LoadedWorld {
 // forcing_from_fallback is set, so that the caller can say so. One without the
 // other is an error. Throws std::invalid_argument, also for a forcing, saved or
 // fallback, that fails check_forcing (the fallback only when it is used).
+//
+// The seed is two scalars too, both whole numbers of 32 bits and the high one
+// below 2^31. A snapshot with neither gets seed 0 and seed_from_fallback; one
+// without the other, or another value, is std::invalid_argument.
 LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallback_forcing);
 
 }  // namespace lm

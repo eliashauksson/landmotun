@@ -14,6 +14,10 @@
 // at or past the last cell of an axis has no quads and is never drawn. One that
 // reaches past it has its outer vertices on the last cell, so some of its triangles
 // are empty. Each quad is cut along its north-west to south-east diagonal.
+// Below level 0 the names go on: level L < 0 has 2^-L vertices per cell, vertex k is
+// at cell coordinate k 2^L, and the last is again the last cell's centre. What a
+// vertex is given there is in detail/ground.hpp. The choice and the slide below
+// stop at level 0.
 //
 // A NODE (level, x, y) is the 2 x 2 patches of that level from (2x, 2y) on. It
 // covers the same cells as patch (level + 1, x, y). The top level is the lowest one
@@ -92,6 +96,13 @@ struct PatchId {
 
     bool operator==(const PatchId&) const = default;
 };
+
+// The number of vertices of a level along an axis of n >= 1 cells, and the cell
+// coordinate of vertex k, held at the last cell's centre (PATCHES). Any level, though
+// the vertices must fit an int; at level >= 0 they are mesh_vertices and
+// mesh_vertex_cell with stride 2^level.
+int level_vertices(int n, int level);
+double level_vertex_cell(int k, int n, int level);
 
 // nx, ny >= 1, here and below.
 int top_level(int nx, int ny);

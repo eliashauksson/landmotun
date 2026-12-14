@@ -186,6 +186,31 @@ void for_neighbours(const std::vector<lm::PatchId>& patches, const lm::MapExtent
 
 }  // namespace
 
+TEST_CASE("a level's vertices go from the first cell centre to the last", "[lod]") {
+    for (const int n : {1, 2, 33, 64, 65, 130}) {
+        for (const int level : {2, 0}) {
+            const int count = lm::level_vertices(n, level);
+            REQUIRE(count == lm::mesh_vertices(n, 1 << level));
+            for (int k = 0; k < count; ++k) {
+                CHECK(lm::level_vertex_cell(k, n, level) ==
+                      lm::mesh_vertex_cell(k, n, 1 << level));
+            }
+        }
+        for (const int level : {-1, -7}) {
+            const int per_cell = 1 << -level;
+            const int count = lm::level_vertices(n, level);
+            CHECK(count == (n - 1) * per_cell + 1);
+            CHECK(lm::level_vertex_cell(0, n, level) == 0.0);
+            CHECK(lm::level_vertex_cell(count - 1, n, level) == n - 1);
+            CHECK(lm::level_vertex_cell(count + 5, n, level) == n - 1);
+            if (n > 1) {
+                CHECK(lm::level_vertex_cell(1, n, level) == 1.0 / per_cell);
+                CHECK(lm::level_vertex_cell(per_cell, n, level) == 1.0);
+            }
+        }
+    }
+}
+
 TEST_CASE("the top level's one node covers the grid") {
     CHECK(lm::top_level(2, 2) == 0);
     CHECK(lm::top_level(64, 64) == 0);

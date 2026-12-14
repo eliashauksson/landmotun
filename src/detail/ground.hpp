@@ -1,0 +1,221 @@
+#pragma once
+
+// The ground between the cell centres (M4d, zoom into detail): a surface made up from
+// the simulated cells, finer the closer one looks. A pure function of the world, its
+// seed and the place: it is made on demand, never saved, and nothing reads it back
+// into the simulation.
+//
+// COORDINATES are in cells: the centre of cell (i, j) is (u, v) = (i, j), as RIVERS in
+// core/view3d.hpp. The surface is defined on the cells, -0.5 <= u < nx - 0.5 and the
+// same for v; what is drawn ends at the last centres, as the cells' mesh does. Where a
+// rule below asks for a cell outside the grid, it gets the nearest one inside. Level K < 0
+// has 2^-K vertices per cell; its vertices and patches are named in
+// core/terrain_lod.hpp (PATCHES). Below, mix(a, b, t) = a + t (b - a), and BILINEAR is
+// mix along x, then along y, between the four cell centres around a point.
+//
+// PER CELL
+//   z       the ground, metres
+//   wet     its drawn water value (drawn_water, core/view3d.hpp) is not 0, so a lake
+//           too shallow to be drawn is dry
+//   inland  1 if no cell of its 3 x 3 is wet, else 0
+//   sand    clamp(sediment / sand_full_m, 0, 1)
+//   slope   the length of (dz/dx, dz/dy), the true slopes of mesh_normal at stride 1
+//   hard    is_hard_rock of the rock at its surface; false on uniform rock
+//
+// THE CELLS' MESH is what level 0 draws: in the square of the four centres around the
+// point, cut along its north-west to south-east diagonal, the straight interpolation
+// of the corners' values over the point's triangle. It is used for z (giving G0), the
+// drawn level, the water depth (vertex_water_depth at stride 1), sand and the slopes.
+//
+// THE CURVED PIECES. B(u, v) is quadratic along each axis within a cell, continuous
+// across borders, and has the cell's z as its mean over the cell. With
+// i = floor(u + 0.5), j = floor(v + 0.5), xi = u - i + 0.5, eta = v - j + 0.5 and
+//   l0(t) = (1 - t)(1 - 3t),  l1(t) = t (3t - 2),  lm(t) = 6t (1 - t),
+// which are 1 at t = 0, 1 at t = 1 and of mean 1, and 0 for the other two:
+//   row_b = D_0b l0(xi) + D_1b l1(xi) + D_mb lm(xi)          for b = 0, 1, m
+//   B     = row_0 l0(eta) + row_1 l1(eta) + row_m lm(eta).
+// D_mm is z(i, j). D_0m and D_1m are the means of the west and east borders, D_m0 and
+// D_m1 of the south and north ones, and the other four the corners:
+//   border mean between cells i and i + 1 of row j
+//     Fx(i, j) = (7 (z(i, j) + z(i+1, j)) - (z(i-1, j) + z(i+2, j))) / 12,
+//   Fy(i, j) the same along y, and a corner the same rule along y applied to Fx.
+// Neighbours share border means and corners, hence no steps. B does not pass through
+// z at the centre. It stays within the range of the 5 x 5 cells around, widened by
+// curved_widening of that range at each end: the weights of the 25 cells add up to 1
+// and their sizes to at most 2.25.
+//
+// DRYNESS d(u, v) is inland, bilinear. It is 0 in every square with a wet corner, and
+// 1 over the whole of a cell with no wet cell within two cells.
+//
+// ROUGHNESS r, per cell and bilinear between the centres, without unit:
+//   inland * mix(hard ? rough_hard : rough_soft, rough_sediment, sand)
+//          * (rough_flat_share + (1 - rough_flat_share) min(slope / rough_steep_slope, 1))
+//
+// NOISE. Octave L <= -2 is gradient noise on M = 2^(-L-1) lattice cells along a cell
+// (2, 4, 8, ...), so of wavelength dx / M, at lattice coordinates p = (u + 0.5) M,
+// q = (v + 0.5) M: cell borders are lattice lines, and centres lattice points.
+//   detail_seed  = splitmix64_mix(seed ^ 0x64657461696c5f5f)              ("detail__")
+//   octave seed  = splitmix64_mix(detail_seed + n SplitMix64::increment),  n = -L - 1
+//   gradient     = noise_gradients[noise_lattice_hash(ix, iy, octave seed) >> 60]
+//                  TIED: its x part is 0 if ix is a multiple of M, its y part if iy is;
+//                  then times (dx / M) r, with r at the lattice point
+// The value, in metres, has the corner values, fade and blend of sim/noise.hpp.
+//
+// Its mean over a cell is 0, however r varies. Over one lattice cell, a corner with
+// gradient G adds (+-Gx +- Gy) / 14 of the lattice cell's area, + where the lattice
+// cell lies on the positive side of the corner. Inside a cell, the four lattice cells
+// around a point cancel. A point on a cell's border has only two of them in the cell,
+// which leaves the part across the border, and a cell's corner only one: TIED makes
+// those parts 0. Without it the surface would not keep the cells' heights.
+//
+// An octave is 0 at its lattice points, which are the vertices of level L + 1, and at
+// most (sqrt(2) / 2) (dx / M) rough_hard (detail_octave_bound).
+//
+// THE SURFACE of level K < 0 is
+//   lift        = d (B - G0) + the octaves L = -2, -3, .. K, added in that order
+//   ground      = G0 + lift
+//   drawn level = the cells' mesh of the drawn level + lift
+// with the water depth and sand of the cells' mesh. In a square with a wet corner the
+// lift is 0, so lakes, the sea and their shores are exactly the cells' mesh.
+//
+// LEVELS. Level K is level K + 1 plus one octave that is 0 at level K + 1's vertices.
+// So a vertex has the same ground on every level below 0 that has it, bit for bit, and
+// a finer level adds at most detail_octave_bound. Level 0 shows the cells, which are
+// the means of this surface, not points on it.
+//
+// THE MEAN. Over a cell with no wet cell within two cells, the mean of the surface is
+// z, at every level, to rounding. Nearer to water it is not (until S46b). A tile's
+// vertices only sample the surface, so their mean comes near z but is not exactly it.
+//
+// REPRODUCIBLE: the same build gives the same bits, on any number of threads and
+// whatever box a point is asked in. Only +, -, *, / and std::floor make the values, but
+// for the slopes, which come from mesh_normal and so from std::hypot: r, and with it
+// the noise, may differ in the last bits between maths libraries. Vertex positions are
+// exact, so an octave is exactly 0 at its lattice points.
+//
+// NOT FROZEN during M4d: no saved file depends on it, and no hash is pinned.
+
+#include <cstddef>
+#include <cstdint>
+#include <vector>
+
+#include "core/field2d.hpp"
+#include "core/math.hpp"
+#include "core/view2d.hpp"
+#include "sim/depressions.hpp"
+#include "sim/geology.hpp"
+#include "sim/world.hpp"
+
+namespace lm {
+
+inline constexpr double detail_finest_spacing_m = 1.0;
+inline constexpr int detail_deepest_level = -14;
+
+// The size of an octave as a share of its wavelength. None of these has a source.
+inline constexpr double rough_hard = 0.15;
+inline constexpr double rough_soft = 0.08;
+inline constexpr double rough_sediment = 0.02;
+inline constexpr double rough_flat_share = 0.3;   // of it on level ground
+inline constexpr double rough_steep_slope = 0.5;  // all of it from here on
+
+inline constexpr double curved_widening = 0.625;
+
+// What the detail of one map is made from. Views: nothing is copied, and what they
+// point to must outlive it. World state that detail comes to depend on belongs here.
+struct DetailSource {
+    const Field2D<double>* ground = nullptr;      // bedrock + sediment, metres
+    const Field2D<double>* lake_depth = nullptr;  // DepressionFill's
+    const Field2D<std::uint8_t>* sea = nullptr;   // and its sea
+    const Field2D<double>* sediment = nullptr;
+    const Field2D<double>* bedrock = nullptr;
+    const Geology* geology = nullptr;
+    std::uint64_t seed = 0;
+};
+
+// ground must be world.elevation() and fill its fill. Throws std::invalid_argument if
+// the grids differ.
+DetailSource detail_source(const World& world, const Field2D<double>& ground,
+                           const DepressionFill& fill);
+
+// The first level K with dx 2^K <= detail_finest_spacing_m, but none below
+// detail_deepest_level; 0 if the cells are that fine already.
+int detail_finest_level(double dx_m);
+
+// The most that octave L <= -2 moves the ground, metres.
+double detail_octave_bound(double dx_m, int octave_level);
+
+// The ground at a point.
+struct GroundPoint {
+    double ground_m = 0.0;
+    double level_m = 0.0;        // the drawn level, before exaggeration
+    double water_depth_m = 0.0;  // vertex_water_depth's: the drawn water is where it is > 0
+    double sand = 0.0;           // share of the sediment tint, 0 to 1
+};
+
+// The surface of one level on a box of points, with the cells and the noise gradients
+// there worked out once. Reads the source only while it is made.
+class DetailGround {
+public:
+    // For the points from `first` to `last`, both included, in cell coordinates.
+    // level must be detail_deepest_level to -1, else std::invalid_argument.
+    DetailGround(const DetailSource& source, int level, vec2 first, vec2 last);
+
+    // What each is at a point of the box.
+    GroundPoint at(double u, double v) const;           // THE SURFACE
+    GroundPoint cells_mesh(double u, double v) const;   // THE CELLS' MESH
+    double curved_piece(double u, double v) const;      // B
+    double dryness(double u, double v) const;           // d
+    double roughness(double u, double v) const;         // r
+    double octave(int octave_level, double u, double v) const;  // level to -2
+    vec2 cells_slopes(double u, double v) const;        // the cells' mesh of the slopes
+
+private:
+    struct Cell {
+        double ground_m;
+        double level_m;
+        double water_depth_m;
+        double sand;
+        double slope_x;
+        double slope_y;
+        double inland;
+        double rough;
+        double piece[3][3];  // D_ab at [b][a], in the order 0, 1, m
+    };
+    // The square of centres around a point, and where the point is in it.
+    struct Square {
+        const Cell& sw;
+        const Cell& se;
+        const Cell& nw;
+        const Cell& ne;
+        double fx;
+        double fy;
+
+        double mesh(double Cell::*value) const;
+        double bilinear(double Cell::*value) const;
+    };
+    struct Octave {
+        double per_cell;  // M
+        std::int64_t first_x;
+        std::int64_t first_y;
+        std::int64_t width;
+        std::vector<vec2> gradients;  // tied and scaled, row by row
+    };
+
+    const Cell& cell(int i, int j) const;
+    Square square_at(double u, double v) const;
+    double octave_at(const Octave& octave, double u, double v) const;
+    void add_octave(int octave_level, std::uint64_t detail_seed, double dx_m, vec2 first,
+                    vec2 last);
+
+    CellIndex grid_last_;   // of the whole map
+    CellIndex first_cell_;  // of cells_
+    int width_ = 0;
+    std::vector<Cell> cells_;
+    std::vector<Octave> octaves_;  // from level -2 on
+};
+
+// The same for a single point. To ask for many, make one DetailGround.
+GroundPoint cells_point(const DetailSource& source, double u, double v);
+GroundPoint detail_point(const DetailSource& source, int level, double u, double v);
+
+}  // namespace lm

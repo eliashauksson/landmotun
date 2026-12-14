@@ -1,0 +1,12 @@
+# lm_detail: the ground finer than a cell, made up from a world (M4d). Depends on
+# lm_core and lm_sim, never io, SDL or GL. Outside the stable interface
+# (docs/engine-api.md).
+add_library(lm_detail STATIC
+    ground.cpp
+    ground.hpp
+    tile.cpp
+    tile.hpp)
+
+target_link_libraries(lm_detail
+    PUBLIC lm_core lm_sim
+    PRIVATE lm_options)
