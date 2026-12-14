@@ -261,26 +261,24 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
                                          : "cells only at this distance");
         return;
     }
-    const lm::DrawStats& drawn = views.drawn;
-    if (drawn.no_room_on_gpu) {
+    if (views.drawn.no_room_on_gpu) {
         ImGui::Text("cells only: the GPU could not hold detail");
         return;
     }
     // While tiles are missing, what is drawn nearest to the eye.
-    const bool settled = drawn.detail.settled();
-    const bool full = drawn.detail.full();
-    const int shown = settled ? wanted : std::max(wanted, drawn.detail.near_level);
+    const lm::DetailStats& detail = views.drawn.detail;
+    const int shown = detail.settled() ? wanted : std::max(wanted, detail.near_level);
     if (shown >= 0) {
-        ImGui::Text(full ? "cells only here: no room for detail in this view"
-                         : "cells only, detail coming");
+        ImGui::Text(detail.full() ? "cells only here: no room for detail in this view"
+                                  : "cells only, detail coming");
         return;
     }
     const double spacing_m = std::ldexp(extent.dx, shown);
     const int decimals = spacing_m < 1.0 ? 2 : spacing_m < 10.0 ? 1 : 0;
     ImGui::Text("detail to %.*f m%s", decimals, spacing_m,
-                settled ? ", made up between the cells"
-                : full  ? " here: no room for more in this view"
-                        : " here, more coming");
+                detail.settled() ? ", made up between the cells"
+                : detail.full()  ? " here: no room for more in this view"
+                                 : " here, more coming");
 }
 
 void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,
