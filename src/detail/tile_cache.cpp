@@ -7,6 +7,9 @@
 namespace lm {
 namespace {
 
+// Far more than the looks of one frame go through (some 2000 to 4000 each), and 10 MB.
+constexpr std::size_t most_bounds = 1u << 17;
+
 HeightRange times(HeightRange levels, double exaggeration) {
     return {.min_m = levels.min_m * exaggeration, .max_m = levels.max_m * exaggeration};
 }
@@ -32,6 +35,7 @@ TileCache::TileCache(int tiles, int tiles_per_frame) : tiles_per_frame_(tiles_pe
 
 void TileCache::clear() {
     slot_of_.clear();
+    bounds_.clear();
     free_.clear();
     for (int slot = static_cast<int>(slots_.size()) - 1; slot >= 0; --slot) {
         slots_[static_cast<std::size_t>(slot)] = {};
@@ -39,8 +43,38 @@ void TileCache::clear() {
     }
 }
 
+HeightRange TileCache::bound(const DetailSource& source, PatchId patch) {
+    const auto [found, added] = bounds_.try_emplace(patch);
+    if (added) {
+        found->second = tile_level_bound(source, patch);
+    }
+    return found->second;
+}
+
+bool TileCache::lacks_a_tile(const DetailSource& source, const DetailView& view,
+                             int floor_level) {
+    LodView lod = view.lod;
+    lod.floor_level = floor_level;
+    const HeightRange of_any_tile =
+        times(map_level_bound(view.elevations, view.map.dx, floor_level), view.exaggeration);
+    const auto in_view = [&](PatchId patch, HeightRange drawn) {
+        return patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor);
+    };
+    bool lacking = false;
+    // A square of the floor's own level is not split, so it is a patch of the choice.
+    choose_patches(lod, view.map, [&](PatchId square) {
+        if (lacking || !in_view(square, of_any_tile)) {
+            return false;
+        }
+        lacking = square.level == floor_level && !slot_of_.contains(square) &&
+                  in_view(square, times(bound(source, square), view.exaggeration));
+        return !lacking;
+    });
+    return lacking;
+}
+
 TileCache::Floor TileCache::look(const DetailSource* source, const DetailView& view,
-                                 int floor_level, double widening) const {
+                                 int floor_level, double widening) {
     LodView lod = view.lod;
     lod.floor_level = floor_level;
     const HeightRange of_cells = shown_heights(view.elevations, view.exaggeration);
@@ -50,24 +84,20 @@ TileCache::Floor TileCache::look(const DetailSource* source, const DetailView& v
         return patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor, widening);
     };
     Floor floor;
-    for (const PatchId patch : choose_patches(lod, view.map)) {
-        if (patch.level >= 0) {
-            if (in_view(patch, of_cells)) {
-                floor.patches.push_back(patch);
-            }
-            continue;
-        }
-        // Most patches are out of view at any height: no need to read their cells.
-        if (!in_view(patch, of_any_tile)) {
-            continue;
-        }
-        if (!in_view(patch, times(tile_level_bound(*source, patch), view.exaggeration))) {
+    // Most of the map is out of view at any height: no need to go into it.
+    for (const PatchId patch : choose_patches(
+             lod, view.map, [&](PatchId square) { return in_view(square, of_any_tile); })) {
+        if (!in_view(patch, patch.level >= 0
+                                ? of_cells
+                                : times(bound(*source, patch), view.exaggeration))) {
             continue;
         }
         floor.patches.push_back(patch);
-        ++floor.tiles;
-        if (!slot_of_.contains(patch)) {
-            floor.missing.push_back(patch);
+        if (patch.level < 0) {
+            ++floor.tiles;
+            if (!slot_of_.contains(patch)) {
+                floor.missing.push_back(patch);
+            }
         }
     }
     return floor;
@@ -135,6 +165,9 @@ int TileCache::make(const DetailSource& source, std::span<const PatchId> patches
 
 DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view) {
     ++frame_;
+    if (bounds_.size() > most_bounds) {
+        bounds_.clear();
+    }
     DetailFrame result;
     const int finest = source != nullptr ? detail_finest_level(view.map.dx) : 0;
 
@@ -143,7 +176,11 @@ DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view)
     Floor drawn = look(source, view, drawn_level, 1.0);
     result.needed = drawn.tiles;
     while (!drawn.missing.empty()) {
-        drawn = look(source, view, ++drawn_level, 1.0);
+        ++drawn_level;
+        if (drawn_level < 0 && lacks_a_tile(*source, view, drawn_level)) {
+            continue;
+        }
+        drawn = look(source, view, drawn_level, 1.0);
     }
 
     // 2. The floors below it.

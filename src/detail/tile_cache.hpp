@@ -47,7 +47,7 @@ namespace lm {
 
 inline constexpr int detail_cache_tiles = 4096;
 // The most whose making stays within 4 ms a frame (docs/plans/s46a-plan.md).
-inline constexpr int detail_tiles_per_frame = 32;
+inline constexpr int detail_tiles_per_frame = 16;
 inline constexpr double margin_widening = 1.25;
 
 // The picture a frame is for.
@@ -106,7 +106,13 @@ private:
     };
 
     Floor look(const DetailSource* source, const DetailView& view, int floor_level,
-               double widening) const;
+               double widening);
+    // Whether a tile of the floor's own level is missing from its set. False does not say
+    // that the floor is complete, but true comes quickly, and most floors that are not
+    // complete lack the tiles nearest to the eye.
+    bool lacks_a_tile(const DetailSource& source, const DetailView& view, int floor_level);
+    // tile_level_bound, remembered: every look needs it, and it reads many cells.
+    HeightRange bound(const DetailSource& source, PatchId patch);
     // Marks the cached tiles of a floor as used in this frame and as held. Returns how
     // many were not held already.
     std::size_t hold(const Floor& floor);
@@ -122,6 +128,7 @@ private:
     std::vector<Slot> slots_;
     std::vector<int> free_;  // slots, taken from the back
     std::unordered_map<PatchId, int, PatchHash> slot_of_;
+    std::unordered_map<PatchId, HeightRange, PatchHash> bounds_;
     std::uint64_t frame_ = 0;
     std::uint64_t holding_ = 0;
 };

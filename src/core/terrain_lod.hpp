@@ -70,6 +70,7 @@
 // parents are worked out from the cells, as the coarser side's vertices are.
 // The margins (5 % for m = 1, 3 % for m = 0) are far above the shader's rounding.
 
+#include <functional>
 #include <numbers>
 #include <vector>
 
@@ -142,7 +143,11 @@ int finest_level(const LodView& view, const MapExtent& map);
 double slide(const LodView& view, int level, double distance_m);
 
 // Every patch of the frame, in the picture or not. Their quads cover the mesh once.
-std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map);
+// With in_view, only those for which it holds. It is also asked about the squares that
+// are then split into finer patches, named as patches of their own level, and must hold
+// for one if it holds for any patch inside.
+std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
+                                    const std::function<bool(PatchId)>& in_view = {});
 
 // False if the patch is certainly not in the picture: the box of its ground and
 // drawn_heights, which must hold every height it is drawn at, is wholly outside one side

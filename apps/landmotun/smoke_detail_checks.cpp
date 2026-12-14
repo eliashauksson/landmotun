@@ -7,7 +7,9 @@
 namespace {
 
 constexpr int most_detail_frames = 300;
-constexpr float to_lowest_px = -2000.0f;  // a drag that ends at the lowest elevation
+// A drag from the window's middle that ends at the lowest elevation, inside the window:
+// with the pointer outside it, Dear ImGui would read the real one.
+constexpr float to_lowest_px = -360.0f;
 
 }  // namespace
 

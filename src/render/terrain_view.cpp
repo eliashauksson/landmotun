@@ -143,6 +143,9 @@ void TerrainRenderer::upload_tile(const DetailFrame::Made& made) {
                      static_cast<float>(a)};
     };
     std::array<std::vector<Texel>, 2> texels;
+    for (std::vector<Texel>& one : texels) {
+        one.reserve(made.tile.vertices.size());
+    }
     for (const TileVertex& vertex : made.tile.vertices) {
         const TileValues& own = vertex.own;
         texels[0].push_back(texel(own.ground_m, own.level_m, own.water_depth_m, own.sand));

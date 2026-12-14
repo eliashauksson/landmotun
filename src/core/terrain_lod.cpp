@@ -1,7 +1,6 @@
 #include "core/terrain_lod.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 
 namespace lm {
@@ -35,7 +34,8 @@ double distance_to(const LodView& view, const MapExtent& map, const CellBox& box
 
 // Adds what is drawn of node (level, x, y) (CHOICE), the quarters nearest to the eye
 // first.
-void choose_in_node(const LodView& view, const MapExtent& map, int level, int x, int y,
+void choose_in_node(const LodView& view, const MapExtent& map,
+                    const std::function<bool(PatchId)>& in_view, int level, int x, int y,
                     std::vector<PatchId>& patches) {
     const WorldPoint middle = cell_place(map, cells_of({level, 2 * x + 1, 2 * y + 1}, map).first);
     const int east = view.eye.x > middle.x ? 1 : 0;
@@ -48,8 +48,11 @@ void choose_in_node(const LodView& view, const MapExtent& map, int level, int x,
         if (box.first.x >= box.last.x || box.first.y >= box.last.y) {
             continue;  // no quads
         }
+        if (in_view && !in_view(quarter)) {
+            continue;
+        }
         if (level > view.floor_level && distance_to(view, map, box) < range_m(view, level - 1)) {
-            choose_in_node(view, map, level - 1, quarter.x, quarter.y, patches);
+            choose_in_node(view, map, in_view, level - 1, quarter.x, quarter.y, patches);
         } else {
             patches.push_back(quarter);
         }
@@ -129,34 +132,37 @@ double slide(const LodView& view, int level, double distance_m) {
     return std::clamp((of_range - slide_start) / (slide_end - slide_start), 0.0, 1.0);
 }
 
-std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map) {
+std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
+                                    const std::function<bool(PatchId)>& in_view) {
     std::vector<PatchId> patches;
-    choose_in_node(view, map, view.top_level, 0, 0, patches);
+    choose_in_node(view, map, in_view, view.top_level, 0, 0, patches);
     return patches;
 }
 
 bool patch_in_view(PatchId patch, const MapExtent& map, HeightRange drawn_heights,
                    const mat4& view_projection, vec3 anchor, double widening) {
     const CellBox box = cells_of(patch, map);
-    // How many of the box's corners are outside each plane: left, right, bottom, top
-    // and near. The depth is reversed, so nearer than the near plane is z > w.
-    std::array<int, 5> outside{};
-    for (const double u : {box.first.x, box.last.x}) {
-        for (const double v : {box.first.y, box.last.y}) {
-            const WorldPoint at = cell_place(map, {u, v});
-            for (const double z : {drawn_heights.min_m, drawn_heights.max_m}) {
-                const vec4 clip =
-                    view_projection * vec4{at.x - anchor.x, at.y - anchor.y, z - anchor.z, 1.0};
-                const double side = widening * clip.w;
-                outside[0] += clip.x < -side ? 1 : 0;
-                outside[1] += clip.x > side ? 1 : 0;
-                outside[2] += clip.y < -side ? 1 : 0;
-                outside[3] += clip.y > side ? 1 : 0;
-                outside[4] += clip.z > clip.w ? 1 : 0;
-            }
-        }
-    }
-    return std::find(outside.begin(), outside.end(), 8) == outside.end();
+    const WorldPoint low = cell_place(map, box.first);
+    const WorldPoint high = cell_place(map, box.last);
+    const mat4& m = view_projection;
+    // Whether some corner has sign * clip[row] + share * clip.w at or above 0. That is
+    // linear in the position, so each axis gives its greater end.
+    const auto some_inside = [&](int row, double sign, double share) {
+        const auto along = [&](int axis) { return sign * m.at(row, axis) + share * m.at(3, axis); };
+        const auto greatest = [&](int axis, double from, double to) {
+            return std::max(along(axis) * from, along(axis) * to);
+        };
+        return greatest(0, low.x - anchor.x, high.x - anchor.x) +
+                   greatest(1, low.y - anchor.y, high.y - anchor.y) +
+                   greatest(2, drawn_heights.min_m - anchor.z, drawn_heights.max_m - anchor.z) +
+                   along(3) >=
+               0.0;
+    };
+    // Left, right, bottom, top and near. The depth is reversed, so nearer than the near
+    // plane is z > w.
+    return some_inside(0, 1.0, widening) && some_inside(0, -1.0, widening) &&
+           some_inside(1, 1.0, widening) && some_inside(1, -1.0, widening) &&
+           some_inside(2, -1.0, 1.0);
 }
 
 PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
