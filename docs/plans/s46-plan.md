@@ -110,7 +110,8 @@ struct TileVertex { TileValues own; TileValues next; };
 struct Tile {
     PatchId patch;
     std::vector<TileVertex> vertices;  // (patch_quads + 1)^2, row by row from the south-west
-    HeightRange levels;                // of own.level_m, true metres
+    HeightRange levels;                // of own.level_m and next.level_m, true metres: a sliding
+                                       // vertex is drawn between the two (S46a culls by it)
 };
 Tile make_tile(const DetailSource&, PatchId patch);                         // level < 0, at least one quad
 std::vector<Tile> make_tiles(const DetailSource&, std::span<const PatchId>);  // parallel_for, one tile a chunk
@@ -144,20 +145,22 @@ See "Tests".
 
 ## Tests
 
-Maps: `check-64` generated and after a 10 kyr run (lakes, sea, sediment, layers); a 40 x 40 grid of random heights within +-50 m, all dry ("rough"); small hand-made grids with a lake and a coast; sizes 2 x 2, 65 x 70, 130 x 3.
+Maps: `check-64` generated and after a 10 kyr run (lakes, sea, sediment, layers; its cells are 800 m, so its finest level is -10); a 24 x 24 grid of 100 m cells with random heights within +-50 m, all dry ("rough", finest level -7); a 24 x 24 grid of 12.5 m cells (finest level -4); small hand-made grids with a lake and a coast; sizes 2 x 2, 65 x 70, 130 x 3.
+
+Cost: the finest octave of a level has 4^(-level - 1) lattice cells per cell, and the debug build runs with sanitizers. So every case that integrates over cells names its cells and levels: all levels to the finest only on the 12.5 m grid and on nine cells of the rough grid; on `check-64` levels -1 to -4 on every fifth cell. No single case should take over about 10 s in debug; say what each took.
 
 - Seed: round trip through a snapshot file; a file without the scalars gives 0 and the flag; one scalar alone, a fraction or 2^32 is refused; `world_difference` says "seed"; `generate_world` sets it.
 - `level_vertices` and `level_vertex_cell` at levels 2, 0, -1, -7; the last vertex is the last cell's centre.
 - The cells' mesh equals `patch_vertex` of level 0 at the centres and is straight on each triangle.
 - Curved pieces: Simpson's rule on the 3 x 3 points of a cell (centre, borders, corners) gives z to 1e-9 m; a plane is reproduced away from the edge; both cells give the same value on a shared border (to rounding); the 0.625 bound holds on the rough grid, a checkerboard and a spike.
-- Noise: each octave's mean over every cell is 0 to 1e-12 of its size, by 4-point Gauss-Legendre per lattice cell (exact for its polynomials); breaking TIED makes it fail (try once); an octave is exactly 0 at the coarser level's vertices; it stays within `detail_octave_bound`; it is not 0 everywhere.
-- THE MEAN: for every cell with no wet cell within two, the Gauss mean of `detail_point` at the finest level is z to 1e-9 m, on all maps.
-- Tiles' mean: the trapezoid mean of the finest level's vertices over such a cell is within 0.05 m of z; the worst per level is printed for the summary.
+- Noise: each octave's mean over each of those cells is 0 to 1e-12 of its size, by 4-point Gauss-Legendre per lattice cell (exact for its polynomials); breaking TIED makes it fail (try once); an octave is exactly 0 at the coarser level's vertices; it stays within `detail_octave_bound`; it is not 0 everywhere.
+- THE MEAN: for those cells with no wet cell within two, the Gauss mean of `detail_point` is z to 1e-9 m at the levels named above.
+- Tiles' mean: the trapezoid mean of the vertices of level -7 over each of the rough grid's nine cells (16 tiles a cell) is within 0.05 m of z; the worst per level from -1 to -7 is printed for the summary.
 - LEVELS: `detail_point(K) - detail_point(K + 1)` is octave K; for K <= -2 a tile's `next` ground, level, depth and sand equal its `own` at the shared vertices, bit for bit.
 - Shores: in a square with a wet corner, ground, level, depth, sand and slopes are the cells' mesh exactly; inside a lake the level is the lake's; roughness is 0 there, and hard > soft > sediment, steep > flat elsewhere.
 - Same bits: `make_tile` twice; `make_tiles` on 1, 2 and 8 threads; every vertex of a tile equals `detail_point`.
 - Edges: two tiles of one level give all twelve values alike on their shared edge; a tile's `next` equals the coarser tile's `own` there, all six; level -1's `next` is level 0's vertex.
-- `tile_level_bound` holds every tile's levels.
+- `tile_level_bound` holds every tile's levels, `next` included (at level -1 those are the cells' drawn levels).
 - Odd grids: tiles past the grid's end hold the last vertex; a patch without quads is refused.
 - `detail_finest_level`: 100 m -> -7, 50 -> -6, 12.2 -> -4, 1 -> 0, 0.5 -> 0, 1e6 -> -14.
 - `lmcli tile` writes the bits of `make_tile` (run through `LM_LMCLI`, as `test_sim_thread` does).
