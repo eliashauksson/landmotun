@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (14 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13; three steps added 2026-12-14)
+## M4d: Zoom into detail (15 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -788,6 +788,8 @@ Split 2026-12-13 at S45's plan session: the depth range, the closer camera and t
 Split 2026-12-14 at S46's plan session: the seed, the detail library and its tests are S46, drawing it S46a; S46b (shores) keeps its name. S46's "Decide at the start" choices were made there and are written under the two steps; the plans are `docs/plans/s46-plan.md` and `docs/plans/s46a-plan.md`.
 
 Three steps added and approved 2026-12-14, from what the user found when trying S46a: detail vanishes while orbiting and zooming (S46c), is missing while a run plays (S46d), and is plainly noise (S47b). The order is the order below: S46a, S46c, S46b, S46d, S47, S47b, S48, ... Shores come before detail during a run because the bare ground beside water shows on every new map.
+
+A fourth step added 2026-12-14, also from trying S46a: in 3D a river does not show that it carries more water after a confluence. S46e gives the painted rivers a width, in an accurate and a scenic look (`PLAN.md`, decision log), and S47 uses its width law. It comes between S46d and S47, but needs none of S46c, S46b and S46d, so it can be moved forward.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -886,14 +888,36 @@ Added 2026-12-14 after the user tried S46a. Needs S46c.
 - **Tests:** a run's results are the same bytes with detail on and off; a picture is never drawn with the tiles of another; a run with the switch off draws as today; a smoke check that a playing run reaches a level below 0.
 - **Done when:** the tests pass; pictures and steps per second at 512² and 4096², close up and from afar, are measured with detail on and off; you have watched a run close up.
 
+### S46e: River widths, accurate and scenic
+Added 2026-12-14 after the user tried S46a; built before S47.
+- **Tasks:** the rivers painted in the 3D view get a width and a colour that follow their discharge, so that a river is seen to grow where others join it. A switch chooses between two looks: accurate, with realistic widths, and scenic, with wider ones. Today `river_coverage` (RIVERS, `core/view3d.hpp`) draws every river one cell wide, at least 1.5 pixels, in one colour; the drainage area only decides whether there is a river.
+- **Decide at the start:**
+  - The width law, from a source that has been read (S38 found none; `docs/research/m4b-m4c-methods.md`, C52). Expected form `w = a Q^0.5`. Check which discharge a source means: the world has only a yearly mean (area times rain), while many laws are for the bankfull flow, which is larger. Check also the range it was fitted on: the whole default map drains at most 83 m³/s. Places to start: Leopold & Maddock 1953 (USGS PP 252), Dunne & Jerolmack 2020, Erikson et al. 2024.
+  - How the scenic width follows from the accurate one (recommended: the same law times one constant factor, about 10, so that rivers keep their proportions: two equal ones that join give one 1.4 times as wide in both looks). With `a = 4`, a placeholder without a source, and 1 m of rain a year:
+
+    | Drainage area | Discharge | Accurate | Scenic, x 10 |
+    |---|---|---|---|
+    | 1 km² | 0.03 m³/s | 0.7 m | 7 m |
+    | 100 km² | 3.2 m³/s | 7 m | 70 m |
+    | 1000 km² | 32 m³/s | 23 m | 230 m |
+
+  - What the accurate look shows where a river is thinner than a pixel, which is every river with the whole default map in view, at some 50 m a pixel (recommended: a thin line of a fixed least width, as a symbol, with the size told by the colour; the true width takes over on the way in). Whether the scenic look has the same least width.
+  - The colour (recommended: light to dark blue by the logarithm of the discharge, on a fixed scale, so that a river keeps its colour when the map's largest one changes; the 2D map's scale ends at the largest area).
+  - Which look the app starts with (recommended: scenic), and that the choice is a view setting like the exaggeration, not saved in configs or snapshots.
+  - What else belongs to a look. Recommended: nothing in this step. The vertical exaggeration keeps its own control, and the 2D map, which colours whole cells, stays as it is.
+- **Watch out for:** the coverage exists twice (`core/view3d.cpp`, `terrain.frag`) and changes together, with new constants as uniforms; widths are in metres and coverage in cells, so a cell of 10 m can have a river many cells wide, while the shader's search grows with the square of the reach (`river_max_reach_cells`, 1.5 now): give the width a cap in cells, say where it bites, and measure; the shader has the drainage area but not the rain, which a run can change; a segment has one width, so where rivers join the line steps from one width to the next; a wide line is painted on the ground, also up valley sides, and covers narrower ones beside it; water lines on ground finer than a cell still follow D8 until S47; rivers on delta plains still run side by side (known limit), which the scenic width will show more; the frame must say which look is drawn when widths are not true, as it does for the exaggeration.
+- **Tests:** `ctest` for the width law (values, units, rain, the cap) and for the coverage of segments of different widths; below a confluence the line is wider than each river above it, in both looks, where neither the least width nor the cap applies; a `--check-shading` scene with a confluence and rivers of different sizes, in both looks, shown to fail when broken; `--smoke` for the switch; `--frame-times` in both looks.
+- **Done when:** the tests and checks pass; the frame times at 4096² are within S45's target in both looks; you have followed a river down past a confluence in both looks, from afar and close up, and accept them.
+
 ### S47: River channels
 - **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge, with water in them.
 - **Decide at the start:**
   - How a channel follows D8 without its 45° zigzags (recommended: a smoothed line through the cells' centres, made once for the world and shared by all tiles, with junctions kept).
-  - The width and depth laws (`w ∝ Q^0.5` is an assumption: S38 found no width law to follow).
-  - What a river cell's height is: the solver treats it as the bed's profile, the mean rule as the cell's average. With `w = a Q^0.5` and `a` of a few metres (verify), a river of a few hundred m³/s is as wide as a 100 m cell, and what is cut cannot be made up inside the cell. Say which rivers keep the mean and what holds for wider ones.
+  - The depth law. The width law is S46e's, not a second one.
+  - What the scenic look shows close up (recommended: the channel is cut with the accurate width in both looks, since one ten times too wide could not keep the cells' means, and the scenic widening fades out on the way in, so that both looks end in the same channel).
+  - What a river cell's height is: the solver treats it as the bed's profile, the mean rule as the cell's average. With S46e's width law, and `a` of a few metres (verify), a river of a few hundred m³/s is as wide as a 100 m cell, and what is cut cannot be made up inside the cell. Say which rivers keep the mean and what holds for wider ones.
   - The smallest river that gets a channel (recommended: a constant of its own, not the view's river threshold).
-  - What draws the water in a channel, and where the painted line (`river_coverage`: one cell wide and at least 1.5 pixels) hands over to it. The painted line follows the view's river threshold (`MapRenderer::river_threshold_m2`, 1 km² at the start) and the channel would not, so say what stands in for a channel that has no painted line, and what a painted line without a channel ends in; otherwise channels appear from nowhere, against the levels rule.
+  - What draws the water in a channel, and where the painted line (`river_coverage`, with S46e's widths) hands over to it, in each look. The painted line follows the view's river threshold (`MapRenderer::river_threshold_m2`, 1 km² at the start) and the channel would not, so say what stands in for a channel that has no painted line, and what a painted line without a channel ends in; otherwise channels appear from nowhere, against the levels rule.
 - **Watch out for:** a channel must fall downstream across tile and cell borders; cutting it must be made up elsewhere in the cell, or the mean fails; a smoothed line leaves the D8 cells and crosses the ones beside them, which can be higher; a mouth meets S46b's shore, and a lake's outflow starts at its spill; below a lake that has filled the routing changes in most steps (Known limits), so channels there jump; rivers on plains run side by side (known limit), which will show close up; the two views draw rivers differently (`docs/conventions.md`). M8 will pour the grid's discharge into these channels: whether one carries its discharge at its slope is written down, not built.
 - **Tests:** channels continue across tiles; the bed never rises downstream, on hand-made cases and on a generated map; the cell's mean still holds where the plan says it does, with a river wider than a cell among the cases.
 - **Done when:** the tests pass and you have followed a river from its head to the sea.

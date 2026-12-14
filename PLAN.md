@@ -44,6 +44,7 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-11 | **M4b is closed though rivers on plains do not merge; M4c waits; M4d goes next**, then M5 (S44) | Hillslopes, the comparison with real land and the ledger meet M4b's check; fewer rivers side by side does not (2.8 to 3.6 crossings per 10 km against 1.0 to 1.9 real; S43). M4c's start condition is not met. Replaces "M4d comes after M4c" above and "right after M4b" for M4c: M4d's channels follow the grid's drainage, without a centreline. |
 | 2026-12-11 | **Dependence on the time step and cell size is a known limit**, not fixed at S44 | It returned mainly with S42's creep `D = 0.2`, which was set so that hillslopes match real ones, and the mechanism is not shown (`docs/studies/s43-study.md`). |
 | 2026-12-13 | **Big picture: one world from planet to a 100 × 100 m patch, at any time speed** (§4.1) | Wished by the user as a long-term direction. Changes no milestone or its order. |
+| 2026-12-14 | **The 3D view gets two looks, an accurate and a scenic one**, starting with rivers: realistic widths in the accurate look, wider ones in the scenic (S46e) | Wished by the user. Today all rivers are drawn equally wide, so one does not show that it grows where others join it, and true widths are under a pixel with the whole map in view. A look changes the picture, never the world. What else differs between the looks is open. |
 
 ---
 

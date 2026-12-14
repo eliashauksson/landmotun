@@ -74,6 +74,7 @@ S46a (the 3D view draws the finer ground), the fourth step of M4d, is done and m
 - S46: the world keeps its seed (two snapshot scalars); `lm_detail` makes ground finer than a cell from the world, the seed and the place (`detail/ground.hpp`), as points and as tiles of 33 x 33 vertices, with each cell's height as its mean away from water; `lmcli tile` and `lmcli detail` write it. 531 tests. Approved 2026-12-14.
 - S46a: the 3D view draws the ground finer than a cell near the camera, level by level from tiles on the GPU (`detail/tile_cache.hpp`, FRAME), down to points 0.78 m apart on 100 m cells; a switch draws the cells alone, as a playing run does; the camera comes to 50 m and stays above the ground. 544 tests. Approved 2026-12-14.
 - M4d: three steps added after the user tried S46a (between S46a and S46c, documents only): S46c, detail that stays; S46d, detail while a run plays; S47b, gullies on the hillsides. M4d has 14 steps. 544 tests. Approved 2026-12-14.
+- M4d: S46e added after the user tried S46a (documents only): the painted rivers in 3D get a width and a colour from their discharge, in an accurate and a scenic look; S47 uses its width law. It comes before S47 and needs none of S46b to S46d. M4d has 15 steps. 544 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
