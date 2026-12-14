@@ -692,3 +692,11 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Decided** (user): S46c makes a missing tile coarsen only its own place, S46d draws a run with detail, S47b replaces the noise on slopes with gullies. Order: S46c, S46b, S46d, S47, S47b, S48; shores (S46b) come before S46d since the bare ground beside water shows on every new map.
   - Models: written in S46a's execute session, Opus/high, advisor off. Review rounds before approval: 2.
   - Not checked: nothing was built; the methods named in the steps are recommendations, and no source was looked up for S47b.
+- M4d, S46e added (between S46a and S46c, documents only): approved 2026-12-14. 544 tests, passing in debug on `main`. No code, config or snapshot change.
+  - **Asked** (user, after trying S46a): rivers look plain in 3D; one does not show that it carries more water after a confluence.
+  - **Found:** `river_coverage` uses the drainage area only for the threshold, so every river has one width and one colour; S47 would have given widths close up only.
+  - **Decided** (user): two looks, an accurate one with realistic river widths and a scenic one with wider rivers (`PLAN.md`, decision log). S46e builds them for the painted rivers, before S47. The rest of S46e's choices are recommendations, for its plan session.
+  - **Written:** `IMPLEMENTATION.md` (S46e; S47 takes its width law and says what the scenic look shows close up; M4d has 15 steps), `PLAN.md`, `STATUS.md`.
+  - **Reviews:** no `/code-review`; `/simplify` skipped (under 500 lines).
+  - Models: one session, Opus, advisor off. Review rounds before approval: 1.
+  - Not checked: nothing was built; no width law with a source was found (two searches; the three papers named in the step were not read), so the widths in its table use a placeholder factor; the scenic factor of 10 and the frame time of wide lines are not tried.
