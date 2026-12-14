@@ -204,7 +204,7 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
     stale_ = false;  // also after a failure, which would only repeat
     lock.unlock();
     Picture picture;
-    const auto failure = failure_of("Picture", [&] {
+    auto failure = failure_of("Picture", [&] {
         const auto start = Clock::now();
         if (last_picture_) {
             picture.since_last_s =
@@ -221,18 +221,25 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
                                      map.world.forcing.rain_m_per_yr, timings));
         water_ = map.water;
         picture.water_s = seconds_since(water);
-        const auto detail = Clock::now();
-        add_detail(picture);
+    });
+    const bool map_made = !failure;
+    if (map_made) {
+        const auto start = Clock::now();
+        failure = failure_of("Detail", [&] { add_detail(picture); });
+        if (failure) {
+            picture.detail.reset();  // the map is still good
+        }
         const auto made = Clock::now();
-        last_picture_ = {made, picture.detail ? made - detail : Clock::duration::zero()};
+        last_picture_ = {made, picture.detail ? made - start : Clock::duration::zero()};
         picture.detail_s =
             std::chrono::duration<double>(last_picture_->detail_took).count();
-    });
+    }
     picture.step_s = step_s_;
     lock.lock();
     if (failure) {
         fail(*failure);
-    } else if (!adopted_) {  // else it shows a world that has been replaced
+    }
+    if (map_made && !adopted_) {  // else it shows a world that has been replaced
         picture.steps = steps_;
         picture_ = std::move(picture);
     }

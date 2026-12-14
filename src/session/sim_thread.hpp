@@ -43,7 +43,7 @@
 // stepped is always the one shown.
 //
 // ERRORS. Nothing thrown on the worker escapes it. It is reported once by
-// poll(), and the run is paused.
+// poll(), and the run is paused. A picture whose detail fails is shown without it.
 //
 // QUITTING. The destructor waits for the step, picture or new map in progress;
 // none of them can be interrupted.

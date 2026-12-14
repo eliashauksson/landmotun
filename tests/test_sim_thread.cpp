@@ -383,6 +383,24 @@ TEST_CASE("sim thread: a picture brings the detail of its own map if it is wante
     REQUIRE_FALSE(seen.picture->detail);
 }
 
+TEST_CASE("sim thread: a picture whose detail fails is shown without it", "[session]") {
+    const lm::Config config = check_config();
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    lm::WantedDetail wanted = camera_over(0.0, 0.0);
+    wanted.near_level = -99;  // there is no such level
+    sim.want_detail(wanted);
+    sim.play(lm::run_settings(config));
+    Seen seen;
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.size() == 1);
+    REQUIRE(seen.errors[0].starts_with("Detail failed"));
+    REQUIRE(seen.picture);
+    REQUIRE_FALSE(seen.picture->detail);
+    REQUIRE(seen.picture->steps == seen.status.steps);
+    check_same(seen.picture->map.world, run_alone(config, seen.status.steps));
+}
+
 // After a picture with detail the next one is held back, and then waits for no step.
 TEST_CASE("sim thread: a run that waits for its next step still shows the last one",
           "[session]") {
