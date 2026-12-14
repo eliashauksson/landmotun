@@ -793,7 +793,7 @@ A fourth step added 2026-12-14, also from trying S46a: in 3D a river does not sh
 
 A second speed step added and approved 2026-12-14, at the user's request, between S46e and S47. It comes after S46d, so that runs are measured as the app then plays them, with detail made on the same thread pool. It needs none of the steps before it otherwise, and none needs it.
 
-An accuracy review added 2026-12-14 at the user's request, between S46e and speed step 2. It comes before the speed step, so that no code is made faster that is about to be replaced, and before S47, whose channels are cut along the simulated rivers.
+An accuracy review added and approved 2026-12-14, at the user's request, between S46e and speed step 2. It comes before the speed step, so that no code is made faster that is about to be replaced, and before S47, whose channels are cut along the simulated rivers.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
