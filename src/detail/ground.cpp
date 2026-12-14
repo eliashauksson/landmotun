@@ -1,0 +1,317 @@
+#include "detail/ground.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cassert>
+#include <cmath>
+#include <numbers>
+#include <stdexcept>
+#include <utility>
+
+#include "core/rng.hpp"
+#include "core/view3d.hpp"
+#include "sim/noise.hpp"
+
+namespace lm {
+namespace {
+
+int floor_int(double value) { return static_cast<int>(std::floor(value)); }
+
+// M, the lattice cells of octave L along a cell.
+int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
+
+// W of THE CURVED PIECES, from z-2 to z2.
+std::array<double, 5> curved_weights(double t) {
+    // What each of the quartic's five conditions adds: its heights and slopes at the
+    // two borders, as a cubic has them, less a hump that takes away the mean it brings,
+    // and the mean itself.
+    const double r = 1.0 - t;
+    const double hump = 30.0 * t * t * r * r;  // of mean 1, level 0 at both borders
+    const double height0 = (1.0 + 2.0 * t) * r * r - hump / 2.0;
+    const double height1 = (1.0 + 2.0 * r) * t * t - hump / 2.0;
+    const double slope0 = t * r * r - hump / 12.0;
+    const double slope1 = hump / 12.0 - r * t * t;
+    return {(slope0 - height0) / 12.0,
+            (7.0 * height0 - height1 - 15.0 * slope0 + slope1) / 12.0,
+            (7.0 * (height0 + height1) + 15.0 * (slope0 - slope1)) / 12.0 + hump,
+            (7.0 * height1 - height0 + 15.0 * slope1 - slope0) / 12.0,
+            (-slope1 - height1) / 12.0};
+}
+
+// The part of the map that a box of cells needs, as fields for the functions of
+// core/view3d.hpp. Those hold a neighbour at the field's edge, so the window reaches
+// further than what is asked of it, except at the map's own edges.
+struct Window {
+    CellIndex first;
+    Field2D<double> ground;
+    Field2D<double> water;
+
+    Window(const DetailSource& source, CellIndex from, CellIndex to)
+        : first(from),
+          ground(to.i - from.i + 1, to.j - from.j + 1, source.ground->dx()),
+          water(ground) {
+        for (int j = 0; j < ground.ny(); ++j) {
+            for (int i = 0; i < ground.nx(); ++i) {
+                const std::size_t k = source.ground->index(from.i + i, from.j + j);
+                ground(i, j) = source.ground->values()[k];
+                water(i, j) =
+                    drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+            }
+        }
+    }
+
+    bool wet_around(int i, int j) const {
+        for (int dj = -1; dj <= 1; ++dj) {
+            for (int di = -1; di <= 1; ++di) {
+                if (water(std::clamp(i + di - first.i, 0, ground.nx() - 1),
+                          std::clamp(j + dj - first.j, 0, ground.ny() - 1)) != 0.0) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+};
+
+// r of a cell that is inland.
+double cell_roughness(const DetailSource& source, std::size_t k, double sand, double slope) {
+    const bool hard = !source.geology->uniform() &&
+                      is_hard_rock(rock_k_factor_at(*source.bedrock, *source.geology, k));
+    const double material = mix(hard ? rough_hard : rough_soft, rough_sediment, sand);
+    return material * (rough_flat_share + (1.0 - rough_flat_share) *
+                                              std::min(slope / rough_steep_slope, 1.0));
+}
+
+}  // namespace
+
+DetailSource detail_source(const World& world, const Field2D<double>& ground,
+                           const DepressionFill& fill) {
+    if (!(same_grid(ground, world.bedrock) && same_grid(ground, world.sediment) &&
+          same_grid(ground, fill.lake_depth) && same_grid(ground, fill.sea))) {
+        throw std::invalid_argument("detail_source: the fields are on different grids");
+    }
+    check_geology(world.geology, world.bedrock);
+    return {.ground = &ground,
+            .lake_depth = &fill.lake_depth,
+            .sea = &fill.sea,
+            .sediment = &world.sediment,
+            .bedrock = &world.bedrock,
+            .geology = &world.geology,
+            .seed = world.seed};
+}
+
+int detail_finest_level(double dx_m) {
+    int level = 0;
+    for (double spacing = dx_m; spacing > detail_finest_spacing_m && level > detail_deepest_level;
+         spacing /= 2.0) {
+        --level;
+    }
+    return level;
+}
+
+double detail_octave_bound(double dx_m, int octave_level) {
+    return std::numbers::sqrt2 / 2.0 * (dx_m / lattice_cells(octave_level)) * rough_hard;
+}
+
+DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, vec2 last) {
+    if (level >= 0 || level < detail_deepest_level) {
+        throw std::invalid_argument("DetailGround: the level must be -14 to -1");
+    }
+    const Field2D<double>& ground = *source.ground;
+    grid_last_ = {ground.nx() - 1, ground.ny() - 1};
+    const auto inside = [this](int i, int j) {
+        return CellIndex{std::clamp(i, 0, grid_last_.i), std::clamp(j, 0, grid_last_.j)};
+    };
+    // The squares of the points start at cell floor(u) and end a cell further. A lattice
+    // point just past the last point can be on the next square's edge, hence 2.
+    first_cell_ = inside(floor_int(first.x), floor_int(first.y));
+    const CellIndex last_cell = inside(floor_int(last.x) + 2, floor_int(last.y) + 2);
+    // Each cell's curved piece needs the 5 x 5 around it.
+    Window window(source, inside(first_cell_.i - 2, first_cell_.j - 2),
+                        inside(last_cell.i + 2, last_cell.j + 2));
+    width_ = last_cell.i - first_cell_.i + 1;
+    cells_.reserve(static_cast<std::size_t>(width_) *
+                   static_cast<std::size_t>(last_cell.j - first_cell_.j + 1));
+    for (int j = first_cell_.j; j <= last_cell.j; ++j) {
+        for (int i = first_cell_.i; i <= last_cell.i; ++i) {
+            const std::size_t k = ground.index(i, j);
+            const int wi = i - window.first.i;
+            const int wj = j - window.first.j;
+            const double z = window.ground(wi, wj);
+            const double sand = sand_share(source.sediment->values()[k]);
+            const vec2 slopes = mesh_slopes(window.ground, wi, wj, 1);
+            const bool inland = !window.wet_around(i, j);
+            const double slope = std::sqrt(slopes.x * slopes.x + slopes.y * slopes.y);
+            cells_.push_back(
+                {.ground_m = z,
+                 .level_m = drawn_level(z, window.water(wi, wj)),
+                 .water_depth_m = vertex_water_depth(window.ground, window.water, wi, wj, 1),
+                 .sand = sand,
+                 .slope_x = slopes.x,
+                 .slope_y = slopes.y,
+                 .inland = inland ? 1.0 : 0.0,
+                 .rough = inland ? cell_roughness(source, k, sand, slope) : 0.0});
+        }
+    }
+    first_height_ = window.first;
+    heights_ = std::move(window.ground);
+    const std::uint64_t detail_seed =
+        splitmix64_mix(source.seed ^ 0x64657461696c5f5fULL);  // "detail__"
+    for (int octave_level = -2; octave_level >= level; --octave_level) {
+        add_octave(octave_level, detail_seed, ground.dx(), first, last);
+    }
+}
+
+void DetailGround::add_octave(int octave_level, std::uint64_t detail_seed, double dx_m,
+                              vec2 first, vec2 last) {
+    const std::int64_t per_cell = lattice_cells(octave_level);
+    const double m = static_cast<double>(per_cell);
+    const auto lattice = [m](double at) {
+        return static_cast<std::int64_t>(std::floor((at + 0.5) * m));
+    };
+    Octave octave{.per_cell = m,
+                  .first_x = lattice(first.x),
+                  .first_y = lattice(first.y),
+                  .width = lattice(last.x) + 2 - lattice(first.x),
+                  .gradients = {}};
+    const std::int64_t end_x = octave.first_x + octave.width;
+    const std::int64_t end_y = lattice(last.y) + 2;
+    octave.gradients.reserve(static_cast<std::size_t>(octave.width * (end_y - octave.first_y)));
+    const std::uint64_t seed = splitmix64_mix(
+        detail_seed + static_cast<std::uint64_t>(-octave_level - 1) * SplitMix64::increment);
+    for (std::int64_t iy = octave.first_y; iy < end_y; ++iy) {
+        for (std::int64_t ix = octave.first_x; ix < end_x; ++ix) {
+            const auto& g = noise_gradients[noise_lattice_hash(ix, iy, seed) >> 60];
+            const double size = dx_m / m * roughness(static_cast<double>(ix) / m - 0.5,
+                                                     static_cast<double>(iy) / m - 0.5);
+            // TIED.
+            octave.gradients.push_back({ix % per_cell == 0 ? 0.0 : g[0] * size,
+                                        iy % per_cell == 0 ? 0.0 : g[1] * size});
+        }
+    }
+    octaves_.push_back(std::move(octave));
+}
+
+const DetailGround::Cell& DetailGround::cell(int i, int j) const {
+    const int column = std::clamp(i, 0, grid_last_.i) - first_cell_.i;
+    const int row = std::clamp(j, 0, grid_last_.j) - first_cell_.j;
+    assert(column >= 0 && column < width_ && row >= 0);
+    const std::size_t k = static_cast<std::size_t>(row) * static_cast<std::size_t>(width_) +
+                          static_cast<std::size_t>(column);
+    assert(k < cells_.size());
+    return cells_[k];
+}
+
+DetailGround::Square DetailGround::square_at(double u, double v) const {
+    const int i = floor_int(u);
+    const int j = floor_int(v);
+    return {.sw = cell(i, j),
+            .se = cell(i + 1, j),
+            .nw = cell(i, j + 1),
+            .ne = cell(i + 1, j + 1),
+            .fx = u - i,
+            .fy = v - j};
+}
+
+double DetailGround::Square::mesh(double Cell::*value) const {
+    if (fx + fy <= 1.0) {
+        return sw.*value + fx * (se.*value - sw.*value) + fy * (nw.*value - sw.*value);
+    }
+    return ne.*value + (1.0 - fx) * (nw.*value - ne.*value) +
+           (1.0 - fy) * (se.*value - ne.*value);
+}
+
+double DetailGround::Square::bilinear(double Cell::*value) const {
+    return mix(mix(sw.*value, se.*value, fx), mix(nw.*value, ne.*value, fx), fy);
+}
+
+double DetailGround::dryness(double u, double v) const {
+    return square_at(u, v).bilinear(&Cell::inland);
+}
+
+double DetailGround::roughness(double u, double v) const {
+    return square_at(u, v).bilinear(&Cell::rough);
+}
+
+vec2 DetailGround::cells_slopes(double u, double v) const {
+    const Square square = square_at(u, v);
+    return {square.mesh(&Cell::slope_x), square.mesh(&Cell::slope_y)};
+}
+
+GroundPoint DetailGround::cells_mesh(double u, double v) const {
+    const Square square = square_at(u, v);
+    return {.ground_m = square.mesh(&Cell::ground_m),
+            .level_m = square.mesh(&Cell::level_m),
+            .water_depth_m = square.mesh(&Cell::water_depth_m),
+            .sand = square.mesh(&Cell::sand)};
+}
+
+double DetailGround::curved_piece(double u, double v) const {
+    const int i = floor_int(u + 0.5);
+    const int j = floor_int(v + 0.5);
+    const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
+    const std::array<double, 5> along_y = curved_weights(v - j + 0.5);
+    // Only at the map's own edges is a cell held.
+    std::array<int, 5> columns{};
+    for (int p = 0; p < 5; ++p) {
+        columns[static_cast<std::size_t>(p)] =
+            std::clamp(i + p - 2, 0, grid_last_.i) - first_height_.i;
+    }
+    double sum = 0.0;
+    for (int q = 0; q < 5; ++q) {
+        const int row = std::clamp(j + q - 2, 0, grid_last_.j) - first_height_.j;
+        double in_row = 0.0;
+        for (std::size_t p = 0; p < 5; ++p) {
+            in_row += along_x[p] * heights_(columns[p], row);
+        }
+        sum += along_y[static_cast<std::size_t>(q)] * in_row;
+    }
+    return sum;
+}
+
+double DetailGround::octave_at(const Octave& octave, double u, double v) const {
+    const double p = (u + 0.5) * octave.per_cell;
+    const double q = (v + 0.5) * octave.per_cell;
+    const double x0 = std::floor(p);
+    const double y0 = std::floor(q);
+    const double fx = p - x0;
+    const double fy = q - y0;
+    const std::int64_t column = static_cast<std::int64_t>(x0) - octave.first_x;
+    const std::int64_t row = static_cast<std::int64_t>(y0) - octave.first_y;
+    assert(column >= 0 && column + 1 < octave.width && row >= 0);
+    const std::size_t k = static_cast<std::size_t>(row * octave.width + column);
+    assert(k + static_cast<std::size_t>(octave.width) + 1 < octave.gradients.size());
+    const vec2* const south = &octave.gradients[k];
+    const vec2* const north = south + octave.width;
+    const auto corner = [](vec2 g, double dx, double dy) { return g.x * dx + g.y * dy; };
+    const double n00 = corner(south[0], fx, fy);
+    const double n10 = corner(south[1], fx - 1.0, fy);
+    const double n01 = corner(north[0], fx, fy - 1.0);
+    const double n11 = corner(north[1], fx - 1.0, fy - 1.0);
+    return noise_blend(n00, n10, n01, n11, fx, fy);
+}
+
+double DetailGround::octave(int octave_level, double u, double v) const {
+    return octave_at(octaves_.at(static_cast<std::size_t>(-octave_level - 2)), u, v);
+}
+
+GroundPoint DetailGround::at(double u, double v) const {
+    GroundPoint point = cells_mesh(u, v);
+    double lift = dryness(u, v) * (curved_piece(u, v) - point.ground_m);
+    for (const Octave& octave : octaves_) {
+        lift += octave_at(octave, u, v);
+    }
+    point.ground_m += lift;
+    point.level_m += lift;
+    return point;
+}
+
+GroundPoint cells_point(const DetailSource& source, double u, double v) {
+    return DetailGround(source, -1, {u, v}, {u, v}).cells_mesh(u, v);
+}
+
+GroundPoint detail_point(const DetailSource& source, int level, double u, double v) {
+    return DetailGround(source, level, {u, v}, {u, v}).at(u, v);
+}
+
+}  // namespace lm

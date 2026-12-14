@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S45b (terrain that gets finer near the camera), the second step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46 (the finer ground: a library and two `lmcli` commands, nothing drawn in the app yet), the third step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -71,6 +71,7 @@ S45b (terrain that gets finer near the camera), the second step of M4d, is done 
 - S45: the 3D view has reversed float depth with no far plane, in its own framebuffer (`lm::SceneTarget`); the camera comes as close as 2 cells and the 2D map zooms to 256 pixels per cell; `landmotun --frame-times` measures the 3D view. 490 tests. Approved 2026-12-13.
 - S45b: the 3D ground is drawn in patches that get finer towards the camera, down to every cell, with vertices that slide between levels so that there are no seams (`core/terrain_lod.hpp`). 503 tests. Approved 2026-12-14.
 - S46 split and planned (between S45b and S46, documents only): the seed, the detail library and its tests are S46, drawing it S46a (M4d has 11 steps); S46's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 503 tests. Approved 2026-12-14.
+- S46: the world keeps its seed (two snapshot scalars); `lm_detail` makes ground finer than a cell from the world, the seed and the place (`detail/ground.hpp`), as points and as tiles of 33 x 33 vertices, with each cell's height as its mean away from water; `lmcli tile` and `lmcli detail` write it. 531 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -112,6 +113,13 @@ By eye in the app (S45b), 3D with a 4096² map:
   | closest, low, diagonal | 6.4 | 13.2 | 6.5 | 5.4 | 4.9 | 985 |
 
   At 1024² with q = 2: 4.4, 4.9, 4.2, 4.4 and 4.7 ms (the last one 5.0 to 7.4 in four later runs), against 6.9, 5.2, 4.1, 4.0 and 4.0 with S45's mesh. Slowest single frame at q = 2: 11.2 ms. Two more runs of q = 1 after the last change gave 13.3 ms at worst. Near patches are drawn first: without that, the low cameras took up to 12.9 ms looking south or west and 6.5 to 7.2 looking north (the five cameras look north); with it, 5.9 to 7.2 in every direction. The figures move with the GPU's clock: the same 4 patches took 3.9 to 6.6 ms.
+- The ground finer than a cell (S46, `detail/ground.hpp`), which nothing but `lmcli` shows yet:
+  - Within two cells of water a cell is not the mean of its detail, and beside water the ground is the cells' flat triangles, with creases (until S46b).
+  - The curved pieces do not pass through the cells' heights at their centres: on the default map after 990 kyr (cells with only land in their 5 x 5) the surface there is 3.7 m off rms and 53 m at worst. They deepen valley floors below the river bed the solver has, and 1.9 % of those cells go more than 0.5 m below all 25 cells around, by 21 m at worst (S47).
+  - Sharing the slope at cell borders leaves a soft lighter band along some borders on the steepest valley walls.
+  - The octaves of 50 and 25 m are tied to the cell grid: the 50 m one has full gradients only at cell centres.
+  - A tile's vertices only sample the surface, so their mean nears the cell's height: on 100 m cells with random heights within 50 m of 0, off by at most 6.1, 1.3, 0.32, 0.078, 0.020, 0.005 and 0.001 m at levels -1 to -7.
+  - No value of the roughness has a source (S50).
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 9.4 s (S43; step 4.9 s, copy 0.39, water 4.02, upload 0.79; peak 4.56 GiB). At S37 it was every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37, S43).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
@@ -151,7 +159,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46, the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46-plan.md` (branch `step/s46-finer-ground`). Then S46a, drawing it (`docs/plans/s46a-plan.md`, branch `step/s46a-drawing`), which reads S46's execute notes first. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46a, drawing the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46a-plan.md` (branch `step/s46a-drawing`, to be rebased onto `main`), which reads the execute notes of `docs/plans/s46-plan.md` first: the curved pieces changed there, so the ground moves more where level 0 hands over to level -1 than S46a was planned with (53 m at worst, not 38). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
@@ -192,3 +200,4 @@ S46, the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute s
 - 3D shading check: its camera set-up repeats `TerrainRenderer::draw` on purpose. `Reference::shade` is 73 lines and follows `terrain.frag`'s `main`.
 - Long at S37, left, with one reason per group (S37 split `run` into `sim/run.cpp`, the settings rows into `settings_controls.cpp` and `check_step.py` into five files, and found `settings_section` and `run` short): `read_snapshot` 136, `write_snapshot` 82 and `lmio.read_snapshot` 113 follow the file format top to bottom; `MapRenderer::upload` 119, `draw_pass` 97 and `TerrainRenderer::draw` 88 are straight-line GL setup; `erode_and_deposit` 75, `run_pass` 71, `accumulate_drainage` 63, `diffuse_hillslope` 68, `fill_lakes` 76 (with `find_lake_groups` 67, S30's entry above), `fill_fan` 110 (`step_fills.py`), `cell_height` 67 and `read_case` 72 each follow one written definition; `parse_config` 78 and `format_config` 76 have one line a key; `Reference::shade` 73 follows `terrain.frag`'s `main`; `check_step_amounts` 66, `probe_section` 61 and `check_routing.main` 88 read against the headers; `parse_word` 98 follows the TOML number grammar (re-measured at S44; M4b made no new long function). Files over 500 lines at S44, none over 600: `controls.cpp` 578, `io/config.cpp` 568, `shading_check.cpp` 562, `smoke_checks.cpp` 553, `render/map_view.cpp` 538, `io/toml_subset.cpp` 526, `landform.py` 520, `lmcli/main.cpp` 506.
 - S37, not done: `number` in `sim/run.cpp` and in `io/settings_help.cpp` format a double with different precision (15 digits against `%g`); one helper in `lm_core` with the precision as a parameter would serve both. `input_width` lives in `settings_controls.hpp` only because the panel's widths had no other home; a small panel-style header could hold it and `error_colour`.
+- `mesh_slopes` (S46, `core/view3d.hpp`) divides the slopes back out of `mesh_normal`'s unit normal. Horn's slopes first, with the normal made from them, would be more natural, and would take `std::hypot`, the only maths library call, off the path of the detail's values. It changes the last bits of `patch_vertex`'s slopes and of detail, so it was left; cheapest before S46a draws this ground.

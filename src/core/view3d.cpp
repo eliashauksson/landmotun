@@ -62,6 +62,12 @@ vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exag
     return normalize(vec3{-exaggeration * p, -exaggeration * q, 1.0});
 }
 
+vec2 mesh_slopes(const Field2D<double>& z, int i, int j, int stride) {
+    // The normal of the true surface is (-dz/dx, -dz/dy, 1), normalised.
+    const vec3 normal = mesh_normal(z, i, j, stride, 1.0);
+    return {-normal.x / normal.z, -normal.y / normal.z};
+}
+
 double water_value(double lake_depth_m, bool sea) { return sea ? water_sea : lake_depth_m; }
 
 double drawn_level(double z_m, double water) {

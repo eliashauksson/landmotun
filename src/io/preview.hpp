@@ -50,6 +50,12 @@ void write_grey_png(const std::filesystem::path& path, const Field2D<double>& va
 void write_colour_png(const std::filesystem::path& path, const Field2D<double>& z,
                       const Field2D<double>& shade);
 
+// Creates dir if needed and writes ground.pgm (+ ground.toml) from ground, hillshade.png
+// from shade and colour.png from both. Returns the paths written, in that order.
+std::vector<std::filesystem::path> write_pictures(const std::filesystem::path& dir,
+                                                  const Field2D<double>& ground,
+                                                  const Field2D<double>& shade);
+
 // The exported files of a map, shared by `lmcli generate` and the app: creates
 // dir if needed and writes ground.pgm (+ ground.toml) from ground (bedrock plus
 // sediment), hillshade.png from shade, colour.png from both, config_text as

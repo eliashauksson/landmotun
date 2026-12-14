@@ -42,6 +42,9 @@ lm::LoadedWorld load_run_world(const fs::path& path, const lm::Config& config) {
     }
     lm::LoadedWorld loaded =
         lm::world_from_snapshot(snapshot, lm::forcing_from_config(config));
+    if (loaded.seed_from_fallback) {
+        std::cout << "note: no seed saved in the snapshot: detail uses seed 0\n";
+    }
     // The edges decide which cells are base level, and a snapshot records them
     // only in its config text.
     try {
@@ -75,17 +78,6 @@ void print_forcing(const char* name, double value, double config_value, bool fro
         }
         std::cout << ")\n";
     }
-}
-
-// The world to run, and whether its forcing came from the config because the
-// snapshot has none.
-lm::LoadedWorld start_world(const std::optional<fs::path>& from, const lm::Config& config) {
-    if (from) {
-        return load_run_world(*from, config);
-    }
-    lm::LoadedWorld generated;
-    generated.world = lm::generate_world(config);
-    return generated;
 }
 
 // Writes the world; with `routing`, with the water of its ground too. False if
@@ -235,6 +227,15 @@ void print_commands(const std::vector<lm::Command>& changes, const lm::Forcing& 
 }
 
 }  // namespace
+
+lm::LoadedWorld start_world(const std::optional<fs::path>& from, const lm::Config& config) {
+    if (from) {
+        return load_run_world(*from, config);
+    }
+    lm::LoadedWorld generated;
+    generated.world = lm::generate_world(config);
+    return generated;
+}
 
 int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, double years,
             const fs::path& save_path, const std::vector<lm::Command>& changes,

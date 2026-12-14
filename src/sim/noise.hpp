@@ -68,6 +68,17 @@ inline constexpr std::array<std::array<double, 2>, 16> noise_gradients = {{
 // Hash of a lattice point (see above). Its top 4 bits select the gradient.
 std::uint64_t noise_lattice_hash(std::int64_t ix, std::int64_t iy, std::uint64_t seed);
 
+// The noise between four lattice points, from what their gradients give at the sample
+// (n10 is the point to the east, n01 to the north) and where it is between them, 0 to 1
+// along each axis: the fade and the blend of the definition above. Also the detail's
+// noise (detail/ground.hpp), which has gradients of its own.
+inline double noise_blend(double n00, double n10, double n01, double n11, double fx, double fy) {
+    const auto fade = [](double t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); };
+    const auto blend = [](double a, double b, double t) { return a + t * (b - a); };
+    const double u = fade(fx);
+    return blend(blend(n00, n10, u), blend(n01, n11, u), fade(fy));
+}
+
 // Noise in lattice units: integer (x, y) are the lattice points.
 // x and y must be finite with magnitude below 2^52, otherwise throws
 // std::invalid_argument.

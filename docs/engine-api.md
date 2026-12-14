@@ -8,7 +8,7 @@ How the clients of the library create, step, edit, save and read a world, as rev
 
 | Part | Type | Where it lives |
 |---|---|---|
-| State | `World` (`sim/world.hpp`) | the snapshot |
+| State, with the seed the world was made from (`World::seed`) | `World` (`sim/world.hpp`) | the snapshot |
 | Forcing: uplift rate, rain | `World::forcing` | the snapshot; changed by commands |
 | Edges | `BoundaryConfig` | the run's config |
 | Processes: erosion, creep, deltas, landslides | `Processes` (`core/config.hpp`, `Config::processes()`) | the run's config |
@@ -73,7 +73,7 @@ The two C++ readers differ on purpose: `lmcli` has a config that must fit the fi
 
 - **Stable:** the frozen definitions (`docs/conventions.md`), the snapshot format (versioned, old versions read), config keys (every one required, old records read by `parse_stored_config`).
 - **Settled in shape:** `generate_world`, `run`, `advance`, the commands, `to_snapshot` and `world_from_snapshot`. A new process adds a member to `Processes`.
-- **Expect change:** `StepReport` and `RunResult` (a field per new thing counted), `GroundWater` and what a snapshot's water fields hold, everything in `lm_session` (written for one app).
+- **Expect change:** `StepReport` and `RunResult` (a field per new thing counted), `GroundWater` and what a snapshot's water fields hold, everything in `lm_session` (written for one app), and everything in `lm_detail` (the ground finer than a cell; not frozen during M4d).
 - **Printed text of `lmcli`:** the rock ledger's lines are read by the study scripts and by `drive_world.py`, which `ctest` runs, so a change there goes into `study_runs.LEDGER`. The rest has no promise.
 
 ## A script's world (E1b)

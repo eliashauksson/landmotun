@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iterator>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -55,6 +56,9 @@ std::optional<std::string> world_difference(const World& a, const World& b) {
     if (!(a.forcing == b.forcing)) {
         return "forcing";
     }
+    if (a.seed != b.seed) {
+        return "seed";
+    }
     if (a.rng.state() != b.rng.state()) {
         return "rng";
     }
@@ -74,6 +78,31 @@ const Field2D<double>& required_field(const Snapshot& snapshot, const std::strin
                                     "' is on a different grid from the snapshot");
     }
     return *field;
+}
+
+// The value of a snapshot's scalar, which must be a whole number from 0 to 2^bits - 1.
+std::uint32_t whole_scalar(const char* name, double value, int bits) {
+    if (!(value >= 0.0 && value < std::ldexp(1.0, bits) && value == std::floor(value))) {
+        throw std::invalid_argument(std::string("snapshot scalar '") + name + "' is not a " +
+                                    std::to_string(bits) + "-bit integer");
+    }
+    return static_cast<std::uint32_t>(value);
+}
+
+// The seed of a snapshot, or nothing if it holds neither half.
+std::optional<std::uint64_t> read_seed(const Snapshot& snapshot) {
+    const double* low = snapshot.find_scalar(seed_low_name);
+    const double* high = snapshot.find_scalar(seed_high_name);
+    if (low == nullptr && high == nullptr) {
+        return std::nullopt;
+    }
+    if (low == nullptr || high == nullptr) {
+        throw std::invalid_argument(std::string("snapshot has no scalar '") +
+                                    (low == nullptr ? seed_low_name : seed_high_name) +
+                                    "', though it has the other half of the seed");
+    }
+    return std::uint64_t{whole_scalar(seed_high_name, *high, 31)} << 32 |
+           whole_scalar(seed_low_name, *low, 32);
 }
 
 // The rock layers of a snapshot: all their names, or none.
@@ -98,11 +127,7 @@ Geology read_geology(const Snapshot& snapshot) {
     if (found != std::size(scalars) + 1) {  // the offsets too
         throw std::invalid_argument("snapshot has only part of the rock layers (geology_*)");
     }
-    if (!(salt >= 0.0 && salt <= 4294967295.0 && salt == std::floor(salt))) {
-        throw std::invalid_argument(std::string("snapshot scalar '") + geology_salt_name +
-                                    "' is not a 32-bit integer");
-    }
-    geology.salt = static_cast<std::uint32_t>(salt);
+    geology.salt = whole_scalar(geology_salt_name, salt, 32);
     geology.offset_m = required_field(snapshot, geology_offset_name);
     return geology;
 }
@@ -136,6 +161,9 @@ Snapshot to_snapshot(const World& world, std::string config_text) {
         throw std::invalid_argument("to_snapshot: bedrock and sediment are on different grids");
     }
     check_forcing(world.forcing);
+    if (world.seed >> 63 != 0) {
+        throw std::invalid_argument("to_snapshot: the seed must be below 2^63");
+    }
     Snapshot snapshot;
     snapshot.nx = grid.nx();
     snapshot.ny = grid.ny();
@@ -147,7 +175,9 @@ Snapshot to_snapshot(const World& world, std::string config_text) {
     snapshot.program_version = version_string();
     snapshot.config_text = std::move(config_text);
     snapshot.scalars = {{uplift_scalar_name, world.forcing.uplift_m_per_yr},
-                        {rain_scalar_name, world.forcing.rain_m_per_yr}};
+                        {rain_scalar_name, world.forcing.rain_m_per_yr},
+                        {seed_low_name, static_cast<double>(world.seed & 0xffffffffULL)},
+                        {seed_high_name, static_cast<double>(world.seed >> 32)}};
     snapshot.fields = {{"bedrock", world.bedrock}, {"sediment", world.sediment}};
     if (!world.uplift_factor.empty()) {
         if (!same_grid(grid, world.uplift_factor)) {
@@ -200,6 +230,9 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
     world.geology = read_geology(snapshot);
     check_geology(world.geology, world.bedrock);
     world.time_s = snapshot.time_s;
+    const std::optional<std::uint64_t> seed = read_seed(snapshot);
+    world.seed = seed.value_or(0);
+    loaded.seed_from_fallback = !seed.has_value();
     world.rng = Xoshiro256ss::from_state(snapshot.rng_state);
     return loaded;
 }
@@ -212,7 +245,8 @@ World world_on_ground(const Config& config, Field2D<double> bedrock) {
     world.uplift_factor = make_uplift_factor(world.bedrock, config.boundary, config.uplift);
     world.geology = make_geology(world.bedrock, config.terrain.seed, config.geology);
     world.forcing = forcing_from_config(config);
-    world.rng = make_world_rng(config.terrain.seed);
+    world.seed = config.terrain.seed;
+    world.rng = make_world_rng(world.seed);
     return world;
 }
 

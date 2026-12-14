@@ -5,6 +5,7 @@
 // tests cover it. World coordinates are metres with
 // x east, y north and z up, as in core/view2d.hpp and core/math.hpp.
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 
@@ -48,6 +49,9 @@ int mesh_vertex_cell(int k, int n, int stride);
 // size. i, j must be inside the grid and stride >= 1. Slopes come from the true
 // elevation, including ground below sea level.
 vec3 mesh_normal(const Field2D<double>& z, int i, int j, int stride, double exaggeration);
+
+// The true slopes (dz/dx, dz/dy) that mesh_normal's normal has without exaggeration.
+vec2 mesh_slopes(const Field2D<double>& z, int i, int j, int stride);
 
 // WATER. What stands on each cell is told by its WATER VALUE: water_sea on sea,
 // the lake depth in metres (above 0) on a lake, and 0 on dry ground
@@ -189,6 +193,9 @@ inline constexpr double all_rock_cos = 0.7071068;     // 45 degrees
 // choice and is not tied to it.
 inline constexpr std::array<double, 3> sand_colour = {0.87, 0.74, 0.52};
 inline constexpr double sand_full_m = 1.0;
+inline double sand_share(double sediment_m) {
+    return std::clamp(sediment_m / sand_full_m, 0.0, 1.0);
+}
 
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with

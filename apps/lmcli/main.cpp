@@ -26,6 +26,7 @@
 #include "io/preview.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
+#include "detail_command.hpp"
 #include "report.hpp"
 #include "run_command.hpp"
 #include "sim/commands.hpp"
@@ -86,6 +87,18 @@ void print_usage(std::ostream& out) {
            "                    nothing is saved. Commands are not saved.\n"
            "                    --routing adds route's fields, drainage and routing, for\n"
            "                    the saved ground and the world's rain\n"
+           "  tile <config> [--from <file.lmsnap>] --level L --x X --y Y --out <file>\n"
+           "                    write the ground between the cells, made up from them, on\n"
+           "                    one tile of 33 x 33 points: level L (-1 to -14) has 2^-L\n"
+           "                    points per cell, and tile (0, 0) starts at the south-west\n"
+           "                    cell's centre. The file is float64 metres, south row first.\n"
+           "                    The world is the config's, or --from's as in run\n"
+           "  detail <config> [--from <file.lmsnap>] --level L --cells I0 J0 I1 J1\n"
+           "      --out <dir>\n"
+           "                    pictures of that ground from the centre of cell (I0, J0)\n"
+           "                    to that of (I1, J1): ground.pgm (+ ground.toml),\n"
+           "                    hillshade.png and colour.png, at most 4096 points a side;\n"
+           "                    prints the time a tile takes\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
@@ -442,6 +455,49 @@ std::optional<int> try_route(int argc, char** argv) {
     return cmd_route(argv[2], heights, save, routing);
 }
 
+// `tile <config> [--from F] --level L --x X --y Y --out F` and `detail <config>
+// [--from F] --level L --cells I0 J0 I1 J1 --out D`, carried out. Nothing if the
+// arguments are not that.
+std::optional<int> try_detail(int argc, char** argv) {
+    const std::vector<std::string_view> args(argv + 1, argv + argc);
+    std::size_t next = 2;
+    std::optional<fs::path> from;
+    if (next + 1 < args.size() && args[next] == "--from") {
+        from = fs::path(args[next + 1]);
+        next += 2;
+    }
+    // Takes `name` and the whole numbers after it.
+    const auto take = [&args, &next](std::string_view name, std::size_t count) {
+        std::vector<int> values;
+        if (next + count < args.size() && args[next] == name) {
+            for (std::size_t k = 1; k <= count; ++k) {
+                if (const auto value = parse_number<int>(args[next + k])) {
+                    values.push_back(*value);
+                }
+            }
+        }
+        next += count + 1;
+        return values.size() == count ? std::optional(values) : std::nullopt;
+    };
+    const auto out = [&args, &next] { return next + 2 == args.size() && args[next] == "--out"; };
+    const auto level = take("--level", 1);
+    if (args[0] == "tile") {
+        const auto x = take("--x", 1);
+        const auto y = take("--y", 1);
+        if (level && x && y && out()) {
+            return lmcli::cmd_tile(args[1], from, {(*level)[0], (*x)[0], (*y)[0]},
+                                   args[next + 1]);
+        }
+    } else {
+        const auto cells = take("--cells", 4);
+        if (level && cells && out()) {
+            return lmcli::cmd_detail(args[1], from, (*level)[0], {(*cells)[0], (*cells)[1]},
+                                     {(*cells)[2], (*cells)[3]}, args[next + 1]);
+        }
+    }
+    return std::nullopt;
+}
+
 int run(int argc, char** argv) {
     if (argc < 2) {
         print_usage(std::cerr);
@@ -482,6 +538,11 @@ int run(int argc, char** argv) {
     }
     if (cmd == "run") {
         if (const auto code = try_run(argc, argv)) {
+            return *code;
+        }
+    }
+    if ((cmd == "tile" || cmd == "detail") && argc >= 3) {
+        if (const auto code = try_detail(argc, argv)) {
             return *code;
         }
     }

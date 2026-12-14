@@ -1,0 +1,61 @@
+#pragma once
+
+// Tiles: the vertices of one patch below level 0 (PATCHES, core/terrain_lod.hpp) with
+// the surface of detail/ground.hpp on them, ready to be drawn.
+//
+// VERTICES. Vertex (column, row), 0 to patch_quads each, of patch (K, x, y) has the
+// index x patch_quads + column along x, held at the level's last vertex, and the same
+// along y. Past the map's edge a tile therefore repeats the last vertex.
+//
+// OWN is the surface of level K there (detail_point), with
+//   slopes = mix(the cells' mesh of the slopes, H, d),
+// where H is mesh_normal's rule on the ground of level K's own vertices: their spacing
+// in place of a cell, and the last vertex held at the map's edge. Where there is water
+// (d = 0) the slopes are the cells', as the ground is.
+//
+// NEXT is OWN of level K + 1, at the vertices that level has too: those with both
+// indices even. Elsewhere it is zeros. Above level -1 comes level 0, which shows the
+// cells: ground z, drawn_level, vertex_water_depth, sand and mesh_normal's slopes, as
+// patch_vertex gives them. A vertex that slides is drawn between the two.
+
+#include <span>
+#include <vector>
+
+#include "core/terrain_lod.hpp"
+#include "core/view3d.hpp"
+#include "detail/ground.hpp"
+
+namespace lm {
+
+struct TileValues {
+    double ground_m = 0.0;
+    double level_m = 0.0;
+    double water_depth_m = 0.0;
+    double sand = 0.0;
+    double slope_x = 0.0;  // true dz/dx
+    double slope_y = 0.0;
+};
+
+struct TileVertex {
+    TileValues own;
+    TileValues next;
+};
+
+struct Tile {
+    PatchId patch;
+    std::vector<TileVertex> vertices;  // (patch_quads + 1)^2, row by row from the south-west
+    HeightRange levels;                // of the drawn levels, own and next, true metres
+};
+
+// Throws std::invalid_argument for a level outside detail_deepest_level to -1, or a
+// patch without a quad on the map.
+Tile make_tile(const DetailSource& source, PatchId patch);
+
+// The tiles in the order of the patches, shared between threads.
+std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId> patches);
+
+// A range that holds make_tile's levels, found from the cells alone, which is much
+// faster. Throws as make_tile.
+HeightRange tile_level_bound(const DetailSource& source, PatchId patch);
+
+}  // namespace lm

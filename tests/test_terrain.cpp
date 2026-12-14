@@ -217,6 +217,10 @@ TEST_CASE("world_difference names the first part that differs", "[world]") {
     CHECK(lm::world_difference(base, other) == "forcing");
 
     other = base;
+    other.seed += 1;
+    CHECK(lm::world_difference(base, other) == "seed");
+
+    other = base;
     other.rng.next();
     CHECK(lm::world_difference(base, other) == "rng");
 

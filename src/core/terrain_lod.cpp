@@ -67,18 +67,28 @@ PatchVertex level_vertex(const Field2D<double>& z, const Field2D<double>& water,
                          const Field2D<double>& sediment, int stride, CellIndex index) {
     const int i = mesh_vertex_cell(index.i, z.nx(), stride);
     const int j = mesh_vertex_cell(index.j, z.ny(), stride);
-    // The normal of the true surface is (-dz/dx, -dz/dy, 1), normalised.
-    const vec3 normal = mesh_normal(z, i, j, stride, 1.0);
+    const vec2 slopes = mesh_slopes(z, i, j, stride);
     return {.cell = {static_cast<double>(i), static_cast<double>(j)},
             .elevation_m = z(i, j),
             .level_m = drawn_level(z(i, j), water(i, j)),
             .water_depth_m = vertex_water_depth(z, water, index.i, index.j, stride),
-            .slope_x = -normal.x / normal.z,
-            .slope_y = -normal.y / normal.z,
-            .sand = std::clamp(sediment(i, j) / sand_full_m, 0.0, 1.0)};
+            .slope_x = slopes.x,
+            .slope_y = slopes.y,
+            .sand = sand_share(sediment(i, j))};
 }
 
 }  // namespace
+
+int level_vertices(int n, int level) {
+    return level >= 0 ? mesh_vertices(n, stride_of(level)) : (n - 1) * stride_of(-level) + 1;
+}
+
+double level_vertex_cell(int k, int n, int level) {
+    if (level >= 0) {
+        return mesh_vertex_cell(k, n, stride_of(level));
+    }
+    return static_cast<double>(std::min(k, level_vertices(n, level) - 1)) / stride_of(-level);
+}
 
 int top_level(int nx, int ny) {
     int level = 0;

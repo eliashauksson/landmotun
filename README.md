@@ -47,6 +47,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - Built-in help for the settings (hover `(?)`, or press `F1`).
 - Snapshots are picked in the desktop's file dialog, or typed with completion.
 - Headless command-line tool, `lmcli`, for scripted runs.
+- Ground finer than a cell, down to points 1 m apart or less, made up from the simulated cells and the same for the same seed. Only `lmcli` writes it so far, as heights and pictures; the app does not draw it yet.
 - A scripted run of the app's main paths in its real window (`landmotun --smoke`).
 - Checksummed snapshots (`.lmsnap`), 16-bit heightmap export and PNG previews.
 - Multithreaded, with results that don't depend on the number of threads.
@@ -156,6 +157,8 @@ The panel also has **Generate** (make a new map from the settings), **Save**, **
 | `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap (`ground.pgm`), `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
 | `lmcli route <config> [--heights <file>] [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings; `--heights` routes a ground from a file instead (raw float64 metres, `nx × ny`, south row first) |
 | `lmcli run <config> [--from <file>] --years N --save <file> [--command <time_yr> <name> <value>]... [--routing]` | Step a world `N` years on and print the rock ledger |
+| `lmcli tile <config> [--from <file>] --level L --x X --y Y --out <file>` | Write one tile of 33 × 33 points of the ground between the cells (raw float64 metres, south row first). Level `L` (-1 to -14) has `2^-L` points per cell |
+| `lmcli detail <config> [--from <file>] --level L --cells I0 J0 I1 J1 --out <dir>` | Pictures of that ground between two cells' centres (`ground.pgm`, `hillshade.png`, `colour.png`), and the time a tile takes |
 | `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
 
 Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift, rain and the uplift map come from the snapshot, as do the rock layers, and `[terrain]`, `[climate]`, `[uplift]` and `[geology]` in the config do not change them. `--routing` also saves the routing fields.
@@ -168,6 +171,7 @@ Give the options in the order shown. `N` must be a whole number of `[time] dt_yr
 build/release/bin/lmcli generate configs/default.toml --out out/export
 build/release/bin/lmcli run configs/default.toml --years 100000 --save out/a.lmsnap
 build/release/bin/lmcli run configs/default.toml --from out/a.lmsnap --years 100000 --save out/b.lmsnap
+build/release/bin/lmcli detail configs/default.toml --from out/b.lmsnap --level -3 --cells 200 200 264 264 --out out/detail
 build/release/bin/lmcli info out/b.lmsnap
 ```
 
@@ -256,6 +260,7 @@ The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.v
 | Path | Holds |
 |---|---|
 | `src/core`, `src/sim`, `src/io` | Engine libraries, with no window or graphics dependency |
+| `src/detail` | The ground finer than a cell, also with no graphics dependency |
 | `src/session` | The app's map and simulation thread, also with no graphics dependency |
 | `src/render` | OpenGL views |
 | `apps/` | `landmotun` (app) and `lmcli` (command line) |
@@ -272,6 +277,7 @@ The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.v
 - Deltas are a geometric fill, with no waves, currents or compaction. Only what a delta puts on the cells of the map's edge leaves the map (under 1 % on the default map), so the sea fills: of the default map it is 17 % after 100 000 years and under 1 % after 500 000. The foreset slope's default has no source.
 - The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
 - The 3D view shows every cell near the camera (at 1200 pixels high and 100 m cells, within about 50 km) and every 2nd, 4th, 8th and so on further away, so that a step is about 2 to 4 pixels. Those are single cells, not averages, so small islands and peaks can be missing from a distance.
+- The ground between the cells is made up, not simulated: smooth pieces that keep each cell's height as their mean, with noise on top whose roughness has no source. It has small pits and deeper valley floors that the rivers know nothing of. Within two cells of a lake or the sea it does not keep the cells' heights as means, and at the shore it is the flat facets of the cells. A snapshot from before the seed was saved gets the detail of seed 0.
 - Typing in the snapshot field reads that folder, so a very large folder or a hung network mount would stall the app.
 - A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
 - A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas do not change this.
