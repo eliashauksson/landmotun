@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (15 steps, and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14)
+## M4d: Zoom into detail (15 steps, and an accuracy review and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -792,6 +792,8 @@ Three steps added and approved 2026-12-14, from what the user found when trying 
 A fourth step added 2026-12-14, also from trying S46a: in 3D a river does not show that it carries more water after a confluence. S46e gives the painted rivers a width, in an accurate and a scenic look (`PLAN.md`, decision log), and S47 uses its width law. It comes between S46d and S47, but needs none of S46c, S46b and S46d, so it can be moved forward.
 
 A second speed step added and approved 2026-12-14, at the user's request, between S46e and S47. It comes after S46d, so that runs are measured as the app then plays them, with detail made on the same thread pool. It needs none of the steps before it otherwise, and none needs it.
+
+An accuracy review added 2026-12-14 at the user's request, between S46e and speed step 2. It comes before the speed step, so that no code is made faster that is about to be replaced, and before S47, whose channels are cut along the simulated rivers.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -911,8 +913,21 @@ Added 2026-12-14 after the user tried S46a; built before S47.
 - **Tests:** `ctest` for the width law (values, units, rain, the cap) and for the coverage of segments of different widths; below a confluence the line is wider than each river above it, in both looks, where neither the least width nor the cap applies; a `--check-shading` scene with a confluence and rivers of different sizes, in both looks, shown to fail when broken; `--smoke` for the switch; `--frame-times` in both looks.
 - **Done when:** the tests and checks pass; the frame times at 4096² are within S45's target in both looks; you have followed a river down past a confluence in both looks, from afar and close up, and accept them.
 
+### Accuracy review (between S46e and speed step 2)
+Added 2026-12-14 at the user's request. Go through the whole simulation: how accurate it is, where corners were cut, and which of them matter. The studies (S27, S36, S39, S43) measured results, and `check_step.py` shows that the code follows our written rules; neither asks whether the rules are the right ones. A review: it changes no simulation code, config default or frozen definition. Its design is open, so Fable at `xhigh` (`model-workflow.md`).
+- **Tasks:**
+  - Go through every process: initial terrain, filling and routing, discharge, river erosion and deposition, rock layers, hillslopes, landslides, lakes, deltas, uplift and boundaries, and how a step puts them together. For each: the equations, what they assume, the numerical method, where each value comes from, and the range it holds in. Judge it against `PLAN.md` D3 (target, what to verify against, acceptable shortcut) and say where D3 itself should change.
+  - List every shortcut, those in the model cards and Known limits and those written down nowhere. Read the code for this, not only the documents.
+  - Check the claims that matter against their sources. A claim whose source was not read is marked so.
+  - Measure where reading can't say how much a shortcut matters, by runs that change one thing at a time.
+  - Rank the shortcuts by their effect on the result and the cost of a fix, and recommend for each: fix now, accept (with the reason), or leave to a later milestone, named.
+- **Known at the start, to be ranked with the rest:** heights not converged with cell size (mean at 1 Myr 336, 438 and 564 m at 200, 100 and 50 m) and lower with longer steps (S43); rivers on plains that do not merge; values without a source (landslide limits, rock layers, `k_sediment`, delta roughness), and `k`, creep and `hard_k_factor` set to match real slopes at 100 and 200 m only; steady, uniform rain without floods; lake beds that never erode; nothing sinks under load, and the sea of the default map is nearly full at 1 Myr.
+- **Decide at the start:** which results count as the measure (recommended: S36's and S39's comparisons with real land, and the change with cell size and time step); how many sessions it gets; which runs it may take, since long runs at fine cells are slow before the speed step.
+- **Watch out for:** agreement with real land that comes from tuning is no proof of a process; two errors can cancel, so a fix can make the comparison worse; the real squares are few, with climates and rocks of their own; runs that need new code or a changed rule go to an execute session, on a branch that is not merged.
+- **Done when:** `docs/studies/accuracy-review.md` has the review of each process and the ranked table, with what was measured, what was only read and what was not checked; the model cards and Known limits have the shortcuts that were missing; you have chosen what to fix. Each fix becomes a step of its own for your approval. Those that change numerics are built before speed step 2, or put off on purpose.
+
 ### Speed step 2 (between S46e and S47)
-Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1.
+Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1. It starts when the fixes chosen in the accuracy review are in `main`, and is compared with that `main`.
 - **Tasks:**
   - Profile first, before choosing what to change: release, on mains power, each stage at 1024² and 4096², with the default config and with deposition (`g = 1`), in `lmcli run` and in the app's `--play`. At S43 a picture at 4096² took 9.4 s (step 4.9 s, water 4.02, copy 0.39; `STATUS.md`, Known limits), against 5 to 6 s before M4's map features.
   - Thread the serial stages that the profile shows to matter, with ledger terms summed in a fixed order. Erosion, drainage, diffusion, lakes and deltas have no threaded loop today; landslides and flow directions have one each.
