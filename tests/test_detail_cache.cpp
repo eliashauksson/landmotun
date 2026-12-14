@@ -15,6 +15,7 @@
 #include "detail/tile.hpp"
 #include "detail/tile_cache.hpp"
 #include "detail_maps.hpp"
+#include "patch_edges.hpp"
 
 namespace {
 
@@ -51,53 +52,133 @@ lm::DetailView view_of(const DetailMap& map, const lm::OrbitCamera& camera) {
             .anchor = anchor};
 }
 
-// Draws as the renderer does: copies the made tiles to their slots, and checks that
-// each patch finds its own tile in its slot.
+lm::PatchId above(lm::PatchId patch) { return {patch.level + 1, patch.x / 2, patch.y / 2}; }
+
+lm::LodView down_to(lm::LodView lod, int floor) {
+    lod.floor_level = floor;
+    return lod;
+}
+
+// What the rule asks for, worked out anew: the wanted patches in order, and the tiles of
+// those below level 0 and of the squares above them.
+struct Asked {
+    std::vector<Key> wanted;
+    std::set<Key> needed;
+};
+
+Asked asked_for(const lm::DetailSource& source, const lm::DetailView& view, int finest) {
+    Asked asked;
+    for (const lm::PatchId patch : lm::choose_patches(down_to(view.lod, finest), view.map)) {
+        const lm::HeightRange drawn = patch.level < 0
+                                          ? lm::tile_level_bound(source, patch)
+                                          : lm::shown_heights(view.elevations, 1.0);
+        if (!lm::patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor)) {
+            continue;
+        }
+        asked.wanted.push_back(key(patch));
+        for (lm::PatchId square = patch; square.level < 0; square = above(square)) {
+            asked.needed.insert(key(square));
+        }
+    }
+    return asked;
+}
+
+// Draws as the renderer does: copies the made tiles to their slots, and checks that each
+// patch finds its own tile in its slot, and what holds for every frame. slots is what the
+// GPU then has, so also what the cache does.
 struct Drawer {
     lm::TileCache cache;
     std::map<int, Key> slots = {};
+    std::map<Key, lm::HeightRange> levels = {};  // of every tile made
+
+    std::set<Key> cached() const {
+        std::set<Key> tiles;
+        for (const auto& [slot, tile] : slots) {
+            tiles.insert(tile);
+        }
+        return tiles;
+    }
 
     lm::DetailFrame frame(const lm::DetailSource* source, const lm::DetailView& view) {
+        const std::set<Key> before = cached();
         lm::DetailFrame frame = cache.frame(source, view);
         for (const lm::DetailFrame::Made& made : frame.made) {
             slots[made.slot] = key(made.tile.patch);
+            levels[key(made.tile.patch)] = made.tile.levels;
         }
-        for (const lm::DetailFrame::Drawn& drawn : frame.patches) {
-            REQUIRE(drawn.patch.level >= frame.floor_level);
-            if (drawn.patch.level < 0) {
-                REQUIRE(slots.at(drawn.slot) == key(drawn.patch));
-            } else {
-                REQUIRE(drawn.slot == -1);
+        const std::set<Key> after = cached();
+        REQUIRE(after.size() == cache.size());
+        std::set<Key> drawn;
+        for (const lm::DetailFrame::Drawn& one : frame.patches) {
+            REQUIRE(drawn.insert(key(one.patch)).second);
+            if (one.patch.level >= 0) {
+                REQUIRE(one.slot == -1);
+                continue;
+            }
+            REQUIRE(slots.at(one.slot) == key(one.patch));
+            // All that could be drawn in its place is there.
+            for (lm::PatchId square = one.patch; square.level < 0; square = above(square)) {
+                REQUIRE(after.contains(key(square)));
+            }
+        }
+        for (const lm::DetailFrame::Drawn& one : frame.patches) {
+            for (lm::PatchId square = above(one.patch); square.level <= view.lod.top_level;
+                 square = above(square)) {
+                REQUIRE(!drawn.contains(key(square)));  // no two on one place
+            }
+        }
+        if (source != nullptr) {
+            const Asked asked =
+                asked_for(*source, view, lm::detail_finest_level(view.map.dx));
+            REQUIRE(frame.needed == asked.needed.size());
+            REQUIRE(frame.wanted == asked.wanted.size());
+            std::size_t missing = 0;
+            for (const Key& tile : asked.needed) {
+                missing += after.contains(tile) ? 0u : 1u;
+                REQUIRE((!before.contains(tile) || after.contains(tile)));  // none is dropped
+            }
+            REQUIRE(frame.missing == missing);
+            for (const Key& wanted : asked.wanted) {
+                REQUIRE(shown(wanted, drawn, after, view));
             }
         }
         return frame;
     }
 
-    // Draws until this floor is, and returns how many frames it took.
-    int draw_until(const lm::DetailSource& source, const lm::DetailView& view, int floor) {
+    // Whether a patch is drawn over this place, or is there and has its ground out of view.
+    bool shown(const Key& wanted, const std::set<Key>& drawn, const std::set<Key>& there,
+               const lm::DetailView& view) const {
+        const auto [level, x, y] = wanted;
+        for (lm::PatchId square{level, x, y}; square.level <= view.lod.top_level;
+             square = above(square)) {
+            if (drawn.contains(key(square)) ||
+                (there.contains(key(square)) &&
+                 !lm::patch_in_view(square, view.map, levels.at(key(square)),
+                                    view.view_projection, view.anchor))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Draws until no tile is missing, and returns how many frames it took.
+    int settle(const lm::DetailSource& source, const lm::DetailView& view) {
         for (int n = 1; n <= 500; ++n) {
-            if (frame(&source, view).floor_level == floor) {
+            if (frame(&source, view).missing == 0) {
                 return n;
             }
         }
-        FAIL("the floor was not reached in 500 frames");
+        FAIL("tiles were still missing after 500 frames");
         return 0;
     }
 };
 
-// The tiles of a floor that may be in view, by their bounds.
-std::set<Key> set_of(const DetailMap& map, const lm::DetailView& view, int floor) {
-    lm::LodView lod = view.lod;
-    lod.floor_level = floor;
-    std::set<Key> tiles;
-    for (const lm::PatchId patch : lm::choose_patches(lod, view.map)) {
-        if (patch.level < 0 &&
-            lm::patch_in_view(patch, view.map, lm::tile_level_bound(map.source(), patch),
-                              view.view_projection, view.anchor)) {
-            tiles.insert(key(patch));
-        }
+std::vector<Key> keys_of(const lm::DetailFrame& frame) {
+    std::vector<Key> keys;
+    for (const lm::DetailFrame::Drawn& drawn : frame.patches) {
+        keys.push_back(key(drawn.patch));
     }
-    return tiles;
+    return keys;
 }
 
 }  // namespace
@@ -108,16 +189,21 @@ TEST_CASE("without a source, or a tile made, the cells alone are drawn", "[detai
     const lm::DetailView view = view_of(map, low_camera(map));
     Drawer off{lm::TileCache(100, 8)};
     const lm::DetailFrame cells = off.frame(nullptr, view);
-    CHECK(cells.floor_level == 0);
+    CHECK(cells.near_level == 0);
     CHECK(cells.made.empty());
     CHECK(cells.needed == 0);
+    CHECK(cells.missing == 0);
     CHECK(!cells.patches.empty());
 
     Drawer none{lm::TileCache(100, 0)};
     const lm::DetailFrame waiting = none.frame(&source, view);
-    CHECK(waiting.floor_level == 0);
+    CHECK(waiting.near_level == 0);
     CHECK(waiting.made.empty());
-    CHECK(waiting.needed > 0);
+    CHECK(waiting.missing > 0);
+    CHECK(waiting.missing == waiting.needed);
+    CHECK(waiting.coarser_patches > 0);
+    CHECK(waiting.coarsest_by == 7);
+    CHECK(keys_of(waiting) == keys_of(cells));
 
     // Cells of 1 m have nothing finer.
     const DetailMap fine = rough_map(24, 24, 1.0);
@@ -130,41 +216,41 @@ TEST_CASE("without a source, or a tile made, the cells alone are drawn", "[detai
     CHECK_THROWS_AS(lm::TileCache(8, -1), std::invalid_argument);
 }
 
-TEST_CASE("detail arrives level by level, within the count", "[detail][cache]") {
+TEST_CASE("tiles are made the coarsest first, within the count", "[detail][cache]") {
     const DetailMap map = wet_map(24, 24, 100.0);
     const lm::DetailSource source = map.source();
     const lm::DetailView view = view_of(map, low_camera(map));
     constexpr int count = 10;
     Drawer drawer{lm::TileCache(1000, count)};
-    int floor = 0;
-    std::set<int> floors;
-    std::size_t needed = 0;
-    for (int n = 0; n < 200 && floor > -7; ++n) {
-        const lm::DetailFrame frame = drawer.frame(&source, view);
-        CHECK(frame.made.size() <= count);
-        CHECK(frame.floor_level <= floor);
-        floor = frame.floor_level;
-        floors.insert(floor);
-        needed = frame.needed;
-        for (const lm::DetailFrame::Made& made : frame.made) {
-            CHECK(made.tile.patch.level >= std::max(floor - 1, -7));
-        }
-    }
-    REQUIRE(floor == -7);
-    CHECK(floors.size() >= 5);
-    CHECK(needed > 50);
-
-    // Complete: the finest level at once, and only tiles outside the view are made.
-    std::set<Key> drawn;
+    std::set<Key> there;
+    int level = -1;
+    std::size_t missing = 0;
     for (int n = 0; n < 200; ++n) {
         const lm::DetailFrame frame = drawer.frame(&source, view);
-        REQUIRE(frame.floor_level == -7);
-        drawn.clear();
-        for (const lm::DetailFrame::Drawn& patch : frame.patches) {
-            drawn.insert(key(patch.patch));
+        CHECK(frame.made.size() <= count);
+        missing = frame.missing;
+        if (missing == 0) {
+            break;  // the rest of this frame's count goes to tiles around the view
         }
+        CHECK(frame.made.size() == count);
         for (const lm::DetailFrame::Made& made : frame.made) {
-            CHECK(!drawn.contains(key(made.tile.patch)));
+            const lm::PatchId patch = made.tile.patch;
+            CHECK(patch.level <= level);
+            level = patch.level;
+            CHECK((level == -1 || there.contains(key(above(patch)))));
+            there.insert(key(patch));
+        }
+    }
+    REQUIRE(missing == 0);
+    CHECK(level == -7);
+
+    // Settled: only tiles that are not drawn are made.
+    for (int n = 0; n < 200; ++n) {
+        const lm::DetailFrame frame = drawer.frame(&source, view);
+        REQUIRE(frame.missing == 0);
+        const std::vector<Key> drawn = keys_of(frame);
+        for (const lm::DetailFrame::Made& made : frame.made) {
+            CHECK(std::ranges::find(drawn, key(made.tile.patch)) == drawn.end());
         }
         if (frame.made.empty()) {
             break;
@@ -172,6 +258,8 @@ TEST_CASE("detail arrives level by level, within the count", "[detail][cache]") 
     }
     const lm::DetailFrame settled = drawer.frame(&source, view);
     CHECK(settled.made.empty());
+    CHECK(settled.near_level == -7);
+    CHECK(settled.needed > 50);
     CHECK(drawer.cache.size() > settled.needed);
 
     // The same eye, looking a little to the side: ready at once.
@@ -180,89 +268,184 @@ TEST_CASE("detail arrives level by level, within the count", "[detail][cache]") 
     turned.azimuth_deg += 4.0;
     const lm::vec3 moved = lm::eye_position(turned);
     turned.target = turned.target + (eye - moved);
-    CHECK(drawer.frame(&source, view_of(map, turned)).floor_level == -7);
+    CHECK(drawer.frame(&source, view_of(map, turned)).missing == 0);
     // Back to back with the first view, it is not.
     turned.azimuth_deg += 180.0;
-    CHECK(drawer.frame(&source, view_of(map, turned)).floor_level > -7);
+    CHECK(drawer.frame(&source, view_of(map, turned)).missing > 0);
 
     drawer.cache.clear();
     CHECK(drawer.cache.size() == 0);
     drawer.slots.clear();
     const lm::DetailFrame again = drawer.frame(&source, view);
-    CHECK(again.floor_level > -7);
+    CHECK(again.missing > 0);
     CHECK(again.made.size() == count);
 }
 
-TEST_CASE("a view with more tiles than the cache keeps the finest level that fits",
+TEST_CASE("a settled view draws the wanted patches, as if each bit were set", "[detail][cache]") {
+    const DetailMap map = wet_map(96, 96, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::MapExtent extent = map.extent();
+    std::size_t forced = 0;
+    for (const double distance_m : {60.0, 700.0, 4000.0}) {
+        lm::OrbitCamera camera = low_camera(map);
+        camera.distance_m = distance_m;
+        const lm::DetailView view = view_of(map, camera);
+        Drawer drawer{lm::TileCache(3000, 400)};
+        drawer.settle(source, view);
+        const lm::DetailFrame settled = drawer.frame(&source, view);
+        CHECK(settled.coarser_patches == 0);
+        CHECK(settled.coarser_levels == 0);
+        // What is drawn of the wanted patches, in their order.
+        const std::vector<Key> drawn = keys_of(settled);
+        std::vector<Key> wanted = asked_for(source, view, -7).wanted;
+        std::erase_if(wanted, [&](const Key& patch) {
+            return std::ranges::find(drawn, patch) == drawn.end();
+        });
+        CHECK(drawn == wanted);
+
+        std::map<Key, unsigned> bits;
+        for (const lm::ChosenPatch& one :
+             lm::choose_ready(down_to(view.lod, -7), extent, {}, {})) {
+            bits[key(one.patch)] = one.coarser;
+        }
+        bool same = true;
+        for (const lm::DetailFrame::Drawn& one : settled.patches) {
+            CHECK(one.coarser == 0);
+            const unsigned coarser = bits.at(key(one.patch));
+            if (one.patch.level >= 0 || coarser == 0) {
+                continue;
+            }
+            const lm::Tile tile = lm::make_tile(source, one.patch);
+            for (int row = 0; row <= lm::patch_quads; ++row) {
+                for (int column = 0; column <= lm::patch_quads; ++column) {
+                    const auto with = [&](unsigned these) {
+                        return lm::tile_vertex(tile, view.lod, extent, these, column, row);
+                    };
+                    forced += lm::touches_coarser(coarser, column, row) ? 1u : 0u;
+                    same = same && same_vertex(with(0u), with(coarser)) &&
+                           with(0u).slide == with(coarser).slide;
+                }
+            }
+        }
+        CHECK(same);
+    }
+    CHECK(forced > 100);
+}
+
+TEST_CASE("a cache too small for a view keeps the coarser tiles, and makes none over again",
           "[detail][cache]") {
     const DetailMap map = wet_map(24, 24, 100.0);
     const lm::DetailSource source = map.source();
     const lm::DetailView view = view_of(map, low_camera(map));
     Drawer large{lm::TileCache(1000, 1000)};
-    large.draw_until(source, view, -7);
+    large.settle(source, view);
     const std::size_t needed = large.frame(&source, view).needed;
+    CHECK(!large.frame(&source, view).cache_too_small);
 
-    Drawer small{lm::TileCache(static_cast<int>(needed) - 1, 20)};
-    int floor = 0;
+    Drawer small{lm::TileCache(static_cast<int>(needed) - 20, 20)};
     for (int n = 0; n < 50; ++n) {
-        floor = small.frame(&source, view).floor_level;
+        small.frame(&source, view);
     }
-    CHECK(floor < 0);
-    CHECK(floor > -7);
     for (int n = 0; n < 20; ++n) {
         const lm::DetailFrame frame = small.frame(&source, view);
-        CHECK(frame.floor_level == floor);
         CHECK(frame.cache_too_small);
+        CHECK(frame.made.empty());
+        CHECK(frame.missing == 20);
+        CHECK(frame.coarser_patches > 0);
+        CHECK(frame.near_level < 0);
     }
-    CHECK(!large.frame(&source, view).cache_too_small);
-}
-
-TEST_CASE("tiles of floors left behind make room for finer ones", "[detail][cache]") {
-    const DetailMap map = wet_map(24, 24, 100.0);
-    const lm::DetailSource source = map.source();
-    const lm::DetailView view = view_of(map, low_camera(map));
-    // What the rule needs at its tightest: a floor's set and the next one's.
-    std::size_t capacity = 0;
-    std::set<Key> all;
-    std::set<Key> above;
-    for (int floor = -1; floor >= -7; --floor) {
-        const std::set<Key> here = set_of(map, view, floor);
-        std::set<Key> both = here;
-        both.insert(above.begin(), above.end());
-        all.insert(here.begin(), here.end());
-        capacity = std::max(capacity, both.size());
-        above = here;
-    }
-    REQUIRE(capacity < all.size());
-
-    Drawer drawer{lm::TileCache(static_cast<int>(capacity), 7)};
-    std::set<Key> made;
-    int floor = 0;
-    for (int n = 0; n < 500 && floor > -7; ++n) {
-        const lm::DetailFrame frame = drawer.frame(&source, view);
-        floor = frame.floor_level;
-        for (const lm::DetailFrame::Made& one : frame.made) {
-            // None of the two sets is dropped, so none is made twice.
-            CHECK(made.insert(key(one.tile.patch)).second);
+    // The last ones: none that is there is finer than one that is not.
+    int coarsest_missing = -7;
+    const std::set<Key> there = small.cached();
+    for (const Key& tile : asked_for(source, view, -7).needed) {
+        if (!there.contains(tile)) {
+            coarsest_missing = std::max(coarsest_missing, std::get<0>(tile));
         }
     }
-    CHECK(floor == -7);
+    for (const Key& tile : there) {
+        CHECK(std::get<0>(tile) >= coarsest_missing);
+    }
 }
 
-TEST_CASE("moving about never draws a tile that is not there", "[detail][cache]") {
+// Drawer checks every frame.
+TEST_CASE("moving about never drops a needed tile or draws one that is not there",
+          "[detail][cache]") {
     const DetailMap map = wet_map(24, 24, 100.0);
     const lm::DetailSource source = map.source();
-    // Small enough that tiles are dropped all the time. Drawer checks every frame.
+    // Small enough that tiles are dropped all the time.
     Drawer drawer{lm::TileCache(260, 25)};
     lm::OrbitCamera camera = low_camera(map);
-    std::set<int> floors;
+    std::set<int> levels;
+    std::size_t missing = 0;
     for (int n = 0; n < 60; ++n) {
         camera.azimuth_deg = std::fmod(camera.azimuth_deg + 3.0, 360.0);
         camera.target.x += n % 20 < 10 ? 25.0 : -25.0;
         camera.distance_m = 60.0 * (1.0 + n % 7);
-        floors.insert(drawer.frame(n % 20 == 19 ? nullptr : &source, view_of(map, camera))
-                          .floor_level);
+        const lm::DetailFrame frame =
+            drawer.frame(n % 20 == 19 ? nullptr : &source, view_of(map, camera));
+        levels.insert(frame.near_level);
+        missing += frame.missing > 0 ? 1u : 0u;
         CHECK(drawer.cache.size() <= 260);
     }
-    CHECK(floors.size() > 2);
+    CHECK(levels.size() > 2);
+    CHECK(missing > 10);
+}
+
+TEST_CASE("a place is drawn coarser only where a tile beside it is missing", "[detail][cache]") {
+    const DetailMap map = wet_map(96, 96, 100.0);
+    const lm::DetailSource source = map.source();
+    std::size_t coarser = 0;  // places, over all frames
+    const auto check = [&](Drawer& drawer, const lm::OrbitCamera& camera) {
+        const lm::DetailView view = view_of(map, camera);
+        const lm::DetailFrame frame = drawer.frame(&source, view);
+        const Asked asked = asked_for(source, view, -7);
+        const std::set<Key> there = drawer.cached();
+        std::set<Key> excused;  // the 3 x 3 squares around the parent of a missing tile
+        for (const auto& [level, x, y] : asked.needed) {
+            if (!there.contains({level, x, y})) {
+                for (const int dy : {-1, 0, 1}) {
+                    for (const int dx : {-1, 0, 1}) {
+                        excused.insert({level + 1, x / 2 + dx, y / 2 + dy});
+                    }
+                }
+            }
+        }
+        const std::vector<Key> in_order = keys_of(frame);
+        const std::set<Key> drawn(in_order.begin(), in_order.end());
+        std::size_t here = 0;
+        std::size_t wrong = 0;
+        for (const auto& [level, x, y] : asked.wanted) {
+            bool over = false;
+            bool may_be = false;
+            for (lm::PatchId square = above({level, x, y});
+                 square.level <= view.lod.top_level; square = above(square)) {
+                over = over || drawn.contains(key(square));
+                may_be = may_be || excused.contains(key(square));
+            }
+            here += over ? 1u : 0u;
+            wrong += over && !may_be ? 1u : 0u;
+        }
+        CHECK(wrong == 0);
+        // It also counts those over which the drawn patch is itself out of view.
+        CHECK(here <= frame.coarser_patches);
+        coarser += here;
+    };
+    for (const double step_deg : {1.0, 2.0}) {
+        Drawer drawer{lm::TileCache(2000, 8)};
+        lm::OrbitCamera camera = low_camera(map);
+        drawer.settle(source, view_of(map, camera));
+        for (int n = 0; n < 15; ++n) {
+            camera.azimuth_deg = std::fmod(camera.azimuth_deg + step_deg, 360.0);
+            check(drawer, camera);
+        }
+    }
+    Drawer drawer{lm::TileCache(2000, 8)};
+    lm::OrbitCamera camera = low_camera(map);
+    camera.distance_m = 4000.0;
+    drawer.settle(source, view_of(map, camera));
+    while (camera.distance_m > 50.0) {
+        camera.distance_m = std::max(camera.distance_m / 1.2, 50.0);
+        check(drawer, camera);
+    }
+    CHECK(coarser > 1000);
 }

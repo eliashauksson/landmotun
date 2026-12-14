@@ -4,36 +4,41 @@
 // No GL: the renderer (render/terrain_view.hpp) keeps the tiles' values on the GPU, each
 // in the slot given here.
 //
-// FRAME. A floor (core/terrain_lod.hpp, CHOICE) has a SET: the patches below level 0 of
-// its choice that may be in view by tile_level_bound, cached or not. It is COMPLETE when
-// every tile of its set is cached. Only a complete floor is drawn, so patches always meet
-// by the sliding rule, and detail arrives level by level. With FINEST =
-// detail_finest_level(dx), each frame
-//   1. draws the finest floor that is complete: FINEST, or the next one up that is, or
-//      level 0, the cells alone, whose set is empty;
-//   2. while that is above FINEST, makes the missing tiles of the floor below it, nearest
-//      first. Once that floor is complete it is the one drawn, and the next is begun.
-//      If the two sets do not fit the cache together, it stops here: a view that needs
-//      more tiles than there are keeps the finest level that fits;
-//   3. gives what is left of its count to the tiles just outside the view: the drawn
-//      floor's choice in a view margin_widening times as wide and as high, nearest first,
-//      so that a short turn of the camera finds them ready.
-// It makes at most tiles_per_frame tiles. Without a source there are no tiles and the
-// floor is 0.
+// FRAME. The WANTED patches are those of the choice (core/terrain_lod.hpp, CHOICE) with
+// the floor at FINEST = detail_finest_level(dx) that may be in view: below level 0 by
+// tile_level_bound, cached or not. The NEEDED tiles are those of the wanted patches below
+// level 0, and of every square above one of them that is below level 0 too: what is drawn
+// in place of a tile that is missing. Each frame
+//   1. finds both;
+//   2. holds the needed tiles that are there: none is dropped in this frame;
+//   3. makes needed tiles that are missing, those of level -1 first, then -2 and so on, and
+//      within a level those of the nearest wanted patches first. So a tile is made only
+//      when the one above it is there. If more tiles are needed than the cache holds, the
+//      last in that order that find no slot stay missing;
+//   4. gives what is left of its count to the same for a view margin_widening times as wide
+//      and as high, so that a short turn of the camera finds its tiles ready. It takes the
+//      place only of tiles that this frame has no use for;
+//   5. draws the wanted patches if no needed tile is missing. Else it draws choose_ready
+//      (HELD BACK) with the same floor, where a square is ready unless it is needed and
+//      missing. So a missing tile makes its own place coarser, and at most the squares
+//      beside its parent (LOCAL).
+// It makes at most tiles_per_frame tiles. Without a source there are no tiles, and the
+// cells alone are drawn. A view is SETTLED when no needed tile is missing. It is then drawn
+// without any COARSER bit: every vertex that one would force has slid fully by its distance
+// already (NO CRACKS).
 //
-// A tile goes to a free slot, or takes the place of the one unused longest. The sets of
-// step 2 are held: neither loses a tile while the other is filled. So what earlier floors
-// needed, and what is outside the view, never keeps a finer level out. Step 3 takes the
-// place only of tiles that this frame has no use for.
+// A tile goes to a free slot, or takes the place of the one unused longest.
 //
-// Of the drawn floor's set, the tiles whose own range of levels is out of view are not
-// drawn. They stay in the set: were they left out of it, one could be dropped, and the
-// floor would not be complete without it, since only its bound is known then.
+// Of the patches to draw, those whose own range of levels is out of view are left out. They
+// are still needed: were they not, one could be dropped, and be missing in the next frame,
+// since only its bound is known then. A patch that has no tile and needs none is left out
+// too: no wanted patch is inside it, so it is not in the picture.
 
 #include <cstddef>
 #include <cstdint>
 #include <span>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 #include "core/math.hpp"
@@ -46,8 +51,8 @@
 namespace lm {
 
 inline constexpr int detail_cache_tiles = 4096;
-// The user's choice, for turns that keep their detail, at some 10 ms a frame while tiles are
-// missing (docs/plans/s46a-plan.md, Execute notes).
+// The user's choice, at some 10 ms a frame while tiles are missing
+// (docs/plans/s46a-plan.md, Execute notes).
 inline constexpr int detail_tiles_per_frame = 48;
 inline constexpr double margin_widening = 1.25;
 
@@ -64,17 +69,25 @@ struct DetailView {
 struct DetailFrame {
     struct Drawn {
         PatchId patch;
-        int slot = -1;  // of its tile; -1 from level 0 up
+        int slot = -1;    // of its tile; -1 from level 0 up
+        int coarser = 0;  // COARSER, core/terrain_lod.hpp
     };
     struct Made {
         int slot = 0;
         Tile tile;
     };
-    int floor_level = 0;
     std::vector<Drawn> patches;  // in view, the nearest first
     std::vector<Made> made;      // to be copied to their slots in this order, before drawing
-    std::size_t needed = 0;      // tiles in the finest floor's set
-    bool cache_too_small = false;  // step 2 stopped as the next floor does not fit
+    std::size_t needed = 0;      // tiles
+    std::size_t missing = 0;     // of those, the ones still not there
+    bool cache_too_small = false;  // more are needed than the cache holds
+    // Of the wanted patches, those that are drawn coarser than wanted, the sum of the
+    // levels they are coarser by, and the most.
+    std::size_t wanted = 0;
+    std::size_t coarser_patches = 0;
+    std::size_t coarser_levels = 0;
+    int coarsest_by = 0;
+    int near_level = 0;  // of the drawn patch nearest to the eye by the LOD distance
 };
 
 class TileCache {
@@ -95,43 +108,39 @@ private:
         PatchId patch;
         HeightRange levels;
         std::uint64_t last_used = 0;  // the frame; 0 without a tile
-        std::uint64_t held = 0;       // the holding it was last part of
     };
-    struct PatchHash {
-        std::size_t operator()(const PatchId& patch) const;
-    };
-    // A floor's choice, but what is certainly out of view.
-    struct Floor {
-        std::vector<PatchId> patches;
-        std::vector<PatchId> missing;  // those whose tile is not cached
-        std::size_t tiles = 0;         // how many are below level 0
+    // What a view asks for (FRAME, 1).
+    struct Wanted {
+        std::vector<PatchId> patches;  // the wanted patches, the nearest first
+        std::vector<PatchId> missing;  // needed tiles that are not there, as step 3 takes them
+        std::size_t needed = 0;        // tiles
     };
 
-    Floor look(const DetailSource* source, const DetailView& view, int floor_level,
-               double widening);
-    // Whether a tile of the floor's own level is missing from its set. False does not say
-    // that the floor is complete, but true comes quickly, and most floors that are not
-    // complete lack the tiles nearest to the eye.
-    bool lacks_a_tile(const DetailSource& source, const DetailView& view, int floor_level);
-    // tile_level_bound, remembered: every look needs it, and it reads many cells.
+    // Steps 1 and 2, for a view widened so many times. Marks the needed tiles that are
+    // there as used in this frame.
+    Wanted want(const DetailSource* source, const DetailView& view, double widening);
+    // tile_level_bound, remembered: every frame needs it, and it reads many cells.
     HeightRange bound(const DetailSource& source, PatchId patch);
-    // Marks the cached tiles of a floor as used in this frame and as held. Returns how
-    // many were not held already.
-    std::size_t hold(const Floor& floor);
     // At most `most` slots for new tiles, the unused ones and then those unused longest
-    // first. spare_used: the tiles this frame has used are spared too, not only those held.
-    std::vector<int> slots_for(std::size_t most, bool spare_used) const;
+    // first, sparing the tiles used in this frame.
+    std::vector<int> slots_for(std::size_t most) const;
     // Makes the first of these tiles, at most `most` and as many as there are slots for,
     // and returns how many.
     int make(const DetailSource& source, std::span<const PatchId> patches, int most,
-             bool spare_used, DetailFrame& frame);
+             DetailFrame& frame);
+    // Step 5: what is drawn, in view or not. missing_ is up to date.
+    std::vector<ChosenPatch> drawn_over(const Wanted& wanted, const DetailView& view,
+                                        int finest) const;
+    // Adds those of them that are drawn, and the level nearest to the eye.
+    void add_drawn(const std::vector<ChosenPatch>& chosen, const DetailView& view,
+                   DetailFrame& frame) const;
 
     int tiles_per_frame_;
     std::vector<Slot> slots_;
-    std::unordered_map<PatchId, int, PatchHash> slot_of_;
-    std::unordered_map<PatchId, HeightRange, PatchHash> bounds_;
+    std::unordered_map<PatchId, int, PatchIdHash> slot_of_;
+    std::unordered_map<PatchId, HeightRange, PatchIdHash> bounds_;
+    std::unordered_set<PatchId, PatchIdHash> missing_;  // the view's needed tiles not there
     std::uint64_t frame_ = 0;
-    std::uint64_t holding_ = 0;
 };
 
 }  // namespace lm

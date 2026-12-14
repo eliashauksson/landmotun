@@ -121,7 +121,7 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
 }
 
 PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& map,
-                        int column, int row) {
+                        unsigned coarser, int column, int row) {
     const int level = tile.patch.level;
     const Indices along_x = indices_of(tile.patch.x, map.nx, level);
     const Indices along_y = indices_of(tile.patch.y, map.ny, level);
@@ -138,7 +138,9 @@ PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& 
     const CellIndex parent{index.i - index.i % 2, index.j - index.j % 2};
     const vec2 at = cell(index);
     const vec2 to = cell(parent);
-    const double m = slide(view, level, lod_distance(view, cell_place(map, at)));
+    const double m = touches_coarser(coarser, column, row)
+                         ? 1.0
+                         : slide(view, level, lod_distance(view, cell_place(map, at)));
     const auto drawn = [](vec2 place, const TileValues& values) {
         return PatchVertex{.cell = place,
                            .elevation_m = values.ground_m,

@@ -1,5 +1,7 @@
 #include "view_camera.hpp"
 
+#include <algorithm>
+
 namespace {
 
 // Where seat_target puts a target.
@@ -53,6 +55,7 @@ void update_camera(ViewState& views, const lm::MapData& map, bool detail,
     lm::OrbitCamera& camera = views.camera;
     camera.target.z = views.exaggeration * views.target_level_m;
     const lm::vec3 eye = lm::eye_position(camera);
-    const double ground = level_at(map, detail ? views.drawn.floor_level : 0, {eye.x, eye.y});
+    const double ground = level_at(map, detail ? std::min(views.drawn.near_level, 0) : 0,
+                                   {eye.x, eye.y});
     camera.target.z += lm::eye_lift(camera, views.exaggeration * ground);
 }

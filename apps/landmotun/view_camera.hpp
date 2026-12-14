@@ -53,7 +53,8 @@ lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& ren
 
 // Readies the camera for a frame: fits it if it does not yet show this grid, draws its
 // target's height (views.target_level_m) with the exaggeration, and lifts it as far as
-// its eye needs to stay above the ground (lm::eye_lift). That is the ground of the last
-// frame's floor (views.drawn), which can be metres above the finest.
+// its eye needs to stay above the ground (lm::eye_lift). That is the ground at the level
+// of the patch drawn nearest to the eye in the last frame (views.drawn), which can be
+// metres above the finest while tiles are missing.
 void update_camera(ViewState& views, const lm::MapData& map, bool detail,
                    const lm::MapRenderer& renderer, lm::ViewportPx viewport);

@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "core/field2d.hpp"
@@ -27,14 +28,16 @@ struct Vertex {
     lm::vec4 clip;
     lm::vec3 position;  // as drawn, relative to the anchor
     lm::PatchVertex ground;
+    // What forced it (FORCED), if its distance alone would not have slid it fully.
+    enum class Held { no, by_side, by_corner } held = Held::no;
 };
 
 // One view of one scene on the CPU: the mesh and what the shading reads.
 class Reference {
 public:
-    // detail: as TerrainRenderer::draw's, drawn down to the finest level.
+    // detail: as TerrainRenderer::draw's. patches: what is drawn (core/terrain_lod.hpp).
     Reference(const Scene& scene, const SceneView& view, const lm::MapRenderer& map,
-              const lm::DetailSource* detail);
+              const lm::DetailSource* detail, std::span<const lm::ChosenPatch> patches);
 
     struct Pixel {
         bool covered = false;  // by the mesh; else sky
@@ -56,7 +59,7 @@ private:
         int x0, x1, y0, y1;  // pixels, inclusive
     };
 
-    // vertex(column, row) gives the patch's lm::PatchVertex.
+    // vertex(column, row) gives the patch's lm::PatchVertex and its Held.
     template <typename GetVertex>
     void add_patch(lm::PatchId patch, const lm::mat4& mvp, GetVertex vertex);
     // The weights of the triangle's corners, for perspective-correct values, at

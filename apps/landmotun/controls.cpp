@@ -253,7 +253,7 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
         ImGui::Text("cells only while the run plays");
         return;
     }
-    // The finest level that this view asks for, and the finest it has.
+    // The finest level that this view asks for.
     lod.floor_level = lm::detail_finest_level(extent.dx);
     const int wanted = lm::finest_level(lod, extent);
     if (wanted >= 0) {
@@ -261,22 +261,25 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
                                          : "cells only at this distance");
         return;
     }
-    if (views.drawn.no_room_on_gpu) {
+    const lm::DrawStats& drawn = views.drawn;
+    if (drawn.no_room_on_gpu) {
         ImGui::Text("cells only: the GPU could not hold detail");
         return;
     }
-    const int shown = std::max(wanted, views.drawn.floor_level);
-    const bool coming = !views.drawn.cache_too_small;
+    // While tiles are missing, what is drawn nearest to the eye.
+    const bool settled = drawn.tiles_missing == 0;
+    const int shown = settled ? wanted : std::max(wanted, drawn.near_level);
     if (shown >= 0) {
-        ImGui::Text(coming ? "cells only, detail coming" : "cells only: no room for detail here");
+        ImGui::Text(drawn.cache_too_small ? "cells only here: no room for detail in this view"
+                                          : "cells only, detail coming");
         return;
     }
     const double spacing_m = std::ldexp(extent.dx, shown);
     const int decimals = spacing_m < 1.0 ? 2 : spacing_m < 10.0 ? 1 : 0;
-    const char* more = shown == wanted ? ", made up between the cells"
-                       : coming        ? ", finer coming"
-                                       : ": no room for finer in this view";
-    ImGui::Text("detail to %.*f m%s", decimals, spacing_m, more);
+    ImGui::Text("detail to %.*f m%s", decimals, spacing_m,
+                settled                 ? ", made up between the cells"
+                : drawn.cache_too_small ? " here: no room for more in this view"
+                                        : " here, more coming");
 }
 
 void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,

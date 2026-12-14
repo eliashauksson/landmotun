@@ -9,7 +9,7 @@
 // parent on the next level's mesh, with everything it carries, so that patches meet
 // without cracks. Which patches are drawn and why that holds is in
 // src/core/terrain_lod.hpp; this shader repeats SLIDING (patch_vertex, slide and
-// lod_distance).
+// lod_distance, and below level 0 FORCED, touches_coarser).
 //
 // A patch below level 0 has 2^-L vertices a cell, and its ground comes from a tile made
 // on the CPU (src/detail/tile.hpp, TILES in src/render/terrain_view.hpp). What it
@@ -23,6 +23,7 @@
 // copies together.
 
 layout(location = 0) in ivec4 a_patch;  // level, x, y (PatchId) and the tile's slot
+layout(location = 1) in int a_coarser;  // COARSER, a bit for each square around the patch
 
 // Elevation in metres. Texel (i, j) is cell (i, j): i east, j north.
 layout(binding = 0) uniform sampler2D u_elevation;
@@ -212,6 +213,18 @@ Drawn from_cells(ivec2 at) {
     return Drawn(offset, v);
 }
 
+// Whether the coarser bit of the square at `beside`, each -1, 0 or 1, is set.
+bool coarser_at(ivec2 beside) {
+    return (a_coarser >> ((beside.y + 1) * 3 + beside.x + 1) & 1) != 0;
+}
+
+// Whether vertex `at` touches a coarser patch. It is then drawn as its parent.
+bool touches_coarser(ivec2 at) {
+    ivec2 side = ivec2(equal(at, ivec2(u_patch_quads))) - ivec2(equal(at, ivec2(0)));
+    // (0, 0) is the patch itself, whose bit is never set.
+    return coarser_at(ivec2(side.x, 0)) || coarser_at(ivec2(0, side.y)) || coarser_at(side);
+}
+
 // Vertex `at` of a patch below level 0.
 Drawn from_detail(ivec2 at) {
     int fine = 1 << -a_patch.x;  // vertices a cell
@@ -222,7 +235,7 @@ Drawn from_detail(ivec2 at) {
     // In vertices, subtracted as integers as above, and divided by a power of two:
     // exact until it slides.
     vec2 offset = vec2(vertex - u_anchor_cell * fine);
-    float m = slide(a_patch.x, offset / float(fine) * u_dx);
+    float m = touches_coarser(at) ? 1.0 : slide(a_patch.x, offset / float(fine) * u_dx);
     offset = (offset + m * vec2(2 * parent - vertex)) / float(fine);
 
     Carried v = from_tile(vertex - first, false);

@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <string>
 #include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -78,6 +79,7 @@ struct Drawn {
     lm::Field2D<double> water = map.water();
     lm::MapExtent extent = map.extent();
     std::map<std::tuple<int, int, int>, lm::Tile> tiles = {};
+    std::unordered_map<lm::PatchId, unsigned, lm::PatchIdHash> coarser = {};  // 0 if not here
 
     void make(const std::vector<lm::PatchId>& patches) {
         std::vector<lm::PatchId> fine;
@@ -93,8 +95,9 @@ struct Drawn {
             return lm::patch_vertex(map.ground, water, map.world.sediment, view, patch, column,
                                     row);
         }
-        return lm::tile_vertex(tiles.at({patch.level, patch.x, patch.y}), view, extent, column,
-                               row);
+        const auto bits = coarser.find(patch);
+        return lm::tile_vertex(tiles.at({patch.level, patch.x, patch.y}), view, extent,
+                               bits == coarser.end() ? 0u : bits->second, column, row);
     }
 };
 
@@ -321,6 +324,140 @@ TEST_CASE("patches with tiles give the same vertices along the edges they share"
     CHECK(sliding > 1000);
 }
 
+// The same with tiles missing at random, so that patches meet nearer to the eye than
+// their distance would put it. Also at the corners, where up to four patches meet.
+TEST_CASE("patches with tiles missing give the same vertices along the edges they share",
+          "[detail][tile]") {
+    std::map<int, std::size_t> held;  // vertices held on a border, by their patch's level
+    std::size_t corners = 0;
+    std::uint64_t seed = 1;
+    // Every square above level random_from is ready, and this share of the others.
+    const auto check = [&](const DetailMap& map, lm::vec2 eye, int floor, double share,
+                           int random_from = -1) {
+        const lm::MapExtent extent = map.extent();
+        Drawn drawn{.map = map,
+                    .view = {.eye = lm::cell_place(extent, eye),
+                             .height_m = 0.0,
+                             .range0_m = lm::lod_min_range_quads * extent.dx,
+                             .top_level = lm::top_level(extent.nx, extent.ny),
+                             .floor_level = floor}};
+        ++seed;
+        std::vector<lm::PatchId> patches;
+        for (const lm::ChosenPatch& one :
+             lm::choose_ready(drawn.view, extent, {}, [&](lm::PatchId square) {
+                 lm::Xoshiro256ss rng(seed + 1000003 * lm::PatchIdHash{}(square));
+                 return square.level > random_from || rng.uniform01() < share;
+             })) {
+            patches.push_back(one.patch);
+            drawn.coarser.emplace(one.patch, one.coarser);
+        }
+        drawn.make(patches);
+        std::size_t unequal = 0;
+        for_neighbours(patches, extent,
+                       [&](lm::PatchId a, lm::PatchId b, bool vertical, double at, double first,
+                           double last) {
+                           unequal += std::ranges::equal(
+                                          side_vertices(drawn, extent, a, vertical, at, first,
+                                                        last),
+                                          side_vertices(drawn, extent, b, vertical, at, first,
+                                                        last),
+                                          same_vertex)
+                                          ? 0u
+                                          : 1u;
+                       });
+        // Every vertex by its place before it slides. Those of a coarser patch that the
+        // finer one slides away from are met by its sides above.
+        std::map<std::pair<double, double>, std::vector<lm::PatchVertex>> at_corner;
+        for (const lm::PatchId patch : patches) {
+            for (const int row : {0, patch_quads}) {
+                for (const int column : {0, patch_quads}) {
+                    const std::pair place{
+                        lm::level_vertex_cell(patch.x * patch_quads + column, extent.nx,
+                                              patch.level),
+                        lm::level_vertex_cell(patch.y * patch_quads + row, extent.ny,
+                                              patch.level)};
+                    at_corner[place].push_back(drawn(patch, column, row));
+                }
+            }
+            if (patch.level >= 0) {
+                continue;
+            }
+            const unsigned bits = drawn.coarser.at(patch);
+            for (int k = 0; k <= patch_quads; ++k) {
+                for (const auto& [column, row] :
+                     {std::pair{k, 0}, {k, patch_quads}, {0, k}, {patch_quads, k}}) {
+                    if (lm::touches_coarser(bits, column, row)) {
+                        const lm::PatchVertex v = drawn(patch, column, row);
+                        unequal += v.slide == 1.0 ? 0u : 1u;
+                        const lm::PatchVertex free =
+                            lm::tile_vertex(drawn.tiles.at({patch.level, patch.x, patch.y}),
+                                            drawn.view, extent, 0u, column, row);
+                        held[patch.level] += free.slide < 1.0 ? 1u : 0u;
+                    }
+                }
+            }
+        }
+        for (const auto& [place, vertices] : at_corner) {
+            for (const lm::PatchVertex& v : vertices) {
+                unequal += same_vertex(v, vertices.front()) ? 0u : 1u;
+            }
+            corners += vertices.size() == 4 ? 1u : 0u;
+        }
+        CAPTURE(extent.nx, extent.ny, eye.x, eye.y, floor, share, seed);
+        CHECK(unequal == 0);
+    };
+    const DetailMap small = wet_map(24, 24, 100.0);
+    const DetailMap wide = wet_map(300, 20, 100.0);
+    const DetailMap strip = rough_map(400, 3, 12.5);
+    for (const double share : {0.4, 0.8, 0.95}) {
+        check(small, {11.3, 10.8}, -7, share);
+        check(small, {12.6, 4.1}, -7, share, -6);
+        check(small, {1.2, 22.0}, -5, share);
+        check(wide, {160.4, 7.7}, -2, share);
+        check(wide, {146.2, 11.9}, -1, share);
+        check(strip, {10.0, 1.0}, -4, share);
+    }
+    for (int level = -7; level <= -1; ++level) {
+        CAPTURE(level);
+        CHECK(held[level] > 0);
+    }
+    CHECK(corners > 100);
+}
+
+TEST_CASE("a forced vertex is the next level's own, at level -1 the cell's", "[detail][tile]") {
+    const DetailMap map = wet_map(65, 70, 100.0);
+    const lm::MapExtent extent = map.extent();
+    for (const int level : {-1, -2, -5}) {
+        // So near that nothing slides by its distance.
+        Drawn near{.map = map,
+                   .view = {.eye = lm::map_centre(extent),
+                            .height_m = 0.0,
+                            .range0_m = 1e12,
+                            .top_level = 30,
+                            .floor_level = level}};
+        Drawn forced = near;
+        for (const lm::PatchId patch : some_patches(map, level)) {
+            const lm::PatchId parent{level + 1, patch.x / 2, patch.y / 2};
+            near.make({patch, parent});
+            forced.make({patch});
+            forced.coarser[patch] = 1u << 3;  // the square to the west
+            for (int row = 0; row <= patch_quads; ++row) {
+                const int i = held(patch.x, 0, extent.nx, level);
+                const int j = held(patch.y, row, extent.ny, level);
+                const lm::PatchVertex v = forced(patch, 0, row);
+                REQUIRE(v.slide == 1.0);
+                REQUIRE(same_vertex(v, near(parent, i / 2 - parent.x * patch_quads,
+                                            j / 2 - parent.y * patch_quads)));
+                for (const int column : {1, 15, patch_quads}) {
+                    const lm::PatchVertex free = forced(patch, column, row);
+                    REQUIRE(free.slide == 0.0);
+                    REQUIRE(same_vertex(free, near(patch, column, row)));
+                }
+            }
+        }
+    }
+}
+
 TEST_CASE("a fully slid tile is the next level's mesh, and the last cell stays",
           "[detail][tile]") {
     for (const DetailMap& map : maps()) {
@@ -415,7 +552,7 @@ TEST_CASE("a tile culled by its range or its bound has every vertex outside one 
                      {slid(0.0, 1e12), slid(1e6, 1000.0),
                       slid(std::ldexp(1e7, level) * 0.825, 1e7)}) {
                     const auto vertex = [&](lm::PatchId, int column, int row) {
-                        return lm::tile_vertex(tiles[k], view, extent, column, row);
+                        return lm::tile_vertex(tiles[k], view, extent, 0u, column, row);
                     };
                     wrong += outside_one_plane(vertex, extent, patches[k], matrix, anchor,
                                                exaggeration)

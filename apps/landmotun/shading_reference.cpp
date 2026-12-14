@@ -2,6 +2,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
+#include <utility>
 
 #include "detail/tile.hpp"
 #include "io/preview.hpp"
@@ -12,6 +14,8 @@ namespace {
 
 // A pixel whose water depth is this close to 0 beside a wet corner is not
 // compared: float and double may disagree about which side of the shore it is.
+// Neither is one whose centre is within edge_margin_px of the shoreline, which on a
+// steep shore seen from afar is metres of depth.
 constexpr double shore_margin_m = 1e-3;
 
 // A pixel whose centre is this close to an edge of the front-most triangle is not
@@ -29,7 +33,7 @@ void mark(Shows& shows, Branch branch) {
 }  // namespace
 
 Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRenderer& map,
-                     const lm::DetailSource* detail)
+                     const lm::DetailSource* detail, std::span<const lm::ChosenPatch> patches)
     : scene_(scene),
       view_(view),
       dx_(map.extent().dx),
@@ -57,30 +61,44 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     const double aspect = static_cast<double>(view.viewport.width) /
                           static_cast<double>(view.viewport.height);
     const lm::mat4 mvp = lm::view_projection(view.camera, aspect, anchor);
-    lm::LodView lod = lm::lod_view(view.camera, extent,
-                                   lm::drawn_heights(map, view.exaggeration), view.viewport);
+    const lm::LodView lod = lm::lod_view(view.camera, extent,
+                                         lm::drawn_heights(map, view.exaggeration),
+                                         view.viewport);
     if (detail != nullptr) {
         finest_level_ = lm::detail_finest_level(dx_);
-        lod.floor_level = finest_level_;
     }
-    // All of them, so that one the renderer leaves out by mistake is seen to be missing.
     std::vector<lm::PatchId> fine;
-    for (const lm::PatchId patch : lm::choose_patches(lod, extent)) {
+    std::vector<unsigned> coarser;  // the fine patches' bits
+    for (const lm::ChosenPatch& chosen : patches) {
+        const lm::PatchId patch = chosen.patch;
         if (patch.level < 0) {
             fine.push_back(patch);
+            coarser.push_back(chosen.coarser);
             continue;
         }
         add_patch(patch, mvp, [&](int column, int row) {
-            return lm::patch_vertex(scene_.z, water_, scene_.sediment, lod, patch, column, row);
+            return std::pair(
+                lm::patch_vertex(scene_.z, water_, scene_.sediment, lod, patch, column, row),
+                Vertex::Held::no);
         });
     }
     if (detail == nullptr) {
         return;
     }
     // Its own tiles, not the renderer's.
-    for (const lm::Tile& tile : lm::make_tiles(*detail, fine)) {
-        add_patch(tile.patch, mvp, [&](int column, int row) {
-            return lm::tile_vertex(tile, lod, extent, column, row);
+    const std::vector<lm::Tile> tiles = lm::make_tiles(*detail, fine);
+    for (std::size_t k = 0; k < tiles.size(); ++k) {
+        add_patch(fine[k], mvp, [&](int column, int row) {
+            const auto vertex = [&](unsigned bits) {
+                return lm::tile_vertex(tiles[k], lod, extent, bits, column, row);
+            };
+            constexpr unsigned sides = 1u << 1 | 1u << 3 | 1u << 5 | 1u << 7;  // not corners
+            const lm::PatchVertex drawn = vertex(coarser[k]);
+            const bool held = drawn.slide == 1.0 && vertex(0).slide < 1.0;
+            return std::pair(drawn, !held ? Vertex::Held::no
+                                    : vertex(coarser[k] & sides).slide < 1.0
+                                        ? Vertex::Held::by_corner
+                                        : Vertex::Held::by_side);
         });
     }
 }
@@ -91,7 +109,7 @@ void Reference::add_patch(lm::PatchId patch, const lm::mat4& mvp, GetVertex vert
     for (int row = 0; row <= lm::patch_quads; ++row) {
         for (int column = 0; column <= lm::patch_quads; ++column) {
             Vertex v;
-            v.ground = vertex(column, row);
+            std::tie(v.ground, v.held) = vertex(column, row);
             v.position = {(v.ground.cell.x - anchor_.i) * dx_,
                           (v.ground.cell.y - anchor_.j) * dx_,
                           v.ground.level_m * view_.exaggeration};
@@ -269,7 +287,13 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     const Weights b = weights(triangle, x + 0.5, y + 0.5).value();
     const auto value = [&](auto get) { return mix(triangle, b, get); };
     const lm::vec3 position = position_at(triangle, b);
-    const double water_depth = value([](const Vertex& v) { return v.ground.water_depth_m; });
+    const auto depth_of = [](const Vertex& v) { return v.ground.water_depth_m; };
+    const double water_depth = value(depth_of);
+    // Whether a point a margin away is on the other side of the shoreline.
+    const auto shore_beside = [&](double dx, double dy) {
+        const auto beside = weights(triangle, x + 0.5 + dx, y + 0.5 + dy);
+        return beside && (mix(triangle, *beside, depth_of) > 0.0) != (water_depth > 0.0);
+    };
     const auto any_corner = [&](auto is) {
         return std::any_of(triangle.corner.begin(), triangle.corner.end(),
                            [&](std::size_t k) { return is(vertices_[k].ground); });
@@ -277,8 +301,12 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
 
     Pixel pixel;
     pixel.covered = true;
-    pixel.on_shore = std::abs(water_depth) < shore_margin_m &&
-                     any_corner([](const lm::PatchVertex& v) { return v.water_depth_m > 0.0; });
+    pixel.on_shore = any_corner([](const lm::PatchVertex& v) { return v.water_depth_m > 0.0; }) &&
+                     (std::abs(water_depth) < shore_margin_m ||
+                      shore_beside(-edge_margin_px, -edge_margin_px) ||
+                      shore_beside(-edge_margin_px, edge_margin_px) ||
+                      shore_beside(edge_margin_px, -edge_margin_px) ||
+                      shore_beside(edge_margin_px, edge_margin_px));
 
     const lm::SunDirection sun = lm::sun_direction(lm::hillshade_default_azimuth_deg,
                                                    lm::hillshade_default_altitude_deg);
@@ -346,6 +374,15 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         if (triangle.level == -1 &&
             any_corner([](const lm::PatchVertex& v) { return v.slide > 0.0; })) {
             mark(pixel.shows, Branch::to_cells);
+        }
+        for (const std::size_t k : triangle.corner) {
+            const Vertex::Held held = vertices_[k].held;
+            if (held != Vertex::Held::no) {
+                mark(pixel.shows, triangle.level == -1 ? Branch::held_to_cells : Branch::held);
+            }
+            if (held == Vertex::Held::by_corner) {
+                mark(pixel.shows, Branch::held_corner);
+            }
         }
     } else if (finest_level_ < 0) {
         mark(pixel.shows, Branch::from_cells);

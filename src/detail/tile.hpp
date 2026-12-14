@@ -53,9 +53,10 @@ Tile make_tile(const DetailSource& source, PatchId patch);
 
 // What the vertex shader gives vertex (column, row) of the tile's patch, as patch_vertex
 // does for the levels from 0 up (SLIDING, core/terrain_lod.hpp): OWN there, mixed with
-// the parent's NEXT. map is the grid of the cells.
+// the parent's NEXT, and that alone where the vertex touches a coarser patch (FORCED).
+// map is the grid of the cells, and coarser the patch's bits (HELD BACK).
 PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& map,
-                        int column, int row);
+                        unsigned coarser, int column, int row);
 
 // The tiles in the order of the patches, shared between threads.
 std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId> patches);

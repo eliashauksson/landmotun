@@ -17,15 +17,15 @@ constexpr float to_lowest_px = -360.0f;
 
 Smoke::Verdict Smoke::wait_for_finest() {
     const lm::DrawStats& drawn = views().drawn;
-    if (drawn.floor_level == finest_level()) {
-        return pass("level " + std::to_string(drawn.floor_level) + " after " +
-                    std::to_string(std::exchange(detail_frames_, 0)) + " frames, " +
-                    std::to_string(drawn.tiles_needed) + " tiles in view");
+    const std::string tiles = std::to_string(drawn.tiles_missing) + " of " +
+                              std::to_string(drawn.tiles_needed) + " tiles missing";
+    if (drawn.tiles_missing == 0 && drawn.near_level == finest_level()) {
+        return pass("level " + std::to_string(drawn.near_level) + " after " +
+                    std::to_string(std::exchange(detail_frames_, 0)) + " frames, " + tiles);
     }
     if (++detail_frames_ > most_detail_frames) {
-        return fail("still at level " + std::to_string(drawn.floor_level) + " after " +
-                    std::to_string(most_detail_frames) + " frames, with " +
-                    std::to_string(drawn.tiles_needed) + " tiles needed");
+        return fail("still at level " + std::to_string(drawn.near_level) + " after " +
+                    std::to_string(most_detail_frames) + " frames, with " + tiles);
     }
     return wait("level " + std::to_string(finest_level()));
 }
@@ -78,9 +78,9 @@ Smoke::Verdict Smoke::check_detail_switch() {
             phase_ = 1;
             return wait("a frame without detail");
         case 1:
-            if (drawn.floor_level != 0 || drawn.tiles_needed != 0 || drawn.tiles_made != 0) {
+            if (drawn.near_level < 0 || drawn.tiles_needed != 0 || drawn.tiles_made != 0) {
                 return fail("detail is off, but the frame went to level " +
-                            std::to_string(drawn.floor_level));
+                            std::to_string(drawn.near_level));
             }
             switch_detail(views(), controls(), true);
             phase_ = 2;
@@ -102,9 +102,9 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (!controls().run.status.playing) {
                 return wait("the run to start");
             }
-            if (drawn.floor_level != 0 || drawn.tiles_needed != 0) {
+            if (drawn.near_level < 0 || drawn.tiles_needed != 0) {
                 return fail("a frame of the run went to level " +
-                            std::to_string(drawn.floor_level));
+                            std::to_string(drawn.near_level));
             }
             if (shown_steps() < baseline_steps_ + 3) {
                 return wait("3 steps shown while playing");

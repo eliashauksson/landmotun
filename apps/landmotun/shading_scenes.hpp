@@ -38,6 +38,10 @@ enum class Branch : std::size_t {
     finest,        // ground of the finest level there is
     to_cells,      // a triangle of level -1 with a corner on its way to the cells
     from_cells,    // ground of a patch of level 0, in a view that has finer ground
+    held,          // a triangle below level -1 with a corner that slid fully only since a
+                   // coarser patch touches it
+    held_to_cells,  // the same at level -1
+    held_corner,   // either, with a corner that only a patch diagonally beside holds
     count
 };
 
@@ -57,6 +61,7 @@ struct Scene {
     // With this ground and sediment, if the view shows ground finer than the cells.
     std::optional<lm::World> world;
     bool rivers = false;     // whether the river overlay is on
+    bool tiles_missing = false;  // compared while its tiles are made, not once they are
     std::vector<SceneView> views;
     std::vector<Branch> needs;
 };

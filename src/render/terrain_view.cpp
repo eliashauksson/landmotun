@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <utility>
 #include <vector>
 
 #include <glad/gl.h>
@@ -84,9 +85,10 @@ std::vector<std::uint16_t> patch_triangles() {
 
 }  // namespace
 
-TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir)
+TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir, int tiles_per_frame)
     : program_(shader_dir / "terrain.vert", shader_dir / "terrain.frag"),
-      sky_program_(shader_dir / "sky.vert", shader_dir / "sky.frag") {
+      sky_program_(shader_dir / "sky.vert", shader_dir / "sky.frag"),
+      tiles_(detail_cache_tiles, tiles_per_frame) {
     const std::vector<std::uint16_t> indices = patch_triangles();
     glCreateBuffers(1, &index_buffer_);
     glNamedBufferStorage(index_buffer_,
@@ -95,15 +97,19 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir)
     glCreateBuffers(1, &patch_buffer_);
     glCreateVertexArrays(1, &vao_);
     glVertexArrayElementBuffer(vao_, index_buffer_);
-    // a_patch: one patch and its slot an instance.
+    // One patch an instance: a_patch, its name and its slot, and a_coarser.
     using Instance = DetailFrame::Drawn;
-    static_assert(sizeof(Instance) == 4 * sizeof(GLint) && offsetof(Instance, patch) == 0 &&
+    static_assert(sizeof(Instance) == 5 * sizeof(GLint) && offsetof(Instance, patch) == 0 &&
                   offsetof(PatchId, level) == 0 && offsetof(PatchId, x) == sizeof(GLint) &&
-                  offsetof(Instance, slot) == 3 * sizeof(GLint));
+                  offsetof(Instance, slot) == 3 * sizeof(GLint) &&
+                  offsetof(Instance, coarser) == 4 * sizeof(GLint));
     glVertexArrayVertexBuffer(vao_, 0, patch_buffer_, 0, sizeof(Instance));
     glVertexArrayBindingDivisor(vao_, 0, 1);
     glEnableVertexArrayAttrib(vao_, 0);
     glVertexArrayAttribIFormat(vao_, 0, 4, GL_INT, 0);
+    glEnableVertexArrayAttrib(vao_, 1);
+    glVertexArrayAttribIFormat(vao_, 1, 1, GL_INT, offsetof(Instance, coarser));
+    glVertexArrayAttribBinding(vao_, 1, 0);  // the same buffer
     set_look(program_.id());  // a program keeps its uniforms
 }
 
@@ -165,6 +171,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
                                 ViewportPx viewport, double exaggeration,
                                 const DetailSource* detail) {
     if (map.elevation_texture() == 0) {
+        drawn_.clear();
         return {};
     }
     if (map.generation() != tiles_of_) {
@@ -189,7 +196,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     const HeightRange heights = drawn_heights(map, exaggeration);
     const LodView lod = lod_view(camera, extent, heights, viewport);
     const auto tiles_start = std::chrono::steady_clock::now();
-    const DetailFrame frame =
+    DetailFrame frame =
         tiles_.frame(detail, {.lod = lod,
                               .map = extent,
                               .elevations = {map.min_elevation_m(), map.max_elevation_m()},
@@ -200,11 +207,12 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         upload_tile(made);
     }
     const double tiles_ms = 1000.0 * seconds_since(tiles_start);
+    drawn_ = std::move(frame.patches);
     // New storage in every frame, so that this does not wait for the last one.
     glNamedBufferData(
         patch_buffer_,
-        static_cast<GLsizeiptr>(frame.patches.size() * sizeof(DetailFrame::Drawn)),
-        frame.patches.data(), GL_STREAM_DRAW);
+        static_cast<GLsizeiptr>(drawn_.size() * sizeof(DetailFrame::Drawn)), drawn_.data(),
+        GL_STREAM_DRAW);
 
     const GLuint sky = sky_program_.id();
     const CameraBasis basis = camera_basis(camera);
@@ -278,7 +286,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glBindTextureUnit(5, tile_textures_[0]);
     glBindTextureUnit(6, tile_textures_[1]);
     glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
-                            static_cast<GLsizei>(frame.patches.size()));
+                            static_cast<GLsizei>(drawn_.size()));
     glBindVertexArray(0);
     glUseProgram(0);
     // The 2D map and ImGui are drawn after this, without depth and with OpenGL's
@@ -286,12 +294,17 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glDisable(GL_DEPTH_TEST);
     glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
     glDepthFunc(GL_LESS);
-    return {.patches = static_cast<int>(frame.patches.size()),
-            .floor_level = frame.floor_level,
+    return {.patches = static_cast<int>(drawn_.size()),
             .tiles_made = frame.made.size(),
-            .tiles_needed = frame.needed,
             .tiles_cached = tiles_.size(),
+            .tiles_needed = frame.needed,
+            .tiles_missing = frame.missing,
             .cache_too_small = frame.cache_too_small,
+            .wanted_patches = frame.wanted,
+            .coarser_patches = frame.coarser_patches,
+            .coarser_levels = frame.coarser_levels,
+            .coarsest_by = frame.coarsest_by,
+            .near_level = frame.near_level,
             .no_room_on_gpu = no_room_on_gpu,
             .tiles_ms = tiles_ms};
 }

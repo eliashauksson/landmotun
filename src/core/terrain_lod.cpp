@@ -1,7 +1,10 @@
 #include "core/terrain_lod.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstdint>
+#include <unordered_map>
 
 namespace lm {
 namespace {
@@ -32,31 +35,109 @@ double distance_to(const LodView& view, const MapExtent& map, const CellBox& box
                                std::clamp(view.eye.y, low.y, high.y)});
 }
 
-// Adds what is drawn of node (level, x, y) (CHOICE), the quarters nearest to the eye
-// first.
-void choose_in_node(const LodView& view, const MapExtent& map,
-                    const std::function<bool(PatchId)>& in_view, int level, int x, int y,
-                    std::vector<PatchId>& patches) {
-    const WorldPoint middle = cell_place(map, cells_of({level, 2 * x + 1, 2 * y + 1}, map).first);
-    const int east = view.eye.x > middle.x ? 1 : 0;
-    const int north = view.eye.y > middle.y ? 1 : 0;
-    for (const PatchId quarter : {PatchId{level, 2 * x + east, 2 * y + north},
-                                  PatchId{level, 2 * x + 1 - east, 2 * y + north},
-                                  PatchId{level, 2 * x + east, 2 * y + 1 - north},
-                                  PatchId{level, 2 * x + 1 - east, 2 * y + 1 - north}}) {
-        const CellBox box = cells_of(quarter, map);
-        if (box.first.x >= box.last.x || box.first.y >= box.last.y) {
-            continue;  // no quads
-        }
-        if (in_view && !in_view(quarter)) {
+bool has_quads(PatchId patch, const MapExtent& map) {
+    if (patch.x < 0 || patch.y < 0) {
+        return false;
+    }
+    const CellBox box = cells_of(patch, map);
+    return box.first.x < box.last.x && box.first.y < box.last.y;
+}
+
+// Whether CHOICE goes into a square.
+bool near_enough(const LodView& view, const MapExtent& map, PatchId square) {
+    return square.level > view.floor_level &&
+           patch_distance(view, map, square) < range_m(view, square.level - 1);
+}
+
+// The squares of one level lower that a square is made of.
+std::array<PatchId, 4> quarters_of(PatchId square) {
+    const int level = square.level - 1;
+    const int x = 2 * square.x;
+    const int y = 2 * square.y;
+    return {{{level, x, y}, {level, x + 1, y}, {level, x, y + 1}, {level, x + 1, y + 1}}};
+}
+
+// The square of the top node.
+PatchId whole_map(const LodView& view) { return {view.top_level + 1, 0, 0}; }
+
+// Calls use(patch) for what is drawn of a square that is gone into, the quarters nearest
+// to the eye first. shown says whether a square has quads and is in view, and gone_into
+// whether one that is shown is split further.
+template <typename Shown, typename GoneInto, typename Use>
+void walk(const LodView& view, const MapExtent& map, PatchId square, const Shown& shown,
+          const GoneInto& gone_into, const Use& use) {
+    const std::array<PatchId, 4> quarters = quarters_of(square);
+    const WorldPoint middle = cell_place(map, cells_of(quarters[3], map).first);
+    const std::size_t east = view.eye.x > middle.x ? 1 : 0;
+    const std::size_t north = view.eye.y > middle.y ? 2 : 0;
+    const std::size_t nearest = north + east;
+    for (const std::size_t across : {0u, 1u, 2u, 3u}) {  // east or west, then north or south
+        const PatchId quarter = quarters[nearest ^ across];
+        if (!shown(quarter)) {
             continue;
         }
-        if (level > view.floor_level && distance_to(view, map, box) < range_m(view, level - 1)) {
-            choose_in_node(view, map, in_view, level - 1, quarter.x, quarter.y, patches);
+        if (gone_into(quarter)) {
+            walk(view, map, quarter, shown, gone_into, use);
         } else {
-            patches.push_back(quarter);
+            use(quarter);
         }
     }
+}
+
+// Calls use(dx, dy) for the eight squares around one, until it returns false. Returns
+// whether it never did.
+template <typename Use>
+bool all_around(const Use& use) {
+    for (const int dy : {-1, 0, 1}) {
+        for (const int dx : {-1, 0, 1}) {
+            if ((dx != 0 || dy != 0) && !use(dx, dy)) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+unsigned coarser_bit(int dx, int dy) { return 1u << ((dy + 1) * 3 + dx + 1); }
+
+// The squares that are THERE, and whether each is GONE INTO (HELD BACK).
+using Squares = std::unordered_map<PatchId, bool, PatchIdHash>;
+
+template <typename Shown>
+Squares squares_there(const LodView& view, const MapExtent& map, const Shown& shown,
+                      const std::function<bool(PatchId)>& ready) {
+    Squares there;
+    std::vector<PatchId> level;  // those of one level
+    const auto add_quarters = [&](PatchId square, std::vector<PatchId>& to) {
+        for (const PatchId quarter : quarters_of(square)) {
+            if (shown(quarter)) {
+                there.emplace(quarter, false);
+                to.push_back(quarter);
+            }
+        }
+    };
+    const auto quarters_ready = [&](PatchId square) {
+        return square.level > 0 || !ready ||
+               std::ranges::all_of(quarters_of(square), [&](PatchId quarter) {
+                   return !shown(quarter) || ready(quarter);
+               });
+    };
+    add_quarters(whole_map(view), level);
+    while (!level.empty()) {
+        std::vector<PatchId> next;
+        for (const PatchId square : level) {
+            if (near_enough(view, map, square) && quarters_ready(square) &&
+                all_around([&](int dx, int dy) {
+                    const PatchId beside{square.level, square.x + dx, square.y + dy};
+                    return there.contains(beside) || !shown(beside);
+                })) {
+                there.at(square) = true;
+                add_quarters(square, next);
+            }
+        }
+        level = std::move(next);
+    }
+    return there;
 }
 
 // The vertex of the mesh of one level with these indices, not slid.
@@ -75,6 +156,15 @@ PatchVertex level_vertex(const Field2D<double>& z, const Field2D<double>& water,
 }
 
 }  // namespace
+
+std::size_t PatchIdHash::operator()(const PatchId& patch) const {
+    std::uint64_t hash = 0;
+    for (const int part : {patch.level, patch.x, patch.y}) {
+        hash = (hash ^ static_cast<std::uint32_t>(part)) * 0x9e3779b97f4a7c15ULL;
+        hash ^= hash >> 32;
+    }
+    return static_cast<std::size_t>(hash);
+}
 
 int level_vertices(int n, int level) {
     return level >= 0 ? mesh_vertices(n, stride_of(level)) : (n - 1) * stride_of(-level) + 1;
@@ -114,6 +204,10 @@ double lod_distance(const LodView& view, WorldPoint at) {
     return length(vec3{at.x - view.eye.x, at.y - view.eye.y, view.height_m});
 }
 
+double patch_distance(const LodView& view, const MapExtent& map, PatchId patch) {
+    return distance_to(view, map, cells_of(patch, map));
+}
+
 int finest_level(const LodView& view, const MapExtent& map) {
     const double nearest =
         distance_to(view, map, {{0.0, 0.0}, {map.nx - 1.0, map.ny - 1.0}});
@@ -135,8 +229,45 @@ double slide(const LodView& view, int level, double distance_m) {
 std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
                                     const std::function<bool(PatchId)>& in_view) {
     std::vector<PatchId> patches;
-    choose_in_node(view, map, in_view, view.top_level, 0, 0, patches);
+    walk(
+        view, map, whole_map(view),
+        [&](PatchId square) { return has_quads(square, map) && (!in_view || in_view(square)); },
+        [&](PatchId square) { return near_enough(view, map, square); },
+        [&](PatchId patch) { patches.push_back(patch); });
     return patches;
+}
+
+std::vector<ChosenPatch> choose_ready(const LodView& view, const MapExtent& map,
+                                      const std::function<bool(PatchId)>& in_view,
+                                      const std::function<bool(PatchId)>& ready) {
+    const auto shown = [&](PatchId square) {
+        return has_quads(square, map) && (!in_view || in_view(square));
+    };
+    const Squares there = squares_there(view, map, shown, ready);
+    std::vector<ChosenPatch> patches;
+    walk(
+        view, map, whole_map(view), [&](PatchId square) { return there.contains(square); },
+        [&](PatchId square) { return there.at(square); },
+        [&](PatchId patch) {
+            unsigned coarser = 0;
+            all_around([&](int dx, int dy) {
+                const PatchId beside{patch.level, patch.x + dx, patch.y + dy};
+                if (!there.contains(beside) && shown(beside)) {
+                    coarser |= coarser_bit(dx, dy);
+                }
+                return true;
+            });
+            patches.push_back({.patch = patch, .coarser = coarser});
+        });
+    return patches;
+}
+
+bool touches_coarser(unsigned coarser, int column, int row) {
+    const auto side = [](int k) { return k == 0 ? -1 : k == patch_quads ? 1 : 0; };
+    const int ex = side(column);
+    const int ey = side(row);
+    // (0, 0) is the patch itself, whose bit is never set.
+    return (coarser & (coarser_bit(ex, 0) | coarser_bit(0, ey) | coarser_bit(ex, ey))) != 0;
 }
 
 bool patch_in_view(PatchId patch, const MapExtent& map, HeightRange drawn_heights,

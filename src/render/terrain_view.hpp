@@ -26,6 +26,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <span>
+#include <vector>
 
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
@@ -42,11 +44,17 @@ HeightRange drawn_heights(const MapRenderer& map, double exaggeration);
 // What one draw() did.
 struct DrawStats {
     int patches = 0;               // drawn
-    int floor_level = 0;           // FRAME, detail/tile_cache.hpp
     std::size_t tiles_made = 0;
-    std::size_t tiles_needed = 0;  // by the finest level in this view
     std::size_t tiles_cached = 0;
-    bool cache_too_small = false;  // for the next floor's tiles: no finer one will come
+    // As in DetailFrame (detail/tile_cache.hpp). The view is settled when none is missing.
+    std::size_t tiles_needed = 0;
+    std::size_t tiles_missing = 0;
+    bool cache_too_small = false;
+    std::size_t wanted_patches = 0;
+    std::size_t coarser_patches = 0;
+    std::size_t coarser_levels = 0;
+    int coarsest_by = 0;
+    int near_level = 0;
     // Detail was asked for, but the GPU could not hold the tiles, or the water or the
     // sediment that they must meet: the cells alone were drawn.
     bool no_room_on_gpu = false;
@@ -57,7 +65,8 @@ struct DrawStats {
 class TerrainRenderer {
 public:
     // shader_dir holds the terrain and sky shaders. Throws std::runtime_error.
-    explicit TerrainRenderer(const std::filesystem::path& shader_dir);
+    explicit TerrainRenderer(const std::filesystem::path& shader_dir,
+                             int tiles_per_frame = detail_tiles_per_frame);
     ~TerrainRenderer();
     TerrainRenderer(const TerrainRenderer&) = delete;
     TerrainRenderer& operator=(const TerrainRenderer&) = delete;
@@ -77,6 +86,9 @@ public:
     DrawStats draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
                    double exaggeration, const DetailSource* detail);
 
+    // What the last draw() drew.
+    std::span<const DetailFrame::Drawn> drawn() const { return drawn_; }
+
 private:
     // False if the GPU has no room for them; it is not asked again.
     bool make_tile_textures();
@@ -91,6 +103,7 @@ private:
     unsigned tile_textures_[2] = {};  // A and B; 0 until they are made
     bool no_room_for_tiles_ = false;
     TileCache tiles_;
+    std::vector<DetailFrame::Drawn> drawn_;
     std::uint64_t tiles_of_ = 0;  // the map's generation that tiles_ is of
 };
 

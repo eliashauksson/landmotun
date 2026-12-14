@@ -40,6 +40,28 @@
 // quarters nearest to the eye come first, so that most hidden ground fails the depth
 // test and is not shaded.
 //
+// HELD BACK. Below level 0 a square can be drawn only once its tile is made
+// (detail/tile_cache.hpp), and until then its place is drawn coarser. The caller says
+// which squares are in view and which are READY; those from level 0 up always are.
+// A square is THERE if it is one of the top node's quarters or a quarter of a square gone
+// into, has quads, and is in view. A square S of level L that is there is GONE INTO if
+//   1. CHOICE goes into it: L is above the floor and some ground of S is nearer than
+//      R(L - 1);
+//   2. each quarter of S that has quads and is in view is ready; and
+//   3. each of the eight squares of level L around S is there, or has no quads, or is
+//      not in view;
+// else it is drawn. It is worked out level by level from the top, as 3 asks about squares
+// of S's own level. With every square ready this is CHOICE, and with none ready below
+// level 0 it is CHOICE with the floor at 0.
+// Each patch is given COARSER, a bit for each square of its level around it: set if that
+// square has quads, is in view and is not there. Such a square lies in a patch of the next
+// level, by 3 at the patch's parent. The bit of the square at (dx, dy), each -1, 0 or 1,
+// is (dy + 1) * 3 + dx + 1; bit 4, the patch itself, is never set.
+// LOCAL: a square of level K that is not ready changes no patch outside the 3 x 3 squares
+// of level K + 1 around its parent S. It keeps S from being gone into; by 3 that holds
+// back squares of level K beside S, then of level K - 1 beside those, and so on, which
+// reaches less than S's side beyond S.
+//
 // SLIDING. Take the vertex of a level-L patch with index k on an axis of n cells, at
 // cell p. Its PARENT is a vertex of level L + 1: index k / 2, rounded
 // down, or rounded up for the last vertex, which gives level L + 1's last one; it is
@@ -53,23 +75,37 @@
 // mixed in the same proportion from its own at level L and its parent's at level
 // L + 1. At m = 0 it is exactly the vertex of level L, at m = 1 exactly its parent:
 // three of every four quads have then collapsed, and the fourth is the coarse quad,
-// cut along the same diagonal. shaders/terrain.vert repeats this rule (patch_vertex,
-// and tile_vertex in detail/tile.hpp for the levels below 0).
+// cut along the same diagonal.
+// FORCED: a vertex (column, row) of a patch below level 0 that TOUCHES a coarser patch has
+// m = 1 at any distance. It does if one of the bits of (ex, 0), (0, ey) and (ex, ey) is set
+// in the patch's COARSER, with ex = -1 in column 0, 1 in column P and else 0, and ey the
+// same by rows. So only the outermost vertices of a patch are ever forced.
+// shaders/terrain.vert repeats SLIDING (patch_vertex, and tile_vertex in detail/tile.hpp
+// for the levels below 0).
 //
 // NO CRACKS. Let D(L) = 2 sqrt(2) P 2^L dx be the diagonal of a level-L node.
-// - A patch of level L is a quarter of a node that was gone into, so all its ground
-//   is nearer than R(L) + D(L).
-// - Where it meets a patch of level L + 1, the shared points belong to a quarter that
-//   was not gone into, so they are at R(L) or further, which is past b R(L): there
-//   the finer side has m = 1 and is the mesh of level L + 1.
-// - The coarser side has m = 0 there if R(L) + D(L) <= a R(L + 1), that is, if
-//   rho >= 2 sqrt(2) P / (2a - 1). Hence lod_min_range_quads.
-// - It never meets level L + 2, whose ground is at 2 R(L) or further, as D(L) <= R(L).
-// - Patches of one level work out a shared vertex from the same numbers.
+// - Two drawn patches that share a point in view differ by at most one level: the parent
+//   of the finer one was gone into, so by 3 the squares around the parent are there, and
+//   each square around the patch is then there or lies in a patch one level up.
+// - From level 0 up 3 holds nothing back, so the patches there are CHOICE's: all ground of
+//   a square of level L + 1 that 1 goes into is nearer than R(L) + D(L) <= R(L + 1), and
+//   ground beside it that lies in a drawn patch of a level above L + 1 is not.
+// - The finer side, of level L, has m = 1 at a shared point. Where nothing is held back,
+//   as from level 0 up, the point belongs to a square that is too far to go into, so it is
+//   at R(L) or further, which is past b R(L). Below level 0 it is FORCED.
+// - The coarser side has m = 0 there. By distance: the finer patch is a quarter of a node
+//   that was gone into, so by 1 all its ground is nearer than R(L) + D(L), and that is at
+//   most a R(L + 1) if rho >= 2 sqrt(2) P / (2a - 1). Hence lod_min_range_quads. And it is
+//   not forced there: a patch two levels above the finer one would touch the same point.
+// - Patches of one level give a shared vertex the same m: its distance is the same, and
+//   whether it touches a coarser patch is asked of the same squares around it.
 // None of this asks for the sign of L. Between level -1 and level 0 the finer side's
 // parents are worked out from the cells, as the coarser side's vertices are.
+// Where a square beside is not in view nothing is asked: the border with it is not in the
+// picture.
 // The margins (5 % for m = 1, 3 % for m = 0) are far above the shader's rounding.
 
+#include <cstddef>
 #include <functional>
 #include <numbers>
 #include <vector>
@@ -103,6 +139,10 @@ struct PatchId {
     bool operator==(const PatchId&) const = default;
 };
 
+struct PatchIdHash {
+    std::size_t operator()(const PatchId& patch) const;
+};
+
 // The number of vertices of a level along an axis of n >= 1 cells, and the cell
 // coordinate of vertex k, held at the last cell's centre (PATCHES). Any level, though
 // the vertices must fit an int; at level >= 0 they are mesh_vertices and
@@ -131,8 +171,9 @@ struct LodView {
 LodView lod_view(const OrbitCamera& camera, const MapExtent& map, HeightRange drawn_heights,
                  ViewportPx viewport);
 
-// d, at a ground point.
+// d, at a ground point, and at the nearest one of a patch that has quads.
 double lod_distance(const LodView& view, WorldPoint at);
+double patch_distance(const LodView& view, const MapExtent& map, PatchId patch);
 
 // The finest level, from the floor up, whose own mesh, not slid, some of the map can
 // have. Where the map's nearest point to the eye is already sliding, that is the next
@@ -148,6 +189,22 @@ double slide(const LodView& view, int level, double distance_m);
 // for one if it holds for any patch inside.
 std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
                                     const std::function<bool(PatchId)>& in_view = {});
+
+struct ChosenPatch {
+    PatchId patch;
+    unsigned coarser = 0;  // COARSER (HELD BACK)
+};
+
+// choose_patches, held back where a square is not ready (HELD BACK), in the same order.
+// in_view is as there. ready is asked only about squares below level 0. An empty test
+// holds for every square.
+std::vector<ChosenPatch> choose_ready(const LodView& view, const MapExtent& map,
+                                      const std::function<bool(PatchId)>& in_view,
+                                      const std::function<bool(PatchId)>& ready);
+
+// Whether vertex (column, row) of a patch with these COARSER bits touches a coarser patch
+// (FORCED).
+bool touches_coarser(unsigned coarser, int column, int row);
 
 // False if the patch is certainly not in the picture: the box of its ground and
 // drawn_heights, which must hold every height it is drawn at, is wholly outside one side
