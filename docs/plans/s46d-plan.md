@@ -167,7 +167,7 @@ Built 2026-12-14 in one session, to the plan. Nothing contradicted it. What diff
 - **A picture whose detail fails is shown without it,** and the error pauses the run (found by `/code-review`): the map was finished, but was dropped with the tiles.
 - **Breaks:** 1 to 4 each failed where they should. Three more did too: the worker not raising the camera (worker test and smoke), a limited run whose wait ignores a due picture, a failed detail that drops the picture. Output in `out/s46d/breaks.txt`, not in git.
 
-**A run** (`--frame-times`, release, Intel Iris Xe, 1920 x 1200, on battery, 12 pictures each; two runs; full output in `out/s46d/`, not in git). "Frame" is the mean frame that shows a new picture, "others" the median of the rest:
+**A run** (`--frame-times`, release, Intel Iris Xe, 1920 x 1200, on battery, until 12 pictures or 60 s; two runs, before `/simplify`; full output in `out/s46d/`, not in git). "Frame" is the mean frame that shows a new picture, "others" the median of the rest:
 
 | Map, camera | Detail | Steps a s | Pictures a s | Detail, ms | Tiles | Upload, ms | Frame, ms | Others, ms |
 |---|---|---|---|---|---|---|---|---|
@@ -179,6 +179,8 @@ Built 2026-12-14 in one session, to the plan. Nothing contradicted it. What diff
 | | on | 0.13, 0.12 | 0.12, 0.12 | 45, 45 | 0 | 759, 759 | 791, 793 | 8.1, 8.2 |
 | 4096², closest, low | off | 0.13, 0.12 | 0.12, 0.12 | 0 | 0 | 767, 770 | 804, 805 | 8.5, 8.4 |
 | | on | 0.12, 0.12 | 0.10, 0.10 | 348, 343 | 3046 | 928, 935 | 952, 959 | 15.4, 15.3 |
+
+At 512² once more after the last change, on mains, closest low camera: 15.6 steps and pictures a second without detail, 8.4 steps (54 %) and 3.0 pictures with it; detail 142 ms, upload 73 ms, the frame that shows a picture 102 ms, the others 13.3 ms.
 
 Steps with detail on are 56 and 60 % of those without at 512² (stop limit 40 %). The stall grows by about 0.12 s at 512² and 0.15 s at 4096². The peak memory at 4096² is 6.2 to 6.3 GiB with detail against 6.0 to 6.2 before it in the same run, the table's own copies of the map included.
 
