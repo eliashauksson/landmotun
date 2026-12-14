@@ -260,7 +260,8 @@ void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, dou
 }
 
 double eye_lift(const OrbitCamera& camera, double ground_under_eye_m) {
-    return std::max(ground_under_eye_m + eye_clearance_m - eye_position(camera).z, 0.0);
+    const double clearance = std::max(eye_clearance_m, eye_clearance_of_near * near_distance(camera));
+    return std::max(ground_under_eye_m + clearance - eye_position(camera).z, 0.0);
 }
 
 double orbit_metres_per_pixel(double distance_m, ViewportPx viewport) {

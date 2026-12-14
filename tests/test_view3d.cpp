@@ -216,6 +216,21 @@ TEST_CASE("the camera rises by what its eye lacks above the ground") {
     CHECK_THAT(lift, WithinAbs(72.0, 1e-9));
     camera.target.z += lift;
     CHECK_THAT(lm::eye_position(camera).z, WithinAbs(420.0 + lm::eye_clearance_m, 1e-9));
+
+    // Far from the target the near plane is far from the eye, and so is the ground.
+    camera.target.z = 300.0;
+    camera.elevation_deg = 5.0;
+    camera.distance_m = 20000.0;
+    camera.target.z += lm::eye_lift(camera, 5000.0);
+    const double clear = lm::eye_position(camera).z - 5000.0;
+    CHECK_THAT(clear, WithinAbs(lm::eye_clearance_of_near * lm::near_distance(camera), 1e-9));
+    // The depth at which the picture's lowest ray meets ground that rises 3 m a metre.
+    const double down = std::tan((5.0 + lm::orbit_fovy_deg / 2.0) * std::numbers::pi / 180.0);
+    const double along = clear / (down + 3.0);
+    const double depth = along / std::cos((5.0 + lm::orbit_fovy_deg / 2.0) * std::numbers::pi /
+                                          180.0) *
+                         std::cos(lm::orbit_fovy_deg / 2.0 * std::numbers::pi / 180.0);
+    CHECK(depth > lm::near_distance(camera));
 }
 
 TEST_CASE("dragging turns the camera and the angles stay in range") {

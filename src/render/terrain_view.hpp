@@ -46,6 +46,7 @@ struct DrawStats {
     std::size_t tiles_made = 0;
     std::size_t tiles_needed = 0;  // by the finest level in this view
     std::size_t tiles_cached = 0;
+    bool no_room_for_tiles = false;  // the GPU could not hold them: the cells alone
     double tiles_ms = 0.0;         // spent on choosing, making and copying them
 };
 
@@ -76,7 +77,8 @@ public:
                    double exaggeration, const DetailSource* detail);
 
 private:
-    void make_tile_textures();
+    // False if the GPU has no room for them; it is not asked again.
+    bool make_tile_textures();
     // Copies a tile to its slot.
     void upload_tile(const DetailFrame::Made& made);
 
@@ -86,6 +88,7 @@ private:
     unsigned index_buffer_ = 0;  // the triangles of one patch
     unsigned patch_buffer_ = 0;  // the patches of the frame
     unsigned tile_textures_[2] = {};  // A and B; 0 until they are made
+    bool no_room_for_tiles_ = false;
     TileCache tiles_;
     std::uint64_t tiles_of_ = 0;  // the map's generation that tiles_ is of
 };

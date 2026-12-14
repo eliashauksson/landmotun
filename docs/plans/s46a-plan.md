@@ -147,4 +147,34 @@ Checks of `CLAUDE.md`: 2 not affected; 3: mesh vertices and the slide changed in
 
 ## Execute notes
 
-(execute session only)
+Built 2026-12-14 by Opus. Where the plan was changed:
+
+- **FRAME, step 2, culling.** A floor's set goes by `tile_level_bound` alone, also for cached tiles; a tile's own range only decides whether it is drawn. With the plan's rule (own range once cached) a tile its own range put out of view was left out of the set, could be dropped, and was then needed again by its bound: in a cache too small for a level the drawn floor jumped between -2 and -6 from frame to frame. The test "keeps the finest level that fits" found it.
+- **FRAME, step 3, the drawn floor** is the finest complete one, searched from the finest up, not the last complete one from -1 down. It is never coarser than the plan's.
+- **"finer ground" has 170 x 47 cells,** not 48 x 48: level -1 starts to slide 90 to 122 cells away, so the smaller map never showed the -1/0 border, nor break (2). It also counts pixels on both sides of that border (`to_cells`, `from_cells`).
+- **`detail_source` no longer scans the geology** (`check_geology`), since the app makes a source in every frame. It checks that the grids match.
+- **Choosing the tiles** took 6 to 12 ms a frame as first built. Now whole squares out of view are skipped (`choose_patches` takes a test), bounds are remembered until the map changes, and a floor that lacks a tile is left at the first one found. A settled frame's tile work is about 1 ms.
+
+Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200, median ms of 100 frames; full output in `out/s46a/`, not in git):
+
+| Camera | 1024² off | on | 4096² off | on | tiles needed (1024², 4096²) |
+|---|---|---|---|---|---|
+| whole map | 3.4 | 3.4 | 5.8 | 5.8 | 0, 0 |
+| halfway | 2.8 | 11.1 | 3.3 | 8.4 | 822, 744 |
+| 2 cells, from above | 1.4 | 5.4 | 1.2 | 4.4 | 475, 198 |
+| 2 cells, low | 1.8 | 9.3 | 4.3 | 11.0 | 2014, 1991 |
+| 2 cells, low, diagonal | 2.8 | 10.4 | 6.0 | 11.8 | 1985, 1982 |
+| closest, from above | 1.3 | 3.6 | 1.2 | 3.5 | 250, 63 |
+| closest, low | 1.8 | 7.3 | 4.4 | 10.6 | 2009, 1997 |
+| closest, low, diagonal | 2.8 | 9.4 | 6.0 | 12.7 | 1992, 1996 |
+
+The count, at 1024² and 4096² (90 frames of turning from the closest low camera; one wheel notch at a time from 2 km to 50 m):
+
+| Tiles a frame | tile work, median ms | turn 0.5°: frames above the finest | 1° | 2° | slowest wheel notch, frames | after a jump, frames |
+|---|---|---|---|---|---|---|
+| 16 (used) | 3.9, 4.1 | 4, 3 | 84, 84 | 90, 89 | 25, 24 | 165 |
+| 32 | 7.1, 6.3 | 8, 9 | 42, 37 | 87, 87 | 13, 12 | 83 |
+| 48 | 8.9, 8.5 | 5, 6 | 9, 9 | 85, 84 | 9, 8 | 55 |
+| 96 | 14.3, 17.9 | 2, 3 | 3, 3 | 6, 5 | 5, 4 | 28 |
+
+So no count near 4 ms meets the plan's two tests, a turn of 2 degrees a frame without losing the finest level and a wheel notch settled in 10 frames. A turn needs about 33 tiles per degree, not the 23 estimated. The count is the user's to choose.

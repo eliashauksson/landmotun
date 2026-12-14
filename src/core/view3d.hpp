@@ -299,8 +299,12 @@ void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor);
 // 180 degrees, within the elevation limits.
 void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px);
 
-// The eye stays this far above the ground as drawn under it, in drawn metres.
+// The eye stays this far above the ground as drawn under it, in drawn metres, and at
+// least this many times the near plane's distance: else the near plane would cut the
+// ground away at the bottom of the picture. From 4 times, ground that rises 3 m a metre
+// is still whole.
 inline constexpr double eye_clearance_m = 2.0;
+inline constexpr double eye_clearance_of_near = 4.0;
 
 // How far the whole camera must rise for that: 0 if it is clear already. The target is
 // at or near the ground, but the eye can stand behind a ridge, or in it.

@@ -261,15 +261,22 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
                                          : "cells only at this distance");
         return;
     }
-    const int shown = std::max(wanted, views.drawn.floor_level);
-    const double spacing_m = std::ldexp(extent.dx, shown);
-    if (shown == wanted) {
-        ImGui::Text("detail to %.2g m, made up between the cells", spacing_m);
-    } else if (views.drawn.tiles_made > 0) {
-        ImGui::Text("detail to %.2g m, finer coming", spacing_m);
-    } else {
-        ImGui::Text("detail to %.2g m: no room for finer in this view", spacing_m);
+    if (views.drawn.no_room_for_tiles) {
+        ImGui::Text("cells only: the GPU could not hold detail");
+        return;
     }
+    const int shown = std::max(wanted, views.drawn.floor_level);
+    const bool coming = views.drawn.tiles_made > 0;
+    if (shown >= 0) {
+        ImGui::Text(coming ? "cells only, detail coming" : "cells only: no room for detail here");
+        return;
+    }
+    const double spacing_m = std::ldexp(extent.dx, shown);
+    const int decimals = spacing_m < 1.0 ? 2 : spacing_m < 10.0 ? 1 : 0;
+    const char* more = shown == wanted ? ", made up between the cells"
+                       : coming        ? ", finer coming"
+                                       : ": no room for finer in this view";
+    ImGui::Text("detail to %.*f m%s", decimals, spacing_m, more);
 }
 
 void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,

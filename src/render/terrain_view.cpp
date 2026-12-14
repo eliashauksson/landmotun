@@ -7,8 +7,6 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
-#include <stdexcept>
-#include <string>
 #include <vector>
 
 #include <glad/gl.h>
@@ -116,7 +114,7 @@ TerrainRenderer::~TerrainRenderer() {
     glDeleteBuffers(1, &index_buffer_);
 }
 
-void TerrainRenderer::make_tile_textures() {
+bool TerrainRenderer::make_tile_textures() {
     clear_gl_errors();
     glCreateTextures(GL_TEXTURE_2D, 2, tile_textures_);
     for (const GLuint texture : tile_textures_) {
@@ -131,9 +129,9 @@ void TerrainRenderer::make_tile_textures() {
         glDeleteTextures(2, tile_textures_);
         tile_textures_[0] = tile_textures_[1] = 0;
         clear_gl_errors();
-        throw std::runtime_error("TerrainRenderer: no room for the tiles (GL error " +
-                                 std::to_string(error) + ")");
+        no_room_for_tiles_ = true;
     }
+    return error == GL_NO_ERROR;
 }
 
 void TerrainRenderer::upload_tile(const DetailFrame::Made& made) {
@@ -176,8 +174,9 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         tiles_.clear();
         tiles_of_ = map.generation();
     }
-    if (detail != nullptr && tile_textures_[0] == 0) {
-        make_tile_textures();
+    if (detail != nullptr && tile_textures_[0] == 0 &&
+        (no_room_for_tiles_ || !make_tile_textures())) {
+        detail = nullptr;
     }
     const MapExtent& extent = map.extent();
     const CellIndex cell = anchor_cell(extent, {camera.target.x, camera.target.y});
@@ -292,6 +291,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
             .tiles_made = frame.made.size(),
             .tiles_needed = frame.needed,
             .tiles_cached = tiles_.size(),
+            .no_room_for_tiles = no_room_for_tiles_,
             .tiles_ms = tiles_ms};
 }
 
