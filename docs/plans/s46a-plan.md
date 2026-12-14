@@ -35,10 +35,13 @@ All in `docs/conventions.md`, Rendering and The app, unless said.
 With `finest = detail_finest_level(dx)`, a cache of `detail_cache_tiles` (4096) and at most `detail_tiles_per_frame` new tiles:
 
 1. If detail is off or a run plays: floor 0, today's drawing, no tiles.
-2. Else, for F = -1 down to finest: take `choose_patches` at floor F; those below level 0 that are in view are **needed** (in view by the tile's own range of levels if it is cached, else by `tile_level_bound`). If they do not fit the cache, stop. Make the missing ones in the choice's order (nearest first) while the frame's count lasts. If any is still missing, stop. Else floor = F.
-3. Draw `choose_patches` at the floor, culled the same way. A tile used or needed in this frame is never dropped; otherwise the one unused longest goes.
+2. A floor's **set** is the patches below level 0 of `choose_patches` at that floor that are in view (by the tile's own range of levels if it is cached, else by `tile_level_bound`; both hold the tile's `next` levels too, since a sliding vertex is drawn between the two). A floor is **complete** when its whole set is cached.
+3. If the finest floor is complete, it is drawn. Else go from F = -1 down: a complete floor becomes the drawn floor; at the first incomplete one, make its missing tiles in the choice's order (nearest first) while the frame's count lasts, and go on only if that completed it. If the drawn floor's set and the set being filled do not fit the cache together, stop there.
+4. Draw `choose_patches` at the drawn floor, culled the same way.
+5. What is left of the frame's count goes to tiles just outside the view: the finest complete floor's choice, in view with every side widened by a quarter (`patch_in_view` with a margin), nearest first.
+6. Only the tiles of the drawn floor's set and of the set being filled are held in this frame. Of the others, the one unused longest is dropped first, so the stand-in tiles of floors left behind and the tiles outside the view never keep a finer level out.
 
-So detail arrives coarsest first, a level only when it is complete in the view, and patches always meet by the sliding rule. When all is cached, step 2 is tried at `finest` first, and the loop is skipped.
+So detail arrives coarsest first, a level only when it is complete in the view, and patches always meet by the sliding rule. A turn of the camera that brings in more tiles a frame than the count loses the finest levels until they are made; step 5 covers short turns, and the count covers steady ones (about 23 tiles per degree of azimuth at 1920 x 1200, an estimate).
 
 ### Tiles on the GPU
 
@@ -62,13 +65,13 @@ Two RGBA32F textures of 64 x 64 tiles of 33 x 33 texels (2112² each, 71 MB each
 ### The camera
 
 - `closest_distance_m = 50` and `eye_clearance_m = 2` in `core/view3d.hpp`. Closest = the least of 50 m, 2 cells and the fitted distance.
-- Drawn ground at a point: `detail_point(finest).level_m` while detail is drawn, else `cells_point(...).level_m`; the nearest point of the mesh for a point outside it.
-- `seat_target` and `fit_camera` take it at the target, at the same moments as now and when the switch is changed. A run's pictures still do not move it.
-- Each frame `update_camera` sets `target.z = shown_height(target level) + lift`, where the lift is what the eye lacks to be `eye_clearance_m` above the drawn ground under it (as drawn, with the exaggeration), or 0.
+- Drawn ground at a point: `detail_point(floor).level_m` at the floor drawn in the last frame, or `cells_point(...).level_m` when that floor is 0; the nearest point of the mesh for a point outside it. Not the finest level: while tiles arrive, or in a view too large for the cache, coarser ground is drawn, and it can be metres higher.
+- `seat_target` and `fit_camera` take it at the target, but at the finest level whenever detail is on (the target is set once and should fit the settled view), at the same moments as now and when the switch is changed. A run's pictures still do not move it.
+- Each frame `update_camera` sets `target.z = shown_height(target level) + lift`, where the lift is what the eye lacks to be `eye_clearance_m` above the drawn ground under it (as drawn, with the exaggeration), or 0. It can change by metres while levels arrive.
 
 ## Changes
 
-- **`src/core/terrain_lod.hpp`, `.cpp`:** `LodView::floor_level`; `lod_view(..., int floor_level)`; spacing by `std::ldexp`; boxes in cell coordinates (`level_vertex_cell`); `choose_in_node` goes down to the floor; `finest_level` starts at the floor; `patch_in_view` takes the range of heights to use. `patch_vertex` stays for level >= 0.
+- **`src/core/terrain_lod.hpp`, `.cpp`:** `LodView::floor_level`; `lod_view(..., int floor_level)`; spacing by `std::ldexp`; boxes in cell coordinates (`level_vertex_cell`); `choose_in_node` goes down to the floor; `finest_level` starts at the floor; `patch_in_view` takes the range of heights to use and a margin (1 for drawing). `patch_vertex` stays for level >= 0.
 - **`src/core/view3d.hpp`, `.cpp`:** the two constants; `orbit_limits`' rule; `double eye_lift(const OrbitCamera&, double ground_under_eye_m)`.
 - **`src/detail/tile.hpp`, `.cpp`:** `PatchVertex tile_vertex(const Tile&, const LodView&, int column, int row);`
 - **`src/detail/tile_cache.hpp`, `.cpp` (new):** `detail_cache_tiles = 4096`, `detail_tiles_per_frame` (start at 32); `class TileCache` with `clear()` and
@@ -80,7 +83,7 @@ Two RGBA32F textures of 64 x 64 tiles of 33 x 33 texels (2112² each, 71 MB each
 - **`src/io/settings_help.cpp`:** the entry ("view", "detail"): what is simulated and what is made up, off during a run, the probe reads cells.
 - **`apps/landmotun/shading_check.cpp`, `shading_scenes.*`:** `Reference` builds patches below 0 from `make_tile` and `tile_vertex` (its own tiles, not the renderer's cache), with the frame's floor; the GPU picture is drawn again until its floor is the finest, and fails after 200 frames. New scene "finer ground": 48 x 48 cells of 100 m with hard and soft rock, sediment on part, a lake and sea; views from 60 m to 2 km, low and high. `Branch` gains `fine` (a triangle below level 0), `fine_sliding`, `finest`. If `shading_check.cpp` passes 600 lines, move `Reference` to `shading_reference.*`.
 - **`apps/landmotun/smoke*.cpp`:** checks: at the closest distance detail reaches the finest level within 300 frames; the switch off gives floor 0 and no tiles needed, and on again brings it back; while the run plays the floor is 0, and after Pause it returns; Generate empties the cache (tiles are made again); the 3D closest check uses the new limit; the eye is at least 2 m above the drawn ground in the closest low pose.
-- **`apps/landmotun/frame_times.cpp`:** `lift_clear` goes (`eye_lift`). Poses: S45b's five keep their distance (2 cells), named so; three new at 50 m (from above, low, low diagonal). Each pose is measured with detail off and on; with detail on it first prints frames and seconds until the finest level, then the frame times, tiles needed and cached. Also the time of one frame's tile work at `detail_tiles_per_frame`.
+- **`apps/landmotun/frame_times.cpp`:** `lift_clear` goes (`eye_lift`). Poses: S45b's five keep their distance (2 cells), named so; three new at 50 m (from above, low, low diagonal). Each pose is measured with detail off and on; with detail on it first prints frames and seconds until the finest level, then the frame times, tiles needed and cached. Also the time of one frame's tile work at `detail_tiles_per_frame`, and a turn: from the closest low pose the azimuth goes on by 0.5, 1, 2 and 4 degrees a frame for 90 frames each, printing the tiles made a frame and in how many frames the floor was above the finest.
 - **Tests:** `test_terrain_lod.cpp`, `test_view3d.cpp`, `test_detail_cache.cpp` (new).
 - **Documents:** `docs/conventions.md` (the entries above; FRAME's pointer; `--check-shading` coverage), `README.md` (Features, the control, limits, Roadmap; pictures: ask the user for a close-up), `STATUS.md` (Known limits: the figures; detail off during a run; a view that needs more than 4096 tiles loses its finest levels; the target is not reseated by a run; ground between eye and target can hide it; "Not yet checked" by eye).
 
@@ -99,8 +102,8 @@ Two RGBA32F textures of 64 x 64 tiles of 33 x 33 texels (2112² each, 71 MB each
 - Patches at every floor from 0 to -7 cover the mesh once; neighbours differ by at most one level; the first patch is the nearest (S45b's cases, with a floor).
 - The no-crack test below 0: for patches that touch, `tile_vertex` (and `patch_vertex` at level 0) give the same vertices on the shared edge, every field but `slide` bit for bit, across -1/0 too. It fails with `slide_start` 0.5.
 - A fully slid patch below 0 is the next level's mesh; the last cell never slides.
-- FRAME: nothing cached and a count of 0 gives floor 0; enough frames reach the finest level, never making more than the count; levels complete coarsest first; all cached gives the finest at once and makes nothing; a cache too small for a level stops above it; a tile needed in the frame is never dropped; `clear` starts again; no source gives floor 0.
-- Culling: a culled tile has every vertex outside one clip plane, with its own range and with the bound.
+- FRAME: nothing cached and a count of 0 gives floor 0; enough frames reach the finest level, never making more than the count; levels complete coarsest first; all cached gives the finest at once and makes only tiles outside the view; a cache too small for a level stops above it; a cache that holds the finest floor's set and one stand-in set, but not the sets of all floors, still reaches the finest level; no tile of the drawn floor or of the set being filled is dropped; after a small turn within the margin the finest level is drawn at once; `clear` starts again; no source gives floor 0.
+- Culling: a culled tile has every vertex outside one clip plane at every slide from 0 to 1 (level -1 slides to the cells' levels), with its own range and with the bound.
 - Camera: the closest distance is 50 m, 2 cells or the fitted one; `eye_lift` is 0 above the clearance and exactly the lack below it.
 
 By hand, needing a GPU: `--check-shading` (all scenes; "finer ground" reaches `fine`, `fine_sliding`, `finest`, water, sand), `--smoke`, `--frame-times`.
@@ -119,7 +122,7 @@ build/release/bin/landmotun --config out/s45/1024.toml --frame-times
 build/release/bin/landmotun --config out/s45/4096.toml --frame-times
 ```
 
-Then set `detail_tiles_per_frame` to the largest count whose frame's tile work stays within 4 ms, rebuild, and run the list again. Report against the budgets: tile ms, tiles needed per pose (stop and tell the user if a 1920 x 1200 pose needs more than 3500), frames to the finest level, frame ms with detail off and on. If the worst pose with detail is over 33.3 ms, stop: write the table under "Execute notes" and tell the user. Between 16.7 and 33.3: report it; `lod_quad_pixels` is the user's to change.
+Then set `detail_tiles_per_frame` to the largest count whose frame's tile work stays within 4 ms, rebuild, and run the list again. Report against the budgets: tile ms, tiles needed per pose (stop and tell the user if a 1920 x 1200 pose needs more than 3500), frames to the finest level, the turns, frame ms with detail off and on. If the turn of 2 degrees a frame loses the finest level in any frame, tell the user: the count, the margin or the rule is theirs to change. If the worst pose with detail is over 33.3 ms, stop: write the table under "Execute notes" and tell the user. Between 16.7 and 33.3: report it; `lod_quad_pixels` is the user's to change.
 
 The user looks, release, at 512² and 4096²: zoomed to 50 m on a hillside, a valley floor, sediment and a shore; no cracks or flicker while panning, orbiting and zooming; detail arrives level by level and settles; the switch; a run plays on cells and detail returns on pause; the eye stays above ground.
 
@@ -129,6 +132,7 @@ Checks of `CLAUDE.md`: 2 not affected; 3: mesh vertices and the slide changed in
 
 - **Cracks at the -1/0 border** if the shader's parent path differs from `carried_by`. Break (2) shows the scene would notice.
 - **More tiles than estimated** (700 to 1600 a view is not measured). The rule above; do not change `lod_quad_pixels` or add a second quad size without the user.
+- **A turn outruns the count,** and the close ground gets coarser and finer again. The margin and the measured count are the answer here; do not keep an incomplete level on screen (cracks) or add a second rule without the user.
 - **The stand-in costs tiles of its own** (a level's inner disc, used only until the next level is complete): after a jump up to about twice the tiles are made. Report the frames to the finest level; if a wheel step takes over 10 frames to settle, tell the user.
 - **Stalls on upload:** 32 tiles are 1 MB a frame; if `glTextureSubImage2D` shows in the frame time, upload each texture's tiles of a frame in one call per tile row or lower the count.
 - **The pool is shared with a single Step in progress:** tiles are slower then; no rule is broken (`core/parallel.hpp`).
