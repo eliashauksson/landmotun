@@ -138,7 +138,6 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (++detail_pictures_ <= 3) {
                 return wait(picture);
             }
-            detail_tiles_ = last->tiles;
             switch_detail(views(), controls(), false);
             detail_pictures_ = 0;
             phase_ = 3;
@@ -168,14 +167,8 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             }
             phase_ = 5;
             return wait("detail to return");
-        default: {
-            Verdict verdict = wait_for_finest();
-            if (verdict.kind == Verdict::Kind::passed) {
-                verdict.text = "a picture brought " + std::to_string(detail_tiles_) +
-                               " tiles; after the pause " + verdict.text;
-            }
-            return verdict;
-        }
+        default:
+            return wait_for_finest();
     }
 }
 

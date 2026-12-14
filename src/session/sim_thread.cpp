@@ -162,7 +162,9 @@ SimUpdate SimThread::poll() {
 void SimThread::work() {
     // Before this a running world gets no new picture (RARER).
     const auto picture_due = [this] {
-        return last_picture_ ? last_picture_->made + last_picture_->detail_took
+        return last_picture_ ? last_picture_->made +
+                                   std::chrono::ceil<Clock::duration>(
+                                       std::chrono::duration<double>(last_picture_->detail_s))
                              : Clock::time_point();
     };
     std::unique_lock lock(mutex_);
@@ -207,8 +209,7 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
     auto failure = failure_of("Picture", [&] {
         const auto start = Clock::now();
         if (last_picture_) {
-            picture.since_last_s =
-                std::chrono::duration<double>(start - last_picture_->made).count();
+            picture.since_last_s = seconds_since(last_picture_->made);
         }
         MapData& map = picture.map;
         map.world = *world_;
@@ -224,15 +225,8 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
     });
     const bool map_made = !failure;
     if (map_made) {
-        const auto start = Clock::now();
         failure = failure_of("Detail", [&] { add_detail(picture); });
-        if (failure) {
-            picture.detail.reset();  // the map is still good
-        }
-        const auto made = Clock::now();
-        last_picture_ = {made, picture.detail ? made - start : Clock::duration::zero()};
-        picture.detail_s =
-            std::chrono::duration<double>(last_picture_->detail_took).count();
+        last_picture_ = {Clock::now(), picture.detail_s};
     }
     picture.step_s = step_s_;
     lock.lock();
@@ -249,18 +243,23 @@ void SimThread::add_detail(Picture& picture) {
     std::optional<WantedDetail> wanted;
     {
         const std::lock_guard lock(mutex_);
-        wanted = wanted_detail_;
+        if (!adopted_ && !quit_) {  // else nobody will see the picture
+            wanted = wanted_detail_;
+        }
     }
     if (!wanted) {
         return;
     }
+    const auto start = Clock::now();
     const MapData& map = picture.map;
     const DetailSource source = detail_of(map);
     DetailCamera& seen = wanted->seen;
     seen.camera = lifted(seen.camera, source, wanted->near_level, seen.exaggeration);
-    PictureDetail& detail = picture.detail.emplace();
+    PictureDetail detail;
     detail.tiles = detail.cache.fill(
         source, detail_view(seen, map_extent(map.elevation), height_range(map.elevation)));
+    picture.detail = std::move(detail);
+    picture.detail_s = seconds_since(start);
 }
 
 void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {

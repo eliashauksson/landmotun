@@ -81,13 +81,13 @@ struct RunSettings {
 // as `lmcli run` makes them.
 RunSettings run_settings(const Config& config);
 
-// The finer ground of a picture's map, for TerrainRenderer::adopt.
 // The view that pictures are to bring detail for.
 struct WantedDetail {
     DetailCamera seen;   // as it stands before it is raised over the ground
     int near_level = 0;  // of the ground it is raised over: the one drawn nearest to the eye
 };
 
+// The finer ground of a picture's map, for TerrainRenderer::adopt.
 struct PictureDetail {
     TileCache cache;
     std::vector<DetailFrame::Made> tiles;
@@ -226,7 +226,7 @@ private:
     // Unset before the first.
     struct LastPicture {
         std::chrono::steady_clock::time_point made;
-        std::chrono::steady_clock::duration detail_took;
+        double detail_s;
     };
     std::optional<LastPicture> last_picture_;
     // When the last step was begun; unset before the first.

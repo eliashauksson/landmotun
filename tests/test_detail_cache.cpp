@@ -39,18 +39,8 @@ lm::OrbitCamera low_camera(const DetailMap& map) {
 }
 
 lm::DetailView view_of(const DetailMap& map, const lm::OrbitCamera& camera) {
-    const auto [low, high] =
-        std::minmax_element(map.ground.values().begin(), map.ground.values().end());
-    const lm::MapExtent extent = map.extent();
-    const lm::HeightRange elevations{*low, *high};
-    const lm::vec3 anchor = lm::anchor_position(
-        extent, lm::anchor_cell(extent, {camera.target.x, camera.target.y}));
-    return {.lod = lm::lod_view(camera, extent, lm::shown_heights(elevations, 1.0), viewport),
-            .map = extent,
-            .elevations = elevations,
-            .exaggeration = 1.0,
-            .view_projection = lm::view_projection(camera, 4.0 / 3.0, anchor),
-            .anchor = anchor};
+    return lm::detail_view({.camera = camera, .viewport = viewport, .exaggeration = 1.0},
+                           map.extent(), lm::height_range(map.ground));
 }
 
 lm::LodView down_to(lm::LodView lod, int floor) {
@@ -508,18 +498,18 @@ TEST_CASE("after a filled cache is adopted, a frame of the same view makes nothi
     for (const double distance_m : {60.0, 700.0}) {
         lm::OrbitCamera camera = low_camera(map);
         camera.distance_m = distance_m;
-        const lm::DetailView view = lm::detail_view(
-            {.camera = camera, .viewport = viewport, .exaggeration = 1.0},
-            lm::map_extent(map.ground), lm::height_range(map.ground));
-        CHECK(std::ranges::equal(view.view_projection.m, view_of(map, camera).view_projection.m));
+        const lm::DetailView view = view_of(map, camera);
 
         lm::TileCache filled(3000, 1);  // more than its own count
         const std::vector<lm::DetailFrame::Made> made = filled.fill(source, view);
-        bool same = true;
+        std::vector<lm::PatchId> patches;
         for (const lm::DetailFrame::Made& one : made) {
-            same = same && same_tile(one.tile, lm::make_tile(source, one.tile.patch));
+            patches.push_back(one.tile.patch);
         }
-        CHECK(same);
+        CHECK(std::ranges::equal(made, lm::make_tiles(source, patches),
+                                 [](const lm::DetailFrame::Made& one, const lm::Tile& tile) {
+                                     return same_tile(one.tile, tile);
+                                 }));
 
         Drawer drawer{lm::TileCache(3000, 8)};
         drawer.settle(source, view_of(map, low_camera(map)));  // tiles that must go

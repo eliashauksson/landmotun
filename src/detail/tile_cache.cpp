@@ -70,14 +70,15 @@ DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRan
     const OrbitCamera& camera = seen.camera;
     const double aspect =
         static_cast<double>(seen.viewport.width) / static_cast<double>(seen.viewport.height);
-    const vec3 anchor =
-        anchor_position(map, anchor_cell(map, {camera.target.x, camera.target.y}));
+    const CellIndex cell = anchor_cell(map, {camera.target.x, camera.target.y});
+    const vec3 anchor = anchor_position(map, cell);
     return {.lod = lod_view(camera, map, shown_heights(elevations, seen.exaggeration),
                             seen.viewport),
             .map = map,
             .elevations = elevations,
             .exaggeration = seen.exaggeration,
             .view_projection = view_projection(camera, aspect, anchor),
+            .anchor_cell = cell,
             .anchor = anchor};
 }
 

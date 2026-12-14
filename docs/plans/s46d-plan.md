@@ -159,3 +159,44 @@ Checks of `CLAUDE.md`: 2 not affected; 3 not affected (no shader or twice-writte
 - The open questions in `STATUS.md` (the tsan launcher of `drive_world.py`, `tools/tsan.supp`).
 
 ## Execute notes
+
+Built 2026-12-14 in one session, to the plan. Nothing contradicted it. What differs from its text, or was found:
+
+- **The first frame was not settled,** as Risks foresaw. A run leaves the camera's target where it is, but the eye is raised over the ground under it (`eye_lift`), and the land had risen by 1 to 2 m (drawn) since the picture before. So `want_detail` takes a `WantedDetail`: the camera without its lift, and the level the app reads the ground under the eye at. The worker raises it over its own picture's ground with the function the app uses (`lifted`, `detail/tile_cache.hpp`). The smoke check was not loosened.
+- **`detail_of` moved** from the app to `session/map_data.hpp`, since the worker needs it. `shows_detail` is gone, and the camera's functions read `ViewState::detail` themselves.
+- **A picture whose detail fails is shown without it,** and the error pauses the run (found by `/code-review`): the map was finished, but was dropped with the tiles.
+- **Breaks:** 1 to 4 each failed where they should. Three more did too: the worker not raising the camera (worker test and smoke), a limited run whose wait ignores a due picture, a failed detail that drops the picture. Output in `out/s46d/breaks.txt`, not in git.
+
+**A run** (`--frame-times`, release, Intel Iris Xe, 1920 x 1200, on battery, 12 pictures each; two runs; full output in `out/s46d/`, not in git). "Frame" is the mean frame that shows a new picture, "others" the median of the rest:
+
+| Map, camera | Detail | Steps a s | Pictures a s | Detail, ms | Tiles | Upload, ms | Frame, ms | Others, ms |
+|---|---|---|---|---|---|---|---|---|
+| 512², whole map | off | 9.5, 10.2 | 9.5, 10.2 | 0 | 0 | 9.6, 8.4 | 19, 16 | 7.0, 6.7 |
+| | on | 9.1, 10.7 | 9.1, 10.7 | 1 | 0 | 10.4, 8.4 | 21, 16 | 6.7, 6.8 |
+| 512², closest, low | off | 9.6, 10.2 | 9.6, 10.2 | 0 | 0 | 10.0, 8.6 | 17, 15 | 5.7, 5.1 |
+| | on | 5.3, 6.1 | 1.5, 1.7 | 285, 245 | 2855 | 109, 98 | 144, 131 | 15.2, 13.4 |
+| 4096², whole map | off | 0.12, 0.12 | 0.12, 0.12 | 0 | 0 | 767, 824 | 802, 859 | 8.2, 8.2 |
+| | on | 0.13, 0.12 | 0.12, 0.12 | 45, 45 | 0 | 759, 759 | 791, 793 | 8.1, 8.2 |
+| 4096², closest, low | off | 0.13, 0.12 | 0.12, 0.12 | 0 | 0 | 767, 770 | 804, 805 | 8.5, 8.4 |
+| | on | 0.12, 0.12 | 0.10, 0.10 | 348, 343 | 3046 | 928, 935 | 952, 959 | 15.4, 15.3 |
+
+Steps with detail on are 56 and 60 % of those without at 512² (stop limit 40 %). The stall grows by about 0.12 s at 512² and 0.15 s at 4096². The peak memory at 4096² is 6.2 to 6.3 GiB with detail against 6.0 to 6.2 before it in the same run, the table's own copies of the map included.
+
+**Without the margin** (step 4 left out of `fill`), closest low camera, detail on, in turn with it, twice at 512²: 1.8 and 1.9 pictures a second against 1.6 and 1.6; detail 231 and 219 ms (2442 tiles) against 268 and 260 (2855); the frame that shows a picture 123 and 124 ms against 135 and 137; but the frames between take 16.6 and 16.8 ms against 14.0 and 14.2, since they make the margin themselves. Steps a second are the same. At 4096², once: 279 ms and 2612 tiles.
+
+**Settled frames** are not slower. All runs were on battery, where `main` is slower too than in S46c's table (on mains), so `main` (S46b) and this step were run in turn, twice. Median ms, detail on:
+
+| Camera | 512² `main` | S46d | 4096² `main` | S46d |
+|---|---|---|---|---|
+| whole map | 4.1, 4.1 | 3.5, 3.8 | 5.7, 5.6 | 5.8, 5.7 |
+| halfway | 11.8, 12.3 | 11.9, 12.0 | 8.8, 8.7 | 8.8, 11.5 |
+| 2 cells, from above | 9.8, 10.2 | 9.6, 10.1 | 9.6, 9.8 | 9.6, 8.6 |
+| 2 cells, low | 10.7, 11.1 | 10.8, 10.6 | 12.4, 12.7 | 12.6, 12.9 |
+| 2 cells, low, diagonal | 10.1, 10.9 | 10.8, 10.7 | 13.4, 12.4 | 13.5, 13.5 |
+| closest, from above | 6.8, 7.3 | 7.3, 7.4 | 7.0, 6.9 | 6.9, 7.0 |
+| closest, low | 9.8, 10.6 | 10.5, 10.7 | 12.1, 12.2 | 13.3, 11.3 |
+| closest, low, diagonal | 10.5, 10.8 | 11.0, 11.0 | 14.3, 14.5 | 14.8, 14.4 |
+
+The 11.5 of "halfway" at 4096² is a disturbed run (slowest frame 21.7 ms; 8.8 twice otherwise).
+
+**tsan:** `ctest` without a report; the app under `--smoke` gives only the two known system-library reports.

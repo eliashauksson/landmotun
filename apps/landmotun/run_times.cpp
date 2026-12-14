@@ -5,13 +5,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <thread>
 #include <vector>
 
 #include "controls.hpp"
 #include "core/timer.hpp"
+#include "frame_times.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
@@ -84,13 +84,11 @@ void measure_run(const lm::Config& settings, const lm::MapData& data, lm::Viewpo
         return;
     }
     const double n = static_cast<double>(stats.pictures);
-    const auto middle = other_ms.begin() + static_cast<std::ptrdiff_t>(other_ms.size() / 2);
-    std::nth_element(other_ms.begin(), middle, other_ms.end());
     std::printf("%-14s %6s %8.2f %8.2f %9.1f %7.0f %9.1f %9.1f %9.1f %9.2f %9.2f\n", name,
                 detail ? "on" : "off", static_cast<double>(state.run.status.steps) / seconds,
                 n / seconds, 1000.0 * stats.detail_s / n, stats.tiles / n,
                 1000.0 * stats.upload_s / n, mean(picture_ms),
-                *std::max_element(picture_ms.begin(), picture_ms.end()), *middle,
+                *std::max_element(picture_ms.begin(), picture_ms.end()), median(other_ms),
                 peak_memory_gib());
     std::fflush(stdout);
 }

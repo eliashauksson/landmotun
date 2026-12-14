@@ -29,7 +29,6 @@
 #pragma once
 
 #include <chrono>
-#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <filesystem>
@@ -179,7 +178,6 @@ private:
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;
     int detail_pictures_ = 0;
-    std::size_t detail_tiles_ = 0;  // that the last picture with detail brought
     lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after an overlay's check
     double time_before_s_ = 0.0;
     lm::World saved_world_;

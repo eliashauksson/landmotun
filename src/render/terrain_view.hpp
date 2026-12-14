@@ -15,7 +15,7 @@
 // s % tiles_across and row s / tiles_across:
 //   A = (ground, drawn level, water depth, sand) of the tile's OWN
 //   B = (OWN's slopes, NEXT's slopes) (detail/tile.hpp)
-// They are made when detail is first drawn: 142.7 MB.
+// They are made when detail is first drawn or adopted: 142.7 MB.
 //
 // The rivers come from the map's drainage area and flow textures, its overlay choice and
 // its river threshold.

@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "detail/ground.hpp"
+#include "detail/tile_cache.hpp"
 #include "sim/geology.hpp"
 
 namespace {
@@ -260,14 +261,11 @@ Scene fine_scene() {
     const int finest = lm::detail_finest_level(scene.z.dx());
     const auto seated = [&](double i, double j, double azimuth_deg, double elevation_deg,
                             double distance_m, double exaggeration = 1.0) {
-        const auto drawn = [&](const lm::vec3& at) {
-            return exaggeration * lm::drawn_level_at(source, finest, {at.x, at.y});
-        };
         SceneView view = view_of(scene, i, j, 0.0, azimuth_deg, elevation_deg, distance_m,
                                  exaggeration);
-        view.camera.target.z = drawn(view.camera.target);
-        view.camera.target.z +=
-            lm::eye_lift(view.camera, drawn(lm::eye_position(view.camera)));
+        lm::vec3& target = view.camera.target;
+        target.z = exaggeration * lm::drawn_level_at(source, finest, {target.x, target.y});
+        view.camera = lm::lifted(view.camera, source, finest, exaggeration);
         return view;
     };
     scene.views = {seated(24.3, 12.6, 35.0, 8.0, 60.0),

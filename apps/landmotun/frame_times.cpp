@@ -78,11 +78,6 @@ private:
     lm::TerrainRenderer terrain_;
 };
 
-double median(std::vector<double>& values) {
-    std::sort(values.begin(), values.end());
-    return values[values.size() / 2];
-}
-
 // A low camera at this distance from the ground in the middle of the map.
 lm::OrbitCamera low_camera(const lm::MapExtent& extent, double distance_m) {
     const lm::WorldPoint centre = lm::map_centre(extent);
@@ -296,6 +291,11 @@ void measure_wheel(const lm::MapRenderer& map, const lm::MapData& data,
 }
 
 }  // namespace
+
+double median(std::vector<double>& values) {
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
 
 int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
                 const lm::Config& settings) {

@@ -30,7 +30,7 @@
 //
 // FILLED. fill() is one FRAME that may make as many tiles as the cache has slots: every
 // tile the view needs and those around it. A picture of a run is made with it, away from
-// the GPU (session/sim_thread.hpp, PICTURES), and the renderer's cache then takes it all
+// the GPU (session/sim_thread.hpp, DETAIL), and the renderer's cache then takes it all
 // over (adopt). So the next frame of the same map and view finds every tile there.
 //
 // A tile goes to a free slot, or takes the place of the one unused longest.
@@ -82,7 +82,8 @@ struct DetailView {
     HeightRange elevations;  // of the map's ground, true metres
     double exaggeration = 1.0;
     mat4 view_projection;  // takes positions relative to anchor (core/view3d.hpp)
-    vec3 anchor;
+    CellIndex anchor_cell;
+    vec3 anchor;  // its centre
 };
 
 // That picture of a map whose ground spans elevations (height_range). The renderer draws

@@ -201,13 +201,12 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         detail = nullptr;
     }
     const MapExtent& extent = map.extent();
-    const CellIndex cell = anchor_cell(extent, {camera.target.x, camera.target.y});
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
     const DetailView view =
         detail_view({.camera = camera, .viewport = viewport, .exaggeration = exaggeration},
                     extent, {map.min_elevation_m(), map.max_elevation_m()});
-    const vec3 anchor = view.anchor;  // the centre of cell
+    const vec3 anchor = view.anchor;
     const LodView& lod = view.lod;
     const auto mvp = to_float_array(view.view_projection);
 
@@ -238,7 +237,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         return glGetUniformLocation(program, name);
     };
     glProgramUniformMatrix4fv(program, uniform("u_mvp"), 1, GL_FALSE, mvp.data());
-    glProgramUniform2i(program, uniform("u_anchor_cell"), cell.i, cell.j);
+    glProgramUniform2i(program, uniform("u_anchor_cell"), view.anchor_cell.i,
+                        view.anchor_cell.j);
     glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent.dx));
     glProgramUniform1i(program, uniform("u_top_level"), lod.top_level);
     glProgramUniform2f(program, uniform("u_lod_eye"), static_cast<float>(lod.eye.x - anchor.x),

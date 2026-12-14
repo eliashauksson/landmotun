@@ -7,6 +7,13 @@ double seat_level(const lm::MapData& map, bool detail, lm::WorldPoint point) {
     return level_at(map, detail ? lm::detail_finest_level(map.elevation.dx()) : 0, point);
 }
 
+// The camera with its target at its own height, before it is raised over the ground.
+lm::OrbitCamera seated_camera(const ViewState& views) {
+    lm::OrbitCamera camera = views.camera;
+    camera.target.z = views.exaggeration * views.target_level_m;
+    return camera;
+}
+
 }  // namespace
 
 double level_at(const lm::MapData& map, int level, lm::WorldPoint place) {
@@ -46,20 +53,17 @@ void update_camera(ViewState& views, const lm::MapData& map, const lm::MapRender
     if (!views.camera_fitted) {
         fit_camera(views, map, renderer, viewport);
     }
-    lm::OrbitCamera& camera = views.camera;
-    camera.target.z = views.exaggeration * views.target_level_m;
-    camera = lm::lifted(camera, lm::detail_of(map),
-                        views.detail ? views.drawn.detail.near_level : 0, views.exaggeration);
+    views.camera =
+        lm::lifted(seated_camera(views), lm::detail_of(map),
+                   views.detail ? views.drawn.detail.near_level : 0, views.exaggeration);
 }
 
 std::optional<lm::WantedDetail> wanted_detail(const ViewState& views, lm::ViewportPx viewport) {
     if (views.mode != ViewMode::terrain_3d || !views.detail || views.drawn.no_room_on_gpu) {
         return std::nullopt;
     }
-    lm::WantedDetail wanted{.seen = {.camera = views.camera,
+    return lm::WantedDetail{.seen = {.camera = seated_camera(views),
                                      .viewport = viewport,
                                      .exaggeration = views.exaggeration},
                             .near_level = views.drawn.detail.near_level};
-    wanted.seen.camera.target.z = views.exaggeration * views.target_level_m;  // without the lift
-    return wanted;
 }

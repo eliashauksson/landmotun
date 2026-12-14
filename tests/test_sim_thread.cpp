@@ -352,7 +352,7 @@ TEST_CASE("sim thread: a picture brings the detail of its own map if it is wante
             pictures.push_back(std::move(*seen.picture));
         }
         seen.picture.reset();
-        return pictures.size() == 4;
+        return pictures.size() == 3;
     });
     sim.pause();
     wait_idle(sim, seen);

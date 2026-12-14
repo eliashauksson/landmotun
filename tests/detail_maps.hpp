@@ -26,13 +26,7 @@ struct DetailMap {
     lm::DepressionFill fill;
 
     lm::DetailSource source() const { return lm::detail_source(world, ground, fill); }
-    lm::MapExtent extent() const {
-        return {.nx = ground.nx(),
-                .ny = ground.ny(),
-                .dx = ground.dx(),
-                .origin_x = ground.origin_x(),
-                .origin_y = ground.origin_y()};
-    }
+    lm::MapExtent extent() const { return lm::map_extent(ground); }
     // The drawn water value of a cell, and of every cell.
     double water_at(int i, int j) const {
         return lm::drawn_water(fill.lake_depth(i, j), fill.sea(i, j) != 0);
