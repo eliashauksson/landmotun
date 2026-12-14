@@ -13,8 +13,8 @@ lm::DetailSource detail_of(const lm::MapData& map) {
     return lm::detail_source(map.world, map.elevation, map.water->fill);
 }
 
-double level_at(const lm::MapData& map, int floor_level, lm::WorldPoint place) {
-    return lm::drawn_level_at(detail_of(map), floor_level, place);
+double level_at(const lm::MapData& map, int level, lm::WorldPoint place) {
+    return lm::drawn_level_at(detail_of(map), level, place);
 }
 
 void seat_target(ViewState& views, const lm::MapData& map, bool detail) {
@@ -53,6 +53,7 @@ void update_camera(ViewState& views, const lm::MapData& map, bool detail,
     lm::OrbitCamera& camera = views.camera;
     camera.target.z = views.exaggeration * views.target_level_m;
     const lm::vec3 eye = lm::eye_position(camera);
-    const double ground = level_at(map, detail ? views.drawn.floor_level : 0, {eye.x, eye.y});
+    const double ground = level_at(map, detail ? views.drawn.detail.near_level : 0,
+                                   {eye.x, eye.y});
     camera.target.z += lm::eye_lift(camera, views.exaggeration * ground);
 }

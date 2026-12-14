@@ -288,7 +288,7 @@ Smoke::Verdict Smoke::check_wheel_2d() {
                            static_cast<double>(io.MousePos.x) * size.pixels_per_unit_x,
                            static_cast<double>(size.viewport.height) -
                                static_cast<double>(io.MousePos.y) * size.pixels_per_unit_y,
-                           std::pow(1.1, static_cast<double>(wheel_notch)));
+                           std::pow(wheel_zoom_ratio, static_cast<double>(wheel_notch)));
             if (same(shadow_flat_, start_flat_)) {
                 return "the wheel step could not change the view; the script is void";
             }

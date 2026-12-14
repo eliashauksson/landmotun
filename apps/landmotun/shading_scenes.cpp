@@ -316,9 +316,22 @@ Scene depth_scene() {
     return scene;
 }
 
+// The finer ground while most of its tiles are still missing: patches are held back, and
+// meet coarser ones nearer than their distance alone would let them. Seen low from 60 m,
+// and from 2 km, where patches of level -1 meet the cells in full view.
+Scene missing_scene() {
+    Scene scene = fine_scene();
+    scene.name = "tiles missing";
+    scene.tiles_missing = true;
+    scene.views = {scene.views[0], scene.views[4]};
+    scene.needs = {Branch::land, Branch::fine, Branch::held, Branch::held_to_cells,
+                   Branch::held_corner, Branch::from_cells};
+    return scene;
+}
+
 }  // namespace
 
 std::vector<Scene> shading_scenes() {
-    return {slopes_scene(), water_scene(), river_scene(), haze_scene(), mesh_scene(),
-            sediment_scene(), fine_scene(), depth_scene()};
+    return {slopes_scene(),   water_scene(), river_scene(),   haze_scene(), mesh_scene(),
+            sediment_scene(), fine_scene(),  missing_scene(), depth_scene()};
 }

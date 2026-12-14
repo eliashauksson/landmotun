@@ -17,22 +17,22 @@ constexpr float to_lowest_px = -360.0f;
 
 Smoke::Verdict Smoke::wait_for_finest() {
     const lm::DrawStats& drawn = views().drawn;
-    if (drawn.floor_level == finest_level()) {
-        return pass("level " + std::to_string(drawn.floor_level) + " after " +
-                    std::to_string(std::exchange(detail_frames_, 0)) + " frames, " +
-                    std::to_string(drawn.tiles_needed) + " tiles in view");
+    const std::string tiles = std::to_string(drawn.detail.missing) + " of " +
+                              std::to_string(drawn.detail.needed) + " tiles missing";
+    if (drawn.detail.settled() && drawn.detail.near_level == finest_level()) {
+        return pass("level " + std::to_string(drawn.detail.near_level) + " after " +
+                    std::to_string(std::exchange(detail_frames_, 0)) + " frames, " + tiles);
     }
     if (++detail_frames_ > most_detail_frames) {
-        return fail("still at level " + std::to_string(drawn.floor_level) + " after " +
-                    std::to_string(most_detail_frames) + " frames, with " +
-                    std::to_string(drawn.tiles_needed) + " tiles needed");
+        return fail("still at level " + std::to_string(drawn.detail.near_level) + " after " +
+                    std::to_string(most_detail_frames) + " frames, with " + tiles);
     }
     return wait("level " + std::to_string(finest_level()));
 }
 
 Smoke::Verdict Smoke::check_detail_arrives() {
     const Verdict verdict = wait_for_finest();
-    if (verdict.kind == Verdict::Kind::passed && views().drawn.tiles_needed == 0) {
+    if (verdict.kind == Verdict::Kind::passed && views().drawn.detail.needed == 0) {
         return fail("no tile was needed; the script is void");
     }
     return verdict;
@@ -78,9 +78,9 @@ Smoke::Verdict Smoke::check_detail_switch() {
             phase_ = 1;
             return wait("a frame without detail");
         case 1:
-            if (drawn.floor_level != 0 || drawn.tiles_needed != 0 || drawn.tiles_made != 0) {
+            if (drawn.detail.near_level < 0 || drawn.detail.needed != 0 || drawn.detail.made != 0) {
                 return fail("detail is off, but the frame went to level " +
-                            std::to_string(drawn.floor_level));
+                            std::to_string(drawn.detail.near_level));
             }
             switch_detail(views(), controls(), true);
             phase_ = 2;
@@ -102,9 +102,9 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (!controls().run.status.playing) {
                 return wait("the run to start");
             }
-            if (drawn.floor_level != 0 || drawn.tiles_needed != 0) {
+            if (drawn.detail.near_level < 0 || drawn.detail.needed != 0) {
                 return fail("a frame of the run went to level " +
-                            std::to_string(drawn.floor_level));
+                            std::to_string(drawn.detail.near_level));
             }
             if (shown_steps() < baseline_steps_ + 3) {
                 return wait("3 steps shown while playing");
@@ -136,9 +136,9 @@ Smoke::Verdict Smoke::check_detail_of_new_map() {
                 return wait("the new map");
             }
             // The first frame of the new map.
-            if (drawn.tiles_made == 0 || drawn.tiles_cached != drawn.tiles_made) {
+            if (drawn.detail.made == 0 || drawn.tiles_cached != drawn.detail.made) {
                 return fail("the new map's first frame made " +
-                            std::to_string(drawn.tiles_made) + " tiles and had " +
+                            std::to_string(drawn.detail.made) + " tiles and had " +
                             std::to_string(drawn.tiles_cached) + ": old ones were kept");
             }
             phase_ = 2;

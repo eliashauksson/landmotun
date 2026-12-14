@@ -1,40 +1,62 @@
 #include "detail/tile_cache.hpp"
 
 #include <algorithm>
-#include <optional>
+#include <functional>
+#include <iterator>
+#include <limits>
 #include <stdexcept>
+#include <unordered_set>
 #include <utility>
 
 namespace lm {
 namespace {
 
-// Far more than the looks of one frame go through (some 2000 to 4000 each), and 10 MB.
+// Far more than the two views of one frame go through (some 2000 to 4000 each), and 10 MB.
 constexpr std::size_t most_bounds = 1u << 17;
 
 HeightRange times(HeightRange levels, double exaggeration) {
     return {.min_m = levels.min_m * exaggeration, .max_m = levels.max_m * exaggeration};
 }
 
-// The drawn heights that hold every tile of a floor.
-HeightRange of_any_tile(const DetailView& view, int floor_level) {
-    return times(map_level_bound(view.elevations, view.map.dx, floor_level), view.exaggeration);
+// Whether a patch drawn within these heights may be in the picture.
+bool in_view(PatchId patch, const DetailView& view, HeightRange drawn, double widening = 1.0) {
+    return patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor, widening);
 }
 
-LodView with_floor(LodView lod, int floor_level) {
-    lod.floor_level = floor_level;
-    return lod;
+// The test for in_view of a choice (core/terrain_lod.hpp): whether any patch inside a
+// square may be in the picture, down to the floor. Every choice of a frame goes by it.
+auto any_in_view(const DetailView& view, double widening = 1.0) {
+    const HeightRange of_any = times(
+        map_level_bound(view.elevations, view.map.dx, view.lod.floor_level), view.exaggeration);
+    return [&view, of_any, widening](PatchId square) {
+        return in_view(square, view, of_any, widening);
+    };
+}
+
+// Whether a patch or square lies in a square.
+bool covers(PatchId square, PatchId patch) {
+    const int levels = square.level - patch.level;
+    return levels >= 0 && patch.x >> levels == square.x && patch.y >> levels == square.y;
+}
+
+// How much coarser than wanted each wanted patch is drawn, by the patch drawn over it.
+// Both lists are in the order of one walk, so the patches under one chosen follow each
+// other.
+void count_coarser(std::span<const ChosenPatch> wanted, std::span<const ChosenPatch> chosen,
+                   DetailStats& stats) {
+    auto over = chosen.begin();
+    for (const ChosenPatch& one : wanted) {
+        while (!covers(over->patch, one.patch)) {
+            ++over;
+        }
+        const int levels = over->patch.level - one.patch.level;
+        stats.coarser_patches += levels > 0 ? 1 : 0;
+        stats.coarser_levels += static_cast<std::size_t>(levels);
+        stats.coarsest_by = std::max(stats.coarsest_by, levels);
+    }
 }
 
 }  // namespace
-
-std::size_t TileCache::PatchHash::operator()(const PatchId& patch) const {
-    std::uint64_t hash = 0;
-    for (const int part : {patch.level, patch.x, patch.y}) {
-        hash = (hash ^ static_cast<std::uint32_t>(part)) * 0x9e3779b97f4a7c15ULL;
-        hash ^= hash >> 32;
-    }
-    return static_cast<std::size_t>(hash);
-}
 
 TileCache::TileCache(int tiles, int tiles_per_frame) : tiles_per_frame_(tiles_per_frame) {
     if (tiles < 1 || tiles_per_frame < 0) {
@@ -57,72 +79,50 @@ HeightRange TileCache::bound(const DetailSource& source, PatchId patch) {
     return found->second;
 }
 
-bool TileCache::lacks_a_tile(const DetailSource& source, const DetailView& view,
-                             int floor_level) {
-    const HeightRange of_tiles = of_any_tile(view, floor_level);
-    const auto in_view = [&](PatchId patch, HeightRange drawn) {
-        return patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor);
-    };
-    bool lacking = false;
-    // A square of the floor's own level is not split, so it is a patch of the choice.
-    choose_patches(with_floor(view.lod, floor_level), view.map, [&](PatchId square) {
-        if (lacking || !in_view(square, of_tiles)) {
-            return false;
-        }
-        lacking = square.level == floor_level && !slot_of_.contains(square) &&
-                  in_view(square, times(bound(source, square), view.exaggeration));
-        return !lacking;
-    });
-    return lacking;
-}
-
-TileCache::Floor TileCache::look(const DetailSource* source, const DetailView& view,
-                                 int floor_level, double widening) {
+TileCache::Wanted TileCache::want(const DetailSource* source, const DetailView& view,
+                                  double widening) {
     const HeightRange of_cells = shown_heights(view.elevations, view.exaggeration);
-    const HeightRange of_tiles = of_any_tile(view, floor_level);
-    const auto in_view = [&](PatchId patch, HeightRange drawn) {
-        return patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor, widening);
-    };
-    Floor floor;
+    Wanted wanted;
     // Most of the map is out of view at any height: no need to go into it.
     for (const PatchId patch :
-         choose_patches(with_floor(view.lod, floor_level), view.map,
-                        [&](PatchId square) { return in_view(square, of_tiles); })) {
-        if (!in_view(patch, patch.level >= 0
-                                ? of_cells
-                                : times(bound(*source, patch), view.exaggeration))) {
+         choose_patches(view.lod, view.map, any_in_view(view, widening))) {
+        if (!in_view(patch, view,
+                     patch.level >= 0 ? of_cells
+                                      : times(bound(*source, patch), view.exaggeration),
+                     widening)) {
             continue;
         }
-        floor.patches.push_back(patch);
-        if (patch.level < 0) {
-            ++floor.tiles;
-            if (!slot_of_.contains(patch)) {
-                floor.missing.push_back(patch);
-            }
+        // Up to a square that the patch before lies in too: it has been added. (The patches
+        // inside a square follow each other.)
+        for (PatchId square = patch;
+             square.level < 0 &&
+             (wanted.patches.empty() || !covers(square, wanted.patches.back().patch));
+             square = above(square)) {
+            wanted.needed.push_back(square);
         }
+        wanted.patches.push_back({.patch = patch});
     }
-    return floor;
+    std::ranges::stable_sort(wanted.needed, std::greater{}, &PatchId::level);
+    return wanted;
 }
 
-std::size_t TileCache::hold(const Floor& floor) {
-    std::size_t added = 0;
-    for (const PatchId patch : floor.patches) {
+std::vector<PatchId> TileCache::hold(std::span<const PatchId> needed) {
+    std::vector<PatchId> to_make;
+    for (const PatchId patch : needed.first(std::min(needed.size(), slots_.size()))) {
         const auto cached = slot_of_.find(patch);
         if (cached == slot_of_.end()) {
-            continue;
+            to_make.push_back(patch);
+        } else {
+            slots_[static_cast<std::size_t>(cached->second)].last_used = frame_;
         }
-        Slot& slot = slots_[static_cast<std::size_t>(cached->second)];
-        slot.last_used = frame_;
-        added += slot.held != holding_ ? 1 : 0;
-        slot.held = holding_;
     }
-    return added;
+    return to_make;
 }
 
-std::vector<int> TileCache::slots_for(std::size_t most, bool spare_used) const {
+std::vector<int> TileCache::slots_for(std::size_t most) const {
     std::vector<int> slots;
     for (std::size_t k = 0; k < slots_.size(); ++k) {
-        if (slots_[k].held != holding_ && !(spare_used && slots_[k].last_used == frame_)) {
+        if (slots_[k].last_used != frame_) {
             slots.push_back(static_cast<int>(k));
         }
     }
@@ -136,13 +136,14 @@ std::vector<int> TileCache::slots_for(std::size_t most, bool spare_used) const {
     return slots;
 }
 
-int TileCache::make(const DetailSource& source, std::span<const PatchId> patches, int most,
-                    bool spare_used, DetailFrame& frame) {
-    const std::size_t wanted = std::min(patches.size(), static_cast<std::size_t>(most));
-    if (wanted == 0) {
-        return 0;
+void TileCache::make(const DetailSource& source, std::span<const PatchId> patches,
+                     DetailFrame& frame) {
+    const std::size_t count =
+        std::min(patches.size(), static_cast<std::size_t>(tiles_per_frame_) - frame.made.size());
+    if (count == 0) {
+        return;
     }
-    const std::vector<int> slots = slots_for(wanted, spare_used);
+    const std::vector<int> slots = slots_for(count);
     // Made before a slot is given up: should that throw, the cache has not changed.
     std::vector<Tile> tiles = make_tiles(source, patches.first(slots.size()));
     for (std::size_t k = 0; k < slots.size(); ++k) {
@@ -150,81 +151,77 @@ int TileCache::make(const DetailSource& source, std::span<const PatchId> patches
         slot_of_.erase(slot.patch);  // nothing for an unused slot, whose patch is of level 0
         slot = {.patch = tiles[k].patch,
                 .levels = tiles[k].levels,
-                .last_used = frame_,
-                .held = holding_};
+                .last_used = frame_};
         slot_of_.emplace(slot.patch, slots[k]);
         frame.made.push_back({.slot = slots[k], .tile = std::move(tiles[k])});
     }
-    return static_cast<int>(slots.size());
 }
 
-DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view) {
+void TileCache::add_drawn(std::span<const ChosenPatch> chosen, const DetailView& view,
+                          DetailFrame& frame) const {
+    const HeightRange of_cells = shown_heights(view.elevations, view.exaggeration);
+    double nearest = std::numeric_limits<double>::infinity();
+    frame.patches.reserve(chosen.size());
+    for (const auto& [patch, coarser] : chosen) {
+        int slot = -1;
+        HeightRange drawn = of_cells;
+        if (patch.level < 0) {
+            const auto cached = slot_of_.find(patch);
+            if (cached == slot_of_.end()) {
+                continue;
+            }
+            slot = cached->second;
+            drawn = times(slots_[static_cast<std::size_t>(slot)].levels, view.exaggeration);
+        }
+        if (!in_view(patch, view, drawn)) {
+            continue;
+        }
+        frame.patches.push_back(
+            {.patch = patch, .slot = slot, .coarser = static_cast<int>(coarser)});
+        const double distance = patch_distance(view.lod, view.map, patch);
+        if (distance < nearest) {
+            nearest = distance;
+            frame.stats.near_level = patch.level;
+        }
+    }
+}
+
+DetailFrame TileCache::frame(const DetailSource* source, const DetailView& asked) {
     ++frame_;
     if (bounds_.size() > most_bounds) {
         bounds_.clear();
     }
+    DetailView view = asked;
+    view.lod.floor_level = source != nullptr ? detail_finest_level(view.map.dx) : 0;
+
     DetailFrame result;
-    const int finest = source != nullptr ? detail_finest_level(view.map.dx) : 0;
-
-    // 1. The finest floor that is complete.
-    int drawn_level = finest;
-    Floor drawn = look(source, view, drawn_level, 1.0);
-    result.needed = drawn.tiles;
-    std::optional<Floor> below;  // the floor below the drawn one, if it was looked at
-    while (!drawn.missing.empty()) {
-        below = std::move(drawn);
-        ++drawn_level;
-        while (drawn_level < 0 && lacks_a_tile(*source, view, drawn_level)) {
-            ++drawn_level;
-            below.reset();
-        }
-        drawn = look(source, view, drawn_level, 1.0);
+    DetailStats& stats = result.stats;
+    const Wanted wanted = want(source, view, 1.0);
+    stats.wanted = wanted.patches.size();
+    stats.needed = wanted.needed.size();
+    if (const std::vector<PatchId> to_make = hold(wanted.needed); !to_make.empty()) {
+        make(*source, to_make, result);
     }
+    // Looked up after the tiles are made: one that is not held can have been dropped.
+    std::unordered_set<PatchId, PatchIdHash> missing;
+    std::ranges::copy_if(wanted.needed, std::inserter(missing, missing.end()),
+                         [&](PatchId patch) { return !slot_of_.contains(patch); });
+    stats.missing = missing.size();
 
-    // 2. The floors below it.
-    int left = tiles_per_frame_;
-    ++holding_;
-    std::size_t held = hold(drawn);
-    while (drawn_level > finest) {
-        Floor next = below ? *std::exchange(below, std::nullopt)
-                           : look(source, view, drawn_level - 1, 1.0);
-        held += hold(next);
-        if (held + next.missing.size() > slots_.size()) {
-            result.cache_too_small = true;
-            break;
+    if (stats.settled()) {
+        add_drawn(wanted.patches, view, result);
+        if (view.lod.floor_level < 0 &&
+            result.made.size() < static_cast<std::size_t>(tiles_per_frame_)) {
+            make(*source, hold(want(source, view, margin_widening).needed), result);
         }
-        const int made = make(*source, next.missing, left, false, result);
-        left -= made;
-        if (static_cast<std::size_t>(made) < next.missing.size()) {
-            break;
-        }
-        drawn = std::move(next);
-        --drawn_level;
-        ++holding_;
-        held = hold(drawn);
+    } else {
+        const std::vector<ChosenPatch> chosen =
+            choose_ready(view.lod, view.map, any_in_view(view),
+                         [&](PatchId square) { return !missing.contains(square); });
+        count_coarser(wanted.patches, chosen, stats);
+        add_drawn(chosen, view, result);
     }
-
-    // 3. The tiles just outside the view.
-    if (left > 0 && drawn_level < 0) {
-        const Floor around = look(source, view, drawn_level, margin_widening);
-        hold(around);
-        make(*source, around.missing, left, true, result);
-    }
-
-    result.floor_level = drawn_level;
-    result.patches.reserve(drawn.patches.size());
-    for (const PatchId patch : drawn.patches) {
-        if (patch.level >= 0) {
-            result.patches.push_back({.patch = patch, .slot = -1});
-            continue;
-        }
-        const int slot = slot_of_.at(patch);
-        const HeightRange levels =
-            times(slots_[static_cast<std::size_t>(slot)].levels, view.exaggeration);
-        if (patch_in_view(patch, view.map, levels, view.view_projection, view.anchor)) {
-            result.patches.push_back({.patch = patch, .slot = slot});
-        }
-    }
+    stats.made = result.made.size();
     return result;
 }
 

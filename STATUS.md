@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S46a (the 3D view draws the finer ground), the fourth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46c (a missing tile makes only its own place coarser), the fifth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -77,6 +77,7 @@ S46a (the 3D view draws the finer ground), the fourth step of M4d, is done and m
 - M4d: S46e added after the user tried S46a (documents only): the painted rivers in 3D get a width and a colour from their discharge, in an accurate and a scenic look; S47 uses its width law. It comes before S47 and needs none of S46b to S46d. M4d has 15 steps. 544 tests. Approved 2026-12-14.
 - M4d: speed step 2 added at the user's request (documents only), between S46e and S47: faster runs, with results bit for bit as before. 544 tests (not run again). Approved 2026-12-14.
 - M4d: an accuracy review added at the user's request (documents only), between S46e and speed step 2: how accurate the simulation is, where corners were cut, and which to fix; fixes that change numerics come before speed step 2. 544 tests (not run again). Approved 2026-12-14.
+- S46c: a missing tile makes only its own place coarser, and the rest of the view keeps its detail (`core/terrain_lod.hpp`, HELD BACK and FORCED; `detail/tile_cache.hpp`, FRAME); the tiles above a drawn one are kept, and the coarsest missing ones are made first. 48 tiles a frame stays, the user's choice. 553 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -95,8 +96,13 @@ By eye in the app (S45b), 3D with a 4096² map:
 By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 
 - 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
-- Detail arrives level by level and settles.
 - The switch; a run plays on the cells and detail returns on Pause; the eye stays above the ground.
+
+By eye in the app (S46c), release, 3D with detail on, at 512² and 4096² (the user approved the step without results per item):
+
+- Orbiting and zooming close to the ground: detail does not vanish, and new ground sharpens place by place until it settles.
+- The jump of a place to its finer tile does not disturb.
+- No cracks, flicker or holes while tiles are missing, also at the picture's edge.
 
 ## Known limits
 
@@ -131,11 +137,11 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
   - The octaves of 50 and 25 m are tied to the cell grid: the 50 m one has full gradients only at cell centres.
   - A tile's vertices only sample the surface, so their mean nears the cell's height: on 100 m cells with random heights within 50 m of 0, off by at most 6.1, 1.3, 0.32, 0.078, 0.020, 0.005 and 0.001 m at levels -1 to -7.
   - No value of the roughness has a source (S50).
-- Drawing the finer ground (S46a):
+- Drawing the finer ground (S46a, S46c):
   - It is drawn only while no run plays, since every picture of a run would need all tiles made again.
-  - A view that needs more than 4096 tiles would lose its finest levels. None is known: the most at 1920 x 1200 was 2014 (1024², 2 cells, low); a larger window needs more.
-  - Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; tables in `docs/plans/s46a-plan.md`, Execute notes): the slowest camera takes 11 ms at 1024² and 13 ms at 4096². At 48 tiles a frame, the user's choice (2026-12-14) over S46's budget of 4 ms, a frame spends 11 ms on them (median; slowest 14), so one that makes tiles takes about 20 ms, and the finest level takes up to 55 frames after a jump (1.1 s).
-  - One missing tile in view takes its level from the whole view, so the detail goes for a moment in quick turns and zooms: turning 1 degree a frame in a low close view it was gone in 9 of 90 frames, at 2 degrees in 85, then drawn at level -4 in place of -7 (with 16 tiles a frame, at -1).
+  - A view that needs more than 4096 tiles would lose its finest levels. None is known: the most at 1920 x 1200 was 2631, with the tiles above the drawn ones (S46c); a larger window needs more.
+  - Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; tables in `docs/plans/s46a-plan.md`, Execute notes): the slowest camera takes 11 to 12 ms at 1024² and 13 to 14 ms at 4096², up to 0.8 ms more with S46c than before it (run in turn, on battery; `docs/plans/s46c-plan.md`, Execute notes). At 48 tiles a frame, the user's choice (2026-12-14, again after S46c) over S46's budget of 4 ms, a frame spends 9 to 10 ms on them (median; slowest 16), so one that makes tiles takes about 20 ms, and the finest level takes up to 55 frames after a jump (1.1 s).
+  - In quick turns and zooms the ground that comes into view is coarser until its tiles are made, and so is some ground beside it (LOCAL, `core/terrain_lod.hpp`). In a low close view, share of the wanted patches drawn coarser (mean over 90 frames at 1024² and 4096², counted in patches and not pixels) and by how many levels: turning up to 1 degree a frame none; 2 degrees 24 and 19 %, by 1.5; 4 degrees 61 and 49 %, by 2.4; zooming from 4 km to 50 m 16 and 14 %, by 1.3 (S46c).
   - The tile textures take 142.7 MB of graphics memory.
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 9.4 s (S43; step 4.9 s, copy 0.39, water 4.02, upload 0.79; peak 4.56 GiB). At S37 it was every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37, S43).
@@ -176,7 +182,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46c, detail that stays (M4d; `IMPLEMENTATION.md`): a plan session. A missing tile then makes only its own place coarser. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46b, shores (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 

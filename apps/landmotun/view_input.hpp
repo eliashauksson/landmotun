@@ -15,6 +15,9 @@ struct FrameSize {
     double pixels_per_unit_y = 1.0;
 };
 
+// Each wheel step zooms by this ratio; a touchpad sends fractions of a step.
+inline constexpr double wheel_zoom_ratio = 1.1;
+
 // The drags going on.
 struct ViewDrags {
     bool flat = false;   // 2D, left button

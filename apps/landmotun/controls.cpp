@@ -253,7 +253,7 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
         ImGui::Text("cells only while the run plays");
         return;
     }
-    // The finest level that this view asks for, and the finest it has.
+    // The finest level that this view asks for.
     lod.floor_level = lm::detail_finest_level(extent.dx);
     const int wanted = lm::finest_level(lod, extent);
     if (wanted >= 0) {
@@ -265,18 +265,20 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
         ImGui::Text("cells only: the GPU could not hold detail");
         return;
     }
-    const int shown = std::max(wanted, views.drawn.floor_level);
-    const bool coming = !views.drawn.cache_too_small;
+    // While tiles are missing, what is drawn nearest to the eye.
+    const lm::DetailStats& detail = views.drawn.detail;
+    const int shown = detail.settled() ? wanted : std::max(wanted, detail.near_level);
     if (shown >= 0) {
-        ImGui::Text(coming ? "cells only, detail coming" : "cells only: no room for detail here");
+        ImGui::Text(detail.full() ? "cells only here: no room for detail in this view"
+                                  : "cells only, detail coming");
         return;
     }
     const double spacing_m = std::ldexp(extent.dx, shown);
     const int decimals = spacing_m < 1.0 ? 2 : spacing_m < 10.0 ? 1 : 0;
-    const char* more = shown == wanted ? ", made up between the cells"
-                       : coming        ? ", finer coming"
-                                       : ": no room for finer in this view";
-    ImGui::Text("detail to %.*f m%s", decimals, spacing_m, more);
+    ImGui::Text("detail to %.*f m%s", decimals, spacing_m,
+                detail.settled() ? ", made up between the cells"
+                : detail.full()  ? " here: no room for more in this view"
+                                 : " here, more coming");
 }
 
 void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,

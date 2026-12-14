@@ -25,9 +25,15 @@ namespace {
 // it (the 2D map and the 3D scenes, on Intel Iris Xe).
 constexpr int channel_limit = 1;
 
+// A scene with tiles missing: so few are made a frame, and these frames are compared. In
+// the last four a patch touches a coarser one with its corner alone.
+constexpr int few_tiles_per_frame = 3;
+constexpr std::array<int, 6> frames_missing_tiles = {1, 2, 6, 10, 20, 26};
+
 constexpr std::array<const char*, branch_count> branch_names = {
     "land", "water", "rock", "unlit", "river", "river capped", "last band", "sand", "part sand",
-    "coarse", "sliding", "fine", "fine sliding", "finest", "to cells", "from cells"};
+    "coarse", "sliding", "fine", "fine sliding", "finest", "to cells", "from cells", "held",
+    "held to cells", "held corner"};
 
 using Branches = std::array<std::size_t, branch_count>;
 
@@ -74,7 +80,8 @@ struct SceneResult {
     std::size_t over_limit = 0;  // of those, differing by more than channel_limit
     std::size_t left_out = 0;  // on a shore, an edge or the mesh's outline
     std::size_t stray = 0;     // mesh in one picture only, away from the outline
-    bool detail_settled = true;  // every view got to the finest level
+    bool detail_settled = true;  // each view was drawn settled, or with tiles missing, as
+                                 // its scene asks
     Branches branches{};
 };
 
@@ -109,25 +116,67 @@ void compare(const std::vector<Reference::Pixel>& cpu, const lm::OffscreenImage&
     }
 }
 
-// Draws a view until its ground is at the finest level, which takes some frames.
-// Nothing if that does not happen.
+lm::OffscreenImage draw_once(const SceneView& view, const lm::MapRenderer& map,
+                             lm::TerrainRenderer& terrain, const lm::DetailSource* detail,
+                             lm::DrawStats& stats) {
+    return lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
+        stats = terrain.draw(map, view.camera, view.viewport, view.exaggeration, detail);
+    });
+}
+
+// Draws a view until none of its tiles is missing, which takes some frames. Nothing if
+// that does not happen.
 std::optional<lm::OffscreenImage> draw_settled(const SceneView& view,
                                                const lm::MapRenderer& map,
                                                lm::TerrainRenderer& terrain,
                                                const lm::DetailSource* detail) {
     constexpr int most_frames = 200;
-    const int finest = detail != nullptr ? lm::detail_finest_level(map.extent().dx) : 0;
     for (int frame = 0; frame < most_frames; ++frame) {
         lm::DrawStats stats;
-        lm::OffscreenImage image =
-            lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
-                stats = terrain.draw(map, view.camera, view.viewport, view.exaggeration, detail);
-            });
-        if (stats.floor_level == finest) {
+        lm::OffscreenImage image = draw_once(view, map, terrain, detail, stats);
+        if (stats.detail.settled()) {
             return image;
         }
     }
     return std::nullopt;
+}
+
+// Every patch of the settled view, so that one the renderer leaves out by mistake is seen
+// to be missing.
+std::vector<lm::ChosenPatch> settled_patches(const SceneView& view, const lm::MapRenderer& map,
+                                             const lm::DetailSource* detail) {
+    const lm::MapExtent& extent = map.extent();
+    lm::LodView lod = lm::lod_view(view.camera, extent,
+                                   lm::drawn_heights(map, view.exaggeration), view.viewport);
+    lod.floor_level = detail != nullptr ? lm::detail_finest_level(extent.dx) : 0;
+    std::vector<lm::ChosenPatch> patches;
+    for (const lm::PatchId patch : lm::choose_patches(lod, extent)) {
+        patches.push_back({.patch = patch});
+    }
+    return patches;
+}
+
+// Compares frames of a view whose tiles are still being made, each with the CPU's picture
+// of the patches that the renderer says it drew.
+void compare_missing(const Scene& scene, const SceneView& view, const lm::MapRenderer& map,
+                     const lm::DetailSource& detail, SceneResult& result) {
+    // Its own, so that no tile is there at first.
+    lm::TerrainRenderer terrain(LM_SHADER_DIR, few_tiles_per_frame);
+    for (int frame = 1; frame <= frames_missing_tiles.back(); ++frame) {
+        lm::DrawStats stats;
+        const lm::OffscreenImage gpu = draw_once(view, map, terrain, &detail, stats);
+        if (std::ranges::find(frames_missing_tiles, frame) == frames_missing_tiles.end()) {
+            continue;
+        }
+        result.detail_settled = result.detail_settled && !stats.detail.settled();
+        std::vector<lm::ChosenPatch> patches;
+        for (const lm::DetailFrame::Drawn& drawn : terrain.drawn()) {
+            patches.push_back(
+                {.patch = drawn.patch, .coarser = static_cast<unsigned>(drawn.coarser)});
+        }
+        const Reference reference(scene, view, map, &detail, patches);
+        compare(reference.picture(), gpu, view.viewport, result);
+    }
 }
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
@@ -141,12 +190,16 @@ SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRend
     const lm::DetailSource* source = detail ? &*detail : nullptr;
     SceneResult result;
     for (const SceneView& view : scene.views) {
+        if (scene.tiles_missing) {
+            compare_missing(scene, view, map, detail.value(), result);
+            continue;
+        }
         const std::optional<lm::OffscreenImage> gpu = draw_settled(view, map, terrain, source);
         if (!gpu) {
             result.detail_settled = false;
             continue;
         }
-        const Reference reference(scene, view, map, source);
+        const Reference reference(scene, view, map, source, settled_patches(view, map, source));
         compare(reference.picture(), *gpu, view.viewport, result);
     }
     return result;
@@ -156,7 +209,8 @@ bool report(const Scene& scene, const SceneResult& result) {
     bool passed = result.largest <= channel_limit && result.stray == 0 && result.compared > 0 &&
                   result.detail_settled;
     if (!result.detail_settled) {
-        std::printf("  %-22s a view never got to the finest level\n", scene.name);
+        std::printf("  %-22s a view %s\n", scene.name,
+                    scene.tiles_missing ? "had all its tiles" : "never got all its tiles");
     }
     std::printf("  %-22s largest %3d (limit %d), over it: %zu of %zu, left out %zu, stray %zu\n",
                 scene.name, result.largest, channel_limit, result.over_limit, result.compared,

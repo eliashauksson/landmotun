@@ -4,13 +4,27 @@
 // which vertices they draw there.
 
 #include <algorithm>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
 #include "core/math.hpp"
+#include "core/rng.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+
+// Whether a square is ready (choose_ready): this share of them, drawn by its name and the
+// seed.
+struct RandomlyReady {
+    std::uint64_t seed;
+    double share;
+
+    bool operator()(lm::PatchId square) const {
+        lm::Xoshiro256ss rng(seed + 1000003 * lm::PatchIdHash{}(square));
+        return rng.uniform01() < share;
+    }
+};
 
 // How many patches of a level along an axis have quads.
 inline int patches_along(int n, int level) {

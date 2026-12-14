@@ -50,9 +50,8 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const Frame
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         if (const auto mouse = mouse_pixel(frame)) {
-            // Each wheel step is the same ratio; a touchpad sends fractions.
             lm::zoom_about(view, extent, frame.viewport, mouse->x, mouse->y,
-                           std::pow(1.1, static_cast<double>(io.MouseWheel)));
+                           std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
         }
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
@@ -82,7 +81,7 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         lm::zoom_orbit(views.camera, camera_limits(views, map, viewport),
-                       std::pow(1.1, static_cast<double>(io.MouseWheel)));
+                       std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
         fit_camera(views, state.map, shows_detail(views, state), map, viewport);

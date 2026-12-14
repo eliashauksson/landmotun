@@ -1,10 +1,15 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
+#include <functional>
 #include <iterator>
+#include <map>
 #include <numbers>
 #include <set>
+#include <tuple>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -103,6 +108,42 @@ std::vector<FineView> fine_views() {
         }
     }
     return views;
+}
+
+using Chosen = std::unordered_map<lm::PatchId, unsigned, lm::PatchIdHash>;  // COARSER bits
+
+Chosen as_map(const std::vector<lm::ChosenPatch>& patches) {
+    Chosen chosen;
+    for (const lm::ChosenPatch& one : patches) {
+        REQUIRE(chosen.emplace(one.patch, one.coarser).second);
+    }
+    return chosen;
+}
+
+// Only the squares that reach into the map's south-western part.
+auto in_south_west(const lm::MapExtent& map) {
+    return [&map](lm::PatchId square) {
+        return span_of(square.level, square.x, map.nx).first <= 0.4 * map.nx &&
+               span_of(square.level, square.y, map.ny).first <= 0.6 * map.ny;
+    };
+}
+
+// Every mix of view, share of ready squares, and all of the map or a part in view.
+template <typename Use>
+void for_held_back(Use use) {
+    std::uint64_t seed = 1;
+    for (const FineView& view : fine_views()) {
+        for (const double share : {0.0, 0.3, 0.7, 0.95}) {
+            for (const bool part : {false, true}) {
+                CAPTURE(view.map.nx, view.map.ny, view.lod.eye.x, view.lod.eye.y,
+                        view.lod.floor_level, share, part, seed);
+                const std::function<bool(lm::PatchId)> in_view =
+                    part ? std::function<bool(lm::PatchId)>(in_south_west(view.map)) : nullptr;
+                use(view, in_view, RandomlyReady{seed, share});
+                ++seed;
+            }
+        }
+    }
 }
 
 // Ground, water and sediment that differ from cell to cell, with sea and lakes.
@@ -344,6 +385,200 @@ TEST_CASE("with a floor below level 0 the patches still cover the map once, the 
     CHECK(levels.contains(-7));
     CHECK(levels.contains(0));
     CHECK(steps > 100);
+}
+
+TEST_CASE("with every square ready the choice is the distance's, with none the cells'",
+          "[lod]") {
+    const auto same = [](const std::vector<lm::ChosenPatch>& held,
+                         const std::vector<lm::PatchId>& chosen) {
+        return std::ranges::equal(held, chosen, {}, &lm::ChosenPatch::patch);
+    };
+    for (const FineView& view : fine_views()) {
+        CAPTURE(view.map.nx, view.map.ny, view.lod.eye.x, view.lod.eye.y, view.lod.floor_level);
+        lm::LodView cells = view.lod;
+        cells.floor_level = 0;
+        for (const std::function<bool(lm::PatchId)>& in_view :
+             {std::function<bool(lm::PatchId)>(), std::function<bool(lm::PatchId)>(
+                                                      in_south_west(view.map))}) {
+            const auto wanted = lm::choose_patches(view.lod, view.map, in_view);
+            CHECK(same(lm::choose_ready(view.lod, view.map, in_view, {}), wanted));
+            CHECK(same(lm::choose_ready(view.lod, view.map, in_view,
+                                        [](lm::PatchId) { return true; }),
+                       wanted));
+            CHECK(same(lm::choose_ready(view.lod, view.map, in_view,
+                                        [](lm::PatchId square) {
+                                            REQUIRE(square.level < 0);
+                                            return false;
+                                        }),
+                       lm::choose_patches(cells, view.map, in_view)));
+        }
+    }
+}
+
+// The patches are looked up by name: the one that covers a square is the square itself or
+// one above it, or else the square is split.
+TEST_CASE("whatever is missing, the patches cover the map once and touch at most one level apart",
+          "[lod]") {
+    std::map<int, std::size_t> steps;  // borders with a coarser patch, by the finer's level
+    std::size_t held = 0;              // patches coarser than the distance asks for
+    for_held_back([&](const FineView& view, const std::function<bool(lm::PatchId)>& in_view,
+                      const RandomlyReady& ready) {
+        const lm::MapExtent& map = view.map;
+        const Chosen chosen = as_map(lm::choose_ready(view.lod, map, in_view, ready));
+        const auto over = [&](lm::PatchId square) {
+            while (square.level <= view.lod.top_level && !chosen.contains(square)) {
+                square = above(square);
+            }
+            return square.level <= view.lod.top_level ? chosen.find(square) : chosen.end();
+        };
+        const auto shown = [&](lm::PatchId square) {
+            return square.x >= 0 && square.y >= 0 &&
+                   square.x < patches_along(map.nx, square.level) &&
+                   square.y < patches_along(map.ny, square.level) &&
+                   (!in_view || in_view(square));
+        };
+        double cells = 0.0;
+        std::size_t wrong = 0;
+        for (const auto& [patch, coarser] : chosen) {
+            const auto [west, east] = span_of(patch.level, patch.x, map.nx);
+            const auto [south, north] = span_of(patch.level, patch.y, map.ny);
+            cells += (east - west) * (north - south);
+            wrong += over(above(patch)) == chosen.end() ? 0u : 1u;  // two on one place
+            for (int dy = -1; dy <= 1; ++dy) {
+                for (int dx = -1; dx <= 1; ++dx) {
+                    const lm::PatchId beside{patch.level, patch.x + dx, patch.y + dy};
+                    const bool bit = (coarser >> ((dy + 1) * 3 + dx + 1) & 1u) != 0;
+                    const auto there = shown(beside) ? over(beside) : chosen.end();
+                    const int levels =
+                        there == chosen.end() ? 0 : there->first.level - patch.level;
+                    wrong += levels <= 1 && bit == (levels == 1) ? 0u : 1u;
+                    steps[patch.level] += bit ? 1u : 0u;
+                }
+            }
+        }
+        CHECK(wrong == 0);
+        if (!in_view) {
+            CHECK(cells == (map.nx - 1.0) * (map.ny - 1.0));
+        }
+        for (const lm::PatchId patch : lm::choose_patches(view.lod, map, in_view)) {
+            held += chosen.contains(patch) ? 0u : 1u;
+        }
+    });
+    for (int level = -7; level <= -1; ++level) {
+        CAPTURE(level);
+        CHECK(steps[level] > 0);
+    }
+    CHECK(held > 1000);
+}
+
+TEST_CASE("one more tile changes no patch outside the squares around its parent", "[lod]") {
+    std::size_t changed = 0;
+    std::size_t beside_parent = 0;
+    for_held_back([&](const FineView& view, const std::function<bool(lm::PatchId)>& in_view,
+                      const RandomlyReady& ready) {
+        std::set<std::tuple<int, int, int>> missing;
+        const Chosen before = as_map(
+            lm::choose_ready(view.lod, view.map, in_view, [&](lm::PatchId square) {
+                const bool is = ready(square);
+                if (!is && missing.size() < 12) {
+                    missing.insert({square.level, square.x, square.y});
+                }
+                return is;
+            }));
+        for (const auto& [level, x, y] : missing) {
+            const lm::PatchId made{level, x, y};
+            const lm::PatchId parent = above(made);
+            const Chosen after = as_map(lm::choose_ready(
+                view.lod, view.map, in_view,
+                [&](lm::PatchId square) { return square == made || ready(square); }));
+            std::size_t outside = 0;
+            const auto compare = [&](const Chosen& these, const Chosen& those) {
+                for (const auto& [patch, coarser] : these) {
+                    const auto other = those.find(patch);
+                    if (other != those.end() && other->second == coarser) {
+                        continue;
+                    }
+                    lm::PatchId around = patch;
+                    while (around.level < parent.level) {
+                        around = above(around);
+                    }
+                    ++changed;
+                    beside_parent += around == parent ? 0u : 1u;
+                    outside += around.level == parent.level &&
+                                       std::abs(around.x - parent.x) <= 1 &&
+                                       std::abs(around.y - parent.y) <= 1
+                                   ? 0u
+                                   : 1u;
+                }
+            };
+            compare(before, after);
+            compare(after, before);
+            CHECK(outside == 0);
+        }
+    });
+    CHECK(changed > 1000);
+    CHECK(beside_parent > 100);
+}
+
+TEST_CASE("from level 0 up the distance alone slides a border with a coarser patch", "[lod]") {
+    std::size_t touching = 0;
+    std::uint64_t seed = 1;
+    for (const lm::MapExtent& map : grids) {
+        for (const Frame& frame : frames_of(map)) {
+            CAPTURE(map.nx, map.ny, frame.camera.distance_m, frame.viewport.height);
+            lm::LodView view = view_of(frame, map);
+            view.floor_level = -2;
+            std::size_t wrong = 0;
+            for (const lm::ChosenPatch& one :
+                 lm::choose_ready(view, map, {}, RandomlyReady{seed, 0.8})) {
+                if (one.patch.level < 0 || one.coarser == 0) {
+                    continue;
+                }
+                for (int k = 0; k <= lm::patch_quads; ++k) {
+                    for (const auto& [column, row] :
+                         {std::pair{k, 0}, {k, lm::patch_quads}, {0, k}, {lm::patch_quads, k}}) {
+                        if (lm::touches_coarser(one.coarser, column, row)) {
+                            ++touching;
+                            const double distance = lm::lod_distance(
+                                view, vertex_place(map, one.patch, column, row));
+                            wrong += lm::slide(view, one.patch.level, distance) == 1.0 ? 0u : 1u;
+                        }
+                    }
+                }
+            }
+            CHECK(wrong == 0);
+            ++seed;
+        }
+    }
+    CHECK(touching > 1000);
+}
+
+TEST_CASE("a vertex touches the squares beside its side, and all three at a corner", "[lod]") {
+    constexpr int last = lm::patch_quads;
+    const auto bit = [](int dx, int dy) { return 1u << ((dy + 1) * 3 + dx + 1); };
+    const unsigned all = 0x1efu;  // but the patch's own
+    for (const int k : {1, 7, last - 1}) {
+        CHECK(lm::touches_coarser(bit(-1, 0), 0, k));
+        CHECK(lm::touches_coarser(bit(1, 0), last, k));
+        CHECK(lm::touches_coarser(bit(0, -1), k, 0));
+        CHECK(lm::touches_coarser(bit(0, 1), k, last));
+        CHECK(!lm::touches_coarser(all & ~bit(-1, 0), 0, k));
+        CHECK(!lm::touches_coarser(all & ~bit(0, 1), k, last));
+        CHECK(!lm::touches_coarser(all, k, k));
+    }
+    for (const int ex : {-1, 1}) {
+        for (const int ey : {-1, 1}) {
+            const int column = ex < 0 ? 0 : last;
+            const int row = ey < 0 ? 0 : last;
+            const unsigned three = bit(ex, 0) | bit(0, ey) | bit(ex, ey);
+            CHECK(lm::touches_coarser(bit(ex, 0), column, row));
+            CHECK(lm::touches_coarser(bit(0, ey), column, row));
+            CHECK(lm::touches_coarser(bit(ex, ey), column, row));
+            CHECK(!lm::touches_coarser(all & ~three, column, row));
+            CHECK(!lm::touches_coarser(bit(ex, ey), column, 5));
+        }
+    }
+    CHECK(!lm::touches_coarser(0u, 0, 0));
 }
 
 TEST_CASE("below level 0 the range halves with every level, down to the floor") {
