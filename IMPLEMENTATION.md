@@ -791,7 +791,7 @@ Three steps added and approved 2026-12-14, from what the user found when trying 
 
 A fourth step added 2026-12-14, also from trying S46a: in 3D a river does not show that it carries more water after a confluence. S46e gives the painted rivers a width, in an accurate and a scenic look (`PLAN.md`, decision log), and S47 uses its width law. It comes between S46d and S47, but needs none of S46c, S46b and S46d, so it can be moved forward.
 
-A second speed step added 2026-12-14 at the user's request, between S46e and S47. It comes after S46d, so that runs are measured as the app then plays them, with detail made on the same thread pool. It needs none of the steps before it otherwise, and none needs it.
+A second speed step added and approved 2026-12-14, at the user's request, between S46e and S47. It comes after S46d, so that runs are measured as the app then plays them, with detail made on the same thread pool. It needs none of the steps before it otherwise, and none needs it.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
