@@ -100,12 +100,6 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 - 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
 - The switch; the eye stays above the ground.
 
-By eye in the app (S46d), release, 3D with detail on, at 512² and 4096² (approved without results per item):
-
-- A run close up and low, standing still and while orbiting and zooming: the ground and its detail change together.
-- How much the window's stall at each picture disturbs.
-- Pause and Step keep the detail; with the switch off a run plays on the cells.
-
 ## Known limits
 
 - While the snapshot field's match list is open it covers the export folder field and **Export**, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
