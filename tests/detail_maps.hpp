@@ -31,12 +31,16 @@ struct DetailMap {
                 .origin_x = ground.origin_x(),
                 .origin_y = ground.origin_y()};
     }
-    // The drawn water value of every cell.
+    // The drawn water value of a cell, and of every cell.
+    double water_at(int i, int j) const {
+        return lm::drawn_water(fill.lake_depth(i, j), fill.sea(i, j) != 0);
+    }
     lm::Field2D<double> water() const {
         lm::Field2D<double> values = ground;
-        for (std::size_t k = 0; k < values.size(); ++k) {
-            values.values()[k] =
-                lm::drawn_water(fill.lake_depth.values()[k], fill.sea.values()[k] != 0);
+        for (int j = 0; j < ground.ny(); ++j) {
+            for (int i = 0; i < ground.nx(); ++i) {
+                values(i, j) = water_at(i, j);
+            }
         }
         return values;
     }
@@ -44,8 +48,7 @@ struct DetailMap {
     bool wet_within(int i, int j, int r) const {
         for (int nj = j - r; nj <= j + r; ++nj) {
             for (int ni = i - r; ni <= i + r; ++ni) {
-                if (ground.in_bounds(ni, nj) &&
-                    lm::drawn_water(fill.lake_depth(ni, nj), fill.sea(ni, nj) != 0) != 0.0) {
+                if (ground.in_bounds(ni, nj) && water_at(ni, nj) != 0.0) {
                     return true;
                 }
             }
@@ -92,28 +95,40 @@ inline DetailMap rough_map(int nx, int ny, double dx) {
     return map;
 }
 
+// Moves the ground of a cell to z under its sediment.
+inline void set_ground(DetailMap& map, int i, int j, double z) {
+    map.world.bedrock(i, j) = z - map.world.sediment(i, j);
+    map.ground(i, j) = map.world.bedrock(i, j) + map.world.sediment(i, j);
+}
+
+// Puts a cell under a lake.
+inline void put_lake(DetailMap& map, int i, int j, double level_m, double depth_m) {
+    set_ground(map, i, j, level_m - depth_m);
+    map.fill.lake_depth(i, j) = depth_m;
+}
+
+// Makes the first columns sea. Their ground must be below it.
+inline void put_sea(DetailMap& map, int columns) {
+    for (int j = 0; j < map.ground.ny(); ++j) {
+        for (int i = 0; i < columns; ++i) {
+            map.fill.sea(i, j) = 1;
+        }
+    }
+}
+
 // rough_map with sea along the west edge, below a steep coast, and lakes: one of 3 x 3
 // cells, one in the corner, and one too shallow to be drawn.
 inline DetailMap wet_map(int nx, int ny, double dx) {
     DetailMap map = rough_map(nx, ny, dx);
-    const auto set_ground = [&map](int i, int j, double z) {
-        map.world.bedrock(i, j) = z - map.world.sediment(i, j);
-        map.ground(i, j) = map.world.bedrock(i, j) + map.world.sediment(i, j);
-    };
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
-            if (i < 2) {
-                set_ground(i, j, -20.0 - i);
-                map.fill.sea(i, j) = 1;
-            } else {
-                set_ground(i, j, map.ground(i, j) + 60.0);
-            }
+            set_ground(map, i, j, i < 2 ? -20.0 - i : map.ground(i, j) + 60.0);
         }
     }
+    put_sea(map, 2);
     const auto lake = [&](int i, int j, double depth) {
         if (map.ground.in_bounds(i, j)) {
-            set_ground(i, j, 30.0 - depth);
-            map.fill.lake_depth(i, j) = depth;
+            put_lake(map, i, j, 30.0, depth);
         }
     };
     for (int j = 10; j < 13; ++j) {
@@ -124,13 +139,6 @@ inline DetailMap wet_map(int nx, int ny, double dx) {
     lake(nx - 1, ny - 1, 5.0);
     lake(18, 5, 0.5 * lm::min_drawn_depth_m);
     return map;
-}
-
-// Puts a cell of a dry_map under a lake.
-inline void put_lake(DetailMap& map, int i, int j, double level_m, double depth_m) {
-    map.ground(i, j) = level_m - depth_m;
-    map.world.bedrock(i, j) = level_m - depth_m;
-    map.fill.lake_depth(i, j) = depth_m;
 }
 
 // Two lakes, at 30 and 40 m, and the sea, with one dry cell between each two of them:
@@ -148,15 +156,33 @@ inline DetailMap two_levels_map() {
         }
     }
     DetailMap map = dry_map(std::move(ground));
-    for (int j = 0; j < 24; ++j) {
-        for (int i = 0; i < 3; ++i) {
-            map.fill.sea(i, j) = 1;
-        }
-    }
+    put_sea(map, 3);
     for (int i = 4; i < 8; ++i) {
         for (int j = 4; j < 9; ++j) {
             put_lake(map, i, j, 30.0, 1.0 + i % 3);
             put_lake(map, i, j + 6, 40.0, 1.0 + j % 3);
+        }
+    }
+    return map;
+}
+
+// A lake at 50 m in a steep bank, two dry cells up from a sea coast, on cells of 12.5 m:
+// from the west the sea, a shore cell at 1 m, one at 5 m beside neither water, a shore
+// cell at 51 m and the lake.
+inline DetailMap steep_bank_map() {
+    lm::Xoshiro256ss rng(23);
+    lm::Field2D<double> ground(16, 16, 12.5);
+    for (int j = 0; j < 16; ++j) {
+        for (int i = 0; i < 16; ++i) {
+            const double base = i < 5 ? -5.0 : i == 5 ? 1.0 : i == 6 ? 5.0 : 51.0;
+            ground(i, j) = base + 0.5 * rng.uniform01();
+        }
+    }
+    DetailMap map = dry_map(std::move(ground));
+    put_sea(map, 5);
+    for (int j = 0; j < 16; ++j) {
+        for (int i = 8; i < 13; ++i) {
+            put_lake(map, i, j, 50.0, 2.0);
         }
     }
     return map;

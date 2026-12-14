@@ -109,6 +109,7 @@ std::vector<DetailMap> maps() {
     all.push_back(wet_map(65, 70, 12.5));
     all.push_back(rough_map(130, 3, 100.0));
     all.push_back(two_levels_map());
+    all.push_back(steep_bank_map());
     return all;
 }
 

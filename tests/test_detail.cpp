@@ -82,10 +82,12 @@ std::vector<DetailMap> shore_maps() {
     all.push_back(check_map(10000.0));
     all.push_back(two_levels_map());
     all.push_back(shallow_margin_map());
+    all.push_back(steep_bank_map());
     return all;
 }
 
 // A grid of points over a map of shore_maps, centres and the lines between them included.
+// They are vertices of level -3, where every finer octave is 0.
 template <typename Check>
 void for_shore_points(const DetailMap& map, Check check) {
     const bool large = map.ground.nx() > 24;
@@ -107,6 +109,7 @@ struct Corners {
         const int j = static_cast<int>(std::floor(v));
         const int east = std::min(i + 1, map.ground.nx() - 1);
         const int north = std::min(j + 1, map.ground.ny() - 1);
+        touched.reserve(4);
         all = {{{i, j}, {east, j}, {i, north}, {east, north}}};
         for (std::size_t k = 0; k < 4; ++k) {
             if ((k % 2 == 0 || u != i) && (k < 2 || v != j)) {
@@ -119,27 +122,24 @@ struct Corners {
 bool is_wet(const DetailMap& map, lm::CellIndex c) { return map.wet_within(c.i, c.j, 0); }
 
 double drawn_level_of(const DetailMap& map, lm::CellIndex c) {
-    return lm::drawn_level(map.ground(c.i, c.j), lm::drawn_water(map.fill.lake_depth(c.i, c.j),
-                                                                 map.fill.sea(c.i, c.j) != 0));
+    return lm::drawn_level(map.ground(c.i, c.j), map.water_at(c.i, c.j));
 }
 
-// L, found another way than the library does: the highest water among the nearest wet
-// cells, if those are at most two cells away.
+// L.
 std::optional<double> held_level(const DetailMap& map, lm::CellIndex c) {
-    for (int r = 0; r <= 2; ++r) {
-        std::optional<double> highest;
-        for (int j = std::max(c.j - r, 0); j <= std::min(c.j + r, map.ground.ny() - 1); ++j) {
-            for (int i = std::max(c.i - r, 0); i <= std::min(c.i + r, map.ground.nx() - 1); ++i) {
-                if (is_wet(map, {i, j})) {
-                    highest = std::max(highest.value_or(-1e300), drawn_level_of(map, {i, j}));
-                }
+    if (is_wet(map, c)) {
+        return drawn_level_of(map, c);
+    }
+    std::optional<double> highest;
+    for (int j = std::max(c.j - 1, 0); j <= std::min(c.j + 1, map.ground.ny() - 1); ++j) {
+        for (int i = std::max(c.i - 1, 0); i <= std::min(c.i + 1, map.ground.nx() - 1); ++i) {
+            if (is_wet(map, {i, j})) {
+                const double level = drawn_level_of(map, {i, j});
+                highest = std::max(highest.value_or(level), level);
             }
         }
-        if (highest) {
-            return highest;
-        }
     }
-    return std::nullopt;
+    return highest;
 }
 
 // Whether the ground of cell (i, j) differs from the free ground anywhere on a 17 x 17
@@ -442,7 +442,7 @@ TEST_CASE("a shore is at most half a cell from a wet and from a dry cell", "[det
     int dry_beside_water = 0;
     for (const DetailMap& map : shore_maps()) {
         CAPTURE(map.ground.nx(), map.ground.dx(), map.world.seed);
-        for (const int level : {-1, -3, -6}) {
+        for (const int level : {-1, -3}) {
             const lm::DetailGround surface = over_map(map, level);
             for_shore_points(map, [&](double u, double v) {
                 const Corners corners(map, u, v);
@@ -478,7 +478,7 @@ TEST_CASE("a shore is at most half a cell from a wet and from a dry cell", "[det
 TEST_CASE("water is level", "[detail][shores]") {
     for (const DetailMap& map : shore_maps()) {
         int water = 0;
-        for (const int level : {-1, -3, -6}) {
+        for (const int level : {-1, -3}) {
             const lm::DetailGround surface = over_map(map, level);
             for_shore_points(map, [&](double u, double v) {
                 const lm::GroundPoint point = surface.at(u, v);
@@ -504,20 +504,6 @@ TEST_CASE("water is level", "[detail][shores]") {
         }
         CHECK(water > 1000);
     }
-    // All the water of the 3 x 3 lake.
-    const DetailMap map = wet_map(24, 24, 100.0);
-    const lm::DetailGround surface = over_map(map, -6);
-    int water = 0;
-    for (double v = 9.0; v <= 13.0; v += 0.0625) {
-        for (double u = 10.0; u <= 14.0; u += 0.0625) {
-            const lm::GroundPoint point = surface.at(u, v);
-            if (point.water_depth_m > 0.0) {
-                ++water;
-                REQUIRE_THAT(point.level_m, WithinAbs(30.0, 1e-9));
-            }
-        }
-    }
-    CHECK(water > 1000);
 }
 
 TEST_CASE("the ground is held towards the water only, and only near it", "[detail][shores]") {
@@ -533,7 +519,7 @@ TEST_CASE("the ground is held towards the water only, and only near it", "[detai
                 held_to.push_back(held_level(map, {i, j}));
             }
         }
-        for (const int level : {-1, -3, -6}) {
+        for (const int level : {-1, -3}) {
             const lm::DetailGround surface = over_map(map, level);
             for_shore_points(map, [&](double u, double v) {
                 const double ground = surface.at(u, v).ground_m;
@@ -543,13 +529,15 @@ TEST_CASE("the ground is held towards the water only, and only near it", "[detai
                 double highest = -lowest;
                 for (const lm::CellIndex c : corners.all) {
                     const std::optional<double>& level_m = held_to[map.ground.index(c.i, c.j)];
-                    if (!level_m) {
-                        ++far;
-                        REQUIRE(ground == free);
-                        return;
+                    if (level_m) {
+                        lowest = std::min(lowest, *level_m);
+                        highest = std::max(highest, *level_m);
                     }
-                    lowest = std::min(lowest, *level_m);
-                    highest = std::max(highest, *level_m);
+                }
+                if (lowest > highest) {
+                    ++far;
+                    REQUIRE(ground == free);
+                    return;
                 }
                 if (ground > free) {
                     ++raised;
@@ -579,7 +567,8 @@ TEST_CASE("the ground has no step beside water", "[detail][shores]") {
     for (const DetailMap& map : shore_maps()) {
         const int nx = map.ground.nx();
         const int ny = map.ground.ny();
-        const lm::DetailGround surface = over_map(map, -6);
+        // The points are within 1e-9 cells of vertices of level -4: finer octaves are 0 there.
+        const lm::DetailGround surface = over_map(map, -4);
         int pairs = 0;
         const auto check = [&](double u, double v, double to_u, double to_v) {
             ++pairs;
@@ -608,9 +597,7 @@ TEST_CASE("the ground has no step beside water", "[detail][shores]") {
 }
 
 TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][shores]") {
-    int raised_shore_cells = 0;  // of the first map
     int maps_with_free_shore_cells = 0;
-    bool first = true;
     for (const DetailMap& map : shore_maps()) {
         CAPTURE(map.ground.nx(), map.ground.dx(), map.world.seed);
         const bool large = map.ground.nx() > 24;
@@ -626,7 +613,7 @@ TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][sho
                     }
                     const lm::DetailGround surface = over_cell(map, level, i, j);
                     bool held = is_held(surface, i, j);
-                    if (held && !(first && level == -2)) {
+                    if (held) {
                         continue;
                     }
                     const double mean =
@@ -638,20 +625,34 @@ TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][sho
                     if (!held) {
                         REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
                         ++(is_wet(map, {i, j}) ? wet : dry);
-                    } else if (!is_wet(map, {i, j}) && mean > map.ground(i, j) + 0.01) {
-                        ++raised_shore_cells;
                     }
                 }
             }
         }
         CHECK(wet > 10);
         maps_with_free_shore_cells += dry > 10 ? 1 : 0;
-        first = false;
     }
     // On the other two every shore cell is held: the one of 12.5 m cells is all cliffs, and
     // on shallow_margin_map they lie below the lake.
-    CHECK(maps_with_free_shore_cells == 4);
-    CHECK(raised_shore_cells > 0);
+    CHECK(maps_with_free_shore_cells == 5);
+}
+
+TEST_CASE("a held shore cell comes out higher than its height", "[detail][shores]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    int raised = 0;
+    for (int j = 0; j < map.ground.ny(); ++j) {
+        for (int i = 0; i < map.ground.nx(); ++i) {
+            if (is_wet(map, {i, j}) || !map.wet_within(i, j, 1)) {
+                continue;
+            }
+            const lm::DetailGround surface = over_cell(map, -2, i, j);
+            const double mean = mean_over_cell(i, j, pieces_of(-2), [&](double u, double v) {
+                return surface.at(u, v).ground_m;
+            });
+            raised += mean > map.ground(i, j) + 0.01 ? 1 : 0;
+        }
+    }
+    CHECK(raised > 0);
 }
 
 TEST_CASE("waters of two levels are held apart by the dry cells between", "[detail][shores]") {
@@ -690,6 +691,23 @@ TEST_CASE("waters of two levels are held apart by the dry cells between", "[deta
             const lm::GroundPoint point = surface.at(u, 9.0);
             REQUIRE(point.water_depth_m == 30.0 - point.ground_m);
         }
+    }
+}
+
+TEST_CASE("a higher lake nearby raises no ground beside a lower water", "[detail][shores]") {
+    const DetailMap map = steep_bank_map();
+    for (const int level : {-1, -3, -6}) {
+        const lm::DetailGround surface = over_map(map, level);
+        int below = 0;
+        // From the coast's shore cells to the cells between, where only the sea is near.
+        for (double v = 0.0; v <= 15.0; v += 0.0625) {
+            for (double u = 5.0; u <= 6.0; u += 0.0625) {
+                const double free = surface.free_ground(u, v);
+                REQUIRE(surface.at(u, v).ground_m <= std::max(free, 0.0));
+                below += free < 0.0 ? 1 : 0;
+            }
+        }
+        CHECK(below > 100);
     }
 }
 

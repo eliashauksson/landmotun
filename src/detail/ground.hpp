@@ -20,8 +20,8 @@
 //   side    1 if it is wet; 0 if it is dry with a wet cell in its 3 x 3 (a SHORE CELL);
 //           else -1
 //   L       the water level it is held to (SHORES). Wet: its drawn level. A shore cell:
-//           the highest drawn level of the wet cells in its 3 x 3. Another dry cell with
-//           shore cells in its 3 x 3: the highest L of those. Else it has none
+//           the highest drawn level of the wet cells in its 3 x 3. Other dry cells have
+//           none
 //   sand    clamp(sediment / sand_full_m, 0, 1)
 //   slope   the length of (dz/dx, dz/dy), the true slopes of mesh_normal at stride 1
 //   hard    is_hard_rock of the rock at its surface; false on uniform rock
@@ -76,29 +76,30 @@
 //
 // SHORES. The free ground crosses the water level where it will. It is held to the water
 // only where water would stand further than half a cell from a wet cell, or dry ground
-// further than that from a dry one. In a square of four centres that all have an L, with
-// s = side and L both bilinear:
+// further than that from a dry one. With s = side, bilinear, and L bilinear over those of
+// the four centres that have one, divided by their share of the weight (1 where s >= 0,
+// 1 - |s| below), where s > -1:
 //   floor  = L - shore_slope dx |s| / (1 - |s|)                    none where |s| = 1
 //   cap    = L - shore_least_depth_m + shore_slope dx (1 - s) / s  none where s <= 0
 //   ground = min(max(S, floor), cap)
-// and in every other square ground = S. So on a line between two shore cells' centres
-// (s = 0) the ground is at least L, and between wet centres (s = 1) it is at least
-// shore_least_depth_m under water. In between it is held only where it is far on the
-// wrong side. The ground has no step where a rule ends: the floor has gone down out of
-// reach at s = -1 and s = 1, and the cap up at s = 0. A cell is HELD if its ground
-// differs from S anywhere on it.
+// and where s = -1 ground = S. A higher lake further off is not in L, so it raises no
+// ground beside a lower water. On a line between two shore cells' centres (s = 0) the
+// ground is at least L, and between wet centres (s = 1) it is at least shore_least_depth_m
+// under water. In between it is held only where it is far on the wrong side. The ground has
+// no step where a rule ends: the floor has gone down out of reach at s = -1 and s = 1, and
+// the cap up at s = 0. A cell is HELD if its ground differs from S anywhere on it.
 //
 // Water stands only in a square with a wet corner, level: at W, the lowest drawn level of
 // the wet corners of every square that touches the point (two on an edge between squares,
 // four at a centre). Cells of one lake have the same level to rounding, and wet cells that
 // touch are of one water. A shore cell between two waters has the higher L, so its centre
 // lines hold back both; W there is the lower level, or the lower water would be drawn up
-// the bank to them. A lake cell too shallow to be drawn is dry, also beside drawn
-// water: a shore cell, held up to that water's level.
+// the bank to them. A shallow lake cell beside drawn water is a shore cell, held
+// up to that water's level.
 //
 // THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
-//   water depth = W - ground, at most 0 where s <= 0; with the bilinear L for W where no
-//                 touching square has a wet corner, and 0 where a corner has no L
+//   water depth = W - ground, at most 0 where s <= 0; 0 where no touching square has a
+//                 wet corner
 //   drawn level = W where the water depth is above 0, else the ground.
 //
 // LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
@@ -210,7 +211,7 @@ private:
         double slope_x;
         double slope_y;
         double side;
-        double held_to_m;  // L, or no_level
+        double held_to_m;  // L, or 0 in a cell without
         double rough;
     };
     // The square of centres around a point, and where the point is in it.
@@ -224,7 +225,6 @@ private:
 
         double mesh(double Cell::*value) const;
         double bilinear(double Cell::*value) const;
-        bool has_levels() const;  // whether every corner has an L
     };
     struct Octave {
         double per_cell;  // M
@@ -237,8 +237,6 @@ private:
     const Cell& cell(int i, int j) const;
     Square square_at(double u, double v) const;
     double water_level(double u, double v) const;  // W, or infinity without a wet corner
-    GroundPoint at_shore(const Square& square, double water_m, double free_m,
-                         double sand) const;
     double octave_at(const Octave& octave, double u, double v) const;
     void add_octave(int octave_level, std::uint64_t detail_seed, vec2 first, vec2 last);
 

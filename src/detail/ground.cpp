@@ -21,9 +21,6 @@ int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 // The last whole number below a value: the first cell of the squares that touch a point.
 int before(double value) { return static_cast<int>(std::ceil(value)) - 1; }
 
-// In place of L where a cell has none.
-constexpr double no_level = -std::numeric_limits<double>::infinity();
-
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
 
@@ -47,61 +44,33 @@ std::array<double, 5> curved_weights(double t) {
 
 // The part of the map that a box of cells needs, as fields for the functions of
 // core/view3d.hpp. Those hold a neighbour at the field's edge, so the window reaches
-// two cells further than what is asked of it, except at the map's own edges. That is also
-// as far as a cell's L looks for wet cells.
+// two cells further than what is asked of it, except at the map's own edges.
 struct Window {
     CellIndex first;
     Field2D<double> ground;
     Field2D<double> water;
-    Field2D<double> side;
-    Field2D<double> held_to;  // L, or no_level
 
     Window(const DetailSource& source, CellIndex from, CellIndex to)
         : first(from),
           ground(to.i - from.i + 1, to.j - from.j + 1, source.ground->dx()),
-          water(ground),
-          side(ground),
-          held_to(ground) {
-        for_cells([&](int i, int j) {
-            const std::size_t k = source.ground->index(from.i + i, from.j + j);
-            ground(i, j) = source.ground->values()[k];
-            water(i, j) =
-                drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
-            const bool wet = water(i, j) != 0.0;
-            side(i, j) = wet ? 1.0 : -1.0;
-            held_to(i, j) = wet ? drawn_level(ground(i, j), water(i, j)) : no_level;
-        });
-        // Shore cells from the wet ones, then their dry neighbours from the shore cells.
-        for_cells([&](int i, int j) {
-            if (side(i, j) == -1.0) {
-                held_to(i, j) = highest_around(i, j, 1.0);
-                side(i, j) = held_to(i, j) != no_level ? 0.0 : -1.0;
-            }
-        });
-        for_cells([&](int i, int j) {
-            if (side(i, j) == -1.0) {
-                held_to(i, j) = highest_around(i, j, 0.0);
-            }
-        });
-    }
-
-private:
-    template <typename Visit>
-    void for_cells(Visit visit) const {
+          water(ground) {
         for (int j = 0; j < ground.ny(); ++j) {
             for (int i = 0; i < ground.nx(); ++i) {
-                visit(i, j);
+                const std::size_t k = source.ground->index(from.i + i, from.j + j);
+                ground(i, j) = source.ground->values()[k];
+                water(i, j) =
+                    drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
             }
         }
     }
 
-    // The highest L of the cells of this side in the 3 x 3 around a cell.
-    double highest_around(int i, int j, double of_side) const {
-        double highest = no_level;
+    // The highest drawn level of the wet cells in the 3 x 3 around a cell, or -infinity.
+    double highest_water_around(int i, int j) const {
+        double highest = -std::numeric_limits<double>::infinity();
         for (int nj = std::max(j - 1, 0); nj <= std::min(j + 1, ground.ny() - 1); ++nj) {
             for (int ni = std::max(i - 1, 0); ni <= std::min(i + 1, ground.nx() - 1); ++ni) {
-                if (side(ni, nj) == of_side) {
-                    highest = std::max(highest, held_to(ni, nj));
+                if (water(ni, nj) != 0.0) {
+                    highest = std::max(highest, drawn_level(ground(ni, nj), water(ni, nj)));
                 }
             }
         }
@@ -179,15 +148,18 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
             const vec2 slopes = mesh_slopes(window.ground, wi, wj, 1);
             const bool wet = window.water(wi, wj) != 0.0;
             const double slope = std::sqrt(slopes.x * slopes.x + slopes.y * slopes.y);
+            const double level_m = drawn_level(z, window.water(wi, wj));
+            const double held_to_m = wet ? level_m : window.highest_water_around(wi, wj);
+            const bool has_level = std::isfinite(held_to_m);
             cells_.push_back(
                 {.ground_m = z,
-                 .level_m = drawn_level(z, window.water(wi, wj)),
+                 .level_m = level_m,
                  .water_depth_m = vertex_water_depth(window.ground, window.water, wi, wj, 1),
                  .sand = sand,
                  .slope_x = slopes.x,
                  .slope_y = slopes.y,
-                 .side = window.side(wi, wj),
-                 .held_to_m = window.held_to(wi, wj),
+                 .side = wet ? 1.0 : has_level ? 0.0 : -1.0,
+                 .held_to_m = has_level ? held_to_m : 0.0,
                  .rough = wet ? 0.0 : cell_roughness(source, k, sand, slope)});
         }
     }
@@ -261,11 +233,6 @@ double DetailGround::Square::mesh(double Cell::*value) const {
 
 double DetailGround::Square::bilinear(double Cell::*value) const {
     return mix(mix(sw.*value, se.*value, fx), mix(nw.*value, ne.*value, fx), fy);
-}
-
-bool DetailGround::Square::has_levels() const {
-    return sw.held_to_m != no_level && se.held_to_m != no_level && nw.held_to_m != no_level &&
-           ne.held_to_m != no_level;
 }
 
 double DetailGround::side(double u, double v) const {
@@ -359,35 +326,32 @@ double DetailGround::water_level(double u, double v) const {
     return lowest;
 }
 
-// THE SURFACE in a square whose corners all have an L. water_m is W.
-GroundPoint DetailGround::at_shore(const Square& square, double water_m, double free_m,
-                                   double sand) const {
-    const double s = square.bilinear(&Cell::side);
-    const double held_to = square.bilinear(&Cell::held_to_m);
-    const double reach = shore_slope * dx_m_;
-    double ground = free_m;
-    if (std::abs(s) < 1.0) {
-        ground = std::max(ground, held_to - reach * std::abs(s) / (1.0 - std::abs(s)));
-    }
-    if (s > 0.0) {
-        ground = std::min(ground, held_to - shore_least_depth_m + reach * (1.0 - s) / s);
-    }
-    const double level = std::isfinite(water_m) ? water_m : held_to;
-    const double depth = s > 0.0 ? level - ground : std::min(level - ground, 0.0);
-    return {.ground_m = ground,
-            .level_m = depth > 0.0 ? level : ground,
-            .water_depth_m = depth,
-            .sand = sand};
-}
-
 GroundPoint DetailGround::at(double u, double v) const {
     const Square square = square_at(u, v);
-    const double ground = free_ground(u, v);
-    const double sand = square.mesh(&Cell::sand);
-    if (square.has_levels()) {
-        return at_shore(square, water_level(u, v), ground, sand);
+    const double s = square.bilinear(&Cell::side);
+    double ground = free_ground(u, v);
+    double depth = 0.0;
+    double level = ground;
+    if (s > -1.0) {
+        // held_to_m is 0 in a corner without an L, and those are all of -s. Where s >= 0 it
+        // is divided by exactly 1, so the limits hold exactly.
+        const double held_to =
+            square.bilinear(&Cell::held_to_m) / (1.0 - std::max(-s, 0.0));
+        const double reach = shore_slope * dx_m_;
+        if (s < 1.0) {
+            ground = std::max(ground, held_to - reach * std::abs(s) / (1.0 - std::abs(s)));
+        }
+        if (s > 0.0) {
+            ground = std::min(ground, held_to - shore_least_depth_m + reach * (1.0 - s) / s);
+        }
+        const double water = water_level(u, v);  // infinite only where s <= 0
+        depth = s > 0.0 ? water - ground : std::min(water - ground, 0.0);
+        level = depth > 0.0 ? water : ground;
     }
-    return {.ground_m = ground, .level_m = ground, .water_depth_m = 0.0, .sand = sand};
+    return {.ground_m = ground,
+            .level_m = level,
+            .water_depth_m = depth,
+            .sand = square.mesh(&Cell::sand)};
 }
 
 GroundPoint cells_point(const DetailSource& source, double u, double v) {
