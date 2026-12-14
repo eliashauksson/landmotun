@@ -197,7 +197,9 @@ Checks of `CLAUDE.md`: 2 not affected; 3 the mesh vertices and the slide, change
 
 Built 2026-12-14 by Opus. The rules are built as planned: no crack, hole or overlap was found with tiles missing at random. Where the plan was changed or added to:
 
-- **`DetailFrame::wanted`** (and `DrawStats::wanted_patches`) is one field more than the plan names: the share of patches drawn coarser needs it.
+- **The frame's numbers are one struct,** `DetailStats`, in both `DetailFrame` and `DrawStats` (`/simplify`). It has `wanted` too, which the share of patches drawn coarser needs, and `settled()` and `full()` in place of `cache_too_small`.
+- **A full cache gives its finest tiles up for coarser ones** (code review). As first built every needed tile that was there was held, also in a view that needs more than the cache has room for, so new ground could stay at the cells for as long as the camera stood still. Now only the first needed tiles in FRAME's order are held, as many as there are slots. The panel says "no room" only once no more tiles are made.
+- **No set is kept between frames.** The patches inside any one square follow each other in the choice, so finding the needed squares and counting the coarser patches need no set at all (`/simplify`). `above` and `coarser_bit` are in `core/terrain_lod.hpp`, since the cache, the shading check and the tests need them.
 - **Attribute 1 of the instances** must be bound to binding point 0 by hand (`glVertexArrayAttribBinding(vao_, 1, 0)`). By default it reads binding point 1, which is empty, and every scene failed, also without detail.
 - **"tiles missing"** makes 3 tiles a frame, not 6, and compares frames 1, 2, 6, 10, 20 and 26 of two views, not 1 to 32 of one: the first view alone showed a forced vertex at level -1 in 3 pixels only, and the second was settled before the last frame.
 - **`Branch::held_corner`** was added. With the planned frames break 4 (the corner squares left out of the shader) was not found, since no compared frame had a patch that touches a coarser one with its corner alone. The branch must now be reached, so this can't come back unnoticed. It is 29 pixels; the break changes 9 of them by more than the limit.
@@ -210,16 +212,16 @@ Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; full output 
 
 | Camera | 1024² S46a | S46c | 4096² S46a | S46c |
 |---|---|---|---|---|
-| whole map | 3.4, 3.4 | 3.5, 3.5 | 5.9, 5.8 | 5.9, 5.8 |
-| halfway | 11.1, 11.4 | 11.3, 11.9 | 8.6, 8.9 | 9.0, 8.8 |
-| 2 cells, from above | 5.7, 6.9 | 5.8, 7.2 | 4.5, 4.5 | 5.0, 6.1 |
-| 2 cells, low | 9.2, 9.8 | 9.7, 10.1 | 11.0, 11.4 | 11.6, 11.7 |
-| 2 cells, low, diagonal | 10.3, 10.7 | 10.8, 11.2 | 11.7, 11.8 | 12.3, 12.5 |
-| closest, from above | 3.6, 6.0 | 4.0, 4.3 | 3.4, 4.2 | 4.0, 4.2 |
-| closest, low | 7.3, 7.7 | 7.8, 8.2 | 10.6, 11.0 | 11.1, 11.1 |
-| closest, low, diagonal | 9.2, 9.7 | 9.7, 9.9 | 12.9, 12.9 | 13.4, 13.6 |
+| whole map | 3.4, 3.5 | 3.5, 3.5 | 5.8, 5.8 | 5.9, 5.8 |
+| halfway | 11.2, 11.5 | 11.6, 11.7 | 8.7, 8.7 | 8.8, 9.0 |
+| 2 cells, from above | 5.3, 5.4 | 6.0, 5.9 | 4.5, 6.4 | 5.0, 5.4 |
+| 2 cells, low | 9.5, 9.7 | 10.1, 10.1 | 11.1, 11.1 | 11.8, 11.8 |
+| 2 cells, low, diagonal | 10.7, 10.8 | 11.3, 11.3 | 11.7, 11.8 | 12.4, 12.6 |
+| closest, from above | 3.6, 3.6 | 4.2, 4.3 | 3.4, 3.8 | 4.0, 4.5 |
+| closest, low | 7.4, 8.0 | 8.2, 8.0 | 10.7, 10.7 | 11.3, 11.3 |
+| closest, low, diagonal | 9.5, 9.6 | 10.1, 9.9 | 12.8, 13.0 | 13.6, 13.5 |
 
-A settled frame's tile work is 1.0 to 2.6 ms. A frame that makes 48 tiles spends 9.4 to 9.8 ms on them, against 8.0 to 8.4 for S46a's code run beside it (S46a's notes have 10.6): 1.4 ms more, over the 1 ms the plan asks to report.
+A settled frame's tile work is 1.0 to 2.7 ms. A frame that makes 48 tiles spends 8.6 to 10.3 ms on them, 9.4 on average over four runs, against 7.7 to 10.3 and 8.7 for S46a's code run in turn with it (S46a's notes have 10.6). Before `/simplify` it was 1.4 ms more than S46a's; now it is within the 1 ms the plan allows.
 
 90 frames from the closest low camera, at 1024² and 4096². "Coarser" is the share of wanted patches drawn coarser than wanted, the mean over the run and the worst frame; "levels" the mean number of levels they are coarser by. It is counted in patches, not in pixels.
 

@@ -39,7 +39,6 @@
 #include <cstdint>
 #include <span>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include "core/math.hpp"
@@ -67,6 +66,24 @@ struct DetailView {
     vec3 anchor;
 };
 
+// The numbers of a frame.
+struct DetailStats {
+    std::size_t needed = 0;   // tiles
+    std::size_t missing = 0;  // of those, the ones still not there
+    std::size_t made = 0;     // in this frame, also for around the view
+    // The wanted patches, how many of them are drawn coarser than wanted, the sum of the
+    // levels they are coarser by, and the most.
+    std::size_t wanted = 0;
+    std::size_t coarser_patches = 0;
+    std::size_t coarser_levels = 0;
+    int coarsest_by = 0;
+    int near_level = 0;  // of the drawn patch nearest to the eye by the LOD distance
+
+    bool settled() const { return missing == 0; }
+    // More tiles are needed than the cache holds, and it has made all it can for the view.
+    bool full() const { return missing > 0 && made == 0; }
+};
+
 struct DetailFrame {
     struct Drawn {
         PatchId patch;
@@ -79,16 +96,7 @@ struct DetailFrame {
     };
     std::vector<Drawn> patches;  // in view, the nearest first
     std::vector<Made> made;      // to be copied to their slots in this order, before drawing
-    std::size_t needed = 0;      // tiles
-    std::size_t missing = 0;     // of those, the ones still not there
-    bool cache_too_small = false;  // more are needed than the cache holds
-    // Of the wanted patches, those that are drawn coarser than wanted, the sum of the
-    // levels they are coarser by, and the most.
-    std::size_t wanted = 0;
-    std::size_t coarser_patches = 0;
-    std::size_t coarser_levels = 0;
-    int coarsest_by = 0;
-    int near_level = 0;  // of the drawn patch nearest to the eye by the LOD distance
+    DetailStats stats;
 };
 
 class TileCache {
@@ -112,38 +120,30 @@ private:
     };
     // What a view asks for (FRAME, 1).
     struct Wanted {
-        std::vector<PatchId> patches;  // the wanted patches, the nearest first
-        std::vector<PatchId> missing;  // needed tiles that are not there, as step 3 takes them
-        std::vector<PatchId> needed;   // all needed tiles, in the order found
+        std::vector<ChosenPatch> patches;  // no COARSER bit is set
+        std::vector<PatchId> needed;       // in the order of step 2
     };
 
-    // Steps 1 and 2, for a view widened so many times. Marks the needed tiles that are
-    // there as used in this frame.
+    // Step 1, for a view widened so many times. The view's floor is FINEST, here and below.
     Wanted want(const DetailSource* source, const DetailView& view, double widening);
+    // Step 2: marks those to hold as used in this frame, and returns those to make.
+    std::vector<PatchId> hold(std::span<const PatchId> needed);
     // tile_level_bound, remembered: every frame needs it, and it reads many cells.
     HeightRange bound(const DetailSource& source, PatchId patch);
-    // Step 2 where more tiles are needed than there are slots: those beyond, which want()
-    // has marked, may be dropped again.
-    void let_go_beyond_room(std::vector<PatchId> needed);
     // At most `most` slots for new tiles, the unused ones and then those unused longest
     // first, sparing the tiles used in this frame.
     std::vector<int> slots_for(std::size_t most) const;
-    // Makes the first of these tiles, at most `most` and as many as there are slots for,
-    // and returns how many.
-    int make(const DetailSource& source, std::span<const PatchId> patches, int most,
-             DetailFrame& frame);
-    // Step 5: what is drawn, in view or not. missing_ is up to date.
-    std::vector<ChosenPatch> drawn_over(const Wanted& wanted, const DetailView& view,
-                                        int finest) const;
-    // Adds those of them that are drawn, and the level nearest to the eye.
-    void add_drawn(const std::vector<ChosenPatch>& chosen, const DetailView& view,
+    // Makes the first of these tiles, as many as the frame's count and the slots allow.
+    void make(const DetailSource& source, std::span<const PatchId> patches,
+              DetailFrame& frame);
+    // Adds those of the patches that are drawn, and the level nearest to the eye.
+    void add_drawn(std::span<const ChosenPatch> chosen, const DetailView& view,
                    DetailFrame& frame) const;
 
     int tiles_per_frame_;
     std::vector<Slot> slots_;
     std::unordered_map<PatchId, int, PatchIdHash> slot_of_;
     std::unordered_map<PatchId, HeightRange, PatchIdHash> bounds_;
-    std::unordered_set<PatchId, PatchIdHash> missing_;  // the view's needed tiles not there
     std::uint64_t frame_ = 0;
 };
 

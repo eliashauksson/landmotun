@@ -16,6 +16,7 @@
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
 #include "view_camera.hpp"
+#include "view_input.hpp"
 
 namespace {
 
@@ -23,7 +24,6 @@ constexpr lm::ViewportPx picture{1920, 1200};
 constexpr int warm_up_frames = 20;
 constexpr int measured_frames = 100;
 constexpr int most_frames_to_settle = 1000;
-constexpr double wheel_notch = 1.1;  // closer by this factor
 
 struct Pose {
     const char* name;
@@ -57,7 +57,7 @@ public:
         return 1000.0 * lm::seconds_since(start);
     }
     const lm::DrawStats& drawn() const { return views_.drawn; }
-    bool settled() const { return views_.drawn.tiles_missing == 0; }
+    bool settled() const { return views_.drawn.detail.settled(); }
     // Draws until no tile is missing, and returns the frames it took, or
     // most_frames_to_settle if that does not come.
     int settle() {
@@ -143,8 +143,7 @@ void measure(Stage& stage, const Pose& pose, const char* detail) {
     const lm::DrawStats& drawn = stage.drawn();
     std::printf("%-24s %11.4g %7s %9.2f %10.2f %8.2f %8d %7zu %7zu %7d %8.2f%s\n", pose.name,
                 pose.camera.distance_m / 1000.0, detail, middle, ms.back(), median(tiles_ms),
-                drawn.patches,
-                drawn.tiles_needed, drawn.tiles_cached, frames, seconds,
+                drawn.patches, drawn.detail.needed, drawn.tiles_cached, frames, seconds,
                 stage.settled() ? "" : "  (never settled)");
     std::fflush(stdout);
 }
@@ -160,7 +159,7 @@ void measure_tile_work(const lm::MapRenderer& map, const lm::MapData& data,
     do {
         stage.draw();
         ++frames;
-        if (stage.drawn().tiles_made == static_cast<std::size_t>(tiles_per_frame)) {
+        if (stage.drawn().detail.made == static_cast<std::size_t>(tiles_per_frame)) {
             ms.push_back(stage.drawn().tiles_ms);
         }
     } while (!stage.settled() && frames < most_frames_to_settle);
@@ -168,11 +167,10 @@ void measure_tile_work(const lm::MapRenderer& map, const lm::MapData& data,
         std::printf("tile work: no frame made %d tiles\n", tiles_per_frame);
         return;
     }
-    const std::size_t full = ms.size();
     const double middle = median(ms);
     std::printf("tile work of a frame that makes %d tiles: median %.2f ms, slowest %.2f ms "
                 "(%zu frames); settled after %d frames\n",
-                tiles_per_frame, middle, ms.back(), full, frames);
+                tiles_per_frame, middle, ms.back(), ms.size(), frames);
 }
 
 // How much of the picture was drawn coarser than wanted, over the frames of a movement.
@@ -180,13 +178,13 @@ void measure_tile_work(const lm::MapRenderer& map, const lm::MapData& data,
 // seen face on, and lower at a low angle.
 class Coarseness {
 public:
-    void add(const lm::DrawStats& drawn) {
+    void add(const lm::DetailStats& drawn) {
         ++frames_;
-        made_ += static_cast<double>(drawn.tiles_made);
-        const double share = drawn.wanted_patches == 0
+        made_ += static_cast<double>(drawn.made);
+        const double share = drawn.wanted == 0
                                  ? 0.0
                                  : 100.0 * static_cast<double>(drawn.coarser_patches) /
-                                       static_cast<double>(drawn.wanted_patches);
+                                       static_cast<double>(drawn.wanted);
         shares_ += share;
         worst_share_ = std::max(worst_share_, share);
         patches_ += static_cast<double>(drawn.coarser_patches);
@@ -238,12 +236,18 @@ void measure_turns(const lm::MapRenderer& map, const lm::MapData& data,
         for (int frame = 0; frame < turn_frames; ++frame) {
             stage.camera().azimuth_deg = std::fmod(stage.camera().azimuth_deg + step_deg, 360.0);
             stage.draw();
-            coarseness.add(stage.drawn());
+            coarseness.add(stage.drawn().detail);
         }
         char movement[32];
         std::snprintf(movement, sizeof movement, "turn, %g deg", step_deg);
         coarseness.print(movement);
     }
+}
+
+// One step of the wheel, as the app does it, but no closer than this camera.
+void turn_wheel(Stage& stage, const lm::OrbitCamera& closest) {
+    lm::zoom_orbit(stage.camera(), {closest.distance_m, stage.camera().distance_m},
+                   wheel_zoom_ratio);
 }
 
 // Coming closer by one notch of the wheel every second frame, without waiting.
@@ -255,11 +259,10 @@ void measure_zoom(const lm::MapRenderer& map, const lm::MapData& data,
     settle_around(stage, camera);
     Coarseness coarseness;
     while (stage.camera().distance_m > closest.distance_m) {
-        stage.camera().distance_m =
-            std::max(stage.camera().distance_m / wheel_notch, closest.distance_m);
+        turn_wheel(stage, closest);
         for (int frame = 0; frame < 2; ++frame) {
             stage.draw();
-            coarseness.add(stage.drawn());
+            coarseness.add(stage.drawn().detail);
         }
     }
     coarseness.print("zoom");
@@ -277,8 +280,7 @@ void measure_wheel(const lm::MapRenderer& map, const lm::MapData& data,
     int slowest = 0;
     double at_m = 0.0;
     while (stage.camera().distance_m > closest.distance_m) {
-        stage.camera().distance_m =
-            std::max(stage.camera().distance_m / wheel_notch, closest.distance_m);
+        turn_wheel(stage, closest);
         const int frames = stage.settle();
         ++notches;
         if (frames > slowest) {
@@ -308,10 +310,10 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data) {
     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
                 lm::detail_tiles_per_frame);
     std::printf("%-24s %11s %7s %9s %10s %8s %8s %7s %7s %7s %8s\n", "camera",
-                "distance km", "detail", "median ms", "slowest ms", "tiles ms", "patches", "needed", "cached", "frames",
-                "seconds");
-    std::printf("%-24s %11s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "", "tiles",
-                "tiles", "to settle");
+                "distance km", "detail", "median ms", "slowest ms", "tiles ms", "patches",
+                "needed", "cached", "frames", "seconds");
+    std::printf("%-24s %11s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "",
+                "tiles", "tiles", "to settle");
 
     lm::SceneTarget scene;
     scene.bind(picture);

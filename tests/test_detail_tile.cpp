@@ -345,8 +345,7 @@ TEST_CASE("patches with tiles missing give the same vertices along the edges the
         std::vector<lm::PatchId> patches;
         for (const lm::ChosenPatch& one :
              lm::choose_ready(drawn.view, extent, {}, [&](lm::PatchId square) {
-                 lm::Xoshiro256ss rng(seed + 1000003 * lm::PatchIdHash{}(square));
-                 return square.level > random_from || rng.uniform01() < share;
+                 return square.level > random_from || RandomlyReady{seed, share}(square);
              })) {
             patches.push_back(one.patch);
             drawn.coarser.emplace(one.patch, one.coarser);
@@ -437,10 +436,10 @@ TEST_CASE("a forced vertex is the next level's own, at level -1 the cell's", "[d
                             .floor_level = level}};
         Drawn forced = near;
         for (const lm::PatchId patch : some_patches(map, level)) {
-            const lm::PatchId parent{level + 1, patch.x / 2, patch.y / 2};
+            const lm::PatchId parent = lm::above(patch);
             near.make({patch, parent});
             forced.make({patch});
-            forced.coarser[patch] = 1u << 3;  // the square to the west
+            forced.coarser[patch] = lm::coarser_bit(-1, 0);  // the square to the west
             for (int row = 0; row <= patch_quads; ++row) {
                 const int i = held(patch.x, 0, extent.nx, level);
                 const int j = held(patch.y, row, extent.ny, level);
@@ -477,7 +476,7 @@ TEST_CASE("a fully slid tile is the next level's mesh, and the last cell stays",
                                  .top_level = 30,
                                  .floor_level = level + 1}};
             for (const lm::PatchId patch : some_patches(map, level)) {
-                const lm::PatchId parent{level + 1, patch.x / 2, patch.y / 2};
+                const lm::PatchId parent = lm::above(patch);
                 slid.make({patch});
                 still.make({parent});
                 for (int row = 0; row <= patch_quads; ++row) {

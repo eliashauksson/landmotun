@@ -84,58 +84,59 @@ void walk(const LodView& view, const MapExtent& map, PatchId square, const Shown
     }
 }
 
-// Calls use(dx, dy) for the eight squares around one, until it returns false. Returns
-// whether it never did.
-template <typename Use>
-bool all_around(const Use& use) {
-    for (const int dy : {-1, 0, 1}) {
-        for (const int dx : {-1, 0, 1}) {
-            if ((dx != 0 || dy != 0) && !use(dx, dy)) {
-                return false;
-            }
-        }
-    }
-    return true;
+// Whether a square has quads and is in view. An empty test holds for every square.
+auto shown_in(const MapExtent& map, const std::function<bool(PatchId)>& in_view) {
+    return [&](PatchId square) { return has_quads(square, map) && (!in_view || in_view(square)); };
 }
 
-unsigned coarser_bit(int dx, int dy) { return 1u << ((dy + 1) * 3 + dx + 1); }
+// The steps to the eight squares around one.
+constexpr std::array<CellIndex, 8> around = {
+    {{-1, -1}, {0, -1}, {1, -1}, {-1, 0}, {1, 0}, {-1, 1}, {0, 1}, {1, 1}}};
 
 // The squares that are THERE, and whether each is GONE INTO (HELD BACK).
 using Squares = std::unordered_map<PatchId, bool, PatchIdHash>;
+
+// Whether the square one step beside one that is THERE is in the picture but not THERE.
+template <typename Shown>
+bool coarser_beside(const Squares& there, const Shown& shown, PatchId square, CellIndex step) {
+    const PatchId beside{square.level, square.x + step.i, square.y + step.j};
+    // Those of the same square above are there with it. An index of -1 counts as one of
+    // them, and has no quads.
+    return above(beside) != above(square) && !there.contains(beside) && shown(beside);
+}
 
 template <typename Shown>
 Squares squares_there(const LodView& view, const MapExtent& map, const Shown& shown,
                       const std::function<bool(PatchId)>& ready) {
     Squares there;
-    std::vector<PatchId> level;  // those of one level
-    const auto add_quarters = [&](PatchId square, std::vector<PatchId>& to) {
+    there.reserve(8192);  // twice what a low view has
+    // Level by level from the top: all of one level are there before the first of them is
+    // asked about the squares beside it.
+    std::vector<PatchId> queue;
+    const auto add_quarters = [&](PatchId square) {
         for (const PatchId quarter : quarters_of(square)) {
             if (shown(quarter)) {
                 there.emplace(quarter, false);
-                to.push_back(quarter);
+                queue.push_back(quarter);
             }
         }
     };
     const auto quarters_ready = [&](PatchId square) {
         return square.level > 0 || !ready ||
                std::ranges::all_of(quarters_of(square), [&](PatchId quarter) {
-                   return !shown(quarter) || ready(quarter);
+                   return ready(quarter) || !shown(quarter);
                });
     };
-    add_quarters(whole_map(view), level);
-    while (!level.empty()) {
-        std::vector<PatchId> next;
-        for (const PatchId square : level) {
-            if (near_enough(view, map, square) && quarters_ready(square) &&
-                all_around([&](int dx, int dy) {
-                    const PatchId beside{square.level, square.x + dx, square.y + dy};
-                    return there.contains(beside) || !shown(beside);
-                })) {
-                there.at(square) = true;
-                add_quarters(square, next);
-            }
+    add_quarters(whole_map(view));
+    for (std::size_t k = 0; k < queue.size(); ++k) {
+        const PatchId square = queue[k];  // a copy: the queue grows
+        if (near_enough(view, map, square) && quarters_ready(square) &&
+            std::ranges::none_of(around, [&](CellIndex step) {
+                return coarser_beside(there, shown, square, step);
+            })) {
+            there.at(square) = true;
+            add_quarters(square);
         }
-        level = std::move(next);
     }
     return there;
 }
@@ -165,6 +166,8 @@ std::size_t PatchIdHash::operator()(const PatchId& patch) const {
     }
     return static_cast<std::size_t>(hash);
 }
+
+PatchId above(PatchId patch) { return {patch.level + 1, patch.x / 2, patch.y / 2}; }
 
 int level_vertices(int n, int level) {
     return level >= 0 ? mesh_vertices(n, stride_of(level)) : (n - 1) * stride_of(-level) + 1;
@@ -230,8 +233,7 @@ std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
                                     const std::function<bool(PatchId)>& in_view) {
     std::vector<PatchId> patches;
     walk(
-        view, map, whole_map(view),
-        [&](PatchId square) { return has_quads(square, map) && (!in_view || in_view(square)); },
+        view, map, whole_map(view), shown_in(map, in_view),
         [&](PatchId square) { return near_enough(view, map, square); },
         [&](PatchId patch) { patches.push_back(patch); });
     return patches;
@@ -240,9 +242,7 @@ std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
 std::vector<ChosenPatch> choose_ready(const LodView& view, const MapExtent& map,
                                       const std::function<bool(PatchId)>& in_view,
                                       const std::function<bool(PatchId)>& ready) {
-    const auto shown = [&](PatchId square) {
-        return has_quads(square, map) && (!in_view || in_view(square));
-    };
+    const auto shown = shown_in(map, in_view);
     const Squares there = squares_there(view, map, shown, ready);
     std::vector<ChosenPatch> patches;
     walk(
@@ -250,13 +250,11 @@ std::vector<ChosenPatch> choose_ready(const LodView& view, const MapExtent& map,
         [&](PatchId square) { return there.at(square); },
         [&](PatchId patch) {
             unsigned coarser = 0;
-            all_around([&](int dx, int dy) {
-                const PatchId beside{patch.level, patch.x + dx, patch.y + dy};
-                if (!there.contains(beside) && shown(beside)) {
-                    coarser |= coarser_bit(dx, dy);
+            for (const CellIndex step : around) {
+                if (coarser_beside(there, shown, patch, step)) {
+                    coarser |= coarser_bit(step.i, step.j);
                 }
-                return true;
-            });
+            }
             patches.push_back({.patch = patch, .coarser = coarser});
         });
     return patches;

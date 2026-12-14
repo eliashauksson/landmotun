@@ -295,16 +295,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
     glDepthFunc(GL_LESS);
     return {.patches = static_cast<int>(drawn_.size()),
-            .tiles_made = frame.made.size(),
+            .detail = frame.stats,
             .tiles_cached = tiles_.size(),
-            .tiles_needed = frame.needed,
-            .tiles_missing = frame.missing,
-            .cache_too_small = frame.cache_too_small,
-            .wanted_patches = frame.wanted,
-            .coarser_patches = frame.coarser_patches,
-            .coarser_levels = frame.coarser_levels,
-            .coarsest_by = frame.coarsest_by,
-            .near_level = frame.near_level,
             .no_room_on_gpu = no_room_on_gpu,
             .tiles_ms = tiles_ms};
 }

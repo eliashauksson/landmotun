@@ -2,8 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <tuple>
-#include <utility>
 
 #include "detail/tile.hpp"
 #include "io/preview.hpp"
@@ -77,9 +75,8 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
             continue;
         }
         add_patch(patch, mvp, [&](int column, int row) {
-            return std::pair(
-                lm::patch_vertex(scene_.z, water_, scene_.sediment, lod, patch, column, row),
-                Vertex::Held::no);
+            return Vertex{.ground = lm::patch_vertex(scene_.z, water_, scene_.sediment, lod,
+                                                     patch, column, row)};
         });
     }
     if (detail == nullptr) {
@@ -92,13 +89,15 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
             const auto vertex = [&](unsigned bits) {
                 return lm::tile_vertex(tiles[k], lod, extent, bits, column, row);
             };
-            constexpr unsigned sides = 1u << 1 | 1u << 3 | 1u << 5 | 1u << 7;  // not corners
-            const lm::PatchVertex drawn = vertex(coarser[k]);
-            const bool held = drawn.slide == 1.0 && vertex(0).slide < 1.0;
-            return std::pair(drawn, !held ? Vertex::Held::no
-                                    : vertex(coarser[k] & sides).slide < 1.0
-                                        ? Vertex::Held::by_corner
-                                        : Vertex::Held::by_side);
+            Vertex v{.ground = vertex(coarser[k])};
+            if (lm::touches_coarser(coarser[k], column, row) && vertex(0).slide < 1.0) {
+                constexpr unsigned sides = lm::coarser_bit(-1, 0) | lm::coarser_bit(1, 0) |
+                                           lm::coarser_bit(0, -1) | lm::coarser_bit(0, 1);
+                v.held = lm::touches_coarser(coarser[k] & sides, column, row)
+                             ? Vertex::Held::by_side
+                             : Vertex::Held::by_corner;
+            }
+            return v;
         });
     }
 }
@@ -108,8 +107,7 @@ void Reference::add_patch(lm::PatchId patch, const lm::mat4& mvp, GetVertex vert
     const std::size_t first = vertices_.size();
     for (int row = 0; row <= lm::patch_quads; ++row) {
         for (int column = 0; column <= lm::patch_quads; ++column) {
-            Vertex v;
-            std::tie(v.ground, v.held) = vertex(column, row);
+            Vertex v = vertex(column, row);
             v.position = {(v.ground.cell.x - anchor_.i) * dx_,
                           (v.ground.cell.y - anchor_.j) * dx_,
                           v.ground.level_m * view_.exaggeration};

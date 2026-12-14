@@ -267,9 +267,9 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
         return;
     }
     // While tiles are missing, what is drawn nearest to the eye.
-    const bool settled = drawn.tiles_missing == 0;
-    const bool full = drawn.cache_too_small && drawn.tiles_made == 0;
-    const int shown = settled ? wanted : std::max(wanted, drawn.near_level);
+    const bool settled = drawn.detail.settled();
+    const bool full = drawn.detail.full();
+    const int shown = settled ? wanted : std::max(wanted, drawn.detail.near_level);
     if (shown >= 0) {
         ImGui::Text(full ? "cells only here: no room for detail in this view"
                          : "cells only, detail coming");

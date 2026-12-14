@@ -134,7 +134,7 @@ std::optional<lm::OffscreenImage> draw_settled(const SceneView& view,
     for (int frame = 0; frame < most_frames; ++frame) {
         lm::DrawStats stats;
         lm::OffscreenImage image = draw_once(view, map, terrain, detail, stats);
-        if (stats.tiles_missing == 0) {
+        if (stats.detail.settled()) {
             return image;
         }
     }
@@ -168,7 +168,7 @@ void compare_missing(const Scene& scene, const SceneView& view, const lm::MapRen
         if (std::ranges::find(frames_missing_tiles, frame) == frames_missing_tiles.end()) {
             continue;
         }
-        result.detail_settled = result.detail_settled && stats.tiles_missing > 0;
+        result.detail_settled = result.detail_settled && !stats.detail.settled();
         std::vector<lm::ChosenPatch> patches;
         for (const lm::DetailFrame::Drawn& drawn : terrain.drawn()) {
             patches.push_back(

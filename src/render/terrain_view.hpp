@@ -43,22 +43,13 @@ HeightRange drawn_heights(const MapRenderer& map, double exaggeration);
 
 // What one draw() did.
 struct DrawStats {
-    int patches = 0;               // drawn
-    std::size_t tiles_made = 0;
+    int patches = 0;  // drawn
+    DetailStats detail;
     std::size_t tiles_cached = 0;
-    // As in DetailFrame (detail/tile_cache.hpp). The view is settled when none is missing.
-    std::size_t tiles_needed = 0;
-    std::size_t tiles_missing = 0;
-    bool cache_too_small = false;
-    std::size_t wanted_patches = 0;
-    std::size_t coarser_patches = 0;
-    std::size_t coarser_levels = 0;
-    int coarsest_by = 0;
-    int near_level = 0;
     // Detail was asked for, but the GPU could not hold the tiles, or the water or the
     // sediment that they must meet: the cells alone were drawn.
     bool no_room_on_gpu = false;
-    double tiles_ms = 0.0;         // spent on choosing, making and copying them
+    double tiles_ms = 0.0;  // spent on choosing, making and copying them
 };
 
 // Must be destroyed while its GL context is still current.

@@ -32,8 +32,8 @@ struct ViewState {
 lm::DetailSource detail_of(const lm::MapData& map);
 
 // lm::drawn_level_at of the map: in true metres, on this level below 0, or of the cells
-// for 0.
-double level_at(const lm::MapData& map, int floor_level, lm::WorldPoint place);
+// from 0 up.
+double level_at(const lm::MapData& map, int level, lm::WorldPoint place);
 
 // Sets views.target_level_m to the drawn level of the ground under the camera's target,
 // or at the mesh's nearest point for a target outside it: at the finest level there is

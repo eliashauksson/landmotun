@@ -120,19 +120,6 @@ Chosen as_map(const std::vector<lm::ChosenPatch>& patches) {
     return chosen;
 }
 
-lm::PatchId above(lm::PatchId patch) { return {patch.level + 1, patch.x / 2, patch.y / 2}; }
-
-// Whether a square is ready: this share of them, drawn by its name and the seed.
-struct RandomlyReady {
-    std::uint64_t seed;
-    double share;
-
-    bool operator()(lm::PatchId square) const {
-        lm::Xoshiro256ss rng(seed + 1000003 * lm::PatchIdHash{}(square));
-        return rng.uniform01() < share;
-    }
-};
-
 // Only the squares that reach into the map's south-western part.
 auto in_south_west(const lm::MapExtent& map) {
     return [&map](lm::PatchId square) {

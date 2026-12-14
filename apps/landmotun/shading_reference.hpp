@@ -25,8 +25,8 @@ using Shows = std::bitset<branch_count>;  // what one pixel shows
 
 // What the vertex shader gives one mesh vertex, and where it lands.
 struct Vertex {
-    lm::vec4 clip;
-    lm::vec3 position;  // as drawn, relative to the anchor
+    lm::vec4 clip{};
+    lm::vec3 position{};  // as drawn, relative to the anchor
     lm::PatchVertex ground;
     // What forced it (FORCED), if its distance alone would not have slid it fully.
     enum class Held { no, by_side, by_corner } held = Held::no;
@@ -59,7 +59,7 @@ private:
         int x0, x1, y0, y1;  // pixels, inclusive
     };
 
-    // vertex(column, row) gives the patch's lm::PatchVertex and its Held.
+    // vertex(column, row) gives the Vertex, but for position and clip.
     template <typename GetVertex>
     void add_patch(lm::PatchId patch, const lm::mat4& mvp, GetVertex vertex);
     // The weights of the triangle's corners, for perspective-correct values, at

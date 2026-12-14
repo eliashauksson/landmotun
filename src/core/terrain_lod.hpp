@@ -143,6 +143,9 @@ struct PatchIdHash {
     std::size_t operator()(const PatchId& patch) const;
 };
 
+// The square of the next level that a patch or square lies in. Not for indices below 0.
+PatchId above(PatchId patch);
+
 // The number of vertices of a level along an axis of n >= 1 cells, and the cell
 // coordinate of vertex k, held at the last cell's centre (PATCHES). Any level, though
 // the vertices must fit an int; at level >= 0 they are mesh_vertices and
@@ -186,7 +189,8 @@ double slide(const LodView& view, int level, double distance_m);
 // Every patch of the frame, in the picture or not. Their quads cover the mesh once.
 // With in_view, only those for which it holds. It is also asked about the squares that
 // are then split into finer patches, named as patches of their own level, and must hold
-// for one if it holds for any patch inside.
+// for one if it holds for any patch inside. The patches inside any one square follow each
+// other in the list.
 std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map,
                                     const std::function<bool(PatchId)>& in_view = {});
 
@@ -194,6 +198,11 @@ struct ChosenPatch {
     PatchId patch;
     unsigned coarser = 0;  // COARSER (HELD BACK)
 };
+
+// COARSER's bit for the square so many steps east and north.
+constexpr unsigned coarser_bit(int east, int north) {
+    return 1u << ((north + 1) * 3 + east + 1);
+}
 
 // choose_patches, held back where a square is not ready (HELD BACK), in the same order.
 // in_view is as there. ready is asked only about squares below level 0. An empty test
