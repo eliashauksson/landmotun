@@ -75,6 +75,14 @@ lm::WorldPoint vertex_place(const lm::MapExtent& map, lm::PatchId patch, int col
               lm::level_vertex_cell(patch.y * lm::patch_quads + row, map.ny, patch.level)});
 }
 
+// From the eye to a patch's nearest point.
+double nearest_distance(const lm::LodView& view, const lm::MapExtent& map, lm::PatchId patch) {
+    const lm::WorldPoint low = vertex_place(map, patch, 0, 0);
+    const lm::WorldPoint high = vertex_place(map, patch, lm::patch_quads, lm::patch_quads);
+    return lm::lod_distance(view, {std::clamp(view.eye.x, low.x, high.x),
+                                   std::clamp(view.eye.y, low.y, high.y)});
+}
+
 struct FineView {
     lm::MapExtent map;
     lm::LodView lod;
@@ -306,15 +314,9 @@ TEST_CASE("with a floor below level 0 the patches still cover the map once, the 
         const int floor = view.lod.floor_level;
         CAPTURE(map.nx, map.ny, view.lod.eye.x, view.lod.eye.y, floor);
         // Counted in patches of the floor level.
-        const auto along = [floor](int n) {
-            return (lm::level_vertices(n, floor) - 2) / lm::patch_quads + 1;
-        };
-        lm::Field2D<int> drawn(along(map.nx), along(map.ny), 1.0);
+        lm::Field2D<int> drawn(patches_along(map.nx, floor), patches_along(map.ny, floor), 1.0);
         const auto distance = [&](lm::PatchId patch) {
-            const lm::WorldPoint low = vertex_place(map, patch, 0, 0);
-            const lm::WorldPoint high = vertex_place(map, patch, lm::patch_quads, lm::patch_quads);
-            return lm::lod_distance(view.lod, {std::clamp(view.lod.eye.x, low.x, high.x),
-                                               std::clamp(view.lod.eye.y, low.y, high.y)});
+            return nearest_distance(view.lod, map, patch);
         };
         const std::vector<lm::PatchId> patches = lm::choose_patches(view.lod, map);
         double nearest = distance(patches.front());
@@ -559,22 +561,10 @@ TEST_CASE("a culled patch has every vertex outside one clip plane") {
                 continue;
             }
             ++culled;
-            bool left = true, right = true, below = true, above = true, nearer = true;
-            for (int row = 0; row <= lm::patch_quads; ++row) {
-                for (int column = 0; column <= lm::patch_quads; ++column) {
-                    const lm::PatchVertex v = ground.vertex(view, patch, column, row);
-                    const lm::vec4 clip =
-                        matrix * lm::vec4{map.origin_x + (v.cell.x + 0.5) * dx - anchor.x,
-                                          map.origin_y + (v.cell.y + 0.5) * dx - anchor.y,
-                                          v.level_m * exaggeration, 1.0};
-                    left = left && clip.x < -clip.w;
-                    right = right && clip.x > clip.w;
-                    below = below && clip.y < -clip.w;
-                    above = above && clip.y > clip.w;
-                    nearer = nearer && clip.z > clip.w;
-                }
-            }
-            wrong += left || right || below || above || nearer ? 0u : 1u;
+            const auto vertex = [&](lm::PatchId id, int column, int row) {
+                return ground.vertex(view, id, column, row);
+            };
+            wrong += outside_one_plane(vertex, map, patch, matrix, anchor, exaggeration) ? 0u : 1u;
         }
     }
     CHECK(wrong == 0);
@@ -588,10 +578,7 @@ TEST_CASE("the first patch chosen is the nearest") {
             CAPTURE(map.nx, map.ny, frame.camera.distance_m, frame.viewport.height);
             const lm::LodView view = view_of(frame, map);
             const auto distance = [&](lm::PatchId patch) {
-                const lm::WorldPoint low = vertex_place(map, patch, 0, 0);
-                const lm::WorldPoint high = vertex_place(map, patch, lm::patch_quads, lm::patch_quads);
-                return lm::lod_distance(view, {std::clamp(view.eye.x, low.x, high.x),
-                                               std::clamp(view.eye.y, low.y, high.y)});
+                return nearest_distance(view, map, patch);
             };
             const std::vector<lm::PatchId> patches = lm::choose_patches(view, map);
             const auto nearest = std::ranges::min_element(patches, {}, distance);

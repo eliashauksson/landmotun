@@ -139,17 +139,16 @@ PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& 
     const vec2 at = cell(index);
     const vec2 to = cell(parent);
     const double m = slide(view, level, lod_distance(view, cell_place(map, at)));
-    const TileValues& own = vertex(index).own;
-    const TileValues& next = vertex(parent).next;
-    const auto mixed = [m](double from, double onto) { return std::lerp(from, onto, m); };
-    return {.cell = {mixed(at.x, to.x), mixed(at.y, to.y)},
-            .elevation_m = mixed(own.ground_m, next.ground_m),
-            .level_m = mixed(own.level_m, next.level_m),
-            .water_depth_m = mixed(own.water_depth_m, next.water_depth_m),
-            .slope_x = mixed(own.slope_x, next.slope_x),
-            .slope_y = mixed(own.slope_y, next.slope_y),
-            .sand = mixed(own.sand, next.sand),
-            .slide = m};
+    const auto drawn = [](vec2 place, const TileValues& values) {
+        return PatchVertex{.cell = place,
+                           .elevation_m = values.ground_m,
+                           .level_m = values.level_m,
+                           .water_depth_m = values.water_depth_m,
+                           .slope_x = values.slope_x,
+                           .slope_y = values.slope_y,
+                           .sand = values.sand};
+    };
+    return slid_vertex(drawn(at, vertex(index).own), drawn(to, vertex(parent).next), m);
 }
 
 std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId> patches) {

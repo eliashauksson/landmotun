@@ -1,5 +1,7 @@
 #include "smoke.hpp"
 
+#include <utility>
+
 #include "run_controls.hpp"
 
 // The smoke run's checks of the ground between the cells, at the closest distance.
@@ -17,7 +19,7 @@ Smoke::Verdict Smoke::wait_for_finest() {
     const lm::DrawStats& drawn = views().drawn;
     if (drawn.floor_level == finest_level()) {
         return pass("level " + std::to_string(drawn.floor_level) + " after " +
-                    std::to_string(detail_frames_) + " frames, " +
+                    std::to_string(std::exchange(detail_frames_, 0)) + " frames, " +
                     std::to_string(drawn.tiles_needed) + " tiles in view");
     }
     if (++detail_frames_ > most_detail_frames) {
@@ -29,10 +31,6 @@ Smoke::Verdict Smoke::wait_for_finest() {
 }
 
 Smoke::Verdict Smoke::check_detail_arrives() {
-    if (phase_ == 0) {
-        detail_frames_ = 0;
-        phase_ = 1;
-    }
     const Verdict verdict = wait_for_finest();
     if (verdict.kind == Verdict::Kind::passed && views().drawn.tiles_needed == 0) {
         return fail("no tile was needed; the script is void");
@@ -42,7 +40,6 @@ Smoke::Verdict Smoke::check_detail_arrives() {
 
 Smoke::Verdict Smoke::check_low_eye() {
     if (phase_ == 0) {
-        detail_frames_ = 0;
         queue(move_to(map_point()));
         queue(button_step(SDL_BUTTON_LEFT, true));
         queue(move_by(0.0f, to_lowest_px));
@@ -86,7 +83,6 @@ Smoke::Verdict Smoke::check_detail_switch() {
                             std::to_string(drawn.floor_level));
             }
             switch_detail(views(), controls(), true);
-            detail_frames_ = 0;
             phase_ = 2;
             return wait("a frame with detail");
         default:
@@ -120,7 +116,6 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (!settled()) {
                 return wait("the run to stop");
             }
-            detail_frames_ = 0;
             phase_ = 3;
             return wait("detail to return");
         default:
@@ -146,7 +141,6 @@ Smoke::Verdict Smoke::check_detail_of_new_map() {
                             std::to_string(drawn.tiles_made) + " tiles and had " +
                             std::to_string(drawn.tiles_cached) + ": old ones were kept");
             }
-            detail_frames_ = 0;
             phase_ = 2;
             return wait("its detail");
         default:

@@ -165,6 +165,19 @@ bool patch_in_view(PatchId patch, const MapExtent& map, HeightRange drawn_height
            some_inside(2, -1.0, 1.0);
 }
 
+PatchVertex slid_vertex(const PatchVertex& own, const PatchVertex& next, double slide) {
+    // std::lerp gives its ends exactly.
+    const auto mix = [slide](double from, double to) { return std::lerp(from, to, slide); };
+    return {.cell = {mix(own.cell.x, next.cell.x), mix(own.cell.y, next.cell.y)},
+            .elevation_m = mix(own.elevation_m, next.elevation_m),
+            .level_m = mix(own.level_m, next.level_m),
+            .water_depth_m = mix(own.water_depth_m, next.water_depth_m),
+            .slope_x = mix(own.slope_x, next.slope_x),
+            .slope_y = mix(own.slope_y, next.slope_y),
+            .sand = mix(own.sand, next.sand),
+            .slide = slide};
+}
+
 PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
                          const Field2D<double>& sediment, const LodView& view, PatchId patch,
                          int column, int row) {
@@ -182,17 +195,7 @@ PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
     }
     const CellIndex parent{(index.i == last.i ? last.i + 1 : index.i) / 2,
                            (index.j == last.j ? last.j + 1 : index.j) / 2};
-    const PatchVertex next = level_vertex(z, water, sediment, 2 * stride, parent);
-    // std::lerp gives its ends exactly.
-    const auto mix = [m](double from, double to) { return std::lerp(from, to, m); };
-    return {.cell = {mix(own.cell.x, next.cell.x), mix(own.cell.y, next.cell.y)},
-            .elevation_m = mix(own.elevation_m, next.elevation_m),
-            .level_m = mix(own.level_m, next.level_m),
-            .water_depth_m = mix(own.water_depth_m, next.water_depth_m),
-            .slope_x = mix(own.slope_x, next.slope_x),
-            .slope_y = mix(own.slope_y, next.slope_y),
-            .sand = mix(own.sand, next.sand),
-            .slide = m};
+    return slid_vertex(own, level_vertex(z, water, sediment, 2 * stride, parent), m);
 }
 
 }  // namespace lm

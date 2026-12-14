@@ -123,8 +123,8 @@ private:
 
     // Shows overlay and, a frame later, the previous one again; true from then.
     bool drawn_for_one_frame(lm::Overlay overlay);
-    // Waits until the last frame was drawn at the finest level, for 300 frames, then
-    // passes with the count. detail_frames_ must be 0 at the start.
+    // Waits until the last frame was drawn at the finest level, then passes with the
+    // count of frames. Fails after too many.
     Verdict wait_for_finest();
 
     // The checks, in order.

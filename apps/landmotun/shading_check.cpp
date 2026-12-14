@@ -9,7 +9,6 @@
 #include <optional>
 #include <vector>
 
-#include "core/view3d.hpp"
 #include "detail/ground.hpp"
 #include "io/preview.hpp"
 #include "render/gl_context.hpp"

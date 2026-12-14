@@ -169,6 +169,10 @@ struct PatchVertex {
     double slide = 0.0;          // m
 };
 
+// A vertex slid the share `slide` of the way from its own level's values to the next's:
+// the only mix of the two in C++, for patch_vertex and tile_vertex (detail/tile.hpp).
+PatchVertex slid_vertex(const PatchVertex& own, const PatchVertex& next, double slide);
+
 // Vertex (column, row), both 0 to patch_quads, west to east and south to north, of a
 // patch of level 0 or above. water holds the water values (core/view3d.hpp) and sediment
 // the thickness in metres, both on z's grid, of which the patch must have at least one

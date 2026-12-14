@@ -26,8 +26,8 @@ struct ViewDrags {
 // help). Home belongs to handle_view_input.
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags);
 
-// Mouse and Home on the view shown. state has the map. Returns the world point under the mouse, or nothing if the mouse
-// is not over the 2D map.
+// Mouse and Home on the view shown. Returns the world point under the mouse, or nothing
+// if the mouse is not over the 2D map.
 std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& drags,
                                                 const ControlsState& state,
                                                 const lm::MapRenderer& map,

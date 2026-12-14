@@ -46,7 +46,10 @@ struct DrawStats {
     std::size_t tiles_made = 0;
     std::size_t tiles_needed = 0;  // by the finest level in this view
     std::size_t tiles_cached = 0;
-    bool no_room_for_tiles = false;  // the GPU could not hold them: the cells alone
+    bool cache_too_small = false;  // for the next floor's tiles: no finer one will come
+    // Detail was asked for, but the GPU could not hold the tiles, or the water or the
+    // sediment that they must meet: the cells alone were drawn.
+    bool no_room_on_gpu = false;
     double tiles_ms = 0.0;         // spent on choosing, making and copying them
 };
 
@@ -70,9 +73,7 @@ public:
     // map.upload().
     //
     // detail is what the uploaded map's finer ground is made from, or null to draw the
-    // cells alone. They are drawn alone too if the GPU could not hold the water or the
-    // sediment, which the finer levels must meet. Throws std::runtime_error if it cannot
-    // hold the tiles.
+    // cells alone (also drawn alone: DrawStats::no_room_on_gpu).
     DrawStats draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
                    double exaggeration, const DetailSource* detail);
 

@@ -167,15 +167,15 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     if (map.elevation_texture() == 0) {
         return {};
     }
-    if (map.water_texture() == 0 || map.sediment_texture() == 0) {
-        detail = nullptr;
-    }
     if (map.generation() != tiles_of_) {
         tiles_.clear();
         tiles_of_ = map.generation();
     }
-    if (detail != nullptr && tile_textures_[0] == 0 &&
-        (no_room_for_tiles_ || !make_tile_textures())) {
+    const bool no_room_on_gpu =
+        detail != nullptr &&
+        (map.water_texture() == 0 || map.sediment_texture() == 0 ||
+         (tile_textures_[0] == 0 && (no_room_for_tiles_ || !make_tile_textures())));
+    if (no_room_on_gpu) {
         detail = nullptr;
     }
     const MapExtent& extent = map.extent();
@@ -291,7 +291,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
             .tiles_made = frame.made.size(),
             .tiles_needed = frame.needed,
             .tiles_cached = tiles_.size(),
-            .no_room_for_tiles = no_room_for_tiles_,
+            .cache_too_small = frame.cache_too_small,
+            .no_room_on_gpu = no_room_on_gpu,
             .tiles_ms = tiles_ms};
 }
 

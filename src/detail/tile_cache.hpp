@@ -73,6 +73,7 @@ struct DetailFrame {
     std::vector<Drawn> patches;  // in view, the nearest first
     std::vector<Made> made;      // to be copied to their slots in this order, before drawing
     std::size_t needed = 0;      // tiles in the finest floor's set
+    bool cache_too_small = false;  // step 2 stopped as the next floor does not fit
 };
 
 class TileCache {
@@ -92,7 +93,7 @@ private:
     struct Slot {
         PatchId patch;
         HeightRange levels;
-        std::uint64_t last_used = 0;  // the frame
+        std::uint64_t last_used = 0;  // the frame; 0 without a tile
         std::uint64_t held = 0;       // the holding it was last part of
     };
     struct PatchHash {
@@ -116,9 +117,9 @@ private:
     // Marks the cached tiles of a floor as used in this frame and as held. Returns how
     // many were not held already.
     std::size_t hold(const Floor& floor);
-    // Whether a slot can be had for one more tile. in_use: the tiles this frame has used
-    // are spared too, not only those held.
-    bool find_slot(bool spare_used, int& slot);
+    // At most `most` slots for new tiles, the unused ones and then those unused longest
+    // first. spare_used: the tiles this frame has used are spared too, not only those held.
+    std::vector<int> slots_for(std::size_t most, bool spare_used) const;
     // Makes the first of these tiles, at most `most` and as many as there are slots for,
     // and returns how many.
     int make(const DetailSource& source, std::span<const PatchId> patches, int most,
@@ -126,7 +127,6 @@ private:
 
     int tiles_per_frame_;
     std::vector<Slot> slots_;
-    std::vector<int> free_;  // slots, taken from the back
     std::unordered_map<PatchId, int, PatchHash> slot_of_;
     std::unordered_map<PatchId, HeightRange, PatchHash> bounds_;
     std::uint64_t frame_ = 0;

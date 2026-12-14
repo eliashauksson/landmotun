@@ -87,6 +87,12 @@ By eye in the app (S45b), 3D with a 4096² map:
 - Shores and rivers do not jump where the detail changes.
 - A run plays as before.
 
+By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
+
+- 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
+- Detail arrives level by level and settles. Whether its loss in a steady turn disturbs (Known limits).
+- The switch; a run plays on the cells and detail returns on Pause; the eye stays above the ground.
+
 ## Known limits
 
 - While the snapshot field's match list is open it covers the export folder field and **Export**, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
@@ -123,7 +129,7 @@ By eye in the app (S45b), 3D with a 4096² map:
 - Drawing the finer ground (S46a):
   - It is drawn only while no run plays, since every picture of a run would need all tiles made again.
   - A view that needs more than 4096 tiles would lose its finest levels. None is known: the most at 1920 x 1200 was 2014 (1024², 2 cells, low); a larger window needs more.
-  - Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; `out/s46a/`): see the table. A frame of 16 tiles spends 3.9 ms on them at 1024² and 4.1 at 4096² (median; slowest 8.6), and the finest level takes 1 to 3 s after a jump. Turning 1 degree a frame or faster outruns the count, so the near ground is coarser until the camera rests.
+  - Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; tables in `docs/plans/s46a-plan.md`, Execute notes): the slowest camera takes 11 ms at 1024² and 13 ms at 4096². A frame of 16 tiles spends 3.9 ms on them at 1024² and 4.1 at 4096² (median), and the finest level takes up to 165 frames after a jump (2.8 s at 60 a second). Turning 1 degree a frame or faster outruns the count, so the near ground is coarser until the camera rests.
   - The tile textures take 142.7 MB of graphics memory.
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 9.4 s (S43; step 4.9 s, copy 0.39, water 4.02, upload 0.79; peak 4.56 GiB). At S37 it was every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37, S43).

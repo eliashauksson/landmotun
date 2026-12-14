@@ -49,11 +49,6 @@ const lm::TileVertex& vertex(const lm::Tile& tile, int column, int row) {
     return tile.vertices.at(static_cast<std::size_t>(row * (patch_quads + 1) + column));
 }
 
-// How many patches of a level along an axis have quads.
-int patches_along(int n, int level) {
-    return (lm::level_vertices(n, level) - 2) / patch_quads + 1;
-}
-
 // The vertex index of a patch's column along an axis, held at the last.
 int held(int patch, int column, int n, int level) {
     return std::min(patch * patch_quads + column, lm::level_vertices(n, level) - 1);
@@ -419,23 +414,13 @@ TEST_CASE("a tile culled by its range or its bound has every vertex outside one 
                 for (const lm::LodView& view :
                      {slid(0.0, 1e12), slid(1e6, 1000.0),
                       slid(std::ldexp(1e7, level) * 0.825, 1e7)}) {
-                    bool left = true, right = true, below = true, above = true, nearer = true;
-                    for (int row = 0; row <= patch_quads; ++row) {
-                        for (int column = 0; column <= patch_quads; ++column) {
-                            const lm::PatchVertex v =
-                                lm::tile_vertex(tiles[k], view, extent, column, row);
-                            const lm::WorldPoint at = lm::cell_place(extent, v.cell);
-                            const lm::vec4 clip =
-                                matrix * lm::vec4{at.x - anchor.x, at.y - anchor.y,
-                                                  v.level_m * exaggeration - anchor.z, 1.0};
-                            left = left && clip.x < -clip.w;
-                            right = right && clip.x > clip.w;
-                            below = below && clip.y < -clip.w;
-                            above = above && clip.y > clip.w;
-                            nearer = nearer && clip.z > clip.w;
-                        }
-                    }
-                    wrong += left || right || below || above || nearer ? 0u : 1u;
+                    const auto vertex = [&](lm::PatchId, int column, int row) {
+                        return lm::tile_vertex(tiles[k], view, extent, column, row);
+                    };
+                    wrong += outside_one_plane(vertex, extent, patches[k], matrix, anchor,
+                                               exaggeration)
+                                 ? 0u
+                                 : 1u;
                 }
             }
         }

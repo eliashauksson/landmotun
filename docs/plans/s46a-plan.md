@@ -155,6 +155,11 @@ Built 2026-12-14 by Opus. Where the plan was changed:
 - **`detail_source` no longer scans the geology** (`check_geology`), since the app makes a source in every frame. It checks that the grids match.
 - **Choosing the tiles** took 6 to 12 ms a frame as first built. Now whole squares out of view are skipped (`choose_patches` takes a test), bounds are remembered until the map changes, and a floor that lacks a tile is left at the first one found. A settled frame's tile work is about 1 ms.
 
+- **The eye's clearance** is 2 m or four times the near plane's distance, the greater: far out, where the near plane is further away, 2 m let it cut the ground away (code review).
+- **If the GPU cannot hold the tiles** the cells alone are drawn and the panel says so; the plan had the app stop with an error (code review).
+- **After `/simplify`:** the 3D camera's code is in `view_camera.*`, taken out of `controls.*`; `slid_vertex` is the one mix of two levels in C++; `drawn_level_at` (`detail/ground.hpp`) is the one look-up of the drawn ground at a point; a floor that does not fit the cache is said by `DetailFrame::cache_too_small`, not guessed from the tiles made.
+- **Breaks 1 to 6 each failed** where they should: 1 to 5 on "finer ground" alone, 6 on the smoke check "a new map drops the old tiles".
+
 Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200, median ms of 100 frames; full output in `out/s46a/`, not in git):
 
 | Camera | 1024² off | on | 4096² off | on | tiles needed (1024², 4096²) |

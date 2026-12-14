@@ -219,4 +219,8 @@ private:
 GroundPoint cells_point(const DetailSource& source, double u, double v);
 GroundPoint detail_point(const DetailSource& source, int level, double u, double v);
 
+// The drawn level of the ground on a level below 0, or of the cells for 0, at a place, or
+// at the mesh's nearest point for a place outside it.
+double drawn_level_at(const DetailSource& source, int level, WorldPoint place);
+
 }  // namespace lm

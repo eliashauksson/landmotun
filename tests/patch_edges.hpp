@@ -7,9 +7,15 @@
 #include <utility>
 #include <vector>
 
+#include "core/math.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+
+// How many patches of a level along an axis have quads.
+inline int patches_along(int n, int level) {
+    return (lm::level_vertices(n, level) - 2) / lm::patch_quads + 1;
+}
 
 // The cells a patch spans along one axis, first and last.
 inline std::pair<double, double> span_of(int level, int index, int n) {
@@ -77,4 +83,28 @@ void for_neighbours(const std::vector<lm::PatchId>& patches, const lm::MapExtent
             }
         }
     }
+}
+
+// Whether one of the clip planes that lm::patch_in_view tests has every vertex of the
+// patch outside it. vertex is as in side_vertices, and the matrix takes positions
+// relative to anchor.
+template <typename Vertex>
+bool outside_one_plane(const Vertex& vertex, const lm::MapExtent& map, lm::PatchId patch,
+                       const lm::mat4& matrix, const lm::vec3& anchor, double exaggeration) {
+    bool left = true, right = true, below = true, above = true, nearer = true;
+    for (int row = 0; row <= lm::patch_quads; ++row) {
+        for (int column = 0; column <= lm::patch_quads; ++column) {
+            const lm::PatchVertex v = vertex(patch, column, row);
+            const lm::WorldPoint at = lm::cell_place(map, v.cell);
+            const lm::vec4 clip =
+                matrix * lm::vec4{at.x - anchor.x, at.y - anchor.y,
+                                  v.level_m * exaggeration - anchor.z, 1.0};
+            left = left && clip.x < -clip.w;
+            right = right && clip.x > clip.w;
+            below = below && clip.y < -clip.w;
+            above = above && clip.y > clip.w;
+            nearer = nearer && clip.z > clip.w;  // the depth is reversed
+        }
+    }
+    return left || right || below || above || nearer;
 }

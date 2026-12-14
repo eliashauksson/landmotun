@@ -210,8 +210,11 @@ TEST_CASE("a view with more tiles than the cache keeps the finest level that fit
     CHECK(floor < 0);
     CHECK(floor > -7);
     for (int n = 0; n < 20; ++n) {
-        CHECK(small.frame(&source, view).floor_level == floor);
+        const lm::DetailFrame frame = small.frame(&source, view);
+        CHECK(frame.floor_level == floor);
+        CHECK(frame.cache_too_small);
     }
+    CHECK(!large.frame(&source, view).cache_too_small);
 }
 
 TEST_CASE("tiles of floors left behind make room for finer ones", "[detail][cache]") {

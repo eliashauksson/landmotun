@@ -5,15 +5,16 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <string_view>
 #include <vector>
 
-#include "controls.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/timer.hpp"
 #include "core/view3d.hpp"
 #include "detail/tile_cache.hpp"
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
+#include "view_camera.hpp"
 
 namespace {
 
@@ -81,7 +82,7 @@ double median(std::vector<double>& values) {
     return values[values.size() / 2];
 }
 
-// The closest low camera, in the middle of the map.
+// A low camera at this distance from the ground in the middle of the map.
 lm::OrbitCamera low_camera(const lm::MapExtent& extent, double distance_m) {
     const lm::WorldPoint centre = lm::map_centre(extent);
     return {.target = {centre.x, centre.y, 0.0},
@@ -256,7 +257,8 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data) {
             measure(stage, pose, detail ? "on" : "off");
         }
     }
-    const lm::OrbitCamera& closest_low = cameras[6].camera;
+    const lm::OrbitCamera& closest_low =
+        std::ranges::find(cameras, std::string_view("closest, low"), &Pose::name)->camera;
     measure_tile_work(map, data, closest_low);
     measure_turns(map, data, closest_low);
     measure_wheel(map, data, closest_low);
