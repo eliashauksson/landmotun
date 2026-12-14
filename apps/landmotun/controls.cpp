@@ -268,18 +268,19 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
     }
     // While tiles are missing, what is drawn nearest to the eye.
     const bool settled = drawn.tiles_missing == 0;
+    const bool full = drawn.cache_too_small && drawn.tiles_made == 0;
     const int shown = settled ? wanted : std::max(wanted, drawn.near_level);
     if (shown >= 0) {
-        ImGui::Text(drawn.cache_too_small ? "cells only here: no room for detail in this view"
-                                          : "cells only, detail coming");
+        ImGui::Text(full ? "cells only here: no room for detail in this view"
+                         : "cells only, detail coming");
         return;
     }
     const double spacing_m = std::ldexp(extent.dx, shown);
     const int decimals = spacing_m < 1.0 ? 2 : spacing_m < 10.0 ? 1 : 0;
     ImGui::Text("detail to %.*f m%s", decimals, spacing_m,
-                settled                 ? ", made up between the cells"
-                : drawn.cache_too_small ? " here: no room for more in this view"
-                                        : " here, more coming");
+                settled ? ", made up between the cells"
+                : full  ? " here: no room for more in this view"
+                        : " here, more coming");
 }
 
 void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,

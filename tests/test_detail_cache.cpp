@@ -135,7 +135,13 @@ struct Drawer {
             std::size_t missing = 0;
             for (const Key& tile : asked.needed) {
                 missing += after.contains(tile) ? 0u : 1u;
-                REQUIRE((!before.contains(tile) || after.contains(tile)));  // none is dropped
+                if (before.contains(tile) && !after.contains(tile)) {
+                    // Dropped: only for want of room, and for tiles no finer.
+                    REQUIRE(frame.cache_too_small);
+                    for (const lm::DetailFrame::Made& made : frame.made) {
+                        REQUIRE(made.tile.patch.level >= std::get<0>(tile));
+                    }
+                }
             }
             REQUIRE(frame.missing == missing);
             for (const Key& wanted : asked.wanted) {
@@ -172,6 +178,19 @@ struct Drawer {
         return 0;
     }
 };
+
+// Whether no needed tile is there that is finer than one that is missing.
+bool coarsest_are_there(const Drawer& drawer, const Asked& asked) {
+    const std::set<Key> there = drawer.cached();
+    int coarsest_missing = -100;
+    int finest_there = 0;
+    for (const Key& tile : asked.needed) {
+        int& level = there.contains(tile) ? finest_there : coarsest_missing;
+        level = there.contains(tile) ? std::min(level, std::get<0>(tile))
+                                     : std::max(level, std::get<0>(tile));
+    }
+    return finest_there >= coarsest_missing;
+}
 
 std::vector<Key> keys_of(const lm::DetailFrame& frame) {
     std::vector<Key> keys;
@@ -354,17 +373,37 @@ TEST_CASE("a cache too small for a view keeps the coarser tiles, and makes none 
         CHECK(frame.coarser_patches > 0);
         CHECK(frame.near_level < 0);
     }
-    // The last ones: none that is there is finer than one that is not.
-    int coarsest_missing = -7;
-    const std::set<Key> there = small.cached();
-    for (const Key& tile : asked_for(source, view, -7).needed) {
-        if (!there.contains(tile)) {
-            coarsest_missing = std::max(coarsest_missing, std::get<0>(tile));
+    CHECK(coarsest_are_there(small, asked_for(source, view, -7)));
+}
+
+TEST_CASE("in a full cache the finest tiles give way to coarser ones of new ground",
+          "[detail][cache]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    lm::OrbitCamera camera = low_camera(map);
+    const lm::DetailView first = view_of(map, camera);
+    Drawer probe{lm::TileCache(1000, 1000)};
+    probe.settle(source, first);
+    // Just room for the first view.
+    Drawer drawer{lm::TileCache(static_cast<int>(probe.frame(&source, first).needed), 20)};
+    drawer.settle(source, first);
+
+    // The same, wider: it needs all of those tiles too.
+    lm::DetailView wide = first;
+    for (const int row : {0, 1}) {
+        for (int column = 0; column < 4; ++column) {
+            wide.view_projection.at(row, column) *= 0.6;
         }
     }
-    for (const Key& tile : there) {
-        CHECK(std::get<0>(tile) >= coarsest_missing);
+    const Asked asked = asked_for(source, wide, -7);
+    for (int n = 0; n < 60; ++n) {
+        drawer.frame(&source, wide);
     }
+    const lm::DetailFrame last = drawer.frame(&source, wide);
+    CHECK(last.cache_too_small);
+    CHECK(last.made.empty());
+    CHECK(last.missing == last.needed - drawer.cache.size());
+    CHECK(coarsest_are_there(drawer, asked));
 }
 
 // Drawer checks every frame.

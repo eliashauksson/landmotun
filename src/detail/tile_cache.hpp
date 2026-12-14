@@ -10,11 +10,12 @@
 // level 0, and of every square above one of them that is below level 0 too: what is drawn
 // in place of a tile that is missing. Each frame
 //   1. finds both;
-//   2. holds the needed tiles that are there: none is dropped in this frame;
-//   3. makes needed tiles that are missing, those of level -1 first, then -2 and so on, and
-//      within a level those of the nearest wanted patches first. So a tile is made only
-//      when the one above it is there. If more tiles are needed than the cache holds, the
-//      last in that order that find no slot stay missing;
+//   2. holds the needed tiles that are there: none is dropped in this frame. Their order is
+//      level -1 first, then -2 and so on, and within a level those of the nearest wanted
+//      patches first. If more are needed than the cache holds, it holds only as many of the
+//      first as it has slots; the others may be dropped for those, and stay missing;
+//   3. makes needed tiles that are missing, in that order. So a tile is made only when the
+//      one above it is there;
 //   4. gives what is left of its count to the same for a view margin_widening times as wide
 //      and as high, so that a short turn of the camera finds its tiles ready. It takes the
 //      place only of tiles that this frame has no use for;
@@ -113,7 +114,7 @@ private:
     struct Wanted {
         std::vector<PatchId> patches;  // the wanted patches, the nearest first
         std::vector<PatchId> missing;  // needed tiles that are not there, as step 3 takes them
-        std::size_t needed = 0;        // tiles
+        std::vector<PatchId> needed;   // all needed tiles, in the order found
     };
 
     // Steps 1 and 2, for a view widened so many times. Marks the needed tiles that are
@@ -121,6 +122,9 @@ private:
     Wanted want(const DetailSource* source, const DetailView& view, double widening);
     // tile_level_bound, remembered: every frame needs it, and it reads many cells.
     HeightRange bound(const DetailSource& source, PatchId patch);
+    // Step 2 where more tiles are needed than there are slots: those beyond, which want()
+    // has marked, may be dropped again.
+    void let_go_beyond_room(std::vector<PatchId> needed);
     // At most `most` slots for new tiles, the unused ones and then those unused longest
     // first, sparing the tiles used in this frame.
     std::vector<int> slots_for(std::size_t most) const;

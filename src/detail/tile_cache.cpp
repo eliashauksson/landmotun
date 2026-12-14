@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <functional>
+#include <iterator>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -109,11 +110,24 @@ TileCache::Wanted TileCache::want(const DetailSource* source, const DetailView& 
                 }
                 slot.last_used = frame_;
             }
-            ++wanted.needed;
+            wanted.needed.push_back(square);
         }
     }
     std::ranges::stable_sort(wanted.missing, std::greater{}, &PatchId::level);
     return wanted;
+}
+
+void TileCache::let_go_beyond_room(std::vector<PatchId> needed) {
+    if (needed.size() <= slots_.size()) {
+        return;
+    }
+    std::ranges::stable_sort(needed, std::greater{}, &PatchId::level);
+    for (const PatchId patch : std::span(needed).subspan(slots_.size())) {
+        const auto cached = slot_of_.find(patch);
+        if (cached != slot_of_.end()) {
+            slots_[static_cast<std::size_t>(cached->second)].last_used = frame_ - 1;
+        }
+    }
 }
 
 std::vector<int> TileCache::slots_for(std::size_t most) const {
@@ -209,16 +223,21 @@ DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view)
     const int finest = source != nullptr ? detail_finest_level(view.map.dx) : 0;
 
     const Wanted wanted = want(source, view, 1.0);
-    result.needed = wanted.needed;
+    result.needed = wanted.needed.size();
     result.wanted = wanted.patches.size();
-    result.cache_too_small = wanted.needed > slots_.size();
+    result.cache_too_small = result.needed > slots_.size();
+    let_go_beyond_room(wanted.needed);
 
     int made = 0;
     if (!wanted.missing.empty()) {
         made = make(*source, wanted.missing, tiles_per_frame_, result);
     }
     missing_.clear();
-    missing_.insert(wanted.missing.begin() + made, wanted.missing.end());
+    if (!wanted.missing.empty()) {
+        // Looked up again: making tiles may have dropped some that were let go.
+        std::ranges::copy_if(wanted.needed, std::inserter(missing_, missing_.end()),
+                             [&](PatchId patch) { return !slot_of_.contains(patch); });
+    }
     result.missing = missing_.size();
 
     const int left = tiles_per_frame_ - made;

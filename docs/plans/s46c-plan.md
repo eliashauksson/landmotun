@@ -195,4 +195,41 @@ Checks of `CLAUDE.md`: 2 not affected; 3 the mesh vertices and the slide, change
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Built 2026-12-14 by Opus. The rules are built as planned: no crack, hole or overlap was found with tiles missing at random. Where the plan was changed or added to:
+
+- **`DetailFrame::wanted`** (and `DrawStats::wanted_patches`) is one field more than the plan names: the share of patches drawn coarser needs it.
+- **Attribute 1 of the instances** must be bound to binding point 0 by hand (`glVertexArrayAttribBinding(vao_, 1, 0)`). By default it reads binding point 1, which is empty, and every scene failed, also without detail.
+- **"tiles missing"** makes 3 tiles a frame, not 6, and compares frames 1, 2, 6, 10, 20 and 26 of two views, not 1 to 32 of one: the first view alone showed a forced vertex at level -1 in 3 pixels only, and the second was settled before the last frame.
+- **`Branch::held_corner`** was added. With the planned frames break 4 (the corner squares left out of the shader) was not found, since no compared frame had a patch that touches a coarser one with its corner alone. The branch must now be reached, so this can't come back unnoticed. It is 29 pixels; the break changes 9 of them by more than the limit.
+- **The shading check leaves out pixels within 1/128 px of the shoreline** too, as it did for triangle edges. In "tiles missing" one pixel some 0.001 px from a steep shore differed by 85: the two sides round the corners differently. It takes 9 pixels from "drawn level, shoreline" and 26 from "finer ground"; the other scenes keep their counts.
+- **`--frame-times` also prints the tile work of a settled frame** ("tiles ms"), which Done when asks for.
+
+**Breaks 1 to 6 each failed** where they should (`out/s46c/breaks.txt`, not in git): 1 in the no-crack test with tiles missing, 2 in "whatever is missing, the patches cover the map once...", 3, 4 and 5 on "tiles missing" alone, 6 as a hole found by `Drawer`.
+
+Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; full output in `out/s46c/`, not in git). Settled frames, median ms with detail on. S46a's code was built again and run in turn with the new one, twice each:
+
+| Camera | 1024² S46a | S46c | 4096² S46a | S46c |
+|---|---|---|---|---|
+| whole map | 3.4, 3.4 | 3.5, 3.5 | 5.9, 5.8 | 5.9, 5.8 |
+| halfway | 11.1, 11.4 | 11.3, 11.9 | 8.6, 8.9 | 9.0, 8.8 |
+| 2 cells, from above | 5.7, 6.9 | 5.8, 7.2 | 4.5, 4.5 | 5.0, 6.1 |
+| 2 cells, low | 9.2, 9.8 | 9.7, 10.1 | 11.0, 11.4 | 11.6, 11.7 |
+| 2 cells, low, diagonal | 10.3, 10.7 | 10.8, 11.2 | 11.7, 11.8 | 12.3, 12.5 |
+| closest, from above | 3.6, 6.0 | 4.0, 4.3 | 3.4, 4.2 | 4.0, 4.2 |
+| closest, low | 7.3, 7.7 | 7.8, 8.2 | 10.6, 11.0 | 11.1, 11.1 |
+| closest, low, diagonal | 9.2, 9.7 | 9.7, 9.9 | 12.9, 12.9 | 13.4, 13.6 |
+
+A settled frame's tile work is 1.0 to 2.6 ms. A frame that makes 48 tiles spends 9.4 to 9.8 ms on them, against 8.0 to 8.4 for S46a's code run beside it (S46a's notes have 10.6): 1.4 ms more, over the 1 ms the plan asks to report.
+
+90 frames from the closest low camera, at 1024² and 4096². "Coarser" is the share of wanted patches drawn coarser than wanted, the mean over the run and the worst frame; "levels" the mean number of levels they are coarser by. It is counted in patches, not in pixels.
+
+| | 16 tiles a frame | 32 | 48 |
+|---|---|---|---|
+| tile work, median ms | 5.2, 6.1 | 6.7, 8.2 | 9.7, 9.7 |
+| turn 0.5°: coarser, worst; levels | 0 %, 0 %; 1.0 and 0 %, 1 %; 1.0 | 0 %, 0 %; 0.0 and 0 %, 0 %; 0.0 | 0 %, 0 %; 0.0 and 0 %, 0 %; 0.0 |
+| turn 1° | 33 %, 58 %; 1.8 and 26 %, 45 %; 1.8 | 0 %, 0 %; 1.0 and 0 %, 0 %; 0.0 | 0 %, 0 %; 0.0 and 0 %, 0 %; 0.0 |
+| turn 2° | 68 %, 78 %; 3.0 and 54 %, 62 %; 3.0 | 44 %, 58 %; 1.9 and 35 %, 45 %; 1.9 | 24 %, 36 %; 1.5 and 19 %, 28 %; 1.5 |
+| turn 4° | 78 %, 89 %; 3.5 and 62 %, 71 %; 3.4 | 71 %, 80 %; 2.9 and 57 %, 64 %; 2.9 | 61 %, 69 %; 2.4 and 49 %, 55 %; 2.4 |
+| zoom, 4 km to 50 m | 42 %, 56 %; 1.8 and 35 %, 44 %; 1.7 | 25 %, 45 %; 1.4 and 21 %, 36 %; 1.4 | 16 %, 40 %; 1.3 and 14 %, 33 %; 1.3 |
+| slowest wheel notch, frames | 25, 24 | 13, 12 | 9, 8 |
+| after a jump, frames | 165, 164 | 83, 82 | 55, 55 |
