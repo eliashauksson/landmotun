@@ -700,3 +700,11 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Reviews:** no `/code-review`; `/simplify` skipped (under 500 lines).
   - Models: one session, Opus, advisor off. Review rounds before approval: 1.
   - Not checked: nothing was built; no width law with a source was found (two searches; the three papers named in the step were not read), so the widths in its table use a placeholder factor; the scenic factor of 10 and the frame time of wide lines are not tried.
+- M4d, speed step 2 added (between S46a and S46c, documents only): approved 2026-12-14. 544 tests as before, not run again. No code, config or snapshot change.
+  - **Asked** (user): whether an optimization step is planned, to have Fable try to make the simulation faster. None was: G1 only measures, and the first speed step's leftovers in `STATUS.md` belong to no step.
+  - **Found** (by reading, nothing measured): a picture at 4096² took 9.4 s at S43, against 5 to 6 s after the first speed step. Erosion, drainage, diffusion, lakes and deltas have no threaded loop, and `LandslideSpace` is still made in every step.
+  - **Decided** (user): results stay bit for bit; the step comes between S46e and S47. The target, the memory allowed and whether deposition counts are decided in its plan session, from a new profile.
+  - **Written:** `IMPLEMENTATION.md` (Speed step 2; M4d's heading and introduction), `STATUS.md`.
+  - **Reviews:** no `/code-review`; `/simplify` skipped (under 500 lines).
+  - Models: one session, Opus, advisor off. Review rounds before approval: 1.
+  - Not checked: nothing was built or profiled, so how much faster a run can get is not known.

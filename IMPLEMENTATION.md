@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (15 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14)
+## M4d: Zoom into detail (15 steps, and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -790,6 +790,8 @@ Split 2026-12-14 at S46's plan session: the seed, the detail library and its tes
 Three steps added and approved 2026-12-14, from what the user found when trying S46a: detail vanishes while orbiting and zooming (S46c), is missing while a run plays (S46d), and is plainly noise (S47b). The order is the order below: S46a, S46c, S46b, S46d, S47, S47b, S48, ... Shores come before detail during a run because the bare ground beside water shows on every new map.
 
 A fourth step added 2026-12-14, also from trying S46a: in 3D a river does not show that it carries more water after a confluence. S46e gives the painted rivers a width, in an accurate and a scenic look (`PLAN.md`, decision log), and S47 uses its width law. It comes between S46d and S47, but needs none of S46c, S46b and S46d, so it can be moved forward.
+
+A second speed step added and approved 2026-12-14, at the user's request, between S46e and S47. It comes after S46d, so that runs are measured as the app then plays them, with detail made on the same thread pool. It needs none of the steps before it otherwise, and none needs it.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -908,6 +910,19 @@ Added 2026-12-14 after the user tried S46a; built before S47.
 - **Watch out for:** the coverage exists twice (`core/view3d.cpp`, `terrain.frag`) and changes together, with new constants as uniforms; widths are in metres and coverage in cells, so a cell of 10 m can have a river many cells wide, while the shader's search grows with the square of the reach (`river_max_reach_cells`, 1.5 now): give the width a cap in cells, say where it bites, and measure; the shader has the drainage area but not the rain, which a run can change; a segment has one width, so where rivers join the line steps from one width to the next; a wide line is painted on the ground, also up valley sides, and covers narrower ones beside it; water lines on ground finer than a cell still follow D8 until S47; rivers on delta plains still run side by side (known limit), which the scenic width will show more; the frame must say which look is drawn when widths are not true, as it does for the exaggeration.
 - **Tests:** `ctest` for the width law (values, units, rain, the cap) and for the coverage of segments of different widths; below a confluence the line is wider than each river above it, in both looks, where neither the least width nor the cap applies; a `--check-shading` scene with a confluence and rivers of different sizes, in both looks, shown to fail when broken; `--smoke` for the switch; `--frame-times` in both looks.
 - **Done when:** the tests and checks pass; the frame times at 4096² are within S45's target in both looks; you have followed a river down past a confluence in both looks, from afar and close up, and accept them.
+
+### Speed step 2 (between S46e and S47)
+Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1.
+- **Tasks:**
+  - Profile first, before choosing what to change: release, on mains power, each stage at 1024² and 4096², with the default config and with deposition (`g = 1`), in `lmcli run` and in the app's `--play`. At S43 a picture at 4096² took 9.4 s (step 4.9 s, water 4.02, copy 0.39; `STATUS.md`, Known limits), against 5 to 6 s before M4's map features.
+  - Thread the serial stages that the profile shows to matter, with ledger terms summed in a fixed order. Erosion, drainage, diffusion, lakes and deltas have no threaded loop today; landslides and flow directions have one each.
+  - Keep working memory between steps instead of making it anew. `LandslideSpace` is made and zeroed in every step (about 10 % of a 4096² run, an estimate from S35), and so are other working fields.
+  - Look for a faster way to do the two floods (fill and routing) that gives the same order and the same bits. They were the floor of the first speed step.
+  - Measure runs with detail on and off, and look at S46d's limit in time for each picture again if the step got faster.
+- **Decide at the start, from the profile:** the target time for a picture at 4096²; how much more memory it may take; whether runs with deposition count towards the target.
+- **Watch out for:** sums and ties that depend on the order of threads; memory bandwidth, which may stop threads from helping before the cores run out; the thread pool is shared with the detail tiles; peak memory (4.56 GiB at 4096², S43); the leads in `STATUS.md`, Open questions, are older than M4b, so measure before relying on them.
+- **Tests:** snapshots, ledgers, error texts and one-step records match `main` bit for bit, with 1, 2, 3 and 8 threads and with deposition on and off; `check_routing.py` and `check_step.py` pass; the tsan preset shows nothing new.
+- **Done when:** the tests pass; the target is met, or why it can't be is written down; times before and after, from both builds run back to back, and peak memory are in `HISTORY.md`. The review is `/code-review high`.
 
 ### S47: River channels
 - **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge, with water in them.
