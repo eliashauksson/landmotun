@@ -1,5 +1,6 @@
 #include "controls.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -24,7 +25,6 @@
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
 #include "render/gl_context.hpp"
-#include "render/terrain_view.hpp"
 #include "session/failure.hpp"
 #include "sim/drainage.hpp"
 #include "sim/flow.hpp"
@@ -229,8 +229,52 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
     }
 }
 
-void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& views,
+// What the 3D view draws the ground from: always two lines.
+void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool playing,
+                  lm::ViewportPx viewport) {
+    const lm::MapExtent& extent = renderer.extent();
+    lm::LodView lod = lm::lod_view(views.camera, extent,
+                                   lm::drawn_heights(renderer, views.exaggeration), viewport);
+    const int of_cells = lm::finest_level(lod, extent);
+    if (lod.top_level == 0) {
+        ImGui::Text("ground: every cell");
+    } else if (of_cells == 0) {
+        // Beyond it, vertices slide to the next level's, every second cell.
+        ImGui::Text("ground: every cell within %.4g km",
+                    lm::slide_start * lod.range0_m / 1000.0);
+    } else {
+        ImGui::Text("ground: every %d cells at its finest", 1 << of_cells);
+    }
+    if (!views.detail) {
+        ImGui::Text("cells only: detail is off");
+        return;
+    }
+    if (playing) {
+        ImGui::Text("cells only while the run plays");
+        return;
+    }
+    // The finest level that this view asks for, and the finest it has.
+    lod.floor_level = lm::detail_finest_level(extent.dx);
+    const int wanted = lm::finest_level(lod, extent);
+    if (wanted >= 0) {
+        ImGui::Text(lod.floor_level == 0 ? "cells only: they are as fine as detail gets"
+                                         : "cells only at this distance");
+        return;
+    }
+    const int shown = std::max(wanted, views.drawn.floor_level);
+    const double spacing_m = std::ldexp(extent.dx, shown);
+    if (shown == wanted) {
+        ImGui::Text("detail to %.2g m, made up between the cells", spacing_m);
+    } else if (views.drawn.tiles_made > 0) {
+        ImGui::Text("detail to %.2g m, finer coming", spacing_m);
+    } else {
+        ImGui::Text("detail to %.2g m: no room for finer in this view", spacing_m);
+    }
+}
+
+void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,
                   lm::ViewportPx viewport, bool& screenshot_requested, bool& help_open) {
+    const lm::MapData& map = state.map;
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -269,22 +313,15 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, ViewState& 
     const lm::OrbitCamera& camera = views.camera;
     ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
                 camera.elevation_deg, camera.distance_m / 1000.0);
-    const lm::LodView lod =
-        lm::lod_view(camera, extent, lm::drawn_heights(renderer, views.exaggeration), viewport);
-    const int finest = lm::finest_level(lod, extent);
-    if (lod.top_level == 0) {
-        ImGui::Text("ground: every cell");
-    } else if (finest == 0) {
-        // Beyond it, vertices slide to the next level's, every second cell.
-        ImGui::Text("ground: every cell within %.4g km",
-                    lm::slide_start * lod.range0_m / 1000.0);
-    } else {
-        ImGui::Text("ground: every %d cells at its finest", 1 << finest);
+    ground_lines(views, renderer, state.run.status.playing, viewport);
+    if (bool detail = views.detail; ImGui::Checkbox("Detail between cells", &detail)) {
+        switch_detail(views, state, detail);
     }
+    help_marker("view", "detail");
     exaggeration_row(views.exaggeration);
     drainage_rows(renderer, map, views.mode);
     if (ImGui::Button("Fit (Home)")) {
-        fit_camera(views, map.water->fill.filled, renderer, viewport);
+        fit_camera(views, map, shows_detail(views, state), renderer, viewport);
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
@@ -427,30 +464,49 @@ void files_section(ControlsState& state) {
     }
 }
 
-// The value of heights under a point, or under the nearest cell for a point
-// outside the map. From the double field.
-double height_at(const lm::Field2D<double>& heights, const lm::MapExtent& extent,
-                 lm::WorldPoint point) {
-    const lm::CellIndex cell = lm::anchor_cell(extent, point);
-    return heights.at(cell.i, cell.j);
+// Where seat_target puts a target.
+double seat_level(const lm::MapData& map, bool detail, lm::WorldPoint point) {
+    return level_at(map, detail ? lm::detail_finest_level(map.elevation.dx()) : 0, point);
 }
 
 }  // namespace
 
-void seat_target(ViewState& views, const lm::Field2D<double>& surface,
-                 const lm::MapExtent& extent) {
-    views.target_level_m =
-        height_at(surface, extent, {views.camera.target.x, views.camera.target.y});
+bool shows_detail(const ViewState& views, const ControlsState& state) {
+    return views.detail && !state.run.status.playing;
 }
 
-void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
+lm::DetailSource detail_of(const lm::MapData& map) {
+    return lm::detail_source(map.world, map.elevation, map.water->fill);
+}
+
+double level_at(const lm::MapData& map, int floor_level, lm::WorldPoint point) {
+    const lm::Field2D<double>& z = map.elevation;
+    const double u = std::clamp((point.x - z.origin_x()) / z.dx() - 0.5, 0.0, z.nx() - 1.0);
+    const double v = std::clamp((point.y - z.origin_y()) / z.dx() - 0.5, 0.0, z.ny() - 1.0);
+    const lm::DetailSource source = detail_of(map);
+    return (floor_level < 0 ? lm::detail_point(source, floor_level, u, v)
+                            : lm::cells_point(source, u, v))
+        .level_m;
+}
+
+void switch_detail(ViewState& views, const ControlsState& state, bool on) {
+    views.detail = on;
+    seat_target(views, state.map, shows_detail(views, state));
+}
+
+void seat_target(ViewState& views, const lm::MapData& map, bool detail) {
+    views.target_level_m =
+        seat_level(map, detail, {views.camera.target.x, views.camera.target.y});
+}
+
+void fit_camera(ViewState& views, const lm::MapData& map, bool detail,
                 const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
     const lm::MapExtent& extent = renderer.extent();
     // The ground at the map centre, where fit_orbit puts the target.
-    const double level = height_at(surface, extent, lm::map_centre(extent));
+    const double level = seat_level(map, detail, lm::map_centre(extent));
     views.camera = lm::fit_orbit(
         extent, lm::drawn_heights(renderer, views.exaggeration),
-        lm::shown_height(level, views.exaggeration),
+        views.exaggeration * level,
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
     views.camera_fitted = true;
     views.target_level_m = level;
@@ -463,15 +519,19 @@ lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& ren
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
 }
 
-void update_camera(ViewState& views, const lm::Field2D<double>& surface,
+void update_camera(ViewState& views, const lm::MapData& map, bool detail,
                    const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
     if (views.mode != ViewMode::terrain_3d) {
         return;
     }
     if (!views.camera_fitted) {
-        fit_camera(views, surface, renderer, viewport);
+        fit_camera(views, map, detail, renderer, viewport);
     }
-    views.camera.target.z = lm::shown_height(views.target_level_m, views.exaggeration);
+    lm::OrbitCamera& camera = views.camera;
+    camera.target.z = views.exaggeration * views.target_level_m;
+    const lm::vec3 eye = lm::eye_position(camera);
+    const double ground = level_at(map, detail ? views.drawn.floor_level : 0, {eye.x, eye.y});
+    camera.target.z += lm::eye_lift(camera, views.exaggeration * ground);
 }
 
 void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
@@ -572,7 +632,7 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state.map, views, viewport, state.screenshot_requested,
+        info_section(renderer, state, views, viewport, state.screenshot_requested,
                      state.help.open);
         run_section(state);
         probe_section(renderer.extent(), state.map, views.mode, pointer);

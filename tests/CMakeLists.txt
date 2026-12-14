@@ -7,6 +7,7 @@ add_executable(lm_tests
     test_lakes.cpp
     test_depressions.cpp
     test_detail.cpp
+    test_detail_cache.cpp
     test_detail_tile.cpp
     test_diffusion.cpp
     test_drainage.cpp

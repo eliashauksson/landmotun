@@ -3,9 +3,11 @@
 #include <cstddef>
 #include <cstdlib>
 #include <filesystem>
+#include <iterator>
 #include <map>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -13,6 +15,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/parallel.hpp"
+#include "core/rng.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/view3d.hpp"
 #include "detail/ground.hpp"
@@ -20,6 +23,7 @@
 #include "detail_maps.hpp"
 #include "io/heights.hpp"
 #include "io/snapshot.hpp"
+#include "patch_edges.hpp"
 
 using Catch::Matchers::WithinAbs;
 using lm::patch_quads;
@@ -71,6 +75,33 @@ std::vector<lm::PatchId> some_patches(const DetailMap& map, int level) {
     }
     return patches;
 }
+
+// What the vertex shader gives the vertices of patches on both sides of level 0.
+struct Drawn {
+    const DetailMap& map;
+    lm::LodView view;
+    lm::Field2D<double> water = map.water();
+    lm::MapExtent extent = map.extent();
+    std::map<std::tuple<int, int, int>, lm::Tile> tiles = {};
+
+    void make(const std::vector<lm::PatchId>& patches) {
+        std::vector<lm::PatchId> fine;
+        std::ranges::copy_if(patches, std::back_inserter(fine),
+                             [](lm::PatchId patch) { return patch.level < 0; });
+        for (lm::Tile& tile : lm::make_tiles(map.source(), fine)) {
+            const lm::PatchId patch = tile.patch;
+            tiles.emplace(std::tuple{patch.level, patch.x, patch.y}, std::move(tile));
+        }
+    }
+    lm::PatchVertex operator()(lm::PatchId patch, int column, int row) const {
+        if (patch.level >= 0) {
+            return lm::patch_vertex(map.ground, water, map.world.sediment, view, patch, column,
+                                    row);
+        }
+        return lm::tile_vertex(tiles.at({patch.level, patch.x, patch.y}), view, extent, column,
+                               row);
+    }
+};
 
 std::vector<DetailMap> maps() {
     std::vector<DetailMap> all;
@@ -240,6 +271,191 @@ TEST_CASE("above level -1 comes level 0's vertex", "[detail][tile]") {
                                         {cell.elevation_m, cell.level_m, cell.water_depth_m,
                                          cell.sand, cell.slope_x, cell.slope_y}));
                 }
+            }
+        }
+    }
+}
+
+// The no-crack test of test_terrain_lod.cpp, for the levels below 0 and the border of
+// level 0.
+TEST_CASE("patches with tiles give the same vertices along the edges they share",
+          "[detail][tile]") {
+    std::map<int, std::size_t> steps;  // neighbours of unequal level, by the finer one
+    std::size_t sliding = 0;
+    const auto check = [&](const DetailMap& map, lm::vec2 eye, int floor) {
+        const lm::MapExtent extent = map.extent();
+        Drawn drawn{.map = map,
+                    .view = {.eye = lm::cell_place(extent, eye),
+                             .height_m = 0.0,
+                             .range0_m = lm::lod_min_range_quads * extent.dx,
+                             .top_level = lm::top_level(extent.nx, extent.ny),
+                             .floor_level = floor}};
+        const std::vector<lm::PatchId> patches = lm::choose_patches(drawn.view, extent);
+        drawn.make(patches);
+        std::size_t unequal = 0;
+        for_neighbours(patches, extent,
+                       [&](lm::PatchId a, lm::PatchId b, bool vertical, double at, double first,
+                           double last) {
+                           const auto on_a =
+                               side_vertices(drawn, extent, a, vertical, at, first, last);
+                           const auto on_b =
+                               side_vertices(drawn, extent, b, vertical, at, first, last);
+                           unequal += std::ranges::equal(on_a, on_b, same_vertex) ? 0u : 1u;
+                           for (const lm::PatchVertex& v : on_a) {
+                               sliding += v.slide > 0.0 && v.slide < 1.0 ? 1u : 0u;
+                           }
+                           if (a.level != b.level) {
+                               ++steps[std::min(a.level, b.level)];
+                           }
+                       });
+        CAPTURE(extent.nx, extent.ny, eye.x, eye.y, floor);
+        CHECK(unequal == 0);
+    };
+    const DetailMap small = wet_map(24, 24, 100.0);
+    check(small, {11.3, 10.8}, -7);
+    check(small, {1.2, 22.0}, -5);
+    // Long enough for level 0 and level 1 as well, over the lakes and the coast.
+    const DetailMap wide = wet_map(300, 20, 100.0);
+    check(wide, {160.4, 7.7}, -2);
+    check(wide, {146.2, 11.9}, -1);
+    check(rough_map(400, 3, 12.5), {10.0, 1.0}, -4);
+    for (int level = -7; level <= 0; ++level) {
+        CAPTURE(level);
+        CHECK(steps[level] > 0);
+    }
+    CHECK(sliding > 1000);
+}
+
+TEST_CASE("a fully slid tile is the next level's mesh, and the last cell stays",
+          "[detail][tile]") {
+    for (const DetailMap& map : maps()) {
+        const lm::MapExtent extent = map.extent();
+        for (const int level : {-1, -2, -5}) {
+            Drawn slid{.map = map,
+                       .view = {.eye = lm::map_centre(extent),
+                                .height_m = 1e6,
+                                .range0_m = 1000.0,
+                                .top_level = 30,
+                                .floor_level = level}};
+            // Nothing slides on the next level here.
+            Drawn still{.map = map,
+                        .view = {.eye = lm::map_centre(extent),
+                                 .height_m = 0.0,
+                                 .range0_m = 1e12,
+                                 .top_level = 30,
+                                 .floor_level = level + 1}};
+            for (const lm::PatchId patch : some_patches(map, level)) {
+                const lm::PatchId parent{level + 1, patch.x / 2, patch.y / 2};
+                slid.make({patch});
+                still.make({parent});
+                for (int row = 0; row <= patch_quads; ++row) {
+                    for (int column = 0; column <= patch_quads; ++column) {
+                        const int i = held(patch.x, column, extent.nx, level);
+                        const int j = held(patch.y, row, extent.ny, level);
+                        const lm::PatchVertex v = slid(patch, column, row);
+                        REQUIRE(v.slide == 1.0);
+                        REQUIRE(same_vertex(v, still(parent, i / 2 - parent.x * patch_quads,
+                                                     j / 2 - parent.y * patch_quads)));
+                        if (i == lm::level_vertices(extent.nx, level) - 1) {
+                            REQUIRE(v.cell.x == extent.nx - 1);
+                        }
+                        if (j == lm::level_vertices(extent.ny, level) - 1) {
+                            REQUIRE(v.cell.y == extent.ny - 1);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("a tile culled by its range or its bound has every vertex outside one clip plane",
+          "[detail][tile]") {
+    constexpr double exaggeration = 3.0;
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::MapExtent extent = map.extent();
+    const auto times = [](lm::HeightRange levels) {
+        return lm::HeightRange{levels.min_m * exaggeration, levels.max_m * exaggeration};
+    };
+    // At the two ends of the slide and between them.
+    const auto slid = [&](double height_m, double range0_m) {
+        return lm::LodView{.eye = lm::map_centre(extent),
+                           .height_m = height_m,
+                           .range0_m = range0_m,
+                           .top_level = 30,
+                           .floor_level = -7};
+    };
+    lm::Xoshiro256ss rng(11);
+    std::size_t culled = 0;
+    std::size_t kept = 0;
+    std::size_t wrong = 0;
+    for (const int level : {-1, -3, -5}) {
+        const std::vector<lm::PatchId> patches = some_patches(map, level);
+        const std::vector<lm::Tile> tiles = lm::make_tiles(source, patches);
+        for (int n = 0; n < 40; ++n) {
+            lm::OrbitCamera camera;
+            camera.target = {extent.origin_x + rng.uniform01() * extent.nx * extent.dx,
+                             extent.origin_y + rng.uniform01() * extent.ny * extent.dx,
+                             300.0 * rng.uniform01()};
+            camera.azimuth_deg = 360.0 * rng.uniform01();
+            camera.elevation_deg = 1.0 + 88.0 * rng.uniform01();
+            camera.distance_m = 50.0 * std::pow(20.0, rng.uniform01());
+            const lm::vec3 anchor = lm::anchor_position(
+                extent, lm::anchor_cell(extent, {camera.target.x, camera.target.y}));
+            const lm::mat4 matrix = lm::view_projection(camera, 4.0 / 3.0, anchor);
+            for (std::size_t k = 0; k < tiles.size(); ++k) {
+                const auto in_view = [&](lm::HeightRange levels) {
+                    return lm::patch_in_view(patches[k], extent, times(levels), matrix, anchor);
+                };
+                const bool by_bound = in_view(lm::tile_level_bound(source, patches[k]));
+                // The wider range keeps what the narrower one does.
+                wrong += in_view(tiles[k].levels) && !by_bound ? 1u : 0u;
+                if (in_view(tiles[k].levels)) {
+                    ++kept;
+                    continue;
+                }
+                ++culled;
+                for (const lm::LodView& view :
+                     {slid(0.0, 1e12), slid(1e6, 1000.0),
+                      slid(std::ldexp(1e7, level) * 0.825, 1e7)}) {
+                    bool left = true, right = true, below = true, above = true, nearer = true;
+                    for (int row = 0; row <= patch_quads; ++row) {
+                        for (int column = 0; column <= patch_quads; ++column) {
+                            const lm::PatchVertex v =
+                                lm::tile_vertex(tiles[k], view, extent, column, row);
+                            const lm::WorldPoint at = lm::cell_place(extent, v.cell);
+                            const lm::vec4 clip =
+                                matrix * lm::vec4{at.x - anchor.x, at.y - anchor.y,
+                                                  v.level_m * exaggeration - anchor.z, 1.0};
+                            left = left && clip.x < -clip.w;
+                            right = right && clip.x > clip.w;
+                            below = below && clip.y < -clip.w;
+                            above = above && clip.y > clip.w;
+                            nearer = nearer && clip.z > clip.w;
+                        }
+                    }
+                    wrong += left || right || below || above || nearer ? 0u : 1u;
+                }
+            }
+        }
+    }
+    CHECK(wrong == 0);
+    CHECK(culled > 100);
+    CHECK(kept > 100);
+}
+
+TEST_CASE("the map's bound holds every tile's bound", "[detail][tile]") {
+    for (const DetailMap& map : maps()) {
+        const auto [low, high] =
+            std::minmax_element(map.ground.values().begin(), map.ground.values().end());
+        const double dx_m = map.ground.dx();
+        for (int level = -1; level >= lm::detail_finest_level(dx_m); --level) {
+            const lm::HeightRange of_map = lm::map_level_bound({*low, *high}, dx_m, level);
+            for (const lm::PatchId patch : some_patches(map, level)) {
+                const lm::HeightRange bound = lm::tile_level_bound(map.source(), patch);
+                REQUIRE(of_map.min_m <= bound.min_m);
+                REQUIRE(of_map.max_m >= bound.max_m);
             }
         }
     }

@@ -16,7 +16,7 @@
 // NEXT is OWN of level K + 1, at the vertices that level has too: those with both
 // indices even. Elsewhere it is zeros. Above level -1 comes level 0, which shows the
 // cells: ground z, drawn_level, vertex_water_depth, sand and mesh_normal's slopes, as
-// patch_vertex gives them. A vertex that slides is drawn between the two.
+// patch_vertex gives them. A vertex that slides is drawn between the two (tile_vertex).
 
 #include <span>
 #include <vector>
@@ -51,11 +51,21 @@ struct Tile {
 // patch without a quad on the map.
 Tile make_tile(const DetailSource& source, PatchId patch);
 
+// What the vertex shader gives vertex (column, row) of the tile's patch, as patch_vertex
+// does for the levels from 0 up (SLIDING, core/terrain_lod.hpp): OWN there, mixed with
+// the parent's NEXT. map is the grid of the cells.
+PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& map,
+                        int column, int row);
+
 // The tiles in the order of the patches, shared between threads.
 std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId> patches);
 
 // A range that holds make_tile's levels, found from the cells alone, which is much
 // faster. Throws as make_tile.
 HeightRange tile_level_bound(const DetailSource& source, PatchId patch);
+
+// A range that holds that bound for every patch of this level or a coarser one, on a map
+// of cells dx_m wide whose ground spans elevations.
+HeightRange map_level_bound(HeightRange elevations, double dx_m, int level);
 
 }  // namespace lm

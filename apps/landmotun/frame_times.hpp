@@ -5,13 +5,15 @@
 // 1200 pixels, whatever the window's size, until the GPU has finished. Not in it:
 // the copy to the window, Dear ImGui, the swap and vsync, so the app's own frame
 // takes longer. Needs a GPU; compare figures of a release build only.
+//
+// Each camera is measured with the cells alone and with the ground between them, whose
+// tiles are made anew for it. Then what those tiles cost: the time of a frame's, and
+// how turning and the wheel keep up.
 #pragma once
 
 #include "render/map_view.hpp"
-#include "render/terrain_view.hpp"
 #include "session/map_data.hpp"
 
 // map and data are the same map. Prints a table, one line a camera, and returns the
 // exit status, 0.
-int frame_times(const lm::MapRenderer& map, const lm::TerrainRenderer& terrain,
-                const lm::MapData& data);
+int frame_times(const lm::MapRenderer& map, const lm::MapData& data);

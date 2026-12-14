@@ -231,7 +231,8 @@ OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z
 OrbitLimits orbit_limits(const MapExtent& map, HeightRange heights, double aspect) {
     const double middle_z = 0.5 * (heights.min_m + heights.max_m);
     const double fitted = fit_orbit(map, heights, middle_z, aspect).distance_m;
-    return {std::min(closest_cells * map.dx, fitted), furthest_of_fitted * fitted};
+    return {std::min({closest_distance_m, closest_cells * map.dx, fitted}),
+            furthest_of_fitted * fitted};
 }
 
 void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor) {
@@ -256,6 +257,10 @@ void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, dou
     camera.elevation_deg = std::clamp(
         camera.elevation_deg - 180.0 * dy_px / static_cast<double>(viewport.height),
         orbit_min_elevation_deg, orbit_max_elevation_deg);
+}
+
+double eye_lift(const OrbitCamera& camera, double ground_under_eye_m) {
+    return std::max(ground_under_eye_m + eye_clearance_m - eye_position(camera).z, 0.0);
 }
 
 double orbit_metres_per_pixel(double distance_m, ViewportPx viewport) {

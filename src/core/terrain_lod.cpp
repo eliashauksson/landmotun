@@ -9,32 +9,26 @@ namespace {
 
 int stride_of(int level) { return 1 << level; }
 
-double range_m(const LodView& view, int level) { return view.range0_m * stride_of(level); }
+double range_m(const LodView& view, int level) { return std::ldexp(view.range0_m, level); }
 
-// The first and last cells of a patch along each axis, inside the grid.
+// Where a patch's ground starts and ends along each axis, in cells, inside the grid.
 struct CellBox {
-    CellIndex first;
-    CellIndex last;
+    vec2 first;
+    vec2 last;
 };
 
 CellBox cells_of(PatchId patch, const MapExtent& map) {
-    const int stride = stride_of(patch.level);
-    const auto cell = [stride](int index, int n) {
-        return mesh_vertex_cell(index * patch_quads, n, stride);
+    const auto cell = [&](int index, int n) {
+        return level_vertex_cell(index * patch_quads, n, patch.level);
     };
     return {{cell(patch.x, map.nx), cell(patch.y, map.ny)},
             {cell(patch.x + 1, map.nx), cell(patch.y + 1, map.ny)}};
 }
 
-WorldPoint centre_of(const MapExtent& map, CellIndex cell) {
-    const vec3 at = anchor_position(map, cell);
-    return {at.x, at.y};
-}
-
 // The LOD distance of the nearest ground of a box of cells.
 double distance_to(const LodView& view, const MapExtent& map, const CellBox& box) {
-    const WorldPoint low = centre_of(map, box.first);
-    const WorldPoint high = centre_of(map, box.last);
+    const WorldPoint low = cell_place(map, box.first);
+    const WorldPoint high = cell_place(map, box.last);
     return lod_distance(view, {std::clamp(view.eye.x, low.x, high.x),
                                std::clamp(view.eye.y, low.y, high.y)});
 }
@@ -43,7 +37,7 @@ double distance_to(const LodView& view, const MapExtent& map, const CellBox& box
 // first.
 void choose_in_node(const LodView& view, const MapExtent& map, int level, int x, int y,
                     std::vector<PatchId>& patches) {
-    const WorldPoint middle = centre_of(map, cells_of({level, 2 * x + 1, 2 * y + 1}, map).first);
+    const WorldPoint middle = cell_place(map, cells_of({level, 2 * x + 1, 2 * y + 1}, map).first);
     const int east = view.eye.x > middle.x ? 1 : 0;
     const int north = view.eye.y > middle.y ? 1 : 0;
     for (const PatchId quarter : {PatchId{level, 2 * x + east, 2 * y + north},
@@ -51,10 +45,10 @@ void choose_in_node(const LodView& view, const MapExtent& map, int level, int x,
                                   PatchId{level, 2 * x + east, 2 * y + 1 - north},
                                   PatchId{level, 2 * x + 1 - east, 2 * y + 1 - north}}) {
         const CellBox box = cells_of(quarter, map);
-        if (box.first.i >= box.last.i || box.first.j >= box.last.j) {
+        if (box.first.x >= box.last.x || box.first.y >= box.last.y) {
             continue;  // no quads
         }
-        if (level > 0 && distance_to(view, map, box) < range_m(view, level - 1)) {
+        if (level > view.floor_level && distance_to(view, map, box) < range_m(view, level - 1)) {
             choose_in_node(view, map, level - 1, quarter.x, quarter.y, patches);
         } else {
             patches.push_back(quarter);
@@ -90,6 +84,10 @@ double level_vertex_cell(int k, int n, int level) {
     return static_cast<double>(std::min(k, level_vertices(n, level) - 1)) / stride_of(-level);
 }
 
+WorldPoint cell_place(const MapExtent& map, vec2 cell) {
+    return {map.origin_x + (cell.x + 0.5) * map.dx, map.origin_y + (cell.y + 0.5) * map.dx};
+}
+
 int top_level(int nx, int ny) {
     int level = 0;
     while (2 * patch_quads * stride_of(level) < std::max(nx, ny) - 1) {
@@ -114,8 +112,9 @@ double lod_distance(const LodView& view, WorldPoint at) {
 }
 
 int finest_level(const LodView& view, const MapExtent& map) {
-    const double nearest = distance_to(view, map, {{0, 0}, {map.nx - 1, map.ny - 1}});
-    int level = 0;
+    const double nearest =
+        distance_to(view, map, {{0.0, 0.0}, {map.nx - 1.0, map.ny - 1.0}});
+    int level = view.floor_level;
     while (slide(view, level, nearest) > 0.0) {
         ++level;
     }
@@ -137,21 +136,22 @@ std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map) {
 }
 
 bool patch_in_view(PatchId patch, const MapExtent& map, HeightRange drawn_heights,
-                   const mat4& view_projection, vec3 anchor) {
+                   const mat4& view_projection, vec3 anchor, double widening) {
     const CellBox box = cells_of(patch, map);
     // How many of the box's corners are outside each plane: left, right, bottom, top
     // and near. The depth is reversed, so nearer than the near plane is z > w.
     std::array<int, 5> outside{};
-    for (const int i : {box.first.i, box.last.i}) {
-        for (const int j : {box.first.j, box.last.j}) {
-            const WorldPoint at = centre_of(map, {i, j});
+    for (const double u : {box.first.x, box.last.x}) {
+        for (const double v : {box.first.y, box.last.y}) {
+            const WorldPoint at = cell_place(map, {u, v});
             for (const double z : {drawn_heights.min_m, drawn_heights.max_m}) {
                 const vec4 clip =
                     view_projection * vec4{at.x - anchor.x, at.y - anchor.y, z - anchor.z, 1.0};
-                outside[0] += clip.x < -clip.w ? 1 : 0;
-                outside[1] += clip.x > clip.w ? 1 : 0;
-                outside[2] += clip.y < -clip.w ? 1 : 0;
-                outside[3] += clip.y > clip.w ? 1 : 0;
+                const double side = widening * clip.w;
+                outside[0] += clip.x < -side ? 1 : 0;
+                outside[1] += clip.x > side ? 1 : 0;
+                outside[2] += clip.y < -side ? 1 : 0;
+                outside[3] += clip.y > side ? 1 : 0;
                 outside[4] += clip.z > clip.w ? 1 : 0;
             }
         }

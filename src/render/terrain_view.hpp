@@ -1,22 +1,36 @@
 // The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
 // the 2D hillshade's sun and coloured by elevation, slope and sediment, with the sea and
-// lakes at their water surfaces and, if chosen, rivers, against a sky, with distant ground fading into
-// haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert and
-// sky.frag. `landmotun --check-shading` repeats draw()'s set-up (anchor, matrix
+// lakes at their water surfaces and, if chosen, rivers, against a sky, with distant
+// ground fading into haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert
+// and sky.frag. `landmotun --check-shading` repeats draw()'s set-up (anchor, matrix
 // and patches) on the CPU. The ground is drawn in patches that get finer towards the
 // eye (core/terrain_lod.hpp), chosen anew in each frame. A patch is only its name:
 // the vertex shader works out each vertex from that and its number, and reads the
-// elevation, water and sediment textures that MapRenderer uploaded. The rivers come
-// from its drainage area and flow textures, its overlay choice and its river
-// threshold.
+// elevation, water and sediment textures that MapRenderer uploaded.
+//
+// TILES. The patches below level 0 show ground finer than the cells (detail/ground.hpp).
+// Each has a tile of vertices, worked out on the CPU and kept on the GPU; which are kept
+// and made is FRAME in detail/tile_cache.hpp. They lie in two RGBA32F textures of
+// tiles_across x tiles_across tiles, one texel a vertex, with slot s in column
+// s % tiles_across and row s / tiles_across:
+//   A = (ground, drawn level, water depth, sand) of the tile's OWN
+//   B = (OWN's slopes, NEXT's slopes) (detail/tile.hpp)
+// They are made when detail is first drawn: 142.7 MB.
+//
+// The rivers come from the map's drainage area and flow textures, its overlay choice and
+// its river threshold.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once
 
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "detail/ground.hpp"
+#include "detail/tile_cache.hpp"
 #include "render/map_view.hpp"
 #include "render/shader.hpp"
 
@@ -24,6 +38,16 @@ namespace lm {
 
 // The range of heights the 3D view draws, which its patches and camera limits go by.
 HeightRange drawn_heights(const MapRenderer& map, double exaggeration);
+
+// What one draw() did.
+struct DrawStats {
+    int patches = 0;               // drawn
+    int floor_level = 0;           // FRAME, detail/tile_cache.hpp
+    std::size_t tiles_made = 0;
+    std::size_t tiles_needed = 0;  // by the finest level in this view
+    std::size_t tiles_cached = 0;
+    double tiles_ms = 0.0;         // spent on choosing, making and copying them
+};
 
 // Must be destroyed while its GL context is still current.
 class TerrainRenderer {
@@ -42,16 +66,28 @@ public:
     // Heights are drawn times exaggeration (> 0), and camera.target.z must be such
     // a drawn height (core/view3d.hpp). Leaves the depth test off and the clip
     // control and depth compare at OpenGL's defaults. Draws nothing before
-    // map.upload(). Returns the number of patches drawn.
-    int draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
-             double exaggeration) const;
+    // map.upload().
+    //
+    // detail is what the uploaded map's finer ground is made from, or null to draw the
+    // cells alone. They are drawn alone too if the GPU could not hold the water or the
+    // sediment, which the finer levels must meet. Throws std::runtime_error if it cannot
+    // hold the tiles.
+    DrawStats draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
+                   double exaggeration, const DetailSource* detail);
 
 private:
+    void make_tile_textures();
+    // Copies a tile to its slot.
+    void upload_tile(const DetailFrame::Made& made);
+
     ShaderProgram program_;
     ShaderProgram sky_program_;
     unsigned vao_ = 0;
     unsigned index_buffer_ = 0;  // the triangles of one patch
-    unsigned patch_buffer_ = 0;  // the PatchIds of the frame
+    unsigned patch_buffer_ = 0;  // the patches of the frame
+    unsigned tile_textures_[2] = {};  // A and B; 0 until they are made
+    TileCache tiles_;
+    std::uint64_t tiles_of_ = 0;  // the map's generation that tiles_ is of
 };
 
 }  // namespace lm

@@ -1,19 +1,29 @@
 #include "render/terrain_view.hpp"
 
+#include <array>
+#include <chrono>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <stdexcept>
+#include <string>
 #include <vector>
 
 #include <glad/gl.h>
 
 #include "core/terrain_lod.hpp"
+#include "core/timer.hpp"
+#include "render/gl_context.hpp"
 #include "sim/hillshade.hpp"
 
 namespace lm {
 namespace {
+
+constexpr int tiles_across = 64;
+static_assert(tiles_across * tiles_across == detail_cache_tiles);
+constexpr int tile_side = patch_quads + 1;  // vertices
 
 // The sky overhead; at the horizon it is sky_horizon_colour.
 constexpr float zenith_colour[3] = {0.33f, 0.52f, 0.78f};
@@ -48,6 +58,7 @@ void set_look(GLuint program) {
     glProgramUniform1i(program, uniform("u_patch_quads"), patch_quads);
     set("u_slide_start", slide_start);
     set("u_slide_end", slide_end);
+    glProgramUniform1i(program, uniform("u_tiles_across"), tiles_across);
 }
 
 constexpr int patch_indices = 6 * patch_quads * patch_quads;
@@ -86,30 +97,84 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir)
     glCreateBuffers(1, &patch_buffer_);
     glCreateVertexArrays(1, &vao_);
     glVertexArrayElementBuffer(vao_, index_buffer_);
-    // a_patch: one PatchId an instance.
-    static_assert(sizeof(PatchId) == 3 * sizeof(GLint) && offsetof(PatchId, level) == 0 &&
-                  offsetof(PatchId, x) == sizeof(GLint));
-    glVertexArrayVertexBuffer(vao_, 0, patch_buffer_, 0, sizeof(PatchId));
+    // a_patch: one patch and its slot an instance.
+    using Instance = DetailFrame::Drawn;
+    static_assert(sizeof(Instance) == 4 * sizeof(GLint) && offsetof(Instance, patch) == 0 &&
+                  offsetof(PatchId, level) == 0 && offsetof(PatchId, x) == sizeof(GLint) &&
+                  offsetof(Instance, slot) == 3 * sizeof(GLint));
+    glVertexArrayVertexBuffer(vao_, 0, patch_buffer_, 0, sizeof(Instance));
     glVertexArrayBindingDivisor(vao_, 0, 1);
     glEnableVertexArrayAttrib(vao_, 0);
-    glVertexArrayAttribIFormat(vao_, 0, 3, GL_INT, 0);
+    glVertexArrayAttribIFormat(vao_, 0, 4, GL_INT, 0);
     set_look(program_.id());  // a program keeps its uniforms
 }
 
 TerrainRenderer::~TerrainRenderer() {
+    glDeleteTextures(2, tile_textures_);  // zeros are ignored
     glDeleteVertexArrays(1, &vao_);
     glDeleteBuffers(1, &patch_buffer_);
     glDeleteBuffers(1, &index_buffer_);
+}
+
+void TerrainRenderer::make_tile_textures() {
+    clear_gl_errors();
+    glCreateTextures(GL_TEXTURE_2D, 2, tile_textures_);
+    for (const GLuint texture : tile_textures_) {
+        glTextureStorage2D(texture, 1, GL_RGBA32F, tiles_across * tile_side,
+                           tiles_across * tile_side);
+        // Without mipmaps a texture needs both filters set (map_view.cpp).
+        glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    }
+    const GLenum error = glGetError();
+    if (error != GL_NO_ERROR) {
+        glDeleteTextures(2, tile_textures_);
+        tile_textures_[0] = tile_textures_[1] = 0;
+        clear_gl_errors();
+        throw std::runtime_error("TerrainRenderer: no room for the tiles (GL error " +
+                                 std::to_string(error) + ")");
+    }
+}
+
+void TerrainRenderer::upload_tile(const DetailFrame::Made& made) {
+    using Texel = std::array<float, 4>;
+    const auto texel = [](double r, double g, double b, double a) {
+        return Texel{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b),
+                     static_cast<float>(a)};
+    };
+    std::array<std::vector<Texel>, 2> texels;
+    for (const TileVertex& vertex : made.tile.vertices) {
+        const TileValues& own = vertex.own;
+        texels[0].push_back(texel(own.ground_m, own.level_m, own.water_depth_m, own.sand));
+        texels[1].push_back(
+            texel(own.slope_x, own.slope_y, vertex.next.slope_x, vertex.next.slope_y));
+    }
+    for (std::size_t k = 0; k < 2; ++k) {
+        glTextureSubImage2D(tile_textures_[k], 0, made.slot % tiles_across * tile_side,
+                            made.slot / tiles_across * tile_side, tile_side, tile_side, GL_RGBA,
+                            GL_FLOAT, texels[k].data());
+    }
 }
 
 HeightRange drawn_heights(const MapRenderer& map, double exaggeration) {
     return shown_heights({map.min_elevation_m(), map.max_elevation_m()}, exaggeration);
 }
 
-int TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
-                          ViewportPx viewport, double exaggeration) const {
+DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
+                                ViewportPx viewport, double exaggeration,
+                                const DetailSource* detail) {
     if (map.elevation_texture() == 0) {
-        return 0;
+        return {};
+    }
+    if (map.water_texture() == 0 || map.sediment_texture() == 0) {
+        detail = nullptr;
+    }
+    if (map.generation() != tiles_of_) {
+        tiles_.clear();
+        tiles_of_ = map.generation();
+    }
+    if (detail != nullptr && tile_textures_[0] == 0) {
+        make_tile_textures();
     }
     const MapExtent& extent = map.extent();
     const CellIndex cell = anchor_cell(extent, {camera.target.x, camera.target.y});
@@ -121,13 +186,23 @@ int TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
 
     const HeightRange heights = drawn_heights(map, exaggeration);
     const LodView lod = lod_view(camera, extent, heights, viewport);
-    std::vector<PatchId> patches = choose_patches(lod, extent);
-    std::erase_if(patches, [&](PatchId patch) {
-        return !patch_in_view(patch, extent, heights, matrix, anchor);
-    });
+    const auto tiles_start = std::chrono::steady_clock::now();
+    const DetailFrame frame =
+        tiles_.frame(detail, {.lod = lod,
+                              .map = extent,
+                              .elevations = {map.min_elevation_m(), map.max_elevation_m()},
+                              .exaggeration = exaggeration,
+                              .view_projection = matrix,
+                              .anchor = anchor});
+    for (const DetailFrame::Made& made : frame.made) {
+        upload_tile(made);
+    }
+    const double tiles_ms = 1000.0 * seconds_since(tiles_start);
     // New storage in every frame, so that this does not wait for the last one.
-    glNamedBufferData(patch_buffer_, static_cast<GLsizeiptr>(patches.size() * sizeof(PatchId)),
-                      patches.data(), GL_STREAM_DRAW);
+    glNamedBufferData(
+        patch_buffer_,
+        static_cast<GLsizeiptr>(frame.patches.size() * sizeof(DetailFrame::Drawn)),
+        frame.patches.data(), GL_STREAM_DRAW);
 
     const GLuint sky = sky_program_.id();
     const CameraBasis basis = camera_basis(camera);
@@ -198,8 +273,10 @@ int TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glBindTextureUnit(2, map.area_texture());
     glBindTextureUnit(3, map.flow_texture());
     glBindTextureUnit(4, map.sediment_texture());
+    glBindTextureUnit(5, tile_textures_[0]);
+    glBindTextureUnit(6, tile_textures_[1]);
     glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
-                            static_cast<GLsizei>(patches.size()));
+                            static_cast<GLsizei>(frame.patches.size()));
     glBindVertexArray(0);
     glUseProgram(0);
     // The 2D map and ImGui are drawn after this, without depth and with OpenGL's
@@ -207,7 +284,12 @@ int TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
     glDisable(GL_DEPTH_TEST);
     glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
     glDepthFunc(GL_LESS);
-    return static_cast<int>(patches.size());
+    return {.patches = static_cast<int>(frame.patches.size()),
+            .floor_level = frame.floor_level,
+            .tiles_made = frame.made.size(),
+            .tiles_needed = frame.needed,
+            .tiles_cached = tiles_.size(),
+            .tiles_ms = tiles_ms};
 }
 
 }  // namespace lm

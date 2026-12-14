@@ -3,6 +3,10 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
+
+#include "detail/ground.hpp"
+#include "sim/geology.hpp"
 
 namespace {
 
@@ -205,6 +209,81 @@ Scene sediment_scene() {
     return scene;
 }
 
+// The ground between the cells: hills of hard and soft rock, with sediment in the
+// north, sea in the west and a lake, seen from 60 m to 2 km away, low and high. The
+// strip is long for the last view: level -1 slides to the cells between 90 and 122
+// cells from the eye, and beyond that the cells themselves are drawn.
+Scene fine_scene() {
+    constexpr int nx = 170;
+    constexpr int ny = 47;
+    const auto bowl = [](int i, int j) { return std::hypot(i - 31.0, j - 21.0); };
+    Scene scene = dry_scene("finer ground", nx, ny, 100.0, [&](int i, int j) {
+        const double hills = 130.0 + 90.0 * std::sin(0.35 * i) * std::cos(0.3 * j) +
+                             12.0 * ((7 * i + 13 * j) % 5 - 2);
+        const double coast = 22.0 * (i - 8.0) + 9.0 * std::sin(0.9 * j);
+        return std::min({hills, coast, 40.0 + 14.0 * bowl(i, j)});
+    });
+    lm::World world;
+    world.seed = 46;
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            scene.sediment(i, j) = j > 24 ? (i + 2 * j) % 5 * 0.4 * lm::sand_full_m : 0.0;
+        }
+    }
+    world.sediment = scene.sediment;
+    world.bedrock = scene.z;
+    for (std::size_t k = 0; k < scene.z.size(); ++k) {
+        world.bedrock.values()[k] -= world.sediment.values()[k];
+    }
+    scene.z = world.elevation();
+    world.geology = lm::make_geology(scene.z, 3,
+                                     {.layer_thickness_m = 40.0,
+                                      .hard_fraction = 0.5,
+                                      .hard_k_factor = 0.3,
+                                      .dip_deg = 3.0,
+                                      .dip_direction_deg = 60.0,
+                                      .fold_amplitude_m = 0.0,
+                                      .fold_wavelength_m = 1000.0});
+    scene.world = std::move(world);
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            if (i < 12 && scene.z(i, j) < lm::sea_level_m) {
+                make_sea(scene, i, j);
+            } else if (bowl(i, j) < 4.0 && scene.z(i, j) < 75.0) {
+                make_lake(scene, i, j, 78.0);
+            }
+        }
+    }
+
+    // The target on the finest ground, and the eye clear of it, as in the app.
+    const lm::DetailSource source = lm::detail_source(*scene.world, scene.z, scene.fill);
+    const auto seated = [&](double i, double j, double azimuth_deg, double elevation_deg,
+                            double distance_m, double exaggeration = 1.0) {
+        const auto drawn = [&](double u, double v) {
+            return exaggeration *
+                   lm::detail_point(source, lm::detail_finest_level(scene.z.dx()), u, v).level_m;
+        };
+        SceneView view = view_of(scene, i, j, 0.0, azimuth_deg, elevation_deg, distance_m,
+                                 exaggeration);
+        view.camera.target.z = drawn(i, j);
+        const lm::vec3 eye = lm::eye_position(view.camera);
+        const double u = std::clamp(eye.x / scene.z.dx() - 0.5, 0.0, nx - 1.0);
+        const double v = std::clamp(eye.y / scene.z.dx() - 0.5, 0.0, ny - 1.0);
+        view.camera.target.z += lm::eye_lift(view.camera, drawn(u, v));
+        return view;
+    };
+    scene.views = {seated(24.3, 12.6, 35.0, 8.0, 60.0),
+                   seated(22.1, 33.4, 200.0, 65.0, 60.0),
+                   seated(27.6, 21.2, 80.0, 12.0, 400.0, 2.0),
+                   seated(11.2, 20.3, 300.0, 35.0, 700.0),
+                   seated(30.0, 23.0, 10.0, 45.0, 2000.0),
+                   seated(115.0, 23.0, 90.0, 35.0, 10000.0)};
+    scene.needs = {Branch::land,         Branch::water,  Branch::rock,
+                   Branch::sand,         Branch::fine,   Branch::fine_sliding,
+                   Branch::finest,       Branch::to_cells, Branch::from_cells};
+    return scene;
+}
+
 // The depth buffer: ground a few hundred metres and 170 to 400 km from the eye in
 // one picture, at the closest distance of 100 m cells (2 cells, so near is 0.2 m).
 // A strip 410 km long has a high plateau at each end and ridges across it, 25.6 km
@@ -243,5 +322,5 @@ Scene depth_scene() {
 
 std::vector<Scene> shading_scenes() {
     return {slopes_scene(), water_scene(), river_scene(), haze_scene(), mesh_scene(),
-            sediment_scene(), depth_scene()};
+            sediment_scene(), fine_scene(), depth_scene()};
 }

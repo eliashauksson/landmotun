@@ -10,12 +10,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
 #include "sim/depressions.hpp"
+#include "sim/world.hpp"
 
 // What a pixel of a scene can show. The check counts them and fails a scene
 // that no longer reaches one it needs.
@@ -31,6 +33,11 @@ enum class Branch : std::size_t {
     part_sand,     // ground with part of it
     coarse,        // ground of a patch above level 0
     sliding,       // a triangle with a corner between two levels
+    fine,          // ground of a patch below level 0
+    fine_sliding,  // such a triangle, with a corner between two levels
+    finest,        // ground of the finest level there is
+    to_cells,      // a triangle of level -1 with a corner on its way to the cells
+    from_cells,    // ground of a patch of level 0, in a view that has finer ground
     count
 };
 
@@ -47,6 +54,8 @@ struct Scene {
     lm::DepressionFill fill;
     lm::Field2D<double> area_m2;
     lm::Field2D<std::uint32_t> receiver;
+    // With this ground and sediment, if the view shows ground finer than the cells.
+    std::optional<lm::World> world;
     bool rivers = false;     // whether the river overlay is on
     std::vector<SceneView> views;
     std::vector<Branch> needs;

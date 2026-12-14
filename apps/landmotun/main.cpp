@@ -140,12 +140,12 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
     // First, so that the whole frame sees one map.
     const lm::MapExtent shown = map.extent();
     if (apply_sim_update(controls, map)) {
-        seat_target(views, controls.map.water->fill.filled, map.extent());
+        seat_target(views, controls.map, shows_detail(views, controls));
     }
     take_picked_file(controls);
     handle_keys(controls, views, drags);
     const std::optional<lm::WorldPoint> pointer =
-        handle_view_input(views, drags, controls.map.water->fill.filled, map, frame);
+        handle_view_input(views, drags, controls, map, frame);
     controls_panel(controls, map, views, frame.viewport, pointer);
     // A new grid is refitted. The same grid keeps the view, so that two seeds
     // can be compared in place.
@@ -153,7 +153,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
         views.flat = lm::fit_view(map.extent(), frame.viewport);
         views.camera_fitted = false;
     }
-    update_camera(views, controls.map.water->fill.filled, map, frame.viewport);
+    update_camera(views, controls.map, shows_detail(views, controls), map, frame.viewport);
     exaggeration_notice(views);
     time_notice(controls);
     ImGui::Render();
@@ -162,15 +162,17 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
 // Draws the view and the built UI into the back buffer, taking a screenshot that
 // was asked for. scene is where the 3D view is drawn first.
 void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                const lm::TerrainRenderer& terrain, lm::SceneTarget& scene,
-                const ViewState& views, lm::ViewportPx viewport) {
+                lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+                lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
     } else {
         scene.bind(viewport);
-        terrain.draw(map, views.camera, viewport, views.exaggeration);
+        const lm::DetailSource detail = detail_of(controls.map);
+        views.drawn = terrain.draw(map, views.camera, viewport, views.exaggeration,
+                                   shows_detail(views, controls) ? &detail : nullptr);
         scene.copy_to_window();
     }
     // Before ImGui draws: the picture has no panel.
@@ -183,7 +185,7 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              const lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+              lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
               Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
@@ -254,14 +256,14 @@ int run(const Options& options) {
 
     // Declared after the window, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
-    const lm::TerrainRenderer terrain(LM_SHADER_DIR);
+    lm::TerrainRenderer terrain(LM_SHADER_DIR);
     lm::SceneTarget scene;
     upload_map(map, controls.map);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation, terrain);
     }
     if (options.frame_times) {
-        return frame_times(map, terrain, controls.map);
+        return frame_times(map, controls.map);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {

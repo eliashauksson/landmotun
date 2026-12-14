@@ -1,4 +1,4 @@
-# lm_render: OpenGL drawing code. Depends on lm_core, lm_sim and the glad
+# lm_render: OpenGL drawing code. Depends on lm_core, lm_sim, lm_detail and the glad
 # loader, never SDL: the app creates the window and context and passes in the function
 # lookup. lm_core, lm_sim, lm_io, lmcli and the tests never link this.
 add_library(lm_render STATIC
@@ -11,7 +11,8 @@ add_library(lm_render STATIC
     terrain_view.cpp
     terrain_view.hpp)
 
-# lm_sim: the shader uses the CPU hillshade's sun direction.
+# lm_sim: the shader uses the CPU hillshade's sun direction. lm_detail: the 3D view's
+# tiles below level 0.
 target_link_libraries(lm_render
-    PUBLIC lm_core
+    PUBLIC lm_core lm_detail
     PRIVATE lm_sim lm_options lm_glad)

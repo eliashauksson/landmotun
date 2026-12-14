@@ -87,10 +87,10 @@ double cell_roughness(const DetailSource& source, std::size_t k, double sand, do
 DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const DepressionFill& fill) {
     if (!(same_grid(ground, world.bedrock) && same_grid(ground, world.sediment) &&
-          same_grid(ground, fill.lake_depth) && same_grid(ground, fill.sea))) {
+          same_grid(ground, fill.lake_depth) && same_grid(ground, fill.sea) &&
+          (world.geology.uniform() || same_grid(ground, world.geology.offset_m)))) {
         throw std::invalid_argument("detail_source: the fields are on different grids");
     }
-    check_geology(world.geology, world.bedrock);
     return {.ground = &ground,
             .lake_depth = &fill.lake_depth,
             .sea = &fill.sea,

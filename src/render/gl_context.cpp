@@ -123,6 +123,11 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b) {
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
+void clear_gl_errors() {
+    while (glGetError() != GL_NO_ERROR) {
+    }
+}
+
 void finish_drawing() { glFinish(); }
 
 std::vector<std::uint8_t> read_framebuffer_rgb(int width_px, int height_px) {

@@ -132,7 +132,8 @@ struct DetailSource {
 };
 
 // ground must be world.elevation() and fill its fill. Throws std::invalid_argument if
-// the grids differ.
+// the grids differ. The rest of the world was checked when it was made, stepped or
+// loaded: this is asked for in every frame, so it looks at no cell.
 DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const DepressionFill& fill);
 

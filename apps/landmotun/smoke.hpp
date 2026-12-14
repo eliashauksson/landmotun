@@ -10,7 +10,7 @@
 // app's state, not on how anything looks.
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
-// smoke_checks.cpp and smoke_file_checks.cpp; the engine and the events are in
+// smoke_checks.cpp, smoke_detail_checks.cpp and smoke_file_checks.cpp; the engine and the events are in
 // smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
@@ -99,6 +99,8 @@ private:
     // The cell under the 3D camera's target, and the filled height of a cell.
     lm::CellIndex target_cell() const;
     double filled_at(lm::CellIndex cell) const;
+    // Of the ground between this map's cells.
+    int finest_level() const;
 
     // Event steps; each is queued and later pushed, one per frame.
     void queue(Step step) { script_.push_back(std::move(step)); }
@@ -121,6 +123,9 @@ private:
 
     // Shows overlay and, a frame later, the previous one again; true from then.
     bool drawn_for_one_frame(lm::Overlay overlay);
+    // Waits until the last frame was drawn at the finest level, for 300 frames, then
+    // passes with the count. detail_frames_ must be 0 at the start.
+    Verdict wait_for_finest();
 
     // The checks, in order.
     Verdict check_generate();
@@ -146,6 +151,11 @@ private:
     Verdict check_drag_3d();
     Verdict check_wheel_3d();
     Verdict check_closest_3d();
+    Verdict check_detail_arrives();
+    Verdict check_low_eye();
+    Verdict check_detail_switch();
+    Verdict check_detail_during_run();
+    Verdict check_detail_of_new_map();
     Verdict check_right_drag_3d();
     Verdict check_home_3d();
     Verdict check_edge_drag_during_run();
@@ -165,6 +175,8 @@ private:
 
     // What checks carry from one frame to the next.
     std::int64_t baseline_steps_ = 0;
+    int detail_frames_ = 0;  // waited for the finest level
+    std::uint64_t detail_generation_ = 0;
     lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after an overlay's check
     double time_before_s_ = 0.0;
     lm::World saved_world_;

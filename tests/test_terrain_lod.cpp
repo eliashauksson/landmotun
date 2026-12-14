@@ -15,6 +15,7 @@
 #include "core/rng.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/view3d.hpp"
+#include "patch_edges.hpp"
 
 using Catch::Matchers::WithinRel;
 
@@ -67,19 +68,33 @@ lm::LodView view_of(const Frame& frame, const lm::MapExtent& map) {
     return lm::lod_view(frame.camera, map, heights, frame.viewport);
 }
 
-// The cells a patch spans along one axis, first and last.
-std::pair<int, int> span_of(int level, int index, int n) {
-    const int stride = 1 << level;
-    return {lm::mesh_vertex_cell(index * lm::patch_quads, n, stride),
-            lm::mesh_vertex_cell((index + 1) * lm::patch_quads, n, stride)};
+// Where a patch's vertex is before it slides.
+lm::WorldPoint vertex_place(const lm::MapExtent& map, lm::PatchId patch, int column, int row) {
+    return lm::cell_place(
+        map, {lm::level_vertex_cell(patch.x * lm::patch_quads + column, map.nx, patch.level),
+              lm::level_vertex_cell(patch.y * lm::patch_quads + row, map.ny, patch.level)});
 }
 
-// Where a patch's vertex is before it slides.
-lm::vec3 vertex_place(const lm::MapExtent& map, lm::PatchId patch, int column, int row) {
-    const int stride = 1 << patch.level;
-    return lm::anchor_position(
-        map, {lm::mesh_vertex_cell(patch.x * lm::patch_quads + column, map.nx, stride),
-              lm::mesh_vertex_cell(patch.y * lm::patch_quads + row, map.ny, stride)});
+struct FineView {
+    lm::MapExtent map;
+    lm::LodView lod;
+};
+
+// The smaller grids and pictures, with floors down to the deepest that 100 m cells use.
+std::vector<FineView> fine_views() {
+    std::vector<FineView> views;
+    for (const lm::MapExtent& map : grids) {
+        for (const Frame& frame : frames_of(map)) {
+            if (std::max(map.nx, map.ny) > 130 || frame.viewport.height > 600) {
+                continue;
+            }
+            for (const int floor : {0, -1, -3, -7}) {
+                views.push_back({map, view_of(frame, map)});
+                views.back().lod.floor_level = floor;
+            }
+        }
+    }
+    return views;
 }
 
 // Ground, water and sediment that differ from cell to cell, with sea and lakes.
@@ -122,67 +137,6 @@ struct Ground {
         return v;
     }
 };
-
-// Every field but the slide, bit for bit.
-bool same_vertex(const lm::PatchVertex& a, const lm::PatchVertex& b) {
-    return a.cell == b.cell && a.elevation_m == b.elevation_m && a.level_m == b.level_m &&
-           a.water_depth_m == b.water_depth_m && a.slope_x == b.slope_x &&
-           a.slope_y == b.slope_y && a.sand == b.sand;
-}
-
-// The vertices a patch draws along the part of one of its sides that lies at cell
-// `at` of one axis, between cells first and last of the other: where they are drawn,
-// in order, without doubles. vertical: the side runs north.
-std::vector<lm::PatchVertex> side_vertices(const Ground& ground, const lm::LodView& view,
-                                           lm::PatchId patch, bool vertical, int at, int first,
-                                           int last) {
-    const int stride = 1 << patch.level;
-    const int across_index = vertical ? patch.x : patch.y;
-    const int along_index = vertical ? patch.y : patch.x;
-    const int across_cells = vertical ? ground.z.nx() : ground.z.ny();
-    const int along_cells = vertical ? ground.z.ny() : ground.z.nx();
-    const int across = span_of(patch.level, across_index, across_cells).first == at
-                           ? 0
-                           : lm::patch_quads;
-    std::vector<lm::PatchVertex> side;
-    for (int k = 0; k <= lm::patch_quads; ++k) {
-        const int cell =
-            lm::mesh_vertex_cell(along_index * lm::patch_quads + k, along_cells, stride);
-        if (cell < first || cell > last) {
-            continue;
-        }
-        const lm::PatchVertex v = vertical ? ground.vertex(view, patch, across, k)
-                                           : ground.vertex(view, patch, k, across);
-        if (side.empty() || !(side.back().cell == v.cell)) {
-            side.push_back(v);
-        }
-    }
-    return side;
-}
-
-// Calls use(a, b, vertical, at, first, last) for every two patches that share part of
-// a side, a being the western or southern one.
-template <typename Use>
-void for_neighbours(const std::vector<lm::PatchId>& patches, const lm::MapExtent& map, Use use) {
-    for (const lm::PatchId a : patches) {
-        const auto [a_west, a_east] = span_of(a.level, a.x, map.nx);
-        const auto [a_south, a_north] = span_of(a.level, a.y, map.ny);
-        for (const lm::PatchId b : patches) {
-            const auto [b_west, b_east] = span_of(b.level, b.x, map.nx);
-            const auto [b_south, b_north] = span_of(b.level, b.y, map.ny);
-            const int south = std::max(a_south, b_south);
-            const int north = std::min(a_north, b_north);
-            const int west = std::max(a_west, b_west);
-            const int east = std::min(a_east, b_east);
-            if (a_east == b_west && south < north) {
-                use(a, b, true, a_east, south, north);
-            }
-            if (a_north == b_south && west < east) {
-                use(a, b, false, a_north, west, east);
-            }
-        }
-    }
-}
 
 }  // namespace
 
@@ -291,10 +245,10 @@ TEST_CASE("the finest level is 0 near the ground and rises with the eye's distan
                 lowest = patch.level;
                 for (int row = 0; row <= lm::patch_quads; ++row) {
                     for (int column = 0; column <= lm::patch_quads; ++column) {
-                        const lm::vec3 at = vertex_place(grid, patch, column, row);
-                        least_slide = std::min(
-                            least_slide,
-                            lm::slide(view, patch.level, lm::lod_distance(view, {at.x, at.y})));
+                        const lm::WorldPoint at = vertex_place(grid, patch, column, row);
+                        least_slide =
+                            std::min(least_slide, lm::slide(view, patch.level,
+                                                            lm::lod_distance(view, at)));
                     }
                 }
             }
@@ -315,8 +269,8 @@ TEST_CASE("the chosen patches cover every cell quad once") {
                 levels.insert(patch.level);
                 const auto [west, east] = span_of(patch.level, patch.x, map.nx);
                 const auto [south, north] = span_of(patch.level, patch.y, map.ny);
-                for (int j = south; j < north; ++j) {
-                    for (int i = west; i < east; ++i) {
+                for (int j = static_cast<int>(south); j < north; ++j) {
+                    for (int i = static_cast<int>(west); i < east; ++i) {
                         ++drawn(i, j);
                     }
                 }
@@ -334,7 +288,7 @@ TEST_CASE("neighbouring patches differ by at most one level") {
             CAPTURE(map.nx, map.ny, frame.camera.distance_m, frame.viewport.height);
             int most = 0;
             for_neighbours(lm::choose_patches(view_of(frame, map), map), map,
-                           [&](lm::PatchId a, lm::PatchId b, bool, int, int, int) {
+                           [&](lm::PatchId a, lm::PatchId b, bool, double, double, double) {
                                most = std::max(most, std::abs(a.level - b.level));
                                steps += a.level != b.level ? 1u : 0u;
                            });
@@ -342,6 +296,105 @@ TEST_CASE("neighbouring patches differ by at most one level") {
         }
     }
     CHECK(steps > 100);
+}
+
+TEST_CASE("with a floor below level 0 the patches still cover the map once, the nearest first") {
+    std::set<int> levels;
+    std::size_t steps = 0;
+    for (const FineView& view : fine_views()) {
+        const lm::MapExtent& map = view.map;
+        const int floor = view.lod.floor_level;
+        CAPTURE(map.nx, map.ny, view.lod.eye.x, view.lod.eye.y, floor);
+        // Counted in patches of the floor level.
+        const auto along = [floor](int n) {
+            return (lm::level_vertices(n, floor) - 2) / lm::patch_quads + 1;
+        };
+        lm::Field2D<int> drawn(along(map.nx), along(map.ny), 1.0);
+        const auto distance = [&](lm::PatchId patch) {
+            const lm::WorldPoint low = vertex_place(map, patch, 0, 0);
+            const lm::WorldPoint high = vertex_place(map, patch, lm::patch_quads, lm::patch_quads);
+            return lm::lod_distance(view.lod, {std::clamp(view.lod.eye.x, low.x, high.x),
+                                               std::clamp(view.lod.eye.y, low.y, high.y)});
+        };
+        const std::vector<lm::PatchId> patches = lm::choose_patches(view.lod, map);
+        double nearest = distance(patches.front());
+        for (const lm::PatchId patch : patches) {
+            REQUIRE(patch.level >= floor);
+            levels.insert(patch.level);
+            nearest = std::min(nearest, distance(patch));
+            const int side = 1 << (patch.level - floor);
+            for (int y = patch.y * side; y < std::min((patch.y + 1) * side, drawn.ny()); ++y) {
+                for (int x = patch.x * side; x < std::min((patch.x + 1) * side, drawn.nx()); ++x) {
+                    ++drawn(x, y);
+                }
+            }
+        }
+        CHECK(std::ranges::all_of(drawn.values(), [](int n) { return n == 1; }));
+        CHECK(distance(patches.front()) == nearest);
+        int most = 0;
+        for_neighbours(patches, map,
+                       [&](lm::PatchId a, lm::PatchId b, bool, double, double, double) {
+                           most = std::max(most, std::abs(a.level - b.level));
+                           steps += a.level != b.level ? 1u : 0u;
+                       });
+        CHECK(most <= 1);
+    }
+    CHECK(levels.contains(-7));
+    CHECK(levels.contains(0));
+    CHECK(steps > 100);
+}
+
+TEST_CASE("below level 0 the range halves with every level, down to the floor") {
+    const lm::MapExtent map = extent_of(1000, 1000);
+    const lm::WorldPoint corner = lm::cell_place(map, {0.0, 0.0});
+    const auto finest = [&](double height_m, int floor_level) {
+        return lm::finest_level({.eye = corner,
+                                 .height_m = height_m,
+                                 .range0_m = 1024.0,
+                                 .top_level = 4,
+                                 .floor_level = floor_level},
+                                map);
+    };
+    CHECK(finest(0.0, -7) == -7);
+    CHECK(finest(5.5, -7) == -7);  // the range is 8 m, and 70 % of it 5.6
+    CHECK(finest(5.7, -7) == -6);
+    CHECK(finest(0.0, -2) == -2);
+    CHECK(finest(720.0, -7) == 1);
+    const lm::LodView view{
+        .eye = {}, .range0_m = 1024.0, .top_level = 4, .floor_level = -3};
+    CHECK(lm::slide(view, -3, 128.0) == 1.0);
+    CHECK_THAT(lm::slide(view, -3, 128.0 * 0.825), WithinRel(0.5, 1e-9));
+    CHECK(lm::slide(view, -3, 89.0) == 0.0);
+}
+
+TEST_CASE("a wider view keeps more patches") {
+    const lm::MapExtent map = extent_of(300, 200);
+    lm::OrbitCamera camera;
+    camera.target = {map.origin_x + 150.0 * dx, map.origin_y + 100.0 * dx, 300.0};
+    camera.elevation_deg = 40.0;
+    camera.distance_m = 60.0 * dx;
+    const lm::vec3 anchor =
+        lm::anchor_position(map, lm::anchor_cell(map, {camera.target.x, camera.target.y}));
+    const auto kept = [&](double azimuth_deg, double widening) {
+        lm::OrbitCamera turned = camera;
+        turned.azimuth_deg = azimuth_deg;
+        const lm::mat4 matrix = lm::view_projection(turned, 4.0 / 3.0, anchor);
+        std::set<std::pair<int, int>> patches;
+        for (int y = 0; y < 7; ++y) {
+            for (int x = 0; x < 10; ++x) {
+                if (lm::patch_in_view({0, x, y}, map, heights, matrix, anchor, widening)) {
+                    patches.insert({x, y});
+                }
+            }
+        }
+        return patches;
+    };
+    const auto wide = kept(30.0, 1.25);
+    CHECK(wide.size() > kept(30.0, 1.0).size());
+    // So that a short turn needs nothing new.
+    for (const double azimuth_deg : {28.0, 30.0, 32.0}) {
+        CHECK(std::ranges::includes(wide, kept(azimuth_deg, 1.0)));
+    }
 }
 
 // The no-crack test: both sides draw the same points in the same order, so no vertex
@@ -354,12 +407,16 @@ TEST_CASE("patches that share an edge give the same vertices there") {
         for (const Frame& frame : frames_of(map)) {
             CAPTURE(map.nx, map.ny, frame.camera.distance_m, frame.viewport.height);
             const lm::LodView view = view_of(frame, map);
+            const auto vertex = [&](lm::PatchId patch, int column, int row) {
+                return ground.vertex(view, patch, column, row);
+            };
             std::size_t unequal = 0;
             for_neighbours(
                 lm::choose_patches(view, map), map,
-                [&](lm::PatchId a, lm::PatchId b, bool vertical, int at, int first, int last) {
-                    const auto on_a = side_vertices(ground, view, a, vertical, at, first, last);
-                    const auto on_b = side_vertices(ground, view, b, vertical, at, first, last);
+                [&](lm::PatchId a, lm::PatchId b, bool vertical, double at, double first,
+                    double last) {
+                    const auto on_a = side_vertices(vertex, map, a, vertical, at, first, last);
+                    const auto on_b = side_vertices(vertex, map, b, vertical, at, first, last);
                     unequal += std::ranges::equal(on_a, on_b, same_vertex) ? 0u : 1u;
                     for (const lm::PatchVertex& v : on_a) {
                         // On the shared line still.
@@ -531,8 +588,8 @@ TEST_CASE("the first patch chosen is the nearest") {
             CAPTURE(map.nx, map.ny, frame.camera.distance_m, frame.viewport.height);
             const lm::LodView view = view_of(frame, map);
             const auto distance = [&](lm::PatchId patch) {
-                const lm::vec3 low = vertex_place(map, patch, 0, 0);
-                const lm::vec3 high = vertex_place(map, patch, lm::patch_quads, lm::patch_quads);
+                const lm::WorldPoint low = vertex_place(map, patch, 0, 0);
+                const lm::WorldPoint high = vertex_place(map, patch, lm::patch_quads, lm::patch_quads);
                 return lm::lod_distance(view, {std::clamp(view.eye.x, low.x, high.x),
                                                std::clamp(view.eye.y, low.y, high.y)});
             };

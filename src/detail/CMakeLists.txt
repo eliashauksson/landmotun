@@ -5,7 +5,9 @@ add_library(lm_detail STATIC
     ground.cpp
     ground.hpp
     tile.cpp
-    tile.hpp)
+    tile.hpp
+    tile_cache.cpp
+    tile_cache.hpp)
 
 target_link_libraries(lm_detail
     PUBLIC lm_core lm_sim

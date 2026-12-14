@@ -16,8 +16,7 @@
 // are empty. Each quad is cut along its north-west to south-east diagonal.
 // Below level 0 the names go on: level L < 0 has 2^-L vertices per cell, vertex k is
 // at cell coordinate k 2^L, and the last is again the last cell's centre. What a
-// vertex is given there is in detail/ground.hpp. The choice and the slide below
-// stop at level 0.
+// vertex is given there is in detail/ground.hpp.
 //
 // A NODE (level, x, y) is the 2 x 2 patches of that level from (2x, 2y) on. It
 // covers the same cells as patch (level + 1, x, y). The top level is the lowest one
@@ -34,16 +33,19 @@
 // pixels.
 //
 // CHOICE. From the top node down, each of a node's four quarters (patches of its
-// level L) is gone into, as a node of level L - 1, if L > 0 and some ground of it is
-// nearer than R(L - 1); else it is drawn. So ground drawn at level L > 0 is at
-// R(L - 1) or further. The quarters nearest to the eye come first, so that most hidden
-// ground fails the depth test and is not shaded.
+// level L) is gone into, as a node of level L - 1, if L is above the FLOOR LEVEL and
+// some ground of it is nearer than R(L - 1); else it is drawn. So ground drawn at level
+// L above the floor is at R(L - 1) or further. The floor is 0 where the cells alone are
+// drawn, and below 0 the finest level that is (FRAME, detail/tile_cache.hpp). The
+// quarters nearest to the eye come first, so that most hidden ground fails the depth
+// test and is not shaded.
 //
 // SLIDING. Take the vertex of a level-L patch with index k on an axis of n cells, at
 // cell p. Its PARENT is a vertex of level L + 1: index k / 2, rounded
 // down, or rounded up for the last vertex, which gives level L + 1's last one; it is
 // at cell q. So an even vertex is its own
 // parent, an odd one's is its lower even neighbour, and the last cell never moves.
+// (Below level 0 the last index is even, so the parent is simply k / 2.)
 // With d the LOD distance at the vertex's cells, both axes,
 //   m = clamp((d - a R(L)) / ((b - a) R(L)), 0, 1),  a = slide_start, b = slide_end,
 // and 0 at the top level. The vertex is drawn at p + m (q - p) along each axis, and
@@ -51,7 +53,8 @@
 // mixed in the same proportion from its own at level L and its parent's at level
 // L + 1. At m = 0 it is exactly the vertex of level L, at m = 1 exactly its parent:
 // three of every four quads have then collapsed, and the fourth is the coarse quad,
-// cut along the same diagonal. shaders/terrain.vert repeats this rule (patch_vertex).
+// cut along the same diagonal. shaders/terrain.vert repeats this rule (patch_vertex,
+// and tile_vertex in detail/tile.hpp for the levels below 0).
 //
 // NO CRACKS. Let D(L) = 2 sqrt(2) P 2^L dx be the diagonal of a level-L node.
 // - A patch of level L is a quarter of a node that was gone into, so all its ground
@@ -63,6 +66,8 @@
 //   rho >= 2 sqrt(2) P / (2a - 1). Hence lod_min_range_quads.
 // - It never meets level L + 2, whose ground is at 2 R(L) or further, as D(L) <= R(L).
 // - Patches of one level work out a shared vertex from the same numbers.
+// None of this asks for the sign of L. Between level -1 and level 0 the finer side's
+// parents are worked out from the cells, as the coarser side's vertices are.
 // The margins (5 % for m = 1, 3 % for m = 0) are far above the shader's rounding.
 
 #include <numbers>
@@ -104,6 +109,9 @@ struct PatchId {
 int level_vertices(int n, int level);
 double level_vertex_cell(int k, int n, int level);
 
+// The ground position of a place given in cells: (i, j) is the centre of cell (i, j).
+WorldPoint cell_place(const MapExtent& map, vec2 cell);
+
 // nx, ny >= 1, here and below.
 int top_level(int nx, int ny);
 
@@ -113,17 +121,21 @@ struct LodView {
     double height_m = 0.0;  // h
     double range0_m = 0.0;  // R(0)
     int top_level = 0;
+    int floor_level = 0;  // at most 0 (CHOICE)
 };
 
-// drawn_heights is the range of drawn heights on the map (shown_heights).
+// With the floor at level 0. drawn_heights is the range of drawn heights on the map
+// (shown_heights). The finer ground can leave it, and d is then a little more than the
+// true distance; NO CRACKS does not mind.
 LodView lod_view(const OrbitCamera& camera, const MapExtent& map, HeightRange drawn_heights,
                  ViewportPx viewport);
 
 // d, at a ground point.
 double lod_distance(const LodView& view, WorldPoint at);
 
-// The finest level whose own mesh, not slid, some of the map can have. Where the map's
-// nearest point to the eye is already sliding, that is the next level.
+// The finest level, from the floor up, whose own mesh, not slid, some of the map can
+// have. Where the map's nearest point to the eye is already sliding, that is the next
+// level.
 int finest_level(const LodView& view, const MapExtent& map);
 
 // m, for a vertex of this level at this LOD distance.
@@ -132,11 +144,13 @@ double slide(const LodView& view, int level, double distance_m);
 // Every patch of the frame, in the picture or not. Their quads cover the mesh once.
 std::vector<PatchId> choose_patches(const LodView& view, const MapExtent& map);
 
-// False if the patch is certainly not in the picture: the box of its ground and the
-// drawn heights is wholly outside one side of the view or nearer than the near plane.
-// view_projection takes positions relative to anchor (core/view3d.hpp).
+// False if the patch is certainly not in the picture: the box of its ground and
+// drawn_heights, which must hold every height it is drawn at, is wholly outside one side
+// of the view or nearer than the near plane. view_projection takes positions relative to
+// anchor (core/view3d.hpp). widening is how many times as wide and as high as the
+// picture the view is taken to be.
 bool patch_in_view(PatchId patch, const MapExtent& map, HeightRange drawn_heights,
-                   const mat4& view_projection, vec3 anchor);
+                   const mat4& view_projection, vec3 anchor, double widening = 1.0);
 
 // What the vertex shader gives a vertex of a patch.
 struct PatchVertex {
@@ -150,9 +164,10 @@ struct PatchVertex {
     double slide = 0.0;          // m
 };
 
-// Vertex (column, row), both 0 to patch_quads, west to east and south to north. water
-// holds the water values (core/view3d.hpp) and sediment the thickness in metres, both
-// on z's grid, of which the patch must have at least one quad.
+// Vertex (column, row), both 0 to patch_quads, west to east and south to north, of a
+// patch of level 0 or above. water holds the water values (core/view3d.hpp) and sediment
+// the thickness in metres, both on z's grid, of which the patch must have at least one
+// quad.
 PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
                          const Field2D<double>& sediment, const LodView& view, PatchId patch,
                          int column, int row);
