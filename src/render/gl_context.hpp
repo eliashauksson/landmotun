@@ -45,6 +45,9 @@ void install_debug_callback();
 // colour.
 void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
 
+// Clears the GL error flags, so that the next glGetError() is about what follows.
+void clear_gl_errors();
+
 // Waits until the GPU has carried out everything asked of it, to time it.
 void finish_drawing();
 

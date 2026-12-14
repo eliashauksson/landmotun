@@ -87,10 +87,10 @@ double cell_roughness(const DetailSource& source, std::size_t k, double sand, do
 DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const DepressionFill& fill) {
     if (!(same_grid(ground, world.bedrock) && same_grid(ground, world.sediment) &&
-          same_grid(ground, fill.lake_depth) && same_grid(ground, fill.sea))) {
+          same_grid(ground, fill.lake_depth) && same_grid(ground, fill.sea) &&
+          (world.geology.uniform() || same_grid(ground, world.geology.offset_m)))) {
         throw std::invalid_argument("detail_source: the fields are on different grids");
     }
-    check_geology(world.geology, world.bedrock);
     return {.ground = &ground,
             .lake_depth = &fill.lake_depth,
             .sea = &fill.sea,
@@ -312,6 +312,13 @@ GroundPoint cells_point(const DetailSource& source, double u, double v) {
 
 GroundPoint detail_point(const DetailSource& source, int level, double u, double v) {
     return DetailGround(source, level, {u, v}, {u, v}).at(u, v);
+}
+
+double drawn_level_at(const DetailSource& source, int level, WorldPoint place) {
+    const Field2D<double>& z = *source.ground;
+    const double u = std::clamp((place.x - z.origin_x()) / z.dx() - 0.5, 0.0, z.nx() - 1.0);
+    const double v = std::clamp((place.y - z.origin_y()) / z.dx() - 0.5, 0.0, z.ny() - 1.0);
+    return (level < 0 ? detail_point(source, level, u, v) : cells_point(source, u, v)).level_m;
 }
 
 }  // namespace lm

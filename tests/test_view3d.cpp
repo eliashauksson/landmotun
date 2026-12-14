@@ -160,9 +160,9 @@ TEST_CASE("near is a thousandth of the distance") {
     CHECK_THAT(project(m, camera.target).z, WithinAbs(1e-3, 1e-12));
 }
 
-TEST_CASE("zoom stops at two cells and at four times the fitted distance") {
+TEST_CASE("zoom stops at 50 m or two cells and at four times the fitted distance") {
     const lm::OrbitLimits limits = lm::orbit_limits(large, large_heights, 1.6);
-    CHECK(limits.min_distance_m == 200.0);
+    CHECK(limits.min_distance_m == 50.0);
     const double fitted = lm::fit_orbit(large, large_heights, 0.0, 1.6).distance_m;
     CHECK_THAT(limits.max_distance_m, WithinRel(4.0 * fitted, 1e-12));
 
@@ -192,11 +192,45 @@ TEST_CASE("zoom stops at two cells and at four times the fitted distance") {
     CHECK_THROWS_AS(lm::zoom_orbit(camera, limits, std::numeric_limits<double>::quiet_NaN()),
                     std::invalid_argument);
 
+    lm::MapExtent fine = large;
+    fine.dx = 10.0;
+    CHECK(lm::orbit_limits(fine, large_heights, 1.6).min_distance_m == 20.0);
+
     // A map of a single cell fits closer than two cells.
     const lm::MapExtent tiny{.nx = 1, .ny = 1, .dx = 10.0};
     const lm::OrbitLimits tiny_limits = lm::orbit_limits(tiny, {}, 1.0);
     CHECK(tiny_limits.min_distance_m < 20.0);
     CHECK(tiny_limits.min_distance_m <= tiny_limits.max_distance_m);
+}
+
+TEST_CASE("the camera rises by what its eye lacks above the ground") {
+    lm::OrbitCamera camera;
+    camera.target = {1000.0, 2000.0, 300.0};
+    camera.azimuth_deg = 70.0;
+    camera.elevation_deg = 30.0;
+    camera.distance_m = 100.0;  // so the eye is 50 m above the target
+    CHECK(lm::eye_lift(camera, 340.0) == 0.0);
+    CHECK(lm::eye_lift(camera, -1000.0) == 0.0);
+    CHECK_THAT(lm::eye_lift(camera, 349.0), WithinAbs(1.0, 1e-9));
+    const double lift = lm::eye_lift(camera, 420.0);
+    CHECK_THAT(lift, WithinAbs(72.0, 1e-9));
+    camera.target.z += lift;
+    CHECK_THAT(lm::eye_position(camera).z, WithinAbs(420.0 + lm::eye_clearance_m, 1e-9));
+
+    // Far from the target the near plane is far from the eye, and so is the ground.
+    camera.target.z = 300.0;
+    camera.elevation_deg = 5.0;
+    camera.distance_m = 20000.0;
+    camera.target.z += lm::eye_lift(camera, 5000.0);
+    const double clear = lm::eye_position(camera).z - 5000.0;
+    CHECK_THAT(clear, WithinAbs(lm::eye_clearance_of_near * lm::near_distance(camera), 1e-9));
+    // The depth at which the picture's lowest ray meets ground that rises 3 m a metre.
+    const double down = std::tan((5.0 + lm::orbit_fovy_deg / 2.0) * std::numbers::pi / 180.0);
+    const double along = clear / (down + 3.0);
+    const double depth = along / std::cos((5.0 + lm::orbit_fovy_deg / 2.0) * std::numbers::pi /
+                                          180.0) *
+                         std::cos(lm::orbit_fovy_deg / 2.0 * std::numbers::pi / 180.0);
+    CHECK(depth > lm::near_distance(camera));
 }
 
 TEST_CASE("dragging turns the camera and the angles stay in range") {

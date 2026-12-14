@@ -40,6 +40,16 @@ void include(HeightRange& range, double level_m) {
     range.max_m = std::max(range.max_m, level_m);
 }
 
+// How far the ground of a level can go beyond the cells it is made from.
+double level_margin_m(HeightRange cells, double dx_m, int level) {
+    constexpr double rounding_m = 1e-6;  // far above what adding up the surface loses
+    double margin = curved_widening * (cells.max_m - cells.min_m) + rounding_m;
+    for (int octave_level = -2; octave_level >= level; --octave_level) {
+        margin += detail_octave_bound(dx_m, octave_level);
+    }
+    return margin;
+}
+
 constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(),
                                  .max_m = -std::numeric_limits<double>::infinity()};
 
@@ -110,6 +120,37 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
     return tile;
 }
 
+PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& map,
+                        int column, int row) {
+    const int level = tile.patch.level;
+    const Indices along_x = indices_of(tile.patch.x, map.nx, level);
+    const Indices along_y = indices_of(tile.patch.y, map.ny, level);
+    const CellIndex index{along_x.at(column), along_y.at(row)};
+    const auto vertex = [&](CellIndex k) -> const TileVertex& {
+        return tile.vertices[static_cast<std::size_t>(k.j - along_y.first) *
+                                 static_cast<std::size_t>(patch_quads + 1) +
+                             static_cast<std::size_t>(k.i - along_x.first)];
+    };
+    const auto cell = [&](CellIndex k) {
+        return vec2{level_vertex_cell(k.i, map.nx, level), level_vertex_cell(k.j, map.ny, level)};
+    };
+    // Where the parent is on this level: the last index is even, so it is its own.
+    const CellIndex parent{index.i - index.i % 2, index.j - index.j % 2};
+    const vec2 at = cell(index);
+    const vec2 to = cell(parent);
+    const double m = slide(view, level, lod_distance(view, cell_place(map, at)));
+    const auto drawn = [](vec2 place, const TileValues& values) {
+        return PatchVertex{.cell = place,
+                           .elevation_m = values.ground_m,
+                           .level_m = values.level_m,
+                           .water_depth_m = values.water_depth_m,
+                           .slope_x = values.slope_x,
+                           .slope_y = values.slope_y,
+                           .sand = values.sand};
+    };
+    return slid_vertex(drawn(at, vertex(index).own), drawn(to, vertex(parent).next), m);
+}
+
 std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId> patches) {
     std::vector<Tile> tiles(patches.size());
     parallel_for(patches.size(), 1, [&](std::size_t begin, std::size_t end) {
@@ -145,14 +186,16 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
                                                        source.sea->values()[k] != 0)));
         }
     }
-    double margin = curved_widening * (heights.max_m - heights.min_m);
-    for (int octave_level = -2; octave_level >= patch.level; --octave_level) {
-        margin += detail_octave_bound(ground.dx(), octave_level);
-    }
-    constexpr double rounding_m = 1e-6;  // far above what adding up the surface loses
-    margin += rounding_m;
+    const double margin = level_margin_m(heights, ground.dx(), patch.level);
     return {.min_m = std::min(heights.min_m - margin, levels.min_m),
             .max_m = std::max(heights.max_m + margin, levels.max_m)};
+}
+
+HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
+    // A lake's surface is below the highest ground, and the sea's is at sea level.
+    const double margin = level_margin_m(elevations, dx_m, level);
+    return {.min_m = std::min(elevations.min_m - margin, sea_level_m),
+            .max_m = std::max(elevations.max_m + margin, sea_level_m)};
 }
 
 }  // namespace lm

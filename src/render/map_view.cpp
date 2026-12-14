@@ -38,11 +38,6 @@ bool can_draw_into(int nx, int ny) {
     return nx <= std::min(width, viewport[0]) && ny <= std::min(height, viewport[1]);
 }
 
-void clear_gl_errors() {
-    while (glGetError() != GL_NO_ERROR) {
-    }
-}
-
 // Sets texels[k] = value(k) for every texel, on any threads (core/parallel.hpp).
 template <typename Texel, typename Value>
 void set_texels(std::vector<Texel>& texels, Value value) {
@@ -295,6 +290,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     z_min_ = next.z_min;
     z_max_ = next.z_max;
     area_max_ = next.area_max;
+    ++generation_;
 }
 
 void MapRenderer::set_show_water(bool show) {

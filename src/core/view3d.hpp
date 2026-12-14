@@ -277,8 +277,9 @@ CameraBasis camera_basis(const OrbitCamera& camera);
 OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
                       double aspect);
 
-// Distance limits: closest 2 cells (or the fitted distance, if a tiny map
-// makes that closer), furthest 4 times the fitted distance.
+// Distance limits: closest closest_distance_m, or 2 cells or the fitted distance where
+// that is less (small cells, a tiny map); furthest 4 times the fitted distance.
+inline constexpr double closest_distance_m = 50.0;
 struct OrbitLimits {
     double min_distance_m = 0.0;
     double max_distance_m = 0.0;
@@ -297,6 +298,17 @@ void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor);
 // azimuth once round (kept in [0, 360)); its height changes the elevation by
 // 180 degrees, within the elevation limits.
 void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px);
+
+// The eye stays this far above the ground as drawn under it, in drawn metres, and at
+// least this many times the near plane's distance: else the near plane would cut the
+// ground away at the bottom of the picture. From 4 times, ground that rises 3 m a metre
+// is still whole.
+inline constexpr double eye_clearance_m = 2.0;
+inline constexpr double eye_clearance_of_near = 4.0;
+
+// How far the whole camera must rise for that: 0 if it is clear already. The target is
+// at or near the ground, but the eye can stand behind a ridge, or in it.
+double eye_lift(const OrbitCamera& camera, double ground_under_eye_m);
 
 // The size on the ground, seen face on at this distance from the eye, of a pixel.
 double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);

@@ -13,9 +13,7 @@
 #include <imgui.h>
 
 #include "core/config.hpp"
-#include "core/field2d.hpp"
 #include "core/view2d.hpp"
-#include "core/view3d.hpp"
 #include "help.hpp"
 #include "path_field.hpp"
 #include "render/map_view.hpp"
@@ -23,6 +21,7 @@
 #include "settings_controls.hpp"
 #include "session/map_data.hpp"
 #include "session/sim_thread.hpp"
+#include "view_camera.hpp"
 
 // Of text in the panel that reports something wrong.
 inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
@@ -48,44 +47,13 @@ struct ControlsState {
     lm::SimThread sim;
 };
 
-enum class ViewMode { map_2d, terrain_3d };
+// Whether the 3D view draws the ground finer than the cells: not while a run plays, as
+// every picture of it would need new tiles. The camera's functions (view_camera.hpp)
+// take it as detail.
+bool shows_detail(const ViewState& views, const ControlsState& state);
 
-// What is looked at, and from where. The 2D view and the 3D camera are kept
-// apart, so switching does not move either.
-struct ViewState {
-    ViewMode mode = ViewMode::map_2d;
-    lm::View2D flat;
-    lm::OrbitCamera camera;
-    double exaggeration = 2.0;  // 3D heights times this; 1 is true scale
-    // The height of the 3D camera's target in true metres, before exaggeration,
-    // taken from the ground there (seat_target). A run's pictures leave it
-    // alone: a camera rising with the land would make the sea seem to sink.
-    double target_level_m = 0.0;
-    bool camera_fitted = false;  // false until camera shows the current grid
-};
-
-// Sets views.target_level_m to the height of surface under the camera's target,
-// or under the nearest cell for a target outside the map. surface is the map's
-// filled height (of MapData::water), whose lm::shown_height is where the 3D view
-// draws each cell.
-void seat_target(ViewState& views, const lm::Field2D<double>& surface,
-                 const lm::MapExtent& extent);
-
-// Points the camera at the whole map as drawn with views.exaggeration
-// (lm::fit_orbit), with the target on surface, as for seat_target.
-void fit_camera(ViewState& views, const lm::Field2D<double>& surface,
-                const lm::MapRenderer& renderer, lm::ViewportPx viewport);
-
-// How near and far the wheel takes the camera from its target, on this map as drawn
-// with views.exaggeration.
-lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& renderer,
-                              lm::ViewportPx viewport);
-
-// Readies the camera for a frame: fits it if it does not yet show this grid, and
-// draws its target's height (views.target_level_m) with the exaggeration.
-// surface is the filled height.
-void update_camera(ViewState& views, const lm::Field2D<double>& surface,
-                   const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+// What the panel's switch does: turns detail on or off and seats the target anew.
+void switch_detail(ViewState& views, const ControlsState& state, bool on);
 
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
 // outcome in state.status and clears state.screenshot_requested. Call it after

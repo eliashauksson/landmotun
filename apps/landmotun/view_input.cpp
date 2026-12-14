@@ -61,7 +61,7 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const Frame
 }
 
 // Mouse and keyboard on the 3D view.
-void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
+void handle_orbit_input(ViewState& views, const ControlsState& state,
                         const lm::MapRenderer& map, const FrameSize& frame, ViewDrags& drags) {
     const lm::ViewportPx viewport = frame.viewport;
     const ImGuiIO& io = ImGui::GetIO();
@@ -77,7 +77,7 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
         // Not for a button held still or pushing against the map's edge, where
         // the target would follow a run.
         if (views.camera.target != before) {
-            seat_target(views, surface, map.extent());
+            seat_target(views, state.map, shows_detail(views, state));
         }
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
@@ -85,7 +85,7 @@ void handle_orbit_input(ViewState& views, const lm::Field2D<double>& surface,
                        std::pow(1.1, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        fit_camera(views, surface, map, viewport);
+        fit_camera(views, state.map, shows_detail(views, state), map, viewport);
     }
 }
 
@@ -106,7 +106,7 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags) {
 }
 
 std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& drags,
-                                                const lm::Field2D<double>& surface,
+                                                const ControlsState& state,
                                                 const lm::MapRenderer& map,
                                                 const FrameSize& frame) {
     if (views.mode == ViewMode::map_2d) {
@@ -122,7 +122,7 @@ std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& dra
         return std::nullopt;
     }
     drags.flat = false;
-    update_camera(views, surface, map, frame.viewport);
-    handle_orbit_input(views, surface, map, frame, drags);
+    update_camera(views, state.map, shows_detail(views, state), map, frame.viewport);
+    handle_orbit_input(views, state, map, frame, drags);
     return std::nullopt;
 }

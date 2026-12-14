@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S46 (the finer ground: a library and two `lmcli` commands, nothing drawn in the app yet), the third step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46a (the 3D view draws the finer ground), the fourth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -72,6 +72,7 @@ S46 (the finer ground: a library and two `lmcli` commands, nothing drawn in the 
 - S45b: the 3D ground is drawn in patches that get finer towards the camera, down to every cell, with vertices that slide between levels so that there are no seams (`core/terrain_lod.hpp`). 503 tests. Approved 2026-12-14.
 - S46 split and planned (between S45b and S46, documents only): the seed, the detail library and its tests are S46, drawing it S46a (M4d has 11 steps); S46's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 503 tests. Approved 2026-12-14.
 - S46: the world keeps its seed (two snapshot scalars); `lm_detail` makes ground finer than a cell from the world, the seed and the place (`detail/ground.hpp`), as points and as tiles of 33 x 33 vertices, with each cell's height as its mean away from water; `lmcli tile` and `lmcli detail` write it. 531 tests. Approved 2026-12-14.
+- S46a: the 3D view draws the ground finer than a cell near the camera, level by level from tiles on the GPU (`detail/tile_cache.hpp`, FRAME), down to points 0.78 m apart on 100 m cells; a switch draws the cells alone, as a playing run does; the camera comes to 50 m and stays above the ground. 544 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -87,6 +88,12 @@ By eye in the app (S45b), 3D with a 4096² map:
 - Shores and rivers do not jump where the detail changes.
 - A run plays as before.
 
+By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
+
+- 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
+- Detail arrives level by level and settles.
+- The switch; a run plays on the cells and detail returns on Pause; the eye stays above the ground.
+
 ## Known limits
 
 - While the snapshot field's match list is open it covers the export folder field and **Export**, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
@@ -101,7 +108,7 @@ By eye in the app (S45b), 3D with a 4096² map:
 - Newton makes the erosion stage about 4× slower at n = 2; for n < 1, cells with a large G bisect (S24).
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
-- The 3D view's drawing limits: ground further away shows every 2nd, 4th, ... cell (level L every 2^L-th) and not an average, against M4d's rule that levels agree, so it aliases and small features can appear on the way in (S45b, by choice); its distance takes the ground as lying within the map's range of heights, so a peak close under the eye can be a level coarser than its true distance would give (S45b); no ground collision, water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- The 3D view's drawing limits: ground further away shows every 2nd, 4th, ... cell (level L every 2^L-th) and not an average, against M4d's rule that levels agree, so it aliases and small features can appear on the way in (S45b, by choice); its distance takes the ground as lying within the map's range of heights, so a peak close under the eye can be a level coarser than its true distance would give (S45b); the eye stays 2 m above the ground under it (S46a), but ground between the eye and the target can hide the target; water sloping on coast triangles, haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
 - 3D frame times at 4096² (S45b, `landmotun --frame-times`, release, Intel Iris Xe, 1920 x 1200, drawing only, on battery; median ms of 100 frames, the middle of three runs interleaved between builds), for a quad of q pixels at the end of its level's range. q = 2 is used (`lod_quad_pixels`; kept by the user, 2026-12-14, though the whole map then shows every 16th cell and not every 4th, so that the smallest islands are lost); the target is 16.7 ms.
 
   | Camera | S45's mesh | q = 1 | q = 2 | q = 3 | q = 4 | patches at q = 2 |
@@ -113,13 +120,19 @@ By eye in the app (S45b), 3D with a 4096² map:
   | closest, low, diagonal | 6.4 | 13.2 | 6.5 | 5.4 | 4.9 | 985 |
 
   At 1024² with q = 2: 4.4, 4.9, 4.2, 4.4 and 4.7 ms (the last one 5.0 to 7.4 in four later runs), against 6.9, 5.2, 4.1, 4.0 and 4.0 with S45's mesh. Slowest single frame at q = 2: 11.2 ms. Two more runs of q = 1 after the last change gave 13.3 ms at worst. Near patches are drawn first: without that, the low cameras took up to 12.9 ms looking south or west and 6.5 to 7.2 looking north (the five cameras look north); with it, 5.9 to 7.2 in every direction. The figures move with the GPU's clock: the same 4 patches took 3.9 to 6.6 ms.
-- The ground finer than a cell (S46, `detail/ground.hpp`), which nothing but `lmcli` shows yet:
-  - Within two cells of water a cell is not the mean of its detail, and beside water the ground is the cells' flat triangles, with creases (until S46b).
+- The ground finer than a cell (S46, `detail/ground.hpp`):
+  - Within two cells of water a cell is not the mean of its detail, and beside water the ground is the cells' flat triangles, with creases and no detail (until S46b). It shows most on a new map, which is full of small lakes: on the default map 13.5 % of the dry land lies beside water, and after one step 8.8 %, so detail seems to arrive with the first step (found by the user, S46a).
   - The curved pieces do not pass through the cells' heights at their centres: on the default map after 990 kyr (cells with only land in their 5 x 5) the surface there is 3.7 m off rms and 53 m at worst. They deepen valley floors below the river bed the solver has, and 1.9 % of those cells go more than 0.5 m below all 25 cells around, by 21 m at worst (S47).
   - Sharing the slope at cell borders leaves a soft lighter band along some borders on the steepest valley walls.
   - The octaves of 50 and 25 m are tied to the cell grid: the 50 m one has full gradients only at cell centres.
   - A tile's vertices only sample the surface, so their mean nears the cell's height: on 100 m cells with random heights within 50 m of 0, off by at most 6.1, 1.3, 0.32, 0.078, 0.020, 0.005 and 0.001 m at levels -1 to -7.
   - No value of the roughness has a source (S50).
+- Drawing the finer ground (S46a):
+  - It is drawn only while no run plays, since every picture of a run would need all tiles made again.
+  - A view that needs more than 4096 tiles would lose its finest levels. None is known: the most at 1920 x 1200 was 2014 (1024², 2 cells, low); a larger window needs more.
+  - Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; tables in `docs/plans/s46a-plan.md`, Execute notes): the slowest camera takes 11 ms at 1024² and 13 ms at 4096². At 48 tiles a frame, the user's choice (2026-12-14) over S46's budget of 4 ms, a frame spends 11 ms on them (median; slowest 14), so one that makes tiles takes about 20 ms, and the finest level takes up to 55 frames after a jump (1.1 s).
+  - One missing tile in view takes its level from the whole view, so the detail goes for a moment in quick turns and zooms: turning 1 degree a frame in a low close view it was gone in 9 of 90 frames, at 2 degrees in 85, then drawn at level -4 in place of -7 (with 16 tiles a frame, at -1).
+  - The tile textures take 142.7 MB of graphics memory.
 - The 3D camera holds its target height during a run, so a zoomed-in camera can end up under rising ground until a pan or Home; the first pan after a run moves the view up or down to the ground at once. No test covers the app's seating of the target (S25).
 - Quitting waits for the step, picture or new map in progress (a few seconds at 4096² while playing). The upload stays on the UI thread and stalls the window (about 0.77 s at 4096² since M4). At 4096² a run shows a picture every 9.4 s (S43; step 4.9 s, copy 0.39, water 4.02, upload 0.79; peak 4.56 GiB). At S37 it was every 7.6 s (5 to 6 s before M4's map features, 17 s before the speed step; step 3.5 s, copy 0.37, water 3.66, upload 0.77), with a peak memory of 4.85 GiB (3.0 before M4): the picture and the worker share the water. Scaled to 16384², the app would need about 78 GiB (an estimate), far more than this machine has; the app at 16384² has not been tried (S37, S43).
 - Play and Step are refused if any panel section is invalid, also one the run does not use (S25).
@@ -159,12 +172,13 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46a, drawing the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46a-plan.md` (branch `step/s46a-drawing`, to be rebased onto `main`), which reads the execute notes of `docs/plans/s46-plan.md` first: the curved pieces changed there, so the ground moves more where level 0 hands over to level -1 than S46a was planned with (53 m at worst, not 38). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46c, detail that stays (M4d; `IMPLEMENTATION.md`): a plan session. A missing tile then makes only its own place coarser. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
 - Time step and cell size (S43; kept as a known limit, user, S44; figures in Known limits): the cause is mainly S42's `D = 0.2` (with 0.01, +0.3 % at 100 m), partly `hard_k_factor = 0.5`, not `k` or roughness. The mechanism is not shown, and no fix is placed in a step (`docs/studies/s43-study.md`).
 - Rivers on plains do not merge (kept as a known limit, user, S43 and S44; figures in Known limits). M4b's check asked for it and M4c waits on it. No step covers it, nor the straight reaches left in wide filled bays; river-fed fills (S41's method 2) are the likely candidate. S42's values raised the straight share at 200 m on all three seeds (5, 11 and 17 to 9, 20 and 19 %; `docs/studies/s42-hillslopes.md`).
+- S46a: the test "python: drive_world.py on check-64" starts `lmcli` itself, without `setarch`, so `ctest --preset tsan` fails on it ("unexpected memory mapping") while `setarch -R ctest --preset tsan` passes. Its `--lmcli` could be given the launcher that the other tests get.
 - S44: a `tools/tsan.supp`, loaded as `tools/lsan.supp` is, could silence the two system-library warnings (`docs/conventions.md`, `tsan` preset) so that an exit code of 66 means something again; not tried, and the Mesa one is not proven false.
 - S41: with smooth deltas (`roughness = 0`), straight river reaches on former sea floor depend strongly on the time step (39, 23, 15 and 20 % of low-ground river cells at 100, 500, 1000 and 5000 yr; 100 m, 1 Myr), though mean height does not. Rough deltas (S41b) bring them to 6.2, 9.2, 7.7 and 10.3 %. The cause was not established (`docs/studies/s41-experiments.md`).
 - S39: the real-land measures cannot see drainage that enters a square from outside, and our maps have hardly any low ground that is not delta. S41 and S43 compare under the same limits unless larger real squares or a basin cut out whole are used.

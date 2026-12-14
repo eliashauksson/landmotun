@@ -137,6 +137,10 @@ public:
     double min_elevation_m() const { return z_min_; }
     double max_elevation_m() const { return z_max_; }
 
+    // Grows with every upload(), so that others can tell that the map has changed. 0
+    // before the first.
+    std::uint64_t generation() const { return generation_; }
+
     // The GL name of the R32F elevation texture, texel (i, j) = cell (i, j),
     // for the 3D view (render/terrain_view.hpp). 0 before upload(). upload()
     // replaces it, so ask each time it is used and never keep the value.
@@ -223,6 +227,7 @@ private:
     double z_min_ = 0.0;
     double z_max_ = 0.0;
     double area_max_ = 0.0;
+    std::uint64_t generation_ = 0;
 };
 
 }  // namespace lm

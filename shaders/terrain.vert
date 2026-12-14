@@ -11,13 +11,18 @@
 // src/core/terrain_lod.hpp; this shader repeats SLIDING (patch_vertex, slide and
 // lod_distance).
 //
-// On either level a vertex is drawn at its cell's drawn level (drawn_level): sea
+// A patch below level 0 has 2^-L vertices a cell, and its ground comes from a tile made
+// on the CPU (src/detail/tile.hpp, TILES in src/render/terrain_view.hpp). What it
+// repeats there is tile_vertex. The parents of level -1 are cells, worked out as
+// level 0 works out its vertices, so that the two meet in the same bits.
+//
+// From level 0 up a vertex is drawn at its cell's drawn level (drawn_level): sea
 // level on sea, the water surface on a lake, else the ground. It also gets a water
 // depth, which says where the shoreline runs (vertex_water_depth), and the slopes
 // for the lighting follow mesh_normal. Those rules are in view3d too. Change both
 // copies together.
 
-layout(location = 0) in ivec3 a_patch;  // level, x, y (PatchId)
+layout(location = 0) in ivec4 a_patch;  // level, x, y (PatchId) and the tile's slot
 
 // Elevation in metres. Texel (i, j) is cell (i, j): i east, j north.
 layout(binding = 0) uniform sampler2D u_elevation;
@@ -32,6 +37,12 @@ uniform bool u_has_water;
 layout(binding = 4) uniform sampler2D u_sediment;
 uniform bool u_has_sediment;
 uniform float u_sand_full;  // metres (SEDIMENT TINT in src/core/view3d.hpp)
+
+// The tiles, one texel a vertex: ground, drawn level, water depth and sand in A, the
+// slopes on its own level and the next one's in B.
+layout(binding = 5) uniform sampler2D u_tiles_a;
+layout(binding = 6) uniform sampler2D u_tiles_b;
+uniform int u_tiles_across;
 
 // Positions relative to the anchor to clip coordinates. The anchor is the
 // centre of cell u_anchor_cell at height 0.
@@ -148,18 +159,39 @@ float slide(int level, vec2 offset) {
         return 0.0;
     }
     float distance_m = length(vec3(offset - u_lod_eye, u_lod_height));
-    float of_range = distance_m / (u_lod_range0 * float(1 << level));
+    float of_range = distance_m / ldexp(u_lod_range0, level);
     return clamp((of_range - u_slide_start) / (u_slide_end - u_slide_start), 0.0, 1.0);
 }
 
-void main() {
+// For the vertex at `at` (column, row) of the tile in a_patch's slot: what it carries on
+// its own level, or on the next. Only the slopes differ (LEVELS, src/detail/ground.hpp).
+Carried from_tile(ivec2 at, bool next_level) {
+    int side = u_patch_quads + 1;
+    ivec2 texel = ivec2(a_patch.w % u_tiles_across, a_patch.w / u_tiles_across) * side + at;
+    vec4 a = texelFetch(u_tiles_a, texel, 0);
+    vec4 b = texelFetch(u_tiles_b, texel, 0);
+    return Carried(a.x, a.y, a.z, next_level ? b.zw : b.xy, a.w);
+}
+
+Carried mixed(Carried own, Carried next, float m) {
+    return Carried(mix(own.elevation, next.elevation, m), mix(own.level, next.level, m),
+                   mix(own.water_depth, next.water_depth, m), mix(own.slope, next.slope, m),
+                   mix(own.sand, next.sand, m));
+}
+
+// A vertex as drawn: its place in cells from the anchor, and what it carries.
+struct Drawn {
+    vec2 offset;
+    Carried carried;
+};
+
+// Vertex `at` of a patch of level 0 or above.
+Drawn from_cells(ivec2 at) {
     ivec2 size = textureSize(u_elevation, 0);
     int stride = 1 << a_patch.x;
     ivec2 last = (size - 2 + stride) / stride;  // the mesh's last vertex on each axis
-    int side = u_patch_quads + 1;
     // Past the grid's end, all vertices are the last one.
-    ivec2 vertex =
-        min(a_patch.yz * u_patch_quads + ivec2(gl_VertexID % side, gl_VertexID / side), last);
+    ivec2 vertex = min(a_patch.yz * u_patch_quads + at, last);
     ivec2 cell = min(vertex * stride, size - 1);
     // The cells are subtracted as integers, which is exact; only the small
     // offset from the anchor is then rounded to float.
@@ -175,17 +207,42 @@ void main() {
     Carried v = m < 1.0 ? carried_by(vertex, cell, stride)
                         : carried_by(parent, parent_cell, 2 * stride);
     if (m > 0.0 && m < 1.0) {
-        Carried next = carried_by(parent, parent_cell, 2 * stride);
-        v.elevation = mix(v.elevation, next.elevation, m);
-        v.level = mix(v.level, next.level, m);
-        v.water_depth = mix(v.water_depth, next.water_depth, m);
-        v.slope = mix(v.slope, next.slope, m);
-        v.sand = mix(v.sand, next.sand, m);
+        v = mixed(v, carried_by(parent, parent_cell, 2 * stride), m);
     }
+    return Drawn(offset, v);
+}
+
+// Vertex `at` of a patch below level 0.
+Drawn from_detail(ivec2 at) {
+    int fine = 1 << -a_patch.x;  // vertices a cell
+    ivec2 first = a_patch.yz * u_patch_quads;
+    ivec2 vertex = min(first + at, (textureSize(u_elevation, 0) - 1) * fine);
+    // The last vertex is even too, so it is its own parent.
+    ivec2 parent = vertex / 2;
+    // In vertices, subtracted as integers as above, and divided by a power of two:
+    // exact until it slides.
+    vec2 offset = vec2(vertex - u_anchor_cell * fine);
+    float m = slide(a_patch.x, offset / float(fine) * u_dx);
+    offset = (offset + m * vec2(2 * parent - vertex)) / float(fine);
+
+    Carried v = from_tile(vertex - first, false);
+    if (m > 0.0) {
+        Carried next = a_patch.x == -1 ? carried_by(parent, parent, 1)
+                                       : from_tile(2 * parent - first, true);
+        v = m < 1.0 ? mixed(v, next, m) : next;
+    }
+    return Drawn(offset, v);
+}
+
+void main() {
+    int side = u_patch_quads + 1;
+    ivec2 at = ivec2(gl_VertexID % side, gl_VertexID / side);
+    Drawn drawn = a_patch.x < 0 ? from_detail(at) : from_cells(at);
+    Carried v = drawn.carried;
     v_elevation = v.elevation;
     v_water_depth = v.water_depth;
     v_slope = v.slope;
     v_sand = v.sand;
-    v_position = vec3(offset * u_dx, v.level * u_exaggeration);
+    v_position = vec3(drawn.offset * u_dx, v.level * u_exaggeration);
     gl_Position = u_mvp * vec4(v_position, 1.0);
 }

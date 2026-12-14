@@ -458,7 +458,7 @@ Smoke::Verdict Smoke::check_right_drag_3d() {
             if (target.x == start_camera_.target.x && target.y == start_camera_.target.y) {
                 return "the right-drag did not move the target";
             }
-            const double expected = filled_at(target_cell());
+            const double expected = level_at(controls().map, finest_level(), {target.x, target.y});
             return views().target_level_m == expected
                        ? std::nullopt
                        : std::optional<std::string>("the target's height is " +
@@ -476,8 +476,8 @@ Smoke::Verdict Smoke::check_home_3d() {
     if (phase_ == 0) {
         press(SDLK_HOME, SDL_SCANCODE_HOME, [this]() -> std::optional<std::string> {
             ViewState expected = views();
-            fit_camera(expected, controls().map.water->fill.filled, f_->map,
-                           f_->size.viewport);
+            fit_camera(expected, controls().map, shows_detail(expected, controls()), f_->map,
+                       f_->size.viewport);
             return same(views().camera, expected.camera) &&
                            views().target_level_m == expected.target_level_m
                        ? std::nullopt

@@ -61,6 +61,11 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"3D drag orbits", &Smoke::check_drag_3d},
         {"3D wheel zooms", &Smoke::check_wheel_3d},
         {"3D wheel zooms to the closest distance", &Smoke::check_closest_3d},
+        {"detail reaches the finest level", &Smoke::check_detail_arrives},
+        {"the eye stays above the ground", &Smoke::check_low_eye},
+        {"the detail switch", &Smoke::check_detail_switch},
+        {"a run draws the cells alone", &Smoke::check_detail_during_run},
+        {"a new map drops the old tiles", &Smoke::check_detail_of_new_map},
         {"3D right-drag pans", &Smoke::check_right_drag_3d},
         {"3D Home fits the map", &Smoke::check_home_3d},
         {"right-drag against the map edge during a run", &Smoke::check_edge_drag_during_run},
@@ -157,6 +162,10 @@ lm::CellIndex Smoke::target_cell() const {
 
 double Smoke::filled_at(lm::CellIndex cell) const {
     return f_->controls.map.water->fill.filled.at(cell.i, cell.j);
+}
+
+int Smoke::finest_level() const {
+    return lm::detail_finest_level(f_->map.extent().dx);
 }
 
 // ---- events ----------------------------------------------------------------

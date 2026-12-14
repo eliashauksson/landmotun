@@ -192,6 +192,13 @@ constexpr std::array table = {
     SettingHelp{"view", "vertical exaggeration", "times", control,
                 "3D view only: heights are drawn this many times taller. 1 is true scale. "
                 "It changes the picture, not the world."},
+    SettingHelp{"view", "detail", "", control,
+                "3D view only: draw made-up ground between the cells, down to about 1 m. The "
+                "simulation knows one height a cell; hills, rivers, lakes and sediment "
+                "come from it. The shapes smaller than a cell are invented to fit those "
+                "heights, rougher on hard rock and smooth on sediment, and nothing is "
+                "computed from them. Off draws the cells alone, as a run does while it "
+                "plays. The probe always reads the cells."},
     SettingHelp{"view", "Show sea and lakes", "", control,
                 "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
                 "with water hidden it starts at the lowest ground. The 3D view always "

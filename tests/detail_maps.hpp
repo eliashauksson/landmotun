@@ -9,6 +9,7 @@
 
 #include "core/rng.hpp"
 #include "core/units.hpp"
+#include "core/view2d.hpp"
 #include "core/view3d.hpp"
 #include "detail/ground.hpp"
 #include "io/config.hpp"
@@ -23,6 +24,13 @@ struct DetailMap {
     lm::DepressionFill fill;
 
     lm::DetailSource source() const { return lm::detail_source(world, ground, fill); }
+    lm::MapExtent extent() const {
+        return {.nx = ground.nx(),
+                .ny = ground.ny(),
+                .dx = ground.dx(),
+                .origin_x = ground.origin_x(),
+                .origin_y = ground.origin_y()};
+    }
     // The drawn water value of every cell.
     lm::Field2D<double> water() const {
         lm::Field2D<double> values = ground;

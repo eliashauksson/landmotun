@@ -4,7 +4,6 @@
 #include <optional>
 
 #include "controls.hpp"
-#include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "render/map_view.hpp"
 
@@ -27,10 +26,9 @@ struct ViewDrags {
 // help). Home belongs to handle_view_input.
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags);
 
-// Mouse and Home on the view shown. surface is the map's filled height, as for
-// seat_target. Returns the world point under the mouse, or nothing if the mouse
-// is not over the 2D map.
+// Mouse and Home on the view shown. Returns the world point under the mouse, or nothing
+// if the mouse is not over the 2D map.
 std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& drags,
-                                                const lm::Field2D<double>& surface,
+                                                const ControlsState& state,
                                                 const lm::MapRenderer& map,
                                                 const FrameSize& frame);

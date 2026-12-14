@@ -4,10 +4,11 @@
 //
 // 2D: the loaded map at one pixel per cell against colour.png's pixels.
 //
-// 3D: the scenes of shading_scenes.hpp. For each pixel the CPU finds the
-// triangle under its centre (of the patches of choose_patches), interpolates what
-// the vertex shader would give its corners (patch_vertex, which takes drawn_level,
-// vertex_water_depth and mesh_normal on two levels) and shades that as terrain.frag does
+// 3D: the scenes of shading_scenes.hpp (the CPU's picture: shading_reference.hpp). For
+// each pixel the CPU finds the triangle under its centre (of the patches of
+// choose_patches), interpolates what the vertex shader would give its corners
+// (patch_vertex, which takes drawn_level, vertex_water_depth and mesh_normal on two
+// levels; tile_vertex below level 0) and shades that as terrain.frag does
 // (ramp_colour, sun_direction, river_coverage, haze_amount). The fragment
 // shader's own steps that have no C++ copy (rock blend, light, the exaggerated
 // normal, the river and haze mixes, dFdx and dFdy) are written again here. The
@@ -28,4 +29,4 @@
 // picture differs by more than its limit, or a 3D scene no longer shows what it
 // is there for.
 int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
-                  const lm::TerrainRenderer& terrain);
+                  lm::TerrainRenderer& terrain);

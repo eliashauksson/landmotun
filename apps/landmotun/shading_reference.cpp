@@ -1,0 +1,380 @@
+#include "shading_reference.hpp"
+
+#include <algorithm>
+#include <cmath>
+
+#include "detail/tile.hpp"
+#include "io/preview.hpp"
+#include "render/terrain_view.hpp"
+#include "sim/hillshade.hpp"
+
+namespace {
+
+// A pixel whose water depth is this close to 0 beside a wet corner is not
+// compared: float and double may disagree about which side of the shore it is.
+constexpr double shore_margin_m = 1e-3;
+
+// A pixel whose centre is this close to an edge of the front-most triangle is not
+// compared. A rasteriser snaps vertices to a grid of subpixels, so on the
+// outline of a ridge it can show the surface behind where the CPU shows the
+// ridge, or the other way round.
+constexpr double edge_margin_px = 1.0 / 128.0;
+
+using Rgb = std::array<double, 3>;
+
+void mark(Shows& shows, Branch branch) {
+    shows.set(static_cast<std::size_t>(branch));
+}
+
+}  // namespace
+
+Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRenderer& map,
+                     const lm::DetailSource* detail)
+    : scene_(scene),
+      view_(view),
+      dx_(map.extent().dx),
+      anchor_(lm::anchor_cell(map.extent(), {view.camera.target.x, view.camera.target.y})),
+      water_(scene.z),
+      links_(map.extent().nx, map.extent().ny, map.extent().dx) {
+    const lm::MapExtent& extent = map.extent();
+    const lm::vec3 anchor = lm::anchor_position(extent, anchor_);
+    eye_ = lm::eye_position(view.camera) - anchor;
+    if (map.max_elevation_m() > lm::sea_level_m) {
+        inverse_land_height_ = 1.0 / (map.max_elevation_m() - lm::sea_level_m);
+    }
+    for (std::size_t k = 0; k < water_.size(); ++k) {
+        water_.values()[k] = lm::drawn_water(scene.fill.lake_depth.values()[k],
+                                             scene.fill.sea.values()[k] != 0);
+    }
+    const int nx = extent.nx;
+    for (std::size_t k = 0; k < links_.size(); ++k) {
+        const int r = static_cast<int>(scene.receiver.values()[k]);
+        const int at = static_cast<int>(k);
+        links_.values()[k] =
+            lm::river_link_byte(r % nx - at % nx, r / nx - at / nx, water_.values()[k],
+                                water_.values()[static_cast<std::size_t>(r)]);
+    }
+    const double aspect = static_cast<double>(view.viewport.width) /
+                          static_cast<double>(view.viewport.height);
+    const lm::mat4 mvp = lm::view_projection(view.camera, aspect, anchor);
+    lm::LodView lod = lm::lod_view(view.camera, extent,
+                                   lm::drawn_heights(map, view.exaggeration), view.viewport);
+    if (detail != nullptr) {
+        finest_level_ = lm::detail_finest_level(dx_);
+        lod.floor_level = finest_level_;
+    }
+    // All of them, so that one the renderer leaves out by mistake is seen to be missing.
+    std::vector<lm::PatchId> fine;
+    for (const lm::PatchId patch : lm::choose_patches(lod, extent)) {
+        if (patch.level < 0) {
+            fine.push_back(patch);
+            continue;
+        }
+        add_patch(patch, mvp, [&](int column, int row) {
+            return lm::patch_vertex(scene_.z, water_, scene_.sediment, lod, patch, column, row);
+        });
+    }
+    if (detail == nullptr) {
+        return;
+    }
+    // Its own tiles, not the renderer's.
+    for (const lm::Tile& tile : lm::make_tiles(*detail, fine)) {
+        add_patch(tile.patch, mvp, [&](int column, int row) {
+            return lm::tile_vertex(tile, lod, extent, column, row);
+        });
+    }
+}
+
+template <typename GetVertex>
+void Reference::add_patch(lm::PatchId patch, const lm::mat4& mvp, GetVertex vertex) {
+    const std::size_t first = vertices_.size();
+    for (int row = 0; row <= lm::patch_quads; ++row) {
+        for (int column = 0; column <= lm::patch_quads; ++column) {
+            Vertex v;
+            v.ground = vertex(column, row);
+            v.position = {(v.ground.cell.x - anchor_.i) * dx_,
+                          (v.ground.cell.y - anchor_.j) * dx_,
+                          v.ground.level_m * view_.exaggeration};
+            v.clip = mvp * lm::vec4{v.position.x, v.position.y, v.position.z, 1.0};
+            vertices_.push_back(v);
+        }
+    }
+    constexpr std::size_t width = lm::patch_quads + 1;
+    for (std::size_t row = 0; row + 1 < width; ++row) {
+        for (std::size_t column = 0; column + 1 < width; ++column) {
+            const std::size_t south_west = first + row * width + column;
+            const std::size_t north_west = south_west + width;
+            // The two triangles share the north-west to south-east edge.
+            triangles_.push_back({{south_west, north_west, south_west + 1}, patch.level});
+            triangles_.push_back({{north_west, south_west + 1, north_west + 1}, patch.level});
+        }
+    }
+}
+
+std::optional<Reference::Weights> Reference::weights(const Triangle& triangle, double px,
+                                                     double py) const {
+    const double x = 2.0 * px / view_.viewport.width - 1.0;
+    const double y = 2.0 * py / view_.viewport.height - 1.0;
+    // The weights b with sum 1 for which sum(b * clip.xy) / sum(b * clip.w) is
+    // (x, y). Solved in clip space, so corners behind the eye need no clipping.
+    std::array<lm::vec2, 3> r;
+    for (std::size_t k = 0; k < 3; ++k) {
+        const lm::vec4& c = vertices_[triangle.corner[k]].clip;
+        r[k] = {c.x - x * c.w, c.y - y * c.w};
+    }
+    const auto cross = [](lm::vec2 a, lm::vec2 b) { return a.x * b.y - a.y * b.x; };
+    Weights b{cross(r[1], r[2]), cross(r[2], r[0]), cross(r[0], r[1])};
+    const double sum = b[0] + b[1] + b[2];
+    if (sum == 0.0) {
+        return std::nullopt;
+    }
+    for (double& weight : b) {
+        weight /= sum;
+    }
+    return b;
+}
+
+template <typename Get>
+double Reference::mix(const Triangle& triangle, const Weights& w, Get get) const {
+    double result = 0.0;
+    for (std::size_t k = 0; k < 3; ++k) {
+        result += w[k] * get(vertices_[triangle.corner[k]]);
+    }
+    return result;
+}
+
+Reference::Box Reference::screen_box(const Triangle& triangle) const {
+    const int width = view_.viewport.width;
+    const int height = view_.viewport.height;
+    double left = width, right = -1.0, bottom = height, top = -1.0;
+    const auto add = [&](const lm::vec4& c) {
+        const double px = (c.x / c.w + 1.0) * 0.5 * width;
+        const double py = (c.y / c.w + 1.0) * 0.5 * height;
+        left = std::min(left, px);
+        right = std::max(right, px);
+        bottom = std::min(bottom, py);
+        top = std::max(top, py);
+    };
+    // The part in front of the near plane, where w - z >= 0: its corners are the
+    // triangle's own and the points where edges cross the plane.
+    for (std::size_t k = 0; k < 3; ++k) {
+        const lm::vec4& a = vertices_[triangle.corner[k]].clip;
+        const lm::vec4& b = vertices_[triangle.corner[(k + 1) % 3]].clip;
+        const double in_a = a.w - a.z;
+        const double in_b = b.w - b.z;
+        if (in_a >= 0.0) {
+            add(a);
+        }
+        if ((in_a >= 0.0) != (in_b >= 0.0)) {
+            add(a + (b - a) * (in_a / (in_a - in_b)));
+        }
+    }
+    // Empty (first > last) where it is wholly off screen or behind.
+    const auto first = [](double p, int n) {
+        return static_cast<int>(std::clamp(std::floor(p), 0.0, static_cast<double>(n)));
+    };
+    const auto last = [](double p, int n) {
+        return static_cast<int>(std::clamp(std::floor(p), -1.0, static_cast<double>(n - 1)));
+    };
+    return {first(left, width), last(right, width), first(bottom, height), last(top, height)};
+}
+
+std::optional<double> Reference::depth_at(const Triangle& triangle, double px,
+                                          double py) const {
+    const auto b = weights(triangle, px, py);
+    if (!b || (*b)[0] < 0.0 || (*b)[1] < 0.0 || (*b)[2] < 0.0) {
+        return std::nullopt;
+    }
+    const double w = mix(triangle, *b, [](const Vertex& v) { return v.clip.w; });
+    const double z = mix(triangle, *b, [](const Vertex& v) { return v.clip.z; });
+    if (!(w > 0.0 && z <= w)) {
+        return std::nullopt;
+    }
+    return z / w;
+}
+
+std::vector<Reference::Seen> Reference::visible() const {
+    const auto width = static_cast<std::size_t>(view_.viewport.width);
+    std::vector<Seen> seen(width * static_cast<std::size_t>(view_.viewport.height));
+    for (std::size_t t = 0; t < triangles_.size(); ++t) {
+        const Triangle& triangle = triangles_[t];
+        const Box box = screen_box(triangle);
+        for (int y = box.y0; y <= box.y1; ++y) {
+            for (int x = box.x0; x <= box.x1; ++x) {
+                Seen& pixel = seen[static_cast<std::size_t>(y) * width +
+                                   static_cast<std::size_t>(x)];
+                const std::optional<double> centre = depth_at(triangle, x + 0.5, y + 0.5);
+                if (centre && *centre > pixel.depth) {
+                    pixel.depth = *centre;
+                    pixel.triangle = t;
+                }
+                // An edge is near where a point a margin away disagrees with the
+                // centre about being inside.
+                for (const double dx : {-edge_margin_px, edge_margin_px}) {
+                    for (const double dy : {-edge_margin_px, edge_margin_px}) {
+                        const auto beside = depth_at(triangle, x + 0.5 + dx, y + 0.5 + dy);
+                        if (beside.has_value() != centre.has_value()) {
+                            pixel.edge_depth = std::max(pixel.edge_depth,
+                                                        centre ? *centre : *beside);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    return seen;
+}
+
+lm::vec3 Reference::position_at(const Triangle& triangle, const Weights& w) const {
+    return {mix(triangle, w, [](const Vertex& v) { return v.position.x; }),
+            mix(triangle, w, [](const Vertex& v) { return v.position.y; }),
+            mix(triangle, w, [](const Vertex& v) { return v.position.z; })};
+}
+
+lm::vec2 Reference::cells_at(const Triangle& triangle, double px, double py) const {
+    // These are at most a pixel from one inside the triangle. weights() fails
+    // only where the plane's horizon passes exactly through the point; the
+    // check would then end with an exception.
+    const Weights b = weights(triangle, px, py).value();
+    const lm::vec3 position = position_at(triangle, b);
+    return {position.x / dx_, position.y / dx_};
+}
+
+double Reference::river_share(const Triangle& triangle, int x, int y, Shows& shows) const {
+    if (!scene_.rivers) {
+        return 0.0;
+    }
+    // As dFdx and dFdy: differences within the pixel's 2 x 2 block.
+    const int left = x - x % 2;
+    const int low = y - y % 2;
+    const lm::vec2 at = cells_at(triangle, x + 0.5, y + 0.5);
+    const lm::vec2 across = cells_at(triangle, left + 1.5, y + 0.5) -
+                            cells_at(triangle, left + 0.5, y + 0.5);
+    const lm::vec2 up =
+        cells_at(triangle, x + 0.5, low + 1.5) - cells_at(triangle, x + 0.5, low + 0.5);
+    const double covered = lm::river_coverage(links_, scene_.area_m2, scene_river_threshold_m2,
+                                              at + lm::vec2{1.0 * anchor_.i, 1.0 * anchor_.j},
+                                              across, up);
+    if (covered > 0.0) {
+        mark(shows, Branch::river);
+        // Both, so that the cap applies whichever way a segment's edge faces.
+        if (std::min(lm::length(across), lm::length(up)) > lm::river_max_cells_per_pixel) {
+            mark(shows, Branch::river_capped);
+        }
+    }
+    return covered;
+}
+
+Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const {
+    const Weights b = weights(triangle, x + 0.5, y + 0.5).value();
+    const auto value = [&](auto get) { return mix(triangle, b, get); };
+    const lm::vec3 position = position_at(triangle, b);
+    const double water_depth = value([](const Vertex& v) { return v.ground.water_depth_m; });
+    const auto any_corner = [&](auto is) {
+        return std::any_of(triangle.corner.begin(), triangle.corner.end(),
+                           [&](std::size_t k) { return is(vertices_[k].ground); });
+    };
+
+    Pixel pixel;
+    pixel.covered = true;
+    pixel.on_shore = std::abs(water_depth) < shore_margin_m &&
+                     any_corner([](const lm::PatchVertex& v) { return v.water_depth_m > 0.0; });
+
+    const lm::SunDirection sun = lm::sun_direction(lm::hillshade_default_azimuth_deg,
+                                                   lm::hillshade_default_altitude_deg);
+    const lm::vec3 to_sun{sun.east, sun.north, sun.up};
+    const auto lit = [&](lm::vec3 normal) {
+        return lm::terrain_ambient +
+               (1.0 - lm::terrain_ambient) * std::max(lm::dot(normal, to_sun), 0.0);
+    };
+    const lm::vec3 flat{0.0, 0.0, 1.0};
+    Rgb albedo = lm::terrain_water_colour;
+    lm::vec3 normal = flat;
+    double river = 0.0;
+    if (!(water_depth > 0.0)) {
+        const double p = value([](const Vertex& v) { return v.ground.slope_x; });
+        const double q = value([](const Vertex& v) { return v.ground.slope_y; });
+        const double cos_slope = 1.0 / std::sqrt(p * p + q * q + 1.0);
+        const double s = std::clamp(
+            (cos_slope - lm::all_rock_cos) / (lm::rock_starts_cos - lm::all_rock_cos), 0.0, 1.0);
+        const double bare = 1.0 - s * s * (3.0 - 2.0 * s);
+        const double elevation = value([](const Vertex& v) { return v.ground.elevation_m; });
+        const Rgb ground =
+            lm::ramp_colour((elevation - lm::sea_level_m) * inverse_land_height_);
+        const Rgb rock = lm::ramp_colour(0.8);  // the ramp's grey, its fifth stop
+        const double sand = value([](const Vertex& v) { return v.ground.sand; });
+        for (std::size_t c = 0; c < 3; ++c) {
+            albedo[c] = std::lerp(std::lerp(ground[c], rock[c], bare), lm::sand_colour[c], sand);
+        }
+        normal = lm::normalize(
+            lm::vec3{-view_.exaggeration * p, -view_.exaggeration * q, 1.0});
+        river = river_share(triangle, x, y, pixel.shows);
+        mark(pixel.shows, Branch::land);
+        if (bare > 0.0) {
+            mark(pixel.shows, Branch::rock);
+        }
+        if (sand > 0.999) {
+            mark(pixel.shows, Branch::sand);
+        } else if (sand > 0.001) {
+            mark(pixel.shows, Branch::part_sand);
+        }
+        if (lm::dot(normal, to_sun) <= 0.0) {
+            mark(pixel.shows, Branch::unlit);
+        }
+    } else {
+        mark(pixel.shows, Branch::water);
+    }
+    // Only vertices on the last cell are drawn there: none slides onto it.
+    if (any_corner([&](const lm::PatchVertex& v) { return v.cell.x == scene_.z.nx() - 1; })) {
+        mark(pixel.shows, Branch::last_band);
+    }
+    const bool sliding = any_corner(
+        [](const lm::PatchVertex& v) { return v.slide > 0.0 && v.slide < 1.0; });
+    if (sliding) {
+        mark(pixel.shows, Branch::sliding);
+    }
+    if (triangle.level > 0) {
+        mark(pixel.shows, Branch::coarse);
+    } else if (triangle.level < 0) {
+        mark(pixel.shows, Branch::fine);
+        if (sliding) {
+            mark(pixel.shows, Branch::fine_sliding);
+        }
+        if (triangle.level == finest_level_) {
+            mark(pixel.shows, Branch::finest);
+        }
+        if (triangle.level == -1 &&
+            any_corner([](const lm::PatchVertex& v) { return v.slide > 0.0; })) {
+            mark(pixel.shows, Branch::to_cells);
+        }
+    } else if (finest_level_ < 0) {
+        mark(pixel.shows, Branch::from_cells);
+    }
+
+    const double haze = lm::haze_amount(lm::length(eye_ - position), eye_.z, position.z);
+    const double ground_light = lit(normal);
+    const double flat_light = lit(flat);
+    for (std::size_t c = 0; c < 3; ++c) {
+        const double colour = std::lerp(albedo[c] * ground_light,
+                                        lm::terrain_water_colour[c] * flat_light, river);
+        const double hazed =
+            std::lerp(colour, lm::sky_horizon_colour[c], haze);
+        pixel.rgb[c] =
+            static_cast<std::uint8_t>(std::lround(std::clamp(hazed, 0.0, 1.0) * 255.0));
+    }
+    return pixel;
+}
+
+std::vector<Reference::Pixel> Reference::picture() const {
+    const std::vector<Seen> seen = visible();
+    std::vector<Pixel> pixels(seen.size());
+    const auto width = static_cast<std::size_t>(view_.viewport.width);
+    for (std::size_t k = 0; k < seen.size(); ++k) {
+        if (seen[k].triangle) {
+            pixels[k] = shade(triangles_[*seen[k].triangle], static_cast<int>(k % width),
+                              static_cast<int>(k / width));
+        }
+        pixels[k].on_edge = seen[k].on_edge();
+    }
+    return pixels;
+}
