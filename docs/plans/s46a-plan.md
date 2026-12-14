@@ -178,9 +178,13 @@ The count, at 1024² and 4096² (90 frames of turning from the closest low camer
 
 | Tiles a frame | tile work, median ms | turn 0.5°: frames above the finest | 1° | 2° | slowest wheel notch, frames | after a jump, frames |
 |---|---|---|---|---|---|---|
-| 16 (used) | 3.9, 4.1 | 4, 3 | 84, 84 | 90, 89 | 25, 24 | 165 |
+| 16 | 3.9, 4.1 | 4, 3 | 84, 84 | 90, 89 | 25, 24 | 165 |
 | 32 | 7.1, 6.3 | 8, 9 | 42, 37 | 87, 87 | 13, 12 | 83 |
 | 48 | 8.9, 8.5 | 5, 6 | 9, 9 | 85, 84 | 9, 8 | 55 |
 | 96 | 14.3, 17.9 | 2, 3 | 3, 3 | 6, 5 | 5, 4 | 28 |
 
-So no count near 4 ms meets the plan's two tests, a turn of 2 degrees a frame without losing the finest level and a wheel notch settled in 10 frames. A turn needs about 33 tiles per degree, not the 23 estimated. The count is the user's to choose.
+So no count near 4 ms meets the plan's two tests, a turn of 2 degrees a frame without losing the finest level and a wheel notch settled in 10 frames. A turn needs about 33 tiles per degree, not the 23 estimated. 
+
+**The user chose 48** (2026-12-14), after seeing detail vanish while orbiting and zooming with 16. Measured again with it: tile work 10.6 and 10.7 ms (slowest 14.4), turns of 0.5, 1 and 2 degrees without the finest level in 5, 9 and 85 frames at 1024² (6, 9 and 84 at 4096²), a wheel notch at most 9 and 8 frames, 55 frames (1.0 to 1.2 s, so about 20 ms each) after a jump. The slowest camera's median is 11.0 ms at 1024² and 13.2 at 4096².
+
+Counting the frames without the finest level hid how far the detail drops. One missing tile anywhere in view takes its level from the whole view, so with 16 tiles a frame a low close view turning 1 degree a frame was drawn at levels -3 and -2 in 78 of 90 frames, and at 2 degrees at -1 in 84; with 48 at -7 in 82, and at -4 in 82 (a scratch program on a rough 1024² map; `out/s46a/floors.txt`). The plan's risk "A turn outruns the count" is therefore worse than it says, and the user wants it gone.

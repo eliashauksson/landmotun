@@ -46,8 +46,9 @@
 namespace lm {
 
 inline constexpr int detail_cache_tiles = 4096;
-// The most whose making stays within 4 ms a frame (docs/plans/s46a-plan.md).
-inline constexpr int detail_tiles_per_frame = 16;
+// The user's choice, for turns that keep their detail, at some 10 ms a frame while tiles are
+// missing (docs/plans/s46a-plan.md, Execute notes).
+inline constexpr int detail_tiles_per_frame = 48;
 inline constexpr double margin_widening = 1.25;
 
 // The picture a frame is for.
