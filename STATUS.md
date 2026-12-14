@@ -70,6 +70,7 @@ S45b (terrain that gets finer near the camera), the second step of M4d, is done 
 - S45 split and planned (between S44 and S45, documents only): the depth range, the closer camera and the frame times are S45, the patches that get finer near the camera S45b (10 steps); S45's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 489 tests. Approved 2026-12-13.
 - S45: the 3D view has reversed float depth with no far plane, in its own framebuffer (`lm::SceneTarget`); the camera comes as close as 2 cells and the 2D map zooms to 256 pixels per cell; `landmotun --frame-times` measures the 3D view. 490 tests. Approved 2026-12-13.
 - S45b: the 3D ground is drawn in patches that get finer towards the camera, down to every cell, with vertices that slide between levels so that there are no seams (`core/terrain_lod.hpp`). 503 tests. Approved 2026-12-14.
+- S46 split and planned (between S45b and S46, documents only): the seed, the detail library and its tests are S46, drawing it S46a (M4d has 11 steps); S46's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 503 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -150,7 +151,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46, finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`). It has no plan yet, so it starts with a plan session (`model-workflow.md`), which makes its "Decide at the start" choices. Patches below level 0 go on from `core/terrain_lod.hpp`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46, the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46-plan.md` (branch `step/s46-finer-ground`). Then S46a, drawing it (`docs/plans/s46a-plan.md`, branch `step/s46a-drawing`), which reads S46's execute notes first. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
