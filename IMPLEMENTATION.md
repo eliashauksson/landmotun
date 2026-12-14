@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (14 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13; three steps added 2026-12-14, a draft)
+## M4d: Zoom into detail (14 steps; drafted at S44, approved 2026-12-11; revised 2026-12-13; three steps added 2026-12-14)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -787,7 +787,7 @@ Split 2026-12-13 at S45's plan session: the depth range, the closer camera and t
 
 Split 2026-12-14 at S46's plan session: the seed, the detail library and its tests are S46, drawing it S46a; S46b (shores) keeps its name. S46's "Decide at the start" choices were made there and are written under the two steps; the plans are `docs/plans/s46-plan.md` and `docs/plans/s46a-plan.md`.
 
-Three steps added 2026-12-14 (draft, not yet approved), from what the user found when trying S46a: detail vanishes while orbiting and zooming (S46c), is missing while a run plays (S46d), and is plainly noise (S47b). The order is the order below: S46a, S46c, S46d, S46b, S47, S47b, S48, ...
+Three steps added and approved 2026-12-14, from what the user found when trying S46a: detail vanishes while orbiting and zooming (S46c), is missing while a run plays (S46d), and is plainly noise (S47b). The order is the order below: S46a, S46c, S46b, S46d, S47, S47b, S48, ... Shores come before detail during a run because the bare ground beside water shows on every new map.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -868,6 +868,13 @@ Added 2026-12-14 after the user tried S46a; built before S46b.
 - **Tests:** the no-crack test with tiles missing at random, on every level and across -1 and 0; a missing tile changes no patch further away than the rule says; with every tile there the picture is S46a's, bit for bit; with none, the cells'; a `--check-shading` scene with missing tiles, shown to fail when broken; `--frame-times` with the new measure, for turns and for the wheel.
 - **Done when:** the tests pass; in turns of 1 and 2 degrees a frame and in a zoom from 4 km to 50 m no place whose tiles are there is drawn coarser than the rule says; the frame times are within S46a's; you have orbited and zoomed without detail vanishing.
 
+### S46b: Shores
+- **Tasks:** lake and sea shores on the finer ground: where the water ends between a wet cell and a dry one, and the water surface seen close up.
+- **Decide at the start:** whether water becomes a surface of its own over the refined ground (today the terrain mesh itself is drawn at the water level and a fragment is water where the interpolated depth is above 0: `drawn_level` and `vertex_water_depth`, which both exist twice); how refined ground stays below the water on wet cells and above it on dry ones while keeping the mean; what the shallow-lake rule (no lake under 0.5 m is drawn) means close up.
+- **Watch out for:** a dry cell between two water levels; both views must still agree on what is sea (one water texture); pits in filled lake beds come and go from step to step (Known limits), and their shores with them.
+- **Tests:** no water further than a stated distance into a cell that is dry in the simulation, and no dry ground further than that into a wet one; a lake's surface is level; shores continue across tiles and levels; the cell's mean still holds; a `--check-shading` scene with a shore at a refined level, shown to fail when broken.
+- **Done when:** the tests pass and you have followed a lake shore and a coast close up.
+
 ### S46d: Detail while a run plays
 Added 2026-12-14 after the user tried S46a. Needs S46c.
 - **Tasks:** a playing run is drawn with detail too. Every picture of a run changes every cell, so all its tiles are made again: the tiles in view are made for the next picture before it is shown, and the ground and its detail change together.
@@ -878,13 +885,6 @@ Added 2026-12-14 after the user tried S46a. Needs S46c.
 - **Watch out for:** the thread pool is shared with the step, so a run gets slower: measure steps per second with and without detail; the worker's rules (`session/sim_thread.hpp`), and the tsan preset is run; the tiles must be made from the picture's own fields, not from the world being stepped; the noise stays in its place but its height follows slope and sediment, so it moves a little from picture to picture; the camera's target still stays put during a run; from S47 on the river lines are made once per world, that is once per picture; the smoke check and the text in the panel, the help and README say today that a run draws the cells alone.
 - **Tests:** a run's results are the same bytes with detail on and off; a picture is never drawn with the tiles of another; a run with the switch off draws as today; a smoke check that a playing run reaches a level below 0.
 - **Done when:** the tests pass; pictures and steps per second at 512² and 4096², close up and from afar, are measured with detail on and off; you have watched a run close up.
-
-### S46b: Shores
-- **Tasks:** lake and sea shores on the finer ground: where the water ends between a wet cell and a dry one, and the water surface seen close up.
-- **Decide at the start:** whether water becomes a surface of its own over the refined ground (today the terrain mesh itself is drawn at the water level and a fragment is water where the interpolated depth is above 0: `drawn_level` and `vertex_water_depth`, which both exist twice); how refined ground stays below the water on wet cells and above it on dry ones while keeping the mean; what the shallow-lake rule (no lake under 0.5 m is drawn) means close up.
-- **Watch out for:** a dry cell between two water levels; both views must still agree on what is sea (one water texture); pits in filled lake beds come and go from step to step (Known limits), and their shores with them.
-- **Tests:** no water further than a stated distance into a cell that is dry in the simulation, and no dry ground further than that into a wet one; a lake's surface is level; shores continue across tiles and levels; the cell's mean still holds; a `--check-shading` scene with a shore at a refined level, shown to fail when broken.
-- **Done when:** the tests pass and you have followed a lake shore and a coast close up.
 
 ### S47: River channels
 - **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge, with water in them.

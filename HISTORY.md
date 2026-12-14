@@ -687,3 +687,8 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `TerrainRenderer::draw` 134 lines (103 before), `Reference::shade` 99 (moved to `shading_reference.cpp`), `TileCache::frame` 69, `fine_scene` 68; each is one sequence of steps.
   - Models: plan Fable/high, execute Opus/high, advisor off. Review rounds before approval: 3. Plan changes during execute: those above. Fixes needed after merge: (filled in later).
   - Not checked: other GPUs; windows larger than 1920 x 1200; the panel's message for a GPU without room, seen by nobody; no close-up picture in the README yet. The user ran the app; no results per item.
+- M4d, three steps added (between S46a and S46c, documents only): approved 2026-12-14.
+  - **Asked** (user, after trying S46a): why there is no detail while playing; whether the detail can look less like noise; whether it can stop vanishing while orbiting and zooming.
+  - **Decided** (user): S46c makes a missing tile coarsen only its own place, S46d draws a run with detail, S47b replaces the noise on slopes with gullies. Order: S46c, S46b, S46d, S47, S47b, S48; shores (S46b) come before S46d since the bare ground beside water shows on every new map.
+  - Models: written in S46a's execute session, Opus/high, advisor off. Review rounds before approval: 2.
+  - Not checked: nothing was built; the methods named in the steps are recommendations, and no source was looked up for S47b.
