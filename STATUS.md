@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S45b (terrain that gets finer near the camera), the second step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46 (the finer ground: a library and two `lmcli` commands, nothing drawn in the app yet), the third step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -71,6 +71,7 @@ S45b (terrain that gets finer near the camera), the second step of M4d, is done 
 - S45: the 3D view has reversed float depth with no far plane, in its own framebuffer (`lm::SceneTarget`); the camera comes as close as 2 cells and the 2D map zooms to 256 pixels per cell; `landmotun --frame-times` measures the 3D view. 490 tests. Approved 2026-12-13.
 - S45b: the 3D ground is drawn in patches that get finer towards the camera, down to every cell, with vertices that slide between levels so that there are no seams (`core/terrain_lod.hpp`). 503 tests. Approved 2026-12-14.
 - S46 split and planned (between S45b and S46, documents only): the seed, the detail library and its tests are S46, drawing it S46a (M4d has 11 steps); S46's "Decide at the start" choices are made and written under both in `IMPLEMENTATION.md`. 503 tests. Approved 2026-12-14.
+- S46: the world keeps its seed (two snapshot scalars); `lm_detail` makes ground finer than a cell from the world, the seed and the place (`detail/ground.hpp`), as points and as tiles of 33 x 33 vertices, with each cell's height as its mean away from water; `lmcli tile` and `lmcli detail` write it. 531 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -158,7 +159,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46, the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46-plan.md` (branch `step/s46-finer-ground`). Then S46a, drawing it (`docs/plans/s46a-plan.md`, branch `step/s46a-drawing`), which reads S46's execute notes first. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46a, drawing the finer ground (M4d, zoom into detail; `IMPLEMENTATION.md`): an execute session on `docs/plans/s46a-plan.md` (branch `step/s46a-drawing`, to be rebased onto `main`), which reads the execute notes of `docs/plans/s46-plan.md` first: the curved pieces changed there, so the ground moves more where level 0 hands over to level -1 than S46a was planned with (53 m at worst, not 38). M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
