@@ -235,3 +235,5 @@ A settled frame's tile work is 1.0 to 2.7 ms. A frame that makes 48 tiles spends
 | zoom, 4 km to 50 m | 42 %, 56 %; 1.8 and 35 %, 44 %; 1.7 | 25 %, 45 %; 1.4 and 21 %, 36 %; 1.4 | 16 %, 40 %; 1.3 and 14 %, 33 %; 1.3 |
 | slowest wheel notch, frames | 25, 24 | 13, 12 | 9, 8 |
 | after a jump, frames | 165, 164 | 83, 82 | 55, 55 |
+
+**Chosen by the user at the review, 2026-12-14:** 48 tiles a frame.

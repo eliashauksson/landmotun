@@ -869,7 +869,7 @@ Added 2026-12-14 after the user tried S46a; built before S46b.
   - The tiles above a wanted one are needed too, and held as long as it is: about a third more, at most 2631 of 4096 at 1920 x 1200.
   - The coarsest missing tiles come first, then the nearest.
   - A place jumps to its tile when it is there.
-  - The tiles a frame are chosen by the user at the review, from measurements at 16, 32 and 48.
+  - 48 tiles a frame, chosen by the user at the review from measurements at 16, 32 and 48.
 - **Watch out for:** the mesh vertices and the slide exist in C++, in `terrain.vert` and in the shading check's picture, and change together; keeping neighbours one level apart can make a place coarser though its own tile is there; level 0 is always there and is the last fallback, with the border between -1 and 0 as delicate as in S46a; the ground under the eye is then that of the patch drawn there, not of one floor for the view (`update_camera`); counting the frames without the finest level hid how bad the loss was, so measure what share of the picture is coarser than asked for, and by how many levels.
 - **Tests:** the no-crack test with tiles missing at random, on every level and across -1 and 0; a missing tile changes no patch further away than the rule says; with every tile there the picture is S46a's, bit for bit; with none, the cells'; a `--check-shading` scene with missing tiles, shown to fail when broken; `--frame-times` with the new measure, for turns and for the wheel.
 - **Done when:** the tests pass; in turns of 1 and 2 degrees a frame and in a zoom from 4 km to 50 m no place whose tiles are there is drawn coarser than the rule says; the frame times are within S46a's; you have orbited and zoomed without detail vanishing.
