@@ -15,10 +15,6 @@
 namespace lm {
 namespace {
 
-double mix(double a, double b, double t) { return a + t * (b - a); }
-
-double fade(double t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
-
 int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 
 // M, the lattice cells of octave L along a cell.
@@ -142,7 +138,7 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
             const int wi = i - window.first.i;
             const int wj = j - window.first.j;
             const double z = window.ground(wi, wj);
-            const double sand = std::clamp(source.sediment->values()[k] / sand_full_m, 0.0, 1.0);
+            const double sand = sand_share(source.sediment->values()[k]);
             const vec2 slopes = mesh_slopes(window.ground, wi, wj, 1);
             const bool inland = !window.wet_around(i, j);
             const double slope = std::sqrt(slopes.x * slopes.x + slopes.y * slopes.y);
@@ -292,8 +288,7 @@ double DetailGround::octave_at(const Octave& octave, double u, double v) const {
     const double n10 = corner(south[1], fx - 1.0, fy);
     const double n01 = corner(north[0], fx, fy - 1.0);
     const double n11 = corner(north[1], fx - 1.0, fy - 1.0);
-    const double s = fade(fx);
-    return mix(mix(n00, n10, s), mix(n01, n11, s), fade(fy));
+    return noise_blend(n00, n10, n01, n11, fx, fy);
 }
 
 double DetailGround::octave(int octave_level, double u, double v) const {

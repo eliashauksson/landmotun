@@ -56,7 +56,7 @@
 //   gradient     = noise_gradients[noise_lattice_hash(ix, iy, octave seed) >> 60]
 //                  TIED: its x part is 0 if ix is a multiple of M, its y part if iy is;
 //                  then times (dx / M) r, with r at the lattice point
-// The value, in metres, has the corner values, fade and blend of sim/noise.hpp.
+// The value, in metres, has the corner values of sim/noise.hpp and its noise_blend.
 //
 // Its mean over a cell is 0, however r varies. Over one lattice cell, a corner with
 // gradient G adds (+-Gx +- Gy) / 14 of the lattice cell's area, + where the lattice
@@ -104,6 +104,8 @@
 #include "sim/world.hpp"
 
 namespace lm {
+
+inline double mix(double a, double b, double t) { return a + t * (b - a); }
 
 inline constexpr double detail_finest_spacing_m = 1.0;
 inline constexpr int detail_deepest_level = -14;

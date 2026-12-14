@@ -5,17 +5,18 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "core/field2d.hpp"
 #include "core/parallel.hpp"
+#include "core/timer.hpp"
 #include "detail/ground.hpp"
 #include "detail/tile.hpp"
 #include "io/config.hpp"
 #include "io/heights.hpp"
-#include "io/pgm16.hpp"
 #include "io/preview.hpp"
 #include "run_command.hpp"
 #include "sim/depressions.hpp"
@@ -47,14 +48,12 @@ struct DetailWorld {
 
 // The milliseconds that make_tiles takes per tile, over `passes` times the patches.
 double milliseconds_per_tile(const lm::DetailSource& source,
-                             const std::vector<lm::PatchId>& patches, int passes) {
+                             std::span<const lm::PatchId> patches, int passes) {
     const auto start = std::chrono::steady_clock::now();
     for (int pass = 0; pass < passes; ++pass) {
         lm::make_tiles(source, patches);
     }
-    const std::chrono::duration<double, std::milli> taken =
-        std::chrono::steady_clock::now() - start;
-    return taken.count() / (passes * static_cast<double>(patches.size()));
+    return 1000.0 * lm::seconds_since(start) / (passes * static_cast<double>(patches.size()));
 }
 
 }  // namespace
@@ -136,25 +135,20 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
         }
     }
     const lm::Field2D<double> shade = lm::hillshade(ground);
-    fs::create_directories(out_dir);
-    const fs::path pgm = out_dir / "ground.pgm";
-    const fs::path hillshade_png = out_dir / "hillshade.png";
-    const fs::path colour_png = out_dir / "colour.png";
-    lm::write_height_pgm(pgm, ground);
-    lm::write_grey_png(hillshade_png, shade);
-    lm::write_colour_png(colour_png, ground, shade);
-    for (const fs::path& path : {pgm, lm::pgm16_sidecar_path(pgm), hillshade_png, colour_png}) {
+    for (const fs::path& path : lm::write_pictures(out_dir, ground, shade)) {
         std::cout << "wrote " << path.string() << '\n';
     }
     std::cout << "level " << level << ", " << spacing_m << " m between points, " << ground.nx()
               << " x " << ground.ny() << " points, " << tiles.size() << " tiles\n";
 
-    // Enough tiles for a steady figure, whatever the size of the picture.
-    const int passes = 1 + 400 / static_cast<int>(patches.size());
+    // About 400 tiles, for a steady figure whatever the size of the picture.
+    const std::span<const lm::PatchId> timed =
+        std::span(patches).first(std::min<std::size_t>(patches.size(), 400));
+    const int passes = 1 + 400 / static_cast<int>(timed.size());
     lm::set_thread_count(1);
-    const double one_thread = milliseconds_per_tile(source, patches, passes);
+    const double one_thread = milliseconds_per_tile(source, timed, passes);
     lm::set_thread_count(0);
-    const double all_threads = milliseconds_per_tile(source, patches, passes);
+    const double all_threads = milliseconds_per_tile(source, timed, passes);
     std::cout << "time per tile: " << one_thread << " ms on one thread, " << all_threads
               << " ms on all\n";
     return 0;

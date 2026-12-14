@@ -148,6 +148,19 @@ void write_colour_png(const std::filesystem::path& path, const Field2D<double>& 
     write_png8(path, z.nx(), z.ny(), 3, colour_pixels(z, shade));
 }
 
+std::vector<std::filesystem::path> write_pictures(const std::filesystem::path& dir,
+                                                  const Field2D<double>& ground,
+                                                  const Field2D<double>& shade) {
+    std::filesystem::create_directories(dir);
+    const std::filesystem::path pgm = dir / "ground.pgm";
+    const std::filesystem::path hillshade_png = dir / "hillshade.png";
+    const std::filesystem::path colour_png = dir / "colour.png";
+    write_height_pgm(pgm, ground);
+    write_grey_png(hillshade_png, shade);
+    write_colour_png(colour_png, ground, shade);
+    return {pgm, pgm16_sidecar_path(pgm), hillshade_png, colour_png};
+}
+
 std::vector<std::filesystem::path> write_exports(const std::filesystem::path& dir,
                                                  const Field2D<double>& ground,
                                                  const Field2D<double>& sediment,
@@ -160,17 +173,10 @@ std::vector<std::filesystem::path> write_exports(const std::filesystem::path& di
         throw std::invalid_argument("write_exports: the fields differ in size");
     }
 
-    std::filesystem::create_directories(dir);
-    const std::filesystem::path pgm = dir / "ground.pgm";
-    const std::filesystem::path hillshade_png = dir / "hillshade.png";
-    const std::filesystem::path colour_png = dir / "colour.png";
+    std::vector<std::filesystem::path> written = write_pictures(dir, ground, shade);
     const std::filesystem::path config = dir / "config.toml";
-    write_height_pgm(pgm, ground);
-    write_grey_png(hillshade_png, shade);
-    write_colour_png(colour_png, ground, shade);
     write_text(config, config_text);
-    std::vector<std::filesystem::path> written{pgm, pgm16_sidecar_path(pgm), hillshade_png,
-                                               colour_png, config};
+    written.push_back(config);
 
     const std::filesystem::path loose = dir / "sediment.pgm";
     if (thickness.lo != 0.0 || thickness.hi != 0.0) {

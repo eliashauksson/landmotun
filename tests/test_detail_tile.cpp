@@ -223,11 +223,7 @@ TEST_CASE("a tile's next level is the coarser tile's own", "[detail][tile]") {
 
 TEST_CASE("above level -1 comes level 0's vertex", "[detail][tile]") {
     for (const DetailMap& map : maps()) {
-        lm::Field2D<double> water = map.ground;
-        for (std::size_t k = 0; k < water.size(); ++k) {
-            water.values()[k] = lm::drawn_water(map.fill.lake_depth.values()[k],
-                                                map.fill.sea.values()[k] != 0);
-        }
+        const lm::Field2D<double> water = map.water();
         const lm::LodView still{};  // top level 0, so nothing slides
         for (const lm::PatchId patch : some_patches(map, -1)) {
             const lm::Tile tile = lm::make_tile(map.source(), patch);

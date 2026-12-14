@@ -48,9 +48,16 @@ double mean_over_cell(int i, int j, int pieces, Value value) {
     return sum / (4.0 * pieces * pieces);
 }
 
-// The lattice cells along a cell of the finest octave of a level; 2 without octaves,
-// since the curved pieces meet the cells' mesh in quarters of a cell.
-int pieces_of(int level) { return level < -1 ? 1 << (-level - 1) : 2; }
+// The lattice cells along a cell of the finest octave of a level; 1 without octaves.
+int pieces_of(int level) { return 1 << (-level - 1); }
+
+// Requires the surface to keep the height of cell (i, j), which must be away from water.
+void check_mean(const DetailMap& map, int level, int i, int j) {
+    const lm::DetailGround surface = over_cell(map, level, i, j);
+    const double mean = mean_over_cell(
+        i, j, pieces_of(level), [&](double u, double v) { return surface.at(u, v).ground_m; });
+    REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
+}
 
 const std::vector<lm::CellIndex> nine_cells = {{0, 0},  {1, 12}, {5, 5},   {7, 19}, {12, 0},
                                                {12, 12}, {17, 3}, {20, 21}, {23, 23}};
@@ -80,11 +87,7 @@ TEST_CASE("the cells' mesh is level 0's vertices with straight triangles between
           "[detail]") {
     const DetailMap map = wet_map(24, 24, 100.0);
     const lm::DetailSource source = map.source();
-    lm::Field2D<double> water = map.ground;
-    for (std::size_t k = 0; k < water.size(); ++k) {
-        water.values()[k] = lm::drawn_water(map.fill.lake_depth.values()[k],
-                                            map.fill.sea.values()[k] != 0);
-    }
+    const lm::Field2D<double> water = map.water();
     const lm::LodView still{};  // top level 0, so nothing slides
     const lm::DetailGround surface(source, -1, {0, 0}, {23, 23});
     for (int j = 0; j < 24; ++j) {
@@ -133,7 +136,7 @@ TEST_CASE("a curved piece has its cell's height as mean, and no step or crease a
     const auto check_border = [&](auto height) {
         constexpr double near_side = -1e-13;
         REQUIRE_THAT(height(near_side), WithinAbs(height(0.0), 1e-9));
-        const double ahead = slope_from([&](double t) { return height(t); });
+        const double ahead = slope_from(height);
         const double behind =
             -slope_from([&](double t) { return height(t == 0.0 ? near_side : -t); });
         REQUIRE_THAT(ahead, WithinAbs(behind, 1e-8));
@@ -290,25 +293,18 @@ TEST_CASE("every octave has a mean of 0 over every cell", "[detail]") {
 }
 
 TEST_CASE("the surface keeps the mean of every cell away from water", "[detail]") {
-    const auto check = [](const DetailMap& map, int level, int i, int j) {
-        const lm::DetailGround surface = over_cell(map, level, i, j);
-        const double mean = mean_over_cell(i, j, pieces_of(level), [&](double u, double v) {
-            return surface.at(u, v).ground_m;
-        });
-        REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
-    };
     const DetailMap fine = rough_map(24, 24, 12.5);
     for (int level = -1; level >= lm::detail_finest_level(12.5); --level) {
         for (int j = 0; j < 24; ++j) {
             for (int i = 0; i < 24; ++i) {
-                check(fine, level, i, j);
+                check_mean(fine, level, i, j);
             }
         }
     }
     const DetailMap rough = rough_map(24, 24, 100.0);
     for (int level = -1; level >= lm::detail_finest_level(100.0); --level) {
         for (const lm::CellIndex at : nine_cells) {
-            check(rough, level, at.i, at.j);
+            check_mean(rough, level, at.i, at.j);
         }
     }
 }
@@ -326,12 +322,7 @@ TEST_CASE("the surface keeps the means of a simulated map", "[detail]") {
                 }
                 ++checked;
                 for (int level = -1; level >= -4; --level) {
-                    const lm::DetailGround surface = over_cell(map, level, i, j);
-                    const double mean =
-                        mean_over_cell(i, j, pieces_of(level), [&](double u, double v) {
-                            return surface.at(u, v).ground_m;
-                        });
-                    REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
+                    check_mean(map, level, i, j);
                 }
             }
         }

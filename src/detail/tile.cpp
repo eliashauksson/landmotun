@@ -12,8 +12,6 @@
 namespace lm {
 namespace {
 
-double mix(double a, double b, double t) { return a + t * (b - a); }
-
 // The vertex indices of a patch along one axis.
 struct Indices {
     int first;
@@ -61,11 +59,14 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
                          std::min(along_y.last + 2, along_y.end)};
     const auto place = [&](int kx, int ky) { return vec2{kx * spacing, ky * spacing}; };
     const DetailGround surface(source, level, place(first.i, first.j), place(last.i, last.j));
+    std::vector<GroundPoint> points;
     Field2D<double> ground(last.i - first.i + 1, last.j - first.j + 1, cells.dx() * spacing);
+    points.reserve(ground.size());
     for (int row = 0; row < ground.ny(); ++row) {
         for (int column = 0; column < ground.nx(); ++column) {
             const vec2 at = place(first.i + column, first.j + row);
-            ground(column, row) = surface.at(at.x, at.y).ground_m;
+            points.push_back(surface.at(at.x, at.y));
+            ground(column, row) = points.back().ground_m;
         }
     }
 
@@ -76,7 +77,7 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
             const int kx = along_x.at(column);
             const int ky = along_y.at(row);
             const vec2 at = place(kx, ky);
-            const GroundPoint point = surface.at(at.x, at.y);
+            const GroundPoint& point = points[ground.index(kx - first.i, ky - first.j)];
             const double d = surface.dryness(at.x, at.y);
             const vec2 of_cells = surface.cells_slopes(at.x, at.y);
             const auto values = [&](const GroundPoint& p, int stride) {

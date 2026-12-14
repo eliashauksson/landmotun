@@ -12,10 +12,6 @@ namespace {
 // conversion to int64 (including ix + 1) is safe.
 constexpr double coordinate_limit = 0x1.0p52;
 
-constexpr double fade(double t) { return t * t * t * (t * (t * 6.0 - 15.0) + 10.0); }
-
-constexpr double blend(double a, double b, double t) { return a + t * (b - a); }
-
 // Dot product of the gradient at lattice point (ix, iy) with the offset
 // (dx, dy) from that point to the sample.
 double corner(std::int64_t ix, std::int64_t iy, std::uint64_t seed, double dx, double dy) {
@@ -55,8 +51,7 @@ double gradient_noise2(double x, double y, std::uint64_t seed) {
     const double n01 = corner(ix, iy + 1, seed, fx, fy - 1.0);
     const double n11 = corner(ix + 1, iy + 1, seed, fx - 1.0, fy - 1.0);
 
-    const double u = fade(fx);
-    return blend(blend(n00, n10, u), blend(n01, n11, u), fade(fy));
+    return noise_blend(n00, n10, n01, n11, fx, fy);
 }
 
 double gradient_noise2_m(double x_m, double y_m, double wavelength_m, std::uint64_t seed) {

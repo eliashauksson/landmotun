@@ -74,7 +74,7 @@ PatchVertex level_vertex(const Field2D<double>& z, const Field2D<double>& water,
             .water_depth_m = vertex_water_depth(z, water, index.i, index.j, stride),
             .slope_x = slopes.x,
             .slope_y = slopes.y,
-            .sand = std::clamp(sediment(i, j) / sand_full_m, 0.0, 1.0)};
+            .sand = sand_share(sediment(i, j))};
 }
 
 }  // namespace

@@ -206,18 +206,19 @@ Execute session 2026-12-14 (Opus).
 
 **The cell grid showed in steep ground, and the curved pieces were changed for it.** As first planned the pieces shared only heights at cell borders. At level -7 in the valley of `out/s46/world.lmsnap` (cells 278 338 to 282 342) straight creases followed the borders: between dry cells of that world the slope jumped there by 0.006 at the median, 0.13 at the 99th percentile and 0.58 at most. The session stopped and told the user, who chose the quartic above. The creases are gone (`out/s46/look/closeup_before.png` and `closeup.png`); a soft lighter band is left along some borders on the steepest walls.
 
-What it costs, on the default map after 990 kyr, cells with only land in their 5 x 5, before and after: the surface at a cell's centre is off the cell's height by 2.7 and 3.7 m rms, 38 and 53 m at worst (the jump where level 0 hands over to level -1, S46a); 1.4 and 1.9 % of the cells go more than 0.5 m below all 25 cells around, by 17 and 21 m at worst. The lowest point below a cell's own height is the same (57 m at the 99th percentile, 120 m at worst). A tile takes up to 0.1 ms more.
+What it costs, on the default map after 990 kyr, cells with only land in their 5 x 5, before and after: the surface at a cell's centre is off the cell's height by 2.7 and 3.7 m rms, 38 and 53 m at worst (the jump where level 0 hands over to level -1, S46a); 1.4 and 1.9 % of the cells go more than 0.5 m below all 25 cells around, by 17 and 21 m at worst. The lowest point below a cell's own height is the same (57 m at the 99th percentile, 120 m at worst). A tile took up to 0.1 ms more.
 
 Differences from the plan:
 
 - `curved_piece` and the octave are members of a class `DetailGround` (one level over one box), which both `detail_point` and `make_tile` use, so their bits agree by construction.
 - `core/view3d.hpp` gained `mesh_slopes`, which `level_vertex` now uses too, with the same arithmetic. The plan had nothing else change there.
+- The fade and blend of `sim/noise.cpp` moved to `noise_blend` in `sim/noise.hpp`, which detail calls; the frozen definition and its bits are the same. `sand_share` (`core/view3d.hpp`) and `write_pictures` (`io/preview.hpp`) are likewise split out for two users.
 - "No libm" does not hold for the roughness: its slope comes from `mesh_normal`, which uses `std::hypot`. The header says so.
 - The surface is defined to the far borders of the last cells, but not on them; what is drawn ends at the last centres.
 
 Measured:
 
-- Time per tile on one thread, release, 100 m cells: 0.43, 0.46, 0.50, 0.55, 0.63, 0.68 and 0.72 ms at levels -1 to -7.
+- Time per tile on one thread, release, 100 m cells: 0.32, 0.33, 0.35, 0.38, 0.44, 0.46 and 0.48 ms at levels -1 to -7, after `/simplify` found that every vertex was worked out twice (0.43 to 0.72 ms before).
 - Worst distance of a cell's vertex mean from its height on the rough grid's nine cells, levels -1 to -7: 6.1, 1.3, 0.32, 0.078, 0.020, 0.0049, 0.0012 m.
 - With TIED broken on purpose the four tests of the mean fail.
 - Pictures: `out/s46/look/hillshades.png` (four places at -3 and -7).

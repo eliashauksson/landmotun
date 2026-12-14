@@ -23,7 +23,15 @@ struct DetailMap {
     lm::DepressionFill fill;
 
     lm::DetailSource source() const { return lm::detail_source(world, ground, fill); }
-    bool wet(int i, int j) const { return fill.sea(i, j) != 0 || fill.lake_depth(i, j) > 0.0; }
+    // The drawn water value of every cell.
+    lm::Field2D<double> water() const {
+        lm::Field2D<double> values = ground;
+        for (std::size_t k = 0; k < values.size(); ++k) {
+            values.values()[k] =
+                lm::drawn_water(fill.lake_depth.values()[k], fill.sea.values()[k] != 0);
+        }
+        return values;
+    }
     // Whether a cell of the (2 r + 1)^2 around (i, j) is drawn as water.
     bool wet_within(int i, int j, int r) const {
         for (int nj = j - r; nj <= j + r; ++nj) {
