@@ -42,6 +42,8 @@ enum class Branch : std::size_t {
                    // coarser patch touches it
     held_to_cells,  // the same at level -1
     held_corner,   // either, with a corner that only a patch diagonally beside holds
+    fine_water_beyond,  // water of a patch below level 0 where the cells' mesh is dry
+    fine_land_beyond,   // the reverse
     count
 };
 

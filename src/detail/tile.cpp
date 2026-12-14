@@ -53,6 +53,15 @@ double level_margin_m(HeightRange cells, double dx_m, int level) {
 constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(),
                                  .max_m = -std::numeric_limits<double>::infinity()};
 
+// The bound of a level made from cells of these heights, near water of these drawn levels:
+// held ground and water are between the free ground and those, a cap shore_least_depth_m
+// below them.
+HeightRange surface_bound(HeightRange heights, HeightRange water, double dx_m, int level) {
+    const double margin = level_margin_m(heights, dx_m, level);
+    return {.min_m = std::min(heights.min_m - margin, water.min_m - shore_least_depth_m),
+            .max_m = std::max(heights.max_m + margin, water.max_m)};
+}
+
 }  // namespace
 
 Tile make_tile(const DetailSource& source, PatchId patch) {
@@ -86,31 +95,31 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
         for (int column = 0; column <= patch_quads; ++column) {
             const int kx = along_x.at(column);
             const int ky = along_y.at(row);
-            const vec2 at = place(kx, ky);
             const GroundPoint& point = points[ground.index(kx - first.i, ky - first.j)];
-            const double d = surface.dryness(at.x, at.y);
-            const vec2 of_cells = surface.cells_slopes(at.x, at.y);
-            const auto values = [&](const GroundPoint& p, int stride) {
-                const vec2 fine = mesh_slopes(ground, kx - first.i, ky - first.j, stride);
-                return TileValues{.ground_m = p.ground_m,
-                                  .level_m = p.level_m,
-                                  .water_depth_m = p.water_depth_m,
-                                  .sand = p.sand,
-                                  .slope_x = mix(of_cells.x, fine.x, d),
-                                  .slope_y = mix(of_cells.y, fine.y, d)};
+            // The slopes from the vertices `stride` away.
+            const auto values = [&](int stride) {
+                const vec2 slopes = mesh_slopes(ground, kx - first.i, ky - first.j, stride);
+                return TileValues{.ground_m = point.ground_m,
+                                  .level_m = point.level_m,
+                                  .water_depth_m = point.water_depth_m,
+                                  .sand = point.sand,
+                                  .slope_x = slopes.x,
+                                  .slope_y = slopes.y};
             };
-            TileVertex vertex{.own = values(point, 1), .next = {}};
+            TileVertex vertex{.own = values(1), .next = {}};
             include(tile.levels, vertex.own.level_m);
             if (kx % 2 == 0 && ky % 2 == 0) {
                 if (level < -1) {
-                    // LEVELS: the ground is that of level K + 1 already, here and at
+                    // LEVELS: the surface is that of level K + 1 already, here and at
                     // the vertices two away.
-                    vertex.next = values(point, 2);
+                    vertex.next = values(2);
                 } else {
                     // A cell's centre, where its mesh is the cell's own values.
+                    const vec2 at = place(kx, ky);
                     const GroundPoint cell = surface.cells_mesh(at.x, at.y);
+                    const vec2 slopes = surface.cells_slopes(at.x, at.y);
                     vertex.next = {cell.ground_m, cell.level_m, cell.water_depth_m,
-                                   cell.sand,     of_cells.x,   of_cells.y};
+                                   cell.sand,     slopes.x,     slopes.y};
                 }
                 include(tile.levels, vertex.next.level_m);
             }
@@ -168,15 +177,14 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     const Indices along_x = indices_of(patch.x, ground.nx(), patch.level);
     const Indices along_y = indices_of(patch.y, ground.ny(), patch.level);
     const double spacing = std::ldexp(1.0, patch.level);
-    // The cells that a curved piece or a square of the patch reads.
     const auto from = [&](int k) {
         return std::max(static_cast<int>(std::floor(k * spacing)) - 2, 0);
     };
     const auto to = [&](int k, int n) {
         return std::min(static_cast<int>(std::ceil(k * spacing)) + 2, n - 1);
     };
-    // Away from water the ground is between G0 and B, plus the octaves. In a square with
-    // water it is the cells' mesh, so between drawn levels.
+    // The free ground is within the margin of the cells that a curved piece reads, up to two
+    // away, and the levels L of the squares' corners come from the wet cells beside those.
     HeightRange heights = no_heights;
     HeightRange levels = no_heights;
     for (int j = from(along_y.first); j <= to(along_y.last, ground.ny()); ++j) {
@@ -184,20 +192,22 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
             const std::size_t k = ground.index(i, j);
             const double z = ground.values()[k];
             include(heights, z);
-            include(levels, drawn_level(z, drawn_water(source.lake_depth->values()[k],
-                                                       source.sea->values()[k] != 0)));
+            const double water =
+                drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+            if (water != 0.0) {
+                include(levels, drawn_level(z, water));
+            }
         }
     }
-    const double margin = level_margin_m(heights, ground.dx(), patch.level);
-    return {.min_m = std::min(heights.min_m - margin, levels.min_m),
-            .max_m = std::max(heights.max_m + margin, levels.max_m)};
+    return surface_bound(heights, levels, ground.dx(), patch.level);
 }
 
 HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
-    // A lake's surface is below the highest ground, and the sea's is at sea level.
-    const double margin = level_margin_m(elevations, dx_m, level);
-    return {.min_m = std::min(elevations.min_m - margin, sea_level_m),
-            .max_m = std::max(elevations.max_m + margin, sea_level_m)};
+    // A lake's surface is between the lowest and the highest ground, and the sea's is at
+    // sea level.
+    HeightRange levels = elevations;
+    include(levels, sea_level_m);
+    return surface_bound(elevations, levels, dx_m, level);
 }
 
 }  // namespace lm

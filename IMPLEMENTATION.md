@@ -876,7 +876,10 @@ Added 2026-12-14 after the user tried S46a; built before S46b.
 
 ### S46b: Shores
 - **Tasks:** lake and sea shores on the finer ground: where the water ends between a wet cell and a dry one, and the water surface seen close up.
-- **Decide at the start:** whether water becomes a surface of its own over the refined ground (today the terrain mesh itself is drawn at the water level and a fragment is water where the interpolated depth is above 0: `drawn_level` and `vertex_water_depth`, which both exist twice); how refined ground stays below the water on wet cells and above it on dry ones while keeping the mean; what the shallow-lake rule (no lake under 0.5 m is drawn) means close up.
+- **Decided (2026-12-14, `docs/plans/s46b-plan.md`; the rules are SHORES in `detail/ground.hpp`):**
+  - Water stays part of the ground mesh, with no surface of its own. Below level 0 the water depth is taken at every fine vertex, so the shaders do not change.
+  - The ground is free, and held only where needed: the curved pieces and the noise run up to the water and under it. Water never stands further than half a cell from a wet cell, nor dry ground further than that from a dry one; where the free ground would break this it is held to the water level, and such a cell loses its mean.
+  - The shallow-lake rule is the same on every level: a lake cell under 0.5 m is dry ground close up too, held at the water's level beside drawn water.
 - **Watch out for:** a dry cell between two water levels; both views must still agree on what is sea (one water texture); pits in filled lake beds come and go from step to step (Known limits), and their shores with them.
 - **Tests:** no water further than a stated distance into a cell that is dry in the simulation, and no dry ground further than that into a wet one; a lake's surface is level; shores continue across tiles and levels; the cell's mean still holds; a `--check-shading` scene with a shore at a refined level, shown to fail when broken.
 - **Done when:** the tests pass and you have followed a lake shore and a coast close up.

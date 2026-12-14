@@ -64,6 +64,8 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
                                          view.viewport);
     if (detail != nullptr) {
         finest_level_ = lm::detail_finest_level(dx_);
+        cells_.emplace(*detail, -1, lm::vec2{0.0, 0.0},
+                       lm::vec2{extent.nx - 1.0, extent.ny - 1.0});
     }
     std::vector<lm::PatchId> fine;
     std::vector<unsigned> coarser;  // the fine patches' bits
@@ -363,6 +365,12 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         mark(pixel.shows, Branch::coarse);
     } else if (triangle.level < 0) {
         mark(pixel.shows, Branch::fine);
+        const bool wet = water_depth > 0.0;
+        const lm::GroundPoint of_cells = cells_->cells_mesh(anchor_.i + position.x / dx_,
+                                                            anchor_.j + position.y / dx_);
+        if (wet != (of_cells.water_depth_m > 0.0)) {
+            mark(pixel.shows, wet ? Branch::fine_water_beyond : Branch::fine_land_beyond);
+        }
         if (sliding) {
             mark(pixel.shows, Branch::fine_sliding);
         }

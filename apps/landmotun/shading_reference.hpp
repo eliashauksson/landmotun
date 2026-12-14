@@ -95,6 +95,7 @@ private:
     lm::vec3 eye_;  // relative to the anchor
     double inverse_land_height_ = 0.0;
     int finest_level_ = 0;
+    std::optional<lm::DetailGround> cells_;  // the whole map's, for its cells' mesh
     lm::Field2D<double> water_;       // water values
     lm::Field2D<std::uint8_t> links_;  // river link bytes
     std::vector<Vertex> vertices_;
