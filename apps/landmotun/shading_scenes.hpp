@@ -47,6 +47,14 @@ enum class Branch : std::size_t {
     count
 };
 
+// How the tiles of a scene's finer ground come to be there.
+enum class SceneTiles {
+    settled,  // made by the frames; compared once none is missing
+    missing,  // the same, compared before that
+    filled,   // made ahead for the view and adopted, as for a picture of a run; the first
+              // frame is compared
+};
+
 struct SceneView {
     lm::OrbitCamera camera;  // target.z is a drawn height
     double exaggeration = 1.0;
@@ -63,7 +71,7 @@ struct Scene {
     // With this ground and sediment, if the view shows ground finer than the cells.
     std::optional<lm::World> world;
     bool rivers = false;     // whether the river overlay is on
-    bool tiles_missing = false;  // compared while its tiles are made, not once they are
+    SceneTiles tiles = SceneTiles::settled;
     std::vector<SceneView> views;
     std::vector<Branch> needs;
 };

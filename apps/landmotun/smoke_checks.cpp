@@ -476,8 +476,7 @@ Smoke::Verdict Smoke::check_home_3d() {
     if (phase_ == 0) {
         press(SDLK_HOME, SDL_SCANCODE_HOME, [this]() -> std::optional<std::string> {
             ViewState expected = views();
-            fit_camera(expected, controls().map, shows_detail(expected, controls()), f_->map,
-                       f_->size.viewport);
+            fit_camera(expected, controls().map, f_->map, f_->size.viewport);
             return same(views().camera, expected.camera) &&
                            views().target_level_m == expected.target_level_m
                        ? std::nullopt

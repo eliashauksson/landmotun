@@ -8,12 +8,14 @@
 //
 // Each camera is measured with the cells alone and with the ground between them, whose
 // tiles are made anew for it. Then what those tiles cost: the time of a frame's, and
-// how turning and the wheel keep up.
+// how turning and the wheel keep up. Last, how fast the map plays (run_times.hpp).
 #pragma once
 
+#include "core/config.hpp"
 #include "render/map_view.hpp"
 #include "session/map_data.hpp"
 
-// map and data are the same map. Prints a table, one line a camera, and returns the
-// exit status, 0.
-int frame_times(const lm::MapRenderer& map, const lm::MapData& data);
+// map and data are the same map, made from settings. Prints a table, one line a camera,
+// then the others, and returns the exit status, 0.
+int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+                const lm::Config& settings);

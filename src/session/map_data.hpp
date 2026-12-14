@@ -11,6 +11,7 @@
 
 #include "core/config.hpp"
 #include "core/field2d.hpp"
+#include "detail/ground.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/world.hpp"
@@ -35,6 +36,9 @@ struct MapData {
     std::shared_ptr<const GroundWater> water;
     LakeSummary lakes;  // of water->fill
 };
+
+// What the map's finer ground is made from; it points into the map.
+DetailSource detail_of(const MapData& map);
 
 // Puts water on the map: sets water, with the unused parts of its routing
 // freed, and lakes. water must be ground_water of map.elevation with

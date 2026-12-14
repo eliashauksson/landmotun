@@ -323,16 +323,27 @@ Scene depth_scene() {
 Scene missing_scene() {
     Scene scene = fine_scene();
     scene.name = "tiles missing";
-    scene.tiles_missing = true;
+    scene.tiles = SceneTiles::missing;
     scene.views = {scene.views[0], scene.views[4]};
     scene.needs = {Branch::land, Branch::fine, Branch::held, Branch::held_to_cells,
                    Branch::held_corner, Branch::from_cells};
     return scene;
 }
 
+// The finer ground as a picture of a run brings it: low from 60 m, where a tile read from
+// another's slot shows, and over the sea's shore.
+Scene filled_scene() {
+    Scene scene = fine_scene();
+    scene.name = "finer ground, filled";
+    scene.tiles = SceneTiles::filled;
+    scene.views = {scene.views[0], scene.views[3]};
+    scene.needs = {Branch::land, Branch::water, Branch::fine, Branch::finest};
+    return scene;
+}
+
 }  // namespace
 
 std::vector<Scene> shading_scenes() {
-    return {slopes_scene(),   water_scene(), river_scene(),   haze_scene(), mesh_scene(),
-            sediment_scene(), fine_scene(),  missing_scene(), depth_scene()};
+    return {slopes_scene(), water_scene(),   river_scene(),  haze_scene(), mesh_scene(),
+            sediment_scene(), fine_scene(), missing_scene(), filled_scene(), depth_scene()};
 }

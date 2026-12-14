@@ -47,11 +47,6 @@ struct ControlsState {
     lm::SimThread sim;
 };
 
-// Whether the 3D view draws the ground finer than the cells: not while a run plays, as
-// every picture of it would need new tiles. The camera's functions (view_camera.hpp)
-// take it as detail.
-bool shows_detail(const ViewState& views, const ControlsState& state);
-
 // What the panel's switch does: turns detail on or off and seats the target anew.
 void switch_detail(ViewState& views, const ControlsState& state, bool on);
 

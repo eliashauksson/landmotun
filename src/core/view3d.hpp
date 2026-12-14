@@ -249,6 +249,9 @@ struct HeightRange {
     double max_m = 0.0;
 };
 
+// The lowest and the highest value of a field that is not empty.
+HeightRange height_range(const Field2D<double>& z);
+
 // The range of drawn heights on a map whose ground spans elevations.
 HeightRange shown_heights(HeightRange elevations, double exaggeration);
 

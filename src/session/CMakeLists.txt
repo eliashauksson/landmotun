@@ -1,5 +1,6 @@
 # lm_session: a running map and the worker thread that steps it, for the app.
-# Depends on lm_core, lm_sim and lm_io, never SDL or GL, so the tests use it.
+# Depends on lm_core, lm_sim, lm_detail (a picture's tiles) and lm_io, never SDL or GL,
+# so the tests use it.
 find_package(Threads REQUIRED)
 
 add_library(lm_session STATIC
@@ -10,5 +11,5 @@ add_library(lm_session STATIC
     sim_thread.hpp)
 
 target_link_libraries(lm_session
-    PUBLIC lm_core lm_sim Threads::Threads
+    PUBLIC lm_core lm_sim lm_detail Threads::Threads
     PRIVATE lm_io lm_options)

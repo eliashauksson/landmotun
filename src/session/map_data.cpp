@@ -19,6 +19,10 @@ std::string boundary_text(const BoundaryConfig& boundary) {
 
 }  // namespace
 
+DetailSource detail_of(const MapData& map) {
+    return detail_source(map.world, map.elevation, map.water->fill);
+}
+
 void show_water(MapData& map, GroundWater water) {
     // Move-assigned from new ones, which frees the memory.
     water.routing.surface = Field2D<double>();

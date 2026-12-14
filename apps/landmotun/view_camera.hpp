@@ -1,14 +1,15 @@
 // What the app's views look at, and where the 3D camera stands on the ground.
-// detail is whether the ground finer than the cells is drawn (shows_detail,
-// controls.hpp), and map the map last uploaded.
+// map is always the map last uploaded.
 #pragma once
+
+#include <optional>
 
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
-#include "detail/ground.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
 #include "session/map_data.hpp"
+#include "session/sim_thread.hpp"
 
 enum class ViewMode { map_2d, terrain_3d };
 
@@ -28,23 +29,20 @@ struct ViewState {
     bool camera_fitted = false;  // false until camera shows the current grid
 };
 
-// What the map's finer ground is made from.
-lm::DetailSource detail_of(const lm::MapData& map);
-
 // lm::drawn_level_at of the map: in true metres, on this level below 0, or of the cells
 // from 0 up.
 double level_at(const lm::MapData& map, int level, lm::WorldPoint place);
 
 // Sets views.target_level_m to the drawn level of the ground under the camera's target,
 // or at the mesh's nearest point for a target outside it: at the finest level there is
-// with detail, else of the cells. The finest, since the target is set once and the
+// with views.detail, else of the cells. The finest, since the target is set once and the
 // coarser levels are soon gone.
-void seat_target(ViewState& views, const lm::MapData& map, bool detail);
+void seat_target(ViewState& views, const lm::MapData& map);
 
 // Points the camera at the whole map as drawn with views.exaggeration
 // (lm::fit_orbit), with the target on the ground, as seat_target puts it.
-void fit_camera(ViewState& views, const lm::MapData& map, bool detail,
-                const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+                lm::ViewportPx viewport);
 
 // How near and far the wheel takes the camera from its target, on this map as drawn
 // with views.exaggeration.
@@ -53,8 +51,13 @@ lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& ren
 
 // Readies the camera for a frame: fits it if it does not yet show this grid, draws its
 // target's height (views.target_level_m) with the exaggeration, and lifts it as far as
-// its eye needs to stay above the ground (lm::eye_lift). That is the ground at the level
+// its eye needs to stay above the ground (lm::lifted). That is the ground at the level
 // of the patch drawn nearest to the eye in the last frame (views.drawn), which can be
 // metres above the finest while tiles are missing.
-void update_camera(ViewState& views, const lm::MapData& map, bool detail,
-                   const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+void update_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+                   lm::ViewportPx viewport);
+
+// What the next pictures of a run are to bring detail for (lm::SimThread::want_detail):
+// the view of the frame just drawn, or nothing if it drew the cells alone by choice, in 2D
+// or for want of room on the GPU.
+std::optional<lm::WantedDetail> wanted_detail(const ViewState& views, lm::ViewportPx viewport);

@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
@@ -15,6 +17,9 @@
 
 #include "core/hash.hpp"
 #include "core/units.hpp"
+#include "core/view3d.hpp"
+#include "detail/tile_cache.hpp"
+#include "detail_maps.hpp"
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
@@ -86,6 +91,38 @@ World run_alone(const lm::Config& config, std::int64_t steps, lm::CommandQueue c
     const lm::RunSettings settings = lm::run_settings(config);
     lm::run(world, commands, settings.boundary, settings.processes, settings.dt_s, steps);
     return world;
+}
+
+// On a place of the check map, whose cells are 800 m wide.
+lm::WantedDetail camera_over(double x_m, double y_m) {
+    lm::WantedDetail wanted;
+    wanted.near_level = -2;
+    lm::DetailCamera& seen = wanted.seen;
+    seen.camera.target = {x_m, y_m, 60.0};
+    seen.camera.azimuth_deg = 20.0;
+    seen.camera.elevation_deg = 25.0;
+    seen.camera.distance_m = 3000.0;  // for few tiles
+    seen.viewport = {160, 120};
+    return wanted;
+}
+
+// Whether the picture's detail is what fill makes of its own map for this view, raised
+// over its own ground: the same tiles, bit for bit, in the same slots.
+bool has_own_detail(const lm::Picture& picture, const lm::WantedDetail& wanted) {
+    const lm::MapData& map = picture.map;
+    lm::DetailCamera camera = wanted.seen;
+    camera.camera = lm::lifted(camera.camera, lm::detail_of(map), wanted.near_level,
+                               camera.exaggeration);
+    lm::TileCache cache;
+    const std::vector<lm::DetailFrame::Made> expected =
+        cache.fill(lm::detail_of(map), lm::detail_view(camera, lm::map_extent(map.elevation),
+                                                       lm::height_range(map.elevation)));
+    REQUIRE(!expected.empty());
+    return picture.detail && picture.detail->cache.size() == expected.size() &&
+           std::ranges::equal(picture.detail->tiles, expected,
+                              [](const auto& a, const auto& b) {
+                                  return a.slot == b.slot && same_tile(a.tile, b.tile);
+                              });
 }
 
 std::string file_bytes(const fs::path& path) {
@@ -288,6 +325,110 @@ TEST_CASE("sim thread: pictures taken during a run are whole", "[session]") {
         return last >= 20;
     });
     REQUIRE(pictures > 1);
+}
+
+TEST_CASE("sim thread: a picture brings the detail of its own map if it is wanted",
+          "[session]") {
+    const lm::Config config = check_config();
+    const lm::RunSettings settings = lm::run_settings(config);
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    Seen seen;
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE_FALSE(seen.picture->detail);
+    REQUIRE(seen.picture->detail_s == 0.0);
+    REQUIRE(seen.picture->since_last_s == 0.0);
+
+    const double middle_m = 0.5 * config.map.nx * config.map.dx_m();
+    const lm::WantedDetail camera = camera_over(middle_m, middle_m);
+    sim.want_detail(camera);
+    sim.play(settings);
+    // Looked at once the run has ended, so that they are taken as soon as they come.
+    std::vector<lm::Picture> pictures;
+    poll_until(sim, seen, [&] {
+        if (seen.picture && seen.picture->detail) {
+            REQUIRE(seen.status.playing);
+            pictures.push_back(std::move(*seen.picture));
+        }
+        seen.picture.reset();
+        return pictures.size() == 4;
+    });
+    sim.pause();
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    for (std::size_t k = 0; k < pictures.size(); ++k) {
+        REQUIRE(has_own_detail(pictures[k], camera));
+        REQUIRE(pictures[k].detail_s > 0.0);
+        if (k > 0) {  // RARER
+            REQUIRE(pictures[k].since_last_s >= pictures[k - 1].detail_s);
+        }
+    }
+
+    // A single step's picture has it too, here from an eye that the ground holds up, and
+    // the world is the one without it.
+    lm::WantedDetail sunk = camera;
+    sunk.seen.camera.target.z = -5000.0;
+    sim.want_detail(sunk);
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE(has_own_detail(*seen.picture, sunk));
+    REQUIRE(seen.picture->steps == seen.status.steps);
+    check_same(seen.picture->map.world, run_alone(config, seen.status.steps));
+
+    sim.want_detail(std::nullopt);
+    sim.step(settings);
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE_FALSE(seen.picture->detail);
+}
+
+// After a picture with detail the next one is held back, and then waits for no step.
+TEST_CASE("sim thread: a run that waits for its next step still shows the last one",
+          "[session]") {
+    const lm::Config config = check_config();
+    SimThread sim;
+    const double middle_m = 0.5 * config.map.nx * config.map.dx_m();
+    sim.want_detail(camera_over(middle_m, middle_m));
+    sim.adopt(lm::generate_world(config));
+    sim.play(lm::run_settings(config));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.picture && seen.status.steps > seen.picture->steps; });
+    sim.set_max_steps_per_second(1e-300);
+    std::int64_t steps = 0;
+    poll_until(sim, seen, [&] {
+        // Twice the same: a step that was under way has been counted.
+        return std::exchange(steps, seen.status.steps) == steps &&
+               seen.picture->steps == seen.status.steps;
+    });
+    REQUIRE(seen.status.playing);
+    REQUIRE(seen.errors.empty());
+}
+
+TEST_CASE("sim thread: a camera wanted for one map does for another", "[session]") {
+    const lm::Config config = check_config();
+    lm::Config other = config;
+    other.map.nx = 40;
+    other.map.ny = 30;
+    other.map.width_m = 0.3 * config.map.width_m;
+    // In view of both maps, but with its target beyond the other one.
+    lm::WantedDetail camera =
+        camera_over(other.map.nx * other.map.dx_m() + 50.0, 0.5 * other.map.ny * other.map.dx_m());
+    camera.seen.camera.azimuth_deg = 270.0;
+    SimThread sim;
+    sim.adopt(lm::generate_world(config));
+    sim.want_detail(camera);
+    Seen seen;
+    sim.step(lm::run_settings(config));
+    wait_idle(sim, seen);
+    REQUIRE(has_own_detail(*seen.picture, camera));
+
+    sim.adopt(lm::generate_world(other));
+    sim.step(lm::run_settings(other));
+    poll_until(sim, seen, [&] { return seen.status.idle && seen.status.steps == 1; });
+    REQUIRE(seen.errors.empty());
+    REQUIRE(seen.picture->map.elevation.nx() == 40);
+    REQUIRE(has_own_detail(*seen.picture, camera));
 }
 
 TEST_CASE("sim thread: a limited run keeps to its rate and can be stopped", "[session]") {

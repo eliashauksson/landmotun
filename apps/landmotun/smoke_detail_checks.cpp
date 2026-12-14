@@ -12,6 +12,8 @@ constexpr int most_detail_frames = 300;
 // A drag from the window's middle that ends at the lowest elevation, inside the window:
 // with the pointer outside it, Dear ImGui would read the real one.
 constexpr float to_lowest_px = -360.0f;
+// From there to a steep look down.
+constexpr float to_look_down_px = 200.0f;
 
 }  // namespace
 
@@ -90,36 +92,90 @@ Smoke::Verdict Smoke::check_detail_switch() {
     }
 }
 
+// At the closest distance, where the finest level is drawn. The land moves by metres from
+// picture to picture, so the eye is raised over some of them (lm::lifted).
 Smoke::Verdict Smoke::check_detail_during_run() {
-    const lm::DrawStats& drawn = views().drawn;
+    const lm::DetailStats& detail = views().drawn.detail;
+    const auto& last = controls().run.last;
+    const bool new_picture =
+        std::exchange(detail_generation_, f_->map.generation()) != f_->map.generation();
+    const std::string picture = "picture " + std::to_string(detail_pictures_ + 1);
     switch (phase_) {
         case 0:
-            start_run(controls());
-            baseline_steps_ = shown_steps();
+            queue(move_to(map_point()));
+            queue(button_step(SDL_BUTTON_LEFT, true));
+            queue(move_by(0.0f, to_look_down_px));
+            queue(button_step(SDL_BUTTON_LEFT, false));
             phase_ = 1;
-            return wait("the run to start");
-        case 1:
-            if (!controls().run.status.playing) {
-                return wait("the run to start");
+            return wait("the events");
+        case 1: {
+            if (views().camera.elevation_deg < 30.0) {
+                return fail("the drag left the camera at " + num(views().camera.elevation_deg) +
+                            " degrees; the script is void");
             }
-            if (drawn.detail.near_level < 0 || drawn.detail.needed != 0) {
-                return fail("a frame of the run went to level " +
-                            std::to_string(drawn.detail.near_level));
+            const Verdict verdict = wait_for_finest();
+            if (verdict.kind != Verdict::Kind::passed) {
+                return verdict;
             }
-            if (shown_steps() < baseline_steps_ + 3) {
-                return wait("3 steps shown while playing");
-            }
-            controls().sim.pause();
+            start_run(controls());
+            detail_pictures_ = 0;
             phase_ = 2;
-            return wait("the run to stop");
+            return wait("the run's pictures");
+        }
         case 2:
+            if (!new_picture) {
+                return wait(picture);
+            }
+            // The first one may have been begun before this view was wanted.
+            if (detail_pictures_ > 0 &&
+                (!detail.settled() || detail.made != 0 || detail.near_level != finest_level())) {
+                return fail("the first frame of " + picture + " went to level " +
+                            std::to_string(detail.near_level) + ", made " +
+                            std::to_string(detail.made) + " tiles and missed " +
+                            std::to_string(detail.missing) + " of " +
+                            std::to_string(detail.needed));
+            }
+            if (++detail_pictures_ <= 3) {
+                return wait(picture);
+            }
+            detail_tiles_ = last->tiles;
+            switch_detail(views(), controls(), false);
+            detail_pictures_ = 0;
+            phase_ = 3;
+            return wait("a picture without tiles");
+        case 3:
+            if (detail.near_level < 0 || detail.needed != 0 || detail.made != 0) {
+                return fail("detail is off, but a frame of the run went to level " +
+                            std::to_string(detail.near_level));
+            }
+            if (!new_picture) {
+                return wait("a picture without tiles");
+            }
+            // Two can have been begun before the worker heard of the switch.
+            if (last->tiles != 0) {
+                return ++detail_pictures_ <= 2
+                           ? wait("a picture without tiles")
+                           : fail("detail is off, but " + picture + " since then brought " +
+                                  std::to_string(last->tiles) + " tiles");
+            }
+            switch_detail(views(), controls(), true);
+            controls().sim.pause();
+            phase_ = 4;
+            return wait("the run to stop");
+        case 4:
             if (!settled()) {
                 return wait("the run to stop");
             }
-            phase_ = 3;
+            phase_ = 5;
             return wait("detail to return");
-        default:
-            return wait_for_finest();
+        default: {
+            Verdict verdict = wait_for_finest();
+            if (verdict.kind == Verdict::Kind::passed) {
+                verdict.text = "a picture brought " + std::to_string(detail_tiles_) +
+                               " tiles; after the pause " + verdict.text;
+            }
+            return verdict;
+        }
     }
 }
 

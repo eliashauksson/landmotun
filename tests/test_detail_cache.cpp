@@ -5,6 +5,7 @@
 #include <set>
 #include <stdexcept>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -95,6 +96,15 @@ struct Drawer {
             tiles.insert(tile);
         }
         return tiles;
+    }
+
+    void adopt(lm::TileCache&& filled, const std::vector<lm::DetailFrame::Made>& made) {
+        cache.adopt(std::move(filled));
+        slots.clear();
+        for (const lm::DetailFrame::Made& one : made) {
+            REQUIRE(slots.emplace(one.slot, key(one.tile.patch)).second);
+            levels[key(one.tile.patch)] = one.tile.levels;
+        }
     }
 
     lm::DetailFrame frame(const lm::DetailSource* source, const lm::DetailView& view) {
@@ -488,4 +498,81 @@ TEST_CASE("a place is drawn coarser only where a tile beside it is missing", "[d
         check(drawer, camera);
     }
     CHECK(coarser > 1000);
+}
+
+// Drawer checks that each patch finds its own tile in the slot that fill gave it.
+TEST_CASE("after a filled cache is adopted, a frame of the same view makes nothing",
+          "[detail][cache]") {
+    const DetailMap map = wet_map(96, 96, 100.0);
+    const lm::DetailSource source = map.source();
+    for (const double distance_m : {60.0, 700.0}) {
+        lm::OrbitCamera camera = low_camera(map);
+        camera.distance_m = distance_m;
+        const lm::DetailView view = lm::detail_view(
+            {.camera = camera, .viewport = viewport, .exaggeration = 1.0},
+            lm::map_extent(map.ground), lm::height_range(map.ground));
+        CHECK(std::ranges::equal(view.view_projection.m, view_of(map, camera).view_projection.m));
+
+        lm::TileCache filled(3000, 1);  // more than its own count
+        const std::vector<lm::DetailFrame::Made> made = filled.fill(source, view);
+        bool same = true;
+        for (const lm::DetailFrame::Made& one : made) {
+            same = same && same_tile(one.tile, lm::make_tile(source, one.tile.patch));
+        }
+        CHECK(same);
+
+        Drawer drawer{lm::TileCache(3000, 8)};
+        drawer.settle(source, view_of(map, low_camera(map)));  // tiles that must go
+        drawer.adopt(std::move(filled), made);
+        const lm::DetailFrame frame = drawer.frame(&source, view);
+        CHECK(frame.stats.settled());
+        CHECK(frame.made.empty());
+        CHECK(frame.stats.coarser_patches == 0);
+        CHECK(made.size() > frame.stats.needed);
+
+        // The tiles, and the picture, that frames of their own come to.
+        Drawer frames{lm::TileCache(3000, 400)};
+        frames.settle(source, view);
+        while (!frames.frame(&source, view).made.empty()) {
+        }
+        CHECK(frames.cached() == drawer.cached());
+        CHECK(keys_of(frames.frame(&source, view)) == keys_of(frame));
+    }
+}
+
+TEST_CASE("a cache too small for a view is filled with the coarsest of its tiles",
+          "[detail][cache]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::DetailView view = view_of(map, low_camera(map));
+    const std::size_t needed = asked_for(source, view, -7).needed.size();
+    const int slots = static_cast<int>(needed) - 20;
+    lm::TileCache filled(slots, 1);
+    const std::vector<lm::DetailFrame::Made> made = filled.fill(source, view);
+    CHECK(made.size() == static_cast<std::size_t>(slots));
+
+    Drawer drawer{lm::TileCache(slots, 20)};
+    drawer.adopt(std::move(filled), made);
+    CHECK(coarsest_are_there(drawer, asked_for(source, view, -7)));
+    const lm::DetailFrame frame = drawer.frame(&source, view);
+    CHECK(frame.stats.full());
+    CHECK(frame.stats.missing == 20);
+}
+
+TEST_CASE("a cache that adopts another keeps its own count of tiles a frame",
+          "[detail][cache]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    lm::OrbitCamera camera = low_camera(map);
+    lm::TileCache filled(1000, 100);
+    const std::vector<lm::DetailFrame::Made> made = filled.fill(source, view_of(map, camera));
+    Drawer drawer{lm::TileCache(1000, 8)};
+    drawer.adopt(std::move(filled), made);
+    camera.azimuth_deg += 180.0;
+    const lm::DetailFrame frame = drawer.frame(&source, view_of(map, camera));
+    CHECK(frame.stats.missing > 0);
+    CHECK(frame.made.size() == 8);
+
+    CHECK_THROWS_AS(drawer.cache.adopt(lm::TileCache(999, 8)), std::invalid_argument);
+    CHECK(drawer.cache.size() == made.size() + 8);
 }

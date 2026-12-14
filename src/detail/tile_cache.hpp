@@ -28,6 +28,11 @@
 // without any COARSER bit: every vertex that one would force has slid fully by its distance
 // already (NO CRACKS).
 //
+// FILLED. fill() is one FRAME that may make as many tiles as the cache has slots: every
+// tile the view needs and those around it. A picture of a run is made with it, away from
+// the GPU (session/sim_thread.hpp, PICTURES), and the renderer's cache then takes it all
+// over (adopt). So the next frame of the same map and view finds every tile there.
+//
 // A tile goes to a free slot, or takes the place of the one unused longest.
 //
 // Of the patches to draw, those whose own range of levels is out of view are left out. They
@@ -56,6 +61,20 @@ inline constexpr int detail_cache_tiles = 4096;
 inline constexpr int detail_tiles_per_frame = 48;
 inline constexpr double margin_widening = 1.25;
 
+// What a 3D picture is drawn with, whatever the map.
+struct DetailCamera {
+    OrbitCamera camera;  // target.z is a drawn height, times exaggeration
+    ViewportPx viewport;
+    double exaggeration = 1.0;
+};
+
+// The camera raised as far as its eye needs to stay above the ground (eye_lift) as drawn on
+// this level. The app raises its camera with it over the map on screen, and the
+// simulation's worker over each picture it fills a cache for: the land moves under a still
+// camera, and the two must agree on where the eye then is.
+OrbitCamera lifted(OrbitCamera camera, const DetailSource& source, int level,
+                   double exaggeration);
+
 // The picture a frame is for.
 struct DetailView {
     LodView lod;  // its floor is not read
@@ -65,6 +84,10 @@ struct DetailView {
     mat4 view_projection;  // takes positions relative to anchor (core/view3d.hpp)
     vec3 anchor;
 };
+
+// That picture of a map whose ground spans elevations (height_range). The renderer draws
+// with it and the simulation's worker makes tiles for it, so both ask for the same ones.
+DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRange elevations);
 
 // The numbers of a frame.
 struct DetailStats {
@@ -112,6 +135,13 @@ public:
     // every call since clear().
     DetailFrame frame(const DetailSource* source, const DetailView& view);
 
+    // FILLED: returns the tiles made, each to be copied to its slot.
+    std::vector<DetailFrame::Made> fill(const DetailSource& source, const DetailView& view);
+
+    // Becomes what filled is, in place of every tile held here, but keeps its own count of
+    // tiles a frame. Throws std::invalid_argument if filled has another number of slots.
+    void adopt(TileCache&& filled);
+
 private:
     struct Slot {
         PatchId patch;
@@ -124,6 +154,9 @@ private:
         std::vector<PatchId> needed;       // in the order of step 2
     };
 
+    // FRAME, making at most `most` tiles.
+    DetailFrame frame_making(std::size_t most, const DetailSource* source,
+                             const DetailView& view);
     // Step 1, for a view widened so many times. The view's floor is FINEST, here and below.
     Wanted want(const DetailSource* source, const DetailView& view, double widening);
     // Step 2: marks those to hold as used in this frame, and returns those to make.
@@ -133,8 +166,9 @@ private:
     // At most `most` slots for new tiles, the unused ones and then those unused longest
     // first, sparing the tiles used in this frame.
     std::vector<int> slots_for(std::size_t most) const;
-    // Makes the first of these tiles, as many as the frame's count and the slots allow.
-    void make(const DetailSource& source, std::span<const PatchId> patches,
+    // Makes the first of these tiles, as many as the slots and a frame of at most `most`
+    // tiles allow.
+    void make(const DetailSource& source, std::span<const PatchId> patches, std::size_t most,
               DetailFrame& frame);
     // Adds those of the patches that are drawn, and the level nearest to the eye.
     void add_drawn(std::span<const ChosenPatch> chosen, const DetailView& view,

@@ -2,6 +2,7 @@
 
 // Maps that the tests of lm_detail share.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -12,6 +13,7 @@
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
 #include "detail/ground.hpp"
+#include "detail/tile.hpp"
 #include "io/config.hpp"
 #include "sim/commands.hpp"
 #include "sim/depressions.hpp"
@@ -56,6 +58,21 @@ struct DetailMap {
         return false;
     }
 };
+
+inline bool same_values(const lm::TileValues& a, const lm::TileValues& b) {
+    return a.ground_m == b.ground_m && a.level_m == b.level_m &&
+           a.water_depth_m == b.water_depth_m && a.sand == b.sand && a.slope_x == b.slope_x &&
+           a.slope_y == b.slope_y;
+}
+
+inline bool same_tile(const lm::Tile& a, const lm::Tile& b) {
+    return a.patch == b.patch && a.levels.min_m == b.levels.min_m &&
+           a.levels.max_m == b.levels.max_m &&
+           std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(), b.vertices.end(),
+                      [](const lm::TileVertex& x, const lm::TileVertex& y) {
+                          return same_values(x.own, y.own) && same_values(x.next, y.next);
+                      });
+}
 
 // A dry map of this ground, all bedrock.
 inline DetailMap dry_map(lm::Field2D<double> ground, std::uint64_t seed = 5) {
