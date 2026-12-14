@@ -176,6 +176,11 @@ double shown_height(double z_m, double exaggeration) {
     return std::max(z_m, sea_level_m) * exaggeration;
 }
 
+HeightRange height_range(const Field2D<double>& z) {
+    const auto [low, high] = std::minmax_element(z.values().begin(), z.values().end());
+    return {*low, *high};
+}
+
 HeightRange shown_heights(HeightRange elevations, double exaggeration) {
     return {shown_height(elevations.min_m, exaggeration),
             shown_height(elevations.max_m, exaggeration)};

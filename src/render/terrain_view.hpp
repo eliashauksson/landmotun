@@ -15,7 +15,7 @@
 // s % tiles_across and row s / tiles_across:
 //   A = (ground, drawn level, water depth, sand) of the tile's OWN
 //   B = (OWN's slopes, NEXT's slopes) (detail/tile.hpp)
-// They are made when detail is first drawn: 142.7 MB.
+// They are made when detail is first drawn or adopted: 142.7 MB.
 //
 // The rivers come from the map's drainage area and flow textures, its overlay choice and
 // its river threshold.
@@ -77,14 +77,23 @@ public:
     DrawStats draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
                    double exaggeration, const DetailSource* detail);
 
+    // Takes over the tiles made for the map just uploaded (FILLED in detail/tile_cache.hpp)
+    // in place of all those here: filled, of detail_cache_tiles slots, and what its fill()
+    // returned. Takes nothing if the GPU has no room for tiles.
+    void adopt(const MapRenderer& map, TileCache&& filled,
+               std::span<const DetailFrame::Made> tiles);
+
     // What the last draw() drew.
     std::span<const DetailFrame::Drawn> drawn() const { return drawn_; }
 
 private:
+    // Whether the GPU holds the tile textures, which are made here the first time, and
+    // the map's water and sediment, which the tiles must meet.
+    bool room_for_tiles(const MapRenderer& map);
     // False if the GPU has no room for them; it is not asked again.
     bool make_tile_textures();
     // Copies a tile to its slot.
-    void upload_tile(const DetailFrame::Made& made);
+    void upload_tile(int slot, const Tile& tile);
 
     ShaderProgram program_;
     ShaderProgram sky_program_;

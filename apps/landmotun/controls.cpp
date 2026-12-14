@@ -230,7 +230,7 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
 }
 
 // What the 3D view draws the ground from: always two lines.
-void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool playing,
+void ground_lines(const ViewState& views, const lm::MapRenderer& renderer,
                   lm::ViewportPx viewport) {
     const lm::MapExtent& extent = renderer.extent();
     lm::LodView lod = lm::lod_view(views.camera, extent,
@@ -247,10 +247,6 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer, bool 
     }
     if (!views.detail) {
         ImGui::Text("cells only: detail is off");
-        return;
-    }
-    if (playing) {
-        ImGui::Text("cells only while the run plays");
         return;
     }
     // The finest level that this view asks for.
@@ -322,7 +318,7 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
     const lm::OrbitCamera& camera = views.camera;
     ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
                 camera.elevation_deg, camera.distance_m / 1000.0);
-    ground_lines(views, renderer, state.run.status.playing, viewport);
+    ground_lines(views, renderer, viewport);
     if (bool detail = views.detail; ImGui::Checkbox("Detail between cells", &detail)) {
         switch_detail(views, state, detail);
     }
@@ -330,7 +326,7 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
     exaggeration_row(views.exaggeration);
     drainage_rows(renderer, map, views.mode);
     if (ImGui::Button("Fit (Home)")) {
-        fit_camera(views, map, shows_detail(views, state), renderer, viewport);
+        fit_camera(views, map, renderer, viewport);
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
@@ -475,13 +471,9 @@ void files_section(ControlsState& state) {
 
 }  // namespace
 
-bool shows_detail(const ViewState& views, const ControlsState& state) {
-    return views.detail && !state.run.status.playing;
-}
-
 void switch_detail(ViewState& views, const ControlsState& state, bool on) {
     views.detail = on;
-    seat_target(views, state.map, shows_detail(views, state));
+    seat_target(views, state.map);
 }
 
 void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {

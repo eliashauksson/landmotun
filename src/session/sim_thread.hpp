@@ -24,13 +24,26 @@
 // stopped, the latest state is always published. A newer picture replaces an
 // untaken one.
 //
+// DETAIL. While the caller wants it (want_detail), a picture brings the ground finer
+// than its cells with it: a TileCache filled from the picture's own map (FILLED,
+// detail/tile_cache.hpp) for the camera last wanted when its water was done, raised over
+// the picture's own ground as the app will raise it (lifted), and the tiles. So the map and
+// its detail can be shown together, and never the detail of another map.
+//
+// RARER. Detail is never made coarser to save time; pictures come less often instead.
+// While the run plays, a picture is not begun until as long has passed since the last
+// one was made as the detail of that one took. Until then the worker steps, or waits for
+// a limited step's time. So detail takes at most about half of a run's time. It goes by
+// the clock and not by steps, so that a run held to few steps a second is not short of
+// pictures too.
+//
 // NEW MAPS. generate and load stop the run and build a map on the worker. The
 // worker does not step that map's world until the caller hands it back with
 // adopt, which it does only once the map is on screen. So the world being
 // stepped is always the one shown.
 //
 // ERRORS. Nothing thrown on the worker escapes it. It is reported once by
-// poll(), and the run is paused.
+// poll(), and the run is paused. A picture whose detail fails is shown without it.
 //
 // QUITTING. The destructor waits for the step, picture or new map in progress;
 // none of them can be interrupted.
@@ -49,6 +62,7 @@
 #include <vector>
 
 #include "core/config.hpp"
+#include "detail/tile_cache.hpp"
 #include "session/map_data.hpp"
 #include "sim/commands.hpp"
 #include "sim/world.hpp"
@@ -67,12 +81,29 @@ struct RunSettings {
 // as `lmcli run` makes them.
 RunSettings run_settings(const Config& config);
 
+// The view that pictures are to bring detail for.
+struct WantedDetail {
+    DetailCamera seen;   // as it stands before it is raised over the ground
+    int near_level = 0;  // of the ground it is raised over: the one drawn nearest to the eye
+};
+
+// The finer ground of a picture's map, for TerrainRenderer::adopt.
+struct PictureDetail {
+    TileCache cache;
+    std::vector<DetailFrame::Made> tiles;
+};
+
 struct Picture {
     MapData map;
+    std::optional<PictureDetail> detail;  // if it was wanted
     std::int64_t steps = 0;  // steps of this world since it was adopted
     double step_s = 0.0;     // wall-clock time of the last step
     double copy_s = 0.0;     // of copying the world
     double water_s = 0.0;    // of computing the copy's water
+    double detail_s = 0.0;   // of choosing and making its tiles
+    // From the end of making the picture before this one to the start of this one; 0 for
+    // the first of a world.
+    double since_last_s = 0.0;
 };
 
 struct NewMap {
@@ -124,6 +155,10 @@ public:
     // Single steps are not held back.
     void set_max_steps_per_second(double rate);
 
+    // The view the pictures to come are to bring detail for, or nothing for none (see
+    // DETAIL). Holds until the next call, also for other worlds; wakes nobody.
+    void want_detail(std::optional<WantedDetail> wanted);
+
     // Changes the forcing from the next step on (see STEPPING). Throws
     // std::invalid_argument for a value that CommandQueue::push refuses.
     void set_forcing_now(CommandKind kind, double value);
@@ -148,6 +183,8 @@ private:
     // returns with it held, releasing it while it works.
     void work();
     void make_picture(std::unique_lock<std::mutex>& lock);
+    // Makes the picture's detail, if it is wanted. Without the lock held.
+    void add_detail(Picture& picture);
     void make_new_map(std::unique_lock<std::mutex>& lock);
     void take_step(std::unique_lock<std::mutex>& lock);
     void stop();                     // with the lock held
@@ -166,6 +203,7 @@ private:
     bool waiting_ = false;  // the worker has nothing to do
     std::int64_t single_steps_ = 0;
     double max_rate_ = 0.0;
+    std::optional<WantedDetail> wanted_detail_;
     RunSettings settings_;
     std::optional<World> adopted_;
     // Forcing changes no step has used yet; the step that does sets their time.
@@ -184,6 +222,13 @@ private:
     RunSettings stepped_with_;  // the settings of the last step made
     bool stale_ = false;        // the world has been stepped since the last picture
     double step_s_ = 0.0;       // how long the last step made took
+    // When the last picture of this world was done, and how long its detail took (RARER).
+    // Unset before the first.
+    struct LastPicture {
+        std::chrono::steady_clock::time_point made;
+        double detail_s;
+    };
+    std::optional<LastPicture> last_picture_;
     // When the last step was begun; unset before the first.
     std::optional<std::chrono::steady_clock::time_point> step_start_;
 

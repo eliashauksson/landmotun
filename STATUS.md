@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S46b (shores on the finer ground), the sixth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46d (detail while a run plays), the seventh step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -79,6 +79,7 @@ S46b (shores on the finer ground), the sixth step of M4d, is done and merged. M4
 - M4d: an accuracy review added at the user's request (documents only), between S46e and speed step 2: how accurate the simulation is, where corners were cut, and which to fix; fixes that change numerics come before speed step 2. 544 tests (not run again). Approved 2026-12-14.
 - S46c: a missing tile makes only its own place coarser, and the rest of the view keeps its detail (`core/terrain_lod.hpp`, HELD BACK and FORCED; `detail/tile_cache.hpp`, FRAME); the tiles above a drawn one are kept, and the coarsest missing ones are made first. 48 tiles a frame stays, the user's choice. 553 tests. Approved 2026-12-14.
 - S46b: shores on the finer ground (SHORES in `detail/ground.hpp`): water is level and ends where the refined ground meets it, at most half a cell from the wet cells; the ground is held to the water level only where it would break that, and every other cell keeps its height as mean, beside water too. 562 tests. Approved 2026-12-14.
+- S46d: a playing run is drawn with detail: the worker makes each picture's tiles from the picture's own map, and the app shows both in the same frame (`session/sim_thread.hpp`, DETAIL and RARER; `detail/tile_cache.hpp`, FILLED). It costs rarer pictures, never coarser ground. `--frame-times` also plays the map. 569 tests. Approved 2026-12-14.
 
 ## Not yet checked
 
@@ -97,7 +98,13 @@ By eye in the app (S45b), 3D with a 4096² map:
 By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 
 - 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
-- The switch; a run plays on the cells and detail returns on Pause; the eye stays above the ground.
+- The switch; the eye stays above the ground.
+
+By eye in the app (S46d), release, 3D with detail on, at 512² and 4096² (approved without results per item):
+
+- A run close up and low, standing still and while orbiting and zooming: the ground and its detail change together.
+- How much the window's stall at each picture disturbs.
+- Pause and Step keep the detail; with the switch off a run plays on the cells.
 
 ## Known limits
 
@@ -133,7 +140,15 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
   - A tile's vertices only sample the surface, so their mean nears the cell's height: on 100 m cells with random heights within 50 m of 0, off by at most 6.1, 1.3, 0.32, 0.078, 0.020, 0.005 and 0.001 m at levels -1 to -7.
   - No value of the roughness has a source (S50).
 - Drawing the finer ground (S46a, S46c):
-  - It is drawn only while no run plays, since every picture of a run would need all tiles made again.
+  - A run makes all of a picture's tiles again, so close up its pictures come less often (RARER, `session/sim_thread.hpp`) and the window stands still longer for each. Closest low camera, `--frame-times`, release, detail on against off (S46d; tables in `docs/plans/s46d-plan.md`, Execute notes):
+
+    | Map | Steps a s | Pictures a s | Stall for a picture |
+    |---|---|---|---|
+    | 512², on mains | 8.4, 15.6 | 3.0, 15.6 | 0.10, 0.013 s |
+    | 512², on battery | 5.3 to 6.1, 9.6 to 10.2 | 1.5 to 1.7, 9.6 to 10.2 | 0.13 to 0.14, 0.015 to 0.017 s |
+    | 4096², on battery | 0.12, 0.12 to 0.13 | 0.10, 0.12 | 0.95, 0.80 s |
+
+    From afar it costs nothing measurable. A picture brings the tiles just outside the view too (the margin; kept by the user, 2026-12-14): without them 1.8 to 1.9 pictures a second against 1.6, but 2.5 ms more for every frame between. Where the camera moves while a picture is made, ground new to the view is coarser at first.
   - A view that needs more than 4096 tiles would lose its finest levels. None is known: the most at 1920 x 1200 was 2631, with the tiles above the drawn ones (S46c); a larger window needs more.
   - Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200; tables in `docs/plans/s46a-plan.md`, Execute notes): the slowest camera takes 11 to 12 ms at 1024² and 13 to 14 ms at 4096², up to 0.8 ms more with S46c than before it (run in turn, on battery; `docs/plans/s46c-plan.md`, Execute notes). At 48 tiles a frame, the user's choice (2026-12-14, again after S46c) over S46's budget of 4 ms, a frame spends 9 to 10 ms on them (median; slowest 16), so one that makes tiles takes about 20 ms, and the finest level takes up to 55 frames after a jump (1.1 s).
   - In quick turns and zooms the ground that comes into view is coarser until its tiles are made, and so is some ground beside it (LOCAL, `core/terrain_lod.hpp`). In a low close view, share of the wanted patches drawn coarser (mean over 90 frames at 1024² and 4096², counted in patches and not pixels) and by how many levels: turning up to 1 degree a frame none; 2 degrees 24 and 19 %, by 1.5; 4 degrees 61 and 49 %, by 2.4; zooming from 4 km to 50 m 16 and 14 %, by 1.3 (S46c).
@@ -177,10 +192,11 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46d, detail while a run plays (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+S46e, river widths, accurate and scenic (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
+- S46d, ways to shorten what a picture with detail costs, found by `/simplify` and not tried; the gains are estimates: copying a picture's tiles to the GPU takes about 90 ms at 512² and 135 to 165 at 4096², two calls a tile on one thread, and a filled cache hands out its slots in order, so whole rows of the texture could be packed on all threads and copied at once; the lowest and highest ground are searched for twice a picture on one thread, some 45 ms each at 4096² (`height_range`; for speed step 2); the tiles are freed on the UI thread, in the frame that already stands still.
 - S46b, left by `/simplify`, for a buffer step: the cells' mesh has moved out of the surface and could be a class of its own (only level -1's next level, `cells_point` and the shading reference read it); whether a cell is HELD is found by comparing `at()` with `free_ground()`, in `lmcli` and the tests, which works the free ground out twice. Long: `cmd_detail` 81 lines, `Reference::shade` 124; `tests/test_detail.cpp` 798 lines and `tests/test_detail_tile.cpp` 701.
 - Time step and cell size (S43; kept as a known limit, user, S44; figures in Known limits): the cause is mainly S42's `D = 0.2` (with 0.01, +0.3 % at 100 m), partly `hard_k_factor = 0.5`, not `k` or roughness. The mechanism is not shown, and no fix is placed in a step (`docs/studies/s43-study.md`).
 - Rivers on plains do not merge (kept as a known limit, user, S43 and S44; figures in Known limits). M4b's check asked for it and M4c waits on it. No step covers it, nor the straight reaches left in wide filled bays; river-fed fills (S41's method 2) are the likely candidate. S42's values raised the straight share at 200 m on all three seeds (5, 11 and 17 to 9, 20 and 19 %; `docs/studies/s42-hillslopes.md`).

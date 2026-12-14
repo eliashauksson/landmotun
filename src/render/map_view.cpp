@@ -196,16 +196,10 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
 
     std::vector<float> texels = float_texels(z);
     // The range comes from the doubles, as in colour_pixels().
-    double lo = 0.0;
-    double hi = 0.0;
+    HeightRange heights;
     double area_max = 0.0;
     parallel_invoke(
-        [&] {
-            const auto [lo_at, hi_at] =
-                std::minmax_element(z.values().begin(), z.values().end());
-            lo = *lo_at;
-            hi = *hi_at;
-        },
+        [&] { heights = height_range(z); },
         [&] {
             area_max = *std::max_element(drainage_area_m2.values().begin(),
                                          drainage_area_m2.values().end());
@@ -264,9 +258,9 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                 uplift,
                 loose,
                 hardness,
-                {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()},
-                lo,
-                hi,
+                map_extent(z),
+                heights.min_m,
+                heights.max_m,
                 area_max};
     next.colour = make_colour_texture(next);
 

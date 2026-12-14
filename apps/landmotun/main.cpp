@@ -56,7 +56,7 @@ constexpr const char* usage =
     "                             mouse pushed as events (files under out/smoke), print\n"
     "                             a line per check and exit (status 1 if one fails)\n"
     "  --frame-times              draw the map in 3D from fixed cameras, print how long\n"
-    "                             a frame takes and exit\n"
+    "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
     "F12 saves a screenshot of the map or 3D view, without the panel\n"
@@ -132,15 +132,15 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
 
 // Takes the frame's input and the worker's pictures, and builds the panel and
 // notices.
-void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, ViewDrags& drags,
-              const FrameSize& frame) {
+void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
+              ViewState& views, ViewDrags& drags, const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     // First, so that the whole frame sees one map.
     const lm::MapExtent shown = map.extent();
-    if (apply_sim_update(controls, map)) {
-        seat_target(views, controls.map, shows_detail(views, controls));
+    if (apply_sim_update(controls, map, terrain)) {
+        seat_target(views, controls.map);
     }
     take_picked_file(controls);
     handle_keys(controls, views, drags);
@@ -153,7 +153,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, ViewState& views, V
         views.flat = lm::fit_view(map.extent(), frame.viewport);
         views.camera_fitted = false;
     }
-    update_camera(views, controls.map, shows_detail(views, controls), map, frame.viewport);
+    update_camera(views, controls.map, map, frame.viewport);
     exaggeration_notice(views);
     time_notice(controls);
     ImGui::Render();
@@ -170,11 +170,12 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
         map.draw(views.flat, viewport, background_r, background_g, background_b);
     } else {
         scene.bind(viewport);
-        const lm::DetailSource detail = detail_of(controls.map);
+        const lm::DetailSource detail = lm::detail_of(controls.map);
         views.drawn = terrain.draw(map, views.camera, viewport, views.exaggeration,
-                                   shows_detail(views, controls) ? &detail : nullptr);
+                                   views.detail ? &detail : nullptr);
         scene.copy_to_window();
     }
+    controls.sim.want_detail(wanted_detail(views, viewport));
     // Before ImGui draws: the picture has no panel.
     if (controls.screenshot_requested) {
         save_screenshot(controls, views, viewport);
@@ -211,7 +212,7 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(controls, map, views, drags, *frame);
+        build_ui(controls, map, terrain, views, drags, *frame);
         draw_frame(controls, map, terrain, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");
@@ -263,7 +264,7 @@ int run(const Options& options) {
         return check_shading(map, controls.map.elevation, terrain);
     }
     if (options.frame_times) {
-        return frame_times(map, controls.map);
+        return frame_times(map, controls.map, controls.settings);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {

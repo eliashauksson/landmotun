@@ -64,7 +64,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"detail reaches the finest level", &Smoke::check_detail_arrives},
         {"the eye stays above the ground", &Smoke::check_low_eye},
         {"the detail switch", &Smoke::check_detail_switch},
-        {"a run draws the cells alone", &Smoke::check_detail_during_run},
+        {"a run is drawn with detail", &Smoke::check_detail_during_run},
         {"a new map drops the old tiles", &Smoke::check_detail_of_new_map},
         {"3D right-drag pans", &Smoke::check_right_drag_3d},
         {"3D Home fits the map", &Smoke::check_home_3d},

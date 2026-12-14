@@ -58,6 +58,30 @@ void count_coarser(std::span<const ChosenPatch> wanted, std::span<const ChosenPa
 
 }  // namespace
 
+OrbitCamera lifted(OrbitCamera camera, const DetailSource& source, int level,
+                   double exaggeration) {
+    const vec3 eye = eye_position(camera);
+    camera.target.z +=
+        eye_lift(camera, exaggeration * drawn_level_at(source, level, {eye.x, eye.y}));
+    return camera;
+}
+
+DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRange elevations) {
+    const OrbitCamera& camera = seen.camera;
+    const double aspect =
+        static_cast<double>(seen.viewport.width) / static_cast<double>(seen.viewport.height);
+    const CellIndex cell = anchor_cell(map, {camera.target.x, camera.target.y});
+    const vec3 anchor = anchor_position(map, cell);
+    return {.lod = lod_view(camera, map, shown_heights(elevations, seen.exaggeration),
+                            seen.viewport),
+            .map = map,
+            .elevations = elevations,
+            .exaggeration = seen.exaggeration,
+            .view_projection = view_projection(camera, aspect, anchor),
+            .anchor_cell = cell,
+            .anchor = anchor};
+}
+
 TileCache::TileCache(int tiles, int tiles_per_frame) : tiles_per_frame_(tiles_per_frame) {
     if (tiles < 1 || tiles_per_frame < 0) {
         throw std::invalid_argument("TileCache: it needs a tile, and a count of at least 0");
@@ -137,9 +161,8 @@ std::vector<int> TileCache::slots_for(std::size_t most) const {
 }
 
 void TileCache::make(const DetailSource& source, std::span<const PatchId> patches,
-                     DetailFrame& frame) {
-    const std::size_t count =
-        std::min(patches.size(), static_cast<std::size_t>(tiles_per_frame_) - frame.made.size());
+                     std::size_t most, DetailFrame& frame) {
+    const std::size_t count = std::min(patches.size(), most - frame.made.size());
     if (count == 0) {
         return;
     }
@@ -186,7 +209,27 @@ void TileCache::add_drawn(std::span<const ChosenPatch> chosen, const DetailView&
     }
 }
 
-DetailFrame TileCache::frame(const DetailSource* source, const DetailView& asked) {
+DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view) {
+    return frame_making(static_cast<std::size_t>(tiles_per_frame_), source, view);
+}
+
+std::vector<DetailFrame::Made> TileCache::fill(const DetailSource& source,
+                                               const DetailView& view) {
+    return frame_making(slots_.size(), &source, view).made;
+}
+
+void TileCache::adopt(TileCache&& filled) {
+    if (filled.slots_.size() != slots_.size()) {
+        throw std::invalid_argument("TileCache: the adopted cache has another size");
+    }
+    slots_ = std::move(filled.slots_);
+    slot_of_ = std::move(filled.slot_of_);
+    bounds_ = std::move(filled.bounds_);
+    frame_ = filled.frame_;
+}
+
+DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source,
+                                    const DetailView& asked) {
     ++frame_;
     if (bounds_.size() > most_bounds) {
         bounds_.clear();
@@ -200,7 +243,7 @@ DetailFrame TileCache::frame(const DetailSource* source, const DetailView& asked
     stats.wanted = wanted.patches.size();
     stats.needed = wanted.needed.size();
     if (const std::vector<PatchId> to_make = hold(wanted.needed); !to_make.empty()) {
-        make(*source, to_make, result);
+        make(*source, to_make, most, result);
     }
     // Looked up after the tiles are made: one that is not held can have been dropped.
     std::unordered_set<PatchId, PatchIdHash> missing;
@@ -210,9 +253,8 @@ DetailFrame TileCache::frame(const DetailSource* source, const DetailView& asked
 
     if (stats.settled()) {
         add_drawn(wanted.patches, view, result);
-        if (view.lod.floor_level < 0 &&
-            result.made.size() < static_cast<std::size_t>(tiles_per_frame_)) {
-            make(*source, hold(want(source, view, margin_widening).needed), result);
+        if (view.lod.floor_level < 0 && result.made.size() < most) {
+            make(*source, hold(want(source, view, margin_widening).needed), most, result);
         }
     } else {
         const std::vector<ChosenPatch> chosen =

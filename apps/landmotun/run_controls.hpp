@@ -9,6 +9,7 @@
 #include <optional>
 
 #include "render/map_view.hpp"
+#include "render/terrain_view.hpp"
 #include "session/sim_thread.hpp"
 
 struct ControlsState;
@@ -21,6 +22,8 @@ struct PictureStats {
     double step_s = 0.0;      // the rest: summed over the pictures
     double copy_s = 0.0;
     double water_s = 0.0;
+    double detail_s = 0.0;
+    double tiles = 0.0;
     double upload_s = 0.0;
     // When the last picture was shown, or Play pressed; unset while stopped.
     std::optional<std::chrono::steady_clock::time_point> previous;
@@ -31,7 +34,9 @@ struct LastPicture {
     double step_s = 0.0;
     double copy_s = 0.0;
     double water_s = 0.0;
-    double upload_s = 0.0;
+    double detail_s = 0.0;
+    std::size_t tiles = 0;  // of the ground between the cells, that it brought
+    double upload_s = 0.0;  // of the map and the tiles
 };
 
 struct RunState {
@@ -48,10 +53,13 @@ void start_run(ControlsState& state);
 // One more step, as the Step button does it, or says in the panel why not.
 void step_action(ControlsState& state);
 
-// Takes what the worker has made and puts it on screen. Call it once a frame.
+// Takes what the worker has made and puts it on screen: a picture's map goes to renderer
+// and its tiles to terrain, so that both are drawn from the same frame on. Call it once a
+// frame.
 // A new map replaces state.map only if its upload succeeds, and only then is
 // the worker given its world. Returns whether a new map is now on screen.
-bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer);
+bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
+                      lm::TerrainRenderer& terrain);
 
 // The panel's "Run" section.
 void run_section(ControlsState& state);

@@ -15,6 +15,7 @@
 #include "detail/tile_cache.hpp"
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
+#include "run_times.hpp"
 #include "view_camera.hpp"
 #include "view_input.hpp"
 
@@ -35,24 +36,25 @@ class Stage {
 public:
     Stage(const lm::MapRenderer& map, const lm::MapData& data, bool detail,
           int tiles_per_frame = lm::detail_tiles_per_frame)
-        : map_(map), data_(data), source_(detail_of(data)), detail_(detail),
+        : map_(map), data_(data), source_(lm::detail_of(data)),
           terrain_(LM_SHADER_DIR, tiles_per_frame) {
         views_.camera_fitted = true;
         views_.mode = ViewMode::terrain_3d;
+        views_.detail = detail;
     }
 
     void look(const lm::OrbitCamera& camera) {
         views_.camera = camera;
-        seat_target(views_, data_, detail_);
+        seat_target(views_, data_);
     }
     lm::OrbitCamera& camera() { return views_.camera; }
 
     // Draws a frame and returns the milliseconds until the GPU has finished.
     double draw() {
-        update_camera(views_, data_, detail_, map_, picture);
+        update_camera(views_, data_, map_, picture);
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, views_.camera, picture, views_.exaggeration,
-                                     detail_ ? &source_ : nullptr);
+                                     views_.detail ? &source_ : nullptr);
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
     }
@@ -72,15 +74,9 @@ private:
     const lm::MapRenderer& map_;
     const lm::MapData& data_;
     lm::DetailSource source_;
-    bool detail_;
     ViewState views_;
     lm::TerrainRenderer terrain_;
 };
-
-double median(std::vector<double>& values) {
-    std::sort(values.begin(), values.end());
-    return values[values.size() / 2];
-}
 
 // A low camera at this distance from the ground in the middle of the map.
 lm::OrbitCamera low_camera(const lm::MapExtent& extent, double distance_m) {
@@ -96,7 +92,8 @@ lm::OrbitCamera low_camera(const lm::MapExtent& extent, double distance_m) {
 std::array<Pose, 8> poses(const lm::MapRenderer& map, const lm::MapData& data) {
     const lm::MapExtent& extent = map.extent();
     ViewState views;
-    fit_camera(views, data, false, map, picture);
+    views.detail = false;
+    fit_camera(views, data, map, picture);
     const lm::OrbitCamera whole = views.camera;
     const double two_cells = std::min(2.0 * extent.dx, whole.distance_m);
     const double closest = camera_limits(views, map, picture).min_distance_m;
@@ -295,7 +292,13 @@ void measure_wheel(const lm::MapRenderer& map, const lm::MapData& data,
 
 }  // namespace
 
-int frame_times(const lm::MapRenderer& map, const lm::MapData& data) {
+double median(std::vector<double>& values) {
+    std::sort(values.begin(), values.end());
+    return values[values.size() / 2];
+}
+
+int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+                const lm::Config& settings) {
 #ifdef NDEBUG
     const char* build = "release";
 #else
@@ -324,8 +327,10 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data) {
             measure(stage, pose, detail ? "on" : "off");
         }
     }
-    const lm::OrbitCamera& closest_low =
-        std::ranges::find(cameras, std::string_view("closest, low"), &Pose::name)->camera;
+    const auto named = [&](std::string_view name) -> const lm::OrbitCamera& {
+        return std::ranges::find(cameras, name, &Pose::name)->camera;
+    };
+    const lm::OrbitCamera& closest_low = named("closest, low");
     for (const int tiles_per_frame : {16, 32, 48}) {
         std::printf("\nclosest low camera, %d tiles a frame\n", tiles_per_frame);
         measure_tile_work(map, data, closest_low, tiles_per_frame);
@@ -334,5 +339,6 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data) {
         measure_zoom(map, data, closest_low, tiles_per_frame);
         measure_wheel(map, data, closest_low, tiles_per_frame);
     }
+    run_times(settings, data, picture, named("whole map"), closest_low);
     return 0;
 }

@@ -21,6 +21,10 @@ double fitted_scale(const MapExtent& map, ViewportPx viewport) {
 
 }  // namespace
 
+MapExtent map_extent(const Field2D<double>& z) {
+    return {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()};
+}
+
 std::optional<CellIndex> cell_at(const MapExtent& map, WorldPoint point) {
     const double i = std::floor((point.x - map.origin_x) / map.dx);
     const double j = std::floor((point.y - map.origin_y) / map.dx);

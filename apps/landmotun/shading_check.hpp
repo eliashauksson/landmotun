@@ -6,7 +6,8 @@
 //
 // 3D: the scenes of shading_scenes.hpp (the CPU's picture: shading_reference.hpp). For
 // each pixel the CPU finds the triangle under its centre (of the patches of
-// choose_patches or, while tiles are missing, of those the renderer drew),
+// choose_patches or, while tiles are missing and after a filled cache is adopted, of those
+// the renderer drew),
 // interpolates what the vertex shader would give its corners
 // (patch_vertex, which takes drawn_level, vertex_water_depth and mesh_normal on two
 // levels; tile_vertex below level 0) and shades that as terrain.frag does

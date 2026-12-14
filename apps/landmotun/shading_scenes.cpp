@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "detail/ground.hpp"
+#include "detail/tile_cache.hpp"
 #include "sim/geology.hpp"
 
 namespace {
@@ -260,14 +261,11 @@ Scene fine_scene() {
     const int finest = lm::detail_finest_level(scene.z.dx());
     const auto seated = [&](double i, double j, double azimuth_deg, double elevation_deg,
                             double distance_m, double exaggeration = 1.0) {
-        const auto drawn = [&](const lm::vec3& at) {
-            return exaggeration * lm::drawn_level_at(source, finest, {at.x, at.y});
-        };
         SceneView view = view_of(scene, i, j, 0.0, azimuth_deg, elevation_deg, distance_m,
                                  exaggeration);
-        view.camera.target.z = drawn(view.camera.target);
-        view.camera.target.z +=
-            lm::eye_lift(view.camera, drawn(lm::eye_position(view.camera)));
+        lm::vec3& target = view.camera.target;
+        target.z = exaggeration * lm::drawn_level_at(source, finest, {target.x, target.y});
+        view.camera = lm::lifted(view.camera, source, finest, exaggeration);
         return view;
     };
     scene.views = {seated(24.3, 12.6, 35.0, 8.0, 60.0),
@@ -323,16 +321,27 @@ Scene depth_scene() {
 Scene missing_scene() {
     Scene scene = fine_scene();
     scene.name = "tiles missing";
-    scene.tiles_missing = true;
+    scene.tiles = SceneTiles::missing;
     scene.views = {scene.views[0], scene.views[4]};
     scene.needs = {Branch::land, Branch::fine, Branch::held, Branch::held_to_cells,
                    Branch::held_corner, Branch::from_cells};
     return scene;
 }
 
+// The finer ground as a picture of a run brings it: low from 60 m, where a tile read from
+// another's slot shows, and over the sea's shore.
+Scene filled_scene() {
+    Scene scene = fine_scene();
+    scene.name = "finer ground, filled";
+    scene.tiles = SceneTiles::filled;
+    scene.views = {scene.views[0], scene.views[3]};
+    scene.needs = {Branch::land, Branch::water, Branch::fine, Branch::finest};
+    return scene;
+}
+
 }  // namespace
 
 std::vector<Scene> shading_scenes() {
-    return {slopes_scene(),   water_scene(), river_scene(),   haze_scene(), mesh_scene(),
-            sediment_scene(), fine_scene(),  missing_scene(), depth_scene()};
+    return {slopes_scene(), water_scene(),   river_scene(),  haze_scene(), mesh_scene(),
+            sediment_scene(), fine_scene(), missing_scene(), filled_scene(), depth_scene()};
 }

@@ -76,7 +76,7 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
         // Not for a button held still or pushing against the map's edge, where
         // the target would follow a run.
         if (views.camera.target != before) {
-            seat_target(views, state.map, shows_detail(views, state));
+            seat_target(views, state.map);
         }
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
@@ -84,7 +84,7 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
                        std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
     }
     if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        fit_camera(views, state.map, shows_detail(views, state), map, viewport);
+        fit_camera(views, state.map, map, viewport);
     }
 }
 
@@ -121,7 +121,7 @@ std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& dra
         return std::nullopt;
     }
     drags.flat = false;
-    update_camera(views, state.map, shows_detail(views, state), map, frame.viewport);
+    update_camera(views, state.map, map, frame.viewport);
     handle_orbit_input(views, state, map, frame, drags);
     return std::nullopt;
 }

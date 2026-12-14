@@ -7,9 +7,11 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <utility>
 #include <vector>
 
 #include "detail/ground.hpp"
+#include "detail/tile_cache.hpp"
 #include "io/preview.hpp"
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
@@ -80,8 +82,7 @@ struct SceneResult {
     std::size_t over_limit = 0;  // of those, differing by more than channel_limit
     std::size_t left_out = 0;  // on a shore, an edge or the mesh's outline
     std::size_t stray = 0;     // mesh in one picture only, away from the outline
-    bool detail_settled = true;  // each view was drawn settled, or with tiles missing, as
-                                 // its scene asks
+    bool tiles_as_asked = true;  // in each view, as its scene says (SceneTiles)
     Branches branches{};
 };
 
@@ -156,8 +157,20 @@ std::vector<lm::ChosenPatch> settled_patches(const SceneView& view, const lm::Ma
     return patches;
 }
 
-// Compares frames of a view whose tiles are still being made, each with the CPU's picture
-// of the patches that the renderer says it drew.
+// The CPU's picture of the patches that the renderer says it drew last.
+std::vector<Reference::Pixel> picture_of_drawn(const Scene& scene, const SceneView& view,
+                                               const lm::MapRenderer& map,
+                                               const lm::TerrainRenderer& terrain,
+                                               const lm::DetailSource& detail) {
+    std::vector<lm::ChosenPatch> patches;
+    for (const lm::DetailFrame::Drawn& drawn : terrain.drawn()) {
+        patches.push_back(
+            {.patch = drawn.patch, .coarser = static_cast<unsigned>(drawn.coarser)});
+    }
+    return Reference(scene, view, map, &detail, patches).picture();
+}
+
+// Compares frames of a view whose tiles are still being made.
 void compare_missing(const Scene& scene, const SceneView& view, const lm::MapRenderer& map,
                      const lm::DetailSource& detail, SceneResult& result) {
     // Its own, so that no tile is there at first.
@@ -168,15 +181,28 @@ void compare_missing(const Scene& scene, const SceneView& view, const lm::MapRen
         if (std::ranges::find(frames_missing_tiles, frame) == frames_missing_tiles.end()) {
             continue;
         }
-        result.detail_settled = result.detail_settled && !stats.detail.settled();
-        std::vector<lm::ChosenPatch> patches;
-        for (const lm::DetailFrame::Drawn& drawn : terrain.drawn()) {
-            patches.push_back(
-                {.patch = drawn.patch, .coarser = static_cast<unsigned>(drawn.coarser)});
-        }
-        const Reference reference(scene, view, map, &detail, patches);
-        compare(reference.picture(), gpu, view.viewport, result);
+        result.tiles_as_asked = result.tiles_as_asked && !stats.detail.settled();
+        compare(picture_of_drawn(scene, view, map, terrain, detail), gpu, view.viewport, result);
     }
+}
+
+// Fills a cache for a view as the simulation's worker does, and compares the first frame
+// after the renderer has adopted it.
+void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRenderer& map,
+                    lm::TerrainRenderer& terrain, const lm::DetailSource& detail,
+                    SceneResult& result) {
+    lm::TileCache cache;
+    const std::vector<lm::DetailFrame::Made> tiles = cache.fill(
+        detail, lm::detail_view({.camera = view.camera,
+                                 .viewport = view.viewport,
+                                 .exaggeration = view.exaggeration},
+                                lm::map_extent(scene.z), lm::height_range(scene.z)));
+    terrain.adopt(map, std::move(cache), tiles);
+    lm::DrawStats stats;
+    const lm::OffscreenImage gpu = draw_once(view, map, terrain, &detail, stats);
+    result.tiles_as_asked =
+        result.tiles_as_asked && stats.detail.settled() && stats.detail.made == 0;
+    compare(picture_of_drawn(scene, view, map, terrain, detail), gpu, view.viewport, result);
 }
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
@@ -190,13 +216,17 @@ SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRend
     const lm::DetailSource* source = detail ? &*detail : nullptr;
     SceneResult result;
     for (const SceneView& view : scene.views) {
-        if (scene.tiles_missing) {
+        if (scene.tiles == SceneTiles::missing) {
             compare_missing(scene, view, map, detail.value(), result);
+            continue;
+        }
+        if (scene.tiles == SceneTiles::filled) {
+            compare_filled(scene, view, map, terrain, detail.value(), result);
             continue;
         }
         const std::optional<lm::OffscreenImage> gpu = draw_settled(view, map, terrain, source);
         if (!gpu) {
-            result.detail_settled = false;
+            result.tiles_as_asked = false;
             continue;
         }
         const Reference reference(scene, view, map, source, settled_patches(view, map, source));
@@ -207,10 +237,12 @@ SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRend
 
 bool report(const Scene& scene, const SceneResult& result) {
     bool passed = result.largest <= channel_limit && result.stray == 0 && result.compared > 0 &&
-                  result.detail_settled;
-    if (!result.detail_settled) {
+                  result.tiles_as_asked;
+    if (!result.tiles_as_asked) {
         std::printf("  %-22s a view %s\n", scene.name,
-                    scene.tiles_missing ? "had all its tiles" : "never got all its tiles");
+                    scene.tiles == SceneTiles::missing  ? "had all its tiles"
+                    : scene.tiles == SceneTiles::filled ? "lacked tiles in its first frame"
+                                                        : "never got all its tiles");
     }
     std::printf("  %-22s largest %3d (limit %d), over it: %zu of %zu, left out %zu, stray %zu\n",
                 scene.name, result.largest, channel_limit, result.over_limit, result.compared,

@@ -31,21 +31,6 @@ using lm::patch_quads;
 
 namespace {
 
-bool same_values(const lm::TileValues& a, const lm::TileValues& b) {
-    return a.ground_m == b.ground_m && a.level_m == b.level_m &&
-           a.water_depth_m == b.water_depth_m && a.sand == b.sand && a.slope_x == b.slope_x &&
-           a.slope_y == b.slope_y;
-}
-
-bool same_tile(const lm::Tile& a, const lm::Tile& b) {
-    return a.patch == b.patch && a.levels.min_m == b.levels.min_m &&
-           a.levels.max_m == b.levels.max_m &&
-           std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(), b.vertices.end(),
-                      [](const lm::TileVertex& x, const lm::TileVertex& y) {
-                          return same_values(x.own, y.own) && same_values(x.next, y.next);
-                      });
-}
-
 const lm::TileVertex& vertex(const lm::Tile& tile, int column, int row) {
     return tile.vertices.at(static_cast<std::size_t>(row * (patch_quads + 1) + column));
 }

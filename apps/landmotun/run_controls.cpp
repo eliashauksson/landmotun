@@ -38,14 +38,26 @@ void record_picture(PictureStats& stats, const LastPicture& picture) {
     stats.step_s += picture.step_s;
     stats.copy_s += picture.copy_s;
     stats.water_s += picture.water_s;
+    stats.detail_s += picture.detail_s;
+    stats.tiles += static_cast<double>(picture.tiles);
     stats.upload_s += picture.upload_s;
 }
 
-void show_picture(ControlsState& state, lm::MapRenderer& renderer, lm::Picture&& picture) {
-    LastPicture last{picture.steps, picture.step_s, picture.copy_s, picture.water_s, 0.0};
+void show_picture(ControlsState& state, lm::MapRenderer& renderer,
+                  lm::TerrainRenderer& terrain, lm::Picture&& picture) {
+    LastPicture last{.steps = picture.steps,
+                     .step_s = picture.step_s,
+                     .copy_s = picture.copy_s,
+                     .water_s = picture.water_s,
+                     .detail_s = picture.detail_s,
+                     .tiles = picture.detail ? picture.detail->tiles.size() : 0};
     const auto start = Clock::now();
-    const auto failure = lm::failure_of(
-        "Picture", [&] { show_map(state, renderer, std::move(picture.map)); });
+    const auto failure = lm::failure_of("Picture", [&] {
+        show_map(state, renderer, std::move(picture.map));
+        if (picture.detail) {
+            terrain.adopt(renderer, std::move(picture.detail->cache), picture.detail->tiles);
+        }
+    });
     if (failure) {
         state.sim.pause();
         report_error(state, *failure);
@@ -109,11 +121,12 @@ void step_action(ControlsState& state) {
     });
 }
 
-bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer) {
+bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
+                      lm::TerrainRenderer& terrain) {
     lm::SimUpdate update = state.sim.poll();
     state.run.status = update.status;
     if (update.picture) {
-        show_picture(state, renderer, std::move(*update.picture));
+        show_picture(state, renderer, terrain, std::move(*update.picture));
     }
     if (!update.status.playing) {
         state.run.stats.previous.reset();
@@ -173,9 +186,10 @@ void run_section(ControlsState& state) {
     ImGui::EndDisabled();
     if (run.last) {
         const LastPicture& last = *run.last;
-        ImGui::Text("step %.0f ms; picture: copy %.0f, water %.0f, upload %.0f ms",
+        ImGui::Text("step %.0f ms; picture: copy %.0f, water %.0f, detail %.0f (%zu tiles), "
+                    "upload %.0f ms",
                     1000.0 * last.step_s, 1000.0 * last.copy_s, 1000.0 * last.water_s,
-                    1000.0 * last.upload_s);
+                    1000.0 * last.detail_s, last.tiles, 1000.0 * last.upload_s);
     } else {
         ImGui::TextDisabled("step -");
     }
@@ -216,6 +230,8 @@ void print_picture_stats(const PictureStats& stats) {
     std::printf("pictures while playing: %zu\n", stats.pictures);
     std::printf("  interval:  mean %.3f s, longest %.3f s\n", stats.interval_s / n,
                 stats.longest_s);
-    std::printf("  mean per picture: step %.3f s, copy %.3f s, water %.3f s, upload %.3f s\n",
-                stats.step_s / n, stats.copy_s / n, stats.water_s / n, stats.upload_s / n);
+    std::printf("  mean per picture: step %.3f s, copy %.3f s, water %.3f s, "
+                "detail %.3f s (%.0f tiles), upload %.3f s\n",
+                stats.step_s / n, stats.copy_s / n, stats.water_s / n, stats.detail_s / n,
+                stats.tiles / n, stats.upload_s / n);
 }

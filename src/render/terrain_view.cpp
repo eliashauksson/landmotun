@@ -120,6 +120,11 @@ TerrainRenderer::~TerrainRenderer() {
     glDeleteBuffers(1, &index_buffer_);
 }
 
+bool TerrainRenderer::room_for_tiles(const MapRenderer& map) {
+    return map.water_texture() != 0 && map.sediment_texture() != 0 &&
+           (tile_textures_[0] != 0 || (!no_room_for_tiles_ && make_tile_textures()));
+}
+
 bool TerrainRenderer::make_tile_textures() {
     clear_gl_errors();
     glCreateTextures(GL_TEXTURE_2D, 2, tile_textures_);
@@ -140,7 +145,7 @@ bool TerrainRenderer::make_tile_textures() {
     return error == GL_NO_ERROR;
 }
 
-void TerrainRenderer::upload_tile(const DetailFrame::Made& made) {
+void TerrainRenderer::upload_tile(int slot, const Tile& tile) {
     using Texel = std::array<float, 4>;
     const auto texel = [](double r, double g, double b, double a) {
         return Texel{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b),
@@ -148,19 +153,32 @@ void TerrainRenderer::upload_tile(const DetailFrame::Made& made) {
     };
     std::array<std::vector<Texel>, 2> texels;
     for (std::vector<Texel>& one : texels) {
-        one.reserve(made.tile.vertices.size());
+        one.reserve(tile.vertices.size());
     }
-    for (const TileVertex& vertex : made.tile.vertices) {
+    for (const TileVertex& vertex : tile.vertices) {
         const TileValues& own = vertex.own;
         texels[0].push_back(texel(own.ground_m, own.level_m, own.water_depth_m, own.sand));
         texels[1].push_back(
             texel(own.slope_x, own.slope_y, vertex.next.slope_x, vertex.next.slope_y));
     }
     for (std::size_t k = 0; k < 2; ++k) {
-        glTextureSubImage2D(tile_textures_[k], 0, made.slot % tiles_across * tile_side,
-                            made.slot / tiles_across * tile_side, tile_side, tile_side, GL_RGBA,
+        glTextureSubImage2D(tile_textures_[k], 0, slot % tiles_across * tile_side,
+                            slot / tiles_across * tile_side, tile_side, tile_side, GL_RGBA,
                             GL_FLOAT, texels[k].data());
     }
+}
+
+void TerrainRenderer::adopt(const MapRenderer& map, TileCache&& filled,
+                            std::span<const DetailFrame::Made> tiles) {
+    if (!room_for_tiles(map)) {
+        return;
+    }
+    tiles_.adopt(std::move(filled));
+    for (const auto& [slot, tile] : tiles) {
+        upload_tile(slot, tile);
+    }
+    // Last: should a copy throw, the next draw() forgets them all.
+    tiles_of_ = map.generation();
 }
 
 HeightRange drawn_heights(const MapRenderer& map, double exaggeration) {
@@ -178,33 +196,24 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         tiles_.clear();
         tiles_of_ = map.generation();
     }
-    const bool no_room_on_gpu =
-        detail != nullptr &&
-        (map.water_texture() == 0 || map.sediment_texture() == 0 ||
-         (tile_textures_[0] == 0 && (no_room_for_tiles_ || !make_tile_textures())));
+    const bool no_room_on_gpu = detail != nullptr && !room_for_tiles(map);
     if (no_room_on_gpu) {
         detail = nullptr;
     }
     const MapExtent& extent = map.extent();
-    const CellIndex cell = anchor_cell(extent, {camera.target.x, camera.target.y});
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
-    const vec3 anchor = anchor_position(extent, cell);
-    const mat4 matrix = view_projection(camera, aspect, anchor);
-    const auto mvp = to_float_array(matrix);
+    const DetailView view =
+        detail_view({.camera = camera, .viewport = viewport, .exaggeration = exaggeration},
+                    extent, {map.min_elevation_m(), map.max_elevation_m()});
+    const vec3 anchor = view.anchor;
+    const LodView& lod = view.lod;
+    const auto mvp = to_float_array(view.view_projection);
 
-    const HeightRange heights = drawn_heights(map, exaggeration);
-    const LodView lod = lod_view(camera, extent, heights, viewport);
     const auto tiles_start = std::chrono::steady_clock::now();
-    DetailFrame frame =
-        tiles_.frame(detail, {.lod = lod,
-                              .map = extent,
-                              .elevations = {map.min_elevation_m(), map.max_elevation_m()},
-                              .exaggeration = exaggeration,
-                              .view_projection = matrix,
-                              .anchor = anchor});
-    for (const DetailFrame::Made& made : frame.made) {
-        upload_tile(made);
+    DetailFrame frame = tiles_.frame(detail, view);
+    for (const auto& [slot, tile] : frame.made) {
+        upload_tile(slot, tile);
     }
     const double tiles_ms = 1000.0 * seconds_since(tiles_start);
     drawn_ = std::move(frame.patches);
@@ -228,7 +237,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         return glGetUniformLocation(program, name);
     };
     glProgramUniformMatrix4fv(program, uniform("u_mvp"), 1, GL_FALSE, mvp.data());
-    glProgramUniform2i(program, uniform("u_anchor_cell"), cell.i, cell.j);
+    glProgramUniform2i(program, uniform("u_anchor_cell"), view.anchor_cell.i,
+                        view.anchor_cell.j);
     glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent.dx));
     glProgramUniform1i(program, uniform("u_top_level"), lod.top_level);
     glProgramUniform2f(program, uniform("u_lod_eye"), static_cast<float>(lod.eye.x - anchor.x),

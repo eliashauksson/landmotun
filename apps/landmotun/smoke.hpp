@@ -177,6 +177,7 @@ private:
     std::int64_t baseline_steps_ = 0;
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;
+    int detail_pictures_ = 0;
     lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after an overlay's check
     double time_before_s_ = 0.0;
     lm::World saved_world_;

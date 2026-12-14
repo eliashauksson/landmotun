@@ -15,6 +15,8 @@
 
 #include <optional>
 
+#include "core/field2d.hpp"
+
 namespace lm {
 
 // Where a grid lies in the world, with the meaning of the same names in
@@ -26,6 +28,9 @@ struct MapExtent {
     double origin_x = 0.0;
     double origin_y = 0.0;
 };
+
+// Of the grid of z.
+MapExtent map_extent(const Field2D<double>& z);
 
 struct ViewportPx {
     int width = 0;  // > 0
