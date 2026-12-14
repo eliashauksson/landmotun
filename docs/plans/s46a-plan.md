@@ -158,6 +158,7 @@ Built 2026-12-14 by Opus. Where the plan was changed:
 - **The eye's clearance** is 2 m or four times the near plane's distance, the greater: far out, where the near plane is further away, 2 m let it cut the ground away (code review).
 - **If the GPU cannot hold the tiles** the cells alone are drawn and the panel says so; the plan had the app stop with an error (code review).
 - **After `/simplify`:** the 3D camera's code is in `view_camera.*`, taken out of `controls.*`; `slid_vertex` is the one mix of two levels in C++; `drawn_level_at` (`detail/ground.hpp`) is the one look-up of the drawn ground at a point; a floor that does not fit the cache is said by `DetailFrame::cache_too_small`, not guessed from the tiles made.
+- **`ctest --preset tsan` needs `setarch -R` in front,** or the test of `drive_world.py` fails (`STATUS.md`, Open questions). The app under ThreadSanitizer, `--smoke`: 32 checks passed, with the two system-library reports that Conventions names and no other.
 - **Breaks 1 to 6 each failed** where they should: 1 to 5 on "finer ground" alone, 6 on the smoke check "a new map drops the old tiles".
 
 Measured with `--frame-times` (release, Intel Iris Xe, 1920 x 1200, median ms of 100 frames; full output in `out/s46a/`, not in git):
