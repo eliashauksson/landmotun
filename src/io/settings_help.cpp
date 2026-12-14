@@ -198,8 +198,10 @@ constexpr std::array table = {
                 "come from it. The shapes smaller than a cell are invented to fit those "
                 "heights, rougher on hard rock and smooth on sediment, and nothing is "
                 "computed from them. Shores run where that ground meets the water, at most "
-                "half a cell from the simulation's lake and sea cells. Off draws the cells "
-                "alone, as a run does while it plays. The probe always reads the cells."},
+                "half a cell from the simulation's lake and sea cells. A run makes it anew for "
+                "each picture, so close to the ground its pictures come less often. Off "
+                "draws the cells alone, and gives the fastest run. The probe always reads the "
+                "cells."},
     SettingHelp{"view", "Show sea and lakes", "", control,
                 "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
                 "with water hidden it starts at the lowest ground. The 3D view always "

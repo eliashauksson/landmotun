@@ -27,8 +27,8 @@
 // DETAIL. While the caller wants it (want_detail), a picture brings the ground finer
 // than its cells with it: a TileCache filled from the picture's own map (FILLED,
 // detail/tile_cache.hpp) for the camera last wanted when its water was done, raised over
-// the picture's own ground as the app will raise it (lifted), and the tiles. So the map and its detail can be shown together, and never the detail of
-// another map.
+// the picture's own ground as the app will raise it (lifted), and the tiles. So the map and
+// its detail can be shown together, and never the detail of another map.
 //
 // RARER. Detail is never made coarser to save time; pictures come less often instead.
 // While the run plays, a picture is not begun until as long has passed since the last
