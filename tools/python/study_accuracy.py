@@ -8,8 +8,8 @@ A case is the config with the keys of one VARIANT replaced, at a number of cells
 (the map keeps its width, so the cell size changes), a time step and a length. It
 is run as the other studies' cases are (study_runs.py, run_segments): in ten
 segments, and a segment already there is not run again; after a change to lmcli
-or the simulation, delete OUT; a new key in the config changes every case, so they
-all run again: give another OUT to keep the old ones. A case that lmcli refuses is left where it
+or the simulation, delete OUT. If OUT holds a case that was run with another config
+(the default config has changed since), nothing is run: give another OUT. A case that lmcli refuses is left where it
 stopped, with the message in OUT/<case>/refused.txt.
 
 --largest leaves out the cases with more cells a side, --only all but the named
@@ -37,7 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from landform import cells_of, landform
-from study_runs import SEGMENTS, cell, exported, replace_key, run_segments, table
+from study_runs import SEGMENTS, case_text, cell, exported, replace_key, run_segments, table
 from study_sediment import analyse, printed_volumes
 
 MYR = 1_000_000
@@ -193,6 +193,10 @@ def main() -> None:
     chosen.sort(key=lambda c: c[1] ** 2 * c[3] / c[2])
     runs = [(args.out / case_name(*c), case_config(base_text, changes[c[0]], c[1], c[2]), c[3])
             for c in chosen]  # fmt: skip
+    for folder, text, years in runs:  # run_segments would delete such a case
+        config = folder / "config.toml"
+        if config.exists() and config.read_text() != case_text(text, years // SEGMENTS):
+            raise SystemExit(f"{folder} was run with another config; give another --out")
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(lambda run: simulate(args.lmcli, *run), runs))
     results = {}

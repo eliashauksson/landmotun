@@ -171,7 +171,8 @@ TEST_CASE("without erosion the channel area does nothing", "[sim][channels]") {
 namespace {
 
 // A straight valley 1300 or 1400 m wide that falls to an outlet in the west, under
-// uplift, run until it is steady: the largest |K A^m S^n / U - 1| of its channel.
+// uplift, run until it is steady: the largest |K A^m S^n / (U * (1 + g * R / N)) - 1|
+// of its channel, R being the river cells among the N that drain to a cell.
 struct Valley {
     double worst = 0.0;
     std::size_t cells = 0;
@@ -179,7 +180,7 @@ struct Valley {
     bool steady = false;
 };
 
-Valley steady_valley(double dx, double n, double channel_area_m2) {
+Valley steady_valley(double dx, double n, double channel_area_m2, double g = 0.0) {
     constexpr double uplift = 0.001;  // m/yr
     constexpr double dt_yr = 10'000.0;
     const int half = static_cast<int>(600.0 / dx);
@@ -191,8 +192,10 @@ Valley steady_valley(double dx, double n, double channel_area_m2) {
         }
     }
     world.forcing = {uplift, 1.0};
-    const lm::ErosionConfig erosion =
+    lm::ErosionConfig erosion =
         with_channels(one_material(n == 1.0 ? 1e-4 : 3e-3, 0.5, n), channel_area_m2);
+    erosion.g = g;
+    erosion.g_sediment = g;
     Valley out;
     for (int step = 0; step < 400 && !out.steady; ++step) {
         const World before = world;
@@ -220,7 +223,12 @@ Valley steady_valley(double dx, double n, double channel_area_m2) {
         const double s = (z.values()[c] - z.values()[c - 1]) / dx;
         const double cut = erosion.k * std::sqrt(start.water.drainage.area_m2.values()[c]) *
                            std::pow(s, n);
-        out.worst = std::max(out.worst, std::abs(cut / uplift - 1.0));
+        // The channel is one line of river cells, with its head at the east edge.
+        const double rivers = static_cast<double>(width - c % width);
+        const double drained =
+            static_cast<double>(start.water.drainage.upstream_cells.values()[c]);
+        const double expected = uplift * (1.0 + g * rivers / drained);
+        out.worst = std::max(out.worst, std::abs(cut / expected - 1.0));
         ++out.cells;
     }
     return out;
@@ -245,6 +253,17 @@ TEST_CASE("a channel between creeping hillsides only cuts its own uplift, at two
             const Valley off = steady_valley(dx, n, 0.0);
             CHECK(off.worst > 0.5);
         }
+    }
+}
+
+TEST_CASE("with deposition, only the rivers' own rock steepens a channel between hillsides",
+          "[sim][channels][analytic]") {
+    for (const double dx : {200.0, 100.0}) {
+        CAPTURE(dx);
+        const Valley valley = steady_valley(dx, 1.0, 1.25e5, 1.0);
+        CHECK(valley.cells == static_cast<std::size_t>(3200.0 / dx) - 1);
+        // The passes stop at 1e-4 of the step's uplift.
+        CHECK(valley.worst < 1e-3);
     }
 }
 

@@ -40,12 +40,17 @@ def replace_key(text: str, key: str, value: str) -> str:
     return text
 
 
-def run_segments(program: Path, folder: Path, case_text: str,
+def case_text(config_text: str, segment_yr: int) -> str:
+    """What a case's config.toml holds. The segment length is part of the case."""
+    return f"# segments of {segment_yr} years\n" + config_text
+
+
+def run_segments(program: Path, folder: Path, config_text: str,
                  segment_yr: int = SEGMENT_YR, segments: int = SEGMENTS) -> None:  # fmt: skip
-    """Leaves FOLDER with t0 to t<segments> of this config, and each segment's output."""
+    """Leaves FOLDER with t0 to t<segments> of this config, and each segment's output.
+    Deletes FOLDER first if it holds another config's."""
     config = folder / "config.toml"
-    # The segment length is part of the case: another one starts it again.
-    text = f"# segments of {segment_yr} years\n" + case_text
+    text = case_text(config_text, segment_yr)
     if config.exists() and config.read_text() != text:
         shutil.rmtree(folder)
     folder.mkdir(parents=True, exist_ok=True)

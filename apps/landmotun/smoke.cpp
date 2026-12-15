@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
@@ -267,7 +268,10 @@ bool Smoke::click_path_field(const std::string& path) {
     SDL_GetWindowSize(f_->window, &width, &height);
     const ImVec2 centre = controls().snapshot_field.centre;
     const float margin = 40.0f;
-    if (centre.y > margin && centre.y < static_cast<float>(height) - margin) {
+    // Room for the buttons and a short list of matches below the field: with less,
+    // the list opens above it.
+    const float below = std::max(margin, 5.0f * ImGui::GetFrameHeight());
+    if (centre.y > margin && centre.y < static_cast<float>(height) - below) {
         controls().snapshot_path = path;
         click(centre, true);
         return true;

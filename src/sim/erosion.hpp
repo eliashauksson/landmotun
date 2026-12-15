@@ -22,6 +22,10 @@
 // the one without deposition in every cell, whatever N (their Eq. 24), where
 // the paper's form gives (1 + g * (N - 1) / N)^(1/n), which depends on the cell
 // size. It also keeps the flux from becoming negative for any g.
+//   Not in a step with river cells (sim/channels.hpp): hillside cells count in N, but
+// what they lose is handed over after the passes and is no part of Q. With R the
+// river cells among the N, a steady slope is (1 + g * R / N)^(1/n) times the one
+// without deposition, so there g does less, and less on finer cells.
 //
 // ONE EROSION, in metres. h_up is the ground after uplift, h the new ground.
 //   E    = h_up - h, the net erosion of a cell; negative where it was raised.

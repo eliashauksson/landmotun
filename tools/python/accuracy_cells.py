@@ -17,14 +17,14 @@ run, prints tables and writes them to OUT/cells.md.
   full uplift      cells whose uplift factor is at least FULL_UPLIFT
   cut / uplift     k A^m S^n over the cell's uplift, with the k of the cell's rock
                    (THE ROCK AT THE SURFACE, sim/geology.hpp): 1 where the river law
-                   alone holds the ground steady
+                   alone holds the ground steady. Over river cells only in a run that
+                   has them, as are `expected`, `creep in` and the cells counted
   creep in         D lap(z) as sim/diffusion.hpp takes it, on the snapshot's ground,
                    mm a year; over a group of cells, the median
   expected         (uplift + creep in * k / k_sediment) / uplift, if creep in > 0:
                    what the river must cut to stay where it is, sediment counted
                    at the rate it is cut at. Median of cut / uplift over this
-                   In a run with river cells (channel_area_m2, sim/channels.hpp)
-                   those take no creep: creep in is 0 there
+                   River cells (channel_area_m2, sim/channels.hpp) take none: 0
   river cells      the share of the dry cells, by the area at the end; 0 in a run
                    without them
   own cells        dry cells that drain only themselves
@@ -157,7 +157,8 @@ def measure(folder: Path) -> dict:
     river = dry & (area >= channel_area) if channel_area > 0.0 else np.zeros_like(dry)
     creep[river] = 0.0
     result["river_share"] = float(river[dry].mean())
-    full = dry & (f["uplift_factor"] >= FULL_UPLIFT) & (slope > 0.0)
+    cuts = river if channel_area > 0.0 else dry  # where the river law acts
+    full = cuts & (f["uplift_factor"] >= FULL_UPLIFT) & (slope > 0.0)
     rock = np.array(rock_factors(read_layers(snapshot), f["bedrock"].tolist()))
     k_rock = erosion["k"] * rock
     cut = np.zeros(z.size)

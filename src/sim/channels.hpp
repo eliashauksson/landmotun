@@ -49,7 +49,8 @@
 // of the rock ledger (sim/evolution.hpp).
 //   So the hand-over is one-way: the river carries all of it, whatever its slope, and
 // no land cell takes any. With deposition (g > 0) that is a shortcut: handed rock is
-// no part of the flux Q that the passes see.
+// no part of the flux Q that the passes see, so rivers deposit less than g says, and
+// less on finer cells (A DEPARTURE FROM THE PAPER, sim/erosion.hpp).
 //
 // ROUNDING, for the rock ledger, times dx * dx: half the spacing of doubles at each
 // sum into handed[c]; at each sum of the walk, as FLUX counts them; and, at each
