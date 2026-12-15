@@ -106,7 +106,6 @@ By eye in the app (S46e), release, 3D, at 512² and 4096²:
 - A river followed down past a confluence in both looks, from afar and close up, and during a run. The line's widths, the ends of the size scale and the two blues are constants to adjust then.
 - The scenic look while zooming from afar to close up: a river should widen on screen all the way in, and how much wider than the accurate look it is from afar (the square-root factor; `docs/plans/s46e-plan.md`, Execute notes).
 - A wide scenic river in a valley, at a middle distance: whether its edge jumps along the triangles of the slopes (`docs/plans/s46e-plan.md`, Execute notes, Review).
-- The README's 3D pictures (`docs/images/hero-3d.jpg`, `app-3d.jpg`) still show the rivers before S46e: to be retaken with the user.
 
 ## Known limits
 
