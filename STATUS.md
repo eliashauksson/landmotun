@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-AF1 (rivers and hillsides on separate cells, `[erosion] channel_area_m2`, off by default) is built on `step/af1-rivers-and-hillsides` and waits for the user's review (2026-12-15). Its ladder meets D3's target (`docs/studies/accuracy-review.md`, "AF1: the ladder"). Before it:
+AF1 (rivers and hillsides on separate cells, `[erosion] channel_area_m2`, off by default) is built on `step/af1-rivers-and-hillsides` and waits for the user's review (2026-12-15). With the key on, the default map meets D3's target from 200 to 50 m (one seed; 25 m not run; the default itself, key off, does not: `docs/studies/accuracy-review.md`, "AF1: the ladder"). Before it:
 
 The accuracy review (between S46e and speed step 2) is done and merged (approved 2026-12-15). `docs/studies/accuracy-review.md` has what was found ("The findings in short"), the ranking and what the user chose: three fixes before speed step 2, AF1 (rivers and hillsides on separate cells), AF2 (the values set again) and AF3 (the sea loses a share), drafted in `IMPLEMENTATION.md`. D3 was reworded (`PLAN.md`). S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
@@ -211,7 +211,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The plan session of AF1, rivers and hillsides on separate cells (Fable; `IMPLEMENTATION.md`, AF1), then AF2, AF3, speed step 2 and S47. The review's runs are in `out/accuracy/` (`tables.md`, `cells.md`; 31 GB, not committed); AF1's ladder is compared with them, so keep them until AF2 is done; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+The user's review of AF1, then the plan session of AF2, the tuned values set again (Fable; `IMPLEMENTATION.md`, AF2), then AF3, speed step 2 and S47. The review's runs are in `out/accuracy/` (`tables.md`, `cells.md`; 31 GB, not committed); AF1's ladder (`out/af1/`) is compared with them, so keep both until AF2 is done; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 

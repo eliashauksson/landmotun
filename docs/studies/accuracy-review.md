@@ -457,22 +457,22 @@ The drafts of the three steps were approved with the review (2026-12-15); each h
 
 Step AF1 built rank 1 by hand-over (`src/sim/channels.hpp`, `[erosion] channel_area_m2`, off by default). *Measured* 2026-12-15: the default config with `channel_area_m2 = 50000` and nothing else changed, 5 Myr, seed 1, beside the review's runs of the default (`default`, 5 Myr). Cases and tables: `study_accuracy.py` and `accuracy_cells.py` with `--out out/af1 --only channels`. The values (`k`, `D`, the slide limits) are still those set for the old rule; AF2 sets them again.
 
-**D3's target is met on this map.** Channels cut within 5 % of their uplift at every cell size, and a halving of the cells changes the steady mean height by about 1 %, against 9 to 21 % between seeds.
+**With the key on, this map meets D3's target from 200 to 50 m.** The median channel cuts within 5 % of its uplift, and a halving of the cells changes the steady mean height by about 1 %, against 9 to 21 % between seeds. D3 asks for it down to 25 m, which was not run, and the default, with the key off, still does not meet it.
 
 ### Mean height
 
-In m, with the channel part / hillside part at 5 Myr (Results 3).
+In m, with the channel part / hillside part (Results 3).
 
 | | 200 m | 100 m | 50 m | 100 m, 250 yr |
 |---|---|---|---|---|
-| default, 1 Myr | 336 | 438 | 564 | 451 |
-| **river cells, 1 Myr** | 335 | 343 | 352 | 346 |
+| default, 1 Myr | 336 (214 / 122) | 438 (291 / 147) | 564 (400 / 165) | 451 (306 / 146) |
+| **river cells, 1 Myr** | 335 (183 / 152) | 343 (190 / 152) | 352 (192 / 160) | 346 (195 / 151) |
 | default, 5 Myr | 302 (186 / 116) | 418 (257 / 161) | 654 (392 / 262) | 439 |
 | **river cells, 5 Myr** | 307 (157 / 150) | 304 (159 / 145) | 308 (155 / 153) | 308 |
 | default, mean over 2.5 to 5 Myr | 311 | 431 | 660 | 452 |
 | **river cells, mean over 2.5 to 5 Myr** | 315 | 314 | 319 | 318 |
 
-- **Change with each halving,** 200 to 100 and 100 to 50 m: +2 and +3 % at 1 Myr (default +30 and +29 %), -1 and +1 % at 5 Myr (default +39 and +56 %). Neither part grows with finer cells.
+- **Change with each halving,** 200 to 100 and 100 to 50 m: +2 and +3 % at 1 Myr (default +30 and +29 %), -1 and +1 % at 5 Myr (default +39 and +56 %). At 5 Myr neither part grows with finer cells.
 - **Time step:** 1000 yr is 1.3 % below 250 yr at 100 m over 2.5 to 5 Myr (default 5 %).
 - **Balance:** 0.90 at 1 Myr at all three sizes, and 1.02 to 1.03 at 1.5 Myr. The default gets there after 1.5 to 2.5 Myr, later on finer cells; now the cell size no longer sets the time. The mean still falls slowly after that, by 6 to 9 % from 1.5 to 5 Myr, as the default's does. So that fall does not come from rock on the beds.
 
@@ -488,7 +488,9 @@ Median of `K A^m S / U` at 5 Myr, by drainage area in km², river cells at full 
 | river cells, 50 m | 1.02 | 0.98 | 0.97 | 0.97 | 0.97 | 0.98 | 0.98 |
 | river cells, 100 m, 250 yr | 1.04 | 0.96 | 0.98 | 0.97 | 0.97 | 0.97 | 0.99 |
 
-The furthest from 1 is 0.954 (200 m, 3 to 10 km²). The few cells above 100 km² at 50 m (36 of them) have 1.05. No class has sediment on its bed (median). That most lie just below 1 fits a land that is still falling slowly; it was not looked into further.
+The furthest from 1 is 0.954 (200 m, 3 to 10 km²); the few cells above 100 km² at 50 m (36 of them) have 1.05, on the limit. No class has sediment on its bed (median).
+
+**These are medians over a wide spread, which comes from the rock layers.** Of cells draining 0.1 km² or more, those on soft rock have a median of 1.02, 1.01 and 1.00 (200, 100, 50 m), those on hard rock 0.76, 0.71 and 0.67, and the mean of all is 1.04, 1.02 and 0.99. Single cells lie anywhere from 0.3 to 1.8 (10th to 90th percentile of each kind). With uniform rock (`hard_fraction = 0`, all else the same, 200 m, 5 Myr) the spread is gone: the median is 1.0000 in every class of area, and 90 % of the cells lie between 0.984 and 1.000. So the rule does what it should, and in layered rock no single cell is steady: uplift carries the layers through the surface, hard bands rise while they are cut slowly, and the soft rock beside them is cut faster (the reading of the figures, not followed in time).
 
 ### Other measures, 5 Myr
 
