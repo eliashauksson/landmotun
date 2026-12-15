@@ -36,10 +36,9 @@ from pathlib import Path
 import numpy as np
 
 from landform import cells_of, landform
-from study_runs import cell, exported, replace_key, run_segments, table
+from study_runs import SEGMENTS, cell, exported, replace_key, run_segments, table
 from study_sediment import analyse, printed_volumes
 
-SEGMENTS = 10  # as study_sediment.py's `analyse` reads them
 MYR = 1_000_000
 
 
@@ -86,6 +85,8 @@ def cases() -> list[tuple[str, int, int, int]]:
     # Long enough to see whether a difference at 1 Myr lasts.
     runs += [(name, cells, 1000, 5 * MYR) for name in ("default", "no-creep")
              for cells in (256, 512, 1024)]  # fmt: skip
+    # Whether the time step's effect lasts once the land is steady.
+    runs += [("default", cells, dt, 5 * MYR) for cells in (256, 512) for dt in (250, 5000)]
     return runs
 
 

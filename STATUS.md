@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-The accuracy review (between S46e and speed step 2) is under way on the branch `docs/accuracy-review`: session 1 of 3 is done (2026-12-15), and `docs/studies/accuracy-review.md` says where it stands. S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+The accuracy review (between S46e and speed step 2) is under way on the branch `docs/accuracy-review`: sessions 1 and 2 of 3 are done (2026-12-15), and `docs/studies/accuracy-review.md` says where it stands and what was found ("The findings in short"). S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -199,7 +199,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-Session 2 of the accuracy review (Fable, `xhigh`, on the branch `docs/accuracy-review`): read `docs/studies/accuracy-review.md`, "For sessions 2 and 3". Its runs are in `out/accuracy/` (`run.log`, `tables.md` once all 64 cases have run; if they stopped, the command under "How to run it" goes on where they were). Then session 3, speed step 2 and S47. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+Session 3 of the accuracy review (Fable, `xhigh`, on the branch `docs/accuracy-review`): read `docs/studies/accuracy-review.md`, "For session 3": the ranking, the recommendations, the model cards, Known limits and D3, and the user's choice of what to fix. Its runs are in `out/accuracy/` (`tables.md`, `cells.md`; 31 GB, not committed). Then the chosen fixes, speed step 2 and S47. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
