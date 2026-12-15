@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "core/units.hpp"
+#include "sim/channels.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/diffusion.hpp"
@@ -83,6 +84,10 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
             throw std::invalid_argument(
                 "advance: erosion g and g_sediment must be between 0 and 10");
         }
+    }
+    if (!(std::isfinite(erosion.channel_area_m2) && erosion.channel_area_m2 >= 0.0)) {
+        throw std::invalid_argument(
+            "advance: erosion channel_area_m2 must be finite and at least 0");
     }
     amounts.k_dt = erosion.k * (dt_s / seconds_per_year);
     amounts.k_dt_sediment = erosion.k_sediment * (dt_s / seconds_per_year);
@@ -177,9 +182,10 @@ struct PreparedStep {
     // Working space, empty unless ground can move. surface is the
     // ground at the start of the step.
     Field2D<double> surface;
-    Field2D<double> after_uplift;  // only if erosion runs
+    Field2D<double> after_uplift;  // only if erosion runs; then what is handed over
     Field2D<double> k_factor;      // only if landslides run on rock layers
-    std::vector<double> space;     // the erosion's q_in, then the diffusion's
+    std::vector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
+    std::vector<std::uint8_t> river_cells;  // empty in a step that does not tell them apart
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
     LandslideSpace slides;         // empty unless landslides run
@@ -264,6 +270,10 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                                std::max(step.amounts.k_dt, step.amounts.k_dt_sediment),
                                largest_height_m);
         step.after_uplift = step.surface;
+        if (erosion.channel_area_m2 > 0.0) {
+            step.river_cells = find_river_cells(step.fill(), step.drainage().area_m2,
+                                                erosion.channel_area_m2);
+        }
     }
     if (step.amounts.slides) {
         step.k_factor = rock_k_factor(world.bedrock, world.geology);
@@ -295,7 +305,7 @@ void solve_erosion(PreparedStep& step, const World& world, const CellRise& rise,
          .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
          .g_sediment = erosion.g_sediment, .geology = &world.geology,
          .bedrock = world.bedrock.values()},
-        step.space, step.lakes);
+        step.space, step.lakes, step.river_cells);
     // step.space holds the flux of the final heights, until diffusion reuses it.
     for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
         step.mouths.volume_m[i] = step.space[step.mouths.cells[i]];
@@ -365,8 +375,22 @@ void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
     report.rounding_m3 += rounding_m * (dx * dx);
 }
 
+// THE HAND-OVER of a step with river cells, empty. It takes over step.after_uplift,
+// which nothing reads once the erosion is in the layers.
+HandOver start_hand_over(PreparedStep& step, StepReport& report) {
+    for (std::size_t c = 0; c < step.river_cells.size(); ++c) {
+        if (step.river_cells[c] != 0) {
+            ++report.river_cells;
+        } else if (!step.fill().holds_level(c)) {
+            ++report.hillside_cells;
+        }
+    }
+    step.after_uplift.fill(0.0);
+    return {step.river_cells, step.after_uplift.values()};
+}
+
 // ONE DIFFUSION of the ground, and its changes into the layers.
-void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
+void apply_diffusion(World& world, PreparedStep& step, HandOver* hand_over, StepReport& report) {
     const auto bedrock = world.bedrock.values();
     const auto sediment = world.sediment.values();
     const auto h = step.surface.values();
@@ -375,7 +399,7 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
     }
     const DiffusionReport diffused =
         diffuse_hillslope(step.surface, step.fill(), step.amounts.d_dt_m2, step.space, &step.lakes,
-                          &step.mouths);
+                          &step.mouths, hand_over);
     double rounding_m = 0.0;
     for (std::size_t k = 0; k < h.size(); ++k) {
         const double before = bedrock[k] + sediment[k];
@@ -389,24 +413,36 @@ void apply_diffusion(World& world, PreparedStep& step, StepReport& report) {
     const double dx = world.bedrock.dx();
     report.diffusion_in_m3 = diffused.in_m3;
     report.diffusion_out_m3 = diffused.out_m3;
+    report.handed_creep_m3 = diffused.handed_m3;
     report.rounding_m3 += diffused.rounding_m3 + rounding_m * (dx * dx);
     report.substeps = diffused.substeps;
 }
 
 // The landslides of the ground as it now is (sim/landslides.hpp).
 void apply_landslides(World& world, PreparedStep& step, const LandslideConfig& landslides,
-                      StepReport& report) {
+                      HandOver* hand_over, StepReport& report) {
     const LandslideReport slid =
         collapse_slopes(world.bedrock, world.sediment, step.fill(), landslides,
-                        step.k_factor.values(), step.slides, &step.lakes, &step.mouths);
+                        step.k_factor.values(), step.slides, &step.lakes, &step.mouths,
+                        hand_over);
     report.slide_cut_m3 = slid.cut_m3;
     report.slide_deposited_m3 = slid.deposited_m3;
     report.slide_lake_m3 = slid.lake_m3;
     report.slide_out_m3 = slid.out_m3;
+    report.handed_debris_m3 = slid.handed_m3;
     report.rounding_m3 += slid.rounding_m3;
     report.slide_sweeps = slid.sweeps;
     report.slid_cells = slid.cut_cells;
     report.slide_left_over_m = slid.left_over_m;
+}
+
+// PASSING DOWN of what creep and slides handed to the river cells (sim/channels.hpp).
+void apply_hand_over(PreparedStep& step, const HandOver& hand_over, StepReport& report) {
+    const PassedDown passed = pass_down(hand_over, step.routing(), step.lakes, step.mouths,
+                                        step.space, step.surface.dx());
+    report.handed_lake_m3 = passed.lake_m3;
+    report.handed_out_m3 = passed.out_m3;
+    report.rounding_m3 += passed.rounding_m3;
 }
 
 // What the lakes keep of the river's flux, of creep and of debris, into their sediment.
@@ -434,12 +470,14 @@ void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& bounda
         report.rounding_m3 +=
             4.0 * unit_roundoff *
             (std::abs(report.delivered_m3) + std::abs(report.diffusion_out_m3) +
-             std::abs(report.slide_out_m3) + std::abs(filled.placed_m3));
+             std::abs(report.slide_out_m3) + std::abs(report.handed_out_m3) +
+             std::abs(filled.placed_m3));
     }
 }
 
-// Uplift, erosion, diffusion, landslides, lakes and deltas. The erosion is solved
-// first, on working space, since it alone can still throw: after it, nothing does.
+// Uplift, erosion, diffusion, landslides, the hand-over, lakes and deltas. The
+// erosion is solved first, on working space, since it alone can still throw: after
+// it, nothing does.
 StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
                       const ErosionConfig& erosion, const DeltaConfig& delta,
                       const LandslideConfig& landslides, std::vector<Timing>& timings) {
@@ -458,13 +496,23 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
         const ScopedTimer timer("layers", timings);
         layer_erosion(world, step, report);
     }
+    std::optional<HandOver> hand_over;
+    if (!step.river_cells.empty()) {
+        const ScopedTimer timer("handover", timings);
+        hand_over = start_hand_over(step, report);
+    }
+    HandOver* const handed = hand_over ? &*hand_over : nullptr;
     if (step.amounts.diffuses()) {
         const ScopedTimer timer("diffusion", timings);
-        apply_diffusion(world, step, report);
+        apply_diffusion(world, step, handed, report);
     }
     if (step.amounts.slides) {
         const ScopedTimer timer("landslides", timings);
-        apply_landslides(world, step, landslides, report);
+        apply_landslides(world, step, landslides, handed, report);
+    }
+    if (hand_over) {
+        const ScopedTimer timer("handover", timings);
+        apply_hand_over(step, *hand_over, report);
     }
     if (!step.lakes.empty()) {
         const ScopedTimer timer("lakes", timings);

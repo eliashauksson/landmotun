@@ -35,12 +35,15 @@ class Slopes:
         lake_exit: dict[int, int],
         creep: dict[int, CompensatedSum],
         arrival: dict[int, float],
+        rivers: list[bool] | None,
+        handed: list[float],
         stats,
     ) -> None:
         nx, ny, dx = case.nx, case.ny, case.dx
         self.case, self.water, self.stats = case, water, stats
         self.bedrock, self.sediment = bedrock, sediment
         self.lake_exit, self.creep, self.arrival = lake_exit, creep, arrival
+        self.rivers, self.handed = rivers, handed
         self.ls, self.soft, self.hard = case.slide_slopes
         self.count = nx * ny
         self.sides: list[list[tuple[int, int, float]]] = []  # per cell: side, neighbour, distance
@@ -53,10 +56,12 @@ class Slopes:
                     if 0 <= i + di < nx and 0 <= j + dj < ny
                 ]
             )
-        self.fixed = water.wet
+        self.fixed = [
+            water.wet[c] or (rivers is not None and rivers[c]) for c in range(self.count)
+        ]
         self.free = [c for c in range(self.count) if not self.fixed[c]]
         self.value = [
-            water.filled[c] if self.fixed[c] else bedrock[c] + sediment[c]
+            water.filled[c] if water.wet[c] else bedrock[c] + sediment[c]
             for c in range(self.count)
         ]
         self.out: dict[int, float] = {}  # what a cell passes on
@@ -102,6 +107,9 @@ class Slopes:
             if c in self.lake_exit:
                 self.creep.setdefault(self.lake_exit[c], CompensatedSum()).add(got)
                 self.stats["lake cells that debris reached"] += 1
+            elif self.rivers is not None and self.rivers[c]:
+                self.handed[c] = self.handed[c] + got
+                self.stats["river cells that debris reached"] += 1
             elif self.water.sea[c]:
                 self.stats["sea cells that debris reached"] += 1
                 if c in self.arrival:

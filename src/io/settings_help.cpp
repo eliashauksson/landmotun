@@ -122,6 +122,15 @@ constexpr std::array table = {
                 "g on sediment: used from 1 m of cover, g on bare rock, in proportion between, "
                 "by the sediment at the start of each step. 0 for both switches deposition off. "
                 "Used by Play and Step; locked while playing."},
+    SettingHelp{"erosion", "channel_area_m2", "m^2", non_negative,
+                "The drainage area from which a dry cell is a river cell. Rivers then cut "
+                "river cells only, creep and landslides act on the other dry cells only "
+                "(hillside cells), and what they bring to a river goes down it within the "
+                "step. 0 is off: rivers, creep and landslides all act on every dry cell. It "
+                "should be several cells' area: below one cell's, every dry cell is a river "
+                "cell. Published values are 10 000 to 5 million. The default erosion and "
+                "hillslope values were set with it off. Used by Play and Step; locked while "
+                "playing."},
 
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "

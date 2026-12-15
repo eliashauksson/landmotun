@@ -661,10 +661,10 @@ TEST_CASE("the rock ledger closes with all processes on random terrain, across c
     // missing from one step would leave.
     const double dx2 = world.bedrock.dx() * world.bedrock.dx();
     CHECK(result.rock_limit_m3 < 1e-6 * 0.001 * 700.0 * dx2);
-    // Every stage was timed.
+    // Every stage was timed, but the one that only river cells need (test_channels.cpp).
     for (const lm::Timing& timing : result.timings) {
         CAPTURE(timing.name);
-        CHECK(timing.seconds > 0.0);
+        CHECK((timing.seconds > 0.0) == (timing.name != "handover"));
     }
 }
 

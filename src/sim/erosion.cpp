@@ -9,6 +9,7 @@
 
 #include "core/config.hpp"
 #include "core/ledger.hpp"
+#include "sim/flux_walk.hpp"
 
 namespace lm {
 
@@ -72,47 +73,26 @@ struct Problem {
     const ErosionLaw& law;
     const Geology* layers;  // law.geology, or null for uniform rock
     std::span<double> held;  // THE HELD COEFFICIENT; empty without deposition
+    std::span<const std::uint8_t> river_cells;  // empty: the law acts on every dry cell
+
+    // Whether c stays at h_up: base level, lake or hillside.
+    bool stays(std::size_t c) const {
+        return fill.holds_level(c) || (!river_cells.empty() && river_cells[c] == 0);
+    }
 };
 
-// FLUX of the heights h into q_in, with the capture of the lakes. each(out, sum)
-// is called for every amount that is passed on, with that amount and the sum it
-// was added to after rounding: a cell's out and its receiver's q_in, a lake's out
-// and its pending, and the rest of a lake and q_in of its exit.
+// FLUX of the heights h into q_in, with the capture of the lakes. each is that of
+// detail::walk_flux.
 template <class Each>
 void accumulate_flux(const Problem& p, Each each) {
-    std::fill(p.q_in.begin(), p.q_in.end(), 0.0);
     LakeGroups& lakes = p.lakes;
-    const bool lakey = !lakes.empty();
-    if (lakey) {
-        std::fill(lakes.pending.begin(), lakes.pending.end(), 0.0);
-    }
-    const auto receiver = p.routing.receiver.values();
-    for (auto it = p.routing.stack.rbegin(); it != p.routing.stack.rend(); ++it) {
-        const std::uint32_t c = *it;
-        const std::uint32_t r = receiver[c];
-        if (lakey && lakes.is_exit(c)) {
-            // All donors of c are done: its lake donors' flux is captured.
-            const std::size_t g = lakes.group_of_exit(c);
-            const double pending = lakes.pending[g];
-            const double taken = std::min(std::max(pending, 0.0), lakes.capacity[g]);
-            lakes.river[g] = taken;
-            const double rest = pending - taken;
-            p.q_in[c] += rest;
-            each(rest, p.q_in[c]);
-        }
-        if (r == c) {
-            continue;
-        }
-        const double out = p.q_in[c] + (p.h_up[c] - p.h[c]);
-        if (lakey && lakes.is_lake(c) && !lakes.is_lake(r)) {
-            double& pending = lakes.pending[static_cast<std::size_t>(lakes.slot[c])];
-            pending += out;
-            each(out, pending);
-        } else {
-            p.q_in[r] += out;
-            each(out, p.q_in[r]);
-        }
-    }
+    detail::walk_flux(
+        p.routing, lakes, p.q_in, [&p](std::uint32_t c) { return p.h_up[c] - p.h[c]; },
+        [&lakes](std::size_t g, double pending) {
+            lakes.river[g] = std::min(std::max(pending, 0.0), lakes.capacity[g]);
+            return lakes.river[g];
+        },
+        each);
 }
 
 // What ONE PASS did.
@@ -225,7 +205,7 @@ Pass run_pass(const Problem& p) {
 
     Pass pass;
     for (const std::uint32_t c : p.routing.stack) {
-        if (p.fill.holds_level(c)) {
+        if (p.stays(c)) {
             continue;
         }
         const std::uint32_t r = receiver[c];
@@ -371,7 +351,8 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
                                 const ErosionLaw& law, std::vector<double>& q_in,
-                                LakeGroups& lakes) {
+                                LakeGroups& lakes,
+                                std::span<const std::uint8_t> river_cells) {
     const auto same_grid = [&surface](const auto& field) {
         return field.nx() == surface.nx() && field.ny() == surface.ny();
     };
@@ -413,6 +394,9 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     if (!(lakes.empty() || lakes.slot.size() == surface.size())) {
         throw std::invalid_argument("erosion: the lakes are on a different grid");
     }
+    if (!(river_cells.empty() || river_cells.size() == surface.size())) {
+        throw std::invalid_argument("erosion: the river cells are on a different grid");
+    }
     q_in.resize(surface.size());
     // Allocated before surface changes. Negative: the cell has not been solved.
     std::vector<double> held(law.g > 0.0 || law.g_sediment > 0.0 ? surface.size() : 0, -1.0);
@@ -429,9 +413,10 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                           surface.dx(),
                           law,
                           layers,
-                          held};
+                          held,
+                          river_cells};
     for (std::size_t c = 0; c < problem.h.size(); ++c) {
-        if (fill.holds_level(c)) {
+        if (problem.stays(c)) {
             problem.h[c] = problem.h_up[c];
         }
     }

@@ -175,4 +175,11 @@ Must not change: every existing test and Python case.
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+(Execute session, from 2026-12-15.)
+
+- **The papers** (read in `out/accuracy/sources/`) do not contradict the rule. TTLEM's Eq. 6 is this split, and Litwin et al. name it as a known way to couple the two, right where one-way coupling is wanted and unable to let hillsides act on channels. Three differences for the model card: TTLEM multiplies the uplift of hillside cells by rock's over soil's density, which we do not; Hergarten notes that with the split his scaling of `k` is not needed, and calls the reach of such pure bedrock incision narrow; in his own example diffusion acts on every cell, rivers included.
+- **Existing tests did change**, in values only: every `ErosionConfig` written out in `test_worlds.hpp`, `test_materials.cpp`, `test_geology.cpp` and `test_config.cpp` gets the new last value 0 (the struct starts it at -1, which `advance` refuses), and `test_config.cpp`'s line numbers move by one. The ledger test in `test_evolution.cpp` asks that every stage was timed; it now asks that "handover" was not, with the key off.
+- **The case with landslides and creep** uses `sediment_slope = 0.02`, not the 0.05 of the case without river cells: at 0.05 so much debris goes straight to rivers that no settling sweep runs, and sweeps hand rock over too.
+- **The valley test** (test 4) has no steady state with the key off at steps of 10 000 years: creep fills the channel, and the next step cuts it free. It compares with the key-off valley after 400 steps.
+- **Breaking the rule on purpose** in 13 places: the C++ tests caught 12 and `check_step.py`'s cases 11. Not caught: leaving the walk's rounding out of the ledger's limit, since a residual is far below it (0.001 of it in a 100 kyr run at 200 m).
+- **Done when 1:** holds for the flux walk alone and for the whole rule with the key off (fields, scalars and ledger of the three runs and of 20 steps at 1024 cells).

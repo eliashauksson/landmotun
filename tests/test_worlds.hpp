@@ -15,9 +15,9 @@
 
 inline constexpr double year = lm::seconds_per_year;
 
-// Sediment eroded as bedrock is: one material.
+// Sediment eroded as bedrock is: one material. River and hillside cells alike.
 inline lm::ErosionConfig one_material(double k, double m, double n, double g = 0.0) {
-    return {k, m, n, g, k, g};
+    return {k, m, n, g, k, g, 0.0};
 }
 
 inline const lm::BoundaryConfig all_outlet{lm::EdgeKind::outlet, lm::EdgeKind::outlet,

@@ -54,6 +54,12 @@ n = 1.0
 g = 0.0
 k_sediment = 2.5e-5
 g_sediment = 0.0
+# Rivers and hillsides on separate cells (sim/channels.hpp): a dry cell that drains at
+# least this area, m^2, is a river cell, where only the river law acts; on the others
+# only creep and landslides do, and what they bring to a river goes down it. Several
+# cells' area or more. 0: off, all act on every dry cell; the k and hillslope values
+# here were set with it off.
+channel_area_m2 = 0.0
 
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
 # 0.001 to 0.01 is common on temperate, soil-covered slopes. 0.2 is an effective

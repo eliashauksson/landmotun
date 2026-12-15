@@ -40,6 +40,7 @@ n = 1.0
 g = 0.0
 k_sediment = 1.0e-5   # sediment's k and g: here as bedrock's
 g_sediment = 0.0
+channel_area_m2 = 0.0 # off here; ctest cases of tests/CMakeLists.txt turn it on
 
 [hillslope]
 diffusivity_m2_per_yr = 0.01

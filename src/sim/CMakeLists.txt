@@ -1,7 +1,10 @@
 # lm_sim: the simulation processes (noise, terrain, depression filling, flow
-# routing, drainage, river erosion, rock layers, hillslope diffusion, landslides, deltas,
-# and stepping through time). Depends on lm_core only, never io, SDL or GL.
+# routing, drainage, river erosion, river and hillside cells, rock layers, hillslope
+# diffusion, landslides, deltas, and stepping through time). Depends on lm_core only,
+# never io, SDL or GL.
 add_library(lm_sim STATIC
+    channels.cpp
+    channels.hpp
     commands.cpp
     commands.hpp
     deltas.cpp
@@ -19,6 +22,7 @@ add_library(lm_sim STATIC
     fixed_cells.hpp
     flow.cpp
     flow.hpp
+    flux_walk.hpp
     geology.cpp
     geology.hpp
     hillshade.cpp

@@ -46,10 +46,17 @@ void add_step(RunResult& result, const StepReport& step) {
     result.rock.outputs.add(step.delivered_m3);
     result.rock.outputs.add(step.diffusion_out_m3);
     result.rock.outputs.add(step.slide_out_m3);
+    result.rock.outputs.add(step.handed_out_m3);
     result.slide_cut_m3.add(step.slide_cut_m3);
     result.slide_deposited_m3.add(step.slide_deposited_m3);
     result.slide_lake_m3.add(step.slide_lake_m3);
     result.slide_out_m3.add(step.slide_out_m3);
+    result.handed_creep_m3.add(step.handed_creep_m3);
+    result.handed_debris_m3.add(step.handed_debris_m3);
+    result.handed_lake_m3.add(step.handed_lake_m3);
+    result.handed_out_m3.add(step.handed_out_m3);
+    result.river_cells += step.river_cells;
+    result.hillside_cells += step.hillside_cells;
     result.slide_sweeps += step.slide_sweeps;
     result.most_slide_sweeps = std::max(result.most_slide_sweeps, step.slide_sweeps);
     result.slid_cells += step.slid_cells;
@@ -92,7 +99,7 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
     RunResult result;
     result.timings = {{"fill", 0.0},    {"routing", 0.0}, {"drainage", 0.0}, {"uplift", 0.0},
                       {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0},
-                      {"landslides", 0.0}, {"lakes", 0.0}, {"deltas", 0.0}};
+                      {"landslides", 0.0}, {"handover", 0.0}, {"lakes", 0.0}, {"deltas", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);
 

@@ -128,6 +128,22 @@ void print_landslides(const lm::LandslideConfig& slopes, const lm::RunResult& re
     }
 }
 
+// Rivers and hillsides on separate cells (sim/channels.hpp), if the run had any.
+void print_hand_over(const lm::RunResult& result) {
+    const std::size_t dry = result.river_cells + result.hillside_cells;
+    if (dry == 0) {
+        return;
+    }
+    std::cout << "river cells: " << std::setprecision(3)
+              << 100.0 * static_cast<double>(result.river_cells) / static_cast<double>(dry)
+              << " % of the dry cell-steps; handed to them " << std::setprecision(15)
+              << result.handed_creep_m3.value() << " m3 by creep and "
+              << result.handed_debris_m3.value() << " m3 by slides; lakes kept "
+              << result.handed_lake_m3.value() << " m3 of it, "
+              << result.handed_out_m3.value() << " m3 reached the sea and edges\n"
+              << std::setprecision(3);
+}
+
 // The forcing the run started with (commands may change it), and the processes
 // of the config.
 void print_processes(const lm::Forcing& forcing, const lm::Config& config,
@@ -142,7 +158,8 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
               << lm::toml_float(config.erosion.m) << ", n " << lm::toml_float(config.erosion.n)
               << ", g " << lm::toml_float(config.erosion.g) << ", k_sediment "
               << lm::toml_float(config.erosion.k_sediment) << ", g_sediment "
-              << lm::toml_float(config.erosion.g_sediment) << "; " << result.eroded_cells
+              << lm::toml_float(config.erosion.g_sediment) << ", channel_area_m2 "
+              << lm::toml_float(config.erosion.channel_area_m2) << "; " << result.eroded_cells
               << " cell-steps eroded, " << result.deposited_cells << " raised, "
               << result.clamped_cells << " clamped\n";
     if ((config.erosion.g > 0.0 || config.erosion.g_sediment > 0.0) && result.passes > 0) {
@@ -167,6 +184,7 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
               << ", foreset slope " << lm::toml_float(config.delta.foreset_slope)
               << ", roughness " << lm::toml_float(config.delta.roughness) << '\n';
     print_landslides(config.landslides, result);
+    print_hand_over(result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
         std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()
                   << " m3 of river sediment and " << result.lake_creep_m3.value()
@@ -184,6 +202,7 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  out: rivers              " << result.delivered_m3.value() << '\n'
               << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
               << "  out: landslides          " << result.slide_out_m3.value() << '\n'
+              << "  out: handed to rivers    " << result.handed_out_m3.value() << '\n'
               << "  less: kept by deltas     " << result.delta_m3.value() << '\n'
               << "  (fans off the map edge   " << result.delta_export_m3.value() << ")\n"
               << "  storage at the end       " << rock.storage_end.value() << '\n'

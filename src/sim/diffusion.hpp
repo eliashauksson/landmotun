@@ -15,6 +15,8 @@
 // ground on a dry outlet cell. Every other cell is free, and its value is its
 // ground height. Creep moves the ground whatever it is made of; how the change
 // goes into bedrock and sediment is TWO LAYERS in sim/evolution.hpp.
+// In a step with river cells (sim/channels.hpp) those are fixed too, with their
+// ground as their value; every other dry cell is free.
 //
 // SUBSTEPS. r_total = d_dt_m2 / (dx * dx). substeps = ceil(4.0 * r_total), at
 // least 1. r = r_total / substeps, which is then at most 1/4, the limit of the
@@ -26,7 +28,8 @@
 // order of the cells does not matter. For each free cell c and each of its 4
 // neighbours nb (west, east, south, north):
 //   f = r * (value(nb) - value(c))
-// with f = 0.0 where there is no neighbour, so nothing crosses the map's edge.
+// with f = 0.0 where there is no neighbour, so nothing crosses the map's edge, and
+// f = 0.0 where nb is a river cell and f would be above 0.
 // Then, in this order of operations,
 //   net = (f_west + f_east) + (f_south + f_north)
 //   ground[c] = value(c) + net.
@@ -40,8 +43,9 @@
 // is also given to the mouths, whose fans keep it (sim/deltas.hpp). Creep into a
 // lake cell counts as out too, unless the lake's groups are given (LAKES, sim/lakes.hpp): then -f
 // is added to the creep of the cell's group instead of to out_m3, and the lakes
-// stage of the step decides how much of it the lake keeps. A fixed
-// cell can also give: a dry outlet cell above its neighbour does, and so does a
+// stage of the step decides how much of it the lake keeps. Creep into a river cell
+// is handed over (THE HAND-OVER, sim/channels.hpp) and does not count as out. A fixed
+// cell that is not a river cell can also give: a dry outlet cell above its neighbour does, and so does a
 // water surface above a shore cell that erosion brought below it within the
 // step.
 //
@@ -57,6 +61,7 @@
 #include <vector>
 
 #include "core/field2d.hpp"
+#include "sim/channels.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/lakes.hpp"
@@ -73,7 +78,8 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m);
 struct DiffusionReport {
     double in_m3 = 0.0;        // from fixed cells into free ones, m^3
     double out_m3 = 0.0;       // from free cells into fixed ones, m^3, but not into
-                               // the lake cells of the groups given
+                               // river cells or the lake cells of the groups given
+    double handed_m3 = 0.0;    // from free cells into river cells, m^3
     double rounding_m3 = 0.0;  // ROUNDING, m^3
     std::int64_t substeps = 0;
 };
@@ -83,12 +89,14 @@ struct DiffusionReport {
 // that size already, nothing is allocated. lakes, if not null, are the groups of
 // that ground; their creep is added to. mouths, if not null, get -f of every
 // contact that moves material into one of them (SOURCES, sim/deltas.hpp); it is
-// still counted in out_m3. Throws std::invalid_argument, before
+// still counted in out_m3. hand_over, if not null, holds the step's river cells and
+// gets what creeps into them. Throws std::invalid_argument, before
 // any height changes, for grids that differ and for what diffusion_substeps
 // rejects. Heights must be small enough that four times the largest of them is
 // finite; advance checks that.
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old,
-                                  LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr);
+                                  LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr,
+                                  HandOver* hand_over = nullptr);
 
 }  // namespace lm

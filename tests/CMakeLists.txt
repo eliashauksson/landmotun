@@ -1,5 +1,6 @@
 # Tests link only engine libraries (core, sim, detail, io, session), never SDL or GL.
 add_executable(lm_tests
+    test_channels.cpp
     test_config.cpp
     test_deltas.cpp
     test_deposition.cpp
@@ -307,6 +308,38 @@ add_step_check_from("landslides and creep" "${slide_creep_config}" "${layered_be
     lm_py_layered_before --expect-slides --expect-slide-sweeps --expect-slide-lake
     --expect-slide-sea)
 
+# Rivers and hillsides on separate cells (AF1, sim/channels.hpp), from 5 cells' area
+# (5 * dx * dx of check-64) up. With creep alone, at two n, at g = 1 and in substeps;
+# then on the rock layers' ground with the two materials, and with landslides and creep.
+set(channel_area 3204322.3335906854)
+write_check_variant(channel_area_m2 ${channel_area} channel_config)
+add_step_check_from("river cells" "${channel_config}" "${before}" lm_py_before
+    --expect-handover-creep --expect-handover-lake --expect-handover-mouth
+    --expect-river-above)
+write_check_variant(n 2.0 channel_square_config "${channel_config}")
+add_step_check_from("river cells, n = 2" "${channel_square_config}" "${before}" lm_py_before
+    --expect-handover-creep)
+write_check_variant(diffusivity_m2_per_yr 500.0 channel_creep_config "${channel_config}")
+add_step_check_from("river cells, many substeps" "${channel_creep_config}" "${before}"
+    lm_py_before --expect-substeps --expect-handover-creep --expect-handover-lake)
+write_check_variant(channel_area_m2 ${channel_area} channel_deposit_config "${deposit_config}")
+add_step_check_from("river cells, g = 1" "${channel_deposit_config}" "${deposited}"
+    lm_py_deposited --expect-deposits --expect-handover-creep --expect-handover-lake)
+write_check_variant(channel_area_m2 ${channel_area} channel_layered_config
+    "${layered_config}")
+add_step_check_from("river cells, rock layers" "${channel_layered_config}" "${layered}"
+    lm_py_layered --expect-hard-rock --expect-soft-rock --expect-cover-split
+    --expect-handover-creep)
+# A lower sediment slope than above, so that the slides still need sweeps where most of
+# the debris goes to a river.
+write_check_variant(sediment_slope 0.02 gentle_slide_config "${slide_creep_config}")
+write_check_variant(channel_area_m2 ${channel_area} channel_slide_config
+    "${gentle_slide_config}")
+add_step_check_from("river cells, landslides and creep" "${channel_slide_config}"
+    "${layered_before}" lm_py_layered_before --expect-slides --expect-slide-sweeps
+    --expect-handover-creep --expect-handover-debris --expect-handover-lake
+    --expect-handover-mouth)
+
 
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
@@ -317,3 +350,8 @@ add_test(NAME "${test}"
     COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${slide_creep_config}"
         --out "${lm_py_tmp}/drive")
+set(test "python: drive_world.py on check-64 with river cells")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+        --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_config}"
+        --out "${lm_py_tmp}/drive-channels")

@@ -58,26 +58,35 @@ def solve_slope_exponent(g: float, n: float, x_up: float) -> tuple[float, int, b
     return x, iterations, bisected, False
 
 
-def flux(water: Water, lakes: Lakes, h_up, h) -> tuple[list[float], dict[int, float]]:
-    """FLUX: q_in of every cell, from the heights h, and what each lake takes (by
-    exit cell). What the last lake cells of a group pass on is added up apart; at
-    the exit, after its other donors, the group takes part of it and the rest is
-    added to q_in."""
-    q_in = [0.0] * len(h)
+def flux(
+    water: Water, lakes: Lakes, source: list[float], room: dict[int, float]
+) -> tuple[list[float], dict[int, float]]:
+    """FLUX: q_in of every cell, where each cell adds its source to what arrives
+    there, and what each lake takes (by exit cell), at most its room. What the last
+    lake cells of a group pass on is added up apart; at the exit, after its other
+    donors, the group takes part of it and the rest is added to q_in."""
+    q_in = [0.0] * len(source)
     taken: dict[int, float] = {}
     for c in reversed(water.order):  # donors lie higher on the routing surface: done first
         pending = None
         for d in water.donors[c]:
-            out = q_in[d] + (h_up[d] - h[d])
+            out = q_in[d] + source[d]
             if d in lakes.exit and c not in lakes.exit:
                 pending = (0.0 if pending is None else pending) + out
             else:
                 q_in[c] = q_in[c] + out
         if pending is not None:
-            took = min(max(pending, 0.0), lakes.capacity[c])
+            took = min(max(pending, 0.0), room[c])
             taken[c] = took
             q_in[c] = q_in[c] + (pending - took)
     return q_in, taken
+
+
+def river_flux(
+    water: Water, lakes: Lakes, h_up: list[float], h: list[float]
+) -> tuple[list[float], dict[int, float]]:
+    """FLUX of the heights h."""
+    return flux(water, lakes, [up - z for up, z in zip(h_up, h)], lakes.capacity)
 
 
 def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
@@ -133,7 +142,7 @@ def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
 
 
 def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, held, stats) -> float:
-    """ONE PASS for one cell that is neither base level nor lake. held is None with
+    """ONE PASS for one cell that is not base level, lake or hillside. held is None with
     both g = 0, else the HELD COEFFICIENT of every cell solved so far."""
     nx, dx, n = case.nx, case.dx, case.n
     r = water.receiver[c]
@@ -202,12 +211,19 @@ def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, held, st
 
 
 def erode(
-    case: Case, water: Water, lakes: Lakes, start: list[float], h_up: list[float], stats
+    case: Case,
+    water: Water,
+    lakes: Lakes,
+    rivers: list[bool] | None,
+    start: list[float],
+    h_up: list[float],
+    stats,
 ) -> list[float]:
-    """ONE EROSION with its PASSES: the new ground."""
+    """ONE EROSION with its PASSES: the new ground. rivers is that of find_rivers."""
     count = len(start)
+    stays = water.wet if rivers is None else [not river for river in rivers]
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
-    h = [h_up[c] if water.wet[c] else start[c] for c in range(count)]
+    h = [h_up[c] if stays[c] else start[c] for c in range(count)]
     deposits = case.g > 0.0 or case.g_sediment > 0.0
     years = case.dt_s / SECONDS_PER_YEAR
     k_dts = case.k * years, case.k_sediment * years  # bedrock's, sediment's
@@ -215,10 +231,10 @@ def erode(
     held = {} if deposits else None
     tolerance = 0.0
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
-        q_in = flux(water, lakes, h_up, h)[0] if deposits else [0.0] * count
+        q_in = river_flux(water, lakes, h_up, h)[0] if deposits else [0.0] * count
         change = 0.0
         for c in order:
-            if water.wet[c]:
+            if stays[c]:
                 continue
             z = cell_height(case, water, c, h_up, h, q_in, k_dts, held, stats)
             change = max(change, abs(z - h[c]))
