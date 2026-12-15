@@ -757,3 +757,4 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `TerrainRenderer::draw` 137 lines (125 at S46d), `Reference::shade` 126 (124); `tests/test_view3d.cpp` 1083 lines; `controls.cpp` down to 574.
   - Models: plan Fable/high, execute Opus/high, advisor off. Review rounds before approval: 3 (the square-root factor; true accurate widths and the 3 px line; approval). Plan changes during execute: those above. Fixes needed after merge: (filled in later).
   - Not checked: other GPUs; the tsan preset (no thread change); `/code-review` on the review's changes. The by-eye items stay in `STATUS.md`, Not yet checked, and the README's 3D pictures were not retaken.
+  - After the merge (2026-12-15): the README's 3D pictures retaken (temporary patch to the app, `out/readme-s46e/pictures.patch`); CLAUDE.md check 8 now retakes pictures in the same step whenever what they show changes, at the user's request.

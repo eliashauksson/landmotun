@@ -28,7 +28,7 @@ The summary lists every check with its result, "not affected" where it doesn't a
 5. **Simplify.** `/simplify` only in a buffer step or when `git diff main --shortstat` shows over 500 changed lines; else report it skipped. Always remove debug output, dead code, unused parameters and duplication the step added.
 6. **Size.** Name, with reasons, each function the step created or lengthened that is over 60 lines, and each non-test source file over 600 lines. List existing long functions for the next buffer step; don't refactor them now.
 7. **Docs.** A new rule later steps rely on goes into `docs/conventions.md`, or a header comment it points to. For a changed rule, update all older statements (`STATUS.md`, `docs/`, comments; not `HISTORY.md`). A new config key goes into every file in `configs/`. Update the model card if a process changed.
-8. **README.** Update `README.md` (Features, usage, limits, Roadmap) for every new feature or user-visible change (command, option, key, control, config section, install requirement, limit). Retake `docs/images/` if the look changed.
+8. **README.** Update `README.md` (Features, usage, limits, Roadmap) for every new feature or user-visible change (command, option, key, control, config section, install requirement, limit). Whenever what a picture in `docs/images/` shows changes, retake it in the same step, before the review (`docs/images/README.md`).
 
 Then say what most deserves close reading, and what wasn't checked and why.
 
