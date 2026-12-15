@@ -53,7 +53,7 @@ void switch_detail(ViewState& views, const ControlsState& state, bool on);
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
 // outcome in state.status and clears state.screenshot_requested. Call it after
 // the map or the 3D view is drawn and before ImGui is, so that the picture shows
-// neither the panel nor the exaggeration notice.
+// neither the panel nor the notices.
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
 // Uploads all of the map that the renderer draws.

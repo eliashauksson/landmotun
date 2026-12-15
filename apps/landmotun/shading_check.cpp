@@ -33,7 +33,8 @@ constexpr int few_tiles_per_frame = 3;
 constexpr std::array<int, 6> frames_missing_tiles = {1, 2, 6, 10, 20, 26};
 
 constexpr std::array<const char*, branch_count> branch_names = {
-    "land", "water", "rock", "unlit", "river", "river capped", "last band", "sand", "part sand",
+    "land", "water", "rock", "unlit", "river", "river capped", "line", "law",
+    "widened", "width cap", "last band", "sand", "part sand",
     "coarse", "sliding", "fine", "fine sliding", "finest", "to cells", "from cells", "held",
     "held to cells", "held corner", "fine water beyond", "fine land beyond"};
 
@@ -121,7 +122,7 @@ lm::OffscreenImage draw_once(const SceneView& view, const lm::MapRenderer& map,
                              lm::TerrainRenderer& terrain, const lm::DetailSource* detail,
                              lm::DrawStats& stats) {
     return lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
-        stats = terrain.draw(map, view.camera, view.viewport, view.exaggeration, detail);
+        stats = terrain.draw(map, view.camera, view.viewport, view.exaggeration, detail, view.look);
     });
 }
 
@@ -206,7 +207,8 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
 }
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
-    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment, {});
+    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment, {},
+               scene_discharge_per_m2);
     map.set_river_threshold_m2(scene_river_threshold_m2);
     map.set_overlay(scene.rivers ? lm::Overlay::rivers : lm::Overlay::off);
     std::optional<lm::DetailSource> detail;

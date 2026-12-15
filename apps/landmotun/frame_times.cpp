@@ -35,12 +35,13 @@ struct Pose {
 class Stage {
 public:
     Stage(const lm::MapRenderer& map, const lm::MapData& data, bool detail,
-          int tiles_per_frame = lm::detail_tiles_per_frame)
+          int tiles_per_frame, lm::Look look = lm::Look::scenic)
         : map_(map), data_(data), source_(lm::detail_of(data)),
           terrain_(LM_SHADER_DIR, tiles_per_frame) {
         views_.camera_fitted = true;
         views_.mode = ViewMode::terrain_3d;
         views_.detail = detail;
+        views_.look = look;
     }
 
     void look(const lm::OrbitCamera& camera) {
@@ -54,7 +55,7 @@ public:
         update_camera(views_, data_, map_, picture);
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, views_.camera, picture, views_.exaggeration,
-                                     views_.detail ? &source_ : nullptr);
+                                     views_.detail ? &source_ : nullptr, views_.look);
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
     }
@@ -122,7 +123,7 @@ std::array<Pose, 8> poses(const lm::MapRenderer& map, const lm::MapData& data) {
              {"closest, low, diagonal", diagonal(closest)}}};
 }
 
-void measure(Stage& stage, const Pose& pose, const char* detail) {
+void measure(Stage& stage, const Pose& pose, const char* look, const char* detail) {
     stage.look(pose.camera);
     const auto start = std::chrono::steady_clock::now();
     const int frames = stage.settle();
@@ -138,8 +139,8 @@ void measure(Stage& stage, const Pose& pose, const char* detail) {
     }
     const double middle = median(ms);
     const lm::DrawStats& drawn = stage.drawn();
-    std::printf("%-24s %11.4g %7s %9.2f %10.2f %8.2f %8d %7zu %7zu %7d %8.2f%s\n", pose.name,
-                pose.camera.distance_m / 1000.0, detail, middle, ms.back(), median(tiles_ms),
+    std::printf("%-24s %11.4g %9s %7s %9.2f %10.2f %8.2f %8d %7zu %7zu %7d %8.2f%s\n", pose.name,
+                pose.camera.distance_m / 1000.0, look, detail, middle, ms.back(), median(tiles_ms),
                 drawn.patches, drawn.detail.needed, drawn.tiles_cached, frames, seconds,
                 stage.settled() ? "" : "  (never settled)");
     std::fflush(stdout);
@@ -312,19 +313,21 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("build:   %s\n", build);
     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
                 lm::detail_tiles_per_frame);
-    std::printf("%-24s %11s %7s %9s %10s %8s %8s %7s %7s %7s %8s\n", "camera",
-                "distance km", "detail", "median ms", "slowest ms", "tiles ms", "patches",
+    std::printf("%-24s %11s %9s %7s %9s %10s %8s %8s %7s %7s %7s %8s\n", "camera",
+                "distance km", "look", "detail", "median ms", "slowest ms", "tiles ms", "patches",
                 "needed", "cached", "frames", "seconds");
-    std::printf("%-24s %11s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "",
+    std::printf("%-24s %11s %9s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "", "",
                 "tiles", "tiles", "to settle");
 
     lm::SceneTarget scene;
     scene.bind(picture);
     const std::array<Pose, 8> cameras = poses(map, data);
     for (const Pose& pose : cameras) {
-        for (const bool detail : {false, true}) {
-            Stage stage(map, data, detail);
-            measure(stage, pose, detail ? "on" : "off");
+        for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
+            for (const bool detail : {false, true}) {
+                Stage stage(map, data, detail, lm::detail_tiles_per_frame, look);
+                measure(stage, pose, lm::look_name(look), detail ? "on" : "off");
+            }
         }
     }
     const auto named = [&](std::string_view name) -> const lm::OrbitCamera& {

@@ -154,6 +154,7 @@ private:
     Verdict check_detail_arrives();
     Verdict check_low_eye();
     Verdict check_detail_switch();
+    Verdict check_look_switch();
     Verdict check_detail_during_run();
     Verdict check_detail_of_new_map();
     Verdict check_right_drag_3d();

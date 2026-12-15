@@ -29,7 +29,9 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #ifdef LM_LSAN_SUPPRESSIONS
@@ -94,15 +96,23 @@ bool process_events(SDL_Window* window) {
     return keep_running;
 }
 
-// Says on screen that the 3D heights are not to scale, in the lower right
-// corner.
-void exaggeration_notice(const ViewState& views) {
-    if (views.mode != ViewMode::terrain_3d || views.exaggeration == 1.0) {
+// Says on screen what is not to scale in the 3D view, its heights or its rivers, in the
+// lower right corner.
+void scale_notice(const ViewState& views) {
+    if (views.mode != ViewMode::terrain_3d) {
         return;
     }
-    char text[64];
-    std::snprintf(text, sizeof text, "vertical exaggeration %.1fx", views.exaggeration);
-    corner_notice(text, false);
+    std::string text;
+    if (views.exaggeration != 1.0) {
+        text = std::format("vertical exaggeration {:.1f}x", views.exaggeration);
+    }
+    if (views.drawn.rivers == lm::Look::scenic) {
+        text += std::format("{}scenic rivers: up to {:.0f}x wider", text.empty() ? "" : "\n",
+                            lm::river_scenic_factor);
+    }
+    if (!text.empty()) {
+        corner_notice(text.c_str(), false);
+    }
 }
 
 bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
@@ -154,7 +164,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         views.camera_fitted = false;
     }
     update_camera(views, controls.map, map, frame.viewport);
-    exaggeration_notice(views);
+    scale_notice(views);
     time_notice(controls);
     ImGui::Render();
 }
@@ -172,7 +182,7 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
         scene.bind(viewport);
         const lm::DetailSource detail = lm::detail_of(controls.map);
         views.drawn = terrain.draw(map, views.camera, viewport, views.exaggeration,
-                                   views.detail ? &detail : nullptr);
+                                   views.detail ? &detail : nullptr, views.look);
         scene.copy_to_window();
     }
     controls.sim.want_detail(wanted_detail(views, viewport));

@@ -71,7 +71,7 @@ void measure_run(const lm::Config& settings, const lm::MapData& data, lm::Viewpo
         update_camera(views, state.map, map, picture);
         const lm::DetailSource source = lm::detail_of(state.map);
         views.drawn = terrain.draw(map, views.camera, picture, views.exaggeration,
-                                   detail ? &source : nullptr);
+                                   detail ? &source : nullptr, views.look);
         state.sim.want_detail(wanted_detail(views, picture));
         lm::finish_drawing();
         (stats.pictures > shown ? picture_ms : other_ms)

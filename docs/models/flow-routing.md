@@ -174,7 +174,7 @@ All of these are **derived state**: they follow from the ground, the boundary an
 ## Limits
 
 - D8 grid bias, above all across lakes and flats. No flow spreading on hillslopes.
-- Rivers are one cell wide in the data, with no width or depth.
+- Rivers are one cell wide in the data, with no width or depth. The 3D view draws them with a width from their discharge (WIDTH LAW in `src/core/view3d.hpp`), for the picture only.
 - Lakes are always full. No evaporation, infiltration, groundwater or storage.
 - Rain is uniform and steady, so there are no floods or seasons. Average rain does not give average erosion (D6 in `PLAN.md`), which matters from M3.
 - Sea level is fixed at 0 m.

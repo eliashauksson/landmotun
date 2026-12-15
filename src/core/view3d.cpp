@@ -106,9 +106,16 @@ namespace {
 constexpr int river_offsets[9][2] = {{0, 0},  {0, 1},   {1, 1},  {1, 0}, {1, -1},
                                      {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}};
 
-// One segment's coverage of a pixel (COVERAGE). from_start is the pixel's centre
-// relative to the segment's start, along the segment from start to end.
-double segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
+struct SegmentPaint {
+    double coverage;
+    double size;
+    RiverWidthRule rule;
+};
+
+// One segment's paint on a pixel (PAINT). from_start is the pixel's centre relative to
+// the segment's start, along the segment from start to end, and area_m2 its cell's.
+SegmentPaint segment_paint(const Rivers& rivers, double area_m2, vec2 from_start, vec2 along,
+                           vec2 across, vec2 up) {
     const double length_squared = along.x * along.x + along.y * along.y;
     const double t = std::clamp(
         (from_start.x * along.x + from_start.y * along.y) / length_squared, 0.0, 1.0);
@@ -120,9 +127,23 @@ double segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
     const double k = std::max(
         std::hypot(across.x * u.x + across.y * u.y, up.x * u.x + up.y * u.y), 1e-6);
     const double capped = std::min(k, river_max_cells_per_pixel);
-    const double half_width =
-        std::max(river_half_width_cells, river_min_half_width_px * capped);
-    return std::clamp((half_width - d) / capped + 0.5, 0.0, 1.0);
+
+    const double dx = rivers.area_m2.dx();
+    const double q = area_m2 * rivers.discharge_per_m2;
+    const double factor = std::clamp(std::sqrt(k * dx / river_true_width_pixel_m), 1.0,
+                                     river_widest_factor(rivers.look));
+    const double wanted = factor * river_true_half_width_cells(q, dx);
+    const double by_law = std::min(wanted, river_max_half_width_cells);
+    const double line = river_line_share(rivers.look) * capped * river_line_half_width_px(q);
+    const RiverWidthRule rule = line >= by_law     ? RiverWidthRule::line
+                                : by_law < wanted  ? RiverWidthRule::cap
+                                : factor > 1.0     ? RiverWidthRule::widened
+                                                   : RiverWidthRule::law;
+    const double half_width = std::max(by_law, line);
+    return {.coverage = std::clamp(
+                std::min((half_width - d) / capped + 0.5, 2.0 * half_width / capped), 0.0, 1.0),
+            .size = river_size(q),
+            .rule = rule};
 }
 
 }  // namespace
@@ -138,14 +159,35 @@ std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water
     throw std::invalid_argument("river_link_byte: the receiver is not a neighbour");
 }
 
-double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
-                      double threshold_m2, vec2 at, vec2 across, vec2 up) {
-    if (links.nx() != area_m2.nx() || links.ny() != area_m2.ny()) {
-        throw std::invalid_argument("river_coverage: the areas are on a different grid");
+double river_width_m(double discharge_m3_s) {
+    if (!(std::isfinite(discharge_m3_s) && discharge_m3_s >= 0.0)) {
+        throw std::invalid_argument("river_width_m: the discharge must be finite and >= 0");
+    }
+    return river_width_coefficient_m * std::pow(discharge_m3_s, river_width_exponent);
+}
+
+double river_size(double discharge_m3_s) {
+    return std::min(std::log(std::max(discharge_m3_s / river_small_discharge_m3_s, 1.0)) /
+                        std::log(river_large_discharge_m3_s / river_small_discharge_m3_s),
+                    1.0);
+}
+
+double river_true_half_width_cells(double discharge_m3_s, double dx_m) {
+    return 0.5 * river_width_m(discharge_m3_s) / dx_m;
+}
+
+double river_line_half_width_px(double discharge_m3_s) {
+    return std::lerp(river_small_line_px, river_large_line_px, river_size(discharge_m3_s));
+}
+
+RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up) {
+    const Field2D<std::uint8_t>& links = rivers.links;
+    if (links.nx() != rivers.area_m2.nx() || links.ny() != rivers.area_m2.ny()) {
+        throw std::invalid_argument("river_paint: the areas are on a different grid");
     }
     // A segment reaches at most a cell from its start along each axis, so only
     // starts within 1 + river_max_reach_cells of the pixel can cover it. The
-    // shader searches less far when pixels are small, with the same result.
+    // shader searches less far where no river is that wide, with the same result.
     const double search = 1.0 + river_max_reach_cells;
     const auto first = [search](double p, int n) {
         return static_cast<int>(std::clamp(std::ceil(p - search), 0.0, static_cast<double>(n)));
@@ -154,22 +196,30 @@ double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>&
         return static_cast<int>(
             std::clamp(std::floor(p + search), -1.0, static_cast<double>(n - 1)));
     };
-    double covered = 0.0;
+    RiverPaint paint;
+    double darkest = 0.0;  // the largest coverage * size
     for (int j = first(at.y, links.ny()); j <= last(at.y, links.ny()); ++j) {
         for (int i = first(at.x, links.nx()); i <= last(at.x, links.nx()); ++i) {
             const std::uint8_t link = links(i, j);
-            if ((link & river_source_bit) == 0 || !(area_m2(i, j) >= threshold_m2)) {
+            const double area_m2 = rivers.area_m2(i, j);
+            if ((link & river_source_bit) == 0 || !(area_m2 >= rivers.threshold_m2)) {
                 continue;
             }
             const int* offset = river_offsets[link & river_direction_mask];
-            covered = std::max(
-                covered, segment_coverage({at.x - i, at.y - j},
-                                          {static_cast<double>(offset[0]),
-                                           static_cast<double>(offset[1])},
-                                          across, up));
+            const SegmentPaint segment = segment_paint(
+                rivers, area_m2, {at.x - i, at.y - j},
+                {static_cast<double>(offset[0]), static_cast<double>(offset[1])}, across, up);
+            if (segment.coverage > paint.coverage) {
+                paint.coverage = segment.coverage;
+                paint.rule = segment.rule;
+            }
+            darkest = std::max(darkest, segment.coverage * segment.size);
         }
     }
-    return covered;
+    if (paint.coverage > 0.0) {
+        paint.shade = darkest / paint.coverage;
+    }
+    return paint;
 }
 
 double shown_height(double z_m, double exaggeration) {

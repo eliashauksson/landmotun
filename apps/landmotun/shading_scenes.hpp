@@ -28,6 +28,10 @@ enum class Branch : std::size_t {
     unlit,         // ground facing away from the sun
     river,         // a river covers some of the pixel
     river_capped,  // such a pixel, with more cells per pixel than the cap
+    river_line,       // such a pixel, of a river as wide as RiverWidthRule says (these four)
+    river_law,
+    river_widened,
+    river_width_cap,
     last_band,     // the mesh's easternmost step
     sand,          // ground with the full sediment tint
     part_sand,     // ground with part of it
@@ -59,6 +63,7 @@ struct SceneView {
     lm::OrbitCamera camera;  // target.z is a drawn height
     double exaggeration = 1.0;
     lm::ViewportPx viewport{400, 300};
+    lm::Look look = lm::Look::accurate;
 };
 
 struct Scene {
@@ -78,5 +83,7 @@ struct Scene {
 
 // The river threshold of every scene, m^2.
 inline constexpr double scene_river_threshold_m2 = 1000.0;
+// The discharge of a square metre of drainage area in every scene, m^3/s: 1 from 1 km^2.
+inline constexpr double scene_discharge_per_m2 = 1e-6;
 
 std::vector<Scene> shading_scenes();

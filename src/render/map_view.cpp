@@ -177,9 +177,12 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                          const Field2D<std::uint32_t>& receiver,
                          const Field2D<double>& uplift_factor,
                          const Field2D<double>& sediment,
-                         const Field2D<double>& k_factor) {
+                         const Field2D<double>& k_factor, double discharge_per_m2) {
     if (z.empty()) {
         throw std::invalid_argument("MapRenderer: field is empty");
+    }
+    if (!(std::isfinite(discharge_per_m2) && discharge_per_m2 >= 0.0)) {
+        throw std::invalid_argument("MapRenderer: the discharge must be finite and >= 0");
     }
     const auto same_size = [&z](const auto& field) {
         return field.nx() == z.nx() && field.ny() == z.ny();
@@ -284,6 +287,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     z_min_ = next.z_min;
     z_max_ = next.z_max;
     area_max_ = next.area_max;
+    discharge_per_m2_ = discharge_per_m2;
     ++generation_;
 }
 

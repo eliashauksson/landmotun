@@ -26,7 +26,8 @@ std::vector<std::uint8_t> flip_rows(std::span<const std::uint8_t> pixels, int wi
     return flipped;
 }
 
-std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double exaggeration) {
+std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double exaggeration,
+                                 bool scenic_rivers) {
     char time[32];
     if (std::strftime(time, sizeof time, "%Y%m%d-%H%M%S", &local_time) == 0) {
         throw std::invalid_argument("screenshot_file_name: the time cannot be formatted");
@@ -38,6 +39,9 @@ std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double e
             char scale[32];
             std::snprintf(scale, sizeof scale, "-ve%.1f", exaggeration);
             name += scale;
+        }
+        if (scenic_rivers) {
+            name += "-scenic";
         }
     }
     return name + ".png";

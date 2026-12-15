@@ -21,6 +21,7 @@ struct ViewState {
     lm::OrbitCamera camera;
     double exaggeration = 2.0;  // 3D heights times this; 1 is true scale
     bool detail = true;         // whether 3D shows ground finer than the cells
+    lm::Look look = lm::Look::scenic;  // how wide 3D draws rivers
     lm::DrawStats drawn;        // of the last 3D frame
     // The height of the 3D camera's target in true metres, before exaggeration,
     // taken from the ground there (seat_target). A run's pictures leave it

@@ -86,7 +86,7 @@ private:
     // The position in cells from the anchor cell's centre.
     lm::vec2 cells_at(const Triangle& triangle, double px, double py) const;
     Pixel shade(const Triangle& triangle, int x, int y) const;
-    double river_share(const Triangle& triangle, int x, int y, Shows& shows) const;
+    lm::RiverPaint river_share(const Triangle& triangle, int x, int y, Shows& shows) const;
 
     const Scene& scene_;
     SceneView view_;

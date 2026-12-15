@@ -170,4 +170,42 @@ The coefficient was read only as quoted, the law is extrapolated below about 1 m
 
 ## Execute notes
 
-(Execute session only.)
+(Execute session, 2026-12-15.)
+
+- **Fine derivatives.** With `dFdx` and `dFdy` the river scene had 12 pixels over the limit, by up to 8 bytes: the Iris Xe takes them as coarse (one difference for a block of 2 x 2 pixels), the CPU's copy as fine, and a scenic river's width is multiplied by them. `terrain.frag` now asks for `dFdxFine` and `dFdyFine`; the limit is unchanged, and `dFdxCoarse` fails the check again.
+- **A scene more than planned.** No break of the size scale's upper end failed on the river scene, whose largest river is below it. "largest river" (3000 m³/s, accurate look) reaches it, and the cap by the law alone. All 15 breaks tried (the ten above and five more) failed the check.
+- **`controls.cpp`** had 591 lines, not 578, and the new row took it over 600. The view's two scale rows, exaggeration and look, are now in `settings_controls.cpp` (`scale_rows`).
+- **Tests.** The old brute-force copy of the search used the same bound as the code and is replaced by one over the whole grid. The reach grew from 1.5 to 3.0 cells, so the check beyond the cells-per-pixel cap has a new number. At exactly 1 m a pixel rounding can take the scenic factor an ulp above 1, so the two looks are compared bit for bit just short of it.
+- **Frame times** (done when, item 4): over the limit, so the largest line was measured at three widths; the cap follows it. Release, Intel Iris Xe, 1920 x 1200, on mains, median ms of two runs taken in turn with nothing else running. All poses not listed are within 12 ms at every width.
+
+  | Map, detail on | `main` | accurate 4 px | 3 px | 2 px | scenic 4 px | 3 px | 2 px |
+  |---|---|---|---|---|---|---|---|
+  | 1024², halfway | 11.5 | 10.3 | 9.9 | 9.6 | 14.7 | 14.4 | 14.4 |
+  | 4096², whole map | 5.7 | 11.3 | 9.2 | 7.2 | 11.6 | 9.4 | 7.3 |
+  | 4096², halfway | 8.8 | 9.9 | 9.2 | 8.7 | **19.8** | 15.0 | 11.6 |
+  | 4096², 2 cells, low | 12.6 | 13.4 | 13.1 | 12.7 | 15.8 | 14.5 | 13.3 |
+  | 4096², 2 cells, low, diagonal | 13.5 | 14.4 | 13.9 | 13.6 | 15.6 | 14.7 | 13.9 |
+  | 4096², closest, low | 12.2 | 13.1 | 12.6 | 12.2 | 15.2 | 13.9 | 12.9 |
+  | 4096², closest, low, diagonal | 14.3 | 15.0 | 14.7 | 14.4 | **18.6** | **17.0** | 15.7 |
+
+  The cap, the widest a river is drawn: 4.8, 3.6 and 2.4 cells. The code has 4 px until the user chooses.
+- **Review (`/code-review medium`).** Two findings. The README said the corner notice tells when rivers are not to scale, though the least line is not announced: the README and Conventions now say what is. The second is in the plan's rule, so it is reported, not changed: the scenic factor follows the cells per pixel of the pixel's own triangle, and on sloping ground that changes from triangle to triangle, so a wide scenic river's edge can jump along triangle borders and reach further up one bank than the other (in the widened regime it is half the law's width, in metres, as pixels, measured in each triangle's own plane). The line has the same jump, by a few pixels. The river scenes are flat, so no check sees it. A fix, if the user sees it: take the factor from the distance to the eye times a pixel's angle, which is continuous, in both copies and in the search bound.
+- **`/simplify`** (the diff is over 500 lines). Done: the width helpers take the discharge, so a segment works it out once; `river_widest_factor` and `look_name` replace two written-out choices each; the river label reads the renderer's discharge, and the upload takes the rain the water was computed with (`GroundWater::rain_m_per_yr`); the scenes' discharge is a constant; two parameters and two includes that fell out of use are gone; `scale_notice` uses `std::format`. Results unchanged: the shading check gives the same pixel counts. Not done: an early return in the shader's `segment_paint` for segments further than the reach, which gives the same picture and might win back the frame time, since the plan leaves speed-ups of the search out; folding the shader's `log` and `pow` into one, which is not bit for bit; setting the river uniforms only when the map or look changes (a few microseconds); the size scale's `log` written in `river_size` and in the renderer's uniform; `settings_controls.cpp` now holds view rows as well.
+- **The scenic factor is a square root** (changed with the user after the review, 2026-12-15). As planned, the factor was the metres per pixel over 1 m, so between 10 and 1 m a pixel it cancelled the zoom: a scenic river kept one width on screen, its width in metres as pixels (Q = 10 m³/s: 11.4 px to each side from 10 m to 1 m a pixel), and did not widen as the camera came in. It is now `clamp(sqrt(k * dx / 1 m), 1, 10)` in both copies and the tests: 1 at 1 m a pixel and less, as before, and 10 from 100 m. A scenic river now widens all the way in (Q = 10 m³/s on 100 m cells, half-width at 200, 50, 10, 5 and 1 m a pixel: 0.9, 1.6, 3.6, 5.1 and 11.4 px, where it was 0.9, 2.3, 11.4, 11.4 and 11.4). From afar the scenic look is now closer to the accurate one: at 50 m a pixel it is 1.6 px against the accurate line's 1.45. The search bound stays right, since the factor still grows with the cells per pixel. The river scene's views reach factors of about 3 and 6, not 10, and the scenic river there meets the cap in 93 pixels (5492 before), so lowering the upper clamp to 9 or 8 no longer failed on it: a new scene, "scenic from afar" (100 m cells, from 120 m a pixel, rivers of 30 and 40 m³/s, widened and below the cap), fails with the clamp at 9. The square root dropped, the upper clamp removed, the search without the factor and the cap at 2.2 each fail the check; the cap is also reached by "largest river".
+
+  Frame times again, as above (two runs each, median ms; all poses not listed within 12 ms):
+
+  | Map, detail on | `main` | accurate 4 px | 3 px | 2 px | scenic 4 px | 3 px | 2 px |
+  |---|---|---|---|---|---|---|---|
+  | 1024², halfway | 11.5 | 10.6 | 10.0 | 9.7 | 11.4 | 10.9 | 10.9 |
+  | 4096², whole map | 5.7 | 11.4 | 9.2 | 7.3 | 11.8 | 9.4 | 7.4 |
+  | 4096², halfway | 8.8 | 10.0 | 9.2 | 8.8 | **18.3** | 14.9 | 11.6 |
+  | 4096², 2 cells, low | 12.6 | 13.6 | 13.1 | 12.8 | 15.5 | 14.5 | 13.4 |
+  | 4096², 2 cells, low, diagonal | 13.3 | 14.4 | 14.0 | 13.7 | 15.4 | 14.7 | 14.1 |
+  | 4096², closest, low | 12.2 | 13.1 | 12.7 | 12.3 | 14.9 | 13.9 | 12.9 |
+  | 4096², closest, low, diagonal | 14.5 | 15.1 | 14.8 | 14.5 | **17.2** | 16.3 | 15.4 |
+
+  At 4 px two scenic poses are still over 16.7 ms; at 3 px none is, the closest by 0.4 ms; at 2 px none.
+- **The accurate look draws true widths, and the widest line is 3 px** (both the user's choice, 2026-12-15, after trying the looks). The plan had the least line in both looks; now only the scenic look has it (`river_line_share`, 0 in the accurate look, as the uniform `u_river_line_share`, also in the search bound). So that a river thinner than a pixel covers the share of it its width is, and not at least half of it at its centre, a segment's coverage is also at most 2 w / k' in both copies; with the line, scenic widths never come below half a pixel, so this changes only the accurate look. From afar most accurate rivers now fade out. `river_large_line_px` is 1.5 (3 px wide), so the cap is 3.6 cells (360 m at 100 m cells, reached in the scenic look from 25 m³/s) and the reach 2.4 cells. Tests: the line tests are now in the scenic look, the confluence's far rule is the law in the accurate look, a new test checks that the accurate look's coverage across a river adds up to its width at any distance. Scenes: "scenic from afar" has rivers of 20 and 24 m³/s, to stay below the smaller cap; a new scene, "scenic lines from afar" (the same with rivers of 0.1 and 1 m³/s), fails when the search leaves out the line, which no other scene now did, since only the scenic look has it. Eight shader breaks each fail the check: no square root, no upper clamp, the clamp at 9, the search without the factor, the line in the accurate look, no 2 w / k' term, the search without the line, the cap at 2.2.
+
+  Frame times of the final build at 4096² (one run, median ms): halfway 8.2 accurate and 14.8 scenic, closest low diagonal 14.1 and 16.3, 2 cells low 12.4 and 14.5; every other pose within 12 ms. All are within 16.7 ms; the closest by 0.4 ms. The accurate look is now about as fast as `main`, since it searches no further than the law's width.
