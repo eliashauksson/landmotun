@@ -45,6 +45,10 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-11 | **Dependence on the time step and cell size is a known limit**, not fixed at S44 | It returned mainly with S42's creep `D = 0.2`, which was set so that hillslopes match real ones, and the mechanism is not shown (`docs/studies/s43-study.md`). |
 | 2026-12-13 | **Big picture: one world from planet to a 100 × 100 m patch, at any time speed** (§4.1) | Wished by the user as a long-term direction. Changes no milestone or its order. |
 | 2026-12-14 | **The 3D view gets two looks, an accurate and a scenic one**, starting with rivers: realistic widths in the accurate look, wider ones in the scenic (S46e) | Wished by the user. Today all rivers are drawn equally wide, so one does not show that it grows where others join it, and true widths are under a pixel with the whole map in view. A look changes the picture, never the world. What else differs between the looks is open. |
+| 2026-12-15 | **D3: strict convergence is asked of each process on its own test case; the whole model gets a stated target** (channels cut their uplift within 5 % at every cell size; a halving of the cells changes the mean height by less than seeds differ). Rates against published figures count as validation; rock layers, lake filling and deltas, and uplift and edges get rows | Accuracy review (`docs/studies/accuracy-review.md`): the equations as built have no answer that finer cells approach, so the old wording could not be met. Replaces "convergence under grid refinement" in level 1 |
+| 2026-12-15 | **Rivers and hillsides go on separate cells**, split at a channel area, and what creep and slides bring to a river cell joins the river's load (hand-over, as in TTLEM); then `k`, creep, `hard_k_factor` and the slide limits are set again. Two steps before speed step 2 (AF1, AF2) | The review's largest finding: once steady the mean height grows 39 and 56 % with each halving of the cells and channels cut 1.3 to 2.9 times their uplift, because hillside rock is laid on the rivers' beds and the river law acts on every cell. Replaces "dependence on the time step and cell size is a known limit" (2026-12-11). Chosen over Hergarten's factor on `K`, whose own test leaves channels 1.6 to 2.0 times too steep |
+| 2026-12-15 | **A share of what reaches a river mouth leaves the map** (AF3, after AF2) | The fans keep all but 0.5 % and the sea is full after 0.4 to 0.8 Myr; real coasts keep a quarter to four fifths near the mouth. Replaces the user's choice at S32 for the default map; a share of 1 gives that rule. The sea still fills, later |
+| 2026-12-15 | **The other shortcuts of the accuracy review are accepted or wait**: the time step is measured again with AF1; `g = 0` with the plains problem; `n = 1` and rain until M6; new lake basins until M7b; sea level, sinking and sediment under the sea with the later sediment work and M10 | Each moves the result by less than the split, or has no method with a source at this map size (`docs/studies/accuracy-review.md`, "The ranking") |
 
 ---
 
@@ -150,8 +154,8 @@ I did not want to guess silently, so please confirm this one.
 
 "Correct" needs a definition, because geomorphology has no exact ground truth. The erosion laws are empirical, and coefficients such as rock erodibility vary over orders of magnitude. Three separate levels:
 
-1. **Verification:** the code solves its equations correctly (analytic solutions, conservation, convergence under grid refinement). This is achievable and should be strict.
-2. **Validation:** the results have statistics like real landscapes (slope–area relation, Hack's law for river length, drainage density, hypsometry, realistic annual precipitation). This is achievable in part.
+1. **Verification:** the code solves its equations correctly (analytic solutions, conservation, and convergence of each process on its own test case as cells and steps shrink). This is achievable and should be strict.
+2. **Validation:** the results have statistics like real landscapes (slope–area relation, Hack's law for river length, drainage density, hypsometry, realistic annual precipitation), and rates and time spans like published ones where such statistics cannot judge (how fast rock leaves the land, lakes and the sea fill, deltas grow). This is achievable in part.
 3. **Prediction** of a specific real place. Out of scope.
 
 | Option | For | Against |
@@ -173,6 +177,11 @@ I did not want to guess silently, so please confirm this one.
 | Snow | Water-equivalent conserved | Constant-temperature melt cases | Temperature-index melt |
 | Coasts | Qualitative trends | One-line shoreline diffusion case | Heavily parameterised waves |
 | Clouds as visuals | Plausibility | — | Anything that looks right |
+| Rock layers | Plausibility, like the initial terrain | The steady slope on each rock; bookkeeping tests | A picture of the world, not a geological history |
+| Lake filling, deltas | Rules that keep the volume; rates within published ranges | Volume tests; rates against published figures | No transport under water, one grain size, nothing sinks |
+| Uplift, map edges | A stated rule | The ledger | No faults or bending of the crust; a map has edges |
+
+**The whole model** (added 2026-12-15, accuracy review, `docs/studies/accuracy-review.md`). Level 1 is asked of each process on its own test case. Put together, the equations need not have an answer that finer cells approach, and those of M3 to M4b do not: the river law acts on every cell, and hillside rock is laid on the rivers' beds. The target for the whole: at a steady state channels cut their uplift within 5 % at every cell size, and a halving of the cells between 200 and 25 m changes the mean height by less than seeds differ (9 to 21 %). At the review it was not met (channels 1.3 to 2.9 times their uplift, +39 and +56 % with each halving). Until it is, every result is stated with its cell size, and a study states the change with each halving at a steady state.
 
 Rules in all cases: **water, sediment and snow water-equivalent are tracked in a ledger** (initial + sources − sinks = current, within tolerance), and any intentionally non-physical feature (acceleration factors, brushes, clamps) is visible in the ledger or log.
 

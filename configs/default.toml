@@ -14,7 +14,8 @@ octaves = 8                  # 8th octave: 25600 / 2^7 = 200 m = 2 dx at 512 cel
 lacunarity = 2.0             # wavelength ratio between octaves
 gain = 0.5                   # amplitude ratio between octaves
 
-# Each edge is "outlet" (water leaves there, and its cells keep their height)
+# Each edge is "outlet" (water leaves there; its dry cells keep their height,
+# and its cells under the sea rise with the uplift map until they are dry)
 # or "closed". At least one edge must be an outlet.
 [boundary]
 west = "outlet"
@@ -29,7 +30,7 @@ rain_m_per_yr = 1.0  # rain, the same everywhere; all of it runs off
 dt_yr = 1000.0           # length of one step of `lmcli run`, years
 
 [uplift]
-rate_m_per_yr = 0.001    # all ground but sea and outlet cells rises this fast
+rate_m_per_yr = 0.001    # the rise where the uplift map is 1; dry outlet cells do not rise
 # The uplift map a new world gets: 1 from fade_inland_m inland of the coast, 0 from
 # fade_offshore_m out to sea, linear between (sim/uplift.hpp). 0 and 0: land 1, sea 0.
 fade_inland_m = 2000.0

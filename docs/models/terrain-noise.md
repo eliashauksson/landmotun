@@ -97,6 +97,7 @@ No test covers whether the terrain looks right. The noise and terrain images wer
 - Statistically alike everywhere and in all directions at large scale: no mountain belts, valleys or coastlines with a geological cause.
 - Gradient noise on a square lattice keeps some weak grid-direction structure.
 - Slopes are not limited by any material property.
+- For a run, the starting ground fixes more than its look: the coast that the uplift map is made from, the share of sea, and the heights of the map's dry edge cells, which never move. After 1 Myr of the default run, seeds 2 and 3 end with a mean height 9 to 21 % below seed 1's (`docs/studies/accuracy-review.md`).
 - Valid for any cell size numerically, but meaningful only as an initial condition at the scales the later processes resolve.
 
 ## Outputs of `lmcli generate`
