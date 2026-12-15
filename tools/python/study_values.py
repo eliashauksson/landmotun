@@ -86,6 +86,7 @@ LIMITS = {
     "0.8": (0.6, 0.8, 1.5),
     "0.6": (0.45, 0.6, 1.0),
     "0.45": (0.35, 0.45, 0.7),
+    "0.35": (0.28, 0.35, 0.57),
     "0.3": (0.25, 0.3, 0.5),
 }
 
@@ -136,14 +137,21 @@ class Run:
 AF1 = Values(0.2, "0.8")  # the values of AF1's ladder, so the default's with the rule on
 
 STAGES: dict[str, list[Values]] = {
-    "a": [Values(d, limits) for limits in LIMITS for d in (0.01, 0.036, 0.1, 0.2, 0.4)],
+    "a": [Values(d, limits) for limits in ("0.8", "0.6", "0.45", "0.3") for d in (0.01, 0.036, 0.1, 0.2, 0.4)],
     # The three best of A, with larger channel areas.
     "b": [Values(0.4, limits, area) for limits in ("0.45", "0.6", "0.8") for area in (100, 200)],
-    "c": [],
+    # The two best so far, each with one value changed.
+    "c": [replace(best, **{key: value})
+          for best in (Values(0.01, "0.3", 100), Values(0.4, "0.45"))
+          for key, value in (("k", 1.0), ("k", 1.5), ("hard", 0.35), ("hard", 0.7))],
     "more": [
         # s0.3 meets c with the least creep, and misses a in the rivers of 0.1 to 0.3 km2
         # only, the class that a larger channel area changes.
         *(Values(0.01, "0.3", area) for area in (100, 200)),
+        # Between a set that misses c (s0.45) and one that misses a (s0.3).
+        Values(0.4, "0.35"),
+        # The set that meets all, with the creep of today: what D adds there.
+        Values(0.2, "0.3", 100),
     ],
     "candidates": [],
 }
