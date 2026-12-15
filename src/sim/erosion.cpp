@@ -88,11 +88,8 @@ void accumulate_flux(const Problem& p, Each each) {
     LakeGroups& lakes = p.lakes;
     detail::walk_flux(
         p.routing, lakes, p.q_in, [&p](std::uint32_t c) { return p.h_up[c] - p.h[c]; },
-        [&lakes](std::size_t g, double pending) {
-            lakes.river[g] = std::min(std::max(pending, 0.0), lakes.capacity[g]);
-            return lakes.river[g];
-        },
-        each);
+        [&lakes](std::size_t g) { return lakes.capacity[g]; },
+        [&lakes](std::size_t g, double taken) { lakes.river[g] = taken; }, each);
 }
 
 // What ONE PASS did.

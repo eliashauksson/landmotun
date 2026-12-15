@@ -9,9 +9,9 @@ material, without landslides. It is run by `lmcli` in
 segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second
-call only repeats the analysis (and the one-step probes). A case whose config
-changed is run again from the start; after a change to lmcli or the simulation,
-delete OUT.
+call only repeats the analysis (and the one-step probes). If OUT
+holds a case with another config, the script stops; then, or after a change to
+lmcli or the simulation, delete OUT or give another.
 
 The statistics are defined in landform.py (`statistics`). Beside them:
 

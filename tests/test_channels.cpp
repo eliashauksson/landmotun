@@ -42,7 +42,7 @@ struct Start {
     Start(const World& world, const lm::BoundaryConfig& boundary, double channel_area_m2) {
         std::vector<lm::Timing> timings;
         water = lm::ground_water(world.elevation(), boundary, world.forcing.rain_m_per_yr, timings);
-        river = lm::find_river_cells(water.fill, water.drainage.area_m2, channel_area_m2);
+        river = lm::find_river_cells(water.fill, water.drainage.area_m2, channel_area_m2).river;
     }
     bool hillside(std::size_t c) const { return river[c] == 0 && !water.fill.holds_level(c); }
 };
@@ -55,22 +55,8 @@ struct Hands {
 
     explicit Hands(std::vector<std::uint8_t> river_cells)
         : river(std::move(river_cells)), handed(river.size(), 0.0), over{river, handed} {}
-    double total() const {
-        double sum = 0.0;
-        for (const double v : handed) {
-            sum += v;
-        }
-        return sum;
-    }
+    double total() const { return ::total(handed); }
 };
-
-double total(const lm::Field2D<double>& z) {
-    double sum = 0.0;
-    for (const double v : z.values()) {
-        sum += v;
-    }
-    return sum;
-}
 
 // The processes of a step with creep and slides, on slopes that fail often.
 lm::Processes everything(const lm::ErosionConfig& erosion) {
@@ -247,13 +233,13 @@ TEST_CASE("a channel between creeping hillsides only cuts its own uplift, at two
             CHECK(on.other_rivers == 0);
             // Heights to 1e-8 m, in a rise of 10 m a step.
             CHECK(on.worst < 1e-8);
-            // With the law and creep on every cell, the channel must also cut what creeps
-            // in. At steps this long it never settles: creep fills it, and the next step
-            // cuts it free.
-            const Valley off = steady_valley(dx, n, 0.0);
-            CHECK(off.worst > 0.5);
         }
     }
+    // With the law and creep on every cell, the channel must also cut what creeps in.
+    // At steps this long it never settles: creep fills it, and the next step cuts it
+    // free.
+    CHECK(steady_valley(200.0, 1.0, 0.0).worst > 0.5);
+    CHECK(steady_valley(200.0, 2.0, 0.0).worst > 0.5);
 }
 
 TEST_CASE("with deposition, only the rivers' own rock steepens a channel between hillsides",
@@ -328,7 +314,6 @@ TEST_CASE("a strip between two rivers becomes the steady parabola and hands over
 TEST_CASE("no creep leaves a river cell", "[sim][channels]") {
     // Outlet, then a hillside cell at 10 m, a river cell at 30 m, a hillside cell at 14 m
     // and one at 12 m: the river cell stands above both its neighbours.
-    const lm::BoundaryConfig closed_but_west = west_outlet;
     lm::Field2D<double> z(5, 3, 100.0);
     std::vector<std::uint8_t> river(z.size(), 0);
     for (int j = 0; j < 3; ++j) {
@@ -341,7 +326,7 @@ TEST_CASE("no creep leaves a river cell", "[sim][channels]") {
     // The fill of flat ground, so that the pit behind the river cell is no lake.
     lm::Field2D<double> flat(5, 3, 100.0);
     flat.fill(10.0);
-    const lm::DepressionFill fill = lm::fill_depressions(flat, closed_but_west);
+    const lm::DepressionFill fill = lm::fill_depressions(flat, west_outlet);
     const double volume = total(z);
     Hands hands(river);
     std::vector<double> space;
@@ -433,11 +418,6 @@ TEST_CASE("slides beside rivers are the same under the 8 symmetries of the grid"
         CHECK(report.handed_m3 > 0.0);
         return hands.handed;
     };
-    const auto turned = [](int i, int j, int symmetry) {
-        i = (symmetry & 1) != 0 ? cells - 1 - i : i;
-        j = (symmetry & 2) != 0 ? cells - 1 - j : j;
-        return static_cast<std::size_t>((symmetry & 4) != 0 ? i * cells + j : j * cells + i);
-    };
     World done = ground;
     const std::vector<double> handed = collapse(done, river);
     for (int symmetry = 1; symmetry < 8; ++symmetry) {
@@ -446,8 +426,8 @@ TEST_CASE("slides beside rivers are the same under the 8 symmetries of the grid"
         std::vector<std::uint8_t> other_river = river;
         for (int j = 0; j < cells; ++j) {
             for (int i = 0; i < cells; ++i) {
-                const std::size_t from = turned(i, j, 0);
-                const std::size_t to = turned(i, j, symmetry);
+                const std::size_t from = turned(i, j, cells, 0);
+                const std::size_t to = turned(i, j, cells, symmetry);
                 other.bedrock.values()[to] = ground.bedrock.values()[from];
                 other.sediment.values()[to] = ground.sediment.values()[from];
                 other_river[to] = river[from];
@@ -457,8 +437,8 @@ TEST_CASE("slides beside rivers are the same under the 8 symmetries of the grid"
         std::size_t different = 0;
         for (int j = 0; j < cells; ++j) {
             for (int i = 0; i < cells; ++i) {
-                const std::size_t from = turned(i, j, 0);
-                const std::size_t to = turned(i, j, symmetry);
+                const std::size_t from = turned(i, j, cells, 0);
+                const std::size_t to = turned(i, j, cells, symmetry);
                 different += other.bedrock.values()[to] != done.bedrock.values()[from] ||
                                      other.sediment.values()[to] != done.sediment.values()[from] ||
                                      other_handed[to] != handed[from]

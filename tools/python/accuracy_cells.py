@@ -154,10 +154,11 @@ def measure(folder: Path) -> dict:
     slope[dry] = slopes(snapshot, f, z, receiver, np.flatnonzero(dry))[1]
     creep = creep_m_per_yr(cells, config["hillslope"]["diffusivity_m2_per_yr"])
     channel_area = erosion.get("channel_area_m2", 0.0)  # no key before AF1
-    river = dry & (area >= channel_area) if channel_area > 0.0 else np.zeros_like(dry)
-    creep[river] = 0.0
-    result["river_share"] = float(river[dry].mean())
-    cuts = river if channel_area > 0.0 else dry  # where the river law acts
+    cuts = dry & (area >= channel_area)  # where the river law acts
+    result["river_share"] = 0.0
+    if channel_area > 0.0:
+        creep[cuts] = 0.0
+        result["river_share"] = float(cuts[dry].mean())
     full = cuts & (f["uplift_factor"] >= FULL_UPLIFT) & (slope > 0.0)
     rock = np.array(rock_factors(read_layers(snapshot), f["bedrock"].tolist()))
     k_rock = erosion["k"] * rock

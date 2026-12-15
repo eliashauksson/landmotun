@@ -71,12 +71,17 @@
 
 namespace lm {
 
-// RIVER CELLS: 1 for a river cell, 0 for any other, one value per cell.
+struct RiverCells {
+    std::vector<std::uint8_t> river;  // 1 for a river cell, 0 for any other
+    std::size_t rivers = 0;
+    std::size_t hillsides = 0;
+};
+
+// RIVER CELLS, and how many there are of the two kinds.
 // channel_area_m2 must be above 0. Throws std::invalid_argument for fields on
 // different grids.
-std::vector<std::uint8_t> find_river_cells(const DepressionFill& fill,
-                                           const Field2D<double>& area_m2,
-                                           double channel_area_m2);
+RiverCells find_river_cells(const DepressionFill& fill, const Field2D<double>& area_m2,
+                            double channel_area_m2);
 
 // THE HAND-OVER of a step that has river cells. Both spans hold one value per cell.
 struct HandOver {

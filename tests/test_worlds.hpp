@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include "core/config.hpp"
@@ -14,6 +16,29 @@
 #include "sim/world.hpp"
 
 inline constexpr double year = lm::seconds_per_year;
+
+inline double total(std::span<const double> values) {
+    double sum = 0.0;
+    for (const double v : values) {
+        sum += v;
+    }
+    return sum;
+}
+inline double total(const lm::Field2D<double>& z) { return total(z.values()); }
+
+// The cell that (i, j) goes to under one of the 8 symmetries of a square grid.
+inline std::size_t turned(int i, int j, int cells, int symmetry) {
+    if ((symmetry & 1) != 0) {
+        i = cells - 1 - i;
+    }
+    if ((symmetry & 2) != 0) {
+        j = cells - 1 - j;
+    }
+    if ((symmetry & 4) != 0) {
+        std::swap(i, j);
+    }
+    return static_cast<std::size_t>(j * cells + i);
+}
 
 // Sediment eroded as bedrock is: one material. River and hillside cells alike.
 inline lm::ErosionConfig one_material(double k, double m, double n, double g = 0.0) {

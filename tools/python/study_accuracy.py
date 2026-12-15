@@ -37,7 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from landform import cells_of, landform
-from study_runs import SEGMENTS, case_text, cell, exported, replace_key, run_segments, table
+from study_runs import SEGMENTS, cell, exported, refuse_other_case, replace_key, run_segments, table
 from study_sediment import analyse, printed_volumes
 
 MYR = 1_000_000
@@ -193,10 +193,8 @@ def main() -> None:
     chosen.sort(key=lambda c: c[1] ** 2 * c[3] / c[2])
     runs = [(args.out / case_name(*c), case_config(base_text, changes[c[0]], c[1], c[2]), c[3])
             for c in chosen]  # fmt: skip
-    for folder, text, years in runs:  # run_segments would delete such a case
-        config = folder / "config.toml"
-        if config.exists() and config.read_text() != case_text(text, years // SEGMENTS):
-            raise SystemExit(f"{folder} was run with another config; give another --out")
+    for folder, text, years in runs:  # before any of them starts
+        refuse_other_case(folder, text, years // SEGMENTS)
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(lambda run: simulate(args.lmcli, *run), runs))
     results = {}

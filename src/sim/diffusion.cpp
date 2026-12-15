@@ -77,10 +77,10 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
                         return r * (old[nb] - z);
                     }
                     const double f = r * ((river ? old[nb] : filled[nb]) - z);
+                    if (river && f > 0.0) {
+                        return 0.0;  // no creep leaves a river cell
+                    }
                     if (f > 0.0) {
-                        if (river) {
-                            return 0.0;  // no creep leaves a river cell
-                        }
                         in_m.add(f);
                     } else if (f < 0.0) {
                         const auto to =
