@@ -114,7 +114,7 @@ def edge_measures(cells, start, rings) -> dict:
     return result
 
 
-def tower_measures(cells, rings) -> dict:
+def tower_cells(cells) -> np.ndarray:
     snapshot, f, z, _, _, _ = cells
     nx, ny = snapshot.nx, snapshot.ny
     ground = z.reshape(ny, nx)
@@ -122,7 +122,12 @@ def tower_measures(cells, rings) -> dict:
     around = np.full((ny, nx), -math.inf)
     for dj, di in ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1)):
         np.maximum(around, p[1 + dj : 1 + dj + ny, 1 + di : 1 + di + nx], out=around)
-    at = np.flatnonzero((ground - around >= TOWER_M).reshape(-1) & (f["sediment"] >= TOWER_M))
+    return np.flatnonzero((ground - around >= TOWER_M).reshape(-1) & (f["sediment"] >= TOWER_M))
+
+
+def tower_measures(cells, rings) -> dict:
+    snapshot, f, z, _, _, _ = cells
+    at = tower_cells(cells)
     return {
         "towers": int(at.size),
         "tower_highest": float(z[at].max()) if at.size else math.nan,

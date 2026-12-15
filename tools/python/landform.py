@@ -1,7 +1,7 @@
 """Measures of a routed map, the same code for our maps and for real land.
 
-Used by study_stream_power.py, study_sediment.py, study_plains.py and
-compare_real_land.py. A map is a snapshot saved with --routing. All measures are
+Used by study_stream_power.py, study_sediment.py, study_plains.py, study_values.py
+and compare_real_land.py. A map is a snapshot saved with --routing. All measures are
 of DRY LAND (cells that are neither base level, that is sea and outlet cells, nor
 lake), except those of RIVERS ON LOW GROUND, which take lake cells too.
 
@@ -42,7 +42,9 @@ The comparison with real land (`landform`) adds:
   hillslope p50,   the same two percentiles over dry cells that are not on low
   p95              ground and drain less than HILL_AREA_M2. Our maps are also
                    split by surface: COVER_M of sediment or more, else the hard
-                   or soft rock of the layers
+                   or soft rock of the layers; and, where rivers and hillsides
+                   are on separate cells (sim/channels.hpp), by kind: below the
+                   channel area, or from it up
 
 RIVERS ON LOW GROUND (`plain_measures`, S39). Low ground is lake, and dry land
 where the filled surface falls less than LOW_SLOPE over the REACH_M of flow
@@ -279,6 +281,18 @@ def hillslopes_by_surface(path: Path) -> dict[str, tuple[float, float, float]]:
         name: (100.0 * float(mine.mean()), percentile_or_nan(slope[mine], 50),
                percentile_or_nan(slope[mine], 95))
         for name, mine in surfaces.items()
+    }  # fmt: skip
+
+
+def hillslopes_by_kind(path: Path, channel_area_m2: float) -> dict[str, tuple[float, float, float]]:
+    """As hillslopes_by_surface, for the hillside and the river cells among them."""
+    cells = cells_of(path)
+    index, slope = hillslopes(cells, low_ground(cells))
+    river = cells[1]["drainage_area_m2"][index] >= channel_area_m2
+    return {
+        name: (100.0 * float(mine.mean()), percentile_or_nan(slope[mine], 50),
+               percentile_or_nan(slope[mine], 95))
+        for name, mine in (("hillside", ~river), ("river", river))
     }  # fmt: skip
 
 

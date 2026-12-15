@@ -148,4 +148,34 @@ Session 2:
 
 ## Execute notes
 
-(Filled in by the execute sessions only.)
+### Session 1 (Opus 5.5, advisor on, started 2026-12-15)
+
+- **Before any change:** `main` had not moved; 606 of 606 tests passed; `out/af2/base.toml` is `main`'s `configs/default.toml`.
+- **The script was checked on AF1's ladder first:** it reads 0.526 (hillslope median, 100 m), 33.1 (`ksn`) and 0.967 (cut over uplift) from `out/af1`, as published, and its limits from the real squares are the plan's (0.416 and 0.907 at 100 m, 0.303 and 0.789 at 200 m).
+- **Found, outside this step: towers with the rule on.** A river mouth shut in beside the map's edge gets its river's load of a whole step on one cell. AF1's ladder holds two: 7.5 km high at 100 m (1 Myr) and 41.9 km at 50 m (4.5 Myr), in 2 of its 30 snapshots at 1000 yr steps. One step later slides have spread the first into a mound about 60 m high, so each lasts one step, but a picture or a saved world can catch it. The review's runs without creep had them too; its runs of the default had none from 200 m down, and one of 134 m at 400 m. The rule is in `sim/deltas.hpp` (Known limits, the mouth cell with no sea beside it), so nothing is changed here; AF3 changes what is laid at a mouth.
+- **Because of it,** relief is measured without towers, and the tables count the snapshots that hold one. `accuracy_cells.py` got the function `tower_cells` for that, split out of `tower_measures`; its tables of AF1's ladder are the same as before.
+- **Stage time** includes the hand-over, which S42's `seconds` does not know. "Over 3 times today's time" is against the set with AF1's values at the same cells, run in stage A.
+- **AF1's set again:** at 256 and 512 cells its fields at 1 and 2 Myr equal `out/af1`'s bit for bit. The two runs took 4.7 minutes side by side, less than the plan reckoned with.
+
+**Stopped before stage B (2026-12-16): target (a) does not measure the sets.** The plan takes the median of cut over uplift by drainage area, at the run's last snapshot, within 0.95 to 1.05. On AF1's own ladder (nothing new was run) that median is in the band in every class at 5 Myr only. At each of the other snapshots from 1 to 4.5 Myr at least one class is outside it, at 200, 100 and 50 m:
+
+| AF1's set, 0.1 to 0.3 km2 | 2 Myr | 3 | 4 | 4.5 | 5 Myr |
+|---|---|---|---|---|---|
+| 200 m, median | 0.92 | 0.92 | 0.99 | 0.96 | 1.01 |
+| 100 m, median | 0.83 | 0.78 | 0.93 | 0.88 | 0.97 |
+| 50 m, median | 0.73 | 0.71 | 0.83 | 0.77 | 0.98 |
+
+- **Why:** in layered rock the cut is spread wide and differs by rock (AF1's study: about 1.0 on soft rock, 0.7 on hard), so the median moves with the share of hard rock at the surface, which goes from 0.37 to 0.59 as the layers pass. It is not a sign that the rule or a set of values is wrong, and it does not settle: the balance is 1.00 all the while.
+- **The mean does what (a) is for.** A land whose height no longer changes cuts its uplift on average, not at the median. Mean of cut over uplift by the six classes, 0.1 to 100 km2, averaged over the six snapshots from 2.5 to 5 Myr:
+
+| Cells | rule on (`out/af1`) | rule off (`out/accuracy`) |
+|---|---|---|
+| 200 m | 1.06, 1.01, 1.01, 1.03, 0.98, 1.01 | 1.16, 1.29, 1.33, 1.33, 1.32, 1.32 |
+| 100 m | 1.00, 1.00, 1.02, 1.03, 0.96, 1.05 | 1.49, 1.80, 1.83, 1.87, 1.85, 1.72 |
+| 50 m | 0.95, 0.99, 1.00, 1.01, 0.98, 1.04 | 2.05, 2.93, 3.19, 3.19, 2.93, 3.18 |
+
+  One snapshot is not enough for the two largest classes (0.89 to 1.27 at 100 m, few trunk cells), so the average over snapshots matters too.
+- **The mean height has the same trouble in small:** it moves by 4 to 6 % between snapshots from 2.5 to 5 Myr with the rule on, so its change with a halving is better taken from averages as well (315, 314 and 319 m, so -0.5 and +1.6 %).
+- **It also touches what is written down.** "Meets D3's target from 200 to 50 m" (`STATUS.md`, `IMPLEMENTATION.md` AF1, `docs/studies/accuracy-review.md`, this plan's Goal) holds for the median at 5 Myr only. With the mean over time it holds at 100 and 50 m, and at 200 m but for one class at 1.06. D3's text in `PLAN.md` says "channels cut their uplift within 5 %" and not how that is taken.
+- **What stays:** the script, `hillslopes_by_kind`, `tower_cells` and all of stage A, whose sets and runs do not depend on (a). Stage A was started after this was found; its ranking is not to be used before (a) is settled.
+- **Proposed, for the user to decide:** (a) becomes the mean of cut over uplift by class, averaged over the snapshots of the second half of the run (1.2 to 2 Myr in the search, 3 to 5 Myr for candidates), within a band; the mean height of (a) averaged the same way; the median at the end stays in the tables. At 5 % AF1's set misses narrowly at 200 m (1.06), at 10 % it is met.
