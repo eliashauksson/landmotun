@@ -4,6 +4,8 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
+AF1 (rivers and hillsides on separate cells, `[erosion] channel_area_m2`, off by default) is built on `step/af1-rivers-and-hillsides` and waits for the user's review (2026-12-15). Its ladder meets D3's target (`docs/studies/accuracy-review.md`, "AF1: the ladder"). Before it:
+
 The accuracy review (between S46e and speed step 2) is done and merged (approved 2026-12-15). `docs/studies/accuracy-review.md` has what was found ("The findings in short"), the ranking and what the user chose: three fixes before speed step 2, AF1 (rivers and hillsides on separate cells), AF2 (the values set again) and AF3 (the sea loses a share), drafted in `IMPLEMENTATION.md`. D3 was reworded (`PLAN.md`). S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
@@ -213,6 +215,9 @@ The plan session of AF1, rivers and hillsides on separate cells (Fable; `IMPLEME
 
 ## Open questions
 
+- AF1, for AF2 (`docs/studies/accuracy-review.md`, "AF1: the ladder"): with the key on and today's values hillslopes are too steep (median 0.53 at 100 m, real 0.20 to 0.35); slides cut twice as much with each halving of the cells; only one seed and one channel area were run.
+- AF1, speed with the key on, for speed step 2 (found by `/simplify`, not measured): the flux walk does full work on hillside cells, which carry nothing (it could skip them, bit for bit); one byte per cell for river, hillside or level would save creep two reads per contact.
+- AF1, structure for a buffer step: the lakes, mouths and hand-over always travel together through creep and slides and could be one struct in `sim/fixed_cells.hpp`; `test_config.cpp` builds "a config saved before ..." by hand in three tests.
 - For S47, found by the user in 3D (2026-12-15): along a diagonal river the drawn ground has a hollow at every river cell and a hump between them, so the painted line goes up and down. The simulated river falls all the way. A diagonal D8 step passes the corner of four cells, and the drawn ground there takes in the two banks. S47's channels have to cut through these humps and make up in the cell for what they cut. Measured along the straight line between the two centres of each river step (drainage area from 1 km², no water in the 5 x 5 cells around either end; default map, 512², 100 m, 1 Myr, `out/accuracy/default-n512-dt1000/t10.lmsnap`; a throwaway script with its own D8 routing; the curved pieces without the noise; true scale):
   - Curved pieces, 7302 diagonal steps: the middle is a median of 14 m above the mean of the two ends (90th percentile 25, most 82), and the ground climbs a median of 9 m on the way down, more than 1 m in over 90 % of the steps. The river itself drops a median of 7 to 8 m a step. 7338 straight steps: no hump, median climb 0.2 m, more than 1 m in 27 %.
   - Level 0 (detail off, or far away): only diagonals from north-east to south-west have the hump (median 20 m, most 63), because every square is cut along its north-west to south-east diagonal; the others and the straight steps have none. S47's channels are in the refined ground, so its plan has to say what level 0 does.

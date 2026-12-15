@@ -434,7 +434,7 @@ At S32 the user saw 65 and 46 % of the fans' volume leave under two edge rules a
 
 ## What was not measured or checked
 
-- What the split of rivers and hillsides gains: nothing but building it can say, and AF1's ladder is that measurement. The published cases have no slides, layers or second material.
+- What the split of rivers and hillsides gains: measured since, in "AF1: the ladder" below.
 - K2 (how a lake fills) and R1 (D8 against spreading routes): nothing in the runs separates them.
 - Why the mean height goes on falling after the first balance.
 - The real squares: none at 50 or 25 m, and how fast they erode is not known, so kind 2 cannot judge the change with cell size or the hillslopes of a land that rises by 1 mm/yr.
@@ -452,3 +452,61 @@ Made 2026-12-15, one at a time (`PLAN.md`, decision log):
 4. **Nothing else is built now.** Ranks 3 and 5 to 16 stand as recommended: accepted, measured again with AF1 and AF2, or left to the plains problem, M6, M7b, M10 and the later sediment work.
 
 The drafts of the three steps were approved with the review (2026-12-15); each has a plan session and an execute session. Speed step 2 starts when they are in `main`.
+
+## AF1: the ladder
+
+Step AF1 built rank 1 by hand-over (`src/sim/channels.hpp`, `[erosion] channel_area_m2`, off by default). *Measured* 2026-12-15: the default config with `channel_area_m2 = 50000` and nothing else changed, 5 Myr, seed 1, beside the review's runs of the default (`default`, 5 Myr). Cases and tables: `study_accuracy.py` and `accuracy_cells.py` with `--out out/af1 --only channels`. The values (`k`, `D`, the slide limits) are still those set for the old rule; AF2 sets them again.
+
+**D3's target is met on this map.** Channels cut within 5 % of their uplift at every cell size, and a halving of the cells changes the steady mean height by about 1 %, against 9 to 21 % between seeds.
+
+### Mean height
+
+In m, with the channel part / hillside part at 5 Myr (Results 3).
+
+| | 200 m | 100 m | 50 m | 100 m, 250 yr |
+|---|---|---|---|---|
+| default, 1 Myr | 336 | 438 | 564 | 451 |
+| **river cells, 1 Myr** | 335 | 343 | 352 | 346 |
+| default, 5 Myr | 302 (186 / 116) | 418 (257 / 161) | 654 (392 / 262) | 439 |
+| **river cells, 5 Myr** | 307 (157 / 150) | 304 (159 / 145) | 308 (155 / 153) | 308 |
+| default, mean over 2.5 to 5 Myr | 311 | 431 | 660 | 452 |
+| **river cells, mean over 2.5 to 5 Myr** | 315 | 314 | 319 | 318 |
+
+- **Change with each halving,** 200 to 100 and 100 to 50 m: +2 and +3 % at 1 Myr (default +30 and +29 %), -1 and +1 % at 5 Myr (default +39 and +56 %). Neither part grows with finer cells.
+- **Time step:** 1000 yr is 1.3 % below 250 yr at 100 m over 2.5 to 5 Myr (default 5 %).
+- **Balance:** 0.90 at 1 Myr at all three sizes, and 1.02 to 1.03 at 1.5 Myr. The default gets there after 1.5 to 2.5 Myr, later on finer cells; now the cell size no longer sets the time. The mean still falls slowly after that, by 6 to 9 % from 1.5 to 5 Myr, as the default's does. So that fall does not come from rock on the beds.
+
+### Cut over uplift
+
+Median of `K A^m S / U` at 5 Myr, by drainage area in km², river cells at full uplift (the default: all dry cells).
+
+| Run | to 0.1 | 0.1 to 0.3 | 0.3 to 1 | 1 to 3 | 3 to 10 | 10 to 30 | 30 to 100 |
+|---|---|---|---|---|---|---|---|
+| default, 100 m | 0.64 | 1.43 | 1.69 | 1.79 | 1.78 | 1.78 | 1.69 |
+| river cells, 200 m | 1.03 | 1.01 | 0.98 | 0.97 | 0.95 | 0.98 | 1.04 |
+| river cells, 100 m | 1.04 | 0.97 | 0.97 | 0.97 | 0.97 | 0.97 | 0.97 |
+| river cells, 50 m | 1.02 | 0.98 | 0.97 | 0.97 | 0.97 | 0.98 | 0.98 |
+| river cells, 100 m, 250 yr | 1.04 | 0.96 | 0.98 | 0.97 | 0.97 | 0.97 | 0.99 |
+
+The furthest from 1 is 0.954 (200 m, 3 to 10 km²). The few cells above 100 km² at 50 m (36 of them) have 1.05. No class has sediment on its bed (median). That most lie just below 1 fits a land that is still falling slowly; it was not looked into further.
+
+### Other measures, 5 Myr
+
+| | default, 200 / 100 / 50 m | river cells, 200 / 100 / 50 m |
+|---|---|---|
+| relief, m | 1028 / 1470 / 2304 | 969 / 1017 / 975 |
+| `ksn` | 45 / 60 / 100 | 34 / 33 / 33 |
+| hillslope median | 0.27 / 0.38 / 0.49 | 0.59 / 0.53 / 0.53 |
+| hillslope 95th percentile | 0.53 / 0.67 / 0.78 | 0.99 / 0.97 / 0.98 |
+| drainage density, 1/km | 0.68 / 0.68 / 0.57 | 0.70 / 0.73 / 0.74 |
+| river cells, share of dry cells | | 0.35 / 0.19 / 0.08 |
+| handed over, share of what left the map in the last 0.5 Myr | | 0.64 / 0.80 / 0.90 |
+| of that, by slides | | 0.12 / 0.17 / 0.31 |
+| cut by slides in 5 Myr, 10^9 m3 | 8 / 142 / 516 | 676 / 1309 / 2688 |
+
+- **Channels as steep as real ones:** `ksn` is 33 at 100 m, at the low end of the 32 to 45 of the real squares.
+- **Hillslopes are now too steep:** the median is 0.53 at 100 m, where the real squares have 0.20 to 0.35 and S42's values gave the default 0.33 at 1 Myr. The river law no longer lowers them, and 95 % of them stand below 1.0, between the limits of soft rock (0.8) and hard rock (1.5). This is what AF2 is for.
+- **Slides still depend on the cell size:** they cut twice as much with each halving, and creep carries less. The sum does not change the mean height, since the rivers take all of it.
+- **Kinds change:** of the river cells at the end, 2, 11 and 12 % (200, 100, 50 m) were not river cells 0.5 Myr earlier. Nothing in the tables shows harm from it. How often a cell changes from step to step was not measured.
+
+**Not measured:** other channel areas, other seeds, 25 m cells, `g > 0` over long runs (there a river deposits less than `g` says, and less on finer cells: `src/sim/erosion.hpp`, A DEPARTURE FROM THE PAPER), and the comparison with real land by its own script, which AF2 runs. That the result hardly depends on the cell size was shown for one map and one set of values.
