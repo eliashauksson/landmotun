@@ -1,0 +1,151 @@
+# AF2 plan: the values set again
+
+Planned by: Fable, effort high, 2026-12-15
+Approved by user: 2026-12-15
+
+## Goal
+
+AF1 put rivers and hillsides on separate cells (`[erosion] channel_area_m2`), off by default. With it on, the default map meets D3's target from 200 to 50 m, and `ksn` is 33 at 100 m, inside the real 32 to 45. But `k`, creep's `D`, `hard_k_factor` and the slide limits are S42's, tuned with the old rule: hillslopes are now too steep (median 0.53 at 100 m and 0.59 at 200 m, against S42's targets of 0.42 and 0.30), and `D = 0.2` is above every published value. AF2 searches the values again with the rule on, the user chooses a set, and the rule becomes the default (`IMPLEMENTATION.md`, M4d, AF2).
+
+It delivers a study (`docs/studies/af2-values.md`) of value sets with the rule on, against the real squares at 100 and 200 m and the cell-size ladder; new defaults in `configs/default.toml` with `channel_area_m2` above 0; with them the time-step ladder, sediment as hard as rock, three seeds, and cells from 200 to 25 m, held against D3's target for the whole model; the cards, Known limits, the README and its pictures brought up to date. No simulation code changes.
+
+Two execute sessions, with the user's choice between them:
+1. The study script, the search, the candidates, the study's draft. Ends with a commit and the tables, hillshades and snapshots for the user. No default has changed.
+2. The chosen set's ladders, the new defaults, the documents, the pictures, checks 1 to 8.
+
+## Decided by the user, 2026-12-15 (plan session)
+
+1. **Order of the measures** when they pull apart: (a) D3's target; (b) `ksn` inside the real range; (c) S42's hillslope targets; (d) mean height and relief inside the real range; (e) among sets that meet all, the creep `D` nearest published values wins, so the slide limits carry the hillslopes where they can.
+2. **Judged once steady:** search runs go to 2 Myr and are read there, with their balance; candidates and the chosen set go to 5 Myr. The 1 Myr figures stand beside both.
+3. **Ranges.** `channel_area_m2` 50 000, 100 000, 200 000. `k` 1.0e-5 to 1.5e-5, with `k_sediment = 2 k`. `D` 0.01 to 0.4. `hard_k_factor` 0.35 to 0.7. Slide limits (sediment / soft / hard) from 0.6 / 0.8 / 1.5 down to 0.25 / 0.3 / 0.5. Not searched: `n`, `m`, `g`, uplift, rain, the layers' geometry, the deltas. A value outside the ranges needs the user's word.
+4. **Machine time:** about 14 hours. Search up to 42 sets (about 4 h), up to 3 candidates (about 3 h), the chosen set's ladders with one run at 25 m to 2 Myr (about 6 h). Past 16 hours in all, stop and ask.
+5. **`configs/check-64.toml` keeps its values;** its comment says that it does not follow the default.
+6. **Two execute sessions,** as above.
+
+The planner's, not asked: the write-up is a study of its own, `docs/studies/af2-values.md`, as S42's is; the hillslope targets are S42's, unchanged.
+
+## Conventions touched
+
+- **Config keys** (Config, snapshots and files): no new key. The default values change; `tests/test_config.cpp` ("the shipped default.toml loads") pins them; the help texts (`io/settings_help.cpp`), the cards' tables and the comments in `configs/default.toml` are hand copies.
+- **"The defaults of `k`, `k_sediment`, creep `D` and `hard_k_factor` were set together"** (Build, tests and tooling): reworded for the new study and script, with the channel area and the slide limits.
+- **"Rivers and hillsides on separate cells"** (Stepping): "0 is off and the default" becomes off only where a config says so.
+- **Measures of a map** are defined once, in `landform.py`; real land is compared at equal cell size only.
+- **Not touched:** frozen definitions, rules that exist twice or three times, the snapshot version, `check_step.py` and `check_routing.py`, shaders, every `src/sim` file.
+
+## Approach
+
+### The targets, in the user's order
+
+For a set at one seed, from its runs at 200 and 100 m (candidates: 50 m too):
+
+| | Target | From |
+|---|---|---|
+| a | D3: the median of `K A^m S / U` is 0.95 to 1.05 in every class of drainage area from 0.1 to 100 km² that has 20 cells or more; a halving of the cells changes the mean height by less than 9 % (the least that seeds differed) | `accuracy_cells.measure` |
+| b | `ksn` inside the real range at both sizes (32 to 45 at 100 m, 30 to 48 at 200 m) | `landform`, `real_ranges` |
+| c | hillslope median at most 1.2 times the top of the real range, 95th percentile at most 1.3 times (0.416 and 0.907 at 100 m, 0.302 and 0.789 at 200 m) | as S42 |
+| d | mean height and relief inside the real range | as S42 |
+| e | lowest `D` | |
+
+A set is ranked by the first target it misses, then by how far. A run whose balance is outside 0.97 to 1.03 is marked "not steady".
+
+### The stages (search, seed 1, 256 and 512 cells, 1000 yr steps, 2 Myr)
+
+Limit levels, named by the soft rock's: `s0.8` = 0.6 / 0.8 / 1.5 (today), `s0.6` = 0.45 / 0.6 / 1.0, `s0.45` = 0.35 / 0.45 / 0.7, `s0.3` = 0.25 / 0.3 / 0.5.
+
+- **A, 20 sets:** `D` 0.01, 0.036, 0.1, 0.2, 0.4 with each limit level, at 50 000 m², `k = 1.25e-5`, `hard_k_factor = 0.5`. The set `D = 0.2`, `s0.8` is AF1's ladder: its mean height over time at 256 and 512 cells must equal `out/af1`'s up to 2 Myr, or stop.
+- **B, 6 sets:** the 3 best of A at 100 000 and 200 000 m².
+- **C, 8 sets:** the 2 best of A and B, each with one value changed: `k` 1.0e-5, `k` 1.5e-5, `hard_k_factor` 0.35, 0.7.
+- **More, up to 8 sets** inside the ranges, where the tables point between tried values; each with a line of reason in the study.
+- **Candidates, up to 3:** the best by the order; if their levers differ, the best with `D` at most 0.1 and the best with `D` 0.2 or more, so that the user sees both ways. Each on seeds 1, 2, 3 at 256 and 512 cells and on seed 1 at 1024, to 5 Myr.
+
+If no set meets all targets, the candidates are the nearest by the order and the study says which target is missed: no code is built.
+
+### After the choice (session 2)
+
+The chosen set, seed 1 unless said, to 5 Myr: steps of 250, 500, 2000 and 5000 yr at 256 and 512 cells; `k_sediment = k` at 256, 512 and 1024; seeds 2 and 3 at 1024; and 2048 cells (25 m) to 2 Myr. If the user chooses a set that was not a candidate, it gets the candidates' runs first. Then the defaults change, and one check ties them to the study: `lmcli run configs/default.toml --years 500000` must give the fields of the chosen set's 512-cell run at 500 kyr bit for bit. That world is also the pictures' world.
+
+### Why this shape
+
+- **Slide limits and `D` first:** they are the two levers on hillslopes, which is where the rule's land is off; `k` and `hard_k_factor` mainly move `ksn`, mean height and relief, which are near their ranges already.
+- **A fixed base text:** every run's config is `out/af2/base.toml` (a copy of `main`'s `configs/default.toml` at the step's start) with every searched key replaced, so the runs do not change when the default does, and `refuse_other_case` never sees a changed text.
+- **Dropped:** a full grid (324 sets); judging at 1 Myr (still rising); a search at 50 m (5 times the time of 100 m).
+
+## Changes
+
+### Session 1
+
+- `tools/python/study_values.py` (new). A run is (set, seed, cells, dt, years); a set is `channel_area_m2`, `k`, `k_sediment` (2 k unless given), `diffusivity_m2_per_yr`, `hard_k_factor` and the three slide limits. Stages are lists written into the script; B, C, More and the candidates are filled in after the stage before is read, as S42's `CANDIDATES` were. Options: `--stage`, `--out out/af2`, `--config out/af2/base.toml`, `--jobs 3`, `--lmcli`, `--dem out/s36/dem`. Names: `a50-k1.25-d0.2-h0.5-s0.8`, folder `<set>-seed1-n512-dt1000-2Myr`. Reuses, without copies:
+  - `study_accuracy.simulate` and `measure` (segments, a refused run, `measures.json`), `study_runs` (`replace_key`, `segment_ledger`, `balance`, `table`, `cell`);
+  - `accuracy_cells.measure` (cut over uplift by area, channel and hillside part, share of river cells);
+  - `study_hillslopes.real_ranges`, `rivers_on_low_ground`, `seconds`; `landform`, `hillslopes_by_surface`; `compare_real_land.plot_hillshades`.
+  - New in it: `landform` also at the 1 Myr snapshot (`t5` of a 2 Myr run, `t2` of a 5 Myr run); from each log, what was handed over by creep and by slides and the most settling sweeps in a step; the targets' marks and the ranking.
+- `tools/python/landform.py`: `hillslopes_by_kind(path, channel_area_m2)`, beside `hillslopes_by_surface`: of the hillslope cells (under 1 km², not low ground), the share, median and 95th percentile of those below the channel area (hillside cells) and of those from it up (river cells). The header's list gains it.
+- `docs/studies/af2-values.md` (new, draft): how to run, the targets and their order, a table per stage, the candidates on three seeds with the 50 m run, Claude's recommendation by the order.
+- For the user: `out/af2/hillshades-512.png` (the candidates at 5 Myr, with today's default from `out/accuracy/default-n512-dt1000-5Myr` and AF1's from `out/af1`), and each candidate's snapshots at 500 kyr, 1 Myr and 5 Myr (`t1`, `t2`, `t10` of its 512-cell run) to load in the app.
+- Commit on the step branch. `configs/` is not touched.
+
+### Session 2
+
+- `tools/python/study_values.py`: the chosen set's runs as one more stage.
+- `configs/default.toml`: the chosen values, `channel_area_m2` above 0, and the comments that speak of them (the `[erosion]` header, the channel area, `[hillslope]`, `[landslides]`).
+- `configs/check-64.toml`: the comment only (decision 5).
+- `tests/test_config.cpp`: the pinned values of "the shipped default.toml loads".
+- `src/io/settings_help.cpp`: the texts of `channel_area_m2` ("were set with it off"), `diffusivity_m2_per_yr` ("the default is larger") and the slide limits, where the new values make them wrong. `src/core/config.hpp`: comments only, if any names a default.
+- `docs/studies/af2-values.md`: the choice, the chosen set's ladders, D3 met or not from 200 to 25 m, the values against the published ones (the review's "Against the sources"), limits.
+- `docs/studies/accuracy-review.md`: one line each where it says AF2 will measure (ranks 2, 3 and 8; "AF1: the ladder"), pointing to the new study. `tools/python/study_accuracy.py`: its header says that `default` has the rule on since AF2.
+- `docs/models/stream-power.md`, `docs/models/sediment.md`: the tables' defaults, "off by default", the figures with cell size and time step, what carries the hillsides now.
+- `README.md`: Features (the rule is the default), Configuration, Accuracy and limits (the two entries on cell size and on the tuned values), Roadmap. Pictures retaken at 500 kyr of the new default: `hero-3d`, `app-3d`, `map-eroded`, `drainage-area`, `overlay-sediment`, `overlay-hardness` (`map-generated` and `overlay-uplift` do not change: check that they are the same). By `out/readme-s46e/pictures.patch`, extended for the 2D ones and kept in `out/af2/`; `docs/images/README.md` if the way changes.
+- `docs/conventions.md`: the two entries named above.
+- `PLAN.md` decision log (the values, and D3 as measured); `IMPLEMENTATION.md`, AF2 (Decided, Result); `STATUS.md` (Known limits: cell size, time step, values against the published ones, hillslopes, the AF1 entry, the study scripts' entry; Open questions: AF1's first entry closes) and `HISTORY.md` at approval.
+
+## Numerics
+
+- No rule changes; every run is `lmcli` of `main`'s code. With `channel_area_m2 = 0` and the old values a step is as before, bit for bit (nothing to show: no code changes).
+- Units: the channel area in m², `D` in m²/yr, slide limits as height over distance, `k` in 1/yr at `m = 0.5`.
+- Diffusion substeps are `ceil(4 D dt / dx²)`: with `D = 0.4` at 25 m and 1000 yr, 3; the 25 m run and the 5000 yr steps print theirs.
+- The ledger must close within its limit in every segment of every run; the script stops on a segment that says otherwise.
+- The Python second version is not changed. Check 2 by hand on the new default: `lmcli route` and one step of `lmcli run` at 128 cells after 50 kyr, then `check_step.py` (`docs/conventions.md`, the river rules' entry).
+
+## Tests
+
+- `ctest` as before; the only test that pins a default value is `tests/test_config.cpp`, "the shipped default.toml loads".
+- No new C++ test. `study_values.py` and `hillslopes_by_kind` are study code, as `study_hillslopes.py` is.
+- `landmotun --smoke`, debug and release, after the defaults change: the app starts from `configs/default.toml`.
+
+## Done when
+
+Session 1:
+1. `cmake --build --preset release`; `mkdir -p out/af2 && git show main:configs/default.toml > out/af2/base.toml`.
+2. `tools/.venv/bin/python -I tools/python/study_values.py --stage a` (then `b`, `c`, `more`, `candidates`), each in the background, each table read before the next stage's sets are written.
+3. `docs/studies/af2-values.md` has the stages' tables and the candidates; the user has the hillshades and the snapshot paths.
+4. `echo '{}' | .claude/hooks/test-on-stop.sh` passes; the script and the draft are committed.
+
+Session 2:
+5. `study_values.py --stage chosen`; the tables of the time step, `k_sediment = k`, the seeds and 200 to 25 m are in the study, each held against D3's target and against AF1's ladder.
+6. The bit-for-bit check of the new default against the chosen set's run (a short Python comparison with `lmio.read_snapshot`).
+7. `echo '{}' | .claude/hooks/test-on-stop.sh` passes, with the end of `build/debug/claude-stop-hook.log`; `landmotun --smoke` in debug and release; `check_step.py` by hand on the new default.
+8. Twenty steps of `lmcli run` at 1024 cells, release, old default and new by turns: the time per step, for `HISTORY.md` and Known limits (speed step 2 starts from this `main`).
+9. The pictures are retaken and looked at; the README, cards, Known limits, conventions and `PLAN.md` say the same values.
+10. `/code-review medium` (no numerics change); `/simplify` only if `git diff main --shortstat` is over 500 lines.
+
+## Risks
+
+- **No set meets every target.** Likeliest at 200 m, where every hillside is one cell long and the target median is 0.30. Then the study says so, the candidates are the nearest, and the user chooses; the order keeps D3 and `ksn` first.
+- **Low slide limits make slides the main carrier:** more sweeps and longer runs, and slides already cut twice as much with each halving. The table shows the sweeps, the stage time and the slides' share; a set that reaches the sweep limit or takes over 3 times today's time is marked, not dropped silently.
+- **A matched hillslope is still a tuned one.** The real squares' erosion rates are not known, and a 100 m cell cannot hold a hillside of 90 to 230 m. The study states which lever bought the match, and what the published slopes over cells of that size are.
+- **The D3 gate may fail on finer cells only.** The search sees one halving; the candidates' 50 m runs and the 25 m run show the rest. If the chosen set fails at 25 m, it is written down as not met there; no second search.
+- **A lower `k` answers more slowly,** so its 2 Myr run may not be steady: marked, and candidates run to 5 Myr.
+- **Disk:** about 26 GB in `out/af2/` (618 GB free). Never `/tmp`.
+- **The pictures' patch** may not apply to today's `main.cpp`: mend it by hand, outside git.
+
+## Out of scope
+
+- Any change under `src/sim`, any new key, `n`, `g`, the uplift rate, the deltas, the sea's share (AF3), speed (speed step 2).
+- `configs/check-64.toml`'s values and the `ctest` cases.
+- Showing river and hillside cells in the app; tying the views' river threshold to the channel area.
+- Deleting `out/accuracy/` and `out/af1/`: the user's, once AF2 is merged.
+- Runs at 4096 cells.
+
+## Execute notes
+
+(Filled in by the execute sessions only.)
