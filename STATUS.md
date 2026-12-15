@@ -81,6 +81,7 @@ S46e (river widths, accurate and scenic), the eighth step of M4d, is done and me
 - S46b: shores on the finer ground (SHORES in `detail/ground.hpp`): water is level and ends where the refined ground meets it, at most half a cell from the wet cells; the ground is held to the water level only where it would break that, and every other cell keeps its height as mean, beside water too. 562 tests. Approved 2026-12-14.
 - S46d: a playing run is drawn with detail: the worker makes each picture's tiles from the picture's own map, and the app shows both in the same frame (`session/sim_thread.hpp`, DETAIL and RARER; `detail/tile_cache.hpp`, FILLED). It costs rarer pictures, never coarser ground. `--frame-times` also plays the map. 569 tests. Approved 2026-12-14.
 - S46e: rivers in 3D are as wide and as dark as their discharge says (`w = 7.2 Q^0.5`; WIDTH LAW and PAINT in `core/view3d.hpp`), in two looks chosen in the 3D panel: accurate, true widths that fade out from afar, and scenic, with which the app starts, up to 10 times wider from afar and at least a line of 1.5 to 3 px. 578 tests. Approved 2026-12-15.
+- M4d: braided gravel beds added to S47 and S48 at the user's request (documents only): where a valley has room, a river that would braid gets a gravel bed with several threads, made up from the world. M4d still has 15 steps. 578 tests (not run again). Approved 2026-12-15.
 
 ## Not yet checked
 
