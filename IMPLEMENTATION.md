@@ -34,13 +34,13 @@ Step 0 starts only when you say so.
 Since S45 a step takes two sessions, each on one model: a plan session, then an execute session. `model-workflow.md` says which model and effort each uses, what the plan file holds, and how the advisor and the usage limits are handled.
 
 **Plan session**
-1. Start `claude --model fable`, enter plan mode and tell Claude which step to plan, e.g. "plan S45".
+1. Start `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model fable` (no advisor), enter plan mode and tell Claude which step to plan, e.g. "plan S45".
 2. Claude reads `STATUS.md`, the step below, the groups of `docs/conventions.md` it touches and the code it changes, and names those conventions in its first message.
 3. You discuss the plan until you approve it. The step's "Decide at the start" choices are made here.
 4. Claude leaves plan mode, creates the branch `step/sNN-name` from `main`, writes the plan to `docs/plans/sNN-plan.md` and commits it on that branch. It changes no code.
 
 **Execute session**
-1. Start a fresh `claude --model opus` and tell Claude which step to do, e.g. "do S45".
+1. Start a fresh `claude` (the project settings choose Opus with Fable as advisor) and tell Claude which step to do, e.g. "do S45".
 2. Claude reads `STATUS.md` and the plan file. If `main` has moved since the plan was written, it rebases the step branch onto `main` and tells you if a file the plan names has changed. It checks that the branch builds and all tests pass before it changes anything.
 3. Claude implements the plan without planning again:
    - Writes the code and tests for that step only, with no unrequested extras.
@@ -795,6 +795,8 @@ A second speed step added and approved 2026-12-14, at the user's request, betwee
 
 An accuracy review added and approved 2026-12-14, at the user's request, between S46e and speed step 2. It comes before the speed step, so that no code is made faster that is about to be replaced, and before S47, whose channels are cut along the simulated rivers.
 
+Braided gravel beds added to S47 and S48 and approved 2026-12-15, at the user's request; no new step. The aim is the look of a photo the user gave, the cover of Sebastião Salgado's *Genesis* (not in the repository): a pale river of several threads that part and rejoin in a wide gravel bed, winding along a flat valley floor. The threads are made up from the world, as all of M4d's detail is; braiding that is simulated stays at M9.
+
 Three accuracy fixes added 2026-12-15, chosen by the user in the review (`docs/studies/accuracy-review.md`, "The user's choice"; `PLAN.md`, decision log): AF1, AF2 and AF3, in that order, between the review and speed step 2. They are not part of zooming into detail; they stand here because of the order. Each has a plan session and an execute session, and its plan file is `docs/plans/af1-plan.md` and so on.
 
 **Rules for all steps**
@@ -1006,7 +1008,7 @@ Added 2026-12-14 at the user's request. Make runs faster, with results bit for b
 - **Done when:** the tests pass; the target is met, or why it can't be is written down; times before and after, from both builds run back to back, and peak memory are in `HISTORY.md`. The review is `/code-review high`.
 
 ### S47: River channels
-- **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge, with water in them.
+- **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge, with water in them. Where a river would braid and its valley has room, a flat gravel bed wider than the water, with several shallow threads in it that part and rejoin (added 2026-12-15).
 - **Decide at the start:**
   - How a channel follows D8 without its 45° zigzags (recommended: a smoothed line through the cells' centres, made once for the world and shared by all tiles, with junctions kept).
   - The depth law. The width law is S46e's, not a second one.
@@ -1014,9 +1016,17 @@ Added 2026-12-14 at the user's request. Make runs faster, with results bit for b
   - What a river cell's height is: the solver treats it as the bed's profile, the mean rule as the cell's average. With S46e's width law a river of some 190 m³/s is as wide as a 100 m cell, and what is cut cannot be made up inside the cell. Say which rivers keep the mean and what holds for wider ones.
   - The smallest river that gets a channel (recommended: a constant of its own, not the view's river threshold).
   - What draws the water in a channel, and where the painted line (`river_paint`, with S46e's widths) hands over to it, in each look. The painted line follows the view's river threshold (`MapRenderer::river_threshold_m2`, 1 km² at the start) and the channel would not, so say what stands in for a channel that has no painted line, and what a painted line without a channel ends in; otherwise channels appear from nowhere, against the levels rule.
-- **Watch out for:** a channel must fall downstream across tile and cell borders; cutting it must be made up elsewhere in the cell, or the mean fails; a smoothed line leaves the D8 cells and crosses the ones beside them, which can be higher; a mouth meets S46b's shore, and a lake's outflow starts at its spill; below a lake that has filled the routing changes in most steps (Known limits), so channels there jump; rivers on plains run side by side (known limit), which will show close up; the two views draw rivers differently (`docs/conventions.md`). M8 will pour the grid's discharge into these channels: whether one carries its discharge at its slope is written down, not built.
-- **Tests:** channels continue across tiles; the bed never rises downstream, on hand-made cases and on a generated map; the cell's mean still holds where the plan says it does, with a river wider than a cell among the cases.
-- **Done when:** the tests pass and you have followed a river from its head to the sea.
+  - For the braided beds:
+    - Which rivers braid. Sediment under the river does not tell them apart, nor does a line of slope against discharge. Measured 2026-12-15 with a throwaway script on the accuracy review's default world (512², 100 m, 1 Myr), on river cells that drain at least 10 km²: on land that was never sea, 98 % have more than 1 m of sediment and 98 % are steeper than `S = 0.0125 Q^-0.44`; on former sea floor 80 % and 51 %. The line is Leopold & Wolman 1957's, quoted from memory and meant for bankfull discharge: read it and its later critics first. Recommended: such a line once checked, together with the room in the valley, which is what our rivers lack.
+    - What room is. In those valleys the river's downstream neighbour is typically the only one of the 8 that is not more than 2 m above it, so the grid holds no valley floor wider than a cell (E2 in `docs/studies/accuracy-review.md`). Recommended: the bed is as wide as its law says or as the ground beside it allows, whichever is less, and it never cuts into a valley side to make room; a river without room keeps its single channel. Most braided beds would then be on former sea floor and filled lakes, few in the mountains. Wide flat valley floors like the photo's need the simulation to make them, which is for the accuracy review to rank.
+    - How wide the bed is for its water, from a source that has been read. The default map's rivers are narrow: from 10 km² up the water is 6 to 8 m wide at the median, and at most 16 m on old land and 33 m on former sea floor. A bed four times as wide (a placeholder, no source) stays inside a 100 m cell everywhere on old land.
+    - How many threads, and how they share the water. Recommended: shares that add up to the river's discharge, each thread with S46e's width law. Then n equal threads are together `sqrt(n)` times as wide as the single river.
+    - Where the threads run. Recommended: made once for the world with the smoothed river lines, from the seed and the place along the river, not from the discharge, so that they stay where they are while a run plays; the bed narrows to the single channel as slope or room runs out, without a threshold that switches it.
+    - What stands in for a braided bed from afar. Recommended: the painted line as it is, over a gravel tint as wide as the bed (S48). The scenic line is wider than a bed of four widths until a pixel covers about 16 m, so there the tint shows only closer in.
+    - Whether the beds become a step of their own. Recommended: build single channels first and the beds last, and split them off if S47's execute sessions run out.
+- **Watch out for:** a channel must fall downstream across tile and cell borders; cutting it must be made up elsewhere in the cell, or the mean fails; a smoothed line leaves the D8 cells and crosses the ones beside them, which can be higher; a mouth meets S46b's shore, and a lake's outflow starts at its spill; below a lake that has filled the routing changes in most steps (Known limits), so channels there jump; rivers on plains run side by side (known limit), which will show close up; the two views draw rivers differently (`docs/conventions.md`). M8 will pour the grid's discharge into these channels: whether one carries its discharge at its slope is written down, not built. For the braided beds: a flat bed takes more out of the cell than a channel does, and all of it must be made up beside it or the mean fails; every thread falls downstream, and two that rejoin meet at one height; bars between threads stay above the water; a side stream joins at the bed's edge and must reach a thread; rivers side by side on delta plains could have beds that overlap; until S48 the beds have no gravel colour.
+- **Tests:** channels continue across tiles; the bed never rises downstream, on hand-made cases and on a generated map; the cell's mean still holds where the plan says it does, with a river wider than a cell among the cases; threads keep the river's discharge in sum, none rises downstream, and they continue across tiles; a river without room has one channel; on a run's next picture the threads are where they were, if the river is.
+- **Done when:** the tests pass, you have followed a river from its head to the sea, and you have looked at a braided one beside the photo.
 
 ### S47b: Gullies on the hillsides
 Added 2026-12-14 after the user tried S46a: up close the detail is plainly noise.
@@ -1031,10 +1041,10 @@ Added 2026-12-14 after the user tried S46a: up close the detail is plainly noise
 - **Done when:** the tests pass; the tile time is within its budget; hillshades of refined hillsides beside 1 m lidar of real ones (S50's download, brought forward) have been looked at, and you accept the look.
 
 ### S48: Surface materials
-- **Tasks:** outcrops on steep hard rock, sediment, gravel and sand in channels, scree below cliffs.
-- **Decide at the start:** which materials, from which fields, and the thresholds; how a material looks close up (its colour alone, or a pattern made in the fragment shader, which then needs its copy in `shading_check.cpp`); what the coarser levels show for it.
-- **Watch out for:** the colour ramp exists three times and the sediment tint twice; every copy of a colour rule changes together.
-- **Tests:** new `--check-shading` scenes that reach each material, each shown to fail when broken.
+- **Tasks:** outcrops on steep hard rock, sediment, gravel and sand in channels, scree below cliffs. S47's braided beds in pale gravel, with the bars between the threads (added 2026-12-15).
+- **Decide at the start:** which materials, from which fields, and the thresholds; how a material looks close up (its colour alone, or a pattern made in the fragment shader, which then needs its copy in `shading_check.cpp`); what the coarser levels show for it. For the gravel beds: their colour, which has to stand out from the sediment tint around them (nearly all river cells have sediment, S47); whether higher bars are darker, as if older and grown over (recommended: not before S49b brings plants); from how far the bed's tint shows, and that it has the bed's width in both looks.
+- **Watch out for:** the colour ramp exists three times and the sediment tint twice; every copy of a colour rule changes together. The gravel tint and the bed S47 cuts come from one width, not two; the tint lies under the painted line, whose coverage exists twice already.
+- **Tests:** new `--check-shading` scenes that reach each material, each shown to fail when broken; one of them a braided bed, close up and from where only its tint shows.
 - **Done when:** the scenes pass and you accept the look.
 
 ### S49: Rocks
