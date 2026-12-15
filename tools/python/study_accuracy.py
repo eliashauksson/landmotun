@@ -8,7 +8,8 @@ A case is the config with the keys of one VARIANT replaced, at a number of cells
 (the map keeps its width, so the cell size changes), a time step and a length. It
 is run as the other studies' cases are (study_runs.py, run_segments): in ten
 segments, and a segment already there is not run again; after a change to lmcli
-or the simulation, delete OUT. A case that lmcli refuses is left where it
+or the simulation, delete OUT. If OUT holds a case that was run with another config
+(the default config has changed since), nothing is run: give another OUT. A case that lmcli refuses is left where it
 stopped, with the message in OUT/<case>/refused.txt.
 
 --largest leaves out the cases with more cells a side, --only all but the named
@@ -36,7 +37,7 @@ from pathlib import Path
 import numpy as np
 
 from landform import cells_of, landform
-from study_runs import SEGMENTS, cell, exported, replace_key, run_segments, table
+from study_runs import SEGMENTS, cell, exported, refuse_other_case, replace_key, run_segments, table
 from study_sediment import analyse, printed_volumes
 
 MYR = 1_000_000
@@ -62,6 +63,8 @@ def variants(config: dict) -> dict[str, dict[str, str]]:
         "bare": bare,
         "smooth-deltas": {"roughness": "0.0"},
         "no-fade": {"fade_inland_m": "0.0", "fade_offshore_m": "0.0"},
+        # Rivers and hillsides on separate cells (AF1).
+        "channels": {"channel_area_m2": "50000.0"},
         "g1": {"g": "1.0", "g_sediment": "1.0"},
         "n2": {"n": "2.0", "m": "1.0", "k": f"{k2!r}", "k_sediment": f"{softer * k2!r}"},
         "seed2": {"seed": "2"},
@@ -87,6 +90,9 @@ def cases() -> list[tuple[str, int, int, int]]:
              for cells in (256, 512, 1024)]  # fmt: skip
     # Whether the time step's effect lasts once the land is steady.
     runs += [("default", cells, dt, 5 * MYR) for cells in (256, 512) for dt in (250, 5000)]
+    # The ladder of AF1.
+    runs += [("channels", cells, 1000, 5 * MYR) for cells in (256, 512, 1024)]
+    runs += [("channels", 512, 250, 5 * MYR)]
     return runs
 
 
@@ -187,6 +193,8 @@ def main() -> None:
     chosen.sort(key=lambda c: c[1] ** 2 * c[3] / c[2])
     runs = [(args.out / case_name(*c), case_config(base_text, changes[c[0]], c[1], c[2]), c[3])
             for c in chosen]  # fmt: skip
+    for folder, text, years in runs:  # before any of them starts
+        refuse_other_case(folder, text, years // SEGMENTS)
     with ThreadPoolExecutor(args.jobs) as pool:
         list(pool.map(lambda run: simulate(args.lmcli, *run), runs))
     results = {}

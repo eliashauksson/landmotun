@@ -11,6 +11,8 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-split-twice] [--expect-split-deposit]
            [--expect-slides] [--expect-slide-sweeps] [--expect-slide-hard-rock] [--expect-slide-lake]
            [--expect-slide-sea]
+           [--expect-handover-creep] [--expect-handover-debris] [--expect-handover-lake]
+           [--expect-handover-mouth] [--expect-river-above]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -20,9 +22,9 @@ exactly one step later and no command changed the forcing. Prints OK and exits w
 0 if bedrock and sediment after the step match bit for bit, else prints the first
 differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
-The code is in five files in this folder: this one (diffusion, the step, the
-comparison, main), step_case.py (what it reads, the water at the start, the lakes
-it finds), step_erosion.py (the rivers), step_fills.py (lakes filling and the
+The code is in five files in this folder: this one (diffusion, the hand-over, the
+step, the comparison, main), step_case.py (what it reads, the water at the start, the
+river cells and lakes it finds), step_erosion.py (the rivers), step_fills.py (lakes filling and the
 deltas' fans) and step_landslides.py.
 
 This is a second implementation of ONE STEP, written from the header comments of
@@ -32,6 +34,7 @@ SLOPE EXPONENT),
 src/sim/geology.hpp
 (THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
+src/sim/channels.hpp (RIVER CELLS, WHAT EACH STAGE DOES, THE HAND-OVER, PASSING DOWN),
 src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
 src/sim/deltas.hpp (SOURCES, ORDER, SHAPE, FILL, DEPOSITS), not translated from
 the C++. It reuses the fill, the D8 routing and
@@ -50,7 +53,8 @@ docstring). What it does differently from the headers' wording:
   finds it in one walk of the stack), the capacity is the compensated sum of the
   rooms in increasing cell index, and the creep is added up in the order of the
   contacts, as the header says. The capture sits in the same pull-style flux as the
-  other additions, at the exit.
+  other additions, at the exit. PASSING DOWN is that same function with another
+  source and the room that is left.
 
   LANDSLIDES. CUT's greatest solution is found by trying every free cell again and
   again from the surface before the cut until none changes (the header uses a
@@ -93,10 +97,12 @@ from check_routing import (
 from step_case import (
     Case,
     CompensatedSum,
+    Lakes,
     Refusal,
     Water,
     cell_rises,
     find_lakes,
+    find_rivers,
     ground,
     read_case,
     split_into_layers,
@@ -105,6 +111,7 @@ from step_case import (
 from step_erosion import (
     erode,
     flux,
+    river_flux,
 )
 from step_fills import (
     fill_deltas,
@@ -125,10 +132,15 @@ def diffuse(
     r_total: float,
     lake_exit: dict[int, int],
     arrival: dict[int, float],
+    rivers: list[bool] | None,
+    handed: list[float],
+    stats: dict,
 ) -> tuple[int, dict[int, CompensatedSum]]:
     """ONE DIFFUSION, in place. Returns the substeps and the creep into each lake
     (by exit cell), which CREEP of lakes.hpp adds up in the order of the contacts.
-    What moves into a mouth cell is also added to its arrival (SOURCES of deltas.hpp)."""
+    What moves into a mouth cell is also added to its arrival (SOURCES of deltas.hpp),
+    and what moves into a river cell to handed (THE HAND-OVER of channels.hpp)."""
+    river = [False] * (nx * ny) if rivers is None else rivers
     substeps = max(1, math.ceil(4.0 * r_total))
     r = r_total / substeps
     creep: dict[int, CompensatedSum] = {}
@@ -138,11 +150,19 @@ def diffuse(
         for j in range(ny):
             for i in range(nx):
                 c = j * nx + i
-                if wet[c]:
+                if wet[c] or river[c]:
                     continue
 
                 def contact(nb: int) -> float:
                     f = r * (value[nb] - value[c])
+                    if river[nb]:
+                        if f > 0.0:
+                            stats["contacts with a river cell above"] += 1
+                            return 0.0
+                        if f < 0.0:
+                            stats["contacts that creep into a river cell"] += 1
+                            handed[nb] = handed[nb] + -f
+                        return f
                     if nb in lake_exit and f < 0.0:
                         creep.setdefault(lake_exit[nb], CompensatedSum()).add(-f)
                     if nb in arrival and f < 0.0:
@@ -155,6 +175,26 @@ def diffuse(
                 north = contact(c + nx) if j + 1 < ny else 0.0
                 heights[c] = value[c] + ((west + east) + (south + north))
     return substeps, creep
+
+
+def pass_down(
+    water: Water,
+    lakes: Lakes,
+    handed: list[float],
+    river: dict[int, float],
+    arrival: dict[int, float],
+    stats: dict,
+) -> None:
+    """PASSING DOWN of channels.hpp: adds to river (what each lake took, by exit cell)
+    and to arrival."""
+    left = {x: lakes.capacity[x] - river.get(x, 0.0) for x in lakes.capacity}
+    q_in, taken = flux(water, lakes, handed, left)
+    for x, took in taken.items():
+        stats["lakes that took handed rock"] += took > 0.0
+        river[x] = min(lakes.capacity[x], river.get(x, 0.0) + took)
+    for c in arrival:
+        stats["mouths that handed rock reached"] += q_in[c] != 0.0
+        arrival[c] = arrival[c] + q_in[c]
 
 
 STATS = (
@@ -189,6 +229,13 @@ STATS = (
     "cells that kept debris",
     "lake cells that debris reached",
     "sea cells that debris reached",
+    "river cells",
+    "hillside cells",
+    "contacts that creep into a river cell",
+    "contacts with a river cell above",
+    "river cells that debris reached",
+    "lakes that took handed rock",
+    "mouths that handed rock reached",
     "lakes that took river flux",
     "lakes the river flux over-filled",
     "lakes that took creep",
@@ -221,6 +268,11 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     rises = cell_rises(case, water, rise)
     h_up = [start[c] if rise == 0.0 else start[c] + rises[c] for c in range(count)]
     lakes = find_lakes(water, start, rises)
+    rivers = find_rivers(case, water)
+    handed = [0.0] * count
+    if rivers is not None:
+        stats["river cells"] = sum(rivers)
+        stats["hillside cells"] = water.wet.count(False) - sum(rivers)
     stats["sea cells raised by the map"] = sum(
         1 for c in range(count) if water.sea[c] and rises[c] != 0.0
     )
@@ -236,8 +288,8 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
         if rises[c] != 0.0:
             bedrock[c] += rises[c]
     if erodes:
-        h = erode(case, water, lakes, start, h_up, stats)
-        q_in, river = flux(water, lakes, h_up, h)  # of the final heights
+        h = erode(case, water, lakes, rivers, start, h_up, stats)
+        q_in, river = river_flux(water, lakes, h_up, h)  # of the final heights
         for c in arrival:
             arrival[c] = q_in[c]
         for c in range(count):
@@ -253,15 +305,20 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
         new = list(old)
         r_total = d_dt / (case.dx * case.dx)
         substeps, creep = diffuse(
-            new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit, arrival
-        )
+            new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit, arrival,
+            rivers, handed, stats,
+        )  # fmt: skip
         stats["diffusion substeps"] = substeps
         for c in range(count):
             if new[c] != old[c]:
                 split_into_layers(bedrock, sediment, c, old[c], new[c])
     slides = case.slide_slopes[0] != 0.0
     if slides:
-        Slopes(case, water, bedrock, sediment, lakes.exit, creep, arrival, stats).collapse()
+        Slopes(
+            case, water, bedrock, sediment, lakes.exit, creep, arrival, rivers, handed, stats
+        ).collapse()
+    if rivers is not None:
+        pass_down(water, lakes, handed, river, arrival, stats)
     if erodes or d_dt != 0.0 or slides:
         fill_lakes(water, lakes, rises, bedrock, sediment, river, creep, stats)
         fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
@@ -310,6 +367,19 @@ EXPECTATIONS = {
     "slide_sweeps": ("landslide sweeps", 2, "under 2 landslide sweeps"),
     "slide_lake": ("lake cells that debris reached", 1, "no debris in a lake"),
     "slide_sea": ("sea cells that debris reached", 1, "no debris in the sea"),
+    "handover_creep": (
+        "contacts that creep into a river cell",
+        1,
+        "no creep handed to a river cell",
+    ),
+    "handover_debris": ("river cells that debris reached", 1, "no debris handed to a river cell"),
+    "handover_lake": ("lakes that took handed rock", 1, "no lake took handed rock"),
+    "handover_mouth": ("mouths that handed rock reached", 1, "no handed rock at a mouth"),
+    "river_above": (
+        "contacts with a river cell above",
+        1,
+        "no hillside cell below a river cell beside it",
+    ),
     "deposits": ("cells raised by rivers", 1, "no cell raised by a river"),
     "sediment_cut": (
         "river changes that cut through sediment",
@@ -361,7 +431,7 @@ def main() -> int:
         f"grid {case.nx} x {case.ny}, dx {case.dx!r} m, one step of {case.dt_s!r} s from "
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
-        f"g_sediment {case.g_sediment!r}, D {case.diffusivity!r} m2/yr, delta slopes "
+        f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, D {case.diffusivity!r} m2/yr, delta slopes "
         f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.

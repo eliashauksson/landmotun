@@ -241,7 +241,7 @@ TEST_CASE("harder rock makes a steady slope steeper, by its factor", "[sim][geol
 
 TEST_CASE("layers that are all soft give uniform rock's result bit for bit", "[sim][geology]") {
     const lm::Config config = layered_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25};
+    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25, 0.0};
     World layered = lm::generate_world(config);
     layered.geology.hard_fraction = 0.0;
     World uniform = layered;
@@ -257,7 +257,7 @@ TEST_CASE("layers that are all soft give uniform rock's result bit for bit", "[s
 
 TEST_CASE("with rock layers the ledger closes and a split run matches", "[sim][geology]") {
     const lm::Config config = layered_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25};
+    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25, 0.0};
     const lm::HillslopeConfig creep{0.5};
     World whole = lm::generate_world(config);
     World first = whole;

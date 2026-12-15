@@ -16,7 +16,9 @@
 //   added to it with a plain sum, in the order the contacts are met
 //   (sim/diffusion.hpp),
 //   then what landslides bring to the cell, added the same way
-//   (sim/landslides.hpp).
+//   (sim/landslides.hpp),
+//   then, once, what creep and slides handed to the rivers that end there, if it is
+//   not 0 (PASSING DOWN, sim/channels.hpp).
 // A mouth with V > 0 is a source. With V <= 0 (NEGATIVE FLUX, sim/erosion.hpp)
 // nothing happens there, and V stays part of what left. What rivers, creep or
 // slides bring straight to an outlet cell, sea or dry, leaves the map.
@@ -100,7 +102,7 @@
 // line, so land in front of a mouth casts no shadow beyond its own cells.
 //
 // ROUNDING, for the rock ledger (sim/evolution.hpp), for each source: half the
-// spacing of doubles at each sum of V's contacts; 4u * V (u = 2^-53: the
+// spacing of doubles at each sum into V after the first; 4u * V (u = 2^-53: the
 // compensated sums, and the sums behind the ledger's terms); at rest and at the
 // dep it was added to; and at each new sediment.
 

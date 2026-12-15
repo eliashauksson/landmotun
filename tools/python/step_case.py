@@ -128,6 +128,7 @@ class Case:
     g: float
     k_sediment: float
     g_sediment: float
+    channel_area: float  # 0: no river cells
     diffusivity: float
     topset: float
     foreset: float
@@ -171,6 +172,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         g = float(erosion["g"])
         k_sediment = float(erosion["k_sediment"])
         g_sediment = float(erosion["g_sediment"])
+        channel_area = float(erosion["channel_area_m2"])
         dt_s = float(config["time"]["dt_yr"]) * SECONDS_PER_YEAR
         diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
         topset = float(config["delta"]["topset_slope"])
@@ -218,6 +220,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         g=g,
         k_sediment=k_sediment,
         g_sediment=g_sediment,
+        channel_area=channel_area,
         diffusivity=diffusivity,
         topset=topset,
         foreset=foreset,
@@ -260,6 +263,14 @@ def water_at_start(case: Case) -> Water:
         if receiver[c] != c:
             donors[receiver[c]].append(c)
     return Water(base, sea, filled, surface, receiver, area, upstream, lake_depth, wet, order, donors)
+
+
+def find_rivers(case: Case, water: Water) -> list[bool] | None:
+    """RIVER CELLS of channels.hpp: which cells are river cells. None in a step that
+    does not tell river and hillside cells apart."""
+    if not case.channel_area > 0.0 or (case.k == 0.0 and case.k_sediment == 0.0):
+        return None
+    return [not wet and a >= case.channel_area for wet, a in zip(water.wet, water.area)]
 
 
 @dataclass

@@ -45,7 +45,7 @@ class Slides {
 public:
     Slides(Field2D<double>& bedrock, Field2D<double>& sediment, const DepressionFill& fill,
            const LandslideConfig& config, std::span<const double> k_factor,
-           LandslideSpace& space, LakeGroups* lakes, RiverMouths* mouths)
+           LandslideSpace& space, LakeGroups* lakes, RiverMouths* mouths, HandOver* hand_over)
         : bedrock_(bedrock.values()),
           sediment_(sediment.values()),
           fill_(fill),
@@ -54,6 +54,7 @@ public:
           s_(space),
           lakes_(lakes),
           mouths_(mouths),
+          hand_over_(hand_over),
           nx_(bedrock.nx()),
           ny_(bedrock.ny()),
           dx_(bedrock.dx()) {
@@ -64,9 +65,10 @@ public:
         const auto filled = fill.filled.values();
         s_.candidates.clear();
         for (std::size_t c = 0; c < bedrock_.size(); ++c) {
-            const bool held = fill.holds_level(c);
+            const bool level = fill.holds_level(c);
+            const bool held = level || (hand_over && hand_over->is_river(c));
             s_.mark[c] = held ? fixed_bit : 0;
-            s_.value[c] = held ? filled[c] : bedrock_[c] + sediment_[c];
+            s_.value[c] = level ? filled[c] : bedrock_[c] + sediment_[c];
             s_.cut[c] = 0.0;
             s_.out[c] = 0.0;
             if (!held) {
@@ -89,6 +91,7 @@ public:
         report.cut_m3 = cut_m_.value() * dx2;
         report.deposited_m3 = deposited_m_.value() * dx2;
         report.lake_m3 = lake_m_.value() * dx2;
+        report.handed_m3 = handed_m_.value() * dx2;
         report.out_m3 = out_m_.value() * dx2;
         report.rounding_m3 = rounding_m_.value() * dx2;
         return report;
@@ -256,10 +259,10 @@ private:
         for (const std::uint32_t c : s_.receivers) {
             const double in = inflow(c, weight);
             rounding_m_.add(3.0 * unit_roundoff * in);
-            if (detail::give_to_fixed_cell(fill_, c, in, lakes_, mouths_)) {
-                lake_m_.add(in);
-            } else {
-                out_m_.add(in);
+            switch (detail::give_to_fixed_cell(fill_, c, in, lakes_, mouths_, hand_over_)) {
+                case detail::GivenTo::lake: lake_m_.add(in); break;
+                case detail::GivenTo::river: handed_m_.add(in); break;
+                case detail::GivenTo::out: out_m_.add(in); break;
             }
         }
     }
@@ -445,6 +448,7 @@ private:
     LandslideSpace& s_;
     LakeGroups* lakes_;
     RiverMouths* mouths_;
+    HandOver* hand_over_;
     int nx_;
     int ny_;
     double dx_;
@@ -452,6 +456,7 @@ private:
     CompensatedSum cut_m_;
     CompensatedSum deposited_m_;
     CompensatedSum lake_m_;
+    CompensatedSum handed_m_;
     CompensatedSum out_m_;
     CompensatedSum rounding_m_;
 };
@@ -461,7 +466,8 @@ private:
 LandslideReport collapse_slopes(Field2D<double>& bedrock, Field2D<double>& sediment,
                                 const DepressionFill& fill, const LandslideConfig& config,
                                 std::span<const double> k_factor, LandslideSpace& space,
-                                LakeGroups* lakes, RiverMouths* mouths) {
+                                LakeGroups* lakes, RiverMouths* mouths,
+                                HandOver* hand_over) {
     const std::size_t cells = bedrock.size();
     if (!(same_grid(sediment, bedrock) && same_grid(fill.filled, bedrock) &&
           same_grid(fill.lake_depth, bedrock) && same_grid(fill.base_level, bedrock) && same_grid(fill.sea, bedrock) &&
@@ -471,7 +477,10 @@ LandslideReport collapse_slopes(Field2D<double>& bedrock, Field2D<double>& sedim
     if (lakes && !lakes->empty() && lakes->slot.size() != cells) {
         throw std::invalid_argument("collapse_slopes: the lakes are on a different grid");
     }
-    return Slides(bedrock, sediment, fill, config, k_factor, space, lakes, mouths).run();
+    if (hand_over && !hand_over->fits(cells)) {
+        throw std::invalid_argument("collapse_slopes: the river cells are on a different grid");
+    }
+    return Slides(bedrock, sediment, fill, config, k_factor, space, lakes, mouths, hand_over).run();
 }
 
 }  // namespace lm

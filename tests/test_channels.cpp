@@ -1,0 +1,610 @@
+// Rivers and hillsides on separate cells (sim/channels.hpp, AF1). Its bits are
+// checked against a second version by tools/python/check_step.py; here, what the rule
+// must lead to.
+
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <limits>
+#include <optional>
+#include <random>
+#include <span>
+#include <stdexcept>
+#include <vector>
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include "same_world.hpp"
+#include "sim/channels.hpp"
+#include "sim/diffusion.hpp"
+#include "sim/drainage.hpp"
+#include "sim/landslides.hpp"
+#include "test_worlds.hpp"
+
+using Catch::Approx;
+using lm::World;
+
+namespace {
+
+// `erosion` with river cells from this area up.
+lm::ErosionConfig with_channels(lm::ErosionConfig erosion, double channel_area_m2) {
+    erosion.channel_area_m2 = channel_area_m2;
+    return erosion;
+}
+
+// The water a step starts from, and its river cells.
+struct Start {
+    lm::GroundWater water;
+    std::vector<std::uint8_t> river;
+
+    Start(const World& world, const lm::BoundaryConfig& boundary, double channel_area_m2) {
+        std::vector<lm::Timing> timings;
+        water = lm::ground_water(world.elevation(), boundary, world.forcing.rain_m_per_yr, timings);
+        river = lm::find_river_cells(water.fill, water.drainage.area_m2, channel_area_m2).river;
+    }
+    bool hillside(std::size_t c) const { return river[c] == 0 && !water.fill.holds_level(c); }
+};
+
+// A hand-over into these cells, with nothing handed yet.
+struct Hands {
+    std::vector<std::uint8_t> river;
+    std::vector<double> handed;
+    lm::HandOver over;
+
+    explicit Hands(std::vector<std::uint8_t> river_cells)
+        : river(std::move(river_cells)), handed(river.size(), 0.0), over{river, handed} {}
+    double total() const { return ::total(handed); }
+};
+
+// The processes of a step with creep and slides, on slopes that fail often.
+lm::Processes everything(const lm::ErosionConfig& erosion) {
+    return {erosion, {0.5}, test_delta, {0.05, 0.1, 0.2}};
+}
+
+}  // namespace
+
+TEST_CASE("river cells are the dry cells that drain enough, and lead to no hillside cell",
+          "[sim][channels]") {
+    const lm::Config config = terrain_config();  // cells of 200 m
+    const World world = lm::generate_world(config);
+    const double cell_m2 = world.bedrock.dx() * world.bedrock.dx();
+    std::size_t last = std::numeric_limits<std::size_t>::max();
+    for (const double area : {0.5 * cell_m2, 3.0 * cell_m2, 20.0 * cell_m2}) {
+        CAPTURE(area);
+        const Start start(world, config.boundary, area);
+        const auto receiver = start.water.routing.receiver.values();
+        std::size_t dry = 0;
+        std::size_t rivers = 0;
+        std::size_t wrong = 0;
+        std::size_t uphill = 0;
+        for (std::size_t c = 0; c < start.river.size(); ++c) {
+            const bool is_dry = !start.water.fill.holds_level(c);
+            const bool river = is_dry && start.water.drainage.area_m2.values()[c] >= area;
+            dry += is_dry ? 1 : 0;
+            rivers += river ? 1 : 0;
+            wrong += river != (start.river[c] != 0) ? 1 : 0;
+            uphill += river && start.hillside(receiver[c]) ? 1 : 0;
+        }
+        CHECK(wrong == 0);
+        CHECK(uphill == 0);
+        CHECK(rivers > 0);
+        CHECK(rivers < last);
+        last = rivers;
+        if (area < cell_m2) {
+            CHECK(rivers == dry);
+        }
+        // The same counts in a step's report.
+        World stepped = world;
+        const lm::StepReport report =
+            step_once(stepped, config.boundary, with_channels(one_material(1e-5, 0.5, 1.0), area));
+        CHECK(report.river_cells == rivers);
+        CHECK(report.hillside_cells == dry - rivers);
+    }
+}
+
+TEST_CASE("without creep and slides, river cells erode as before and hillside cells only rise",
+          "[sim][channels]") {
+    const lm::Config config = terrain_config();
+    const World before = lm::generate_world(config);
+    const double area = 5.0 * before.bedrock.dx() * before.bedrock.dx();
+    const Start start(before, config.boundary, area);
+    for (const double n : {1.0, 2.0}) {
+        CAPTURE(n);
+        const lm::ErosionConfig erosion = one_material(1e-4, 0.5, n);
+        World off = before;
+        World on = before;
+        World risen = before;
+        step_once(off, config.boundary, erosion, 1000.0 * year);
+        step_once(on, config.boundary, with_channels(erosion, area), 1000.0 * year);
+        step_once(risen, config.boundary, no_erosion, 1000.0 * year);
+        std::size_t rivers = 0;
+        std::size_t hillsides = 0;
+        std::size_t different = 0;
+        for (std::size_t c = 0; c < start.river.size(); ++c) {
+            const bool hillside = start.hillside(c);
+            if (!hillside && start.river[c] == 0) {
+                continue;
+            }
+            (hillside ? hillsides : rivers) += 1;
+            const World& expected = hillside ? risen : off;
+            different += on.bedrock.values()[c] != expected.bedrock.values()[c] ||
+                                 on.sediment.values()[c] != expected.sediment.values()[c]
+                             ? 1
+                             : 0;
+        }
+        CHECK(rivers > 100);
+        CHECK(hillsides > 100);
+        CHECK(different == 0);
+    }
+}
+
+TEST_CASE("without erosion the channel area does nothing", "[sim][channels]") {
+    const lm::Config config = terrain_config();
+    World off = lm::generate_world(config);
+    World on = off;
+    std::vector<lm::Timing> timings;
+    lm::advance(off, config.boundary, everything(no_erosion), 1000.0 * year, timings);
+    const lm::StepReport report =
+        lm::advance(on, config.boundary, everything(with_channels(no_erosion, 1e5)), 1000.0 * year,
+                    timings);
+    check_same(on, off);
+    CHECK(report.river_cells + report.hillside_cells == 0);
+    CHECK(report.handed_creep_m3 + report.handed_debris_m3 == 0.0);
+}
+
+namespace {
+
+// A straight valley 1300 or 1400 m wide that falls to an outlet in the west, under
+// uplift, run until it is steady: the largest |K A^m S^n / (U * (1 + g * R / N)) - 1|
+// of its channel, R being the river cells among the N that drain to a cell.
+struct Valley {
+    double worst = 0.0;
+    std::size_t cells = 0;
+    std::size_t other_rivers = 0;  // river cells that are not in the valley floor
+    bool steady = false;
+};
+
+Valley steady_valley(double dx, double n, double channel_area_m2, double g = 0.0) {
+    constexpr double uplift = 0.001;  // m/yr
+    constexpr double dt_yr = 10'000.0;
+    const int half = static_cast<int>(600.0 / dx);
+    const int nx = static_cast<int>(3200.0 / dx);
+    World world = flat_world(nx, 2 * half + 1, 0.0, dx);
+    for (int j = 0; j <= 2 * half; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            world.bedrock(i, j) = 100.0 + dx * (0.02 * i + 0.1 * std::abs(j - half));
+        }
+    }
+    world.forcing = {uplift, 1.0};
+    lm::ErosionConfig erosion =
+        with_channels(one_material(n == 1.0 ? 1e-4 : 3e-3, 0.5, n), channel_area_m2);
+    erosion.g = g;
+    erosion.g_sediment = g;
+    Valley out;
+    for (int step = 0; step < 400 && !out.steady; ++step) {
+        const World before = world;
+        step_once(world, west_outlet, erosion, dt_yr * year, {1.0});
+        double moved = 0.0;
+        for (std::size_t c = 0; c < world.bedrock.size(); ++c) {
+            moved = std::max(moved, std::abs(world.bedrock.values()[c] + world.sediment.values()[c] -
+                                             before.bedrock.values()[c] -
+                                             before.sediment.values()[c]));
+        }
+        out.steady = moved <= 1e-8;
+    }
+    const double at_least = 1.25e5;
+    const Start start(world, west_outlet, at_least);
+    const lm::Field2D<double> z = world.elevation();
+    const auto width = static_cast<std::size_t>(nx);
+    for (std::size_t c = 0; c < z.size(); ++c) {
+        if (start.river[c] == 0) {
+            continue;
+        }
+        if (c / width != static_cast<std::size_t>(half)) {
+            ++out.other_rivers;
+            continue;
+        }
+        const double s = (z.values()[c] - z.values()[c - 1]) / dx;
+        const double cut = erosion.k * std::sqrt(start.water.drainage.area_m2.values()[c]) *
+                           std::pow(s, n);
+        // The channel is one line of river cells, with its head at the east edge.
+        const double rivers = static_cast<double>(width - c % width);
+        const double drained =
+            static_cast<double>(start.water.drainage.upstream_cells.values()[c]);
+        const double expected = uplift * (1.0 + g * rivers / drained);
+        out.worst = std::max(out.worst, std::abs(cut / expected - 1.0));
+        ++out.cells;
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("a channel between creeping hillsides only cuts its own uplift, at two cell sizes",
+          "[sim][channels][analytic]") {
+    for (const double dx : {200.0, 100.0}) {
+        for (const double n : {1.0, 2.0}) {
+            CAPTURE(dx, n);
+            const Valley on = steady_valley(dx, n, 1.25e5);
+            REQUIRE(on.steady);
+            CHECK(on.cells == static_cast<std::size_t>(3200.0 / dx) - 1);
+            CHECK(on.other_rivers == 0);
+            // Heights to 1e-8 m, in a rise of 10 m a step.
+            CHECK(on.worst < 1e-8);
+        }
+    }
+    // With the law and creep on every cell, the channel must also cut what creeps in.
+    // At steps this long it never settles: creep fills it, and the next step cuts it
+    // free.
+    CHECK(steady_valley(200.0, 1.0, 0.0).worst > 0.5);
+    CHECK(steady_valley(200.0, 2.0, 0.0).worst > 0.5);
+}
+
+TEST_CASE("with deposition, only the rivers' own rock steepens a channel between hillsides",
+          "[sim][channels][analytic]") {
+    for (const double dx : {200.0, 100.0}) {
+        CAPTURE(dx);
+        const Valley valley = steady_valley(dx, 1.0, 1.25e5, 1.0);
+        CHECK(valley.cells == static_cast<std::size_t>(3200.0 / dx) - 1);
+        // The passes stop at 1e-4 of the step's uplift.
+        CHECK(valley.worst < 1e-3);
+    }
+}
+
+TEST_CASE("a strip between two rivers becomes the steady parabola and hands over its uplift",
+          "[sim][channels][analytic]") {
+    constexpr double length = 2000.0;
+    constexpr double base = 100.0;
+    constexpr double uplift = 0.001;  // m/yr
+    constexpr double d = 1.0;         // m^2/yr
+    const lm::BoundaryConfig ends{lm::EdgeKind::outlet, lm::EdgeKind::outlet,
+                                  lm::EdgeKind::closed, lm::EdgeKind::closed};
+    for (const double dx : {200.0, 100.0}) {
+        CAPTURE(dx);
+        const double dt_yr = 0.2 * dx * dx / d;  // one substep
+        const int cells = static_cast<int>(length / dx);
+        // Outlet columns at both ends, then the two rivers, then the strip.
+        lm::Field2D<double> z(cells + 3, 3, dx);
+        z.fill(base);
+        std::vector<std::uint8_t> river(z.size(), 0);
+        for (std::size_t j = 0; j < 3; ++j) {
+            river[j * static_cast<std::size_t>(cells + 3) + 1] = 1;
+            river[j * static_cast<std::size_t>(cells + 3) + static_cast<std::size_t>(cells) + 1] = 1;
+        }
+        Hands hands(river);
+        std::vector<double> space;
+        const double rise = uplift * dt_yr;
+        double moved = 1.0;
+        double handed_m3 = 0.0;
+        for (int step = 0; step < 20'000 && moved > 1e-12; ++step) {
+            const lm::Field2D<double> before = z;
+            for (int j = 0; j < 3; ++j) {
+                for (int i = 2; i <= cells; ++i) {
+                    z(i, j) += rise;
+                }
+            }
+            const lm::DepressionFill fill = lm::fill_depressions(z, ends);
+            std::ranges::fill(hands.handed, 0.0);
+            const lm::DiffusionReport report =
+                lm::diffuse_hillslope(z, fill, d * dt_yr, space, nullptr, nullptr, &hands.over);
+            REQUIRE(report.substeps == 1);
+            CHECK(report.out_m3 == 0.0);
+            handed_m3 = report.handed_m3;
+            moved = 0.0;
+            for (std::size_t c = 0; c < z.size(); ++c) {
+                moved = std::max(moved, std::abs(z.values()[c] - before.values()[c]));
+            }
+        }
+        REQUIRE(moved <= 1e-12);
+        for (int i = 1; i <= cells + 1; ++i) {
+            const double x = (i - 1) * dx;
+            const double parabola = base + uplift * x * (length - x) / (2.0 * d);
+            const bool strip = i > 1 && i <= cells;
+            // As in the diffusion's own test, the stored heights lie one rise below.
+            CHECK(std::abs(z(i, 1) + (strip ? rise : 0.0) - parabola) < 1e-9);
+        }
+        const double uplifted_m3 = rise * 3.0 * (cells - 1) * dx * dx;
+        CHECK(handed_m3 == Approx(uplifted_m3).epsilon(1e-9));
+        CHECK(hands.total() * dx * dx == Approx(uplifted_m3).epsilon(1e-9));
+    }
+}
+
+TEST_CASE("no creep leaves a river cell", "[sim][channels]") {
+    // Outlet, then a hillside cell at 10 m, a river cell at 30 m, a hillside cell at 14 m
+    // and one at 12 m: the river cell stands above both its neighbours.
+    lm::Field2D<double> z(5, 3, 100.0);
+    std::vector<std::uint8_t> river(z.size(), 0);
+    for (int j = 0; j < 3; ++j) {
+        const double row[] = {10.0, 10.0, 30.0, 14.0, 12.0};
+        for (int i = 0; i < 5; ++i) {
+            z(i, j) = row[i];
+        }
+        river[static_cast<std::size_t>(j) * 5 + 2] = 1;
+    }
+    // The fill of flat ground, so that the pit behind the river cell is no lake.
+    lm::Field2D<double> flat(5, 3, 100.0);
+    flat.fill(10.0);
+    const lm::DepressionFill fill = lm::fill_depressions(flat, west_outlet);
+    const double volume = total(z);
+    Hands hands(river);
+    std::vector<double> space;
+    const lm::DiffusionReport report =
+        lm::diffuse_hillslope(z, fill, 1250.0, space, nullptr, nullptr, &hands.over);  // r = 1/8
+    for (int j = 0; j < 3; ++j) {
+        CHECK(z(1, j) == 10.0);
+        CHECK(z(2, j) == 30.0);
+        CHECK(z(3, j) == 13.75);
+        CHECK(z(4, j) == 12.25);
+    }
+    CHECK(total(z) == volume);
+    CHECK(hands.total() == 0.0);
+    CHECK(report.handed_m3 == 0.0);
+    CHECK(report.in_m3 == 0.0);
+    CHECK(report.out_m3 == 0.0);
+}
+
+TEST_CASE("a river cell takes debris and never fails", "[sim][channels]") {
+    // Dry ground at 100 m, with a block of sediment 400 m high beside a river, and
+    // a spike 600 m high that is a river cell.
+    constexpr int cells = 24;
+    World ground = flat_world(cells, cells, 100.0);
+    std::vector<std::uint8_t> river(ground.bedrock.size(), 0);
+    for (int j = 0; j < cells; ++j) {
+        river[static_cast<std::size_t>(j * cells + 8)] = 1;
+        for (int i = 10; i < 13; ++i) {
+            ground.sediment(i, j) = 400.0;
+        }
+    }
+    river[static_cast<std::size_t>(12 * cells + 3)] = 1;
+    ground.sediment(3, 12) = 600.0;
+    const World before = ground;
+    const lm::DepressionFill fill = lm::fill_depressions(ground.elevation(), all_outlet);
+    lm::LandslideSpace space(ground.bedrock.size());
+    Hands hands(river);
+    const lm::LandslideReport report =
+        lm::collapse_slopes(ground.bedrock, ground.sediment, fill, {0.3, 0.5, 1.0}, {}, space,
+                            nullptr, nullptr, &hands.over);
+    CHECK(report.cut_cells > 0);
+    CHECK(report.sweeps > 0);
+    CHECK(report.handed_m3 > 0.0);
+    std::size_t changed = 0;
+    std::size_t reached = 0;
+    for (std::size_t c = 0; c < river.size(); ++c) {
+        if (river[c] != 0) {
+            changed += ground.sediment.values()[c] != before.sediment.values()[c] ||
+                               ground.bedrock.values()[c] != before.bedrock.values()[c]
+                           ? 1
+                           : 0;
+            reached += hands.handed[c] > 0.0 ? 1 : 0;
+        } else {
+            CHECK(hands.handed[c] == 0.0);
+        }
+    }
+    CHECK(changed == 0);
+    CHECK(reached >= cells);
+    // All of it is in the ground, handed over or off the edge.
+    const double dx2 = ground.bedrock.dx() * ground.bedrock.dx();
+    CHECK(hands.total() * dx2 == Approx(report.handed_m3).epsilon(1e-12));
+    CHECK((total(before.sediment) - total(ground.sediment)) * dx2 ==
+          Approx(report.handed_m3 + report.out_m3).epsilon(1e-9));
+}
+
+TEST_CASE("slides beside rivers are the same under the 8 symmetries of the grid",
+          "[sim][channels]") {
+    constexpr int cells = 32;
+    std::mt19937 random(5);  // the same numbers everywhere
+    const auto unit = [&] { return static_cast<double>(random()) / 4294967296.0; };
+    World ground = flat_world(cells, cells, 100.0);
+    std::vector<std::uint8_t> river(ground.bedrock.size(), 0);
+    for (std::size_t c = 0; c < river.size(); ++c) {
+        ground.bedrock.values()[c] += 300.0 * unit();
+        ground.sediment.values()[c] = unit() < 0.3 ? 50.0 * unit() : 0.0;
+        river[c] = unit() < 0.15 ? 1 : 0;
+    }
+    const auto collapse = [&](World& world, const std::vector<std::uint8_t>& river_cells) {
+        const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), all_outlet);
+        std::vector<std::uint8_t> dry_rivers = river_cells;
+        for (std::size_t c = 0; c < dry_rivers.size(); ++c) {
+            dry_rivers[c] = fill.holds_level(c) ? 0 : dry_rivers[c];
+        }
+        lm::LandslideSpace space(world.bedrock.size());
+        Hands hands(dry_rivers);
+        const lm::LandslideReport report =
+            lm::collapse_slopes(world.bedrock, world.sediment, fill, {0.3, 0.5, 1.0}, {}, space,
+                                nullptr, nullptr, &hands.over);
+        CHECK(report.sweeps > 0);
+        CHECK(report.handed_m3 > 0.0);
+        return hands.handed;
+    };
+    World done = ground;
+    const std::vector<double> handed = collapse(done, river);
+    for (int symmetry = 1; symmetry < 8; ++symmetry) {
+        CAPTURE(symmetry);
+        World other = ground;
+        std::vector<std::uint8_t> other_river = river;
+        for (int j = 0; j < cells; ++j) {
+            for (int i = 0; i < cells; ++i) {
+                const std::size_t from = turned(i, j, cells, 0);
+                const std::size_t to = turned(i, j, cells, symmetry);
+                other.bedrock.values()[to] = ground.bedrock.values()[from];
+                other.sediment.values()[to] = ground.sediment.values()[from];
+                other_river[to] = river[from];
+            }
+        }
+        const std::vector<double> other_handed = collapse(other, other_river);
+        std::size_t different = 0;
+        for (int j = 0; j < cells; ++j) {
+            for (int i = 0; i < cells; ++i) {
+                const std::size_t from = turned(i, j, cells, 0);
+                const std::size_t to = turned(i, j, cells, symmetry);
+                different += other.bedrock.values()[to] != done.bedrock.values()[from] ||
+                                     other.sediment.values()[to] != done.sediment.values()[from] ||
+                                     other_handed[to] != handed[from]
+                                 ? 1
+                                 : 0;
+            }
+        }
+        CHECK(different == 0);
+    }
+}
+
+namespace {
+
+// Three equal rows that fall west: sea, the shore, the lip of a lake, the lake, then a
+// river with two hillside cells behind it (cells of 100 m, rivers from 3 cells up).
+const std::vector<double> lake_profile{-50, -40, 20, 60, 30, 30, 80, 120, 160, 260, 300};
+constexpr double three_cells_m2 = 30'000.0;
+
+}  // namespace
+
+TEST_CASE("handed rock fills the lake on its way and the rest reaches the mouth",
+          "[sim][channels]") {
+    const World world = profile_world(lake_profile);
+    const Start start(world, west_outlet, three_cells_m2);
+    const lm::CellRise no_rise(0.0, world.uplift_factor, start.water.fill);
+    const auto width = static_cast<std::size_t>(world.bedrock.nx());
+    const std::size_t above = width + 7;  // a river cell upstream of the lake
+    const std::size_t below = width + 2;  // and one below its exit
+    REQUIRE(start.river[above] == 1);
+    REQUIRE(start.river[below] == 1);
+    REQUIRE(start.hillside(width + 9));
+    const double dx2 = world.bedrock.dx() * world.bedrock.dx();
+    std::vector<double> q(world.bedrock.size());
+
+    // With what the rivers' flux left the lake, above v, below it and at 0.
+    constexpr double v = 12.0;
+    for (const double left : {20.0, 5.0, 0.0}) {
+        CAPTURE(left);
+        lm::LakeGroups lakes =
+            lm::find_lake_groups(world.elevation(), start.water.fill, start.water.routing, no_rise);
+        lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, west_outlet);
+        const std::size_t g = static_cast<std::size_t>(lakes.slot[width + 4]);
+        REQUIRE(lakes.capacity[g] == 60.0);
+        lakes.river[g] = lakes.capacity[g] - left;
+        Hands hands(start.river);
+        hands.over.add(above, v);
+        hands.over.add(below, 3.0);
+        const lm::PassedDown passed =
+            lm::pass_down(hands.over, start.water.routing, lakes, mouths, q, 100.0);
+        const double taken = std::min(v, left);
+        CHECK(passed.lake_m3 == taken * dx2);
+        CHECK(passed.out_m3 == (v - taken + 3.0) * dx2);
+        CHECK(lakes.river[g] == lakes.capacity[g] - left + taken);
+        double at_mouths = 0.0;
+        for (const double volume : mouths.volume_m) {
+            at_mouths += volume;
+        }
+        CHECK(at_mouths == v - taken + 3.0);
+        CHECK(passed.rounding_m3 > 0.0);
+        CHECK(passed.rounding_m3 < 1e-10 * dx2);
+    }
+}
+
+TEST_CASE("a step hands creep and slides to the rivers, and its report adds up",
+          "[sim][channels]") {
+    World world = profile_world(lake_profile);
+    const Start start(world, west_outlet, three_cells_m2);
+    World without = world;
+    const lm::ErosionConfig erosion = with_channels(one_material(1e-5, 0.5, 1.0), three_cells_m2);
+    // The face of 100 m over 100 m above the river fails at 0.8.
+    const lm::LandslideConfig slopes{0.6, 0.8, 0.8};
+    std::vector<lm::Timing> timings;
+    const lm::StepReport report = lm::advance(world, west_outlet, {erosion, {0.5}, test_delta, slopes},
+                                              100.0 * year, timings);
+    const lm::StepReport alone = step_once(without, west_outlet, erosion, 100.0 * year);
+    CHECK(report.handed_creep_m3 > 0.0);
+    CHECK(report.handed_debris_m3 > 0.0);
+    CHECK(report.handed_lake_m3 > 0.0);
+    CHECK(report.handed_creep_m3 + report.handed_debris_m3 ==
+          Approx(report.handed_lake_m3 + report.handed_out_m3).epsilon(1e-12));
+    // The rivers themselves did the same; the lake has that and what was handed over.
+    CHECK(report.eroded_m3 == alone.eroded_m3);
+    CHECK(report.delivered_m3 == alone.delivered_m3);
+    CHECK(report.lake_river_m3 ==
+          Approx(alone.lake_river_m3 + report.handed_lake_m3).epsilon(1e-12));
+    // All that arrived stays in the fans, on a sea this wide.
+    CHECK(report.delta_m3 + report.delta_export_m3 ==
+          Approx(report.delivered_m3 + report.diffusion_out_m3 + report.slide_out_m3 +
+                 report.handed_out_m3)
+              .epsilon(1e-9));
+}
+
+TEST_CASE("the rock ledger closes with river cells, at two cell sizes, with and without deposition",
+          "[sim][channels]") {
+    for (const double width_m : {12800.0, 3200.0}) {
+        for (const double g : {0.0, 1.0}) {
+            CAPTURE(width_m, g);
+            lm::Config config = terrain_config();
+            config.map.width_m = width_m;
+            World world = lm::generate_world(config);
+            const double dx = world.bedrock.dx();
+            lm::CommandQueue commands;
+            commands.push({7'000.0 * year, lm::CommandKind::set_uplift_rate, 0.0033});
+            commands.push({14'000.0 * year, lm::CommandKind::set_uplift_rate, 0.0});
+            const lm::RunResult result = lm::run(
+                world, commands, config.boundary,
+                everything(with_channels(one_material(1e-4, 0.5, 1.0, g), 5.0 * dx * dx)),
+                700.0 * year, 40);
+            CAPTURE(result.rock.residual(), result.rock_limit_m3);
+            CHECK(result.rock_balances());
+            // The limit stays rounding only, far below what is handed over in a step.
+            CHECK(result.rock_limit_m3 < 1e-9 * result.handed_out_m3.value());
+            CHECK(result.river_cells > 1000);
+            CHECK(result.hillside_cells > 1000);
+            CHECK(result.handed_creep_m3.value() > 0.0);
+            CHECK(result.handed_debris_m3.value() > 0.0);
+            CHECK(result.handed_lake_m3.value() > 0.0);
+            CHECK(result.handed_creep_m3.value() + result.handed_debris_m3.value() ==
+                  Approx(result.handed_lake_m3.value() + result.handed_out_m3.value())
+                      .epsilon(1e-12));
+            for (const lm::Timing& timing : result.timings) {
+                CAPTURE(timing.name);
+                CHECK(timing.seconds > 0.0);
+            }
+        }
+    }
+}
+
+TEST_CASE("with river cells, a run saved and continued gives the same world as one run",
+          "[sim][channels]") {
+    const lm::Config config = terrain_config();
+    const lm::Processes processes = everything(with_channels(one_material(1e-4, 0.5, 1.0), 2e5));
+    World whole = lm::generate_world(config);
+    World first = whole;
+    lm::CommandQueue none;
+    lm::run(whole, none, config.boundary, processes, 700.0 * year, 12);
+    lm::run(first, none, config.boundary, processes, 700.0 * year, 5);
+    World second = save_and_load(first, "channels_split.lmsnap");
+    lm::run(second, none, config.boundary, processes, 700.0 * year, 7);
+    check_same(second, whole);
+}
+
+TEST_CASE("channel areas and grids that cannot be used are refused before anything changes",
+          "[sim][channels]") {
+    World world = profile_world(lake_profile);
+    const World before = world;
+    for (const double area : {-1.0, std::numeric_limits<double>::infinity(),
+                              std::numeric_limits<double>::quiet_NaN()}) {
+        CAPTURE(area);
+        CHECK_THROWS_AS(
+            step_once(world, west_outlet, with_channels(one_material(1e-5, 0.5, 1.0), area)),
+            std::invalid_argument);
+    }
+    check_same(world, before);
+
+    const Start start(world, west_outlet, three_cells_m2);
+    const lm::Field2D<double> wrong(4, 3, 100.0);
+    CHECK_THROWS_AS(lm::find_river_cells(start.water.fill, wrong, 1.0), std::invalid_argument);
+    Hands small(std::vector<std::uint8_t>(4, 1));
+    std::vector<double> space;
+    CHECK_THROWS_AS(lm::diffuse_hillslope(world.bedrock, start.water.fill, 1.0, space, nullptr,
+                                          nullptr, &small.over),
+                    std::invalid_argument);
+    lm::LandslideSpace slides(world.bedrock.size());
+    CHECK_THROWS_AS(lm::collapse_slopes(world.bedrock, world.sediment, start.water.fill,
+                                        {0.6, 0.8, 1.5}, {}, slides, nullptr, nullptr, &small.over),
+                    std::invalid_argument);
+    check_same(world, before);
+}

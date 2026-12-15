@@ -72,10 +72,12 @@ Smoke::Verdict Smoke::check_path_list() {
         if (state.snapshot_field.entry_centres.size() != 1) {
             return wait("the list with one folder");
         }
-        // The row under the field holds Save, Load and Browse.
-        if (state.snapshot_field.entry_centres.front().y <
-            state.snapshot_field.centre.y + 1.5f * ImGui::GetFrameHeight()) {
-            return fail("the list covers the buttons under the field");
+        // The row under the field holds Save, Load and Browse. The list opens above
+        // the field where there is no room under them.
+        const float under = state.snapshot_field.entry_centres.front().y -
+                            state.snapshot_field.centre.y;
+        if (under > -0.5f * ImGui::GetFrameHeight() && under < 1.5f * ImGui::GetFrameHeight()) {
+            return fail("the list covers the field or the buttons under it");
         }
         click(state.snapshot_field.entry_centres.front(), true, path_is(folder, "the click"));
         phase_ = 2;

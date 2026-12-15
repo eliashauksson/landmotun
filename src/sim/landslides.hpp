@@ -15,8 +15,10 @@
 // F below, a rock limit under Ls acts as Ls.
 //
 // FIXED AND FREE CELLS as in diffusion (sim/diffusion.hpp): base-level and lake
-// cells never fail, and their value is fill.filled. Every other cell is free,
-// and its value is its ground, bedrock + sediment as stored.
+// cells never fail, and their value is fill.filled. In a step with river cells
+// (sim/channels.hpp) those never fail either, and their value is their ground,
+// bedrock + sediment as stored. Every other cell is free, and its value is its
+// ground.
 //
 // THE STAGE is CUT, then RUNOUT, each once, then SWEEPS. For a free cell c, with
 // value v and bedrock b,
@@ -74,7 +76,8 @@
 //
 // WHAT REACHES A FIXED CELL, gathered the same way once the free cells of the
 // runout or of a sweep are done, in increasing cell index: in a lake cell it is added to the creep of the
-// cell's group (LAKES, sim/lakes.hpp); elsewhere it leaves, and a sea cell also
+// cell's group (LAKES, sim/lakes.hpp); in a river cell it is handed over (THE
+// HAND-OVER, sim/channels.hpp); elsewhere it leaves, and a sea cell also
 // gives it to the mouths (SOURCES, sim/deltas.hpp).
 //
 // ROUNDING, for the rock ledger (sim/evolution.hpp), u = 2^-53, over the whole
@@ -97,6 +100,7 @@
 
 #include "core/config.hpp"
 #include "core/field2d.hpp"
+#include "sim/channels.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/lakes.hpp"
@@ -114,7 +118,7 @@ struct LandslideSpace {
     explicit LandslideSpace(std::size_t cells = 0);
 
     // One value per cell.
-    std::vector<double> value;  // the ground, or a fixed cell's water surface
+    std::vector<double> value;  // the ground, or the water surface of sea and lakes
     // F of the candidates; of a lowered cell, its value before the cut.
     std::vector<double> target;
     // Of a lowered cell its cut; then, of a free cell that something reached, what
@@ -135,6 +139,7 @@ struct LandslideReport {
     double cut_m3 = 0.0;        // what the cut and the sweeps took from cells, m^3
     double deposited_m3 = 0.0;  // what free cells got, m^3
     double lake_m3 = 0.0;       // what reached lake cells, m^3
+    double handed_m3 = 0.0;     // what reached river cells, m^3
     double out_m3 = 0.0;        // what reached the sea and outlet cells, m^3
     double rounding_m3 = 0.0;   // ROUNDING, m^3
     std::int64_t sweeps = 0;
@@ -145,13 +150,15 @@ struct LandslideReport {
 
 // THE STAGE above, until no cell fails. fill is that of the
 // ground at the start of the step. k_factor holds each cell's rock factor, or is
-// empty for soft rock everywhere. lakes and mouths as for diffuse_hillslope. The
+// empty for soft rock everywhere. lakes, mouths and hand_over as for
+// diffuse_hillslope. The
 // slopes must be on (LandslideConfig::on) and valid. Throws
 // std::invalid_argument, before any height changes, for layers, space or factors
 // that do not fit the fill's grid.
 LandslideReport collapse_slopes(Field2D<double>& bedrock, Field2D<double>& sediment,
                                 const DepressionFill& fill, const LandslideConfig& config,
                                 std::span<const double> k_factor, LandslideSpace& space,
-                                LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr);
+                                LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr,
+                                HandOver* hand_over = nullptr);
 
 }  // namespace lm

@@ -30,8 +30,8 @@ constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "sout
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_inland_m", "fade_offshore_m"};
-constexpr std::array<std::string_view, 6> erosion_keys = {"k", "m",          "n",
-                                                          "g", "k_sediment", "g_sediment"};
+constexpr std::array<std::string_view, 7> erosion_keys = {
+    "k", "m", "n", "g", "k_sediment", "g_sediment", "channel_area_m2"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 constexpr std::array<std::string_view, 3> delta_keys = {"topset_slope", "foreset_slope",
                                                        "roughness"};
@@ -299,6 +299,7 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "g = " + toml_float(config.erosion.g) + "\n";
     out += "k_sediment = " + toml_float(config.erosion.k_sediment) + "\n";
     out += "g_sediment = " + toml_float(config.erosion.g_sediment) + "\n";
+    out += "channel_area_m2 = " + toml_float(config.erosion.channel_area_m2) + "\n";
     out += "\n[hillslope]\n";
     out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
     out += "\n[delta]\n";
@@ -328,7 +329,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 30> numbers = {{
+    const std::array<std::pair<const char*, double>, 31> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -345,6 +346,7 @@ void check_config(const Config& config) {
         {"[erosion] g", config.erosion.g},
         {"[erosion] k_sediment", config.erosion.k_sediment},
         {"[erosion] g_sediment", config.erosion.g_sediment},
+        {"[erosion] channel_area_m2", config.erosion.channel_area_m2},
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
@@ -407,8 +409,10 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     const std::string layered =
         with_keys(faded, "\n[erosion]\n", "k_sediment = 0.0\ng_sediment = 0.0\n");
     const bool one_material = layered != faded;
+    // Before AF1 creep, slides and the river law acted on every dry cell.
+    const std::string together = with_keys(layered, "\n[erosion]\n", "channel_area_m2 = 0.0\n");
     // Before S41b the fans were smooth.
-    std::string record = with_keys(layered, "\n[delta]\n", "roughness = 0.0\n");
+    std::string record = with_keys(together, "\n[delta]\n", "roughness = 0.0\n");
     const bool has_delta = record.find("\n[delta]\n") != std::string::npos;
     if (!has_delta) {
         // Any valid values, so that the rest of the record is read.
@@ -515,6 +519,7 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.erosion.g = erosion.between("g", 0.0, max_deposition_g);
     config.erosion.k_sediment = erosion.non_negative("k_sediment");
     config.erosion.g_sediment = erosion.between("g_sediment", 0.0, max_deposition_g);
+    config.erosion.channel_area_m2 = erosion.non_negative("channel_area_m2");
 
     const TableReader hillslope(doc, "hillslope", source);
     config.hillslope.diffusivity_m2_per_yr = hillslope.non_negative("diffusivity_m2_per_yr");

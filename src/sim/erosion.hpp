@@ -22,6 +22,10 @@
 // the one without deposition in every cell, whatever N (their Eq. 24), where
 // the paper's form gives (1 + g * (N - 1) / N)^(1/n), which depends on the cell
 // size. It also keeps the flux from becoming negative for any g.
+//   Not in a step with river cells (sim/channels.hpp): hillside cells count in N, but
+// what they lose is handed over after the passes and is no part of Q. With R the
+// river cells among the N, a steady slope is (1 + g * R / N)^(1/n) times the one
+// without deposition, so there g does less, and less on finer cells.
 //
 // ONE EROSION, in metres. h_up is the ground after uplift, h the new ground.
 //   E    = h_up - h, the net erosion of a cell; negative where it was raised.
@@ -33,7 +37,8 @@
 //   out = q_in[c] + (h_up[c] - h[c]);  q_in[r] = q_in[r] + out.
 // The roots of the stack are the base-level cells. What arrives at them leaves
 // the land: at an outlet cell the map, at a mouth in the sea it goes into a fan
-// (sim/deltas.hpp).
+// (sim/deltas.hpp). PASSING DOWN (sim/channels.hpp) is the same walk of what creep
+// and landslides hand to river cells; both use sim/flux_walk.hpp.
 // LAKES KEEP WHAT REACHES THEM (S30, written out in sim/lakes.hpp). What the lake
 // cells of a group pass on, where their receiver is not a lake cell, is not added
 // to q_in of that receiver (the exit x) but to a sum of the group, and when x is
@@ -51,6 +56,9 @@
 //     where it is the last lake cell on the way (LAKES KEEP WHAT REACHES THEM).
 //     (A lake cell is its own water surface, which is local base level, and
 //     rises with uplift and with what the lake keeps.)
+//   - In a step with river cells (sim/channels.hpp), a hillside cell neither erodes
+//     nor takes sediment either: h = h_up. Nothing arrives at one, and no river cell
+//     has one as its receiver.
 //   - r = receiver[c]. The base of the cell is b = fill.filled[r] if r is a
 //     base-level cell or a lake cell: the water surface at the start of the
 //     step, or, for a dry outlet cell, its ground. Otherwise b = h[r], which has
@@ -147,7 +155,7 @@
 // does not change K's unit.
 //
 // PASSES. Before the first pass, h is the ground at the start of the step, as
-// the paper starts, except that base-level and lake cells are at h_up. With
+// the paper starts, except that base-level, lake and hillside cells are at h_up. With
 // both g = 0 there is exactly one pass. Otherwise the tolerance is set after the
 // first pass:
 //   H     = the largest |h_up| over all cells
@@ -297,13 +305,15 @@ struct ErosionReport {
 // if PASSES fail. lakes (empty for none: lake cells then pass everything on) get
 // pending and river written: river holds what each group took at the final
 // heights. Overflow of F is not checked here: advance does it, with the numbers
-// of this step.
+// of this step. river_cells are those of find_river_cells (sim/channels.hpp), or empty
+// in a step without any: the law then acts on every dry cell.
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
                                 const Field2D<double>& sediment, const DepressionFill& fill,
                                 const FlowRouting& routing,
                                 const Field2D<double>& area_m2,
                                 const Field2D<std::uint32_t>& upstream_cells,
                                 const ErosionLaw& law, std::vector<double>& q_in,
-                                LakeGroups& lakes);
+                                LakeGroups& lakes,
+                                std::span<const std::uint8_t> river_cells = {});
 
 }  // namespace lm

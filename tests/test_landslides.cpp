@@ -29,14 +29,6 @@ lm::LandslideReport collapse(lm::World& ground, const lm::LandslideConfig& slope
     return lm::collapse_slopes(ground.bedrock, ground.sediment, fill, slopes, k_factor, space);
 }
 
-double total(const lm::Field2D<double>& z) {
-    double sum = 0.0;
-    for (const double v : z.values()) {
-        sum += v;
-    }
-    return sum;
-}
-
 // A column of sediment, `height` over every cell within `radius` of the middle.
 lm::World column(int cells, double dx, double radius, double height) {
     lm::World ground = flat_world(cells, cells, 100.0, dx);
@@ -66,20 +58,6 @@ lm::World rough(int cells, std::vector<double>& k_factor) {
         }
     }
     return ground;
-}
-
-// The cell that (i, j) goes to under one of the 8 symmetries of a square grid.
-std::size_t turned(int i, int j, int cells, int symmetry) {
-    if ((symmetry & 1) != 0) {
-        i = cells - 1 - i;
-    }
-    if ((symmetry & 2) != 0) {
-        j = cells - 1 - j;
-    }
-    if ((symmetry & 4) != 0) {
-        std::swap(i, j);
-    }
-    return static_cast<std::size_t>(j * cells + i);
 }
 
 }  // namespace

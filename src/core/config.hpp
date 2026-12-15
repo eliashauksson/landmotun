@@ -111,6 +111,11 @@ struct ErosionConfig {
     // at -1, which every range check refuses, as n does.
     double k_sediment = -1.0;
     double g_sediment = -1.0;
+    // The drainage area in m^2, finite and >= 0, from which a dry cell is a river
+    // cell, where only the river law acts; on the others only creep and landslides
+    // do (sim/channels.hpp). 0 is off: all act on every dry cell. It starts at -1 as
+    // k_sediment does.
+    double channel_area_m2 = -1.0;
 
     bool operator==(const ErosionConfig&) const = default;
 };

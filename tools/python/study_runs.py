@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import math
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -20,8 +19,11 @@ LEDGER = (
     ("rivers_out", r"out:\s+rivers"),
     ("diffusion_out", r"out:\s+diffusion"),
     ("slides_out", r"out:\s+landslides"),
+    ("handed_out", r"out:\s+handed to rivers"),
     ("deltas_kept", r"less: kept by deltas"),
 )
+# Lines that older logs lack: 0 there. handed_out came with AF1.
+ADDED_LATER = ("handed_out",)
 
 
 def lmcli(program: Path, *args: object) -> str:
@@ -39,14 +41,22 @@ def replace_key(text: str, key: str, value: str) -> str:
     return text
 
 
-def run_segments(program: Path, folder: Path, case_text: str,
-                 segment_yr: int = SEGMENT_YR, segments: int = SEGMENTS) -> None:  # fmt: skip
-    """Leaves FOLDER with t0 to t<segments> of this config, and each segment's output."""
+def refuse_other_case(folder: Path, config_text: str, segment_yr: int) -> str:
+    """The text of a case's config.toml, of which the segment length is part. Raises
+    if FOLDER holds a case with another one, so that no run is lost."""
+    text = f"# segments of {segment_yr} years\n" + config_text
     config = folder / "config.toml"
-    # The segment length is part of the case: another one starts it again.
-    text = f"# segments of {segment_yr} years\n" + case_text
     if config.exists() and config.read_text() != text:
-        shutil.rmtree(folder)
+        raise FileExistsError(f"{folder} was run with another config: delete it or give another --out")
+    return text
+
+
+def run_segments(program: Path, folder: Path, config_text: str,
+                 segment_yr: int = SEGMENT_YR, segments: int = SEGMENTS) -> None:  # fmt: skip
+    """Leaves FOLDER with t0 to t<segments> of this config, and each segment's output.
+    Refuses a FOLDER that holds another config's."""
+    config = folder / "config.toml"
+    text = refuse_other_case(folder, config_text, segment_yr)
     folder.mkdir(parents=True, exist_ok=True)
     config.write_text(text)
     start = folder / "t0.lmsnap"
@@ -77,13 +87,18 @@ def printed_number(text: str, pattern: str, where: Path) -> float:
 def segment_ledger(path: Path) -> dict[str, float]:
     """The rock volumes of a segment's printed ledger, m3, by the names of LEDGER."""
     text = path.read_text()
-    return {name: printed_number(text, rf"^\s+{words}\s+(\S+)$", path) for name, words in LEDGER}
+    volumes = {}
+    for name, words in LEDGER:
+        line = rf"^\s+{words}\s+(\S+)$"
+        missing = name in ADDED_LATER and re.search(line, text, flags=re.MULTILINE) is None
+        volumes[name] = 0.0 if missing else printed_number(text, line, path)
+    return volumes
 
 
 def exported(volumes: dict[str, float]) -> float:
     """What left the map: all that is out, less what the deltas kept."""
     return (volumes["rivers_out"] + volumes["diffusion_out"] + volumes["slides_out"]
-            - volumes["deltas_kept"])  # fmt: skip
+            + volumes["handed_out"] - volumes["deltas_kept"])  # fmt: skip
 
 
 def balance(volumes: dict[str, float]) -> float:

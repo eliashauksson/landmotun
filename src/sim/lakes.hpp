@@ -40,7 +40,10 @@
 // so the dry donors come first and the rest of the lake's flux last, once. This
 // also holds where x is a root (a lake spilling to an outlet cell), before what
 // reaches the root is read. `river` holds, for each group, the taken of the last
-// FLUX, which for the account is that of the final heights.
+// FLUX, which for the account is that of the final heights. In a step with river
+// cells, PASSING DOWN (sim/channels.hpp) then brings the lake what creep and slides
+// handed to the rivers above it: the lake takes it up to the capacity that is left,
+// and adds it to `river`.
 //
 // CREEP. diffuse_hillslope (sim/diffusion.hpp), given the groups, adds to
 // `creep` of the group of a lake cell the flux -f of every contact where f < 0,
@@ -49,7 +52,7 @@
 // the report, is both. Creep into other
 // fixed cells leaves, as before.
 //
-// FILLING, once after diffusion and landslides, for each group with capacity > 0:
+// FILLING, once after diffusion, landslides and PASSING DOWN, for each group with capacity > 0:
 //   remaining = capacity - river
 //   if creep >= remaining:  kept = remaining,  fraction = 1,  the group is full
 //   else:                   kept = creep,
@@ -110,7 +113,7 @@ struct LakeGroups {
     std::vector<std::uint8_t> exit_is_base;   // 1 if the exit is a base-level cell
     std::vector<double> capacity;             // m, the sum of the room of its cells
     std::vector<double> pending;              // working space of FLUX
-    std::vector<double> river;                // what FLUX took, m
+    std::vector<double> river;                // what FLUX and PASSING DOWN took, m
     std::vector<CompensatedSum> creep;        // what creep and debris gave, m
 
     // The lake cells in increasing index, and the room and the top (water
@@ -132,7 +135,7 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
                             const FlowRouting& routing, const CellRise& rise);
 
 struct LakeFill {
-    double river_m3 = 0.0;    // what rivers brought and the lakes kept
+    double river_m3 = 0.0;    // what rivers brought and the lakes kept, handed rock too
     double creep_m3 = 0.0;    // what creep and debris brought and the lakes kept
     double excess_m3 = 0.0;   // of that, what did not fit and leaves
     double rounding_m3 = 0.0; // ROUNDING, m^3

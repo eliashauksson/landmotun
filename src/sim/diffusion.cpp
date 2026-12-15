@@ -30,7 +30,8 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m) {
 
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old,
-                                  LakeGroups* lakes, RiverMouths* mouths) {
+                                  LakeGroups* lakes, RiverMouths* mouths,
+                                  HandOver* hand_over) {
     const auto same_grid = [&ground](const auto& field) {
         return field.nx() == ground.nx() && field.ny() == ground.ny();
     };
@@ -49,9 +50,16 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
     if (lakes && !lakes->empty() && lakes->slot.size() != heights.size()) {
         throw std::invalid_argument("diffuse_hillslope: the lakes are on a different grid");
     }
+    if (hand_over && !hand_over->fits(heights.size())) {
+        throw std::invalid_argument("diffuse_hillslope: the river cells are on a different grid");
+    }
+    const auto is_river = [hand_over](std::size_t c) {
+        return hand_over && hand_over->is_river(c);
+    };
 
     CompensatedSum in_m;
     CompensatedSum out_m;
+    CompensatedSum handed_m;
     CompensatedSum rounding_m;
     old.resize(heights.size());
     for (std::int64_t substep = 0; substep < report.substeps; ++substep) {
@@ -59,20 +67,29 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
         for (std::size_t j = 0; j < height; ++j) {
             for (std::size_t i = 0; i < width; ++i) {
                 const std::size_t c = j * width + i;
-                if (fill.holds_level(c)) {
+                if (fill.holds_level(c) || is_river(c)) {
                     continue;
                 }
                 const double z = old[c];
                 const auto flux = [&](std::size_t nb) {
-                    if (!fill.holds_level(nb)) {
+                    const bool river = is_river(nb);
+                    if (!river && !fill.holds_level(nb)) {
                         return r * (old[nb] - z);
                     }
-                    const double f = r * (filled[nb] - z);
+                    const double f = r * ((river ? old[nb] : filled[nb]) - z);
+                    if (river && f > 0.0) {
+                        return 0.0;  // no creep leaves a river cell
+                    }
                     if (f > 0.0) {
                         in_m.add(f);
-                    } else if (f < 0.0 &&
-                               !detail::give_to_fixed_cell(fill, nb, -f, lakes, mouths)) {
-                        out_m.add(-f);
+                    } else if (f < 0.0) {
+                        const auto to =
+                            detail::give_to_fixed_cell(fill, nb, -f, lakes, mouths, hand_over);
+                        if (to == detail::GivenTo::out) {
+                            out_m.add(-f);
+                        } else if (to == detail::GivenTo::river) {
+                            handed_m.add(-f);
+                        }
                     }
                     return f;
                 };
@@ -93,6 +110,7 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
     const double dx2 = dx * dx;
     report.in_m3 = in_m.value() * dx2;
     report.out_m3 = out_m.value() * dx2;
+    report.handed_m3 = handed_m.value() * dx2;
     report.rounding_m3 = rounding_m.value() * dx2;
     return report;
 }
