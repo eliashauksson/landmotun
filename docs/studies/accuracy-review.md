@@ -457,7 +457,9 @@ The drafts of the three steps were approved with the review (2026-12-15); each h
 
 Step AF1 built rank 1 by hand-over (`src/sim/channels.hpp`, `[erosion] channel_area_m2`, off by default). *Measured* 2026-12-15: the default config with `channel_area_m2 = 50000` and nothing else changed, 5 Myr, seed 1, beside the review's runs of the default (`default`, 5 Myr). Cases and tables: `study_accuracy.py` and `accuracy_cells.py` with `--out out/af1 --only channels`. The values (`k`, `D`, the slide limits) are still those set for the old rule; AF2 sets them again.
 
-**With the key on, this map meets D3's target from 200 to 50 m.** The median channel cuts within 5 % of its uplift, and a halving of the cells changes the steady mean height by about 1 %, against 9 to 21 % between seeds. D3 asks for it down to 25 m, which was not run, and the default, with the key off, still does not meet it.
+**With the key on, this map comes near D3's target from 200 to 50 m.** Averaged over the snapshots from 3 to 5 Myr, channels of every drainage area from 0.1 to 100 km² cut their uplift within 6 % (D3 asks for 5 %), and a halving of the cells changes the mean height by -0.4 and +1.6 %, against 9 to 21 % between seeds. D3 asks for it down to 25 m, which was not run, and the default, with the key off, is far from it.
+
+*Corrected 2026-12-15 (AF2).* This paragraph first said that the target is met, from the medians at 5 Myr below. Those are within 5 % at that snapshot only: at every other one from 1 to 4.5 Myr at least one class is outside, down to 0.69 (50 m, 0.1 to 0.3 km²), because the median follows how much hard rock is at the surface. The mean does not (`docs/plans/af2-plan.md`, Execute notes).
 
 ### Mean height
 

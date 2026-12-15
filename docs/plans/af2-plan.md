@@ -5,7 +5,7 @@ Approved by user: 2026-12-15
 
 ## Goal
 
-AF1 put rivers and hillsides on separate cells (`[erosion] channel_area_m2`), off by default. With it on, the default map meets D3's target from 200 to 50 m, and `ksn` is 33 at 100 m, inside the real 32 to 45. But `k`, creep's `D`, `hard_k_factor` and the slide limits are S42's, tuned with the old rule: hillslopes are now too steep (median 0.53 at 100 m and 0.59 at 200 m, against S42's targets of 0.42 and 0.30), and `D = 0.2` is above every published value. AF2 searches the values again with the rule on, the user chooses a set, and the rule becomes the default (`IMPLEMENTATION.md`, M4d, AF2).
+AF1 put rivers and hillsides on separate cells (`[erosion] channel_area_m2`), off by default. With it on, the default map comes near D3's target from 200 to 50 m (corrected in session 1, see Execute notes), and `ksn` is 33 at 100 m, inside the real 32 to 45. But `k`, creep's `D`, `hard_k_factor` and the slide limits are S42's, tuned with the old rule: hillslopes are now too steep (median 0.53 at 100 m and 0.59 at 200 m, against S42's targets of 0.42 and 0.30), and `D = 0.2` is above every published value. AF2 searches the values again with the rule on, the user chooses a set, and the rule becomes the default (`IMPLEMENTATION.md`, M4d, AF2).
 
 It delivers a study (`docs/studies/af2-values.md`) of value sets with the rule on, against the real squares at 100 and 200 m and the cell-size ladder; new defaults in `configs/default.toml` with `channel_area_m2` above 0; with them the time-step ladder, sediment as hard as rock, three seeds, and cells from 200 to 25 m, held against D3's target for the whole model; the cards, Known limits, the README and its pictures brought up to date. No simulation code changes.
 
@@ -40,7 +40,7 @@ For a set at one seed, from its runs at 200 and 100 m (candidates: 50 m too):
 
 | | Target | From |
 |---|---|---|
-| a | D3: the median of `K A^m S / U` is 0.95 to 1.05 in every class of drainage area from 0.1 to 100 km² that has 20 cells or more; a halving of the cells changes the mean height by less than 9 % (the least that seeds differed) | `accuracy_cells.measure` |
+| a | D3, as changed by the user in session 1 (Execute notes): the mean of `K A^m S / U` is 0.90 to 1.10 in every class of drainage area from 0.1 to 100 km² that has 20 cells or more; a halving of the cells changes the mean height by less than 9 % (the least that seeds differed). Both averaged over the snapshots of the run's second half; whether the cut is within D3's 5 % is shown beside it. First: the median at the end, 0.95 to 1.05 | `accuracy_cells.measure` |
 | b | `ksn` inside the real range at both sizes (32 to 45 at 100 m, 30 to 48 at 200 m) | `landform`, `real_ranges` |
 | c | hillslope median at most 1.2 times the top of the real range, 95th percentile at most 1.3 times (0.416 and 0.907 at 100 m, 0.302 and 0.789 at 200 m) | as S42 |
 | d | mean height and relief inside the real range | as S42 |
@@ -157,7 +157,7 @@ Session 2:
 - **Stage time** includes the hand-over, which S42's `seconds` does not know. "Over 3 times today's time" is against the set with AF1's values at the same cells, run in stage A.
 - **AF1's set again:** at 256 and 512 cells its fields at 1 and 2 Myr equal `out/af1`'s bit for bit. The two runs took 4.7 minutes side by side, less than the plan reckoned with.
 
-**Stopped before stage B (2026-12-16): target (a) does not measure the sets.** The plan takes the median of cut over uplift by drainage area, at the run's last snapshot, within 0.95 to 1.05. On AF1's own ladder (nothing new was run) that median is in the band in every class at 5 Myr only. At each of the other snapshots from 1 to 4.5 Myr at least one class is outside it, at 200, 100 and 50 m:
+**Stopped before stage B (2026-12-15): target (a) does not measure the sets.** The plan takes the median of cut over uplift by drainage area, at the run's last snapshot, within 0.95 to 1.05. On AF1's own ladder (nothing new was run) that median is in the band in every class at 5 Myr only. At each of the other snapshots from 1 to 4.5 Myr at least one class is outside it, at 200, 100 and 50 m:
 
 | AF1's set, 0.1 to 0.3 km2 | 2 Myr | 3 | 4 | 4.5 | 5 Myr |
 |---|---|---|---|---|---|
@@ -178,4 +178,6 @@ Session 2:
 - **The mean height has the same trouble in small:** it moves by 4 to 6 % between snapshots from 2.5 to 5 Myr with the rule on, so its change with a halving is better taken from averages as well (315, 314 and 319 m, so -0.5 and +1.6 %).
 - **It also touches what is written down.** "Meets D3's target from 200 to 50 m" (`STATUS.md`, `IMPLEMENTATION.md` AF1, `docs/studies/accuracy-review.md`, this plan's Goal) holds for the median at 5 Myr only. With the mean over time it holds at 100 and 50 m, and at 200 m but for one class at 1.06. D3's text in `PLAN.md` says "channels cut their uplift within 5 %" and not how that is taken.
 - **What stays:** the script, `hillslopes_by_kind`, `tower_cells` and all of stage A, whose sets and runs do not depend on (a). Stage A was started after this was found; its ranking is not to be used before (a) is settled.
-- **Proposed, for the user to decide:** (a) becomes the mean of cut over uplift by class, averaged over the snapshots of the second half of the run (1.2 to 2 Myr in the search, 3 to 5 Myr for candidates), within a band; the mean height of (a) averaged the same way; the median at the end stays in the tables. At 5 % AF1's set misses narrowly at 200 m (1.06), at 10 % it is met.
+- **Decided by the user, 2026-12-15:** (a) becomes the mean of cut over uplift by class, averaged over the snapshots of the second half of the run (1.2 to 2 Myr in the search, 3 to 5 Myr for candidates), within 10 %; the mean height of (a) averaged the same way; the median at the end stays in the tables. D3's wording and its 5 % stay for now: each table says whether a set is within 5 % too, and session 2 takes up whether D3 needs rewording, with three seeds and the 50 m runs. AF1's set over 3 to 5 Myr: furthest from 1 are 1.052, 1.059 and 0.941 at 200, 100 and 50 m, so (a) is met and 5 % is not.
+- **Expected:** (a) will part the sets less than before, so the choice rests mostly on (b) and (c). It is there to rule out a broken set.
+- **The towers** are in `STATUS.md`, Open questions, and in AF3's "Watch out for".

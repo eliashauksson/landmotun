@@ -23,9 +23,13 @@ and the ranking of every set searched so far; for the candidates, hillshades-512
 
 THE TARGETS, in the user's order (docs/studies/af2-values.md). Each is given as the
 worst of its measures over its limit, so that up to 1 is met:
-  a  cut / uplift (accuracy_cells.py) within CUT_BAND of 1 in every class of drainage
-     area from 0.1 to 100 km2 with MIN_CELLS cells or more, and the mean height
-     changed by at most HALVING with each halving of the cells
+  a  cut / uplift (accuracy_cells.py), the mean of a class's cells, within CUT_BAND of
+     1 in every class of drainage area from 0.1 to 100 km2 with MIN_CELLS cells or
+     more, and the mean height changed by at most HALVING with each halving of the
+     cells. Both are averaged over the snapshots of the run's second half (AVERAGED):
+     the median, and any one snapshot, follow the rock layers that happen to be at the
+     surface. The tables give the median at the end beside it, and whether the mean is
+     within D3_BAND too, which is D3's figure (PLAN.md)
   b  ksn inside the range of the real squares
   c  hillslope median at most P50_FACTOR, 95th percentile at most P95_FACTOR times
      the top of the real range (study_hillslopes.py)
@@ -66,7 +70,9 @@ from study_hillslopes import (  # noqa: E402
 )
 from study_runs import SEGMENTS, cell, printed_number, refuse_other_case, table  # noqa: E402
 
-CUT_BAND = 0.05
+CUT_BAND = 0.10
+D3_BAND = 0.05
+AVERAGED = range(SEGMENTS // 2 + 1, SEGMENTS + 1)  # segments
 HALVING = 0.09  # the least by which three seeds' steady mean heights differed
 STEADY = (0.97, 1.03)
 SLOW = 3.0  # times the stage time of AF1's values at the same cells
@@ -176,9 +182,14 @@ def read(run: Run, out: Path) -> dict:
     at_1_myr = folder / f"t{SEGMENTS * MYR // run.years}.lmsnap"
     result = measure(folder, run.years)
     snapshots = [folder / f"t{i}.lmsnap" for i in range(1, SEGMENTS + 1)]
+    at_end = accuracy_cells.measure(folder)
+    half = [accuracy_cells.measure(folder, i) for i in AVERAGED if i < SEGMENTS] + [at_end]
     return {
-        **accuracy_cells.measure(folder),
+        **at_end,
         **result["end"],
+        "cut_means": [sum(c["cut_mean"] for c in same) / len(same)
+                      for same in zip(*(m["classes"] for m in half))],
+        "averaged_mean": sum(m["mean"] for m in half) / len(half),
         "relief": relief_without_towers(last),
         "towers": sum(accuracy_cells.tower_cells(cells_of(path)).size > 0 for path in snapshots),
         "balance": result["over_time"][-1]["balance"],
@@ -191,14 +202,13 @@ def read(run: Run, out: Path) -> dict:
     }
 
 
-def worst_cut(result: dict) -> tuple[float, str]:
-    """The class of drainage area whose cut / uplift is furthest from 1: how far over
-    CUT_BAND, and its value, class and cells."""
-    classes = list(zip(accuracy_cells.AREA_KM2, accuracy_cells.AREA_KM2[1:], result["classes"]))
-    given = [(abs(c["cut"] - 1.0) / CUT_BAND, f"{c['cut']:.3f} ({low:g}-{high:g}, {c['cells']})")
-             for low, high, c in classes
-             if low >= 0.1 and high <= 100.0 and not math.isnan(c["cut"])]  # fmt: skip
-    return max(given)
+def furthest_cut(values: list[float]) -> tuple[float, str]:
+    """Of a value of cut / uplift for each class of drainage area, the one furthest
+    from 1: how far it is, and the value with its class."""
+    classes = zip(accuracy_cells.AREA_KM2, accuracy_cells.AREA_KM2[1:], values)
+    return max((abs(value - 1.0), f"{value:.3f} ({low:g}-{high:g})")
+               for low, high, value in classes
+               if low >= 0.1 and high <= 100.0 and not math.isnan(value))  # fmt: skip
 
 
 def outside(value: float, limits: tuple[float, float]) -> float:
@@ -206,8 +216,8 @@ def outside(value: float, limits: tuple[float, float]) -> float:
 
 
 def halvings(sizes: dict[int, dict]) -> list[float]:
-    """The mean height's change with each halving of the cells, coarse to fine."""
-    means = [sizes[cells]["mean"] for cells in sorted(sizes)]
+    """The averaged mean height's change with each halving of the cells, coarse to fine."""
+    means = [sizes[cells]["averaged_mean"] for cells in sorted(sizes)]
     return [fine / coarse - 1.0 for coarse, fine in zip(means, means[1:])]
 
 
@@ -215,7 +225,7 @@ def targets(sizes: dict[int, dict], real: dict[int, dict]) -> dict[str, float]:
     """One set's results at one seed, by cells a side, against the targets."""
     compared = [(sizes[cells], real[cells]) for cells in CELLS]
     return {
-        "a": max([worst_cut(r)[0] for r in sizes.values()]
+        "a": max([furthest_cut(r["cut_means"])[0] / CUT_BAND for r in sizes.values()]
                  + [abs(change) / HALVING for change in halvings(sizes)]),
         "b": max(outside(r["ksn"], land["ksn"]) for r, land in compared),
         "c": max(max(r["hill_p50"] / (P50_FACTOR * land["hill_p50"][1]),
@@ -259,14 +269,17 @@ def target_rows(results: dict[Run, dict], real: dict[int, dict]) -> list[list[st
             *(f"{over[t]:.2f}" for t in "abcd"),
             "met" if not missed else "misses " + ", ".join(missed),
             " / ".join(f"{100.0 * change:+.1f}" for change in halvings(sizes)),
-            "; ".join(worst_cut(sizes[c])[1] for c in sorted(sizes)),
+            "; ".join(furthest_cut(sizes[c]["cut_means"])[1] for c in sorted(sizes)),
+            "yes" if all(furthest_cut(r["cut_means"])[0] <= D3_BAND for r in sizes.values()) else "no",
+            "; ".join(furthest_cut([k["cut"] for k in sizes[c]["classes"]])[1] for c in sorted(sizes)),
             "not steady: " + ", ".join(unsteady) if unsteady else "",
         ])  # fmt: skip
     return rows
 
 
 TARGET_HEAD = ["set", "a", "b", "c", "d", "targets", "mean height, % a halving",
-               "cut / uplift furthest from 1 (km2, cells), coarse to fine", "balance"]  # fmt: skip
+               "mean cut / uplift furthest from 1 (km2), coarse to fine", "within 5 %",
+               "median at the end, the same", "balance"]  # fmt: skip
 
 
 def measure_row(run: Run, r: dict, af1_seconds: float) -> list[str]:
