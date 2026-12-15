@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (15 steps, and an accuracy review and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14)
+## M4d: Zoom into detail (15 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -796,6 +796,8 @@ A second speed step added and approved 2026-12-14, at the user's request, betwee
 An accuracy review added and approved 2026-12-14, at the user's request, between S46e and speed step 2. It comes before the speed step, so that no code is made faster that is about to be replaced, and before S47, whose channels are cut along the simulated rivers.
 
 Braided gravel beds added to S47 and S48 and approved 2026-12-15, at the user's request; no new step. The aim is the look of a photo the user gave, the cover of Sebastião Salgado's *Genesis* (not in the repository): a pale river of several threads that part and rejoin in a wide gravel bed, winding along a flat valley floor. The threads are made up from the world, as all of M4d's detail is; braiding that is simulated stays at M9.
+
+Three accuracy fixes added 2026-12-15, chosen by the user in the review (`docs/studies/accuracy-review.md`, "The user's choice"; `PLAN.md`, decision log): AF1, AF2 and AF3, in that order, between the review and speed step 2. They are not part of zooming into detail; they stand here because of the order. Each has a plan session and an execute session, and its plan file is `docs/plans/af1-plan.md` and so on.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -934,11 +936,66 @@ Added 2026-12-14 at the user's request. Go through the whole simulation: how acc
   - For every shortcut, where the result is not as in real life: what the shortcut is and how far it moves the result; what a more accurate method would be; its cost (run time and memory, at 1024² and 4096²) and its difficulty (how much code, how many steps, what it puts at risk, whether a source exists to build it from). Rank them, and recommend for each, with the reason: implement now, accept, or leave to a named later milestone.
 - **Known at the start, to be ranked with the rest:** heights not converged with cell size (mean at 1 Myr 336, 438 and 564 m at 200, 100 and 50 m) and lower with longer steps (S43); rivers on plains that do not merge; values without a source (landslide limits, rock layers, `k_sediment`, delta roughness), and `k`, creep and `hard_k_factor` set to match real slopes at 100 and 200 m only; steady, uniform rain without floods; lake beds that never erode; nothing sinks under load, and the sea of the default map is nearly full at 1 Myr.
 - **Decide at the start:** which results count as the measure (recommended: S36's and S39's comparisons with real land, and the change with cell size and time step); how many sessions it gets; which runs it may take, since long runs at fine cells are slow before the speed step.
+- **Decided (2026-12-15, in its first session; `docs/studies/accuracy-review.md`):**
+  - The measure has three kinds: the change with cell size and time step; S36's and S39's comparisons with real land; and, new, each process's rates and time spans against published figures (how fast rock leaves, lakes and the sea fill, deltas grow), marked as read, not measured.
+  - Runs change config values only, up to 2048² (25 m cells), about 10 hours of machine time in all (`tools/python/study_accuracy.py`, into `out/accuracy/`). Nothing at 4096² without asking first.
+  - Three sessions on Fable: (1) every process read in the code, the list of shortcuts, the runs designed and started; (2) the runs' results, the claims checked against their sources, cost and difficulty of each more accurate method; (3) the ranked table, the recommendations, the model cards, Known limits and D3, and the user's choice. Each commits to the branch `docs/accuracy-review`, which merges when the review is approved.
 - **Watch out for:** agreement with real land that comes from tuning is no proof of a process; two errors can cancel, so a fix can make the comparison worse; the real squares are few, with climates and rocks of their own; runs that need new code or a changed rule go to an execute session, on a branch that is not merged.
 - **Done when:** `docs/studies/accuracy-review.md` has the review of each process and the ranked table (shortcut, effect on the result, a more accurate method, its cost, its difficulty, the recommendation), with what was measured, what was only read and what was not checked; the model cards and Known limits have the shortcuts that were missing; you have chosen what to fix. Each fix becomes a step of its own for your approval. Those that change numerics are built before speed step 2, or put off on purpose.
+- **Result (2026-12-15):** 45 shortcuts, 68 runs, the claims checked against their sources, and a ranking of 16 rows with a recommendation for each (`docs/studies/accuracy-review.md`). The largest error: hillside rock is laid on the rivers' beds and the river law acts on every cell, so once steady the mean height grows by 39 and 56 % with each halving of the cells. The user chose three fixes, AF1 to AF3 below; the rest is accepted or waits for a named milestone. D3 was reworded (`PLAN.md`).
+
+### AF1: Rivers and hillsides on separate cells
+Chosen 2026-12-15 (accuracy review, ranks 1 and 2; `PLAN.md`, decision log). Today creep and slides treat a river's cell like any other, so hillside rock is laid on the bed, a cell wide, and the river must cut it again; and the river law acts on every dry cell. Both make results depend on the cell size without end (`docs/studies/accuracy-review.md`, Results 4 and 5). This step builds the rule that ends both, behind a key that is off by default; AF2 sets the values and switches it on.
+- **Tasks:**
+  - Read first: Hergarten 2020, Campforts et al. 2017 (TTLEM) and Litwin et al. 2025, whose texts are in `out/accuracy/sources/` (`h20`, `ttlem`, `e25a`; not committed).
+  - A config key for the channel area `A_c`. A dry cell that drains at least `A_c` at the step's start is a river cell, any other dry cell a hillside cell. With the key off, every step is as today, bit for bit.
+  - With it on: the river law acts on river cells only; creep and slides act on hillside cells only; what creep and slides bring to a river cell is not laid on it but joins the river's load and goes down the river within the step, to the lake or mouth the river reaches, as creep and debris are handed to lakes and mouths today (`sim/fixed_cells.hpp`). The ledger counts it.
+  - The Python second version follows (`check_step.py`), with a case on `check-64` that has the key on.
+  - The key goes into every file in `configs/`, the panel, the stored config of older snapshots (off), the model cards and the README.
+  - The ladder: the default config with the key on at a first `A_c`, at 200, 100 and 50 m to 5 Myr, and at 250 yr steps at 100 m, with `tools/python/study_accuracy.py` and `accuracy_cells.py` (about 1.5 hours of runs, in `out/`).
+- **Decide at the start:**
+  - The key's name and unit, and the first `A_c` for the ladder. The sources give 0.01 to 5 km²; TTLEM runs with 0.05 km².
+  - What creep does where a river cell stands above a hillside cell beside it, as along a diagonal reach (recommended: nothing leaves a river cell by creep, so no rock is made; a water surface gives rock to a shore today, which is a known limit).
+  - Whether a river cell can fail as a slide (recommended: no, the river alone cuts it).
+  - What the hand-over does with deposition on (`g > 0`). Creep and slides run after the rivers in a step, so their rock arrives after the passes. Recommended: it passes down the river without being put down on land, which is written down as a shortcut; the alternative is to feed it into the next step's load.
+  - What a step does where `A_c` is smaller than a cell: every cell is then a river and creep and slides act nowhere (recommended: allowed, and said in the card).
+  - Where the ladder's tables go (recommended: a section of `docs/studies/accuracy-review.md`, since it is measured against that review's runs).
+- **Watch out for:** the split is known only when the drainage is, and with both `k` at 0 no drainage is found; a cell can change kind from step to step where its area crosses `A_c`; a channel head has only hillside cells above it; delta plains and filled lake beds are mostly hillside cells; the rule exists three times (rivers, creep, slides) and in Python; nothing is published for a model with slides, rock layers and two materials, so the ladder is the evidence; D8's longer rivers on finer cells stay (the review's rank 9); the default values are S42's, tuned with the old rule, so the land with the key on can look worse than today's: that is AF2's work, and no default changes here.
+- **Tests:** with the key off, snapshots, ledgers and one-step records match `main` bit for bit; a river cell between hillsides with creep on is at `K A^m S^n = U` once steady, at two cell sizes; a hillside between two river cells is at the steady parabola; debris and creep that reach a river cell arrive at its lake or mouth, and the ledger closes; `check_step.py` on `check-64` with the key on, at n = 1 and 2 and with rock layers; a split run equals a run in one piece.
+- **Done when:** the tests pass; the ladder's tables are written down, with the channels' cut over their uplift, the change of the mean height with each halving and the 250 against 1000 yr step, held against D3's target for the whole model (`PLAN.md`); you have seen a 100 m map with the key on. The review is `/code-review high`.
+
+### AF2: The values set again
+Chosen 2026-12-15 with AF1. `k`, creep's `D`, `hard_k_factor` and the slide limits were set at S42 with the old rule in place: `D = 0.2` is above every published value and bought real hillslopes with channels that are too steep. This step sets them again with AF1's rule on, with `A_c`, and makes the rule the default.
+- **Tasks:**
+  - By S42's method (`docs/studies/s42-hillslopes.md`): runs that vary `A_c`, `k`, `D`, `hard_k_factor` and the slide limits, on three seeds, measured against the real squares at 100 and 200 m (`landform.py`) and against the cell-size ladder at 200, 100 and 50 m.
+  - The new defaults in `configs/default.toml`, with the key on.
+  - With the new defaults: the time-step ladder (250 to 5000 yr at 200 and 100 m), and sediment as hard as rock (`k_sediment = k`), which the review asks to be measured again (ranks 3 and 8).
+  - The model cards' figures, Known limits and the README's accuracy section; the README's pictures retaken (`docs/images/README.md`).
+- **Decide at the start:**
+  - Which measures count when they pull apart (recommended: the channels' cut over their uplift and the change with cell size first, then `ksn`, then the hillslopes, since the hillslopes are what S42 tuned to).
+  - Whether runs are judged once steady or at 1 Myr (recommended: once steady, with 1 Myr given beside it, since the README's pictures are at 1 Myr).
+  - The ranges to search and the machine time it may take.
+  - Whether `configs/check-64.toml` follows (recommended: no, as at S42; it is the tests' config).
+- **Watch out for:** agreement by tuning is no proof of a process; the real squares are few, and how fast they erode is not known, while our land rises by 1 mm/yr, where real hillsides are slide-limited; without the river law on hillsides, slopes may stand at the slide limits, which have no source and are measured over one cell; cells of 100 m cannot hold real hillsides of 90 to 230 m, so `D` may stay above the published values, and the card says so; worlds saved before keep the values they were saved with; the study scripts read `configs/default.toml`, so their earlier numbers are not repeated by a rerun.
+- **Tests:** `ctest` as before; any test that pins a result of the default config is named in the plan.
+- **Done when:** you have chosen the values from the study's table; D3's target for the whole model is measured with them and written down as met or not; the cards, Known limits and the README are up to date and the pictures retaken; `PLAN.md`'s decision log has the values.
+
+### AF3: The sea loses a share
+Chosen 2026-12-15 (accuracy review, rank 4; `PLAN.md`, decision log). Of what reaches a river mouth the fans keep all but 0.5 %, and the default map's sea is full after 0.4 to 0.8 Myr. Real coasts keep a quarter to four fifths near the mouth, and those off fast ranges of weak rock a fifth to a half. It reverses the user's choice at S32 for the default map.
+- **Tasks:**
+  - A config key for the share of a mouth's volume that stays; the rest leaves the map in that step and the ledger counts it as leaving. A share of 1 is today's rule, bit for bit.
+  - The Python second version follows; the key goes into every file in `configs/`, the panel, the stored config of older snapshots (1), the model card and the README.
+  - Measured: the sea's area over time at 200 and 100 m on three seeds, against today's.
+- **Decide at the start:**
+  - The default share, from the sources (`docs/studies/accuracy-review.md`, Results 11).
+  - Whether the share applies to all that reaches a mouth or to the rivers' load only (creep and debris at a shore are coarse and stay in real life).
+  - Whether a mouth in a pocket of edge cells gets a height limit with it (the review's F3; recommended: no, a rule of its own).
+- **Watch out for:** it makes the sea last longer, not for good: a third of the filling is the sea floor's own rise, and the load keeps coming; in real life the mud leaves and the sand stays, and we have one sediment; lakes are not touched (real lakes keep about 95 %); the README's pictures change again after AF2 and are retaken in this step.
+- **Tests:** with a share of 1, snapshots and ledgers match `main` bit for bit; a fan's volume is the share of what arrived, at two cell sizes; the ledger closes; `check_step.py` on `check-64` with a share below 1.
+- **Done when:** the tests pass; the sea's area over time is written down for both shares; you have seen a default run and accept the coast; the card, Known limits and the README are up to date.
 
 ### Speed step 2 (between S46e and S47)
-Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1. It starts when the fixes chosen in the accuracy review are in `main`, and is compared with that `main`.
+Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1. It starts when the fixes chosen in the accuracy review (AF1 to AF3) are in `main`, and is compared with that `main`.
 - **Tasks:**
   - Profile first, before choosing what to change: release, on mains power, each stage at 1024² and 4096², with the default config and with deposition (`g = 1`), in `lmcli run` and in the app's `--play`. At S43 a picture at 4096² took 9.4 s (step 4.9 s, water 4.02, copy 0.39; `STATUS.md`, Known limits), against 5 to 6 s before M4's map features.
   - Thread the serial stages that the profile shows to matter, with ledger terms summed in a fixed order. Erosion, drainage, diffusion, lakes and deltas have no threaded loop today; landslides and flow directions have one each.

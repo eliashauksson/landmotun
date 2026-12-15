@@ -41,7 +41,7 @@ A mouth is a sea cell, not an outlet cell, next to a cell that is not sea; what 
 
 **Rough surfaces** (S41b). A smooth cone leads the rivers on the new land straight down it, side by side. So the fans see every cell lowered by a fixed offset of its own, uniform within `±roughness * topset_slope * dx` (±0.3 m at the defaults and 100 m cells), from a hash of the cell index (ROUGHNESS, `sim/deltas.hpp`). A filled cell lies at the cone plus its offset; the volume is unchanged, the offsets do not add up over the steps, and nothing new is saved. The pattern is the same on every map of the same size. On the default map of S41b (before S42) at 100 m, 1 Myr, it cut the river cells on low ground on straight 1 km reaches from 39 to 6 % at 100 yr steps and from 15 to 8 % at 1000 yr, but rivers do not merge more for it (at 5000 yr it is 10.3 %). Lakes can differ much: at 600 kyr and 1000 yr steps there were 2.6 km2 of them against 27.8 km2 with smooth fans, little changed at 100 and 500 yr steps (`docs/studies/s41-experiments.md`). Part of that measure's drop may be the cell-sized noise itself, which forces changes of direction. **The offset's size has no source**: 3 was the ratio checked across time steps and cell sizes.
 
-This is a geometric rule, not a transport model: there are no waves, currents, tides, compaction or subsidence, one grain size, and the whole volume of a step settles at once. The topset slope 0.001 is near the delta-plain slope used as a default in the Sequence model (8e-4; from background research, not re-checked). **The foreset slope 0.05 has no source**: it was chosen to be much steeper than the topset and still resolved by 100 m cells (5 m of drop a cell).
+This is a geometric rule, not a transport model: there are no waves, currents, tides, compaction or subsidence, one grain size, and the whole volume of a step settles at once. The topset slope 0.001 is near the delta-plain slope used as a default in the Sequence model (8e-4; from background research, not re-checked). **The foreset slope 0.05 has no source**: it was chosen to be much steeper than the topset and still resolved by 100 m cells (5 m of drop a cell). Against published deltas (Patruno et al. 2015, read for the accuracy review) both slopes are those of gravelly deltas: foresets of sandy deltas reach 2.7 degrees and ours is 2.9, and the plains of large deltas are some 60 times flatter than our 0.06 degrees.
 
 ## The uplift map
 
@@ -65,7 +65,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[erosion] k` | finite, ≥ 0 | 1.25e-5 | `K` of bedrock, in m^(1 − 2m) per year whatever `n` is; erosion is off with this and `k_sediment` both 0 |
 | `[erosion] k_sediment` | finite, ≥ 0 | 2.5e-5 | `K` of sediment. The ratio of 2 to bedrock's has no source |
 | `[erosion] m` | 0 to 2 | 0.5 | Area exponent |
-| `[erosion] n` | 0.5 to 4 | 1 | Slope exponent |
+| `[erosion] n` | 0.5 to 4 | 1 | Slope exponent. 1 allows the direct solver and is a convenience: field data mostly give more, near 2 (Harel et al. 2016; `docs/studies/accuracy-review.md`) |
 | `[erosion] g` | 0 to 10 | 0 | Deposition coefficient on bare bedrock, no unit. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
 | `[erosion] g_sediment` | 0 to 10 | 0 | The same on sediment; deposition is off with both 0 |
 | `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
@@ -78,7 +78,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[geology] dip_direction_deg` | 0 to 360 | 135 | Compass bearing they dip towards, clockwise from north |
 | `[geology] fold_amplitude_m` | finite, ≥ 0 | 150 | Scale of the folds (at most 0.71 of it) |
 | `[geology] fold_wavelength_m` | finite, > 0 | 15000 | Wavelength of the folds |
-| `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.2 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`). The default is an **effective** value, which also stands for gullies and small slides below the cell size (S42) |
+| `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.2 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`). The default is an **effective** value, which also stands for gullies and small slides below the cell size (S42). It is above every published value the accuracy review found: 0.0001 to 0.016 measured on soil, 0.01 to 0.1 in other models |
 
 The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, `D`, the delta slopes and `roughness` belong to the run's config; uplift, rain, the uplift map and the rock layers belong to the world (`[geology]` only shapes a new one).
 
@@ -88,18 +88,19 @@ Where uplift balances erosion and creep is small, each eroding cell satisfies, f
 
     S = ((1 + g) * U / K)^(1/n) * A^(-m/n)
 
-so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 80 m`; creep makes channels steeper, by an amount that depends on cell size (Valid range gives figures). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock (times its layer's factor, so hard rock stands `factor^(-1/n)` times as steep), sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
+so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 80 m`; creep makes channels steeper, by an amount that depends on cell size: what creeps into a river's cell is laid on its bed, and the river must cut that too (Valid range and Limits). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock (times its layer's factor, so hard rock stands `factor^(-1/n)` times as steep), sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
 
 ## Valid range
 
-One map (default config, seed 1), 1 Myr, `g = 0` unless said (`docs/studies/s43-study.md`). The maps are not steady by then.
+One map (default config, seed 1), `g = 0` unless said. S43's study (`docs/studies/s43-study.md`) ran it to 1 Myr at 200, 100 and 50 m; the accuracy review (`docs/studies/accuracy-review.md`) from 400 to 25 m and to 5 Myr.
 
-- **Cell size:** accepted is any grid the config accepts. Run: 200, 100 and 50 m. **Results depend on cell size** and are not converged: mean dry height 336, 438 and 564 m, channel steepness `S * sqrt(A)` 109, 139 and 177 m.
-- **Creep and cell size:** channels get steeper as cells shrink where creep is strong. The study of one material (`docs/studies/s27-timestep-resolution.md`, `K` = 1e-5, `D` = 0.01) found the theoretical steepness at all three sizes without creep, though height and drainage density still grew with finer cells.
-- **Time step:** mean height falls with a longer step, from 500 to 5000 yr by 4.9 % at 200 m and 6.4 % at 100 m (500 to 1000 yr: 0 and 2 %). At `g = 1` about 7 %, and exported rock grows by 11 to 15 %. With M4's defaults the figure at `g = 0` was under 0.5 % (`docs/studies/time-step.md`); the difference comes mainly from the stronger creep (`D = 0.2`), and partly from `hard_k_factor = 0.5` (`docs/studies/s43-study.md`). At 50 m only 1000 yr was run. No step above 5000 yr was run with today's defaults; with one material and the values before S42, 10 000 yr at 100 m or finer gave clearly different maps (S27).
+- **Not steady at 1 Myr:** what leaves the map then is 0.94, 0.84 and 0.66 of what uplift adds, at 200, 100 and 50 m. It balances after 1.5, 2 and 2.5 Myr, and the mean height then falls slowly, by about a tenth to 5 Myr. Every figure "at 1 Myr" is of a land still rising, more so on finer cells.
+- **Cell size:** accepted is any grid the config accepts. **Results depend on cell size and do not converge.** Mean dry height at 1 Myr: 264, 336, 438, 564 and 677 m at 400 to 25 m; once steady 302, 418 and 654 m at 200, 100 and 50 m, 39 and 56 % more with each halving. Channel steepness `S * sqrt(A)` at 1 Myr: 109, 139 and 177 m at 200 to 50 m.
+- **Why:** two known faults of this kind of model (Limits has both). Creep, and slides where creep is weak, lay hillside rock on the river's cell, and the river must cut it again: once steady, channels cut 1.3, 1.8 and 2.9 times their uplift at 200, 100 and 50 m. And the river law on every cell has no answer that finer cells approach: with nothing but the law, hillsides gain about 30 m with each halving. The study of one material (`docs/studies/s27-timestep-resolution.md`, `K` = 1e-5, `D` = 0.01) had found the theoretical steepness at all three sizes without creep, though height and drainage density still grew with finer cells.
+- **Time step:** mean height falls with a longer step, from 500 to 5000 yr by 4.9 % at 200 m and 6.4 % at 100 m (500 to 1000 yr: 0 and 2 %). At `g = 1` about 7 %, and exported rock grows by 11 to 15 %. With M4's defaults the figure at `g = 0` was under 0.5 % (`docs/studies/time-step.md`). The effect lasts: over 2.5 to 5 Myr at 100 m the 1000 yr step is 5 % below 250 yr and 5000 yr 10 % below; at 200 m only 5000 yr is off, by 7 %. At 1 Myr the 1000 yr step is 3 % below 250 yr at 100 and 50 m. It comes through the creep on the river's bed: creep acts once a step, after the river has cut the whole step's depth, and with a longer step it brings a river cell less per year. No step above 5000 yr was run with today's defaults; with one material and the values before S42, 10 000 yr at 100 m or finer gave clearly different maps (S27).
 - **Stable is not accurate:** every step size ran with finite heights and a closing ledger.
 - **Deposition passes:** the paper proves that they converge for `g ≤ 1` (`n = 1`) for its own grid form; that proof does not carry over to the form used here as it stands, so convergence rests on the cases tried. On `check-64`, `g = 10` with a 10 000 yr step and `K = 1e-4` does not converge and is refused. With two materials or rock layers, some settings at `g = 2` are refused that were not before steps were split, and the reverse (`docs/studies/time-step.md`).
-- Compared with real landscapes (`sediment.md`). No other `U`, `m`, `n` or boundary was studied; S42 varied `K`, `D` and the seed.
+- Compared with real landscapes (`sediment.md`). S42 varied `K`, `D` and the seed; the accuracy review one thing at a time (creep, slides, the layers, the sediment's `K`, `g = 1`, `n = 2`, the fade, the seed). No other `U`, `m` or boundary was studied.
 
 ## Tests and checks
 
@@ -126,14 +127,17 @@ One map (default config, seed 1), 1 Myr, `g = 0` unless said (`docs/studies/s43-
 ## Limits
 
 - First order in `dt`. Large steps stay stable but smear knickpoints: **stable is not the same as accurate** (Campforts & Govers 2015).
+- **The river law acts on every dry cell,** down to one that drains only itself: there is no channel head and no hillside beside a river. Real channels begin at 100 to 10 000 m² and the law fits rivers from 0.1 to 5 km² up. With the law alone a cell that drains only itself has the slope `(U / K) / dx`, twice as steep on cells half as wide, and maximum relief depends on the grid (Kwang & Parker 2017). With the default creep this fades on fine cells, where creep carries the hillsides.
+- **Creep treats a river's cell like any other.** What creeps in is laid on the bed, a cell wide, and the river must cut it again; a real river is metres wide and carries it off. At 100 m, cells draining 3 to 10 km² get 2 mm/yr from creep, twice their uplift, and cut 1.8 times their uplift once steady. Finer cells get more, since the same volume is spread over a narrower cell. A known fault of this kind of model (Hergarten 2020; Litwin et al. 2025). Slides do the same where creep is weak (`sediment.md`). It is the main cause of the change with cell size, part of the time step's effect, and the reason why sediment's `K` moves the result by 15 to 21 %.
 - D8 gives one receiver per cell, with its grid bias (`flow-routing.md`).
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
-- Outlet cells that are not sea are neither uplifted nor eroded. Sea cells are uplifted by the map and not eroded; the sea level stays at 0. The coast moves out through uplift and through deltas.
+- Outlet cells that are not sea are neither uplifted nor eroded: a dry cell of the map's edge keeps the height the noise gave it and is base level for the rivers that reach it (3 to 7 % of the default map's area drains to such cells). Sea cells are uplifted by the map and not eroded; the sea level stays at 0. So an edge cell under the sea rises, where the map's factor is above 0, until it is above 0 m, and then never moves again. The coast moves out through uplift and through deltas.
 - Landslides are described in `sediment.md`. Outlet cells take no sediment: what rivers or creep bring to them is gone.
 - Deltas (above): only what a fan puts on the one row of edge cells leaves the map, and nothing is counted for ground beyond it. On the default map (with rock layers) that is 0.4 % of the fans' volume in the first 100 kyr and 0.5 % over 500 kyr, so the map keeps nearly all its sediment and its sea fills: 17 % of cells at 100 kyr and 0.2 % at 500 kyr and 1 Myr (S42 values, seed 1, 100 m, 1000 yr steps).
-- A mouth in a small pocket whose only ways on are edge cells has no limit on how high it builds in one step (seen to 57 m on a 256² run of 200 kyr, before edge cells were given the inside floor; not measured since).
+- A mouth cell with no sea beside it but edge cells shares its step's sediment with those cells only, and theirs leaves the map, so there is no limit to how high it builds. The volume is in metres over one cell, so the same river builds four times higher at half the cell size. Creep or slides spread such a cell at once: no default run shows one more than 16 m above its neighbours. With creep and slides both off, runs end with single cells of 3 to 166 km (200 to 25 m cells; accuracy review).
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
+- The sea of the default map (34 % of it, 168 km³) is full after 0.4 to 0.8 Myr. Two thirds of the filling is sediment and one third the sea floor's own rise under the uplift map. Real coasts keep a quarter to four fifths of a river's load near its mouth, and sink by up to some mm a year, and the sea stands about 130 m lower in every ice age; here the fans keep all but 0.5 %, nothing sinks and the sea level is fixed.
 - Straight-line distance: land in front of a mouth casts no shadow beyond its own cells.
 - D8 gives a river one cell to arrive in, so each fan is centred on one cell, and the centre jumps when the river changes course.
 - The deltas were not compared at different time steps or cell sizes in whole runs, and not with real deltas.
@@ -144,7 +148,8 @@ One map (default config, seed 1), 1 Myr, `g = 0` unless said (`docs/studies/s43-
 - `D` is the same everywhere, and so is sediment's `K`.
 - Hard rock steepens slopes by `factor^(-1/n)`, bounded only by its landslide limit (and creep): on the default map after 1 Myr (100 m) the median hillslope on bare hard rock is 0.35, on soft rock 0.32 (seed 1).
 - There are two kinds of bedrock (hard and soft) and one of sediment; sediment has no grain size, and what a river carries is not sorted by it.
-- Hillslopes are near real ones at 100 and 200 m because `D`, `K` and `hard_k_factor` were set to make them so (`sediment.md`); nothing says the same values hold at other cell sizes.
+- Hillslopes are near real ones at 100 and 200 m because `D`, `K` and `hard_k_factor` were set to make them so (`sediment.md`). The same values do not hold at other cell sizes, and the creep that fits the hillslopes steepens the channels: `ksn` at 100 m is 64 against 32 to 45 on the real squares, and 40 without creep.
+- No run is steady at 1 Myr (Valid range).
 
 ## Cost
 
@@ -160,4 +165,10 @@ With today's defaults (S43, `lmcli run`, generate included, mains power): 100 st
 - W. E. H. Culling, *J. Geology* 68, 1960: hillslope diffusion.
 - B. Campforts and G. Govers, *J. Geophys. Res. Earth Surface* 120, 2015: numerical diffusion in stream power solvers.
 
-Apart from Yuan et al., these references are given from background knowledge and were not checked against the publications.
+- S. Hergarten, *Earth Surf. Dynam.* 8, 367–377, 2020, and D. G. Litwin, L. C. Malatesta and L. S. Sklar, *Earth Surf. Dynam.* 13, 277–293, 2025: hillside rock on the river's cell and the change with cell size.
+- J. S. Kwang and G. Parker, *Earth Surf. Dynam.* 5, 807–820, 2017: the river law without diffusion.
+- M.-A. Harel, S. M. Mudd and M. Attal, *Geomorphology* 268, 184–196, 2016: `n` and `m / n` from field data.
+
+The last four were read in full for the accuracy review, which gives the passages (`docs/studies/accuracy-review.md`).
+
+The others, apart from Yuan et al., are given from background knowledge and were not checked against the publications.

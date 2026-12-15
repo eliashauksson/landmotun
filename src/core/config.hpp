@@ -33,7 +33,8 @@ struct TerrainConfig {
 };
 
 // What happens at one edge of the map (D11). Water leaves the map through an
-// outlet edge, whose cells keep their height as a fixed base level. Nothing
+// outlet edge, whose cells are base level. Its dry cells keep their height;
+// those under the sea rise with the uplift map (RISE, sim/uplift.hpp). Nothing
 // crosses a closed edge. sim/depressions.hpp has the exact rules.
 enum class EdgeKind { outlet, closed };
 
