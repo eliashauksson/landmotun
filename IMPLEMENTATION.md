@@ -795,7 +795,7 @@ A second speed step added and approved 2026-12-14, at the user's request, betwee
 
 An accuracy review added and approved 2026-12-14, at the user's request, between S46e and speed step 2. It comes before the speed step, so that no code is made faster that is about to be replaced, and before S47, whose channels are cut along the simulated rivers.
 
-Braided gravel beds added to S47 and S48 as a draft, 2026-12-15, at the user's request; no new step. The aim is the look of a photo the user gave, the cover of Sebastião Salgado's *Genesis* (not in the repository): a pale river of several threads that part and rejoin in a wide gravel bed, winding along a flat valley floor. The threads are made up from the world, as all of M4d's detail is; braiding that is simulated stays at M9.
+Braided gravel beds added to S47 and S48 and approved 2026-12-15, at the user's request; no new step. The aim is the look of a photo the user gave, the cover of Sebastião Salgado's *Genesis* (not in the repository): a pale river of several threads that part and rejoin in a wide gravel bed, winding along a flat valley floor. The threads are made up from the world, as all of M4d's detail is; braiding that is simulated stays at M9.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
