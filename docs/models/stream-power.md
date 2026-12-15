@@ -1,6 +1,6 @@
 # Model card: landscape evolution (uplift, stream power, deposition, hillslope diffusion, lakes and deltas)
 
-Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`; slope collapse, and what S36 measured of the whole model, are in `sediment.md`.
+Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/channels.hpp` (rivers and hillsides on separate cells), `src/sim/lakes.hpp`, `src/sim/deltas.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`; slope collapse, and what S36 measured of the whole model, are in `sediment.md`.
 
 ## Purpose
 
@@ -29,6 +29,23 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 
 Commands that change uplift or rain act between steps.
 
+## Rivers and hillsides
+
+Off by default. With `channel_area_m2` above 0, a dry cell that drains at least that area at the start of the step is a **river cell**, any other dry cell a **hillside cell**, and each has its own processes (exact rules: `src/sim/channels.hpp`):
+
+- Rivers (step 3) cut and deposit on river cells only. A hillside cell only rises.
+- Creep (step 5) and landslides change hillside cells only. A river cell is fixed at its ground; no creep leaves it, even where it is the higher.
+- What creep and slides bring to a river cell is not laid on its bed. It goes down the river within the step, after the landslides: lakes on the way take what they have room for, the sea's deltas get what reaches a mouth, and the rest leaves the map. The rock ledger has a line for it.
+
+So a river cell in balance cuts its uplift and nothing else, whatever `D` and the cell size are. The split is that of TTLEM (Campforts et al. 2017, Eq. 6), where rivers "instantaneously excavate all material entering rivers from adjacent hillslopes". Where we differ or cut corners:
+
+- **One way.** Hillsides feel the river, the river never feels the hillsides: their rock does not slow it, steepen it or bury it, however much there is. Litwin et al. (2025) find hillside sediment in channels physically reasonable, and call keeping it out adequate where a one-way coupling is what is wanted. With `g > 0` the handed rock is no part of the flux that deposits, so `g` acts on the river's own rock only.
+- **TTLEM multiplies the uplift of hillside cells by the density of rock over that of soil;** here a volume of sediment is the volume of rock it came from.
+- **Hergarten (2020) keeps creep on every cell in his own example** and scales `K` instead; he notes that this is not needed with a split.
+- **A cell's kind can change from step to step** where its area is close to the limit; it keeps the ground it has.
+- **Plains and filled lake beds are hillside cells** wherever less than the limit drains through them, so only creep and slides lower them.
+- The area from which a river starts is one number for the whole map. Real channels begin at 0.0001 to 0.01 km², depending on slope, rock and climate.
+
 ## Rock layers
 
 Bedrock is made of level bins `layer_thickness_m` thick, each hard with probability `hard_fraction` (by a hash of its number) and soft otherwise. The bins are tilted `dip_deg` towards the compass bearing `dip_direction_deg` and folded by one octave of gradient noise. On hard rock bedrock's `K` is multiplied by `hard_k_factor`; on soft rock it is `K`. A river that cuts through the foot of a layer goes on at the next layer's factor within the same step (above), while uplift carries rock and layers together. Landslides take the layer at the surface at the start of the step. Rivers' incision is the only process it affects: sediment's `K`, both `g`, creep and deltas are the same everywhere. The layers are made when a world is generated and saved with it.
@@ -54,7 +71,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | Height | m | `bedrock` and `sediment`; `sediment` is never negative. No porosity: a volume of sediment is the volume of rock it came from |
 | Drainage area `A` | m² | Erosion uses area, not discharge, so rain has no effect on it until M6 |
 | Slope `S` | none | Drop to the receiver's base over the D8 distance |
-| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: what rivers deliver to base level and diffusion into fixed cells, less what lakes and deltas keep |
+| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: what rivers deliver to base level, diffusion into fixed cells, and what hillsides handed to rivers that reached base level, less what lakes and deltas keep |
 
 | Key | Accepted | Default config | Effect |
 |---|---|---|---|
@@ -68,6 +85,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[erosion] n` | 0.5 to 4 | 1 | Slope exponent. 1 allows the direct solver and is a convenience: field data mostly give more, near 2 (Harel et al. 2016; `docs/studies/accuracy-review.md`) |
 | `[erosion] g` | 0 to 10 | 0 | Deposition coefficient on bare bedrock, no unit. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
 | `[erosion] g_sediment` | 0 to 10 | 0 | The same on sediment; deposition is off with both 0 |
+| `[erosion] channel_area_m2` | finite, ≥ 0 | 0 | Drainage area in m² from which a dry cell is a river cell (above); 0 is off: every process acts on every dry cell. 50 000 is the value that was studied |
 | `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
 | `[delta] foreset_slope` | 1e-6 to 10 | 0.05 | Fall of a delta's front beyond its shoreline |
 | `[delta] roughness` | 0 to 10 | 3 | Offsets of the surface a delta is laid to, in units of `topset_slope * dx`; 0 gives smooth cones |
@@ -80,7 +98,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[geology] fold_wavelength_m` | finite, > 0 | 15000 | Wavelength of the folds |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.2 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`). The default is an **effective** value, which also stands for gullies and small slides below the cell size (S42). It is above every published value the accuracy review found: 0.0001 to 0.016 measured on soil, 0.01 to 0.1 in other models |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, `D`, the delta slopes and `roughness` belong to the run's config; uplift, rain, the uplift map and the rock layers belong to the world (`[geology]` only shapes a new one).
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, the channel area, `D`, the delta slopes and `roughness` belong to the run's config; uplift, rain, the uplift map and the rock layers belong to the world (`[geology]` only shapes a new one).
 
 ## Steady state
 
@@ -114,6 +132,7 @@ One map (default config, seed 1), `g = 0` unless said. S43's study (`docs/studie
 | Newton: hand case, sweep over many decades, agreement with the direct formula near n = 1 | `tests/test_evolution.cpp` |
 | Deposition: a short channel and a raised cell by hand, ledger with creep and with uplift stopped at n = 1, 0.5, 2, sediment never negative, split runs, the pass limit | `tests/test_deposition.cpp` |
 | Steady state with deposition: `K * A^m * ((z - b)/d)^n = (1 + g) * U` at g = 1, n = 1 and 2, cells of 200 and 100 m | `tests/test_evolution.cpp` |
+| River and hillside cells: which cells, each process alone, the steady slope of a river between creeping hillsides and the parabola beside it at two cell sizes, what is handed over, a lake and a mouth on the way, symmetry, ledger, split run, off when 0 | `tests/test_channels.cpp`; `check_step.py` on `check-64` |
 | Two layers: rivers and creep take sediment first; at g = 0 the ground with creep agrees with the one-layer step of M3 within rounding | `tests/test_deposition.cpp` |
 | Deltas: area of a fan on a flat floor against volume over depth, and a coast turned 45° (area, shoreline length), at 100 and 50 m cells; volume kept and what leaves at edge cells; order of mouths; with roughness, the cone plus the offsets at two cell sizes, turning with the ground and not adding up; islands and cut-off sea; ledger on a terrain map | `tests/test_deltas.cpp`; `check_step.py` on `check-64` |
 | Diffusion: decay of a sine hill (discrete factor; continuum rate at second order in `dx`), steady parabola `U x (L - x) / (2D)` under uplift, symmetry bit for bit, closed edges, lakes, sea, ledger | `tests/test_diffusion.cpp` |
@@ -127,8 +146,8 @@ One map (default config, seed 1), `g = 0` unless said. S43's study (`docs/studie
 ## Limits
 
 - First order in `dt`. Large steps stay stable but smear knickpoints: **stable is not the same as accurate** (Campforts & Govers 2015).
-- **The river law acts on every dry cell,** down to one that drains only itself: there is no channel head and no hillside beside a river. Real channels begin at 100 to 10 000 m² and the law fits rivers from 0.1 to 5 km² up. With the law alone a cell that drains only itself has the slope `(U / K) / dx`, twice as steep on cells half as wide, and maximum relief depends on the grid (Kwang & Parker 2017). With the default creep this fades on fine cells, where creep carries the hillsides.
-- **Creep treats a river's cell like any other.** What creeps in is laid on the bed, a cell wide, and the river must cut it again; a real river is metres wide and carries it off. At 100 m, cells draining 3 to 10 km² get 2 mm/yr from creep, twice their uplift, and cut 1.8 times their uplift once steady. Finer cells get more, since the same volume is spread over a narrower cell. A known fault of this kind of model (Hergarten 2020; Litwin et al. 2025). Slides do the same where creep is weak (`sediment.md`). It is the main cause of the change with cell size, part of the time step's effect, and the reason why sediment's `K` moves the result by 15 to 21 %.
+- **The river law acts on every dry cell** by default (`channel_area_m2` takes it off the hillsides), down to one that drains only itself: there is no channel head and no hillside beside a river. Real channels begin at 100 to 10 000 m² and the law fits rivers from 0.1 to 5 km² up. With the law alone a cell that drains only itself has the slope `(U / K) / dx`, twice as steep on cells half as wide, and maximum relief depends on the grid (Kwang & Parker 2017). With the default creep this fades on fine cells, where creep carries the hillsides.
+- **Creep treats a river's cell like any other** by default (`channel_area_m2` ends that). What creeps in is laid on the bed, a cell wide, and the river must cut it again; a real river is metres wide and carries it off. At 100 m, cells draining 3 to 10 km² get 2 mm/yr from creep, twice their uplift, and cut 1.8 times their uplift once steady. Finer cells get more, since the same volume is spread over a narrower cell. A known fault of this kind of model (Hergarten 2020; Litwin et al. 2025). Slides do the same where creep is weak (`sediment.md`). It is the main cause of the change with cell size, part of the time step's effect, and the reason why sediment's `K` moves the result by 15 to 21 %.
 - D8 gives one receiver per cell, with its grid bias (`flow-routing.md`).
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth; a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
@@ -165,10 +184,11 @@ With today's defaults (S43, `lmcli run`, generate included, mains power): 100 st
 - W. E. H. Culling, *J. Geology* 68, 1960: hillslope diffusion.
 - B. Campforts and G. Govers, *J. Geophys. Res. Earth Surface* 120, 2015: numerical diffusion in stream power solvers.
 
+- B. Campforts, W. Schwanghart and G. Govers, *Earth Surf. Dynam.* 5, 47–66, 2017: TTLEM, rivers and hillsides on separate cells (read for AF1).
 - S. Hergarten, *Earth Surf. Dynam.* 8, 367–377, 2020, and D. G. Litwin, L. C. Malatesta and L. S. Sklar, *Earth Surf. Dynam.* 13, 277–293, 2025: hillside rock on the river's cell and the change with cell size.
 - J. S. Kwang and G. Parker, *Earth Surf. Dynam.* 5, 807–820, 2017: the river law without diffusion.
 - M.-A. Harel, S. M. Mudd and M. Attal, *Geomorphology* 268, 184–196, 2016: `n` and `m / n` from field data.
 
-The last four were read in full for the accuracy review, which gives the passages (`docs/studies/accuracy-review.md`).
+Hergarten, Litwin et al., Kwang & Parker and Harel et al. were read in full for the accuracy review, which gives the passages (`docs/studies/accuracy-review.md`).
 
-The others, apart from Yuan et al., are given from background knowledge and were not checked against the publications.
+The others, apart from Yuan et al. and Campforts et al. 2017, are given from background knowledge and were not checked against the publications.

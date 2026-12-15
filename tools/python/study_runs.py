@@ -20,6 +20,7 @@ LEDGER = (
     ("rivers_out", r"out:\s+rivers"),
     ("diffusion_out", r"out:\s+diffusion"),
     ("slides_out", r"out:\s+landslides"),
+    ("handed_out", r"out:\s+handed to rivers"),
     ("deltas_kept", r"less: kept by deltas"),
 )
 
@@ -77,13 +78,15 @@ def printed_number(text: str, pattern: str, where: Path) -> float:
 def segment_ledger(path: Path) -> dict[str, float]:
     """The rock volumes of a segment's printed ledger, m3, by the names of LEDGER."""
     text = path.read_text()
+    if "out: handed to rivers" not in text:  # printed before AF1
+        text += "  out: handed to rivers 0\n"
     return {name: printed_number(text, rf"^\s+{words}\s+(\S+)$", path) for name, words in LEDGER}
 
 
 def exported(volumes: dict[str, float]) -> float:
     """What left the map: all that is out, less what the deltas kept."""
     return (volumes["rivers_out"] + volumes["diffusion_out"] + volumes["slides_out"]
-            - volumes["deltas_kept"])  # fmt: skip
+            + volumes["handed_out"] - volumes["deltas_kept"])  # fmt: skip
 
 
 def balance(volumes: dict[str, float]) -> float:

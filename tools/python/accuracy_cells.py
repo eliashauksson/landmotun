@@ -23,6 +23,10 @@ run, prints tables and writes them to OUT/cells.md.
   expected         (uplift + creep in * k / k_sediment) / uplift, if creep in > 0:
                    what the river must cut to stay where it is, sediment counted
                    at the rate it is cut at. Median of cut / uplift over this
+                   In a run with river cells (channel_area_m2, sim/channels.hpp)
+                   those take no creep: creep in is 0 there
+  river cells      the share of the dry cells, by the area at the end; 0 in a run
+                   without them
   own cells        dry cells that drain only themselves
   dry edge         cells of the map's edge that were above 0 m at the start: they
                    never move. The others were sea, and rise by their uplift factor
@@ -149,6 +153,10 @@ def measure(folder: Path) -> dict:
     slope = np.zeros(z.size)
     slope[dry] = slopes(snapshot, f, z, receiver, np.flatnonzero(dry))[1]
     creep = creep_m_per_yr(cells, config["hillslope"]["diffusivity_m2_per_yr"])
+    channel_area = erosion.get("channel_area_m2", 0.0)  # no key before AF1
+    river = dry & (area >= channel_area) if channel_area > 0.0 else np.zeros_like(dry)
+    creep[river] = 0.0
+    result["river_share"] = float(river[dry].mean())
     full = dry & (f["uplift_factor"] >= FULL_UPLIFT) & (slope > 0.0)
     rock = np.array(rock_factors(read_layers(snapshot), f["bedrock"].tolist()))
     k_rock = erosion["k"] * rock
@@ -184,10 +192,11 @@ def measure(folder: Path) -> dict:
 
 def report(results: dict[str, dict]) -> str:
     head = ["case", "mean m", "channel part m", "hillside part m", "hillside length m",
-            "below 1 km2", "own cells", "own slope", "own cut / uplift"]  # fmt: skip
+            "below 1 km2", "river cells", "own cells", "own slope", "own cut / uplift"]  # fmt: skip
     rows = [[name, cell(r["mean"], ".1f"), cell(r["channel_part"], ".1f"),
              cell(r["hillside_part"], ".1f"), cell(r["hillside_length"], ".0f"),
-             cell(r["below_foot_share"], ".3f"), cell(r["own_share"], ".3f"),
+             cell(r["below_foot_share"], ".3f"), cell(r["river_share"], ".3f"),
+             cell(r["own_share"], ".3f"),
              cell(r["own_slope"], ".3f"), cell(r["own_cut"], ".2f")]
             for name, r in results.items()]  # fmt: skip
     title = "Mean height in two parts, and the cells that drain only themselves"

@@ -33,6 +33,7 @@ Written in C++20, with its own simulation code (noise, flow routing, erosion, di
 - River deposition (Yuan et al. 2019), off by default (`[erosion] g`, `g_sediment`).
 - Bedrock and sediment are kept apart: rivers and creep take sediment first, and each has its own erodibility and deposition coefficient (sediment erodes twice as readily by default).
 - Hillslope soil creep (linear diffusion).
+- Rivers and hillsides on separate cells, off by default (`[erosion] channel_area_m2`): rivers cut only cells that drain at least that area, creep and landslides shape only the others, and what they bring to a river is carried down it at once.
 - Landslides: ground steeper than its material's limit collapses, the debris runs downhill and settles as sediment, and hard rock stands steeper than soft rock and debris (`[landslides]`).
 - Layers of hard and soft rock, tilted and folded: rivers cut hard rock more slowly, and reach new layers as they cut down (`[geology]`).
 - Lakes fill: the sediment that rivers, creep and landslides bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill.
@@ -205,7 +206,7 @@ The ground cannot be edited yet. The rock ledger is read from what `lmcli run` p
 
 ## Configuration
 
-A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, `[erosion] k_sediment` and `g_sediment` if written before sediment had its own, a `[geology]` section if written before rock layers, a `[landslides]` section if written before landslides, and `[delta] roughness` if written before rough deltas. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
+A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, `[erosion] k_sediment` and `g_sediment` if written before sediment had its own, a `[geology]` section if written before rock layers, a `[landslides]` section if written before landslides, `[delta] roughness` if written before rough deltas, and `[erosion] channel_area_m2` (0 is off) if written before rivers had their own cells. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
 
 | Section | Sets |
 |---|---|
@@ -215,7 +216,7 @@ A map and its processes are described by a small TOML file. Copy [`configs/defau
 | `[climate]` | Rain |
 | `[time]` | Length of a time step |
 | `[uplift]` | Uplift rate, and the widths of the fade of the uplift map (inland and offshore of the coast) |
-| `[erosion]` | Stream power `m` and `n`; erodibility `k` and deposition `g` of bedrock, `k_sediment` and `g_sediment` of sediment |
+| `[erosion]` | Stream power `m` and `n`; erodibility `k` and deposition `g` of bedrock, `k_sediment` and `g_sediment` of sediment; `channel_area_m2`, the drainage area from which a cell is a river's (0 for no such split; 50000 is what was studied) |
 | `[hillslope]` | Soil creep diffusivity |
 | `[delta]` | The slopes of a delta's top and front, and how uneven it is laid down (`roughness = 0` for smooth) |
 | `[landslides]` | The steepest slope that sediment, soft rock and hard rock stand at (`sediment_slope = 0` for no landslides) |
