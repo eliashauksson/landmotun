@@ -36,7 +36,7 @@ Don't switch with `/model` in the middle of a session. The next reply rereads th
 5. End the session.
 
 **Execute session (Opus)**
-1. Start fresh: `claude --model opus`.
+1. Start fresh: `claude --model opus --advisor fable`.
 2. Read `CLAUDE.md`, `STATUS.md` and the handoff file. The handoff file is the plan: follow it, and don't re-plan. Rebase the step branch first if `main` has moved since the plan.
 3. Implement, run the checks in `CLAUDE.md`, report to the user.
 4. If the plan proves wrong (a test can't pass as planned, a file turns out different), stop, write what was found under "Execute notes" in the handoff file, commit the work so far on the step branch, and tell the user. A short Fable plan session corrects the handoff file and says which of that work stays, and a fresh execute session continues; don't improvise a new design.
@@ -92,8 +92,10 @@ Filled in by the execute session only: where reality differed from the plan.
 
 Only in execute sessions. Opus 5.5 accepts Fable as advisor; it is consulted at decision points (before an approach, on a recurring error, before calling a step done).
 
-- Trial week 1: no advisor (`/advisor off`).
-- Trial week 2 on: `/advisor fable` in execute sessions.
+- On in every execute session since 2026-12-15 (the user's choice; first planned for trial week 2). S45 to S46e were built without it.
+- Turn it on with the flag: `claude --model opus --advisor fable`. It holds for that session only. `/advisor fable` is saved to the user settings instead, so later plan sessions on Fable would get an advisor too; undo it with `/advisor off`.
+- It does not replace the plan. If its advice means a different design, the plan has proved wrong: stop and write "Execute notes", as above.
+- Docs only, README, small fixes and renames run without it.
 - Each call rereads the whole session uncached at Fable rates, so keep one step per execute session.
 - To read what it advised: `Ctrl+O` on the `Advising` line.
 
@@ -103,7 +105,7 @@ Toggling `/advisor` keeps the prompt cache, unlike `/model`.
 
 - Max: Fable may use up to half of the weekly limit, and it uses the limit faster than Opus. Everything shares one weekly pool.
 - Check `/usage` after each session for the first week.
-- When Fable's half runs out: plan sessions wait or run on Opus `high` (note it in the model lines), and the advisor goes off. Don't buy usage credits for routine planning.
+- When Fable's half runs out: plan sessions wait or run on Opus `high` (note it in the model lines), and execute sessions start without `--advisor fable`. Don't buy usage credits for routine planning.
 - Back on Pro: Fable bills to usage credits. Return to `opusplan` and use Fable only for milestone plans, if at all.
 
 ## Recording for comparison
@@ -125,7 +127,7 @@ Before the plan renews, compare S45 onward with the baseline:
 
 - Fewer review rounds, fewer plan changes during execute, fewer fixes after merge?
 - Did plans need less checking by the user?
-- Did the advisor (week 2) add anything that week 1 lacked?
+- Did the advisor (from 2026-12-15) add anything that S45 to S46e, built without it, lacked?
 - Where did `/usage` end up each week?
 
 Clearly better: stay on Max. Slightly better: back to Pro with `opusplan`, and Fable on credits for milestone plans only. Record the decision in `PLAN.md`'s decision log.
