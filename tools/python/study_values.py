@@ -38,10 +38,12 @@ worst of its measures over its limit, so that up to 1 is met:
 ranked by the first target it misses, then by how far; sets that meet all, by D. A run
 whose last segment's balance is outside STEADY is marked "not steady".
 
-Relief is without towers (accuracy_cells.py): a river mouth shut in beside the map's
-edge takes its river's load of a whole step on one cell, kilometres high, until slides
-spread it in the next step, so a snapshot now and then holds one. `towers` counts the
-snapshots of the run, of SEGMENTS, that do.
+Relief is without towers: a river mouth shut in beside the map's edge takes its
+river's load of a whole step on one cell or two, kilometres high, until slides spread
+it in the next step, so a snapshot now and then holds one. A tower is a dry cell
+TOWER_M or more above the median of its eight neighbours with at least that much
+sediment on it (accuracy_cells.py asks it of all eight, which leaves out a pair).
+`towers` counts the snapshots of the run, of SEGMENTS, that hold one.
 """
 
 from __future__ import annotations
@@ -53,6 +55,8 @@ import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
+
+import numpy as np
 
 # -I leaves the script's own folder off the path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -75,6 +79,7 @@ D3_BAND = 0.05
 AVERAGED = range(SEGMENTS // 2 + 1, SEGMENTS + 1)  # segments
 HALVING = 0.09  # the least by which three seeds' steady mean heights differed
 STEADY = (0.97, 1.03)
+TOWER_M = 100.0
 SLOW = 3.0  # times the stage time of AF1's values at the same cells
 # Sediment, soft rock and hard rock, by the soft rock's.
 LIMITS = {
@@ -132,9 +137,14 @@ AF1 = Values(0.2, "0.8")  # the values of AF1's ladder, so the default's with th
 
 STAGES: dict[str, list[Values]] = {
     "a": [Values(d, limits) for limits in LIMITS for d in (0.01, 0.036, 0.1, 0.2, 0.4)],
-    "b": [],
+    # The three best of A, with larger channel areas.
+    "b": [Values(0.4, limits, area) for limits in ("0.45", "0.6", "0.8") for area in (100, 200)],
     "c": [],
-    "more": [],
+    "more": [
+        # s0.3 meets c with the least creep, and misses a in the rivers of 0.1 to 0.3 km2
+        # only, the class that a larger channel area changes.
+        *(Values(0.01, "0.3", area) for area in (100, 200)),
+    ],
     "candidates": [],
 }
 
@@ -167,12 +177,17 @@ def log_figures(folder: Path) -> dict[str, float]:
     }
 
 
-def relief_without_towers(path: Path) -> float:
-    cells = cells_of(path)
-    _, _, z, _, base, lake = cells
+def towers_and_relief(path: Path) -> tuple[int, float]:
+    """The tower cells, and the relief of the dry land without them."""
+    snapshot, f, z, _, base, lake = cells_of(path)
+    p = np.pad(z.reshape(snapshot.ny, snapshot.nx), 1, constant_values=np.nan)
+    around = [np.roll(p, (dj, di), (0, 1))[1:-1, 1:-1]
+              for dj in (-1, 0, 1) for di in (-1, 0, 1) if (dj, di) != (0, 0)]  # fmt: skip
+    above = z - np.nanmedian(np.stack(around), axis=0).reshape(-1)
     dry = ~base & ~lake
-    dry[accuracy_cells.tower_cells(cells)] = False
-    return float(z[dry].max() - z[dry].min())
+    tower = dry & (above >= TOWER_M) & (f["sediment"] >= TOWER_M)
+    rest = z[dry & ~tower]
+    return int(tower.sum()), float(rest.max() - rest.min())
 
 
 def read(run: Run, out: Path) -> dict:
@@ -190,11 +205,11 @@ def read(run: Run, out: Path) -> dict:
         "cut_means": [sum(c["cut_mean"] for c in same) / len(same)
                       for same in zip(*(m["classes"] for m in half))],
         "averaged_mean": sum(m["mean"] for m in half) / len(half),
-        "relief": relief_without_towers(last),
-        "towers": sum(accuracy_cells.tower_cells(cells_of(path)).size > 0 for path in snapshots),
+        "relief": towers_and_relief(last)[1],
+        "towers": sum(towers_and_relief(path)[0] > 0 for path in snapshots),
         "balance": result["over_time"][-1]["balance"],
         "slides_cut": result["over_time"][-1]["slides_cut"],
-        "at_1_myr": {**landform(at_1_myr)[0], "relief": relief_without_towers(at_1_myr)},
+        "at_1_myr": {**landform(at_1_myr)[0], "relief": towers_and_relief(at_1_myr)[1]},
         "kinds": hillslopes_by_kind(last, 1000.0 * run.values.area),
         "surfaces": hillslopes_by_surface(last),
         "rivers": rivers_on_low_ground(last),
