@@ -4,11 +4,13 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <utility>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/field2d.hpp"
+#include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "sim/flow.hpp"
 #include "sim/hillshade.hpp"
@@ -665,22 +667,47 @@ TEST_CASE("with a stride the water depth uses the neighbouring mesh vertices") {
 
 namespace {
 
-// A 6 x 6 grid of rivers: link bytes and areas, all dry with no segment.
+// The discharge of a river 1 m wide, m^3/s. Its line is the thinnest, 1.5 pixels.
+constexpr double one_metre_wide =
+    1.0 / (lm::river_width_coefficient_m * lm::river_width_coefficient_m);
+
+// A 6 x 6 grid of rivers: link bytes and areas, all dry with no segment. As made, its
+// cells are 1 m and its rivers one cell wide.
 struct RiverGrid {
-    lm::Field2D<std::uint8_t> links{6, 6, 1.0, 0.0, 0.0, std::uint8_t{0}};
-    lm::Field2D<double> area{6, 6, 1.0, 0.0, 0.0, 0.0};
+    explicit RiverGrid(double dx = 1.0)
+        : links(6, 6, dx, 0.0, 0.0, std::uint8_t{0}), area(6, 6, dx, 0.0, 0.0, 0.0) {}
 
-    // Dry cell (i, j) with area 10, flowing (di, dj).
-    void add(int i, int j, int di, int dj) {
+    lm::Field2D<std::uint8_t> links;
+    lm::Field2D<double> area;
+    double threshold_m2 = 5.0;
+    double discharge_per_m2 = one_metre_wide / 10.0;
+    lm::Look look = lm::Look::accurate;
+
+    // Dry cell (i, j) with this area, flowing (di, dj).
+    void add(int i, int j, int di, int dj, double area_m2 = 10.0) {
         links(i, j) = lm::river_link_byte(di, dj, 0.0, 0.0);
-        area(i, j) = 10.0;
+        area(i, j) = area_m2;
     }
 
-    // Square pixels of k cells, with a threshold of 5.
-    double at(double x, double y, double k = 0.01) const {
-        return lm::river_coverage(links, area, 5.0, {x, y}, {k, 0.0}, {0.0, k});
+    lm::RiverPaint paint(double x, double y, lm::vec2 across, lm::vec2 up) const {
+        return lm::river_paint({links, area, threshold_m2, discharge_per_m2, look}, {x, y},
+                               across, up);
     }
+    // Square pixels of k cells.
+    lm::RiverPaint paint(double x, double y, double k) const {
+        return paint(x, y, {k, 0.0}, {0.0, k});
+    }
+    double at(double x, double y, double k = 0.01) const { return paint(x, y, k).coverage; }
 };
+
+// The same, with areas that are discharges in m^3/s and no threshold.
+RiverGrid discharge_grid(double dx, lm::Look look = lm::Look::accurate) {
+    RiverGrid g(dx);
+    g.threshold_m2 = 1e-9;
+    g.discharge_per_m2 = 1.0;
+    g.look = look;
+    return g;
+}
 
 }  // namespace
 
@@ -755,8 +782,10 @@ TEST_CASE("river segments need the threshold area and the source bit") {
     CHECK(g.at(2.5, 2.0) == 0.0);
 }
 
-TEST_CASE("distant rivers keep 1.5 pixels up to the cap, then keep that shape") {
+TEST_CASE("scenic distant rivers keep 1.5 pixels up to the cap, then keep that shape") {
     RiverGrid g;
+    g.look = lm::Look::scenic;
+    g.discharge_per_m2 = 1e-12;  // so little that the law's width, widened, is nothing
     g.add(2, 2, 1, 0);
     // 1 cell per pixel: the half-width is 0.75 cells, with half coverage there.
     CHECK_THAT(g.at(2.5, 2.75, 1.0), WithinAbs(0.5, 1e-9));
@@ -766,14 +795,13 @@ TEST_CASE("distant rivers keep 1.5 pixels up to the cap, then keep that shape") 
     CHECK_THAT(cap, WithinRel(1.2, 1e-12));
     CHECK_THAT(g.at(2.5, 2.0, cap), WithinAbs(1.0, 1e-9));
     CHECK_THAT(g.at(2.5, 2.9, cap), WithinAbs(0.5, 1e-9));
-    // Beyond the cap, however far: the shape in cells is that of the cap, ending
-    // at the reach.
+    // Beyond the cap, however far: the shape in cells is that of the cap.
     for (const double k : {2.0 * cap, 100.0 * cap}) {
         CAPTURE(k);
         CHECK_THAT(g.at(2.5, 2.0, k), WithinAbs(1.0, 1e-9));
         CHECK_THAT(g.at(2.5, 2.9, k), WithinAbs(0.5, 1e-9));
         CHECK(g.at(2.5, 3.45, k) > 0.0);
-        CHECK(g.at(2.5, 2.0 + lm::river_max_reach_cells, k) == 0.0);
+        CHECK(g.at(2.5, 3.51, k) == 0.0);
     }
 }
 
@@ -784,46 +812,272 @@ TEST_CASE("river widths are measured along their own direction on screen") {
     RiverGrid along_view;
     along_view.add(2, 2, 0, 1);
     const auto at = [](const RiverGrid& g, double x, double y) {
-        return lm::river_coverage(g.links, g.area, 5.0, {x, y}, {0.1, 0.0}, {0.0, 1.0});
+        return g.paint(x, y, {0.1, 0.0}, {0.0, 1.0}).coverage;
     };
-    // East-west: widened to 1.5 of the tall pixels.
-    CHECK_THAT(at(across_view, 2.5, 2.75), WithinAbs(0.5, 1e-9));
+    // East-west: 1 cell wide, with an edge as soft as the pixels are tall.
+    CHECK(at(across_view, 2.5, 2.0) == 1.0);
+    CHECK_THAT(at(across_view, 2.5, 2.5), WithinAbs(0.5, 1e-9));
+    CHECK_THAT(at(across_view, 2.5, 2.75), WithinAbs(0.25, 1e-9));
     // North-south: 1 cell wide, with a narrow edge.
     CHECK_THAT(at(along_view, 2.5, 2.5), WithinAbs(0.5, 1e-9));
     CHECK(at(along_view, 2.56, 2.5) == 0.0);
 }
 
-TEST_CASE("the river search misses no segment") {
-    // Every segment on its own against the search over all of them, with pixels
-    // large enough to need the whole reach.
-    RiverGrid all;
-    for (int j = 1; j < 5; ++j) {
-        for (int i = 1; i < 5; ++i) {
-            all.add(i, j, (i + j) % 3 - 1, j % 2 == 0 ? 1 : -1);
+TEST_CASE("a river's width follows the law") {
+    CHECK(lm::river_width_m(0.0) == 0.0);
+    CHECK_THAT(lm::river_width_m(1.0), WithinRel(7.2, 1e-12));
+    CHECK_THAT(lm::river_width_m(100.0), WithinRel(72.0, 1e-12));
+    CHECK_THROWS_AS(lm::river_width_m(-1.0), std::invalid_argument);
+    CHECK_THROWS_AS(lm::river_width_m(std::numeric_limits<double>::quiet_NaN()),
+                    std::invalid_argument);
+    CHECK_THROWS_AS(lm::river_width_m(std::numeric_limits<double>::infinity()),
+                    std::invalid_argument);
+    // 100 km^2 under 1 m of rain a year.
+    const double per_m2 = 1.0 / lm::seconds_per_year;
+    const double width = 7.2 * std::sqrt(1e8 / lm::seconds_per_year);
+    CHECK_THAT(lm::river_true_half_width_cells(1e8 * per_m2, 100.0),
+               WithinRel(0.5 * width / 100.0, 1e-12));
+}
+
+TEST_CASE("a river's size is the place of its discharge on a logarithmic scale") {
+    CHECK(lm::river_size(0.0) == 0.0);
+    CHECK(lm::river_size(0.03) == 0.0);
+    CHECK_THAT(lm::river_size(std::sqrt(0.03 * 1000.0)), WithinAbs(0.5, 1e-12));
+    CHECK_THAT(lm::river_size(1000.0), WithinAbs(1.0, 1e-12));
+    CHECK(lm::river_size(1e6) == 1.0);
+}
+
+TEST_CASE("a river close up is as wide as its own cell's discharge says") {
+    for (const double dx : {10.0, 100.0}) {
+        CAPTURE(dx);
+        RiverGrid g = discharge_grid(dx);
+        g.add(2, 1, 1, 0, 1.0);
+        g.add(2, 4, 1, 0, 4.0);
+        const double k = 0.1 / dx;  // 0.1 m a pixel
+        const double half = 3.6 / dx;
+        CHECK_THAT(g.at(2.5, 1.0 + half, k), WithinAbs(0.5, 1e-9));
+        CHECK_THAT(g.at(2.5, 4.0 - 2.0 * half, k), WithinAbs(0.5, 1e-9));
+        CHECK(g.paint(2.5, 1.0, k).rule == lm::RiverWidthRule::law);
+        // Four times the rain, twice the width.
+        g.discharge_per_m2 = 4.0;
+        CHECK_THAT(g.at(2.5, 1.0 + 2.0 * half, k), WithinAbs(0.5, 1e-9));
+        CHECK_THAT(g.at(2.5, 4.0 - 4.0 * half, k), WithinAbs(0.5, 1e-9));
+    }
+}
+
+TEST_CASE("the scenic look widens rivers from afar and not close up") {
+    constexpr double dx = 100.0;
+    RiverGrid scenic = discharge_grid(dx, lm::Look::scenic);
+    scenic.add(2, 2, 1, 0, 25.0);
+    scenic.add(3, 2, 1, 1, 30.0);
+    RiverGrid accurate = scenic;
+    accurate.look = lm::Look::accurate;
+    // Short of 1 m a pixel, where rounding can take the factor just above 1.
+    for (const double metres : {0.05, 0.5, 0.999}) {
+        for (double y = 1.0; y <= 4.0; y += 0.013) {
+            CAPTURE(metres, y);
+            const lm::RiverPaint a = accurate.paint(3.2, y, metres / dx);
+            const lm::RiverPaint b = scenic.paint(3.2, y, metres / dx);
+            CHECK(a.coverage == b.coverage);
+            CHECK(a.shade == b.shade);
+            CHECK(a.rule == b.rule);
         }
     }
-    for (const double k : {0.05, 1.0, 3.0}) {
-        for (double y = -2.0; y <= 7.0; y += 0.37) {
-            for (double x = -2.0; x <= 7.0; x += 0.37) {
-                double most = 0.0;
-                for (int j = 1; j < 5; ++j) {
-                    for (int i = 1; i < 5; ++i) {
-                        RiverGrid one;
-                        one.links(i, j) = all.links(i, j);
-                        one.area(i, j) = 10.0;
-                        most = std::max(most, one.at(x, y, k));
-                    }
+    // 25 m^3/s alone: 18 m to each side.
+    scenic.links(3, 2) = accurate.links(3, 2) = 0;
+    const auto half_covered_at = [&](const RiverGrid& g, double metres, double half_m) {
+        CAPTURE(metres, half_m);
+        CHECK_THAT(g.at(2.2, 2.0 - half_m / dx, metres / dx), WithinAbs(0.5, 1e-9));
+    };
+    half_covered_at(scenic, 4.0, 2.0 * 18.0);
+    half_covered_at(scenic, 25.0, 5.0 * 18.0);
+    half_covered_at(scenic, 100.0, 10.0 * 18.0);
+    half_covered_at(scenic, 110.0, 10.0 * 18.0);
+    half_covered_at(accurate, 5.0, 18.0);
+    half_covered_at(accurate, 10.0, 18.0);
+    CHECK(scenic.paint(2.2, 2.0, 0.05).rule == lm::RiverWidthRule::widened);
+    CHECK(accurate.paint(2.2, 2.0, 0.05).rule == lm::RiverWidthRule::law);
+}
+
+TEST_CASE("no river is wider than the cap, nor reaches further than the search") {
+    CHECK_THAT(lm::river_max_half_width_cells, WithinRel(1.8, 1e-12));
+    CHECK_THAT(lm::river_max_reach_cells, WithinRel(2.4, 1e-12));
+    // Wider than that by the law alone, and by the scenic factor.
+    RiverGrid accurate = discharge_grid(100.0);
+    accurate.add(2, 2, 1, 0, 1e5);
+    RiverGrid scenic = discharge_grid(100.0, lm::Look::scenic);
+    scenic.add(2, 2, 1, 0, 300.0);
+    for (const RiverGrid* g : {&accurate, &scenic}) {
+        CHECK_THAT(g->at(2.5, 3.8, 0.2), WithinAbs(0.5, 1e-9));
+        CHECK(g->paint(2.5, 2.0, 0.2).rule == lm::RiverWidthRule::cap);
+        for (const double k : {0.2, 1.0, 1.2, 5.0, 100.0}) {
+            CAPTURE(k);
+            CHECK(g->at(2.5, 4.4 + 1e-9, k) == 0.0);
+        }
+    }
+    CHECK(accurate.at(2.5, 4.35, 5.0) > 0.0);
+}
+
+TEST_CASE("a river thinner than its line is drawn as that line, wider for more water") {
+    const double middle = std::sqrt(0.03 * 1000.0);
+    for (const auto& [discharge, half_px] :
+         {std::pair{0.001, 0.75}, {0.03, 0.75}, {middle, 1.125}, {1000.0, 1.5}, {1e4, 1.5}}) {
+        CAPTURE(discharge);
+        CHECK_THAT(lm::river_line_half_width_px(discharge), WithinAbs(half_px, 1e-12));
+        // Scenic, on cells so large that the law's width, widened, is nothing.
+        RiverGrid g = discharge_grid(1e5, lm::Look::scenic);
+        g.add(2, 2, 1, 0, discharge);
+        for (const double k : {0.05, 0.6, 1.2}) {
+            CAPTURE(k);
+            CHECK_THAT(g.at(2.5, 2.0 + half_px * k, k), WithinAbs(0.5, 1e-9));
+        }
+        CHECK_THAT(g.at(2.5, 2.0 + half_px * 1.2, 30.0), WithinAbs(0.5, 1e-9));
+        CHECK(g.paint(2.5, 2.0, 0.6).rule == lm::RiverWidthRule::line);
+    }
+}
+
+namespace {
+
+// The width of what is drawn across (x, y) along the unit direction (ux, uy), cells.
+double width_across(const RiverGrid& g, double x, double y, double ux, double uy, double k) {
+    constexpr double step = 1e-3;
+    double width = 0.0;
+    for (double d = -1.4; d <= 1.4; d += step) {
+        width += step * g.at(x + d * ux, y + d * uy, k);
+    }
+    return width;
+}
+
+}  // namespace
+
+TEST_CASE("below a confluence a river is wider than each that joined it") {
+    const double side = 1.0 / std::numbers::sqrt2;
+    for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
+        RiverGrid g = discharge_grid(60.0, look);
+        for (int i = 0; i < 2; ++i) {
+            g.add(i, i, 1, 1, 1.0);
+            g.add(i, 4 - i, 1, -1, 0.5);
+        }
+        for (int i = 2; i < 5; ++i) {
+            g.add(i, 2, 1, 0, 1.5);
+        }
+        const bool scenic = look == lm::Look::scenic;
+        const lm::RiverWidthRule widened =
+            scenic ? lm::RiverWidthRule::widened : lm::RiverWidthRule::law;
+        const lm::RiverWidthRule from_afar =
+            scenic ? lm::RiverWidthRule::line : lm::RiverWidthRule::law;
+        for (const auto& [metres, rule] :
+             {std::pair{0.5, lm::RiverWidthRule::law}, {1.5, widened}, {60.0, from_afar}}) {
+            const double k = metres / 60.0;
+            CAPTURE(look == lm::Look::scenic, metres);
+            CHECK(g.paint(0.5, 0.5, k).rule == rule);
+            CHECK(g.paint(4.5, 2.0, k).rule == rule);
+            const double trunk = width_across(g, 4.5, 2.0, 0.0, 1.0, k);
+            const double larger = width_across(g, 0.5, 0.5, side, -side, k);
+            const double smaller = width_across(g, 0.5, 3.5, side, side, k);
+            CHECK(trunk > 1.02 * larger);
+            CHECK(larger > 1.02 * smaller);
+        }
+    }
+}
+
+TEST_CASE("the accurate look draws a river its true width, also thinner than a pixel") {
+    RiverGrid g = discharge_grid(100.0);
+    g.add(2, 2, 1, 0, 1.0);  // 7.2 m wide
+    const double width = 0.072;
+    for (const double k : {0.01, 0.5, 1.0, 3.0}) {
+        CAPTURE(k);
+        // What the pixels cover across it adds up to its width, in cells.
+        CHECK_THAT(width_across(g, 2.5, 2.0, 0.0, 1.0, k), WithinAbs(width, 2e-3));
+        CHECK(g.paint(2.5, 2.0, k).rule == lm::RiverWidthRule::law);
+    }
+    // At 50 m a pixel it covers 7.2 m of the 50 under it.
+    CHECK_THAT(g.at(2.5, 2.0, 0.5), WithinAbs(0.144, 1e-9));
+}
+
+TEST_CASE("a river's shade is its size, and over another the larger one's") {
+    RiverGrid g = discharge_grid(30.0);
+    g.add(1, 2, 1, 0, 100.0);  // 36 m to each side
+    g.add(2, 2, 1, 0, 100.0);
+    g.add(3, 2, 1, 0, 1.0);
+    g.add(4, 2, 1, 0, 1.0);
+    g.add(3, 4, 1, 0, 1.0);
+    const double of_large = lm::river_size(100.0);
+    const double of_small = lm::river_size(1.0);
+    REQUIRE(of_small < of_large);
+    const double k = 0.01;
+    CHECK(g.paint(0.5, 5.5, k).coverage == 0.0);
+    CHECK(g.paint(0.5, 5.5, k).shade == 0.0);
+    CHECK_THAT(g.paint(1.5, 2.0, k).shade, WithinAbs(of_large, 1e-12));
+    // Alone, in the middle and where it covers half the pixel.
+    CHECK_THAT(g.paint(3.5, 4.0, k).shade, WithinAbs(of_small, 1e-12));
+    CHECK_THAT(g.paint(3.5, 4.0 + 3.6 / 30.0, k).coverage, WithinAbs(0.5, 1e-9));
+    CHECK_THAT(g.paint(3.5, 4.0 + 3.6 / 30.0, k).shade, WithinAbs(of_small, 1e-12));
+    // The small one starts inside the round end of the large one.
+    CHECK_THAT(g.paint(3.1, 2.0, k).shade, WithinAbs(of_large, 1e-12));
+    const lm::RiverPaint edge = g.paint(3.1, 2.0 + 3.6 / 30.0, k);
+    CHECK(edge.coverage == 1.0);
+    CHECK_THAT(edge.shade, WithinAbs(of_large, 1e-12));
+    // Where the large one ends, over the small one, the shade goes from one to the other.
+    const double end = 3.0 + 36.0 / 30.0;
+    CHECK_THAT(g.paint(end - 2.0 * k, 2.0, k).shade, WithinAbs(of_large, 1e-12));
+    const double between = g.paint(end - 0.2 * k, 2.0, k).shade;
+    CHECK(between > of_small);
+    CHECK(between < of_large);
+}
+
+TEST_CASE("the river search misses no segment") {
+    // Against every segment's distance and width worked out here, without a search: rivers
+    // from the smallest to wider than the cap, in square pixels up to far beyond the cap.
+    RiverGrid all = discharge_grid(100.0);
+    for (int j = 1; j < 5; ++j) {
+        for (int i = 1; i < 5; ++i) {
+            all.add(i, j, (i + j) % 3 - 1, j % 2 == 0 ? 1 : -1, std::pow(10.0, i + j - 4));
+        }
+    }
+    const auto expected = [&](double x, double y, double k) {
+        double most = 0.0;
+        for (int j = 1; j < 5; ++j) {
+            for (int i = 1; i < 5; ++i) {
+                const double di = (i + j) % 3 - 1;
+                const double dj = j % 2 == 0 ? 1.0 : -1.0;
+                const double t = std::clamp(
+                    ((x - i) * di + (y - j) * dj) / (di * di + dj * dj), 0.0, 1.0);
+                const double d = std::hypot(x - i - t * di, y - j - t * dj);
+                const double factor = all.look == lm::Look::scenic
+                                          ? std::clamp(std::sqrt(100.0 * k), 1.0, 10.0)
+                                          : 1.0;
+                const double q = all.area(i, j);
+                const double capped = std::min(k, 1.2);
+                const double line = all.look == lm::Look::scenic
+                                        ? capped * lm::river_line_half_width_px(q)
+                                        : 0.0;
+                const double half = std::max(
+                    std::min(factor * lm::river_true_half_width_cells(q, 100.0), 1.8), line);
+                most = std::max(most, std::clamp(std::min((half - d) / capped + 0.5,
+                                                          2.0 * half / capped),
+                                                 0.0, 1.0));
+            }
+        }
+        return most;
+    };
+    for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
+        all.look = look;
+        for (const double k : {0.005, 0.05, 1.0, 3.0}) {
+            for (double y = -4.0; y <= 9.0; y += 0.37) {
+                for (double x = -4.0; x <= 9.0; x += 0.37) {
+                    CAPTURE(look == lm::Look::scenic, k, x, y);
+                    CHECK_THAT(all.at(x, y, k), WithinAbs(expected(x, y, k), 1e-9));
                 }
-                CAPTURE(k, x, y);
-                CHECK(all.at(x, y, k) == most);
             }
         }
     }
 }
 
-TEST_CASE("river coverage rejects grids of different sizes") {
+TEST_CASE("the river paint rejects grids of different sizes") {
     const RiverGrid g;
     const lm::Field2D<double> small(5, 6, 1.0, 0.0, 0.0, 0.0);
-    CHECK_THROWS_AS(lm::river_coverage(g.links, small, 5.0, {0.0, 0.0}, {1.0, 0.0}, {0.0, 1.0}),
+    CHECK_THROWS_AS(lm::river_paint({g.links, small, 5.0, 1.0, lm::Look::accurate}, {0.0, 0.0},
+                                    {1.0, 0.0}, {0.0, 1.0}),
                     std::invalid_argument);
 }

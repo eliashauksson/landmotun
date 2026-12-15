@@ -258,11 +258,12 @@ lm::vec2 Reference::cells_at(const Triangle& triangle, double px, double py) con
     return {position.x / dx_, position.y / dx_};
 }
 
-double Reference::river_share(const Triangle& triangle, int x, int y, Shows& shows) const {
+lm::RiverPaint Reference::river_share(const Triangle& triangle, int x, int y,
+                                      Shows& shows) const {
     if (!scene_.rivers) {
-        return 0.0;
+        return {};
     }
-    // As dFdx and dFdy: differences within the pixel's 2 x 2 block.
+    // As dFdxFine and dFdyFine: differences within the pixel's 2 x 2 block.
     const int left = x - x % 2;
     const int low = y - y % 2;
     const lm::vec2 at = cells_at(triangle, x + 0.5, y + 0.5);
@@ -270,17 +271,23 @@ double Reference::river_share(const Triangle& triangle, int x, int y, Shows& sho
                             cells_at(triangle, left + 0.5, y + 0.5);
     const lm::vec2 up =
         cells_at(triangle, x + 0.5, low + 1.5) - cells_at(triangle, x + 0.5, low + 0.5);
-    const double covered = lm::river_coverage(links_, scene_.area_m2, scene_river_threshold_m2,
-                                              at + lm::vec2{1.0 * anchor_.i, 1.0 * anchor_.j},
-                                              across, up);
-    if (covered > 0.0) {
+    const lm::RiverPaint paint = lm::river_paint(
+        {links_, scene_.area_m2, scene_river_threshold_m2, scene_discharge_per_m2, view_.look},
+        at + lm::vec2{1.0 * anchor_.i, 1.0 * anchor_.j}, across, up);
+    if (paint.coverage > 0.0) {
         mark(shows, Branch::river);
+        switch (paint.rule) {
+            case lm::RiverWidthRule::line: mark(shows, Branch::river_line); break;
+            case lm::RiverWidthRule::law: mark(shows, Branch::river_law); break;
+            case lm::RiverWidthRule::widened: mark(shows, Branch::river_widened); break;
+            case lm::RiverWidthRule::cap: mark(shows, Branch::river_width_cap); break;
+        }
         // Both, so that the cap applies whichever way a segment's edge faces.
         if (std::min(lm::length(across), lm::length(up)) > lm::river_max_cells_per_pixel) {
             mark(shows, Branch::river_capped);
         }
     }
-    return covered;
+    return paint;
 }
 
 Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const {
@@ -318,7 +325,7 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     const lm::vec3 flat{0.0, 0.0, 1.0};
     Rgb albedo = lm::terrain_water_colour;
     lm::vec3 normal = flat;
-    double river = 0.0;
+    lm::RiverPaint river;
     if (!(water_depth > 0.0)) {
         const double p = value([](const Vertex& v) { return v.ground.slope_x; });
         const double q = value([](const Vertex& v) { return v.ground.slope_y; });
@@ -398,8 +405,10 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     const double ground_light = lit(normal);
     const double flat_light = lit(flat);
     for (std::size_t c = 0; c < 3; ++c) {
-        const double colour = std::lerp(albedo[c] * ground_light,
-                                        lm::terrain_water_colour[c] * flat_light, river);
+        const double river_colour =
+            std::lerp(lm::river_small_colour[c], lm::river_large_colour[c], river.shade);
+        const double colour =
+            std::lerp(albedo[c] * ground_light, river_colour * flat_light, river.coverage);
         const double hazed =
             std::lerp(colour, lm::sky_horizon_colour[c], haze);
         pixel.rgb[c] =

@@ -21,9 +21,10 @@ std::vector<std::uint8_t> flip_rows(std::span<const std::uint8_t> pixels, int wi
                                     int channels);
 
 // "landmotun-20261130-153012.png" for the 2D map. The 3D view adds "-3d", and
-// "-ve5.0" (the vertical exaggeration) when it is not 1, because the on-screen
-// notice is not in the picture.
-std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double exaggeration);
+// "-ve5.0" (the vertical exaggeration) when it is not 1 and "-scenic" when rivers are
+// drawn wider than they are, because the on-screen notice is not in the picture.
+std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double exaggeration,
+                                 bool scenic_rivers);
 
 // folder / name, or if something is already there, the first free one of
 // folder / name with "-2", "-3", ... before the extension.

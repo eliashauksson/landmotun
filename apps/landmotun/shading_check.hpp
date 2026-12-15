@@ -11,12 +11,11 @@
 // interpolates what the vertex shader would give its corners
 // (patch_vertex, which takes drawn_level, vertex_water_depth and mesh_normal on two
 // levels; tile_vertex below level 0) and shades that as terrain.frag does
-// (ramp_colour, sun_direction, river_coverage, haze_amount). The fragment
+// (ramp_colour, sun_direction, river_paint, haze_amount). The fragment
 // shader's own steps that have no C++ copy (rock blend, light, the exaggerated
-// normal, the river and haze mixes, dFdx and dFdy) are written again here. The
-// derivatives are taken as fine ones, along the pixel's own row and column.
-// (With dFdxFine or dFdxCoarse forced in the shader, the river scene stayed
-// within the limit on Intel Iris Xe.)
+// normal, the river and haze mixes, dFdxFine and dFdyFine) are written again here.
+// (With dFdx and dFdy, which Intel Iris Xe takes as coarse, scenic rivers some 60 pixels
+// wide were off by up to 8 at their edges.)
 //
 // Not compared: the sky (sky.frag); the drawing without a water texture; and
 // the haze's branch for ground within 2 m of the eye's height, which no picture

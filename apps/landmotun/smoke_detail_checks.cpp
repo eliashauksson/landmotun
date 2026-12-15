@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <optional>
 #include <utility>
 
 #include "run_controls.hpp"
@@ -89,6 +90,34 @@ Smoke::Verdict Smoke::check_detail_switch() {
             return wait("a frame with detail");
         default:
             return wait_for_finest();
+    }
+}
+
+Smoke::Verdict Smoke::check_look_switch() {
+    lm::MapRenderer& map = f_->map;
+    const std::optional<lm::Look>& rivers = views().drawn.rivers;
+    switch (phase_++) {
+        case 0:
+            previous_overlay_ = map.overlay();
+            map.set_overlay(lm::Overlay::rivers);
+            views().look = lm::Look::accurate;
+            return wait("a frame in the accurate look");
+        case 1:
+            if (rivers != lm::Look::accurate) {
+                return fail("the accurate look was chosen, but rivers were not drawn in it");
+            }
+            views().look = lm::Look::scenic;
+            return wait("a frame in the scenic look");
+        case 2:
+            if (rivers != lm::Look::scenic) {
+                return fail("the scenic look was chosen, but rivers were not drawn in it");
+            }
+            map.set_overlay(lm::Overlay::off);
+            return wait("a frame without rivers");
+        default:
+            map.set_overlay(previous_overlay_);
+            return rivers ? fail("the overlay is off, but rivers were drawn")
+                          : pass("accurate, scenic, then no rivers");
     }
 }
 

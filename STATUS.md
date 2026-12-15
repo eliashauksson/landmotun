@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-S46d (detail while a run plays), the seventh step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -80,6 +80,7 @@ S46d (detail while a run plays), the seventh step of M4d, is done and merged. M4
 - S46c: a missing tile makes only its own place coarser, and the rest of the view keeps its detail (`core/terrain_lod.hpp`, HELD BACK and FORCED; `detail/tile_cache.hpp`, FRAME); the tiles above a drawn one are kept, and the coarsest missing ones are made first. 48 tiles a frame stays, the user's choice. 553 tests. Approved 2026-12-14.
 - S46b: shores on the finer ground (SHORES in `detail/ground.hpp`): water is level and ends where the refined ground meets it, at most half a cell from the wet cells; the ground is held to the water level only where it would break that, and every other cell keeps its height as mean, beside water too. 562 tests. Approved 2026-12-14.
 - S46d: a playing run is drawn with detail: the worker makes each picture's tiles from the picture's own map, and the app shows both in the same frame (`session/sim_thread.hpp`, DETAIL and RARER; `detail/tile_cache.hpp`, FILLED). It costs rarer pictures, never coarser ground. `--frame-times` also plays the map. 569 tests. Approved 2026-12-14.
+- S46e: rivers in 3D are as wide and as dark as their discharge says (`w = 7.2 Q^0.5`; WIDTH LAW and PAINT in `core/view3d.hpp`), in two looks chosen in the 3D panel: accurate, true widths that fade out from afar, and scenic, with which the app starts, up to 10 times wider from afar and at least a line of 1.5 to 3 px. 578 tests. Approved 2026-12-15.
 
 ## Not yet checked
 
@@ -100,6 +101,13 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 - 50 m from a hillside, a valley floor, sediment and a shore: no cracks or flicker while panning, orbiting and zooming.
 - The switch; the eye stays above the ground.
 
+By eye in the app (S46e), release, 3D, at 512² and 4096²:
+
+- A river followed down past a confluence in both looks, from afar and close up, and during a run. The line's widths, the ends of the size scale and the two blues are constants to adjust then.
+- The scenic look while zooming from afar to close up: a river should widen on screen all the way in, and how much wider than the accurate look it is from afar (the square-root factor; `docs/plans/s46e-plan.md`, Execute notes).
+- A wide scenic river in a valley, at a middle distance: whether its edge jumps along the triangles of the slopes (`docs/plans/s46e-plan.md`, Execute notes, Review).
+- The README's 3D pictures (`docs/images/hero-3d.jpg`, `app-3d.jpg`) still show the rivers before S46e: to be retaken with the user.
+
 ## Known limits
 
 - While the snapshot field's match list is open it covers the export folder field and **Export**, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
@@ -115,6 +123,12 @@ By eye in the app (S46a), release, 3D with detail on, at 512² and 4096²:
 - The snapshot reader (Load, `lmcli`) holds the whole file while filling the fields, so its peak memory is about twice the file size; since S19 a file at 4096² is 671 MB (S7, S19).
 - After `lmcli run --from`, the saved config text is the run's config: its `[terrain]`, `[climate]` and `[uplift]` need not describe the world, and the app's panel shows them after Load (S22).
 - The 3D view's drawing limits: ground further away shows every 2nd, 4th, ... cell (level L every 2^L-th) and not an average, against M4d's rule that levels agree, so it aliases and small features can appear on the way in (S45b, by choice); its distance takes the ground as lying within the map's range of heights, so a peak close under the eye can be a level coarser than its true distance would give (S45b); the eye stays 2 m above the ground under it (S46a), but ground between the eye and the target can hide the target; water sloping on coast triangles (below level 0 only within one quad of the shore, S46b), haze never reaching 100 %, thin and shimmering far river lines, river gaps at diagonal lake steps (S13 to S15, S19).
+- The widths of the 3D view's rivers (S46e; WIDTH LAW and PAINT in `core/view3d.hpp`, sources in `docs/research/s46e-river-width.md`):
+  - The law's coefficient was read only as other papers quote it. Real rivers scatter by about a factor of 2 around the law, and below about 1 m³/s, where most of our rivers are, no source that was read fits it. The width is the water's at mean flow, not the channel's.
+  - The accurate look draws rivers thinner than a pixel as a faint tint, by the share of the pixel they cover, so from afar most of them cannot be seen (the user's choice).
+  - No river is drawn wider than 3.6 cells. In the scenic look from afar that is reached at 25 m³/s on 100 m cells, and at 0.25 on 10 m cells, where nearly every river is then equally wide.
+  - Rivers below 0.03 m³/s share the scenic look's thinnest line and the lightest blue, those above 1000 m³/s the widest and the darkest.
+  - A line's width and colour step at every cell. It is painted on the ground, so a wide one also covers the foot of the valley's sides and narrower rivers beside it, and it follows D8's directions (until S47). Side-by-side rivers on delta plains show more in the scenic look.
 - 3D frame times at 4096² (S45b, `landmotun --frame-times`, release, Intel Iris Xe, 1920 x 1200, drawing only, on battery; median ms of 100 frames, the middle of three runs interleaved between builds), for a quad of q pixels at the end of its level's range. q = 2 is used (`lod_quad_pixels`; kept by the user, 2026-12-14, though the whole map then shows every 16th cell and not every 4th, so that the smallest islands are lost); the target is 16.7 ms.
 
   | Camera | S45's mesh | q = 1 | q = 2 | q = 3 | q = 4 | patches at q = 2 |
@@ -186,10 +200,11 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-S46e, river widths, accurate and scenic (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+The accuracy review, between S46e and speed step 2 (M4d; `IMPLEMENTATION.md`): a plan session. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
+- S46e, left by `/simplify`: in `terrain.frag`, a segment further from the pixel than the reach could return before its square root, `log` and `pow`, with the same picture; not measured, and left because the plan leaves speed-ups of the search out. With the 3 px line the frame times are within the target, the closest pose by 0.4 ms; if a later step needs the time, try it first. `settings_controls.cpp` now holds the view's scale rows too, to keep `controls.cpp` under 600 lines: a view-controls file of its own is a buffer-step choice.
 - S46d, ways to shorten what a picture with detail costs, found by `/simplify` and not tried; the gains are estimates: copying a picture's tiles to the GPU takes about 90 ms at 512² and 135 to 165 at 4096², two calls a tile on one thread, and a filled cache hands out its slots in order, so whole rows of the texture could be packed on all threads and copied at once; the lowest and highest ground are searched for twice a picture on one thread, some 45 ms each at 4096² (`height_range`; for speed step 2); the tiles are freed on the UI thread, in the frame that already stands still.
 - S46b, left by `/simplify`, for a buffer step: the cells' mesh has moved out of the surface and could be a class of its own (only level -1's next level, `cells_point` and the shading reference read it); whether a cell is HELD is found by comparing `at()` with `free_ground()`, in `lmcli` and the tests, which works the free ground out twice. Long: `cmd_detail` 81 lines, `Reference::shade` 124; `tests/test_detail.cpp` 798 lines and `tests/test_detail_tile.cpp` 701.
 - Time step and cell size (S43; kept as a known limit, user, S44; figures in Known limits): the cause is mainly S42's `D = 0.2` (with 0.01, +0.3 % at 100 m), partly `hard_k_factor = 0.5`, not `k` or roughness. The mechanism is not shown, and no fix is placed in a step (`docs/studies/s43-study.md`).
@@ -199,7 +214,7 @@ S46e, river widths, accurate and scenic (M4d; `IMPLEMENTATION.md`): a plan sessi
 - S41: with smooth deltas (`roughness = 0`), straight river reaches on former sea floor depend strongly on the time step (39, 23, 15 and 20 % of low-ground river cells at 100, 500, 1000 and 5000 yr; 100 m, 1 Myr), though mean height does not. Rough deltas (S41b) bring them to 6.2, 9.2, 7.7 and 10.3 %. The cause was not established (`docs/studies/s41-experiments.md`).
 - S39: the real-land measures cannot see drainage that enters a square from outside, and our maps have hardly any low ground that is not delta. S41 and S43 compare under the same limits unless larger real squares or a basin cut out whole are used.
 - S39: very flat real plains (slope near 0.0005) could not be measured from the Copernicus surface model: forest, or a few metres of noise, turns a quarter of a square into filled depressions. Bare-earth data (USGS 3DEP, US only) was needed.
-- S38, not researched or not obtained: no river width law (needed at M4c's start, `docs/research/m4b-m4c-methods.md` C52); the 1981 and 1984 meander papers and Roering et al. 1999 were not obtained (C35, C42).
+- S38, not obtained: the 1981 and 1984 meander papers and Roering et al. 1999 were not obtained (C35, C42).
 - S38, found while checking: our landslide runout (`sim/landslides.hpp`, RUNOUT) cites HyLands, which differs: it uses `L = dx` on flooded slopes, takes `Sc` from a friction angle and does not say which downhill slope `S` is (C55). Not looked at further.
 - Asked by the user (S38): lakes and sea fill up and disappear, since sediment stays and nothing makes new room. Possible later addition, not placed in a milestone: let the uplift map go negative so parts of the map sink. Glaciers (M7b) would make new basins. Sea-level change and sinking under a delta's weight are already listed as later sediment work with no step (`IMPLEMENTATION.md`, Later milestones).
 - S36, found by the comparison: real land has far more closed depressions than our maps; the cause is not known, nor is what the odd rounded patches in some hillshades are, and the regions were not checked for dams or mines. Research, not a check.

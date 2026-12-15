@@ -134,46 +134,134 @@ double shown_height(double z_m, double exaggeration);
 // So a cell that is its own receiver is drawn only as the end of its donors'
 // segments: one with enough area but no donor with enough has nothing drawn.
 //
-// COVERAGE: how much of a pixel the rivers cover. across and up are how the
-// position changes from one pixel to the next, to the right and upwards. For
-// one segment, take the point of it nearest the pixel's centre, the distance d
-// to that point and the unit direction u to it (the segment's normal if d is 0).
-// Then k = hypot(dot(across, u), dot(up, u)) is the cells per pixel along u:
-// for a line this makes d / k exactly the distance to it on screen, whatever the
-// viewing angle. With k' = min(k, river_max_cells_per_pixel), the half-width is
-//   w = max(river_half_width_cells, river_min_half_width_px * k')
-// and the segment covers clamp((w - d) / k' + 0.5, 0, 1). The pixel's coverage
-// is the largest over all segments.
+// WIDTH LAW. A river's width follows its mean discharge Q, m^3/s:
+//   width = river_width_coefficient_m * Q^river_width_exponent, metres
+// (Moody & Troutman 2002), so 1.2 m at 0.03 m^3/s, 12 m at 3 and 228 m at 1000.
+// Q is the drainage area times the rain, the simulation's own discharge
+// (sim/drainage.hpp). The exponent is Leopold & Maddock's (1953) too; the coefficient
+// was read only as other papers quote it. Real rivers scatter by about a factor of 2
+// around the law, and below about 1 m^3/s, where most of our rivers are, no source that
+// was read fits it. It is the width of the water at mean flow, not of the channel
+// (docs/research/s46e-river-width.md).
 //
-// So a river is one cell wide, but at least 1.5 pixels, with round ends and an
-// edge about one pixel wide. That holds up to river_max_cells_per_pixel, where
-// a segment's coverage ends river_max_reach_cells from it. Beyond that the
-// shape stays as it is there, in cells: on screen it narrows as 1 / k, so
-// distant rivers get thinner and fainter instead of covering more and more of
-// the land. Under a pixel wide, they can break up and shimmer. The reach also
-// bounds the search. shaders/terrain.frag repeats the rule; the renderer passes
-// it the constants below.
+// PAINT: how much of a pixel the rivers cover, and in which blue. across and up are how
+// the position changes from one pixel to the next, to the right and upwards. For one
+// segment, take the point of it nearest the pixel's centre, the distance d to that point
+// and the unit direction u to it (the segment's normal if d is 0). Then
+// k = hypot(dot(across, u), dot(up, u)) is the cells per pixel along u: for a line this
+// makes d / k exactly the distance to it on screen, whatever the viewing angle. With Q
+// the discharge of the segment's own cell:
+//   size   = log(Q / river_small_discharge_m3_s) /
+//            log(river_large_discharge_m3_s / river_small_discharge_m3_s), in 0 .. 1
+//   true   = half the law's width, in cells
+//   factor = 1 in the accurate look; in the scenic one the square root of the metres per
+//            pixel along u over river_true_width_pixel_m, in 1 .. river_scenic_factor
+//   k'     = min(k, river_max_cells_per_pixel)
+//   line   = in the scenic look k' * (river_small_line_px at size 0 ..
+//            river_large_line_px at size 1); 0 in the accurate one (river_line_share)
+//   w      = max(min(factor * true, river_max_half_width_cells), line)
+// and the segment covers clamp(min((w - d) / k' + 0.5, 2 w / k'), 0, 1): one thinner
+// than a pixel covers the share of it that its width is. The pixel's coverage is the
+// largest over all segments. Its shade is the largest coverage * size, divided by the
+// pixel's coverage, so a river over a smaller one keeps its colour; 0 is
+// river_small_colour and 1 river_large_colour.
+//
+// So the accurate look draws a river as wide as the law says, however far: thinner than a
+// pixel it only tints it, and from afar most rivers fade out. The scenic look draws it at
+// least as a line of 1.5 to 3 pixels, which stands for it from further away and is wider
+// for larger rivers. It is also up to 10 times wider from afar (from 100 m a pixel) and the same as the
+// accurate one close up (1 m a pixel and less). Between, the factor is a square root so
+// that a river still widens on screen as the camera comes closer: in proportion to the
+// metres per pixel it would keep one width on screen. Lines have round ends and an edge
+// about one pixel wide.
+//
+// A line's width is its own cell's, so it steps from cell to cell, and most where rivers
+// join. No river is drawn wider than 2 * river_max_half_width_cells: 360 m on cells of
+// 100 m, which the scenic look reaches at 25 m^3/s, and 36 m on cells of 10 m. The width
+// of the largest line at the cap is the same, so both need the same search.
+//
+// Up to river_max_cells_per_pixel a line keeps its width on screen. Beyond that the shape
+// stays as it is there, in cells: on screen it narrows as 1 / k, so distant rivers get
+// thinner and fainter instead of covering more and more of the land. Under a pixel wide,
+// they can break up and shimmer. A segment's coverage ends at most river_max_reach_cells
+// from it, which bounds the search. shaders/terrain.frag repeats the rule; the renderer
+// passes it the constants below.
 inline constexpr std::uint8_t river_source_bit = 16;
 inline constexpr std::uint8_t river_direction_mask = 15;
-inline constexpr double river_half_width_cells = 0.5;
-inline constexpr double river_min_half_width_px = 0.75;
-inline constexpr double river_max_reach_cells = 1.5;
-inline constexpr double river_max_cells_per_pixel =
-    river_max_reach_cells / (river_min_half_width_px + 0.5);
-static_assert(river_min_half_width_px * river_max_cells_per_pixel >= river_half_width_cells,
-              "at the cap, the minimum width in pixels is the one that applies");
+inline constexpr double river_width_coefficient_m = 7.2;
+inline constexpr double river_width_exponent = 0.5;
+inline constexpr double river_small_discharge_m3_s = 0.03;
+inline constexpr double river_large_discharge_m3_s = 1000.0;
+inline constexpr double river_scenic_factor = 10.0;
+inline constexpr double river_true_width_pixel_m = 1.0;
+// Half-widths, pixels.
+inline constexpr double river_small_line_px = 0.75;
+inline constexpr double river_large_line_px = 1.5;
+inline constexpr double river_max_cells_per_pixel = 1.2;
+inline constexpr double river_max_half_width_cells =
+    river_large_line_px * river_max_cells_per_pixel;
+inline constexpr double river_max_reach_cells =
+    river_max_half_width_cells + 0.5 * river_max_cells_per_pixel;
+
+// How wide rivers are drawn in 3D. It changes the picture, never the world.
+enum class Look { accurate, scenic };
+
+constexpr const char* look_name(Look look) {
+    return look == Look::scenic ? "scenic" : "accurate";
+}
+
+// The most the law's width is multiplied by in a look: factor above.
+constexpr double river_widest_factor(Look look) {
+    return look == Look::scenic ? river_scenic_factor : 1.0;
+}
+
+// 1 where a river thinner than its line is drawn as that line, 0 where it is drawn at its
+// true width however thin: drawn above.
+constexpr double river_line_share(Look look) {
+    return look == Look::scenic ? 1.0 : 0.0;
+}
 
 // The link byte of a cell whose receiver is (di, dj) cells away, each -1, 0 or
 // 1, else std::invalid_argument. water and receiver_water are the water values
 // of the cell and of its receiver.
 std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water);
 
-// The coverage (0 to 1) of a pixel centred at `at`. links holds the link bytes,
-// area_m2 the drainage areas on the same grid, and threshold_m2 the least area
-// of a river. at, across and up must be finite. Throws std::invalid_argument for
-// grids of different sizes.
-double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>& area_m2,
-                      double threshold_m2, vec2 at, vec2 across, vec2 up);
+// The law's width, metres. Throws std::invalid_argument unless the discharge is finite
+// and not negative.
+double river_width_m(double discharge_m3_s);
+
+// The place of a discharge (not negative) on the scale of the line widths and colours,
+// 0 to 1: size above.
+double river_size(double discharge_m3_s);
+
+// true and line / k' above, for a discharge (not negative): half the law's width in
+// cells of dx_m, and half the least width in pixels.
+double river_true_half_width_cells(double discharge_m3_s, double dx_m);
+double river_line_half_width_px(double discharge_m3_s);
+
+// What gave a segment its width: the line, the law, the law times a factor above 1, or
+// the widest there is.
+enum class RiverWidthRule { line, law, widened, cap };
+
+struct RiverPaint {
+    double coverage = 0.0;  // 0 to 1
+    double shade = 0.0;     // 0 to 1; 0 without coverage
+    // Of the segment that covers the pixel most. For tests.
+    RiverWidthRule rule = RiverWidthRule::line;
+};
+
+// A map's rivers and how they are drawn. The fields are on one grid.
+struct Rivers {
+    const Field2D<std::uint8_t>& links;  // link bytes
+    const Field2D<double>& area_m2;      // drainage areas
+    double threshold_m2;                 // the least area of a river
+    double discharge_per_m2;             // m^3/s per m^2 of drainage area
+    Look look;
+};
+
+// The paint of a pixel centred at `at`. at, across and up must be finite. Throws
+// std::invalid_argument for grids of different sizes.
+RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up);
 
 // LOOK of the 3D surface (shaders/terrain.frag, which the renderer passes these).
 // Colours are RGB, each in [0, 1].
@@ -181,8 +269,12 @@ double river_coverage(const Field2D<std::uint8_t>& links, const Field2D<double>&
 inline constexpr double terrain_ambient = 0.25;
 // The sky at the horizon, which is also the colour of the haze.
 inline constexpr std::array<double, 3> sky_horizon_colour = {0.72, 0.80, 0.88};
-// Sea, lakes and rivers.
+// Sea and lakes.
 inline constexpr std::array<double, 3> terrain_water_colour = {0.17, 0.36, 0.55};
+// The smallest and the largest rivers (PAINT). Equal to the ends of the 2D map's rivers
+// (shaders/map.frag) by choice, and not tied to them.
+inline constexpr std::array<double, 3> river_small_colour = {0.30, 0.62, 0.95};
+inline constexpr std::array<double, 3> river_large_colour = {0.02, 0.10, 0.55};
 // Bare rock fades in between these slope angles, given as their cosines.
 inline constexpr double rock_starts_cos = 0.8660254;  // 30 degrees
 inline constexpr double all_rock_cos = 0.7071068;     // 45 degrees

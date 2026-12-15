@@ -1,7 +1,6 @@
 #include "controls.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -40,9 +39,6 @@ namespace fs = std::filesystem;
 constexpr float path_width = 24.0f;
 constexpr float text_width = 30.0f;
 
-constexpr double min_exaggeration = 1.0;
-constexpr double max_exaggeration = 20.0;
-
 std::string save(const ControlsState& state) {
     const fs::path path = state.snapshot_path;
     if (!path.parent_path().empty()) {
@@ -80,24 +76,10 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
     fs::create_directories(folder);
     const fs::path path = lm::unused_path(
         folder, lm::screenshot_file_name(local, views.mode == ViewMode::terrain_3d,
-                                         views.exaggeration));
+                                         views.exaggeration,
+                                         views.drawn.rivers == lm::Look::scenic));
     lm::write_png8(path, viewport.width, viewport.height, 3, pixels);
     return "screenshot " + path.string();
-}
-
-// AlwaysClamp also limits a value typed in (Ctrl+click on the slider). ImGui
-// rounds a dragged value to the shown decimal but not a typed one, so that is
-// done here: a value shown as 1.0 is exactly 1.
-void exaggeration_row(double& exaggeration) {
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    ImGui::SliderScalar("vertical exaggeration", ImGuiDataType_Double, &exaggeration,
-                        &min_exaggeration, &max_exaggeration, "%.1fx",
-                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
-    help_marker("view", "vertical exaggeration");
-    exaggeration = std::round(exaggeration * 10.0) / 10.0;
-    if (ImGui::Button("True scale (1x)")) {
-        exaggeration = 1.0;
-    }
 }
 
 // An overlay's name in the combo.
@@ -115,7 +97,7 @@ const char* overlay_name(lm::Overlay overlay) {
 
 // The smallest area that counts as a river, on a logarithmic slider from one
 // cell to the map's largest area, with the discharge that area has.
-void river_threshold_row(lm::MapRenderer& renderer, const lm::MapData& map) {
+void river_threshold_row(lm::MapRenderer& renderer) {
     const double cell_km2 = renderer.extent().dx * renderer.extent().dx / 1e6;
     const double largest_km2 = renderer.max_drainage_area_m2() / 1e6;
     double threshold_km2 = renderer.river_threshold_m2() / 1e6;
@@ -130,7 +112,7 @@ void river_threshold_row(lm::MapRenderer& renderer, const lm::MapData& map) {
     }
     help_marker("view", "river threshold");
     ImGui::Text("rivers carry at least %.3g m3/s",
-                renderer.river_threshold_m2() * (map.world.forcing.rain_m_per_yr / lm::seconds_per_year));
+                renderer.river_threshold_m2() * renderer.discharge_per_m2());
 }
 
 // Whether the 2D view paints sea and lakes, and a summary of the lakes. The 3D
@@ -170,7 +152,7 @@ bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
 
 // The overlay and its settings, for both views. The 3D view draws only the
 // rivers.
-void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode mode) {
+void drainage_rows(lm::MapRenderer& renderer, ViewMode mode) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
     if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
         for (const lm::Overlay choice :
@@ -186,7 +168,7 @@ void drainage_rows(lm::MapRenderer& renderer, const lm::MapData& map, ViewMode m
     }
     help_marker("view", "overlay");
     if (renderer.overlay() == lm::Overlay::rivers) {
-        river_threshold_row(renderer, map);
+        river_threshold_row(renderer);
     } else if (renderer.overlay() == lm::Overlay::log_area) {
         if (mode == ViewMode::terrain_3d) {
             ImGui::TextDisabled("log drainage area is drawn in 2D only");
@@ -311,7 +293,7 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
             views.flat = lm::fit_view(extent, viewport);
         }
         water_rows(renderer, map);
-        drainage_rows(renderer, map, views.mode);
+        drainage_rows(renderer, views.mode);
         return;
     }
     // A camera not yet fitted (just switched to 3D) is fitted before drawing.
@@ -323,8 +305,8 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
         switch_detail(views, state, detail);
     }
     help_marker("view", "detail");
-    exaggeration_row(views.exaggeration);
-    drainage_rows(renderer, map, views.mode);
+    scale_rows(views.exaggeration, views.look);
+    drainage_rows(renderer, views.mode);
     if (ImGui::Button("Fit (Home)")) {
         fit_camera(views, map, renderer, viewport);
     }
@@ -479,7 +461,8 @@ void switch_detail(ViewState& views, const ControlsState& state, bool on) {
 void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
     renderer.upload(map.elevation, map.water->fill, map.water->drainage.area_m2,
                     map.water->routing.receiver, map.world.uplift_factor, map.world.sediment,
-                    lm::rock_k_factor(map.world.bedrock, map.world.geology));
+                    lm::rock_k_factor(map.world.bedrock, map.world.geology),
+                    map.water->rain_m_per_yr / lm::seconds_per_year);
 }
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {

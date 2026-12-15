@@ -17,8 +17,8 @@
 //   B = (OWN's slopes, NEXT's slopes) (detail/tile.hpp)
 // They are made when detail is first drawn or adopted: 142.7 MB.
 //
-// The rivers come from the map's drainage area and flow textures, its overlay choice and
-// its river threshold.
+// The rivers come from the map's drainage area and flow textures, its discharge per area,
+// its overlay choice and its river threshold.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once
@@ -26,6 +26,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -50,6 +51,7 @@ struct DrawStats {
     // sediment that they must meet: the cells alone were drawn.
     bool no_room_on_gpu = false;
     double tiles_ms = 0.0;  // spent on choosing, making and copying them
+    std::optional<Look> rivers;  // the look they were drawn in; nothing if they were not
 };
 
 // Must be destroyed while its GL context is still current.
@@ -73,9 +75,10 @@ public:
     // map.upload().
     //
     // detail is what the uploaded map's finer ground is made from, or null to draw the
-    // cells alone (also drawn alone: DrawStats::no_room_on_gpu).
+    // cells alone (also drawn alone: DrawStats::no_room_on_gpu). look is how wide the
+    // rivers are drawn.
     DrawStats draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
-                   double exaggeration, const DetailSource* detail);
+                   double exaggeration, const DetailSource* detail, Look look);
 
     // Takes over the tiles made for the map just uploaded (FILLED in detail/tile_cache.hpp)
     // in place of all those here: filled, of detail_cache_tiles slots, and what its fill()

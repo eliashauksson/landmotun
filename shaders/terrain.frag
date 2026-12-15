@@ -7,13 +7,13 @@
 // crosses a shore has its wet vertices at the water's level and the others on
 // the ground, so the water on it slopes up towards the land.)
 //
-// Rivers, if shown, are drawn over the land only, in the water's colour and lit
-// like it, so they do not change the shorelines. They are segments from cells
-// with at least the threshold's drainage area to their receivers: one cell wide,
-// at least 1.5 pixels up to 1.2 cells per pixel, narrowing on screen beyond that. Which
-// cells have a segment, and how much of a pixel it covers, is RIVERS in
-// src/core/view3d.hpp (river_link_byte and river_coverage); change both
-// together. The 2D view (shaders/map.frag) colours whole cells instead.
+// Rivers, if shown, are drawn over the land only and lit like the water, so they do not
+// change the shorelines. They are segments from cells with at least the threshold's
+// drainage area to their receivers, as wide and as dark as their discharge says: the width
+// law; in the scenic look up to 10 times wider, and at least a line of some pixels. Which
+// cells have a segment, and how a pixel is painted, is RIVERS in src/core/view3d.hpp
+// (river_link_byte and river_paint); change both together. The 2D view (shaders/map.frag)
+// colours whole cells instead.
 //
 // Land is coloured by true elevation, from sea level to the map's highest
 // point, with steep ground turning to bare rock and ground under sediment to
@@ -30,6 +30,12 @@ layout(binding = 2) uniform sampler2D u_area;
 layout(binding = 3) uniform usampler2D u_flow;
 uniform bool u_show_rivers;
 uniform float u_river_threshold;      // m^2: rivers have at least this area
+uniform float u_discharge_per_area;   // m^3/s per m^2 of drainage area
+uniform float u_river_widening;       // the most the width law is multiplied by
+uniform float u_river_line_share;     // 1 if thin rivers are drawn as a line, else 0
+// Of the map's largest drainage area: half the law's width, cells, and the line's, pixels.
+uniform float u_river_largest_half_width_cells;
+uniform float u_river_largest_line_px;
 uniform ivec2 u_anchor_cell;          // the cell that positions are relative to
 uniform float u_dx;                   // cell size, metres
 
@@ -51,7 +57,7 @@ out vec4 out_colour;
 
 // The look (LOOK in src/core/view3d.hpp).
 uniform float u_ambient;          // light on ground facing away from the sun
-uniform vec3 u_water_colour;      // sea, lakes and rivers
+uniform vec3 u_water_colour;      // sea and lakes
 uniform float u_rock_starts_cos;  // bare rock fades in between these slope
 uniform float u_all_rock_cos;     // angles, given as their cosines
 uniform vec3 u_sand_colour;       // ground under sediment
@@ -59,9 +65,17 @@ uniform vec3 u_sand_colour;       // ground under sediment
 // The rivers' constants (RIVERS in src/core/view3d.hpp).
 uniform uint u_river_source_bit;
 uniform uint u_river_direction_mask;
-uniform float u_river_half_width_cells;
-uniform float u_river_min_half_width_px;
+uniform float u_river_width_coefficient;    // metres at 1 m^3/s
+uniform float u_river_width_exponent;
+uniform float u_river_small_discharge;      // m^3/s
+uniform float u_river_inverse_log_span;     // 1 / log(large / small discharge)
+uniform float u_river_true_width_pixel;     // metres
+uniform float u_river_small_line_px;        // half-widths
+uniform float u_river_large_line_px;
 uniform float u_river_max_cells_per_pixel;
+uniform float u_river_max_half_width_cells;
+uniform vec3 u_river_small_colour;
+uniform vec3 u_river_large_colour;
 
 // The 2D map's colour stops (src/io/preview.cpp and shaders/map.frag), here
 // from sea level to the map's highest point. Change all three together.
@@ -84,10 +98,15 @@ const ivec2 river_offsets[9] = ivec2[9](
     ivec2(0, 0), ivec2(0, 1), ivec2(1, 1), ivec2(1, 0), ivec2(1, -1),
     ivec2(0, -1), ivec2(-1, -1), ivec2(-1, 0), ivec2(-1, 1));
 
-// How much of a pixel one segment covers. from_start is the pixel's centre
-// relative to the segment's start and along runs from start to end, in cells;
-// across and up are how the position changes from one pixel to the next.
-float segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
+// The factor of the width law, with this many cells per pixel.
+float river_widening(float k) {
+    return clamp(sqrt(k * u_dx / u_river_true_width_pixel), 1.0, u_river_widening);
+}
+
+// How much of a pixel one segment covers, and its size. from_start is the pixel's centre
+// relative to the segment's start and along runs from start to end, in cells; across and
+// up are how the position changes from one pixel to the next. area is its cell's, m^2.
+vec2 segment_paint(float area, vec2 from_start, vec2 along, vec2 across, vec2 up) {
     float t = clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0);
     vec2 away = from_start - t * along;
     float d = length(away);
@@ -95,37 +114,55 @@ float segment_coverage(vec2 from_start, vec2 along, vec2 across, vec2 up) {
     // Cells per pixel along u.
     float k = max(length(vec2(dot(across, u), dot(up, u))), 1e-6);
     float capped = min(k, u_river_max_cells_per_pixel);
-    float half_width = max(u_river_half_width_cells, u_river_min_half_width_px * capped);
-    return clamp((half_width - d) / capped + 0.5, 0.0, 1.0);
+    float discharge = area * u_discharge_per_area;
+    float size = min(log(max(discharge / u_river_small_discharge, 1.0)) *
+                     u_river_inverse_log_span, 1.0);
+    float by_law = 0.5 * u_river_width_coefficient * pow(discharge, u_river_width_exponent) /
+                   u_dx;
+    float line = u_river_line_share * capped *
+                 mix(u_river_small_line_px, u_river_large_line_px, size);
+    float half_width =
+        max(min(river_widening(k) * by_law, u_river_max_half_width_cells), line);
+    return vec2(clamp(min((half_width - d) / capped + 0.5, 2.0 * half_width / capped), 0.0,
+                      1.0),
+                size);
 }
 
-// How much of this pixel the rivers cover. `at` is the pixel's centre in cells
-// from the anchor cell's centre.
-float river_coverage(vec2 at, vec2 across, vec2 up) {
+// How much of this pixel the rivers cover, and their shade. `at` is the pixel's centre in
+// cells from the anchor cell's centre.
+vec2 river_paint(vec2 at, vec2 across, vec2 up) {
     // How far any segment can reach in this pixel: k above is never more than
-    // the length of (across, up).
-    float most = min(sqrt(dot(across, across) + dot(up, up)), u_river_max_cells_per_pixel);
-    float reach = max(u_river_half_width_cells, u_river_min_half_width_px * most) + 0.5 * most;
+    // the length of (across, up), and no river is larger than the map's largest.
+    float stretch = sqrt(dot(across, across) + dot(up, up));
+    float most = min(stretch, u_river_max_cells_per_pixel);
+    float reach = max(min(river_widening(stretch) * u_river_largest_half_width_cells,
+                          u_river_max_half_width_cells),
+                      u_river_line_share * u_river_largest_line_px * most) + 0.5 * most;
     // A segment goes at most a cell from its start along each axis. Cell centres
     // are whole numbers.
     ivec2 first = max(u_anchor_cell + ivec2(ceil(at - 1.0 - reach)), ivec2(0));
     ivec2 last = min(u_anchor_cell + ivec2(floor(at + 1.0 + reach)),
                      textureSize(u_flow, 0) - 1);
     float covered = 0.0;
+    float darkest = 0.0;  // the largest coverage * size
     for (int j = first.y; j <= last.y; ++j) {
         for (int i = first.x; i <= last.x; ++i) {
             ivec2 cell = ivec2(i, j);
             uint link = texelFetch(u_flow, cell, 0).r;
-            if ((link & u_river_source_bit) == 0u ||
-                !(texelFetch(u_area, cell, 0).r >= u_river_threshold)) {
+            if ((link & u_river_source_bit) == 0u) {
+                continue;
+            }
+            float area = texelFetch(u_area, cell, 0).r;
+            if (!(area >= u_river_threshold)) {
                 continue;
             }
             vec2 along = vec2(river_offsets[link & u_river_direction_mask]);
-            covered = max(covered, segment_coverage(at - vec2(cell - u_anchor_cell), along,
-                                                    across, up));
+            vec2 paint = segment_paint(area, at - vec2(cell - u_anchor_cell), along, across, up);
+            covered = max(covered, paint.x);
+            darkest = max(darkest, paint.x * paint.y);
         }
     }
-    return covered;
+    return vec2(covered, covered > 0.0 ? darkest / covered : 0.0);
 }
 
 // The share of the sun's light on a surface with this unit normal.
@@ -146,15 +183,17 @@ float haze_amount() {
 
 void main() {
     // Taken here: derivatives are undefined inside a branch that neighbouring
-    // pixels may not share. x and y are true metres, whatever the exaggeration.
+    // pixels may not share. x and y are true metres, whatever the exaggeration. Fine, the
+    // pixel's own: a scenic river's width follows them, and over a wide one the difference
+    // within a block of pixels would show.
     vec2 at = v_position.xy / u_dx;
-    vec2 across = dFdx(at);
-    vec2 up = dFdy(at);
+    vec2 across = dFdxFine(at);
+    vec2 up = dFdyFine(at);
 
     const vec3 flat_normal = vec3(0.0, 0.0, 1.0);
     vec3 albedo = u_water_colour;
     vec3 normal = flat_normal;
-    float river = 0.0;
+    vec2 river = vec2(0.0);
     if (!(v_water_depth > 0.0)) {
         // How steep the ground really is, whatever the exaggeration.
         float cos_slope = inversesqrt(dot(v_slope, v_slope) + 1.0);
@@ -164,9 +203,10 @@ void main() {
         // The light follows the surface as drawn.
         normal = normalize(vec3(-u_exaggeration * v_slope, 1.0));
         if (u_show_rivers) {
-            river = river_coverage(at, across, up);
+            river = river_paint(at, across, up);
         }
     }
-    vec3 colour = mix(albedo * lit(normal), u_water_colour * lit(flat_normal), river);
+    vec3 river_colour = mix(u_river_small_colour, u_river_large_colour, river.y);
+    vec3 colour = mix(albedo * lit(normal), river_colour * lit(flat_normal), river.x);
     out_colour = vec4(mix(colour, u_haze_colour, haze_amount()), 1.0);
 }

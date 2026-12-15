@@ -51,9 +51,18 @@ void set_look(GLuint program) {
     set("u_sand_full", sand_full_m);
     glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
     glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
-    set("u_river_half_width_cells", river_half_width_cells);
-    set("u_river_min_half_width_px", river_min_half_width_px);
+    set("u_river_width_coefficient", river_width_coefficient_m);
+    set("u_river_width_exponent", river_width_exponent);
+    set("u_river_small_discharge", river_small_discharge_m3_s);
+    set("u_river_inverse_log_span",
+        1.0 / std::log(river_large_discharge_m3_s / river_small_discharge_m3_s));
+    set("u_river_true_width_pixel", river_true_width_pixel_m);
+    set("u_river_small_line_px", river_small_line_px);
+    set("u_river_large_line_px", river_large_line_px);
     set("u_river_max_cells_per_pixel", river_max_cells_per_pixel);
+    set("u_river_max_half_width_cells", river_max_half_width_cells);
+    set_vec3(program, "u_river_small_colour", colour(river_small_colour));
+    set_vec3(program, "u_river_large_colour", colour(river_large_colour));
     glProgramUniform1i(program, uniform("u_patch_quads"), patch_quads);
     set("u_slide_start", slide_start);
     set("u_slide_end", slide_end);
@@ -187,7 +196,7 @@ HeightRange drawn_heights(const MapRenderer& map, double exaggeration) {
 
 DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
                                 ViewportPx viewport, double exaggeration,
-                                const DetailSource* detail) {
+                                const DetailSource* detail, Look look) {
     if (map.elevation_texture() == 0) {
         drawn_.clear();
         return {};
@@ -258,6 +267,17 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
     glProgramUniform1f(program, uniform("u_river_threshold"),
                        static_cast<float>(map.river_threshold_m2()));
+    const double discharge = map.discharge_per_m2();
+    const double largest = map.max_drainage_area_m2() * discharge;  // m^3/s
+    glProgramUniform1f(program, uniform("u_discharge_per_area"), static_cast<float>(discharge));
+    glProgramUniform1f(program, uniform("u_river_widening"),
+                       static_cast<float>(river_widest_factor(look)));
+    glProgramUniform1f(program, uniform("u_river_line_share"),
+                       static_cast<float>(river_line_share(look)));
+    glProgramUniform1f(program, uniform("u_river_largest_half_width_cells"),
+                       static_cast<float>(river_true_half_width_cells(largest, extent.dx)));
+    glProgramUniform1f(program, uniform("u_river_largest_line_px"),
+                       static_cast<float>(river_line_half_width_px(largest)));
     const SunDirection sun =
         sun_direction(hillshade_default_azimuth_deg, hillshade_default_altitude_deg);
     glProgramUniform3f(program, uniform("u_sun"), static_cast<float>(sun.east),
@@ -308,7 +328,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
             .detail = frame.stats,
             .tiles_cached = tiles_.size(),
             .no_room_on_gpu = no_room_on_gpu,
-            .tiles_ms = tiles_ms};
+            .tiles_ms = tiles_ms,
+            .rivers = rivers ? std::optional(look) : std::nullopt};
 }
 
 }  // namespace lm

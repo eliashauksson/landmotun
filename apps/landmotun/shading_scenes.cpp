@@ -14,9 +14,6 @@ namespace {
 // Cells of every scene but the mesh's, along each side.
 constexpr int side = 48;
 
-// A river cell's drainage area, far above the threshold; the others have 1 m^2.
-constexpr double river_area_m2 = 1e6;
-
 // A dry scene of nx x ny cells whose ground is height(i, j). No cell drains.
 template <typename Height>
 Scene dry_scene(const char* name, int nx, int ny, double dx, Height height) {
@@ -48,10 +45,10 @@ void make_lake(Scene& scene, int i, int j, double level_m) {
     scene.fill.lake_depth(i, j) = level_m - scene.z(i, j);
 }
 
-// A river of `cells` segments from (i, j), each going (di, dj).
-void add_river(Scene& scene, int i, int j, int di, int dj, int cells) {
+// A river of `cells` segments from (i, j), each going (di, dj), with this discharge.
+void add_river(Scene& scene, double discharge_m3_s, int i, int j, int di, int dj, int cells) {
     for (int k = 0; k < cells; ++k, i += di, j += dj) {
-        scene.area_m2(i, j) = river_area_m2;
+        scene.area_m2(i, j) = discharge_m3_s / scene_discharge_per_m2;
         scene.receiver(i, j) = static_cast<std::uint32_t>(scene.z.index(i + di, j + dj));
     }
     scene.rivers = true;
@@ -119,25 +116,75 @@ Scene water_scene() {
     return scene;
 }
 
-// The river coverage, on flat ground: a straight river, a diagonal one and one
-// leaving a lake, seen close (a cell is many pixels), from where the minimum
-// width in pixels applies, and from beyond the cap on cells per pixel.
+// The river paint, on flat ground: a river that another joins and makes wider, one that
+// the scenic look draws at the width cap, one leaving a lake and under the last, and one
+// below the scale of sizes. Seen in both looks from near, where they are the same, from
+// where a pixel is some metres and the scenic factor between 1 and 10, and from beyond
+// the cap on cells per pixel. None is so large that the accurate look has to search as far
+// as the scenic one.
 Scene river_scene() {
-    Scene scene = dry_scene("river coverage", side, side, 10.0, [](int, int) { return 20.0; });
+    Scene scene = dry_scene("river paint", side, side, 30.0, [](int, int) { return 20.0; });
     for (int j = 22; j < 27; ++j) {
         for (int i = 8; i < 14; ++i) {
             make_lake(scene, i, j, 21.0);
         }
     }
-    add_river(scene, 40, 10, -1, 0, 34);
-    add_river(scene, 42, 42, -1, -1, 22);
-    add_river(scene, 13, 24, 1, 0, 20);  // out of the lake
-    add_river(scene, 9, 24, 1, 0, 4);    // inside it: no segments
-    SceneView far = view_of(scene, 23.5, 23.5, 20.0, 0.0, 75.0, 1300.0);
+    add_river(scene, 0.8, 42, 12, -1, 0, 18);
+    add_river(scene, 0.25, 36, 24, -1, -1, 12);
+    add_river(scene, 1.05, 24, 12, -1, 0, 18);  // where they have joined
+    add_river(scene, 20.0, 42, 42, -1, -1, 22);
+    add_river(scene, 0.1, 13, 24, 1, 0, 20);  // out of the lake
+    add_river(scene, 0.1, 9, 24, 1, 0, 4);    // inside it: no segments
+    add_river(scene, 0.01, 10, 5, 1, 0, 25);
+    SceneView steep = view_of(scene, 23.5, 23.5, 20.0, 0.0, 75.0, 1900.0);
+    steep.viewport = {200, 150};
+    SceneView far = view_of(scene, 23.5, 23.5, 20.0, 0.0, 75.0, 3600.0);
     far.viewport = {100, 75};
-    scene.views = {view_of(scene, 14.0, 22.0, 20.0, 30.0, 50.0, 180.0),
-                   view_of(scene, 23.5, 23.5, 20.0, 0.0, 40.0, 700.0), far};
-    scene.needs = {Branch::river, Branch::river_capped, Branch::water};
+    for (SceneView view : {view_of(scene, 24.0, 13.0, 20.0, 30.0, 50.0, 200.0),
+                           view_of(scene, 23.5, 23.5, 20.0, 0.0, 40.0, 1450.0), steep, far}) {
+        for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
+            view.look = look;
+            scene.views.push_back(view);
+        }
+    }
+    scene.needs = {Branch::river,         Branch::river_capped,    Branch::river_line,
+                   Branch::river_law,     Branch::river_widened,   Branch::river_width_cap,
+                   Branch::water};
+    return scene;
+}
+
+// Rivers the scenic look widens by its whole factor, from 120 m a pixel, wider than their
+// line and narrower than the cap.
+Scene scenic_far_scene() {
+    Scene scene = dry_scene("scenic from afar", side, side, 100.0, [](int, int) { return 20.0; });
+    add_river(scene, 24.0, 42, 14, -1, 0, 36);
+    add_river(scene, 20.0, 42, 34, -1, 0, 36);
+    SceneView view = view_of(scene, 23.5, 23.5, 20.0, 0.0, 85.0, 10900.0);
+    view.viewport = {100, 75};
+    view.look = lm::Look::scenic;
+    scene.views = {view};
+    scene.needs = {Branch::river, Branch::river_widened};
+    return scene;
+}
+
+// Only small rivers, from as far: the scenic look draws them as lines, which then decide
+// how far a pixel searches.
+Scene scenic_lines_scene() {
+    Scene scene = scenic_far_scene();
+    scene.name = "scenic lines from afar";
+    scene.area_m2.fill(0.0);
+    add_river(scene, 1.0, 42, 14, -1, 0, 36);
+    add_river(scene, 0.1, 42, 34, -1, 0, 36);
+    scene.needs = {Branch::river, Branch::river_line};
+    return scene;
+}
+
+// A river beyond the scale of sizes, and at the width cap by the law alone.
+Scene large_river_scene() {
+    Scene scene = dry_scene("largest river", side, side, 30.0, [](int, int) { return 20.0; });
+    add_river(scene, 3000.0, 40, 30, -1, 0, 34);
+    scene.views = {view_of(scene, 23.5, 23.5, 20.0, 0.0, 40.0, 1450.0)};
+    scene.needs = {Branch::river, Branch::river_width_cap};
     return scene;
 }
 
@@ -342,6 +389,8 @@ Scene filled_scene() {
 }  // namespace
 
 std::vector<Scene> shading_scenes() {
-    return {slopes_scene(), water_scene(),   river_scene(),  haze_scene(), mesh_scene(),
-            sediment_scene(), fine_scene(), missing_scene(), filled_scene(), depth_scene()};
+    return {slopes_scene(),   water_scene(),  river_scene(), scenic_far_scene(), scenic_lines_scene(),
+            large_river_scene(),
+            haze_scene(),     mesh_scene(),   sediment_scene(), fine_scene(),
+            missing_scene(),  filled_scene(), depth_scene()};
 }

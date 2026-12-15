@@ -273,7 +273,7 @@ Decided by the user, 2026-12-10: proposals 1 to 8 are accepted and written into 
 | C49 | Meander cost estimates of 20-30 min and 11-14 h per Myr under different assumptions; Paris's timings at 8,000 points give about a day | Arithmetic; Paris Table 2 | partly: arithmetic yes; neither is a measurement of our code |
 | C50 | No source found couples a moving line to a one-receiver raster tree or closes its budget | Search | partly: agrees with the research notes; the search was limited |
 | C51 | Belt width over time from lateral capacity, bank height, depth, channel width and a fitted constant; `a·h/(2Cf)`, `a` 40-50 | Turowski et al. 2025, Eqs. 1-4, 43, sect. 2.3, 3 | partly: the Camporeale form is second-hand |
-| C52 | Rivers on our map are about tens of metres to 100 m wide | Research agent's estimate | no: from memory; no width law researched |
+| C52 | Rivers on our map are about tens of metres to 100 m wide | Research agent's estimate | no: from memory. S46e has since researched a width law (`docs/research/s46e-river-width.md`): 66 m for the default map's largest river, 12 m at 3 m³/s |
 | C53 | Grid cells of one width record fragments of bank history; 0.4 W is closer but differs where bank strength varies | Limaye & Lamb 2013, Fig. 5 and para. 38-40 | yes |
 | C54 | Wavelength 7-15 W (summary 7-12); radius 2-3 W; migration fits | Leopold & Wolman 1957, Fig. 45; 1960; Greenberg & Ganti 2024, sect. 4.1 | partly: radius from abstracts; the unvegetated fit differs between text and figure |
 | C55 | Our runout keeps `1 − (S/Ls)²`; HyLands Eq. 12 is `L = dx/(1 − (S/Sc)²)` | `src/sim/landslides.hpp`, RUNOUT; Campforts et al. 2020, p. 3869 | partly: HyLands does not state the deposit width; one cell is our reading |

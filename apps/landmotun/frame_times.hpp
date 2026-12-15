@@ -6,8 +6,8 @@
 // the copy to the window, Dear ImGui, the swap and vsync, so the app's own frame
 // takes longer. Needs a GPU; compare figures of a release build only.
 //
-// Each camera is measured with the cells alone and with the ground between them, whose
-// tiles are made anew for it. Then what those tiles cost: the time of a frame's, and
+// Each camera is measured in both looks (lm::Look), with the cells alone and with the
+// ground between them, whose tiles are made anew for it. Then what those tiles cost: the time of a frame's, and
 // how turning and the wheel keep up. Last, how fast the map plays (run_times.hpp).
 #pragma once
 

@@ -46,14 +46,19 @@ TEST_CASE("flip_rows rejects sizes that do not match the buffer") {
     CHECK_THROWS_AS(lm::flip_rows(pixels, 2, -2, -3), std::invalid_argument);
 }
 
-TEST_CASE("a screenshot's name gives the time, the view and the exaggeration") {
+TEST_CASE("a screenshot's name gives the time, the view, the exaggeration and the look") {
     const std::tm time = some_time();
-    CHECK(lm::screenshot_file_name(time, false, 1.0) == "landmotun-20260105-070309.png");
+    CHECK(lm::screenshot_file_name(time, false, 1.0, false) == "landmotun-20260105-070309.png");
     // The 2D map has no exaggeration.
-    CHECK(lm::screenshot_file_name(time, false, 5.0) == "landmotun-20260105-070309.png");
-    CHECK(lm::screenshot_file_name(time, true, 1.0) == "landmotun-20260105-070309-3d.png");
-    CHECK(lm::screenshot_file_name(time, true, 5.0) == "landmotun-20260105-070309-3d-ve5.0.png");
-    CHECK(lm::screenshot_file_name(time, true, 1.1) == "landmotun-20260105-070309-3d-ve1.1.png");
+    CHECK(lm::screenshot_file_name(time, false, 5.0, true) == "landmotun-20260105-070309.png");
+    CHECK(lm::screenshot_file_name(time, true, 1.0, false) == "landmotun-20260105-070309-3d.png");
+    CHECK(lm::screenshot_file_name(time, true, 5.0, false) == "landmotun-20260105-070309-3d-ve5.0.png");
+    CHECK(lm::screenshot_file_name(time, true, 1.1, false) ==
+          "landmotun-20260105-070309-3d-ve1.1.png");
+    CHECK(lm::screenshot_file_name(time, true, 1.0, true) ==
+          "landmotun-20260105-070309-3d-scenic.png");
+    CHECK(lm::screenshot_file_name(time, true, 2.0, true) ==
+          "landmotun-20260105-070309-3d-ve2.0-scenic.png");
 }
 
 TEST_CASE("unused_path does not offer an existing file") {

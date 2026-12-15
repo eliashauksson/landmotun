@@ -202,6 +202,13 @@ constexpr std::array table = {
                 "each picture, so close to the ground its pictures come less often. Off "
                 "draws the cells alone, and gives the fastest run. The probe always reads the "
                 "cells."},
+    SettingHelp{"view", "look", "", control,
+                "3D view only: how wide rivers are drawn. accurate: as wide as rivers of "
+                "their discharge are (7.2 m at 1 m^3/s, growing with its square root; below "
+                "about 1 m^3/s that is an extrapolation), so from afar most fade out. "
+                "scenic: the same close up, up to 10 times wider from afar, and a river "
+                "thinner than a line of 1.5 to 3 pixels is drawn as that line. None is drawn "
+                "wider than 3.6 cells. It changes the picture, not the world."},
     SettingHelp{"view", "Show sea and lakes", "", control,
                 "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
                 "with water hidden it starts at the lowest ground. The 3D view always "
@@ -209,7 +216,9 @@ constexpr std::array table = {
     SettingHelp{"view", "overlay", "", control,
                 "What is drawn over the ground. The drainage overlays never draw on sea. rivers: where "
                 "it is at least the river threshold; 2D colours those cells, 3D draws "
-                "lines downstream from them on dry ground, a lake's outflow included. log "
+                "lines downstream from them on dry ground, a lake's outflow included, "
+                "wider and darker the more water they carry (see look; widths below about "
+                "1 m^3/s are an extrapolation). log "
                 "drainage area: every cell coloured by the logarithm of its area, from one "
                 "cell to the map's largest; 2D only, 3D then draws no overlay. In 2D, "
                 "shown water hides the overlay on lakes. uplift factor: the world's uplift "

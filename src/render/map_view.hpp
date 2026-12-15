@@ -104,10 +104,14 @@ public:
     // uplift_factor is the world's map, on the same grid, or empty. sediment is
     // the thickness in metres, on the same grid. k_factor is rock_k_factor of the
     // world (sim/geology.hpp), on the same grid, or empty for uniform rock.
+    // discharge_per_m2 is the discharge of a square metre of drainage area at the
+    // world's rain (DISCHARGE in sim/drainage.hpp), m^3/s: finite and not negative, else
+    // std::invalid_argument.
     void upload(const Field2D<double>& z, const DepressionFill& fill,
                 const Field2D<double>& drainage_area_m2,
                 const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor,
-                const Field2D<double>& sediment, const Field2D<double>& k_factor);
+                const Field2D<double>& sediment, const Field2D<double>& k_factor,
+                double discharge_per_m2);
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
@@ -131,6 +135,8 @@ public:
 
     // The uploaded map's largest drainage area, m^2. 0 before upload().
     double max_drainage_area_m2() const { return area_max_; }
+    // As given to upload(), for the widths of the 3D view's rivers. 0 before it.
+    double discharge_per_m2() const { return discharge_per_m2_; }
 
     // The uploaded map's grid and elevation range. All zero before upload().
     const MapExtent& extent() const { return extent_; }
@@ -227,6 +233,7 @@ private:
     double z_min_ = 0.0;
     double z_max_ = 0.0;
     double area_max_ = 0.0;
+    double discharge_per_m2_ = 0.0;
     std::uint64_t generation_ = 0;
 };
 
