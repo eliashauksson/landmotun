@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-The accuracy review (between S46e and speed step 2) is complete on the branch `docs/accuracy-review` and waits for the user's approval to merge (2026-12-15). `docs/studies/accuracy-review.md` has what was found ("The findings in short"), the ranking and what the user chose: three fixes before speed step 2, AF1 (rivers and hillsides on separate cells), AF2 (the values set again) and AF3 (the sea loses a share), drafted in `IMPLEMENTATION.md`. D3 was reworded (`PLAN.md`). S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
+The accuracy review (between S46e and speed step 2) is done and merged (approved 2026-12-15). `docs/studies/accuracy-review.md` has what was found ("The findings in short"), the ranking and what the user chose: three fixes before speed step 2, AF1 (rivers and hillsides on separate cells), AF2 (the values set again) and AF3 (the sea loses a share), drafted in `IMPLEMENTATION.md`. D3 was reworded (`PLAN.md`). S46e (river widths, accurate and scenic), the eighth step of M4d, is done and merged. M4b is complete (tag `m4b`), though rivers on plains still do not merge. E1 and M0 to M4 are complete.
 
 ## Done
 
@@ -82,6 +82,7 @@ The accuracy review (between S46e and speed step 2) is complete on the branch `d
 - S46d: a playing run is drawn with detail: the worker makes each picture's tiles from the picture's own map, and the app shows both in the same frame (`session/sim_thread.hpp`, DETAIL and RARER; `detail/tile_cache.hpp`, FILLED). It costs rarer pictures, never coarser ground. `--frame-times` also plays the map. 569 tests. Approved 2026-12-14.
 - S46e: rivers in 3D are as wide and as dark as their discharge says (`w = 7.2 Q^0.5`; WIDTH LAW and PAINT in `core/view3d.hpp`), in two looks chosen in the 3D panel: accurate, true widths that fade out from afar, and scenic, with which the app starts, up to 10 times wider from afar and at least a line of 1.5 to 3 px. 578 tests. Approved 2026-12-15.
 - M4d: braided gravel beds added to S47 and S48 at the user's request (documents only): where a valley has room, a river that would braid gets a gravel bed with several threads, made up from the world. M4d still has 15 steps. 578 tests (not run again). Approved 2026-12-15.
+- Accuracy review (between S46e and speed step 2): 45 shortcuts ranked by their effect, from 68 runs and the published sources (`docs/studies/accuracy-review.md`). The largest error: hillside rock is laid on the rivers' beds and the river law acts on every cell, so finer cells give ever higher land. Three fixes chosen and drafted, AF1 to AF3; D3 reworded (`PLAN.md`). No simulation code or default changed. 578 tests. Approved 2026-12-15.
 
 ## Not yet checked
 
@@ -208,7 +209,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The user's approval of the accuracy review and of the drafts of AF1 to AF3, then the merge of `docs/accuracy-review`. Then the plan session of AF1 (Fable; `IMPLEMENTATION.md`, AF1), then AF2, AF3, speed step 2 and S47. The review's runs are in `out/accuracy/` (`tables.md`, `cells.md`; 31 GB, not committed); AF1's ladder is compared with them, so keep them until AF2 is done; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+The plan session of AF1, rivers and hillsides on separate cells (Fable; `IMPLEMENTATION.md`, AF1), then AF2, AF3, speed step 2 and S47. The review's runs are in `out/accuracy/` (`tables.md`, `cells.md`; 31 GB, not committed); AF1's ladder is compared with them, so keep them until AF2 is done; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
