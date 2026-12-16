@@ -18,8 +18,8 @@
 //      F grows with the area and with 1 / d, so without deposition nothing later
 //      can overflow. For n != 1, the same with G in place of F: G finite and
 //      G * (2 * the largest |ground after uplift|)^n finite, with d = dx.
-//      Also the two delta slopes, the delta roughness and the three landslide slopes within their
-//      limits (core/config.hpp), and rock layers that pass check_geology
+//      Also the two delta slopes, the delta roughness, the delta share and the three
+//      landslide slopes within their limits (core/config.hpp), and rock layers that pass check_geology
 //      (sim/geology.hpp).
 //      Also hillslope.diffusivity_m2_per_yr finite and >= 0, and, when diffusion
 //      runs (d_dt_m2 != 0, step 4), nothing that diffusion_substeps
@@ -80,8 +80,8 @@
 //      debris gave beyond the room of a lake leaves.
 //   4b. If erosion, diffusion or landslides ran, DELTAS (sim/deltas.hpp): what
 //      the rivers' flux (step 3), creep (step 4), debris (step 4s) and handed rock
-//      (step 4t) brought to the sea's mouth cells is placed as fans in the sediment of the sea of
-//      step 1.
+//      (step 4t) brought to the sea's mouth cells is placed, up to the share that the
+//      sea keeps, as fans in the sediment of the sea of step 1.
 //   5. time_s += dt_s.
 // Time is built up by addition, so a run in one piece and the same run saved
 // and continued between two steps do the same additions.
@@ -127,7 +127,8 @@
 //            the sea and outlet cells, and what PASSING DOWN brought to base
 //            level (sim/channels.hpp). MINUS what the deltas keep of all that (each step's
 //            term is negative): what is left is what the map's edges took, what
-//            fans carried there (sim/deltas.hpp), the excess of lakes, and the
+//            fans carried there or had no sea left for, the share that the sea does
+//            not keep (sim/deltas.hpp), the excess of lakes, and the
 //            mouths whose V was not above 0. What lakes and deltas keep stays in
 //            the storage: it is not an output.
 // The ledger catches a cell whose height changed without being recorded. It
@@ -208,7 +209,10 @@ struct StepReport {
     std::size_t river_cells = 0;
     std::size_t hillside_cells = 0;
     double delta_m3 = 0.0;         // what deltas kept, m^3 (taken off the outputs)
-    double delta_export_m3 = 0.0;  // what fans put on outlet cells, m^3 (an output)
+    double delta_export_m3 = 0.0;  // what fans put on outlet cells or had no sea left
+                                   // for, m^3 (an output)
+    double delta_bypass_m3 = 0.0;  // the share the sea does not keep, m^3 (an output)
+    std::size_t shut_in_fans = 0;  // fans with no sea left to spread to
     double rounding_m3 = 0.0;  // the step's part "Cells" of the ledger's limit, m^3
     std::int64_t substeps = 0;  // of diffusion; 0 if it did not run
     int passes = 0;             // of erosion; 0 if it did not run
@@ -277,6 +281,8 @@ struct RunResult {
     CompensatedSum diffusion_out_m3;
     CompensatedSum delta_m3;  // kept by deltas, taken off the ledger's outputs
     CompensatedSum delta_export_m3;
+    CompensatedSum delta_bypass_m3;
+    std::size_t shut_in_fans = 0;         // over all steps
     CompensatedSum slide_cut_m3;
     CompensatedSum slide_deposited_m3;
     CompensatedSum slide_lake_m3;

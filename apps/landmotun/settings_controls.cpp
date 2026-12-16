@@ -103,6 +103,7 @@ void process_rows(lm::Config& settings, bool run_locked) {
     number_row("delta", "topset_slope", settings.delta.topset_slope);
     number_row("delta", "foreset_slope", settings.delta.foreset_slope);
     number_row("delta", "roughness", settings.delta.roughness);
+    number_row("delta", "kept_share", settings.delta.kept_share);
     ImGui::EndDisabled();
 
     ImGui::SeparatorText("Landslide settings");

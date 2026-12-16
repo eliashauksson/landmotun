@@ -144,10 +144,11 @@ constexpr std::array table = {
                 "while playing."},
 
     SettingHelp{"delta", "topset_slope", "", RealRange{min_delta_slope, false, max_topset_slope},
-                "What rivers and creep bring to the sea stays there as a delta around "
-                "each mouth. This is the slope of its top, rising inland from the new "
-                "shoreline. A sea cell filled above sea level is land from the next "
-                "step. What a delta puts on the cells of an outlet edge leaves the map. "
+                "What rivers, creep and slides bring to the sea is laid down as a delta "
+                "around each mouth, as far as kept_share lets it. This is the slope of its "
+                "top, rising inland from the new shoreline. A sea cell filled above sea "
+                "level is land from the next step. What a delta puts on the cells of an "
+                "outlet edge leaves the map, and so does what it has no sea left for. "
                 "Used by Play and Step; locked while playing."},
     SettingHelp{"delta", "foreset_slope", "", RealRange{min_delta_slope, false, max_foreset_slope},
                 "Slope of a delta's front, falling from the shoreline to the sea floor. "
@@ -158,6 +159,12 @@ constexpr std::array table = {
                 "offset of up to this many times the top's drop across one cell, so "
                 "rivers on the new land wind instead of running straight. 0 gives smooth "
                 "cones. Used by Play and Step; locked while playing."},
+    SettingHelp{"delta", "kept_share", "", RealRange{0.0, false, 1.0},
+                "The share of what reaches a river mouth that stays there as a delta. The "
+                "rest leaves the map, as the mud that a real sea carries away. Real coasts "
+                "keep a quarter to four fifths. A lower value makes the sea last longer; 1 "
+                "keeps all that the deltas have room for. Used by Play and Step; locked "
+                "while playing."},
 
     SettingHelp{"landslides", "sediment_slope", "", RealRange{0.0, false, max_landslide_slope},
                 "The steepest slope (height over distance between neighbouring cells) that "

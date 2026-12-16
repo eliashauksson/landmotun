@@ -35,6 +35,8 @@ bool is_outlet(std::uint32_t c, int nx, int ny, const BoundaryConfig& boundary) 
 struct FanTotals {
     CompensatedSum placed_m;
     CompensatedSum export_m;
+    CompensatedSum bypass_m;
+    std::size_t shut_in = 0;
     double rounding_m = 0.0;  // a bound, so a plain sum is enough
     double largest_rest = 0.0;
 };
@@ -55,12 +57,17 @@ public:
           space_(space),
           width_(static_cast<std::uint32_t>(bedrock.nx())) {}
 
-    // FILL and DEPOSITS for one source of volume v at cell m.
+    // THE SHARE, FILL and DEPOSITS for one source of volume v at cell m.
     void place(std::uint32_t m, double v, FanTotals& totals) {
+        const double kept = delta_.kept_share * v;
+        totals.bypass_m.add(v - kept);
+        if (!(kept > 0.0)) {
+            return;
+        }
         mouth_i_ = m % width_;
         mouth_j_ = m / width_;
-        grow(m, v);
-        deposit(v, totals);
+        grow(m, kept);
+        deposit(v, kept, totals);
         for (const std::uint32_t c : space_.queued) {
             space_.is_queued[c] = 0;
         }
@@ -131,9 +138,11 @@ private:
         return is_outlet(c, bedrock_.nx(), bedrock_.ny(), boundary_);
     }
 
-    // FILL: finds the covered cells, R* and whether there is a LAST CELL.
-    void grow(std::uint32_t mouth, double v) {
+    // FILL for a fan of volume kept, the K of THE SHARE: finds the covered cells, R*,
+    // whether there is a LAST CELL and whether the fan is SHUT IN.
+    void grow(std::uint32_t mouth, double kept) {
         partial_last_ = false;
+        shut_in_ = false;
         queue_entry(mouth, ground(mouth), -std::numeric_limits<double>::infinity());
         double r_now = space_.events.front().r;
         double v_now = 0.0;
@@ -146,8 +155,9 @@ private:
         while (!space_.events.empty()) {
             const FanEvent event = space_.events.front();
             const double at = v_now + rate() * (event.r - r_now);
-            if (!(at < v)) {
-                break;
+            if (!(at < kept)) {
+                r_end_ = r_now + (kept - v_now) / rate();
+                return;
             }
             std::pop_heap(space_.events.begin(), space_.events.end(), later);
             space_.events.pop_back();
@@ -165,7 +175,7 @@ private:
             const double jump = event.r > entry_radius(event.floor, d)
                                     ? std::max(0.0, surface(r_now, d) - event.floor)
                                     : 0.0;
-            if (v_now + jump >= v) {
+            if (v_now + jump >= kept) {
                 partial_last_ = true;
                 r_end_ = r_now;
                 return;
@@ -181,11 +191,13 @@ private:
                 queue_neighbours(c, r_now);
             }
         }
-        r_end_ = r_now + (v - v_now) / rate();
+        shut_in_ = true;
+        r_end_ = r_now;
     }
 
-    // DEPOSITS into the sediment, and off the map at outlet cells.
-    void deposit(double v, FanTotals& totals) {
+    // DEPOSITS into the sediment, and off the map at outlet cells and from a SHUT IN
+    // fan: v is the source's V, kept its K.
+    void deposit(double v, double kept, FanTotals& totals) {
         const std::vector<std::uint32_t>& covered = space_.covered;
         std::vector<double>& dep = space_.deposit;
         dep.resize(covered.size());
@@ -205,14 +217,19 @@ private:
                 largest = k;
             }
         }
-        const double rest = v - sum.value();
-        const std::size_t target = partial_last_ && rest >= 0.0 ? partial : largest;
-        dep[target] = std::max(0.0, dep[target] + rest);
-        if (!partial_last_) {  // else rest is that cell's own share
-            totals.largest_rest = std::max(totals.largest_rest, std::abs(rest) / v);
+        const double rest = kept - sum.value();
+        const bool rest_leaves = shut_in_ && rest > 0.0;
+        double rounding = 4.0 * unit_roundoff * v + half_spacing(rest);
+        if (!rest_leaves) {
+            const std::size_t target = partial_last_ && rest >= 0.0 ? partial : largest;
+            dep[target] = std::max(0.0, dep[target] + rest);
+            rounding += half_spacing(dep[target]);
         }
-        totals.rounding_m +=
-            4.0 * unit_roundoff * v + half_spacing(rest) + half_spacing(dep[target]);
+        totals.rounding_m += rounding;
+        if (!partial_last_ && !shut_in_) {  // else rest is a share of the volume
+            totals.largest_rest = std::max(totals.largest_rest, std::abs(rest) / kept);
+        }
+        totals.shut_in += shut_in_ ? 1 : 0;
 
         CompensatedSum exported;
         const auto sediment = sediment_.values();
@@ -228,7 +245,10 @@ private:
                 totals.rounding_m += half_spacing(sediment[c]);
             }
         }
-        totals.placed_m.add(v - exported.value());
+        if (rest_leaves) {
+            exported.add(rest);
+        }
+        totals.placed_m.add(kept - exported.value());
         totals.export_m.add(exported.value());
     }
 
@@ -245,6 +265,7 @@ private:
     std::uint32_t mouth_i_ = 0;
     std::uint32_t mouth_j_ = 0;
     bool partial_last_ = false;
+    bool shut_in_ = false;
     double r_end_ = 0.0;
 };
 
@@ -310,6 +331,9 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
     if (!(std::isfinite(delta.roughness) && delta.roughness >= 0.0)) {
         throw std::invalid_argument("fill_deltas: the roughness must be finite and 0 or more");
     }
+    if (!(delta.kept_share >= 0.0 && delta.kept_share <= 1.0)) {
+        throw std::invalid_argument("fill_deltas: the kept share must be 0 to 1");
+    }
     std::vector<std::size_t>& order = mouths.space.order;
     order.clear();
     for (std::size_t k = 0; k < mouths.cells.size(); ++k) {
@@ -332,8 +356,13 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
         fan.place(mouths.cells[k], mouths.volume_m[k], totals);
     }
     const double dx2 = bedrock.dx() * bedrock.dx();
-    return {totals.placed_m.value() * dx2, totals.export_m.value() * dx2,
-            totals.rounding_m * dx2, order.size(), totals.largest_rest};
+    return {.placed_m3 = totals.placed_m.value() * dx2,
+            .export_m3 = totals.export_m.value() * dx2,
+            .bypass_m3 = totals.bypass_m.value() * dx2,
+            .rounding_m3 = totals.rounding_m * dx2,
+            .sources = order.size(),
+            .shut_in = totals.shut_in,
+            .largest_rest = totals.largest_rest};
 }
 
 }  // namespace lm

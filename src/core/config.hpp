@@ -139,6 +139,9 @@ struct DeltaConfig {
     // cell's offset is within roughness * topset_slope * dx (ROUGHNESS,
     // sim/deltas.hpp). 0 gives smooth cones.
     double roughness = 0.0;
+    // The share of what reaches a river mouth that the sea keeps, no unit, 0..1; the
+    // rest leaves the map (THE SHARE, sim/deltas.hpp).
+    double kept_share = 1.0;
 
     bool operator==(const DeltaConfig&) const = default;
 };

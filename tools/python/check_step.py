@@ -5,7 +5,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-lake-river] [--expect-lake-creep] [--expect-full-lake]
            [--expect-base-exit-lake] [--expect-delta] [--expect-delta-land]
            [--expect-delta-edge]
-           [--expect-delta-floor] [--expect-full-cover] [--expect-part-cover]
+           [--expect-delta-floor] [--expect-delta-shut-in] [--expect-full-cover] [--expect-part-cover]
            [--expect-hard-rock] [--expect-soft-rock] [--expect-hard-rock-part-cover]
            [--expect-cover-split] [--expect-split-into-harder] [--expect-split-into-softer]
            [--expect-split-twice] [--expect-split-deposit]
@@ -36,7 +36,7 @@ src/sim/geology.hpp
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
 src/sim/channels.hpp (RIVER CELLS, WHAT EACH STAGE DOES, THE HAND-OVER, PASSING DOWN),
 src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
-src/sim/deltas.hpp (SOURCES, ORDER, SHAPE, FILL, DEPOSITS), not translated from
+src/sim/deltas.hpp (SOURCES, THE SHARE, ORDER, SHAPE, FILL, DEPOSITS), not translated from
 the C++. It reuses the fill, the D8 routing and
 the drainage of check_routing.py, which is itself a second implementation (see its
 docstring). What it does differently from the headers' wording:
@@ -248,6 +248,7 @@ STATS = (
     "delta fans held back at an outlet cell",
     "delta fans with an edge floor raised",
     "delta fans with a partly covered last cell",
+    "delta fans shut in",
     "delta fans with a switch of slope",
     "sea cells raised above sea level",
 )
@@ -393,6 +394,7 @@ EXPECTATIONS = {
     "delta": ("delta sources", 1, "no delta source"),
     "delta_land": ("sea cells raised above sea level", 1, "no sea cell raised above sea level"),
     "delta_floor": ("delta fans with an edge floor raised", 1, "no edge floor was raised"),
+    "delta_shut_in": ("delta fans shut in", 1, "no fan shut in with a rest that leaves the map"),
     "delta_edge": (
         "delta fans held back at an outlet cell",
         1,
@@ -432,7 +434,8 @@ def main() -> int:
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
         f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, D {case.diffusivity!r} m2/yr, delta slopes "
-        f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}"
+        f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}, "
+        f"kept share {case.kept_share!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
     for label, number in stats.items():

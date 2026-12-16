@@ -182,7 +182,8 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
     }
     std::cout << "\ndelta: topset slope " << lm::toml_float(config.delta.topset_slope)
               << ", foreset slope " << lm::toml_float(config.delta.foreset_slope)
-              << ", roughness " << lm::toml_float(config.delta.roughness) << '\n';
+              << ", roughness " << lm::toml_float(config.delta.roughness)
+              << ", kept share " << lm::toml_float(config.delta.kept_share) << '\n';
     print_landslides(config.landslides, result);
     print_hand_over(result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
@@ -205,6 +206,8 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  out: handed to rivers    " << result.handed_out_m3.value() << '\n'
               << "  less: kept by deltas     " << result.delta_m3.value() << '\n'
               << "  (fans off the map edge   " << result.delta_export_m3.value() << ")\n"
+              << "  (share the sea lets go   " << result.delta_bypass_m3.value() << ")\n"
+              << "  (fans shut in            " << result.shut_in_fans << ")\n"
               << "  storage at the end       " << rock.storage_end.value() << '\n'
               << std::setprecision(3) << "  residual                 " << rock.residual() << '\n'
               << "  rounding limit           " << result.rock_limit_m3 << "  ("

@@ -216,7 +216,17 @@ add_step_check_from("no fade" "${no_fade_config}" "${no_fade_before}" lm_py_befo
     --expect-lake-river)
 # n = 0.5 is there to cross-check the bisection, so it fails if no cell bisects. Its
 # step also has fans that outlet cells keep from spreading on (S32).
-add_step_check(n 0.5 --expect-bisection --expect-delta-edge --expect-delta-floor)
+add_step_check(n 0.5 --expect-bisection --expect-delta-edge --expect-delta-floor
+    --expect-delta-shut-in)
+# The share that the sea keeps (AF3): check-64 keeps all. Then with fans that have no
+# sea left to spread to, which check-64 has in a step at n = 0.5 (as above, at a share
+# of 1), on a rough surface.
+add_step_check(kept_share 0.5 --expect-delta --expect-delta-land --expect-delta-floor)
+write_check_variant(n 0.5 half_config)
+write_check_variant(roughness 3.0 rough_half_config "${half_config}")
+write_check_variant(kept_share 0.75 shut_in_config "${rough_half_config}")
+add_step_check_from("a share and fans shut in" "${shut_in_config}" "${before}" lm_py_before
+    --expect-delta-shut-in --expect-delta-floor)
 add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)
 # Deposition: a first step, with enough passes to count, and one from a run at
 # g = 1, which starts on sediment, so that rivers also cut through it into rock;
