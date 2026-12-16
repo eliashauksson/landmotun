@@ -143,13 +143,13 @@ def fill_fan(
     last = None
     switched = False
     held_back = False
-    r_end = None
     shut_in = False
     while events:
         rate = foreset * fore + topset * top
         r_next, kind, d2, c, z = events[0]
         at = v_now + rate * (r_next - r_now)
         if not at < volume:
+            r_end = r_now + (volume - v_now) / rate
             break
         heapq.heappop(events)
         r_now, v_now = r_next, at
@@ -187,8 +187,6 @@ def fill_fan(
                 )
     else:  # no event remains
         shut_in, r_end = True, r_now
-    if r_end is None:
-        r_end = r_now + (volume - v_now) / (foreset * fore + topset * top)
 
     before = {c: ground(c) for c in covered}
     deposit: dict[int, float] = {}

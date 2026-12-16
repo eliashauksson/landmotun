@@ -19,6 +19,7 @@
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/evolution.hpp"
+#include "same_world.hpp"
 #include "sim/terrain.hpp"
 #include "test_worlds.hpp"
 
@@ -57,6 +58,17 @@ struct Sea {
             sum.add(s);
         }
         return sum.value();
+    }
+    // Of the cells that fans have raised.
+    double highest_fill() const {
+        double top = -std::numeric_limits<double>::infinity();
+        const Field2D<double> z = ground();
+        for (std::size_t k = 0; k < z.size(); ++k) {
+            if (sediment.values()[k] > 0.0) {
+                top = std::max(top, z.values()[k]);
+            }
+        }
+        return top;
     }
 };
 
@@ -370,14 +382,6 @@ TEST_CASE("a fan shut in in a bay ends at the same flat top at two cell sizes", 
               mouth_i(static_cast<int>(1600.0 / dx) - 1),
               mouth_j(static_cast<int>(2000.0 / dx)),
               furthest_m(std::hypot(mouth_i * dx, mouth_j * dx - 1200.0)) {}
-        double highest() const {
-            double top = -1e9;
-            const Field2D<double> z = sea.ground();
-            for (std::size_t k = 0; k < z.size(); ++k) {
-                top = sea.bedrock.values()[k] < 0.0 ? std::max(top, z.values()[k]) : top;
-            }
-            return top;
-        }
     };
     for (const double roughness : {0.0, 3.0}) {
         CAPTURE(roughness);
@@ -396,15 +400,15 @@ TEST_CASE("a fan shut in in a bay ends at the same flat top at two cell sizes", 
             CHECK(filled.shut_in == 1);
             CHECK(std::abs(filled.placed_m3 + filled.export_m3 - 1e9) <= 1e-12 * 1e9);
             const double top = delta.topset_slope * bay.furthest_m;
-            CHECK(bay.highest() <= top + offset_m + 1e-12);
-            tops.push_back(bay.highest());
+            CHECK(bay.sea.highest_fill() <= top + offset_m + 1e-12);
+            tops.push_back(bay.sea.highest_fill());
 
             // Two such fans in one step: the second stands on the first.
             const std::uint32_t other = twice.sea.index(bay.mouth_i, bay.mouth_j - 1);
             const lm::DeltaFill both = pour(twice.sea, {{other, volume}, {m, volume}}, fill, delta);
             CHECK(both.shut_in == 2);
-            CHECK(twice.highest() > bay.highest());
-            CHECK(twice.highest() <= 2.0 * top + offset_m + 1e-12);
+            CHECK(twice.sea.highest_fill() > bay.sea.highest_fill());
+            CHECK(twice.sea.highest_fill() <= 2.0 * top + offset_m + 1e-12);
         }
         if (roughness == 0.0) {
             CHECK(std::abs(tops[1] - tops[0]) <= delta.topset_slope * 100.0);
@@ -429,20 +433,11 @@ TEST_CASE("a fan shut in among scattered sea cells builds no heaps", "[sim][delt
     REQUIRE(fill.sea.values()[m] == 1);
     const lm::DeltaFill filled = pour(sea, {{m, 5000.0}}, fill, delta);
     CHECK(filled.shut_in == 1);
-    const Field2D<double> z = sea.ground();
-    double top = -1e9;
-    std::size_t raised = 0;
-    for (std::size_t k = 0; k < z.size(); ++k) {
-        if (sea.sediment.values()[k] > 0.0) {
-            ++raised;
-            top = std::max(top, z.values()[k]);
-        }
-    }
-    CHECK(raised > 50);
+    CHECK(std::ranges::count_if(sea.sediment.values(), [](double s) { return s > 0.0; }) > 50);
     // A cell whose offset puts it above the sea is entered up to one offset later,
     // so the top is up to one offset higher, and a cell's own offset is on top of it.
     const double furthest_m = dx * std::hypot(15, 8);
-    CHECK(top <= delta.topset_slope * furthest_m + 2.0 * offset_m);
+    CHECK(sea.highest_fill() <= delta.topset_slope * furthest_m + 2.0 * offset_m);
 }
 
 TEST_CASE("a small volume goes into the mouth cell, and none where V is not above 0",
@@ -554,7 +549,7 @@ TEST_CASE("a split run equals a run in one piece with a share below 1", "[sim][d
     lm::run(whole, none, config.boundary, processes, 1000.0 * year, 20);
     lm::run(parts, none, config.boundary, processes, 1000.0 * year, 7);
     lm::run(parts, none, config.boundary, processes, 1000.0 * year, 13);
-    CHECK(!lm::world_difference(whole, parts).has_value());
+    check_same(parts, whole);
 }
 
 TEST_CASE("creep alone into the sea stays there", "[sim][delta]") {

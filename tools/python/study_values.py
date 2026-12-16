@@ -226,6 +226,15 @@ def towers_and_relief(path: Path) -> tuple[int, float]:
     return len(tower), float(z[dry].max() - z[dry].min())
 
 
+def averaged(half: list[dict]) -> dict:
+    """The means over the snapshots AVERAGED of what accuracy_cells.measure gives of each."""
+    return {
+        "cut_means": [sum(c["cut_mean"] for c in same) / len(same)
+                      for same in zip(*(m["classes"] for m in half))],
+        "averaged_mean": sum(m["mean"] for m in half) / len(half),
+    }  # fmt: skip
+
+
 def read(run: Run, out: Path) -> dict:
     """Everything the tables say of a finished run."""
     folder = run.folder(out)
@@ -238,9 +247,7 @@ def read(run: Run, out: Path) -> dict:
     return {
         **half[-1],
         **result["end"],
-        "cut_means": [sum(c["cut_mean"] for c in same) / len(same)
-                      for same in zip(*(m["classes"] for m in half))],
-        "averaged_mean": sum(m["mean"] for m in half) / len(half),
+        **averaged(half),
         "relief": shape[last][1],
         "towers": sum(towers > 0 for towers, _ in shape.values()),
         "balance": result["over_time"][-1]["balance"],

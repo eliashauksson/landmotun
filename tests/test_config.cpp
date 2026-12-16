@@ -6,6 +6,7 @@
 #include <string_view>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "io/config.hpp"
@@ -673,13 +674,22 @@ TEST_CASE("settings_from_snapshot: a config saved before S32 takes the fallback'
     }
 }
 
-TEST_CASE("settings_from_snapshot: a config saved before S41b has smooth deltas", "[config]") {
-    const Config fallback = lm::parse_config(base_text, "c.toml");  // roughness 4
+TEST_CASE("settings_from_snapshot: a [delta] saved before one of its keys came", "[config]") {
+    const Config fallback = lm::parse_config(base_text, "c.toml");  // 4 and 0.75
+    // The value that a text without the key had: smooth before S41b, all kept before AF3.
+    struct Added {
+        const char* key;
+        double lm::DeltaConfig::*member;
+        double value;
+    };
+    const Added added = GENERATE(Added{"roughness = ", &lm::DeltaConfig::roughness, 0.0},
+                                 Added{"kept_share = ", &lm::DeltaConfig::kept_share, 1.0});
+    CAPTURE(added.key);
     Config stored = fallback;
     stored.map = {1000.0, 20, 10};
     stored.terrain.seed = 99;
     std::string text = lm::format_config(stored, "");
-    const auto at = text.find("roughness = ");
+    const auto at = text.find(added.key);
     REQUIRE(at != std::string::npos);
     text.erase(at, text.find('\n', at) + 1 - at);
     lm::Snapshot snapshot;
@@ -689,28 +699,7 @@ TEST_CASE("settings_from_snapshot: a config saved before S41b has smooth deltas"
     snapshot.config_text = text;
     const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
     CHECK(settings.note.empty());
-    stored.delta.roughness = 0.0;
-    CHECK(settings.config == stored);
-}
-
-TEST_CASE("settings_from_snapshot: a config saved before AF3 keeps all at its deltas",
-          "[config]") {
-    const Config fallback = lm::parse_config(base_text, "c.toml");  // a share of 0.75
-    Config stored = fallback;
-    stored.map = {1000.0, 20, 10};
-    stored.terrain.seed = 99;
-    std::string text = lm::format_config(stored, "");
-    const auto at = text.find("kept_share = ");
-    REQUIRE(at != std::string::npos);
-    text.erase(at, text.find('\n', at) + 1 - at);
-    lm::Snapshot snapshot;
-    snapshot.nx = 20;
-    snapshot.ny = 10;
-    snapshot.dx_m = stored.map.dx_m();
-    snapshot.config_text = text;
-    const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
-    CHECK(settings.note.empty());
-    stored.delta.kept_share = 1.0;
+    stored.delta.*added.member = added.value;
     CHECK(settings.config == stored);
 }
 

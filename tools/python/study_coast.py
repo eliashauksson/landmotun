@@ -44,11 +44,19 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accuracy_cells  # noqa: E402
+from drive_world import differences  # noqa: E402
 from landform import cells_of, sea_of  # noqa: E402
-from lmio import read_snapshot  # noqa: E402
 from study_accuracy import MYR, case_config  # noqa: E402
-from study_runs import SEGMENTS, cell, lmcli, printed_number, run_segments, table  # noqa: E402
-from study_values import AVERAGED, towers_and_relief  # noqa: E402
+from study_runs import (  # noqa: E402
+    SEGMENTS,
+    cell,
+    lmcli,
+    printed_number,
+    run_segments,
+    segment_ledger,
+    table,
+)
+from study_values import AVERAGED, averaged, towers_and_relief  # noqa: E402
 
 HEAP_M = 20.0
 STEP_YR = 1000
@@ -57,6 +65,14 @@ SEA_SEGMENT_YR = 50_000
 SEA_SEGMENTS = 20
 SEA_SHOWN = (0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20)  # segments
 PARTS = ("bits", "heaps", "towers", "sea", "height")
+
+
+def without_share(config: str) -> str:
+    """A config as the builds before AF3 read it."""
+    text, found = re.subn(r"^kept_share = .*\n", "", config, flags=re.MULTILINE)
+    if found != 1:
+        raise SystemExit("the config needs exactly one line starting 'kept_share = '")
+    return text
 
 
 @dataclass(frozen=True)
@@ -72,10 +88,7 @@ class Build:
 
     def config(self, base: str, seed: int, cells: int) -> str:
         if self.share is None:
-            text, found = re.subn(r"^kept_share = .*\n", "", base, flags=re.MULTILINE)
-            if found != 1:
-                raise SystemExit("the config needs exactly one line starting 'kept_share = '")
-            return case_config(text, {"seed": f"{seed}"}, cells, STEP_YR)
+            return case_config(without_share(base), {"seed": f"{seed}"}, cells, STEP_YR)
         return case_config(base, {"seed": f"{seed}", "kept_share": f"{self.share!r}"}, cells, STEP_YR)
 
 
@@ -94,8 +107,12 @@ class Walk:
         return f"{self.build.name}-seed{self.seed}-from{self.after_yr // 1000}kyr-{self.steps}"
 
 
+def run_folder(out: Path, build: Build, seed: int, cells: int, years: int) -> Path:
+    return out / "runs" / f"{build.name}-seed{seed}-n{cells}-{years // MYR}Myr"
+
+
 def long_run(out: Path, build: Build, cells: int) -> Path:
-    return out / "runs" / f"{build.name}-seed1-n{cells}-5Myr"
+    return run_folder(out, build, 1, cells, 5 * MYR)
 
 
 def touching(index: np.ndarray, nx: int) -> list[np.ndarray]:
@@ -123,8 +140,7 @@ def heaps(before: Path, after: Path) -> list[dict]:
     for group in touching(np.flatnonzero(sea_of(z_start, base) & (z > HEAP_M)), nx):
         i, j = group % nx, group // nx
         edge = np.minimum(np.minimum(i, nx - 1 - i), np.minimum(j, ny - 1 - j))
-        found.append({"cells": len(group), "top_m": float(z[group].max()), "from_edge": int(edge.min()),
-                      "at": [int(i[0]), int(j[0])]})  # fmt: skip
+        found.append({"cells": len(group), "top_m": float(z[group].max()), "from_edge": int(edge.min())})
     return found
 
 
@@ -136,14 +152,7 @@ def ledger_lines(printed: str) -> list[str]:
 
 def same(a: Path, b: Path, printed_a: str, printed_b: str) -> bool:
     """Whether two snapshots and their runs' ledgers are equal but for the config text."""
-    x, y = read_snapshot(a), read_snapshot(b)
-    return (
-        x.fields.keys() == y.fields.keys()
-        and all(x.fields[name].tobytes() == y.fields[name].tobytes() for name in x.fields)
-        and x.scalars == y.scalars
-        and x.time_s == y.time_s
-        and ledger_lines(printed_a) == ledger_lines(printed_b)
-    )
+    return set(differences(a, b)) <= {"config_text"} and ledger_lines(printed_a) == ledger_lines(printed_b)
 
 
 def shut_in(printed: str, where: Path) -> int:
@@ -185,7 +194,6 @@ def walk_on(folder: Path, build: Build, config: str, pair: tuple[Build, str] | N
                 "shut_in": shut_in(printed_other, other),
                 "same": same(there, other, printed, printed_other),
                 "heaps": heaps(here, other),
-                "towers": towers_and_relief(other)[0],
             }
         found.append(step)
         here = there
@@ -245,7 +253,7 @@ class Study:
                 for steps, after in ((300, 0), (150, 500_000), (150, 2_000_000))]  # fmt: skip
 
     def bits(self) -> str:
-        bare = re.sub(r"^kept_share = .*\n", "", self.small, flags=re.MULTILINE)
+        bare = without_share(self.small)
         start = self.generated(self.before, bare, "check-64")
         small = walk_on(self.out / "walks" / "check-64", self.before, bare,
                         (self.after[1.0], self.small), start, 200)  # fmt: skip
@@ -264,18 +272,19 @@ class Study:
     def heap_table(self) -> str:
         walks = self.heap_walks()
         rows = []
-        for walk, steps in zip(walks, self.pool(self.walk, walks)):
-            def put(name: str, steps: list[dict], count: list[int | None]) -> None:
-                of_step = [(s["step"], h) for s in steps for h in s["heaps"]]
-                shown = "; ".join(f"{n} kyr: {h['cells']} cells, {h['top_m']:.0f} m, {h['from_edge']}"
-                                  for n, h in of_step)  # fmt: skip
-                fans = "-" if None in count else f"{sum(count)}"
-                rows.append([name, f"{walk.seed}", f"{len(of_step)}", fans, shown or "none"])
 
-            put(walk.build.name, steps, [s.get("shut_in") for s in steps])
+        def put(name: str, seed: int, steps: list[dict]) -> None:
+            of_step = [(s["step"], h) for s in steps for h in s["heaps"]]
+            shown = "; ".join(f"{n} kyr: {h['cells']} cells, {h['top_m']:.0f} m, {h['from_edge']}"
+                              for n, h in of_step)  # fmt: skip
+            fans = f"{sum(s['shut_in'] for s in steps)}" if "shut_in" in steps[0] else "-"
+            rows.append([name, f"{seed}", f"{len(of_step)}", fans, shown or "none"])
+
+        for walk, steps in zip(walks, self.pool(self.walk, walks)):
+            put(walk.build.name, walk.seed, steps)
             if walk.build.share is None:
                 pairs = [{"step": s["step"], **s["pair"]} for s in steps]
-                put("share1 from before's starts", pairs, [p["shut_in"] for p in pairs])
+                put("share1 from before's starts", walk.seed, pairs)
         return table(["build", "seed", "heaps", "fans shut in",
                       "when, size, top, cells from the edge"], rows)  # fmt: skip
 
@@ -293,7 +302,7 @@ class Study:
         runs = [(self.after[share], seed, cells) for cells in (256, 512) for seed in (1, 2, 3) for share in SHARES]
 
         def folder(build: Build, seed: int, cells: int) -> Path:
-            return self.out / "runs" / f"{build.name}-seed{seed}-n{cells}-1Myr"
+            return run_folder(self.out, build, seed, cells, SEA_SEGMENTS * SEA_SEGMENT_YR)
 
         self.pool(lambda r: run_segments(r[0].program, folder(*r), r[0].config(self.base, r[1], r[2]),
                                          SEA_SEGMENT_YR, SEA_SEGMENTS), runs)  # fmt: skip
@@ -309,7 +318,7 @@ class Study:
             for i in range(1, SEA_SEGMENTS + 1):
                 log = folder(build, seed, cells) / f"t{i}.txt"
                 text = log.read_text()
-                kept += printed_number(text, r"less: kept by deltas\s+(\S+)$", log)
+                kept += segment_ledger(log)["deltas_kept"]
                 off += printed_number(text, r"\(fans off the map edge\s+(\S+)\)", log)
                 let_go += printed_number(text, r"\(share the sea lets go\s+(\S+)\)", log)
                 fans += shut_in(text, log)
@@ -330,10 +339,9 @@ class Study:
         for cells in (256, 512):
             for build in (self.before, self.after[0.5]):
                 half = [accuracy_cells.measure(long_run(self.out, build, cells), i) for i in AVERAGED]
-                cuts = [sum(c["cut_mean"] for c in same_class) / len(same_class)
-                        for same_class in zip(*(m["classes"] for m in half))]  # fmt: skip
-                rows.append([build.name, f"{cells}", f"{sum(m['mean'] for m in half) / len(half):.1f}",
-                             *(cell(cut, ".3f") for cut in cuts[1:])])  # fmt: skip
+                mean = averaged(half)
+                rows.append([build.name, f"{cells}", f"{mean['averaged_mean']:.1f}",
+                             *(cell(cut, ".3f") for cut in mean["cut_means"][1:])])  # fmt: skip
         bounds = accuracy_cells.AREA_KM2[1:]
         return table(["build", "cells", "mean m", *(f"{a:g}-{b:g} km2" for a, b in zip(bounds, bounds[1:]))], rows)
 

@@ -413,16 +413,14 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     const bool one_material = layered != faded;
     // Before AF1 creep, slides and the river law acted on every dry cell.
     const std::string together = with_keys(layered, "\n[erosion]\n", "channel_area_m2 = 0.0\n");
+    // Before S32 there were no deltas: any valid values, so that the rest is read.
+    const bool has_delta = together.find("\n[delta]\n") != std::string::npos;
+    const std::string sloped =
+        has_delta ? together : together + "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
     // Before S41b the fans were smooth.
-    const std::string smooth = with_keys(together, "\n[delta]\n", "roughness = 0.0\n");
+    const std::string smooth = with_keys(sloped, "\n[delta]\n", "roughness = 0.0\n");
     // Before AF3 the sea kept all that its fans could hold.
     std::string record = with_keys(smooth, "\n[delta]\n", "kept_share = 1.0\n");
-    const bool has_delta = record.find("\n[delta]\n") != std::string::npos;
-    if (!has_delta) {
-        // Any valid values, so that the rest of the record is read.
-        record += "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\nroughness = 0.0\n"
-                  "kept_share = 1.0\n";
-    }
     // Before S35 there were no landslides.
     if (record.find("\n[landslides]\n") == std::string::npos) {
         record += "\n[landslides]\nsediment_slope = 0.0\nsoft_rock_slope = 0.0\n"
