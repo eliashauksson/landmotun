@@ -18,7 +18,7 @@ Proposed by the planner and approved with the plan:
 1. **Target of the three steps together:** a default step at 4096² on a new map in `lmcli run` in at most 2.7 s (about 5.9 s today), and the app's time per picture down in the same proportion. 2a's share: at least 12 % off a 4096² step.
 2. **Memory:** peak at most 10 % above `main`'s, in `lmcli` and in the app at 4096².
 3. **Deposition:** `g = 1` runs are measured and must match bit for bit; they are not part of the target.
-4. **Bit for bit means:** snapshots byte for byte; the printed report line for line, but for its "time per stage" block and its "wrote" line; error texts and exit codes.
+4. **Bit for bit means:** everything a snapshot holds but the name of the program that wrote it (the two builds are of different commits, and a snapshot carries `git describe` twice: as `program_version` and in the first line of its config text), so its grid, time, generator state, scalars, fields and the rest of the config text, each bit; the printed report line for line, but for its "time per stage" block and its "wrote" line; error texts and exit codes.
 5. **Huge pages take the place of the draft's "keep working memory between steps".** They remove the same cost (below) and hold no memory. No workspace is kept between steps in 2a.
 
 ## What the plan session measured
@@ -74,7 +74,7 @@ A default step at 4096² (100 m cells, new map): 5 steps take 30.7 to 32.7 s and
 
 One script, standard library only, three commands. It never runs two `lmcli` at once.
 
-- `speed_compare.py bits --old OLD --new NEW [--out out/speed2/bits]`: runs each case below with both programs, each into its own folder, and compares: the saved snapshots byte for byte; standard output line for line after removing the "time per stage" block (from the line that starts with `time per stage` to the last indented line after it) and every line that starts with `wrote `; standard error and the exit code as they are. Prints one line a case and exits with 1 if any differs.
+- `speed_compare.py bits --old OLD --new NEW [--out out/speed2/bits]`: runs each case below with both programs, each into its own folder, and compares: the saved snapshots through `lmio.read_snapshot` (format version, grid, origin, time, generator state, the scalars' names, order and bits, the fields' names, order and bytes, and the config text without its first line; not `program_version`, and so not the files' bytes or checksums, which differ between two commits); standard output line for line after removing the "time per stage" block (from the line that starts with `time per stage` to the last indented line after it) and every line that starts with `wrote `; standard error and the exit code as they are. Prints one line a case and exits with 1 if any differs.
 
   | Case | What it runs |
   |---|---|
@@ -100,7 +100,7 @@ One script, standard library only, three commands. It never runs two `lmcli` at 
 
 - **"setup":** everything of `prepare_step` (`src/sim/evolution.cpp`) that is not the water: one `ScopedTimer` from its start to just before `find_water`, and one from just after `find_water` to its end, both named "setup". `find_water` keeps its own stages. `run` (`src/sim/run.cpp`) adds times by name, so "setup" joins its list, first.
 - **"order":** in `fill_and_route` (`src/sim/flow.cpp`) the time of `order_routing` (receivers, donors, stack) is taken apart from the flood's and appended as "order"; "routing" becomes the flood and `set_max_lift` only. `run`'s list gains "order" after "routing". `lmcli route` prints it too.
-- `tests/test_evolution.cpp` (the case that ends with "Every stage was timed") requires every listed stage but "handover" to have taken time: keep it true, and add the two names where it or `test_channels.cpp` lists stages. `tools/python/study_hillslopes.py` (`STAGES`) and `study_values.py` add up named stages for the studies' "seconds": add "order" to both, since "routing" now leaves out what "order" holds, and leave "setup" out, which those sums never held.
+- `tests/test_evolution.cpp` (the case that ends with "Every stage was timed") requires every listed stage but "handover" to have taken time: keep it true, and add the two names where it or `test_channels.cpp` lists stages. `tools/python/study_hillslopes.py` adds up named stages for the studies' "seconds" (`seconds`, over `STAGES`), and "routing" now leaves out what "order" holds. Its `seconds` adds "order" where a log has that line and 0 where it has not: logs written before this step have none, and `printed_number` (`study_runs.py`) ends the script on a missing line, which is why "handover" is not in `STAGES` either. `STAGES` itself is not changed, nor `study_values.py`, which takes it by import and has a `STAGES` of its own for something else. "setup" stays out: those sums never held it.
 - The header comments that list the stages (`sim/evolution.hpp` at `advance` and at `RunResult::timings`, `sim/flow.hpp` at `fill_and_route`, `sim/drainage.hpp` at `ground_water`) and `docs/models/flow-routing.md` (the `lmcli route` row) are updated.
 
 ### 4. Huge pages
@@ -149,7 +149,7 @@ A loop qualifies only if each cell's output depends on nothing another chunk wri
 | `src/core/parallel.hpp` | the rule on per-chunk results that do not depend on order |
 | `src/sim/world.cpp`, `evolution.cpp`, `erosion.cpp`, `landslides.cpp`, `channels.cpp` | the loops that qualify |
 | `tests/test_parallel.cpp`, `tests/test_evolution.cpp`, a new `tests/test_huge_pages.cpp` | below |
-| `tools/python/study_hillslopes.py`, `study_values.py` | "order" in their stage lists |
+| `tools/python/study_hillslopes.py` | `seconds` adds "order" where a log has it |
 | `docs/conventions.md`, `docs/models/flow-routing.md`, `README.md`, `docs/engine-api.md` if it lists stages | the new file's rule, the stages, the tool |
 
 No new function is expected to pass 60 lines. `evolution.cpp` is at 543 lines.
