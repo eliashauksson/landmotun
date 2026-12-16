@@ -41,8 +41,9 @@ whose last segment's balance is outside STEADY is marked "not steady".
 Relief is without towers: a river mouth shut in beside the map's edge takes its
 river's load of a whole step on one cell or two, kilometres high, until slides spread
 it in the next step, so a snapshot now and then holds one. A tower is a dry cell
-TOWER_M or more above the median of its eight neighbours with at least that much
-sediment on it (accuracy_cells.py asks it of all eight, which leaves out a pair).
+TOWER_M or more above the sea and above the median of its eight neighbours, with at
+least that much sediment on it (accuracy_cells.py asks it of all eight, which leaves
+out a pair).
 `towers` counts the snapshots of the run, of SEGMENTS, that hold one.
 """
 
@@ -79,7 +80,7 @@ D3_BAND = 0.05
 AVERAGED = range(SEGMENTS // 2 + 1, SEGMENTS + 1)  # segments
 HALVING = 0.09  # the least by which three seeds' steady mean heights differed
 STEADY = (0.97, 1.03)
-TOWER_M = 100.0
+TOWER_M = 500.0  # a slope of sediment at its limit has cells 120 m up at 200 m
 SLOW = 3.0  # times the stage time of AF1's values at the same cells
 # Sediment, soft rock and hard rock, by the soft rock's.
 LIMITS = {
@@ -196,7 +197,7 @@ def towers_and_relief(path: Path) -> tuple[int, float]:
               for dj in (-1, 0, 1) for di in (-1, 0, 1) if (dj, di) != (0, 0)]  # fmt: skip
     above = z - np.nanmedian(np.stack(around), axis=0).reshape(-1)
     dry = ~base & ~lake
-    tower = dry & (above >= TOWER_M) & (f["sediment"] >= TOWER_M)
+    tower = dry & (np.minimum(above, z) >= TOWER_M) & (f["sediment"] >= TOWER_M)
     rest = z[dry & ~tower]
     return int(tower.sum()), float(rest.max() - rest.min())
 
