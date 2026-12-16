@@ -100,7 +100,9 @@ void print_usage(std::ostream& out) {
            "                    ground.pgm (+ ground.toml), hillshade.png and colour.png,\n"
            "                    at most 4096 points a side; prints how many cells at\n"
            "                    shores are held to the water and no longer have their\n"
-           "                    height as mean, and the time a tile takes\n"
+           "                    height as mean, how many are drawn as mounds above the\n"
+           "                    dry cells around them, how far the beds beside land are\n"
+           "                    off their cells, and the time a tile takes\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
