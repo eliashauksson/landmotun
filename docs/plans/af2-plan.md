@@ -205,3 +205,7 @@ Session 2:
 - **Before any change:** `main` had not moved; 606 of 606 tests passed.
 - **The runs** use a copy of the release `lmcli`, `out/af2/lmcli-af2`, so that later builds do not touch them. One run more than planned: 1024 cells to 2 Myr, so that the 25 m run has runs of the same length and snapshot times beside it at 50, 100 and 200 m.
 - **The new default is the chosen set:** 500 kyr of `configs/default.toml` gives every field and scalar of the set's 512-cell run at 500 kyr, bit for bit.
+- **Found 2026-12-16: the towers are frequent with the new default, not occasional.** Counted step by step (512 cells, 1000 yr, seed 1; a step whose highest ground is over 500 m above the usual top): 23 of 150 steps after 500 kyr, 22 of 150 after 2 Myr, 13 of the first 300; with the old default 0 of 150 after 500 kyr. They are 2.5 to 4.4 km high at first and 7 to 13 km later, and last 1 to 3 steps. The snapshots' share (49 of 420) already said as much; session 1 wrote "now and then".
+  - The world at 500 kyr holds one (8834 m, one cell beside the south edge; the next highest ground is 966 m). It is the README's quick start and the world of its pictures. At 499 and 501 kyr there is none.
+  - The 2D map with water shown and the 3D view colour the ground from sea level to the highest cell, so a playing run should change colour as a tower comes and goes (read from the code, not looked at in the app).
+  - Asked of the user: whether AF2 merges before the towers are ended. The pictures wait for the answer.
