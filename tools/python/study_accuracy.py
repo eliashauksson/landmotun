@@ -23,7 +23,8 @@ values, and writes them to OUT/tables.md.
 The review ran on the default config from before AF2 (`git show 94551e7:configs/default.toml`),
 with rivers and hillsides on the same cells. Since AF2 the default has the channel area
 of the `channels` variant and more creep, so `default` is another case now: give that
-file as --config to repeat the review.
+file as --config to repeat the review, with `kept_share = 1.0` added under [delta]
+since AF3 (and shut-in fans still end lower than they did).
 
   rate out         what left the map in the last segment (study_runs.py,
                    `exported`), as a thickness over the dry land of its end, in

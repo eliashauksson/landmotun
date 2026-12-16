@@ -10,7 +10,9 @@ a50-k1.25-d0.2-h0.5-s0.8 is 50 000 m2, 1.25e-5, 0.2 m2/yr, 0.5 and the limits wh
 soft rock slope is 0.8. A run is a set, a seed, cells a side, a time step and a
 length. Each run's config is --config with all of these replaced; --config is a copy
 of the default config from before AF2 (`git show 94551e7:configs/default.toml`), so
-that the runs stay the same when the default changes.
+that the runs stay the same when the default changes. Since AF3 that file needs
+`kept_share = 1.0` added under [delta] (the study's own runs had no such key, and
+fans that are shut in end lower now).
 
 Runs are made as study_accuracy.py makes them (`simulate`): in ten segments, and a
 segment already there is not run again; after a change to lmcli or the simulation,

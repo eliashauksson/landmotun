@@ -150,17 +150,24 @@ def shut_in(printed: str, where: Path) -> int:
     return int(printed_number(printed, r"\(fans shut in\s+(\d+)\)", where))
 
 
+def keep_config(path: Path, config: str) -> None:
+    """Writes a config beside the results made with it. Stops if another is there."""
+    if path.exists() and path.read_text() != config:
+        raise SystemExit(f"{path}: made with another config; delete its folder or give another --out")
+    path.write_text(config)
+
+
 def walk_on(folder: Path, build: Build, config: str, pair: tuple[Build, str] | None,
             start: Path, steps: int) -> list[dict]:  # fmt: skip
     """What each step did. `pair` is the build and config to make each step with too."""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / "config.toml"
+    keep_config(path, config)
+    if pair is not None:
+        keep_config(folder / "pair.toml", pair[1])
     saved = folder / "steps.json"
     if saved.exists():
         return json.loads(saved.read_text())
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / "config.toml"
-    path.write_text(config)
-    if pair is not None:
-        (folder / "pair.toml").write_text(pair[1])
     found = []
     here = start
     for n in range(1, steps + 1):
@@ -204,10 +211,10 @@ class Study:
 
     def generated(self, build: Build, config: str, name: str) -> Path:
         start = self.out / "walks" / f"start-{name}.lmsnap"
+        start.parent.mkdir(parents=True, exist_ok=True)
+        text = start.with_suffix(".toml")
+        keep_config(text, config)
         if not start.exists():
-            start.parent.mkdir(parents=True, exist_ok=True)
-            text = start.with_suffix(".toml")
-            text.write_text(config)
             lmcli(build.program, "route", text, "--save", start, "--routing")
         return start
 
