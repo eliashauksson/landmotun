@@ -199,7 +199,7 @@ On seed 1 it meets (a), (b) and (d), and misses (c) at 200 m alone, by 20 %. Wha
 - **`D` is further from the published values** (0.0001 to 0.016 in the field, up to 0.1 in other models). The order puts (e) last, and no set with `D` at 0.1 or less comes near (c) without the low limits that break (a): `D = 0.1` has 1.98 at limit 0.6.
 - **`ksn` is below the real range on seeds 2 and 3** (31 and 29 at 100 m, 32.4 asked), as with every candidate. `k = 1.0e-5` would give room (`ksn` 41 at limit 0.45), but it was searched on seed 1 only.
 - **At 25 m (a) may fail:** the smallest rivers fall from 0.984 to 0.919 between 100 and 50 m. (They did not fail there, at 0.907; the large ones did. See below.)
-- **D3's own 5 % is not met** by this set or any other candidate. Session 2 takes up D3's wording.
+- **D3's own 5 % is not met** by this set or any other candidate. The user kept the 5 % and has it recorded as not met (2026-12-16; `PLAN.md`, D3, also says how it is measured).
 
 ## The chosen set
 
