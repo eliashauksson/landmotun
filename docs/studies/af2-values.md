@@ -2,7 +2,7 @@
 
 With rivers and hillsides on separate cells (`[erosion] channel_area_m2`, AF1), S42's values no longer fit: hillslopes come out too steep, and creep's `D = 0.2 m²/yr` is above every published value. This study searches the values again with the rule on (`IMPLEMENTATION.md`, M4d, AF2; `docs/plans/af2-plan.md`).
 
-**State: draft, session 1 of 2 (2026-12-16).** The search and three candidates are done. **No candidate meets every target at 5 Myr**, and the recommendation is to run a fourth. The user has not chosen a set yet, and no default has changed. The chosen set's ladders (time step, `k_sediment = k`, seeds at 50 m, cells down to 25 m) belong to session 2.
+**State: draft, session 1 of 2 (2026-12-16).** The search and three candidates are done. **No candidate meets every target at 5 Myr**, and the recommendation is to run two more. The user has not chosen a set yet, and no default has changed. The chosen set's ladders (time step, `k_sediment = k`, seeds at 50 m, cells down to 25 m) belong to session 2.
 
 ## How to run it
 
@@ -117,7 +117,7 @@ Stage C took the two best of all sets searched by then, so one is from More and 
 | 100 000 | 0.01 | 0.3 | 1 | 0.5 | 1.31 | 0.93 | 0.99 | 0.78 | a | 42.1 / 41.7 | 0.30 / 0.30 | 0.50 / 0.50 | 326 / 324 | 1041 / 1008 |
 | 100 000 | 0.01 | 0.3 | 1.25 | 0.35 | 1.98 | 0.93 | 0.99 | 0.80 | a | 35.8 / 34.8 | 0.30 / 0.30 | 0.50 / 0.50 | 323 / 314 | 1112 / 1033 |
 
-Today's `k = 1.25e-5` and `hard_k_factor = 0.5` stay the best. More erosion (`k = 1.5e-5`, `hard = 0.7`) takes `ksn` below the real range at 100 m or at both sizes, and the mean height with it. Less erosion (`k = 1.0e-5`, `hard = 0.35`) gives a higher land well inside (b) and (d), but at `D = 0.01` the small rivers then cut 13 to 20 % too little.
+Today's `k = 1.25e-5` and `hard_k_factor = 0.5` stay the best, on seed 1. More erosion (`k = 1.5e-5`, `hard = 0.7`) takes `ksn` below the real range at 100 m or at both sizes, and the mean height with it. Less erosion (`k = 1.0e-5`, `hard = 0.35`) gives a higher land well inside (b) and (d), but at `D = 0.01` the small rivers then cut 13 to 20 % too little.
 
 ## The candidates, to 5 Myr
 
@@ -148,8 +148,9 @@ Mean cut over uplift in the two classes of small rivers:
 
 - **(a) fails in the small rivers, and more on finer cells.** Larger rivers stay within 10 % but for one figure (1.104 at 30 to 100 km², 50 m, `D = 0.01`). The other half of (a) holds: the mean height changes by at most 3 % with a halving.
 - **The low slide limits look like the reason, but that is not shown.** `D` hardly matters. In the search, at 50 000 m² and `D = 0.4`, the cut of the smallest class at 100 m rises with the limit: 0.899 at 0.3, 0.926 at 0.35, 0.964 at 0.45. And AF1's set, with today's limits, stays within 6 % at 5 Myr on all three cell sizes.
+- **Low limits are not the whole reason.** The 0.1 to 0.3 km² class falls with finer cells in AF1's set too (1.05, 1.00, 0.94), so that set may reach 0.90 at 25 m. Session 2's run at 25 m should look at this class.
 - **The search was too short to see it.** At 2 Myr on seed 1 the same class stood at 0.923 to 0.929 at 100 m, inside the 10 %.
-- **`ksn` depends on the seed:** 34 to 35 on seed 1, 31 to 33 on seed 2, 27 to 32 on seed 3. The old rule with the old values differs between seeds too (60, 50 and 52 at 100 m, the first at 5 Myr and the others at 1 Myr), so this is the land of the seed and not these sets. The search saw seed 1 alone.
+- **`ksn` depends on the seed:** 34 to 35 on seed 1, 31 to 33 on seed 2, 27 to 32 on seed 3. The old rule with the old values differs between seeds too (64, 50 and 52 at 100 m, at 1 Myr), so this is the land of the seed and not these sets. The search saw seed 1 alone.
 - **The mean height is at the foot of the real range:** 237 to 261 m, where the lowest real square has 251 m.
 - **The hillslope match is the limit itself.** The median is 0.29 to 0.32 because soft rock may stand at 0.3. It says little about whether the hillsides are right. At 200 m it is above every real square (0.163 to 0.252) and passes by the factor 1.2 alone.
 - **The hillsides look artificial.** In the hillshades at 100 m (`out/af2/hillshades-512.png`) the candidates have flat faces with zigzag edges along the grid, most at `D = 0.01`. The two maps with today's limits do not.
@@ -159,15 +160,24 @@ Mean cut over uplift in the two classes of small rivers:
 
 **None of the three candidates.** By the order (a) comes first, they all miss it, and they miss it more at 50 m than at 100 m.
 
-Sets that miss only (c) rank above them, if they keep (a) at 5 Myr. The best of those in the search is **50 000 m², `D = 0.4`, limit 0.45** (`a50-k1.25-d0.4-h0.5-s0.45`):
+Sets that miss only (c) rank above them, if they keep (a) at 5 Myr. The nearest are at 50 000 m² with `D = 0.4`. Mean cut over uplift of their smallest rivers (0.1 to 0.3 km²), where (a) is tightest:
 
-- (a) has room there: 0.53 of its limit at 2 Myr.
-- It misses (c) by 9 %, and only at 200 m. At 100 m its hillslope median is 0.31, inside the real range.
-- Its weakness is `D = 0.4`, further above the published values (0.0001 to 0.016 in the field, up to 0.1 in other models) than today's 0.2.
+| limit | at 200 / 100 m, 2 Myr | c | hillslope median at 100 m (real 0.20 to 0.35) |
+|---|---|---|---|
+| 0.35 | 1.019 / 0.926 | 1.01 | 0.29 |
+| **0.45** | 1.053 / 0.964 | 1.09 | 0.31 |
+| **0.6** | 1.054 / 0.992 | 1.16 | 0.33 |
+| 0.8 (today) | 1.056 / 1.002 | 1.19 | 0.34 |
+| AF1's set (`D = 0.2`, limit 0.8), 5 Myr | 1.052 / 0.998, and 0.941 at 50 m | 1.88 at 2 Myr | 0.52 at 2 Myr |
 
-It has not been run to 5 Myr, on other seeds or at 50 m, so **it needs a candidate's runs before it can be chosen** (about 1.5 hours of machine time). The plan allows three candidates, so a fourth is the user's decision. The set with limit 0.35 misses (c) by 1 % only, but its small rivers are at 0.926 at 2 Myr, about where the failed candidates stood.
+**Recommended: give limits 0.45 and 0.6 a candidate's runs, then choose** (about 2 hours of machine time for both). All of these miss (c) at 200 m only; at 100 m their hillslopes are inside the real range.
 
-If creep near the published values matters more than (c), the same limit with `D = 0.01` is the one to try: it misses (c) by 49 % at 200 m and by 8 % at 100 m.
+- **0.45 is better by the order, but may fail.** This class falls with every halving in every set that has 50 m runs, by 0.04 to 0.06 from 100 to 50 m. That puts limit 0.45 near 0.90 at 50 m, right at the edge.
+- **0.6 has more room in (a)** and gives up some of (c) for it.
+- **Both will probably miss (b) on seeds 2 and 3.** Their `ksn` at 100 m is 33 to 34 on seed 1, the floor is 32.4, and the candidates' other seeds came out 1 to 7 lower. `k = 1.0e-5` has room there (`ksn` 41 at limit 0.45), but was judged on seed 1 only. Whether (b) must hold on every seed is the user's to say.
+- **The weakness of both is `D = 0.4`,** further above the published values (0.0001 to 0.016 in the field, up to 0.1 in other models) than today's 0.2. With `D = 0.01`, limit 0.45 misses (c) by 49 % at 200 m and by 8 % at 100 m.
+
+The plan allows three candidates and they are used, so more long runs are the user's decision.
 
 ## Not checked
 
