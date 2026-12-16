@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (17 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16)
+## M4d: Zoom into detail (17 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -802,6 +802,8 @@ Three accuracy fixes added 2026-12-15, chosen by the user in the review (`docs/s
 A step added and approved 2026-12-16, from what the user saw on a new map: lake shores with dead straight pieces and right-angled corners (S46f). It comes between speed step 2 and S47, whose channels are cut through the lakes' outlets, where such shores are common.
 
 Another step added 2026-12-16 at the user's request, from what the user saw at AF3's review: the 3D view draws sand mounds on steep delta fronts that are flat in the simulation (S46g). It comes after AF3 and before speed step 2, and so before S46f, whose shores it changes.
+
+Speed step 2 split 2026-12-17 at its plan session, which took the profile the step asks for and then, at the user's request, looked for everything that can be made faster with the same bits: speed 2a (measuring tools, huge pages, plain loops), 2b (the two floods) and 2c (the river walks, then the app's figures). All three were planned in that session and each is built, reviewed and merged on its own. The profile, the choices and the three steps are under "Speed step 2" below; the plans are `docs/plans/speed2a-plan.md`, `speed2b-plan.md` and `speed2c-plan.md`.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1023,18 +1025,44 @@ Added 2026-12-16 after the user saw rows of sand mounds along delta fronts at AF
 - **Tests:** the failing one above, also for a corner, a lake and two cell sizes; every dry cell that is not held keeps its mean; no step or crease at any border of a map with water; the same bits as before where the water beside land is shallower than `shore_drop` times the cell size; S46b's shore tests; `--check-shading`'s shore scenes.
 - **Done when:** the tests pass; the counts above are written down before and after; the time to make a tile is within its budget; the README's 3D pictures are retaken and its limit on drawn mounds is gone; you have looked at delta fronts close up in 3D in a default run through its first 100 kyr, and accept them.
 
-### Speed step 2 (between S46e and S47)
-Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1. It starts when the fixes chosen in the accuracy review (AF1 to AF3) are in `main`, and is compared with that `main`.
-- **Tasks:**
-  - Profile first, before choosing what to change: release, on mains power, each stage at 1024² and 4096², with the default config and with deposition (`g = 1`), in `lmcli run` and in the app's `--play`. At S43 a picture at 4096² took 9.4 s (step 4.9 s, water 4.02, copy 0.39; `STATUS.md`, Known limits), against 5 to 6 s before M4's map features.
-  - Thread the serial stages that the profile shows to matter, with ledger terms summed in a fixed order. Erosion, drainage, diffusion, lakes and deltas have no threaded loop today; landslides and flow directions have one each.
-  - Keep working memory between steps instead of making it anew. `LandslideSpace` is made and zeroed in every step (about 10 % of a 4096² run, an estimate from S35), and so are other working fields.
-  - Look for a faster way to do the two floods (fill and routing) that gives the same order and the same bits. They were the floor of the first speed step.
-  - Measure runs with detail on and off, and look at S46d's rule for how often a picture is made (RARER, `session/sim_thread.hpp`) again if the step got faster.
-- **Decide at the start, from the profile:** the target time for a picture at 4096²; how much more memory it may take; whether runs with deposition count towards the target.
-- **Watch out for:** sums and ties that depend on the order of threads; memory bandwidth, which may stop threads from helping before the cores run out; the thread pool is shared with the detail tiles; peak memory (4.56 GiB at 4096², S43); the leads in `STATUS.md`, Open questions, are older than M4b, so measure before relying on them.
-- **Tests:** snapshots, ledgers, error texts and one-step records match `main` bit for bit, with 1, 2, 3 and 8 threads and with deposition on and off; `check_routing.py` and `check_step.py` pass; the tsan preset shows nothing new.
-- **Done when:** the tests pass; the target is met, or why it can't be is written down; times before and after, from both builds run back to back, and peak memory are in `HISTORY.md`. The review is `/code-review high`.
+### Speed step 2 (between S46g and S46f; three steps since 2026-12-17)
+Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1. It is compared with the `main` that has AF1 to AF3 and S46g.
+
+Split 2026-12-17 at its plan session into speed 2a, 2b and 2c, below. The session took the profile first, with the release build of that `main` and nothing saved, and tried the floods' new rule in Python on worlds piped from `lmcli`. No C++ was written, so the times expected below are estimates from counts.
+
+**What the profile showed** (`lmcli run`, default config, mains; the figures and how they were taken are in `docs/plans/speed2a-plan.md`):
+- A step at 4096² on a new map takes 5.8 to 6.1 s: the two floods side by side 2.1 to 2.4 s, erosion 0.85, the landslides' working memory about 0.8 (outside every timer), the hand-over 0.48, other untimed work about 0.3, diffusion 0.26, drainage 0.24, deltas 0.15, landslides 0.12, uplift and layers 0.10. On a 2048² world after 1 Myr the landslides take as long as erosion. With `g = 1` erosion takes 3 times as long.
+- Fresh memory costs about 0.8 to 1 s of that step: 3.6 million page faults in 5 steps. With huge pages for large blocks (an allocator setting, no code) 5 steps took 26.3 s against 30.7 and 32.0, with the same peak memory.
+- Each flood takes about 110 ns a cell, alone or beside the other, so it is the queue's work and not memory that costs. Both surfaces have one solution, whatever the order (`tools/python/check_routing.py` says why), so a cell whose ground is above a finished neighbour can be set without the queue. In Python this gave `lmcli`'s two surfaces bit for bit on four worlds, with 45 % (routing) and 30 % (fill) of the cells still queued on a new map and 5 to 11 % on evolved ones.
+- A root's river tree is one piece of the stack, and trees do not read each other. The largest holds 2.8 % of a new 1024² map and 32 % of an evolved one.
+- Not possible with the same bits: the routing flood in tiles (its ε is added in order along a path) and threaded ledger sums (compensated sums in cell order).
+
+**Decided (2026-12-17):**
+- As fast as the same bits allow, in three steps planned together (user).
+- The target: a default step at 4096² on a new map in `lmcli run` takes at most 2.7 s after 2c (about 5.9 s today), and the app's time per picture falls in the same proportion, both builds run back to back. Each step has a figure of its own, and one that misses it writes down why.
+- Peak memory at most 10 % above `main`'s, in `lmcli` and in the app at 4096².
+- Runs with deposition are measured and must match bit for bit, but do not count towards the target.
+- Bit for bit means: snapshots byte for byte, and the printed report but its "time per stage" block and its "wrote" line, error texts and exit codes included.
+- Huge pages take the place of the draft's "keep working memory between steps": they remove the same cost and hold no memory.
+- Sessions: 2a one execute session, 2b one, 2c up to two. Each review is `/code-review high`.
+
+### Speed 2a: Measuring tools, huge pages and plain loops
+- **Tasks:** keep `main`'s release `lmcli` and `landmotun` and two evolved worlds in `out/speed2/`; `tools/python/speed_compare.py`, which runs an old and a new `lmcli` on a fixed list of cases and compares them bit for bit, or times them in turn; a "setup" timer for the part of a step before its water that no timer covers today, and "order" for receivers, donors and stack apart from the routing flood; large blocks on huge pages (`src/core/huge_pages.cpp`, Linux, not in sanitizer builds); each per-cell loop without a sum that takes 2 % or more of a 4096² step, on the thread pool.
+- **Watch out for:** `tests/test_evolution.cpp` and two study scripts name the stages; the timers must not change what a step does; a replaced `operator new` reaches third-party code too; huge pages are a request the system may not grant; the times vary by about 10 % from run to run, so old and new are run in turn.
+- **Tests:** the 622 tests unchanged; the thread test reaches each newly threaded loop; a large block is on a 2 MiB boundary where the file is linked; the tsan preset.
+- **Done when:** `speed_compare.py bits` finds no difference; a 4096² default step is at least 12 % faster than `main`'s; peak memory is within 10 %; `main`'s `--frame-times` figures (detail on and off, 1024² and 4096²) are written down for 2c.
+
+### Speed 2b: Floods that queue only what needs an order
+- **Tasks:** in both floods a neighbour whose ground is above the level it is reached at takes its ground as value and is grown from at once, without the queue; a grown cell is queued only if, once its surroundings are grown, a neighbour is still unset. The two headers state the surfaces as the solution of their equations, with the method below.
+- **Watch out for:** the routing definition is frozen: only how the surface is found changes, not the surface, the receivers, the donors or the stack; the queue takes only levels above the last one taken; the error for heights too large for ε; a new map gains less than an evolved one.
+- **Tests:** both floods against plain-queue floods kept in the tests, on terraces, pits, plateaus, one outlet edge, single rows and stepped worlds; `check_routing.py` unchanged; 1, 2, 3 and 8 threads.
+- **Done when:** `speed_compare.py bits` finds no difference; "fill" and "routing" take at most 0.65 of 2a's times at 4096² on a new map and at most 0.4 on the evolved worlds. A gain under 20 % is not merged, and why is written down.
+
+### Speed 2c: River walks across river trees, then the app
+- **Tasks:** the stack remembers where trees start, and the erosion's pass, its flux walks, the hand-over's walk and the drainage counts run one piece of the stack per task; the terms of the ledger's sums are stored by the tasks and added by one thread in today's order. Then the app: both builds with `--frame-times`, detail on and off, at 1024² and 4096².
+- **Watch out for:** every sum of the ledger and its rounding limit keeps its order; a lake group and its exit lie in one tree; `n = 1` stays bit for bit; RARER goes by the clock, so it is measured and changed only if the user asks.
+- **Tests:** 1, 2, 3 and 8 threads with deposition and the channel area on and off, the ledger's sums included; a hand-built routing of several trees with lakes against a serial walk written in the test; `check_step.py` unchanged; the tsan preset.
+- **Done when:** `speed_compare.py bits` finds no difference; erosion, hand-over and drainage together take at most half of 2b's time at 4096²; the target above is met, or why it can't be is written down; the times and peak memory of all three steps are in `HISTORY.md`, and the figures in `STATUS.md` and the README are updated.
 
 ### S46f: Shores without straight sills (between speed step 2 and S47)
 Added 2026-12-16 after the user saw a lake on a new map with two straight shores that meet at a right angle, with a dark bank outside, like a dam. It is S46b's rule at work (SHORES, `detail/ground.hpp`): where the made-up ground dips below the water beside a lake, it is held at the water's level along the lines between the shore cells' centres, which are straight and follow the grid, and falls away outside at `shore_slope` 1. On a new default map 15 % of the shore cells were held (20 % at level -5 since S46g, 17 % before it). It changes only how the ground between the cells is made, not the simulation.
