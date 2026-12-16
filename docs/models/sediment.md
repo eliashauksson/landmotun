@@ -42,7 +42,7 @@ Four river-shaped regions and one glaciated, measured by the same code at 100 an
 - **Channels** are as steep as the gentlest real ones: `ksn` 34, 31 and 29 on seeds 1 to 3 at 100 m, against 32 to 45. Before AF2 they were too steep (64 at 1 Myr).
 - **Unlike:** far fewer closed depressions; rivers side by side on the plains where the sea was (S39); at 100 m rivers are 4 to 8 % shorter for their area than the shortest real ones, and the hypsometric integral is at the foot of the range or below (0.26 to 0.30 against 0.29 to 0.40).
 - **Open:** concavity cannot be judged, since the real values change with the method at these cell sizes.
-- **Rates** (accuracy review, against published figures): rock leaves the land at 0.65 to 0.77 mm/yr once steady (three seeds), the rate of a fast range of weak rock, which is what an uplift of 1 mm/yr and this `K` ask for. Lakes last as long as real ones. The sea fills about as fast as real shelves build out, but keeps all that reaches it.
+- **Rates** (accuracy review, against published figures): rock leaves the land at 0.66 to 0.77 mm/yr once steady (three seeds), the rate of a fast range of weak rock, which is what an uplift of 1 mm/yr and this `K` ask for. Lakes last as long as real ones. The sea fills about as fast as real shelves build out, but keeps all that reaches it.
 
 ## Tests and checks
 
