@@ -170,7 +170,7 @@ Sets that miss only (c) rank above them, if they keep (a) at 5 Myr. The nearest 
 | 0.8 (today) | 1.056 / 1.002 | 1.19 | 0.34 |
 | AF1's set (`D = 0.2`, limit 0.8), 5 Myr | 1.052 / 0.998, and 0.941 at 50 m | 1.88 at 2 Myr | 0.52 at 2 Myr |
 
-**Recommended: give limits 0.45 and 0.6 a candidate's runs, then choose** (about 2 hours of machine time for both). All of these miss (c) at 200 m only; at 100 m their hillslopes are inside the real range.
+**Recommended: give limits 0.45 and 0.6 a candidate's runs, then choose** (about 2 hours of machine time for both). The four with `D = 0.4` miss (c) at 200 m only; at 100 m their median is inside the real range.
 
 - **0.45 is better by the order, but may fail.** This class falls with every halving in every set that has 50 m runs, by 0.04 to 0.06 from 100 to 50 m. That puts limit 0.45 near 0.90 at 50 m, right at the edge.
 - **0.6 has more room in (a)** and gives up some of (c) for it.
