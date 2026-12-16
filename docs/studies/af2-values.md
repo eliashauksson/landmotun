@@ -2,7 +2,7 @@
 
 With rivers and hillsides on separate cells (`[erosion] channel_area_m2`, AF1), S42's values no longer fit: hillslopes come out too steep, and creep's `D = 0.2 m²/yr` is above every published value. This study searches the values again with the rule on (`IMPLEMENTATION.md`, M4d, AF2; `docs/plans/af2-plan.md`).
 
-**State: draft, session 1 of 2 (2026-12-16).** The search and five candidates are done. **No candidate meets every target at 5 Myr**, and the recommendation is to run one more. The user has not chosen a set yet, and no default has changed. The chosen set's ladders (time step, `k_sediment = k`, seeds at 50 m, cells down to 25 m) belong to session 2.
+**State: draft, session 1 of 2 (2026-12-16).** The search and six candidates are done. **No candidate meets every target at 5 Myr.** The recommended one misses the hillslope target alone, at 200 m. The user has not chosen a set yet, and no default has changed. The chosen set's ladders (time step, `k_sediment = k`, seeds at 50 m, cells down to 25 m) belong to session 2.
 
 ## How to run it
 
@@ -153,12 +153,12 @@ Mean cut over uplift in the two classes of small rivers:
 - **`ksn` depends on the seed:** 34 to 35 on seed 1, 31 to 33 on seed 2, 27 to 32 on seed 3. The old rule with the old values differs between seeds too (64, 50 and 52 at 100 m, at 1 Myr), so this is the land of the seed and not these sets. The search saw seed 1 alone.
 - **The mean height is at the foot of the real range:** 237 to 261 m, where the lowest real square has 251 m.
 - **The hillslope match is the limit itself.** The median is 0.29 to 0.32 because soft rock may stand at 0.3. It says little about whether the hillsides are right. At 200 m it is above every real square (0.163 to 0.252) and passes by the factor 1.2 alone.
-- **The hillsides look artificial.** In the hillshades at 100 m (`out/af2/hillshades-512.png`) the three have flat faces with zigzag edges along the grid, most at `D = 0.01`. The two maps with today's limits do not, and the two sets below show little of it.
+- **The hillsides look artificial.** In the hillshades at 100 m (`out/af2/hillshades-512.png`) the three have flat faces with zigzag edges along the grid, most at `D = 0.01`. The two maps with today's limits do not, and the three sets below show little of it.
 - Balance at 5 Myr is 0.983 to 1.018. No run reached the sweep limit. 19 of the 210 snapshots hold a tower at a river mouth (`STATUS.md`, Open questions); relief is measured without them.
 
-## Two more candidates
+## Three more candidates
 
-Since sets that miss only (c) rank above the three, the user had two of them run the same way (2026-12-16): 50 000 m², `D = 0.4`, limits 0.45 and 0.6. Beside them, AF1's set: 50 000 m² with today's values (`D = 0.2`, limit 0.8), which has seed 1 only.
+Since sets that miss only (c) rank above the three, the user had three of them run the same way (2026-12-16): 50 000 m², `D = 0.4`, limits 0.45, 0.6 and 0.8 (today's). Beside them, AF1's set: 50 000 m² with today's values (`D = 0.2`, limit 0.8), which has seed 1 only.
 
 | limit | seed | a, 200 and 100 m | a, with 50 m | b | c | d | misses |
 |---|---|---|---|---|---|---|---|
@@ -168,6 +168,9 @@ Since sets that miss only (c) rank above the three, the user had two of them run
 | 0.6 | 1 | 0.65 | 1.07 | 0.95 | 1.18 | 0.93 | a, c |
 | 0.6 | 2 | 0.74 | | 1.07 | 1.19 | 0.96 | b, c |
 | 0.6 | 3 | 0.65 | | 1.16 | 1.13 | 0.98 | b, c |
+| **0.8** | 1 | 0.60 | **0.81** | 0.96 | 1.20 | 0.91 | c |
+| 0.8 | 2 | 0.67 | | 1.05 | 1.21 | 0.94 | b, c |
+| 0.8 | 3 | 0.58 | | 1.11 | 1.15 | 0.97 | b, c |
 | AF1's set | 1 | 0.59 | 0.59 | 0.98 | 1.96 | 0.83 | c |
 
 Their smallest rivers (0.1 to 0.3 km²), where (a) is decided, on seed 1:
@@ -176,30 +179,30 @@ Their smallest rivers (0.1 to 0.3 km²), where (a) is decided, on seed 1:
 |---|---|---|---|
 | `D = 0.4`, limit 0.45 | 1.032 | 0.929 | 0.871 |
 | `D = 0.4`, limit 0.6 | 1.037 | 0.970 | 0.893 |
+| `D = 0.4`, limit 0.8 | 1.038 | 0.984 | 0.919 |
 | `D = 0.2`, limit 0.8 (AF1's) | 1.052 | 0.998 | 0.941 |
 
 - **The higher the slide limit, the better (a) holds,** at every cell size. This is now seen at 5 Myr too. Why is still not shown.
 - **Limit 0.45 fails (a)** at 50 m, and at 100 m on seeds 2 and 3.
 - **Limit 0.6 fails (a) by 0.007 in one class at 50 m** (0.893, 0.90 asked), and meets it at 200 and 100 m on all three seeds.
-- **Both miss (c) at 200 m only.** AF1's set misses it at 100 m too (median 0.53, 0.416 allowed).
-- **By the order, AF1's set is the best that has been run to 5 Myr.** It is the only one that keeps (a) on all three cell sizes. Its hillslopes are twice too steep at 200 m.
-- With limit 0.45, seed 1's last snapshot at 100 m holds a tower 9.7 km high at a river mouth, with a lake behind it (it shows in the hillshades). Of the five candidates' 350 snapshots, 38 hold one.
+- **Limit 0.8 meets (a)** at all three cell sizes, and at 200 and 100 m on all three seeds.
+- **All three miss (c) at 200 m only.** AF1's set misses it at 100 m too (median 0.53, 0.416 allowed).
+- **By the order, `D = 0.4` with limit 0.8 is the best set that has been run to 5 Myr.** Only it and AF1's set keep (a) on all three cell sizes, and it misses (c) by 20 % where AF1's misses it by 96 %.
+- With limit 0.45, seed 1's last snapshot at 100 m holds a tower 9.7 km high at a river mouth, with a lake behind it (it shows in the hillshades). Of the six candidates' 420 snapshots, 49 hold one.
 
 ## Recommendation (Claude, not decided)
 
-**Run one more set before choosing: 50 000 m², `D = 0.4`, today's limits (0.8),** `a50-k1.25-d0.4-h0.5-s0.8` (about 1 hour).
+**50 000 m², `D = 0.4`, today's slide limits (0.6 / 0.8 / 1.5), `k = 1.25e-5`, `hard_k_factor = 0.5`:** `a50-k1.25-d0.4-h0.5-s0.8`. Against today's default it changes two values, `channel_area_m2` from 0 to 50 000 and `D` from 0.2 to 0.4.
 
-- It has the limits that keep (a) in AF1's set. At 2 Myr and 100 m its smallest rivers stand at 1.002, AF1's at 1.003, so creep does not seem to matter for (a).
-- It brings most of the gain in (c): 1.19 at 2 Myr, where AF1's set has 1.88 and limit 0.6 has 1.16.
-- Against today's default it changes two values only: the channel area and `D`.
-- It may still land under 0.90 at 50 m, and it will probably miss (b) on seeds 2 and 3, as all five candidates do.
+On seed 1 it meets (a), (b) and (d), and misses (c) at 200 m alone, by 20 %. What it costs:
 
-**Without another run, limit 0.6 is the one to take,** if 0.893 for 0.90 in one class at 50 m is accepted. The cost of either is `D = 0.4`, further above the published values (0.0001 to 0.016 in the field, up to 0.1 in other models) than today's 0.2. No set with `D` at 0.1 or less comes near (c) without the low limits that break (a): `D = 0.1` at limit 0.6 has 1.98.
-
-**For the user to say:** whether (b) must hold on every seed. `k = 1.0e-5` would give room there (`ksn` 41 at limit 0.45 on seed 1), but the search judged it on seed 1 only.
+- **`D` is further from the published values** (0.0001 to 0.016 in the field, up to 0.1 in other models). The order puts (e) last, and no set with `D` at 0.1 or less comes near (c) without the low limits that break (a): `D = 0.1` has 1.98 at limit 0.6.
+- **`ksn` is below the real range on seeds 2 and 3** (31 and 29 at 100 m, 32.4 asked), as with every candidate. `k = 1.0e-5` would give room (`ksn` 41 at limit 0.45), but it was searched on seed 1 only.
+- **At 25 m (a) may fail:** the smallest rivers fall from 0.984 to 0.919 between 100 and 50 m. Session 2's run at 25 m will show it.
+- **D3's own 5 % is not met** by this set or any other candidate. Session 2 takes up D3's wording.
 
 ## Not checked
 
 - Why the small rivers cut less than their uplift under low limits.
-- Any set but the five candidates and AF1's at 5 Myr; any set but the five on seeds 2 and 3.
+- Any set but the six candidates and AF1's at 5 Myr; any set but the six on seeds 2 and 3; 50 m cells on seeds 2 and 3.
 - Other time steps, `k_sediment = k`, and 25 m cells: session 2, for the chosen set.

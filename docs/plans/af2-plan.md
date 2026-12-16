@@ -196,3 +196,5 @@ Session 2:
 - **The two more, read 2026-12-16:** both miss (a) at 50 m on seed 1, in the rivers of 0.1 to 0.3 km2: 0.871 with `s0.45` and 0.893 with `s0.6` (0.90 asked; AF1's set 0.941). `s0.6` meets (a) at 200 and 100 m on three seeds, `s0.45` on seed 1 only. Both miss (c) at 200 m, by 11 and 18 %. The study recommends one more, `a50-k1.25-d0.4-h0.5-s0.8` (about 1 h); the user decides.
 - **Machine time** so far: about 6 h 25 min of the 16 h.
 - **Decided by the user, 2026-12-16:** a sixth and last candidate, `a50-k1.25-d0.4-h0.5-s0.8`.
+- **The sixth, read 2026-12-16:** `a50-k1.25-d0.4-h0.5-s0.8` meets (a) at all three cell sizes (0.919 at 50 m), (b) and (d) on seed 1, and misses (c) at 200 m by 20 %. It is first by the order and the study recommends it. On seeds 2 and 3 it leaves (b), as every candidate does.
+- **Machine time** in session 1: about 7 h 20 min of the 16 h. **Session 1 is done; the user chooses a set, then session 2.**
