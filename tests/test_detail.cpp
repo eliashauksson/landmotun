@@ -144,18 +144,6 @@ std::optional<double> held_level(const DetailMap& map, lm::CellIndex c) {
     return highest;
 }
 
-// Whether a cell of the 3 x 3 around (i, j) is drawn as dry.
-bool dry_beside(const DetailMap& map, int i, int j) {
-    for (int nj = std::max(j - 1, 0); nj <= std::min(j + 1, map.ground.ny() - 1); ++nj) {
-        for (int ni = std::max(i - 1, 0); ni <= std::min(i + 1, map.ground.nx() - 1); ++ni) {
-            if (!is_wet(map, {ni, nj})) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
-
 // Whether the ground of cell (i, j) differs from the free ground anywhere on a 17 x 17
 // grid that includes its borders.
 bool is_held(const lm::DetailGround& surface, int i, int j) {
@@ -627,7 +615,6 @@ TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][sho
                     }
                     const lm::DetailGround surface = over_cell(map, level, i, j);
                     bool held = is_held(surface, i, j);
-                    bool changed = false;
                     if (held) {
                         continue;
                     }
@@ -635,14 +622,20 @@ TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][sho
                         mean_over_cell(i, j, pieces_of(level), [&](double u, double v) {
                             const double ground = surface.at(u, v).ground_m;
                             held = held || ground != surface.free_ground(u, v);
-                            changed = changed || surface.smooth_ground(u, v) !=
-                                                     surface.curved_piece(u, v);
                             return ground;
                         });
-                    // DEEP WATER takes the mean from wet cells beside land, and no others.
+                    // DEEP WATER takes the mean from wet cells beside land, and no others. Where
+                    // these few points miss a change, the mean shows it.
+                    bool changed = false;
+                    for_points(4, 4, 0.5, [&](double a, double b) {
+                        const double u = i - 0.45 + 0.3 * a;
+                        const double v = j - 0.45 + 0.3 * b;
+                        changed = changed ||
+                                  surface.smooth_ground(u, v) != surface.curved_piece(u, v);
+                    });
                     const bool is_dry = !is_wet(map, {i, j});
                     if (changed) {
-                        REQUIRE(dry_beside(map, i, j));
+                        REQUIRE(map.dry_within(i, j, 1));
                     }
                     if (!held && (is_dry || !changed)) {
                         REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
@@ -666,7 +659,7 @@ TEST_CASE("deep water beside land is drawn shallower than its cells", "[detail][
         for (int j = 0; j < 24; ++j) {
             for (int i = 0; i < 24; ++i) {
                 const lm::DetailGround surface = over_cell(map, -2, i, j);
-                if (!is_wet(map, {i, j}) || !dry_beside(map, i, j) || is_held(surface, i, j)) {
+                if (!is_wet(map, {i, j}) || !map.dry_within(i, j, 1) || is_held(surface, i, j)) {
                     continue;
                 }
                 const double mean = mean_over_cell(i, j, pieces_of(-2), [&](double u, double v) {
@@ -752,7 +745,7 @@ TEST_CASE("only deep water beside land changes the ground", "[detail][shores]") 
             const int i = static_cast<int>(std::floor(u + 0.5));
             const int j = static_cast<int>(std::floor(v + 0.5));
             // All water here is deep.
-            const bool near = is_wet(map, {i, j}) ? dry_beside(map, i, j) : map.wet_within(i, j, 2);
+            const bool near = is_wet(map, {i, j}) ? map.dry_within(i, j, 1) : map.wet_within(i, j, 2);
             const bool equal = surface.free_ground(u, v) == without(surface, u, v);
             if (!near) {
                 REQUIRE(equal);
@@ -800,9 +793,9 @@ TEST_CASE("low land beside deep water is not drawn as mounds", "[detail][shores]
                         continue;
                     }
                     double highest = -std::numeric_limits<double>::infinity();
-                    for (int nj = std::max(j - 1, 0); nj <= j + 1; ++nj) {
+                    for (int nj = j - 1; nj <= j + 1; ++nj) {
                         for (int ni = i - 1; ni <= i + 1; ++ni) {
-                            if (!is_wet(map, {ni, nj})) {
+                            if (map.dry_within(ni, nj, 0)) {
                                 highest = std::max(highest, map.ground(ni, nj));
                             }
                         }

@@ -50,24 +50,19 @@ struct Window {
     Field2D<double> ground;
     Field2D<double> water;
     Field2D<double> second;  // z' of DEEP WATER
-    Field2D<std::uint8_t> dry;
 
     Window(const DetailSource& source, CellIndex from, CellIndex to)
         : first(from),
           ground(to.i - from.i + 1, to.j - from.j + 1, source.ground->dx()),
           water(ground),
-          second(ground),
-          dry(ground.nx(), ground.ny(), ground.dx()) {
+          second(ground) {
         for (int j = 0; j < ground.ny(); ++j) {
             for (int i = 0; i < ground.nx(); ++i) {
                 const std::size_t k = source.ground->index(from.i + i, from.j + j);
-                const double z = source.ground->values()[k];
-                const double in_water =
-                    drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
-                ground(i, j) = z;
-                water(i, j) = in_water;
-                second(i, j) = second_height(z, in_water, ground.dx());
-                dry(i, j) = in_water == 0.0 ? 1 : 0;
+                const SourceCell cell = source_cell(source, k);
+                ground(i, j) = cell.ground_m;
+                water(i, j) = cell.water;
+                second(i, j) = cell.second_m;
             }
         }
     }
@@ -122,8 +117,14 @@ int detail_finest_level(double dx_m) {
     return level;
 }
 
-double second_height(double z, double water, double dx_m) {
-    return water == 0.0 ? z : std::max(z, drawn_level(z, water) - shore_drop * dx_m);
+SourceCell source_cell(const DetailSource& source, std::size_t k) {
+    const double z = source.ground->values()[k];
+    const double water =
+        drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+    // The drawn level of a dry cell is z, and so is its second height.
+    return {.ground_m = z,
+            .water = water,
+            .second_m = std::max(z, drawn_level(z, water) - shore_drop * source.ground->dx())};
 }
 
 double detail_octave_bound(double dx_m, int octave_level) {
@@ -176,9 +177,11 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
         }
     }
     first_height_ = window.first;
+    deep_shore_ = std::ranges::find(window.water.values(), 0.0) != window.water.values().end() &&
+                  !std::ranges::equal(window.ground.values(), window.second.values());
     heights_ = std::move(window.ground);
     second_heights_ = std::move(window.second);
-    dry_ = std::move(window.dry);
+    water_ = std::move(window.water);
     const std::uint64_t detail_seed =
         splitmix64_mix(source.seed ^ 0x64657461696c5f5fULL);  // "detail__"
     for (int octave_level = -2; octave_level >= level; --octave_level) {
@@ -301,8 +304,8 @@ double DetailGround::land_weight(double u, double v) const {
     const int i = floor_int(u + 0.5);
     const int j = floor_int(v + 0.5);
     const auto dry = [this](int ci, int cj) {
-        return dry_(std::clamp(ci, 0, grid_last_.i) - first_height_.i,
-                    std::clamp(cj, 0, grid_last_.j) - first_height_.j) != 0;
+        return water_(std::clamp(ci, 0, grid_last_.i) - first_height_.i,
+                      std::clamp(cj, 0, grid_last_.j) - first_height_.j) == 0.0;
     };
     if (dry(i, j)) {
         return 1.0;  // at all four corners, and so all over the cell
@@ -319,12 +322,15 @@ double DetailGround::land_weight(double u, double v) const {
 }
 
 double DetailGround::smooth_ground(double u, double v) const {
+    if (!deep_shore_) {
+        return curved_piece(u, v);  // w is 0 all over, or both sums are the same
+    }
     const double w = land_weight(u, v);
     if (w == 0.0) {
-        return curved_sum(heights_, u, v);
+        return curved_piece(u, v);
     }
     const double beside_land = curved_sum(second_heights_, u, v);
-    return w == 1.0 ? beside_land : mix(curved_sum(heights_, u, v), beside_land, w);
+    return w == 1.0 ? beside_land : mix(curved_piece(u, v), beside_land, w);
 }
 
 double DetailGround::octave_at(const Octave& octave, double u, double v) const {

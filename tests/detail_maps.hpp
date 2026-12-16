@@ -40,11 +40,13 @@ struct DetailMap {
         }
         return values;
     }
-    // Whether a cell of the (2 r + 1)^2 around (i, j) is drawn as water.
-    bool wet_within(int i, int j, int r) const {
+    // Whether a cell of the (2 r + 1)^2 around (i, j) is drawn as water, or as dry.
+    bool wet_within(int i, int j, int r) const { return any_within(i, j, r, true); }
+    bool dry_within(int i, int j, int r) const { return any_within(i, j, r, false); }
+    bool any_within(int i, int j, int r, bool wet) const {
         for (int nj = j - r; nj <= j + r; ++nj) {
             for (int ni = i - r; ni <= i + r; ++ni) {
-                if (ground.in_bounds(ni, nj) && water_at(ni, nj) != 0.0) {
+                if (ground.in_bounds(ni, nj) && (water_at(ni, nj) != 0.0) == wet) {
                     return true;
                 }
             }

@@ -194,8 +194,14 @@ DetailSource detail_source(const World& world, const Field2D<double>& ground,
 // detail_deepest_level; 0 if the cells are that fine already.
 int detail_finest_level(double dx_m);
 
-// z' of a cell of ground z with this drawn water value (core/view3d.hpp), on cells dx_m wide.
-double second_height(double z, double water, double dx_m);
+// What the surface reads of cell k of the map: z, its drawn water value (core/view3d.hpp),
+// 0 on a dry cell, and z'.
+struct SourceCell {
+    double ground_m;
+    double water;
+    double second_m;
+};
+SourceCell source_cell(const DetailSource& source, std::size_t k);
 
 // The most that octave L <= -2 moves the ground, metres.
 double detail_octave_bound(double dx_m, int octave_level);
@@ -277,7 +283,8 @@ private:
     CellIndex first_height_;
     Field2D<double> heights_;         // z
     Field2D<double> second_heights_;  // z'
-    Field2D<std::uint8_t> dry_;
+    Field2D<double> water_;           // the drawn water values, 0 on a dry cell
+    bool deep_shore_ = false;  // whether those hold both a dry cell and one with z' != z
     std::vector<Octave> octaves_;  // from level -2 on
 };
 

@@ -92,7 +92,7 @@ struct ShoreFigures {
     // Shore cells drawn more than mound_m above every dry cell of their 3 x 3, themselves
     // included, and the most that any shore cell is.
     std::size_t mounds = 0;
-    double highest_m = -std::numeric_limits<double>::infinity();
+    double highest_rise_m = -std::numeric_limits<double>::infinity();
     Offsets beds;  // of wet cells beside land: the free ground's mean from their height
 
     void add(const ShoreFigures& other) {
@@ -101,7 +101,7 @@ struct ShoreFigures {
             kinds[kind].held.add(other.kinds[kind].held);
         }
         mounds += other.mounds;
-        highest_m = std::max(highest_m, other.highest_m);
+        highest_rise_m = std::max(highest_rise_m, other.highest_rise_m);
         beds.add(other.beds);
     }
 };
@@ -126,17 +126,16 @@ void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j,
     if (side < 0.0) {
         return;
     }
-    bool beside_land = false;
     double highest_dry_m = -std::numeric_limits<double>::infinity();
     for (int dj = -1; dj <= 1; ++dj) {
         for (int di = -1; di <= 1; ++di) {
             if (surface.side(i + di, j + dj) < 1.0) {
-                beside_land = true;
                 highest_dry_m =
                     std::max(highest_dry_m, surface.cells_mesh(i + di, j + dj).ground_m);
             }
         }
     }
+    const bool beside_land = std::isfinite(highest_dry_m);
     bool held = false;
     double moved_m = 0.0;
     double highest_m = -std::numeric_limits<double>::infinity();
@@ -157,8 +156,9 @@ void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j,
         kind.held.add(moved_m / (per_cell * per_cell));
     }
     if (side < 1.0) {
-        figures.mounds += highest_m - highest_dry_m > mound_m ? 1 : 0;
-        figures.highest_m = std::max(figures.highest_m, highest_m - highest_dry_m);
+        const double rise_m = highest_m - highest_dry_m;
+        figures.mounds += rise_m > mound_m ? 1 : 0;
+        figures.highest_rise_m = std::max(figures.highest_rise_m, rise_m);
     } else if (beside_land) {
         figures.beds.add(free_mean_m(surface, per_cell, i, j) -
                          surface.cells_mesh(i, j).ground_m);
@@ -200,7 +200,7 @@ void print_shore_figures(const ShoreFigures& figures) {
     if (figures.kinds[0].cells > 0) {
         std::cout << "shore cells: " << figures.mounds << " drawn more than " << mound_m
                   << " m above every dry cell around them, the highest by "
-                  << figures.highest_m << " m\n";
+                  << figures.highest_rise_m << " m\n";
     }
     if (figures.beds.cells > 0) {
         std::cout << "wet cells beside land: their bed's mean is off their height by "

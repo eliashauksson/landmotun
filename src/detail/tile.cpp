@@ -40,32 +40,24 @@ void include(HeightRange& range, double level_m) {
     range.max_m = std::max(range.max_m, level_m);
 }
 
-// How far curved pieces of these heights, with the octaves of a level, can go beyond them.
-double level_margin_m(HeightRange heights, double dx_m, int level) {
+constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(),
+                                 .max_m = -std::numeric_limits<double>::infinity()};
+
+// Where curved pieces of these heights, with the octaves of a level, can be.
+HeightRange curved_bound(HeightRange heights, double dx_m, int level) {
     constexpr double rounding_m = 1e-6;  // far above what adding up the surface loses
     double margin = curved_widening * (heights.max_m - heights.min_m) + rounding_m;
     for (int octave_level = -2; octave_level >= level; --octave_level) {
         margin += detail_octave_bound(dx_m, octave_level);
     }
-    return margin;
+    return {.min_m = heights.min_m - margin, .max_m = heights.max_m + margin};
 }
 
-constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(),
-                                 .max_m = -std::numeric_limits<double>::infinity()};
-
-// The bound of a level made from cells of these heights and second heights, near water of
-// these drawn levels: the free ground is between the curved pieces of the two heights (DEEP
-// WATER), and held ground and water are between it and those levels, a cap
-// shore_least_depth_m below them. Each of the two has its own margin: over open sea both
-// ranges are narrow, though the bed is far below the second heights.
-HeightRange surface_bound(HeightRange heights, HeightRange second, HeightRange water,
-                          double dx_m, int level) {
-    const double margin = level_margin_m(heights, dx_m, level);
-    const double second_margin = level_margin_m(second, dx_m, level);
-    return {.min_m = std::min({heights.min_m - margin, second.min_m - second_margin,
-                               water.min_m - shore_least_depth_m}),
-            .max_m = std::max({heights.max_m + margin, second.max_m + second_margin,
-                               water.max_m})};
+// The bound of a level whose free ground is in this range, near water of these drawn levels:
+// held ground and water are between the two, a cap shore_least_depth_m below the levels.
+HeightRange surface_bound(HeightRange free_ground, HeightRange water) {
+    return {.min_m = std::min(free_ground.min_m, water.min_m - shore_least_depth_m),
+            .max_m = std::max(free_ground.max_m, water.max_m)};
 }
 
 }  // namespace
@@ -196,18 +188,22 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     HeightRange levels = no_heights;
     for (int j = from(along_y.first); j <= to(along_y.last, ground.ny()); ++j) {
         for (int i = from(along_x.first); i <= to(along_x.last, ground.nx()); ++i) {
-            const std::size_t k = ground.index(i, j);
-            const double z = ground.values()[k];
-            include(heights, z);
-            const double water =
-                drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
-            include(second, second_height(z, water, ground.dx()));
-            if (water != 0.0) {
-                include(levels, drawn_level(z, water));
+            const SourceCell cell = source_cell(source, ground.index(i, j));
+            include(heights, cell.ground_m);
+            include(second, cell.second_m);
+            if (cell.water != 0.0) {
+                include(levels, drawn_level(cell.ground_m, cell.water));
             }
         }
     }
-    return surface_bound(heights, second, levels, ground.dx(), patch.level);
+    // The free ground is between the curved pieces of the two heights (DEEP WATER). Each has a
+    // bound of its own: over open sea both ranges are narrow, though the bed is far below the
+    // second heights.
+    HeightRange free_ground = curved_bound(heights, ground.dx(), patch.level);
+    const HeightRange beside_land = curved_bound(second, ground.dx(), patch.level);
+    include(free_ground, beside_land.min_m);
+    include(free_ground, beside_land.max_m);
+    return surface_bound(free_ground, levels);
 }
 
 HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
@@ -215,7 +211,7 @@ HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
     // sea level. A second height is between a cell's own and its water's level.
     HeightRange levels = elevations;
     include(levels, sea_level_m);
-    return surface_bound(elevations, levels, levels, dx_m, level);
+    return surface_bound(curved_bound(levels, dx_m, level), levels);
 }
 
 }  // namespace lm
