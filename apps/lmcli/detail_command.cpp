@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
+#include <limits>
 #include <span>
 #include <stdexcept>
 #include <string>
@@ -57,61 +58,117 @@ double milliseconds_per_tile(const lm::DetailSource& source,
     return 1000.0 * lm::seconds_since(start) / (passes * static_cast<double>(patches.size()));
 }
 
-// How far holding the ground at shores (SHORES, detail/ground.hpp) moves the means of
-// the cells of one kind.
-struct HeldCells {
+// How far some cells are off, in metres.
+struct Offsets {
     std::size_t cells = 0;
-    std::size_t held = 0;
     double sum_squares_m2 = 0.0;
     double largest_m = 0.0;
 
-    void add(const HeldCells& other) {
+    void add(double by_m) {
+        add({.cells = 1, .sum_squares_m2 = by_m * by_m, .largest_m = std::abs(by_m)});
+    }
+    void add(const Offsets& other) {
         cells += other.cells;
-        held += other.held;
         sum_squares_m2 += other.sum_squares_m2;
         largest_m = std::max(largest_m, other.largest_m);
     }
+    double rms_m() const { return std::sqrt(sum_squares_m2 / static_cast<double>(cells)); }
+};
+
+// The cells of one kind, and how far holding the ground at shores (SHORES,
+// detail/ground.hpp) moves the means of those it holds.
+struct HeldCells {
+    std::size_t cells = 0;
+    Offsets held;
 };
 
 constexpr std::array<const char*, 3> held_kinds = {"shore cells", "wet cells beside land",
                                                    "other wet cells"};
-using HeldByKind = std::array<HeldCells, held_kinds.size()>;
+constexpr double mound_m = 5.0;
+
+// What the cells beside water look like.
+struct ShoreFigures {
+    std::array<HeldCells, held_kinds.size()> kinds;
+    // Shore cells drawn more than mound_m above every dry cell of their 3 x 3, themselves
+    // included, and the most that any shore cell is.
+    std::size_t mounds = 0;
+    double highest_rise_m = -std::numeric_limits<double>::infinity();
+    Offsets beds;  // of wet cells beside land: the free ground's mean from their height
+
+    void add(const ShoreFigures& other) {
+        for (std::size_t kind = 0; kind < kinds.size(); ++kind) {
+            kinds[kind].cells += other.kinds[kind].cells;
+            kinds[kind].held.add(other.kinds[kind].held);
+        }
+        mounds += other.mounds;
+        highest_rise_m = std::max(highest_rise_m, other.highest_rise_m);
+        beds.add(other.beds);
+    }
+};
+
+// The mean of the free ground over a cell, from the middles of the level's squares: the
+// level's own points start on the cell's border, and would lean to its side.
+double free_mean_m(const lm::DetailGround& surface, int per_cell, int i, int j) {
+    double sum_m = 0.0;
+    for (int b = 0; b < per_cell; ++b) {
+        for (int a = 0; a < per_cell; ++a) {
+            sum_m += surface.free_ground(i - 0.5 + (a + 0.5) / per_cell,
+                                         j - 0.5 + (b + 0.5) / per_cell);
+        }
+    }
+    return sum_m / (per_cell * per_cell);
+}
 
 // One cell, from the level's points within it.
-void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j, HeldByKind& kinds) {
+void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j,
+              ShoreFigures& figures) {
     const double side = surface.side(i, j);
     if (side < 0.0) {
         return;
     }
-    bool beside_land = false;
+    double highest_dry_m = -std::numeric_limits<double>::infinity();
     for (int dj = -1; dj <= 1; ++dj) {
         for (int di = -1; di <= 1; ++di) {
-            beside_land = beside_land || surface.side(i + di, j + dj) < 1.0;
+            if (surface.side(i + di, j + dj) < 1.0) {
+                highest_dry_m =
+                    std::max(highest_dry_m, surface.cells_mesh(i + di, j + dj).ground_m);
+            }
         }
     }
+    const bool beside_land = std::isfinite(highest_dry_m);
     bool held = false;
     double moved_m = 0.0;
+    double highest_m = -std::numeric_limits<double>::infinity();
     for (int b = 0; b < per_cell; ++b) {
         for (int a = 0; a < per_cell; ++a) {
             const double u = i - 0.5 + static_cast<double>(a) / per_cell;
             const double v = j - 0.5 + static_cast<double>(b) / per_cell;
-            const double by = surface.at(u, v).ground_m - surface.free_ground(u, v);
+            const double ground_m = surface.at(u, v).ground_m;
+            const double by = ground_m - surface.free_ground(u, v);
             held = held || by != 0.0;
             moved_m += by;
+            highest_m = std::max(highest_m, ground_m);
         }
     }
-    moved_m = std::abs(moved_m) / (per_cell * per_cell);
-    const std::size_t kind = side < 1.0 ? 0 : beside_land ? 1 : 2;
-    kinds[kind].add({.cells = 1,
-                     .held = held ? 1u : 0u,
-                     .sum_squares_m2 = moved_m * moved_m,
-                     .largest_m = moved_m});
+    HeldCells& kind = figures.kinds[side < 1.0 ? 0 : beside_land ? 1 : 2];
+    ++kind.cells;
+    if (held) {
+        kind.held.add(moved_m / (per_cell * per_cell));
+    }
+    if (side < 1.0) {
+        const double rise_m = highest_m - highest_dry_m;
+        figures.mounds += rise_m > mound_m ? 1 : 0;
+        figures.highest_rise_m = std::max(figures.highest_rise_m, rise_m);
+    } else if (beside_land) {
+        figures.beds.add(free_mean_m(surface, per_cell, i, j) -
+                         surface.cells_mesh(i, j).ground_m);
+    }
 }
 
 // The cells from `first` to `last`, both included.
-HeldByKind held_cells(const lm::DetailSource& source, int level, lm::CellIndex first,
-                      lm::CellIndex last) {
-    std::vector<HeldByKind> rows(static_cast<std::size_t>(last.j - first.j + 1));
+ShoreFigures shore_figures(const lm::DetailSource& source, int level, lm::CellIndex first,
+                           lm::CellIndex last) {
+    std::vector<ShoreFigures> rows(static_cast<std::size_t>(last.j - first.j + 1));
     lm::parallel_for(rows.size(), 1, [&](std::size_t begin, std::size_t end) {
         for (std::size_t row = begin; row < end; ++row) {
             const int j = first.j + static_cast<int>(row);
@@ -122,13 +179,34 @@ HeldByKind held_cells(const lm::DetailSource& source, int level, lm::CellIndex f
             }
         }
     });
-    HeldByKind total;
-    for (const HeldByKind& row : rows) {
-        for (std::size_t kind = 0; kind < total.size(); ++kind) {
-            total[kind].add(row[kind]);
-        }
+    ShoreFigures total;
+    for (const ShoreFigures& row : rows) {
+        total.add(row);
     }
     return total;
+}
+
+void print_shore_figures(const ShoreFigures& figures) {
+    for (std::size_t kind = 0; kind < figures.kinds.size(); ++kind) {
+        const auto& [cells, held] = figures.kinds[kind];
+        std::cout << held_kinds[kind] << ": " << held.cells << " of " << cells
+                  << " held at the water level";
+        if (held.cells > 0) {
+            std::cout << ", their means off by " << held.rms_m() << " m rms, "
+                      << held.largest_m << " m at most";
+        }
+        std::cout << '\n';
+    }
+    if (figures.kinds[0].cells > 0) {
+        std::cout << "shore cells: " << figures.mounds << " drawn more than " << mound_m
+                  << " m above every dry cell around them, the highest by "
+                  << figures.highest_rise_m << " m\n";
+    }
+    if (figures.beds.cells > 0) {
+        std::cout << "wet cells beside land: their bed's mean is off their height by "
+                  << figures.beds.rms_m() << " m rms, " << figures.beds.largest_m
+                  << " m at most\n";
+    }
 }
 
 }  // namespace
@@ -216,18 +294,7 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
     std::cout << "level " << level << ", " << spacing_m << " m between points, " << levels.nx()
               << " x " << levels.ny() << " points, " << tiles.size() << " tiles\n";
 
-    const HeldByKind held = held_cells(source, level, first, last);
-    for (std::size_t kind = 0; kind < held.size(); ++kind) {
-        const HeldCells& cells = held[kind];
-        std::cout << held_kinds[kind] << ": " << cells.held << " of " << cells.cells
-                  << " held at the water level";
-        if (cells.held > 0) {
-            std::cout << ", their means off by "
-                      << std::sqrt(cells.sum_squares_m2 / static_cast<double>(cells.held))
-                      << " m rms, " << cells.largest_m << " m at most";
-        }
-        std::cout << '\n';
-    }
+    print_shore_figures(shore_figures(source, level, first, last));
 
     // About 400 tiles, for a steady figure whatever the size of the picture.
     const std::span<const lm::PatchId> timed =

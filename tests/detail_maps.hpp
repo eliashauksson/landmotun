@@ -40,11 +40,13 @@ struct DetailMap {
         }
         return values;
     }
-    // Whether a cell of the (2 r + 1)^2 around (i, j) is drawn as water.
-    bool wet_within(int i, int j, int r) const {
+    // Whether a cell of the (2 r + 1)^2 around (i, j) is drawn as water, or as dry.
+    bool wet_within(int i, int j, int r) const { return any_within(i, j, r, true); }
+    bool dry_within(int i, int j, int r) const { return any_within(i, j, r, false); }
+    bool any_within(int i, int j, int r, bool wet) const {
         for (int nj = j - r; nj <= j + r; ++nj) {
             for (int ni = i - r; ni <= i + r; ++ni) {
-                if (ground.in_bounds(ni, nj) && water_at(ni, nj) != 0.0) {
+                if (ground.in_bounds(ni, nj) && (water_at(ni, nj) != 0.0) == wet) {
                     return true;
                 }
             }
@@ -212,6 +214,32 @@ inline DetailMap shallow_margin_map() {
         for (int i = 4; i < 11; ++i) {
             const bool ring = i == 4 || i == 10 || j == 4 || j == 10;
             put_lake(map, i, j, 30.0, ring ? 0.2 : 2.0);
+        }
+    }
+    return map;
+}
+
+// Sandy delta land, 1.4 to 1.9 m high, beside sea that is depth_m deep: from south to north a
+// straight front, a cape, a bay and the front again. In the north-east a lake at 40 m, its bed
+// depth_m below that, in flat land 0.4 to 0.9 m above it. That land is so wide, and the lake so
+// high, that no curved piece beside the one water reads the land or the level of the other.
+inline DetailMap delta_front_map(double dx, double depth_m) {
+    constexpr double lake_level_m = 40.0;
+    DetailMap map = dry_map(lm::Field2D<double>(24, 24, dx));
+    map.world.sediment.fill(2.0);
+    for (int j = 0; j < 24; ++j) {
+        const int coast = j >= 3 && j < 6 ? 5 : j >= 10 && j < 13 ? 11 : 8;
+        for (int i = 0; i < 24; ++i) {
+            const double above_m = 0.4 + 0.1 * ((3 * i + 5 * j) % 6);
+            const bool by_lake = i >= 15 && j >= 15;
+            if (i < coast) {
+                set_ground(map, i, j, -depth_m);
+                map.fill.sea(i, j) = 1;
+            } else if (i >= 19 && i < 22 && j >= 19 && j < 22) {
+                put_lake(map, i, j, lake_level_m, depth_m);
+            } else {
+                set_ground(map, i, j, above_m + (by_lake ? lake_level_m : 1.0));
+            }
         }
     }
     return map;
