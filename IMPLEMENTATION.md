@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (15 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15)
+## M4d: Zoom into detail (16 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f added 2026-12-16)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -798,6 +798,8 @@ An accuracy review added and approved 2026-12-14, at the user's request, between
 Braided gravel beds added to S47 and S48 and approved 2026-12-15, at the user's request; no new step. The aim is the look of a photo the user gave, the cover of Sebastião Salgado's *Genesis* (not in the repository): a pale river of several threads that part and rejoin in a wide gravel bed, winding along a flat valley floor. The threads are made up from the world, as all of M4d's detail is; braiding that is simulated stays at M9.
 
 Three accuracy fixes added 2026-12-15, chosen by the user in the review (`docs/studies/accuracy-review.md`, "The user's choice"; `PLAN.md`, decision log): AF1, AF2 and AF3, in that order, between the review and speed step 2. They are not part of zooming into detail; they stand here because of the order. Each has a plan session and an execute session, and its plan file is `docs/plans/af1-plan.md` and so on.
+
+A step added and approved 2026-12-16, from what the user saw on a new map: lake shores with dead straight pieces and right-angled corners (S46f). It comes between speed step 2 and S47, whose channels are cut through the lakes' outlets, where such shores are common.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1010,6 +1012,19 @@ Added 2026-12-14 at the user's request. Make runs faster, with results bit for b
 - **Watch out for:** sums and ties that depend on the order of threads; memory bandwidth, which may stop threads from helping before the cores run out; the thread pool is shared with the detail tiles; peak memory (4.56 GiB at 4096², S43); the leads in `STATUS.md`, Open questions, are older than M4b, so measure before relying on them.
 - **Tests:** snapshots, ledgers, error texts and one-step records match `main` bit for bit, with 1, 2, 3 and 8 threads and with deposition on and off; `check_routing.py` and `check_step.py` pass; the tsan preset shows nothing new.
 - **Done when:** the tests pass; the target is met, or why it can't be is written down; times before and after, from both builds run back to back, and peak memory are in `HISTORY.md`. The review is `/code-review high`.
+
+### S46f: Shores without straight sills (between speed step 2 and S47)
+Added 2026-12-16 after the user saw a lake on a new map with two straight shores that meet at a right angle, with a dark bank outside, like a dam. It is S46b's rule at work (SHORES, `detail/ground.hpp`): where the made-up ground dips below the water beside a lake, it is held at the water's level along the lines between the shore cells' centres, which are straight and follow the grid, and falls away outside at `shore_slope` 1. On a new default map 15 % of the shore cells are held. It changes only how the ground between the cells is made, not the simulation.
+- **Tasks:**
+  - First find such a lake on a new default map and show that this rule makes its straight shore.
+  - The held line leaves the grid and looks like the free shores beside it, and the bank outside is no longer a straight dark edge.
+- **Decide at the start:**
+  - How the line leaves the grid (recommended: it is moved by noise of the detail's own kind, from the seed and the place, within a stated share of a cell).
+  - The bank's steepness, `shore_slope`, which has no source.
+  - How far water may then stand from a wet cell (half a cell today), and dry ground from a dry one.
+- **Watch out for:** the water must still be held back everywhere, also between two lakes of different levels and at a corner; a shore stays the same on every level below 0, bit for bit; tiles agree at their borders; more cells, or fewer, can lose their height as mean, so it is measured again; shallow lakes are held by the same rule; S47 cuts channels through outlets.
+- **Tests:** S46b's shore tests with the new limits; no held shore follows a line between cell centres over a cell's length; `--check-shading`'s shore scenes pass.
+- **Done when:** the tests pass; the held cells and how far their means are off are measured as in S46b, on a new map and after 100 kyr; the time to make a tile is within its budget; you have looked at lake shores on a new map and after a run, and accept them.
 
 ### S47: River channels
 - **Tasks:** channels in the refined ground along the drainage lines, width and depth from discharge, with water in them. Where a river would braid and its valley has room, a flat gravel bed wider than the water, with several shallow threads in it that part and rejoin (added 2026-12-15).
