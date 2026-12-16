@@ -619,6 +619,15 @@ TEST_CASE("a tile's range holds its levels, and its bound holds the range", "[de
     }
 }
 
+TEST_CASE("the bound of a tile over open deep water is not widened by its depth",
+          "[detail][tile]") {
+    const DetailMap map = delta_front_map(100.0, 55.0);
+    // Cells 0 to 4 and 16 to 20 of a sea that ends at column 7, over a level bed.
+    const lm::HeightRange bound = lm::tile_level_bound(map.source(), {-3, 0, 4});
+    CHECK(bound.min_m > -65.0);
+    CHECK(bound.max_m < 10.0);
+}
+
 TEST_CASE("a patch with no quads on the map is refused", "[detail][tile]") {
     const DetailMap map = rough_map(65, 70, 100.0);
     const lm::DetailSource source = map.source();

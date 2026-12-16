@@ -58,18 +58,16 @@ struct Window {
           water(ground),
           second(ground),
           dry(ground.nx(), ground.ny(), ground.dx()) {
-        const double drop_m = shore_drop * ground.dx();
         for (int j = 0; j < ground.ny(); ++j) {
             for (int i = 0; i < ground.nx(); ++i) {
                 const std::size_t k = source.ground->index(from.i + i, from.j + j);
                 const double z = source.ground->values()[k];
                 const double in_water =
                     drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
-                const bool wet = in_water != 0.0;
                 ground(i, j) = z;
                 water(i, j) = in_water;
-                second(i, j) = wet ? std::max(z, drawn_level(z, in_water) - drop_m) : z;
-                dry(i, j) = wet ? 0 : 1;
+                second(i, j) = second_height(z, in_water, ground.dx());
+                dry(i, j) = in_water == 0.0 ? 1 : 0;
             }
         }
     }
@@ -122,6 +120,10 @@ int detail_finest_level(double dx_m) {
         --level;
     }
     return level;
+}
+
+double second_height(double z, double water, double dx_m) {
+    return water == 0.0 ? z : std::max(z, drawn_level(z, water) - shore_drop * dx_m);
 }
 
 double detail_octave_bound(double dx_m, int octave_level) {

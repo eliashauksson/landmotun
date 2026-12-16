@@ -40,7 +40,7 @@ void include(HeightRange& range, double level_m) {
     range.max_m = std::max(range.max_m, level_m);
 }
 
-// How far the ground of a level can go beyond the heights it is made from.
+// How far curved pieces of these heights, with the octaves of a level, can go beyond them.
 double level_margin_m(HeightRange heights, double dx_m, int level) {
     constexpr double rounding_m = 1e-6;  // far above what adding up the surface loses
     double margin = curved_widening * (heights.max_m - heights.min_m) + rounding_m;
@@ -53,14 +53,19 @@ double level_margin_m(HeightRange heights, double dx_m, int level) {
 constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(),
                                  .max_m = -std::numeric_limits<double>::infinity()};
 
-// The bound of a level made from cells of these heights, near water of these drawn levels:
-// a second height (DEEP WATER) is between a wet cell's own and its level, and held ground and
-// water are between the free ground and those levels, a cap shore_least_depth_m below them.
-HeightRange surface_bound(HeightRange heights, HeightRange water, double dx_m, int level) {
-    const double highest = std::max(heights.max_m, water.max_m);
-    const double margin = level_margin_m({heights.min_m, highest}, dx_m, level);
-    return {.min_m = std::min(heights.min_m - margin, water.min_m - shore_least_depth_m),
-            .max_m = highest + margin};
+// The bound of a level made from cells of these heights and second heights, near water of
+// these drawn levels: the free ground is between the curved pieces of the two heights (DEEP
+// WATER), and held ground and water are between it and those levels, a cap
+// shore_least_depth_m below them. Each of the two has its own margin: over open sea both
+// ranges are narrow, though the bed is far below the second heights.
+HeightRange surface_bound(HeightRange heights, HeightRange second, HeightRange water,
+                          double dx_m, int level) {
+    const double margin = level_margin_m(heights, dx_m, level);
+    const double second_margin = level_margin_m(second, dx_m, level);
+    return {.min_m = std::min({heights.min_m - margin, second.min_m - second_margin,
+                               water.min_m - shore_least_depth_m}),
+            .max_m = std::max({heights.max_m + margin, second.max_m + second_margin,
+                               water.max_m})};
 }
 
 }  // namespace
@@ -187,6 +192,7 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     // The free ground is within the margin of the cells that a curved piece reads, up to two
     // away, and the levels L of the squares' corners come from the wet cells beside those.
     HeightRange heights = no_heights;
+    HeightRange second = no_heights;
     HeightRange levels = no_heights;
     for (int j = from(along_y.first); j <= to(along_y.last, ground.ny()); ++j) {
         for (int i = from(along_x.first); i <= to(along_x.last, ground.nx()); ++i) {
@@ -195,20 +201,21 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
             include(heights, z);
             const double water =
                 drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+            include(second, second_height(z, water, ground.dx()));
             if (water != 0.0) {
                 include(levels, drawn_level(z, water));
             }
         }
     }
-    return surface_bound(heights, levels, ground.dx(), patch.level);
+    return surface_bound(heights, second, levels, ground.dx(), patch.level);
 }
 
 HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
     // A lake's surface is between the lowest and the highest ground, and the sea's is at
-    // sea level.
+    // sea level. A second height is between a cell's own and its water's level.
     HeightRange levels = elevations;
     include(levels, sea_level_m);
-    return surface_bound(elevations, levels, dx_m, level);
+    return surface_bound(elevations, levels, levels, dx_m, level);
 }
 
 }  // namespace lm
