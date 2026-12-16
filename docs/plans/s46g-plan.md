@@ -191,4 +191,20 @@ Checks of `CLAUDE.md`: 2 not affected; 3 none changed (say so); 4 `/code-review 
 
 ## Execute notes
 
-(Filled in by the execute session.)
+Built as planned, with `shore_drop` at 0.02. What differs from the plan's text, and what was found:
+
+- **The bound (Changes 4).** One margin over the joint range of z and z', as planned, made the bounds over open sea far too loose: there the bed is far below the second heights, and the whole depth went into the margin. Found by `/code-review`. Each of the two curved surfaces now has its own margin, and a new case holds the bound over open deep water. Leaving the second heights out of the bound fails no test: no map at hand reaches it, so it is a safeguard only.
+- **`lmcli detail` (Changes 1)** takes a cell's free mean at the middles of the level's squares, not at its points: the points on a cell's border belong to two cells.
+- **Tests.** "A wet cell beside land has its mean above z" does not hold everywhere (a shallow lake cell beside deeper ones comes out slightly lower), so it is tested on the two deep maps only, and the header says "mostly". The mean case counts 7 maps with free shore cells, not 5: the two new maps are among them.
+- **`/simplify`:** dryness is kept as the drawn water; `source_cell` is the one reader of the map's cells for the surface and its bound; no land weight is worked out where a box has no dry cell or no z' above z. The same bits as before it: 135 random tiles on three maps and the whole new map at level -3.
+
+**Result.** Front of the plan (seed 1, 75 kyr, level -4): 31 shore cells drawn over 5 m above their dry surroundings, the highest 25.5 m, became 0, the highest 1.53 m. Six seeds at 25, 50 and 100 kyr, level -3: 102 to 386 such cells, the highest 24.5 to 76.8 m, became 0 on all 18 maps, the highest 1.88 to 3.17 m. The price: the drawn bed of wet cells beside land is off its cell by 4.4 to 11.2 m rms, up to 124 m.
+
+**Held cells**, level -5, share before and after: shore cells on the new map 16.6 to 19.7 %, after 100 kyr 12.7 to 10.2 %, after 990 kyr 68 to 25.2 %; wet cells beside land 2.5 to 0.6 %, 9.9 to 6.7 % and 68 to 0 %. Under the quarter that the user was to decide about on the new map and after 100 kyr.
+
+**Old tiles against new**, level -3, 60 random tiles a map: 6535 of 65340 points changed on the new map and 2083 on the 75 kyr one, none outside the cells that the rule names.
+
+**Time.** A tile on one thread, levels -1 to -7: 0.15 to 0.25 ms before, 0.15 to 0.27 ms after. Tile memory is unchanged. Settled cameras at 1024 and 4096 cells: no camera slower than `main` beyond what `main` itself varies by. The machine has two states that a run stays in for a while (4096 cells, "2 cells, from above": about 6 or about 9 ms), and both builds were seen in both, so one run of each build proves nothing. `out/s45/*.toml` lack keys added since; the runs used `configs/default.toml` at 1024 and 4096 cells.
+
+**Pictures.** `hero-3d` came out pixel for pixel the same, and `app-3d` differs in 73 pixels of the panel's text at the top left, so neither was replaced.
+
