@@ -13,7 +13,7 @@ Each step, after creep and before lakes fill:
 
 **Debris that reaches a river cell goes down the river within the step** (by default, `[erosion] channel_area_m2` above 0): river cells take no debris and do not fail (`stream-power.md`, Rivers and hillsides). With the channel area at 0 it comes to rest on the first river cell it reaches. The rule looks at slopes only and knows no river: at a river's slope a cell keeps over 99 % of what arrives, and the river must cut it again, as it must cut what creep lays on its bed (`stream-power.md`, Limits). Then, and without creep, at 50 m cells, slides move a third of the uplifted rock, 4 m of debris lie on the river cells and they cut 2.4 times their uplift once steady (`docs/studies/accuracy-review.md`).
 
-Debris reaching a lake adds to its volume, reaching the sea to the delta of that mouth, and an outlet cell takes it off the map. Volume is conserved and counted in the rock ledger. The stage is symmetric under the grid's 8 symmetries bit for bit; `tools/python/check_step.py` is its second version.
+Debris reaching a lake adds to its volume, reaching the sea to what its mouth shares out between its delta and what leaves the map, and an outlet cell takes it off the map. Volume is conserved and counted in the rock ledger. The stage is symmetric under the grid's 8 symmetries bit for bit; `tools/python/check_step.py` is its second version.
 
 | Key | Accepted | Default | Effect |
 |---|---|---|---|
@@ -28,7 +28,7 @@ Debris reaching a lake adds to its volume, reaching the sea to the delta of that
 The default config since AF2 (`docs/studies/af2-values.md`), `g = 0`. `stream-power.md`, Valid range, has the figures for cell size, time step and balance, and those of the default before.
 
 - **Cell size and time step** change the mean height little now: by at most 3.6 % with a halving of the cells, and by 1 % from 250 to 1000 yr.
-- **Where sediment stays:** deltas keep the most, until the sea is full (200 to 400 kyr); then plains stand where it was. Of the starting map's 130 to 165 km² of lakes, 1 to 4 km² are left after 200 kyr (200 to 50 m cells); later lakes come and go, mostly small, 30 km² at most. Nothing makes new basins.
+- **Where sediment stays:** deltas keep the most, nearly half of what reaches the sea, until the sea is nearly full (600 kyr to 1 Myr; `docs/studies/af3-coast.md`); then plains stand where it was. Of the starting map's 130 to 165 km² of lakes, 1 to 4 km² are left after 200 kyr (200 to 50 m cells); later lakes come and go, mostly small, 30 km² at most. Nothing makes new basins.
 - **Landslides** cut 99, 406 and 1256 x 10^9 m3 in 5 Myr at 200, 100 and 50 m, 1, 4 and 13 % of what the hillsides hand to the rivers. Creep carries the rest. With `D` of 0.1 or less, slopes stand at the limits.
 - **Sediment's `K`** hardly matters: as hard as rock, the mean height is 1 to 2 % lower. Little sediment lies on the rivers' beds.
 - **Deposition `g = 1`** raised the land (mean +26 % at 100 m) by slowing net erosion, with the default before AF2 (`docs/studies/s43-study.md`); it was not run with today's.
@@ -42,7 +42,7 @@ Four river-shaped regions and one glaciated, measured by the same code at 100 an
 - **Channels** are as steep as the gentlest real ones: `ksn` 34, 31 and 29 on seeds 1 to 3 at 100 m, against 32 to 45. Before AF2 they were too steep (64 at 1 Myr).
 - **Unlike:** far fewer closed depressions; rivers side by side on the plains where the sea was (S39); at 100 m rivers are 4 to 8 % shorter for their area than the shortest real ones, and the hypsometric integral is at the foot of the range or below (0.26 to 0.30 against 0.29 to 0.40).
 - **Open:** concavity cannot be judged, since the real values change with the method at these cell sizes.
-- **Rates** (accuracy review, against published figures): rock leaves the land at 0.66 to 0.77 mm/yr once steady (three seeds), the rate of a fast range of weak rock, which is what an uplift of 1 mm/yr and this `K` ask for. Lakes last as long as real ones. The sea fills about as fast as real shelves build out, but keeps all that reaches it.
+- **Rates** (accuracy review, against published figures): rock leaves the land at 0.66 to 0.77 mm/yr once steady (three seeds), the rate of a fast range of weak rock, which is what an uplift of 1 mm/yr and this `K` ask for. Lakes last as long as real ones. The sea fills about as fast as real shelves build out (measured before AF3, when it kept all that reached it; it keeps half now).
 
 ## Tests and checks
 

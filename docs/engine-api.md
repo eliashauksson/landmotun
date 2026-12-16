@@ -73,7 +73,7 @@ The two C++ readers differ on purpose: `lmcli` has a config that must fit the fi
 
 - **Stable:** the frozen definitions (`docs/conventions.md`), the snapshot format (versioned, old versions read), config keys (every one required, old records read by `parse_stored_config`).
 - **Settled in shape:** `generate_world`, `run`, `advance`, the commands, `to_snapshot` and `world_from_snapshot`. A new process adds a member to `Processes`.
-- **Expect change:** `StepReport` and `RunResult` (a field per new thing counted; the last were AF1's `handed_creep_m3`, `handed_debris_m3`, `handed_lake_m3`, `handed_out_m3`, `river_cells` and `hillside_cells`), `GroundWater` and what a snapshot's water fields hold, everything in `lm_session` (written for one app), and everything in `lm_detail` (the ground finer than a cell; not frozen during M4d).
+- **Expect change:** `StepReport` and `RunResult` (a field per new thing counted; the last were AF3's `delta_bypass_m3` and `shut_in_fans`), `GroundWater` and what a snapshot's water fields hold, everything in `lm_session` (written for one app), and everything in `lm_detail` (the ground finer than a cell; not frozen during M4d).
 - **Printed text of `lmcli`:** the rock ledger's lines are read by the study scripts and by `drive_world.py`, which `ctest` runs, so a change there goes into `study_runs.LEDGER`. The rest has no promise.
 
 ## A script's world (E1b)

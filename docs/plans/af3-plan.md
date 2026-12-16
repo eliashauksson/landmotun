@@ -145,4 +145,12 @@ All runs are release builds, in `out/af3/` (not the scratchpad: it is in memory)
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Built 2026-12-16 (Opus 5.5). The gate (measurements 2 and 3) was run first, at a share of 1, and passed.
+
+- **The plan was wrong about one test.** It lists the pinned hash at n = 1 among what must not change. The test "erosion steps at n = 1 on random terrain with lakes" has 2 and 7 shut-in fans in its first two steps, so the new rule changes it. Checked by giving the code from before AF3 the new code's state before each of the six steps: bedrock and sediment are the same bit for bit after steps 3 to 6, and only the sediment differs after steps 1 and 2. The hash was set again, and the test now also requires the nine fans. The other pinned hash (the same terrain without lakes or sea) did not move.
+- **Rounding:** no term for K and B, against Numerics above. The ledger takes `K - export` off its outputs and the same K is laid down, so rounding K costs it nothing, and B is only reported. The header says so.
+- **Python's existing cases:** `check_step.py` at n = 0.5 has three shut-in fans, so it now asks for them; C++ and Python changed together. The new case for a share with shut-in fans is at 0.75 and not 0.5, where that step has none.
+- **Test 5's bound** (scattered bay) is one roughness offset higher than test 4's: a cell that its offset lifts above the sea is entered up to one offset later.
+- **Heaps before:** 11, where the plan and `STATUS.md` had 10 from a throwaway script; not looked into.
+- **Measured with** the `lmcli` of the first build. Of `src/` only the reading of old config text changed after it.
+- **Reviews:** `/code-review high`, 2 findings, both in the study scripts and fixed (the config from before AF2 now lacks a key; `study_coast.py` could show tables of another config). `/simplify` (four reviewers): shared helpers in the tests and scripts, one place for what an old `[delta]` lacks. Left: one enum for how a fan ended; two ledger cases and a split-run test that cost an estimated 15 s in debug (the plan asks for them); time the study script could save.
