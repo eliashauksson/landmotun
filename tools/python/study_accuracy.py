@@ -20,6 +20,11 @@ study_sediment.py (`analyse`) at every checkpoint, and those of the comparison
 with real land (landform.py, `landform`) at the end. Prints tables of the end
 values, and writes them to OUT/tables.md.
 
+The review ran on the default config from before AF2 (`git show 94551e7:configs/default.toml`),
+with rivers and hillsides on the same cells. Since AF2 the default has the channel area
+of the `channels` variant and more creep, so `default` is another case now: give that
+file as --config to repeat the review.
+
   rate out         what left the map in the last segment (study_runs.py,
                    `exported`), as a thickness over the dry land of its end, in
                    mm a year. The default uplift is 1 mm a year where its map is 1

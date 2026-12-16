@@ -2,12 +2,12 @@
 
 With rivers and hillsides on separate cells (`[erosion] channel_area_m2`, AF1), S42's values no longer fit: hillslopes come out too steep, and creep's `D = 0.2 m²/yr` is above every published value. This study searches the values again with the rule on (`IMPLEMENTATION.md`, M4d, AF2; `docs/plans/af2-plan.md`).
 
-**State: draft, session 1 of 2 (2026-12-16).** The search and six candidates are done. **No candidate meets every target at 5 Myr.** The recommended one misses the hillslope target alone, at 200 m. The user has not chosen a set yet, and no default has changed. The chosen set's ladders (time step, `k_sediment = k`, seeds at 50 m, cells down to 25 m) belong to session 2.
+**State: done (2026-12-16).** The user chose `a50-k1.25-d0.4-h0.5-s0.8`: `channel_area_m2 = 50000` and `D = 0.4 m²/yr`, with every other value as before. It is the default since AF2. No set met every target at 5 Myr; this one misses the hillslope target at 200 m, and on seeds 2 and 3 also (a) at 50 m and (b). What it does on other time steps, seeds and cells down to 25 m is under "The chosen set".
 
 ## How to run it
 
     cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_values.py --stage a      # then b, c, more, candidates
+    tools/.venv/bin/python -I tools/python/study_values.py --stage a      # then b, c, more, candidates, chosen
 
 Finished segments are not run again. Each run is `out/af2/base.toml` (a copy of `main`'s `configs/default.toml` when the step began) with the searched keys replaced. A stage writes `out/af2/tables-<stage>.md`, which has more measures than the tables here. `out/` is not committed.
 
@@ -190,7 +190,7 @@ Their smallest rivers (0.1 to 0.3 km²), where (a) is decided, on seed 1:
 - **By the order, `D = 0.4` with limit 0.8 is the best set that has been run to 5 Myr.** Only it and AF1's set keep (a) on all three cell sizes, and it misses (c) by 20 % where AF1's misses it by 96 %.
 - With limit 0.45, seed 1's last snapshot at 100 m holds a tower 9.7 km high at a river mouth, with a lake behind it (it shows in the hillshades). Of the six candidates' 420 snapshots, 49 hold one.
 
-## Recommendation (Claude, not decided)
+## Recommendation (Claude; chosen by the user 2026-12-16)
 
 **50 000 m², `D = 0.4`, today's slide limits (0.6 / 0.8 / 1.5), `k = 1.25e-5`, `hard_k_factor = 0.5`:** `a50-k1.25-d0.4-h0.5-s0.8`. Against today's default it changes two values, `channel_area_m2` from 0 to 50 000 and `D` from 0.2 to 0.4.
 
@@ -198,11 +198,102 @@ On seed 1 it meets (a), (b) and (d), and misses (c) at 200 m alone, by 20 %. Wha
 
 - **`D` is further from the published values** (0.0001 to 0.016 in the field, up to 0.1 in other models). The order puts (e) last, and no set with `D` at 0.1 or less comes near (c) without the low limits that break (a): `D = 0.1` has 1.98 at limit 0.6.
 - **`ksn` is below the real range on seeds 2 and 3** (31 and 29 at 100 m, 32.4 asked), as with every candidate. `k = 1.0e-5` would give room (`ksn` 41 at limit 0.45), but it was searched on seed 1 only.
-- **At 25 m (a) may fail:** the smallest rivers fall from 0.984 to 0.919 between 100 and 50 m. Session 2's run at 25 m will show it.
+- **At 25 m (a) may fail:** the smallest rivers fall from 0.984 to 0.919 between 100 and 50 m. (They did not fail there, at 0.907; the large ones did. See below.)
 - **D3's own 5 % is not met** by this set or any other candidate. Session 2 takes up D3's wording.
+
+## The chosen set
+
+`a50-k1.25-d0.4-h0.5-s0.8` with other cells, seeds and time steps, and with sediment as hard as rock. 24 runs, none refused, every ledger closed, no sweep limit reached. The cut over uplift is the mean over a class's cells, averaged over the snapshots of the run's second half, as in target (a).
+
+### Cells and seeds, 5 Myr
+
+| seed | cells | mean height, averaged, m | change with the halving | 0.1-0.3 km² | 0.3-1 | 1-3 | 3-10 | 10-30 | 30-100 |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 200 m | 284 | | 1.038 | 0.996 | 1.004 | 1.031 | 0.976 | 1.045 |
+| 1 | 100 m | 290 | +2.1 % | 0.984 | 0.979 | 1.011 | 1.040 | 0.975 | 1.060 |
+| 1 | 50 m | 292 | +0.8 % | 0.919 | 0.968 | 1.002 | 1.025 | 0.990 | 1.022 |
+| 2 | 200 m | 265 | | 0.991 | 0.962 | 0.958 | 1.026 | 1.032 | 0.990 |
+| 2 | 100 m | 274 | +3.6 % | 0.933 | 0.951 | 0.961 | 1.034 | 1.025 | 0.988 |
+| 2 | 50 m | 280 | +2.0 % | **0.879** | 0.934 | 0.971 | 1.031 | 1.011 | 1.010 |
+| 3 | 200 m | 254 | | 1.004 | 0.993 | 0.968 | 0.981 | 0.960 | 1.058 |
+| 3 | 100 m | 261 | +2.8 % | 0.950 | 0.982 | 0.979 | 1.004 | 0.994 | 1.040 |
+| 3 | 50 m | 269 | +3.0 % | **0.872** | 0.966 | 0.967 | 1.005 | 1.012 | 1.063 |
+
+- **The mean height hardly depends on the cell size:** it grows by 0.8 to 3.6 % with a halving on every seed, where the seeds differ by 8 to 12 %. With the old default it grew by 39 and 56 %.
+- **Rivers of 1 to 30 km² cut their uplift within 5 %** at all three cell sizes on all three seeds.
+- **The smallest rivers cut too little on finer cells,** on every seed: 0.1 to 0.3 km² falls by 0.05 to 0.08 with each halving. On seeds 2 and 3 at 50 m it is below the 0.90 of (a). So (a), which session 1 found met at all three cell sizes, is met on seed 1 only. The other five candidates were not run at 50 m on those seeds. Why these rivers fall behind is not known.
+
+### Down to 25 m, 2 Myr, seed 1
+
+| cells | mean height, averaged, m | change | 0.1-0.3 km² | 0.3-1 | 1-3 | 3-10 | 10-30 | 30-100 | balance at the end |
+|---|---|---|---|---|---|---|---|---|---|
+| 200 m | 295 | | 1.056 | 1.010 | 1.013 | 1.015 | 0.984 | 0.959 | 1.00 |
+| 100 m | 304 | +2.9 % | 1.002 | 1.005 | 1.007 | 0.989 | 0.997 | 0.996 | 1.00 |
+| 50 m | 307 | +1.2 % | 0.941 | 0.996 | 1.004 | 1.006 | 1.009 | 0.966 | 1.01 |
+| 25 m | 317 | +3.2 % | 0.907 | 0.990 | 1.035 | 1.025 | **1.170** | **1.601** | 1.03 |
+
+- **At 25 m the large rivers miss (a).** A few cells make the difference: the median of the 30 to 100 km² class is 0.95 to 1.17 in every snapshot. Of the cells draining 10 to 100 km², 1 to 3 % cut more than 5 times their uplift and hold 10 to 19 % of all cut. They are short steep steps (slopes of 0.1 to 0.65), bare or under less than 1 m of sediment, with gentle stretches and small lakes between them. Such steps are rare at 100 and 50 m (under 1 %).
+- **It shrinks through the run:** that class stands at 1.80 at 1 Myr and 1.19 at 2 Myr. Whether it is gone at 5 Myr was not run.
+- The smallest rivers stay inside (a) at 2 Myr. At 50 m they were at 0.941 at 2 Myr and 0.919 at 5 Myr, so 25 m would probably leave it later.
+
+### Time step, 5 Myr, seed 1
+
+| step | mean height at 200 / 100 m, averaged | against 1000 yr | 0.1-0.3 km², 100 m | 30-100 km², 200 / 100 m | `ksn`, 100 m |
+|---|---|---|---|---|---|
+| 250 yr | 281 / 292 | -0.8 / +1.0 % | 0.983 | 1.012 / 1.008 | 33.9 |
+| 500 yr | 281 / 295 | -1.0 / +2.0 % | 0.986 | 1.004 / 1.037 | 34.0 |
+| **1000 yr** | 284 / 290 | | 0.984 | 1.045 / 1.060 | 33.7 |
+| 2000 yr | 275 / 281 | -2.9 / -2.9 % | 0.989 | 1.046 / **1.131** | 35.6 |
+| 5000 yr | 272 / 278 | -4.0 / -3.9 % | 0.996 | 1.062 / **1.208** | 35.9 |
+
+- **1000 yr is as good as 250 yr** for the mean height (1 % either way; AF1's set 1.3 %, the old default 5 %). From 2000 yr the land is 3 to 4 % lower, and at 100 m the largest rivers leave (a).
+- At 250 and 500 yr every class is within 5 %, at both cell sizes. So at 1000 yr the 6 % of the largest rivers comes from the step.
+
+### Sediment as hard as rock (`k_sediment = k`), 5 Myr, seed 1
+
+The mean height is 2.4, 1.2 and 0.6 % lower at 200, 100 and 50 m, `ksn` changes by at most 1 %, and cut over uplift by at most 0.04 in any class from 0.1 to 100 km². With the old default the same change moved the result by 15 to 21 %. **`k_sediment` no longer carries weight:** little sediment lies on the rivers' beds now.
+
+### Other measures at 5 Myr, seed 1
+
+| | 200 m | 100 m | 50 m | real squares, 200 / 100 m |
+|---|---|---|---|---|
+| mean height, m | 277 | 281 | 283 | 251 to 1048 |
+| channel part / hillside part, m | 158 / 119 | 158 / 124 | 151 / 132 | |
+| relief, m | 942 | 1007 | 955 | about 650 to 2750 |
+| `ksn` | 34.5 | 33.7 | 34.0 | 30 to 48 / 32 to 45 |
+| hillslope median | 0.364 | 0.344 | 0.356 | 0.163 to 0.252 / 0.199 to 0.347 |
+| hillslope 95th percentile | 0.71 | 0.77 | 0.80 | 0.41 to 0.61 / 0.49 to 0.70 |
+| drainage density, 1/km | 0.68 | 0.71 | 0.72 | |
+| cut by slides, 10⁹ m³ | 99 | 406 | 1256 | |
+| of what is handed to rivers, by slides | 1 % | 4 % | 13 % | |
+
+At 1 Myr, where the README's pictures and older studies stand, the mean height is 305, 316, 323 and 339 m at 200 to 25 m, and the balance 0.92, 0.92, 0.93 and 0.97 (0.96 to 0.97 in the 2 Myr runs, whose segments are shorter). It reaches 1.0 between 1 and 1.5 Myr at every cell size.
+
+- **Slides cut 3 to 4 times as much with each halving,** more than under AF1's values (twice), and still carry little of the rock.
+- **Seeds 2 and 3 are below the real `ksn`** (31 and 29 at 100 m, 31 and 27 at 50 m), as in session 1.
+
+### D3's target for the whole model
+
+`PLAN.md`, D3: at a steady state channels cut their uplift within 5 % at every cell size, and a halving between 200 and 25 m changes the mean height by less than seeds differ (9 to 21 %).
+
+- **The height half is met:** at most 3.6 %, down to 25 m.
+- **The channel half is not met.** It holds for rivers of 1 to 30 km² from 200 to 50 m, on three seeds. The smallest rivers are 8 to 13 % low at 50 m, the largest up to 6 % high, and at 25 m the large ones are far off, at 2 Myr.
+- The old default was 30 to 190 % off.
+
+### Towers
+
+42 of the 240 snapshots hold a tower at a river mouth. Counted step by step (100 m, seed 1) it is about one step in seven, 7 to 13 km high after 500 kyr; the old default had none in 150 steps. AF3 has to end them, and AF2 merges only with it (`docs/plans/af2-plan.md`, Execute notes).
+
+### Against the published values
+
+- **`D = 0.4 m²/yr`** is 25 times the highest value measured on soil (0.0001 to 0.016) and 4 times the highest in another model (0.1). It is an effective value for all that moves hillside ground on 100 m cells. A match bought with it is a calibration, not a prediction.
+- **The channel area, 50 000 m²,** lies inside the 100 to 10 000 m² to 0.1 km² between which real channels begin and the river law starts to fit. On 100 m cells it is 5 cells, on 200 m cells 1.25. **On cells of 224 m or more every dry cell is a river cell,** and creep and slides do nothing.
+- **The slide limits** have no source and did not change.
 
 ## Not checked
 
 - Why the small rivers cut less than their uplift under low limits.
-- Any set but the six candidates and AF1's at 5 Myr; any set but the six on seeds 2 and 3; 50 m cells on seeds 2 and 3.
-- Other time steps, `k_sediment = k`, and 25 m cells: session 2, for the chosen set.
+- Any set but the six candidates and AF1's at 5 Myr; any set but the six on seeds 2 and 3; 50 m cells on seeds 2 and 3 for any but the chosen set.
+- 25 m cells beyond 2 Myr or on another seed, and why large rivers have steep steps there.
+- Time steps other than 1000 yr at 50 and 25 m, or on seeds 2 and 3.
+- `g > 0` with the rule on.
