@@ -192,3 +192,4 @@ Session 2:
 - **So the order points elsewhere, and session 1 stops here.** Sets that miss (c) alone rank above these three if they keep (a) at 5 Myr, and of those only AF1's (`a50-k1.25-d0.2-h0.5-s0.8`) has such runs. The plan allows three candidates and they are used; more are the user's to decide. The study recommends two, `a50-k1.25-d0.4-h0.5-s0.45` and `-s0.6` (about 2 h): the first is better by the order but may land at 0.90 at 50 m, the second has more room in (a).
 - **Machine time** in session 1: about 5 h 5 min of the 16 h. Session 2's ladders are planned at about 6 h.
 - **For session 2:** the relief, the `ksn` and the mean height of seeds 2 and 3 were never targets of the search; if (b) and (d) are to hold on three seeds, that is a change of the targets.
+- **Decided by the user, 2026-12-16:** two more candidates, `a50-k1.25-d0.4-h0.5-s0.45` and `-s0.6`, with the same runs as the first three.

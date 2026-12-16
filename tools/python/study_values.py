@@ -156,8 +156,10 @@ STAGES: dict[str, list[Values]] = {
         # A set that creep leads: at 50 000 m2 it misses a by 1 %.
         Values(0.4, "0.3", 100),
     ],
-    # The three sets that meet every target: they differ in creep alone.
-    "candidates": [Values(d, "0.3", 100) for d in (0.01, 0.2, 0.4)],
+    # The three sets that meet every target at 2 Myr, which differ in creep alone; then
+    # two that miss only c, since none of the three kept a at 5 Myr.
+    "candidates": [*(Values(d, "0.3", 100) for d in (0.01, 0.2, 0.4)),
+                   Values(0.4, "0.45"), Values(0.4, "0.6")],
 }
 
 
