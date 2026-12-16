@@ -2,7 +2,7 @@
 
 With AF2's default a river mouth shut in beside the map's edge built towers up to 13 km high and rows of sand mounds, and the sea was full after 0.4 to 0.6 Myr. AF3 (`IMPLEMENTATION.md`, M4d; `docs/plans/af3-plan.md`) ends a fan that has no sea left to spread to, and lets a share of what reaches a mouth leave the map (`[delta] kept_share`, 0.5 by default). The rules are in `src/sim/deltas.hpp`, THE SHARE and FILL.
 
-**In short (2026-12-16).** No tower and no heap is left in the simulated cells in any step looked at. **The 3D view still shows sand mounds along delta fronts:** the ground it draws between the cells makes them (below, The mounds that are drawn). Where no fan is shut in, a share of 1 gives the old results bit for bit. With a share of 0.5 the sea lasts about half as long again, not for good. The mean height and the rivers' cut hardly move.
+**In short (2026-12-16).** No tower and no heap is left in the simulated cells in any step looked at. The 3D view still showed sand mounds along delta fronts, made by the ground it draws between the cells, until S46g mended that the same day (below, The mounds that are drawn). Where no fan is shut in, a share of 1 gives the old results bit for bit. With a share of 0.5 the sea lasts about half as long again, not for good. The mean height and the rivers' cut hardly move.
 
 ## How to run it
 
@@ -111,6 +111,8 @@ Found by the user in 3D after the step was built. On steep delta fronts the 3D v
 - In the cells themselves, over the first 100 steps of six seeds, no cell that was sea at the start of a step ends it more than 4 m above the median land within 3 cells. Coast cells 4 to 8 m above it do occur: old delta ground that has risen since.
 
 The scripts were throwaway ones (`out/af3/mounds/`, not committed).
+
+Mended by S46g (2026-12-16; DEEP WATER in `src/detail/ground.hpp`), without changing a cell: at the front above no shore cell is drawn more than 1.5 m above the dry cells around it (25.5 m before, with noise and SHORES), and on the six seeds at 25, 50 and 100 kyr at most 3.2 m (25 to 77 m before, with 102 to 386 shore cells a map more than 5 m above).
 
 ## Not measured
 
