@@ -204,7 +204,11 @@ Built as planned, with `shore_drop` at 0.02. What differs from the plan's text, 
 
 **Old tiles against new**, level -3, 60 random tiles a map: 6535 of 65340 points changed on the new map and 2083 on the 75 kyr one, none outside the cells that the rule names.
 
-**Time.** A tile on one thread, levels -1 to -7: 0.15 to 0.25 ms before, 0.15 to 0.27 ms after. Tile memory is unchanged. Settled cameras at 1024 and 4096 cells: no camera slower than `main` beyond what `main` itself varies by. The machine has two states that a run stays in for a while (4096 cells, "2 cells, from above": about 6 or about 9 ms), and both builds were seen in both, so one run of each build proves nothing. `out/s45/*.toml` lack keys added since; the runs used `configs/default.toml` at 1024 and 4096 cells.
+**Time.** A tile on one thread, levels -1 to -7: 0.15 to 0.25 ms before, 0.15 to 0.27 ms after. Tile memory is unchanged. Settled cameras at 1024 cells (two runs of each build) are equal. At 4096 cells one camera, "2 cells, from above", first read over 1 ms slower, against a build that was not `main` (25d1e96 with the pictures patch): 5.9 to 6.8 ms there in four runs. `main` itself, built clean, gives 9.0 to 9.3 ms in three of three runs; this step 9.1 to 9.3 ms in five and 6.1 ms in one. So the same program can give either, this step is no slower than `main`, and why a run lands in one state or the other was not found. The whole map, which draws no tiles, also comes out at 5.0 or 5.9 ms.
+
+**Test time.** "A shore keeps the mean of every cell that is not held" takes 48 s in the debug build, 26 s before the step, mostly for the two new maps.
+
+The frame-time configs: `out/s45/*.toml` lack keys added since; the runs used `configs/default.toml` at 1024 and 4096 cells.
 
 **Pictures.** `hero-3d` came out pixel for pixel the same, and `app-3d` differs in 73 pixels of the panel's text at the top left, so neither was replaced.
 
