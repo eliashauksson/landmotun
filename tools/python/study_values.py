@@ -20,6 +20,9 @@ script once the others are done.
 The stages are the lists of STAGES, each written after the one before was read.
 Writes OUT/tables-<stage>.md: the targets and the other measures of the stage's sets,
 and the ranking of every set searched so far; for the candidates, hillshades-512.png.
+The last stage, `chosen`, is the set the user chose, with other time steps, seeds and
+cells and with sediment as hard as rock. The run of 25 m cells is to 2 Myr, and is
+read beside runs of the same length, whose snapshots are of the same times.
 
 THE TARGETS, in the user's order (docs/studies/af2-values.md). Each is given as the
 worst of its measures over its limit, so that up to 1 is met:
@@ -160,10 +163,20 @@ STAGES: dict[str, list[Values]] = {
     # three that miss only c, since none of the first three kept a at 5 Myr.
     "candidates": [*(Values(d, "0.3", 100) for d in (0.01, 0.2, 0.4)),
                    *(Values(0.4, limits) for limits in ("0.45", "0.6", "0.8"))],
+    # The user's choice, 2026-12-16; then with sediment as hard as rock.
+    "chosen": [Values(0.4, "0.8"), Values(0.4, "0.8", softer=1.0)],
 }
 
 
 def runs_of(stage: str) -> list[Run]:
+    if stage == "chosen":
+        chosen, as_hard = STAGES[stage]
+        return [
+            *(Run(chosen, seed, cells, years=5 * MYR) for seed in (1, 2, 3) for cells in (256, 512, 1024)),
+            *(Run(chosen, 1, cells, dt, 5 * MYR) for dt in (250, 500, 2000, 5000) for cells in (256, 512)),
+            *(Run(as_hard, 1, cells, years=5 * MYR) for cells in (256, 512, 1024)),
+            *(Run(chosen, 1, cells) for cells in (256, 512, 1024, 2048)),
+        ]
     if stage != "candidates":
         return [Run(values, cells=cells) for values in STAGES[stage] for cells in (256, 512)]
     long = [Run(values, seed, cells, years=5 * MYR)
@@ -280,7 +293,8 @@ def by_set(results: dict[Run, dict]) -> dict[Run, dict[int, dict]]:
 
 
 def set_name(run: Run) -> str:
-    return run.values.name() + ("" if run.seed == 1 else f", seed {run.seed}")
+    return (run.values.name() + ("" if run.seed == 1 else f", seed {run.seed}")
+            + ("" if run.dt_yr == 1000 else f", {run.dt_yr} yr steps") + f", {run.years // MYR} Myr")  # fmt: skip
 
 
 def target_rows(results: dict[Run, dict], real: dict[int, dict]) -> list[list[str]]:
@@ -345,6 +359,23 @@ MEASURE_HEAD = ["set", "cells", "mean m", "relief m", "ksn", "hill median", "hil
                 "straight %", "crossings /10 km", "largest river %", "balance", "stage time s", "marks"]  # fmt: skip
 
 
+def class_rows(results: dict[Run, dict]) -> list[list[str]]:
+    """Each run's averaged mean height, against the same run of the stage's first set
+    with seed 1 and 1000 yr steps, and its averaged cut / uplift by drainage area."""
+    rows = []
+    for run, r in results.items():
+        usual = results.get(replace(run, values=next(iter(results)).values, seed=1, dt_yr=1000))
+        change = 100.0 * (r["averaged_mean"] / usual["averaged_mean"] - 1.0) if usual else math.nan
+        rows.append([set_name(run), f"{run.cells}", f"{r['averaged_mean']:.1f}", cell(change, "+.1f"),
+                     *(cell(value, ".3f") for value in r["cut_means"][1:])])  # fmt: skip
+    return rows
+
+
+CLASS_HEAD = ["set", "cells", "mean m, averaged", "against the first set, %",
+              *(f"{low:g}-{high:g} km2" for low, high in
+                zip(accuracy_cells.AREA_KM2[1:], accuracy_cells.AREA_KM2[2:]))]  # fmt: skip
+
+
 def report(stage: str, results: dict[Run, dict], searched: dict[Run, dict], real) -> str:
     text = [f"# Stage {stage}\n"]
     for cells in sorted(CELLS):
@@ -353,11 +384,14 @@ def report(stage: str, results: dict[Run, dict], searched: dict[Run, dict], real
     text.append("## The targets, the best set first\n")
     text.append(table(TARGET_HEAD, target_rows(results, real)))
     text.append("## Measures at the end (and at 1 Myr)\n")
-    at_af1 = {run.cells: r["seconds"] / run.years
+    at_af1 = {run.cells: r["seconds"] * run.dt_yr / run.years
               for run, r in searched.items() if run.values == AF1}  # fmt: skip
     text.append(table(MEASURE_HEAD, [
-        measure_row(run, r, at_af1.get(run.cells, math.inf) * run.years) for run, r in results.items()
+        measure_row(run, r, at_af1.get(run.cells, math.inf) * run.years / run.dt_yr)
+        for run, r in results.items()
     ]))  # fmt: skip
+    text.append("## Over the run's second half\n")
+    text.append(table(CLASS_HEAD, class_rows(results)))
     text.append("## Every set searched so far\n")
     text.append(table(TARGET_HEAD, target_rows(searched, real)))
     return "\n".join(text)

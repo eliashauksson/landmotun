@@ -128,9 +128,9 @@ constexpr std::array table = {
                 "(hillside cells), and what they bring to a river goes down it within the "
                 "step. 0 is off: rivers, creep and landslides all act on every dry cell. It "
                 "should be several cells' area: below one cell's, every dry cell is a river "
-                "cell. Published values are 10 000 to 5 million. The default erosion and "
-                "hillslope values were set with it off. Used by Play and Step; locked while "
-                "playing."},
+                "cell. Published values are 10 000 to 5 million. The default erosion, "
+                "hillslope and landslide values were set with it at 50 000. Used by Play and "
+                "Step; locked while playing."},
 
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "

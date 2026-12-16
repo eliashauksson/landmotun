@@ -198,3 +198,10 @@ Session 2:
 - **Decided by the user, 2026-12-16:** a sixth and last candidate, `a50-k1.25-d0.4-h0.5-s0.8`.
 - **The sixth, read 2026-12-16:** `a50-k1.25-d0.4-h0.5-s0.8` meets (a) at all three cell sizes (0.919 at 50 m), (b) and (d) on seed 1, and misses (c) at 200 m by 20 %. It is first by the order and the study recommends it. On seeds 2 and 3 it leaves (b), as every candidate does.
 - **Machine time** in session 1: about 7 h 20 min of the 16 h. **Session 1 is done; the user chooses a set, then session 2.**
+
+### Session 2 (Opus 5.5, advisor on, started 2026-12-16)
+
+- **Decided by the user, 2026-12-16: the set is `a50-k1.25-d0.4-h0.5-s0.8`** (channel area 50 000 m2, `D = 0.4`, everything else as before).
+- **Before any change:** `main` had not moved; 606 of 606 tests passed.
+- **The runs** use a copy of the release `lmcli`, `out/af2/lmcli-af2`, so that later builds do not touch them. One run more than planned: 1024 cells to 2 Myr, so that the 25 m run has runs of the same length and snapshot times beside it at 50, 100 and 200 m.
+- **The new default is the chosen set:** 500 kyr of `configs/default.toml` gives every field and scalar of the set's 512-cell run at 500 kyr, bit for bit.
