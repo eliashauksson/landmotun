@@ -989,18 +989,21 @@ Chosen 2026-12-15 with AF1. `k`, creep's `D`, `hard_k_factor` and the slide limi
 Chosen 2026-12-15 (accuracy review, rank 4; `PLAN.md`, decision log). Of what reaches a river mouth the fans keep all but 0.5 %, and the default map's sea is full after 0.4 to 0.8 Myr. Real coasts keep a quarter to four fifths near the mouth, and those off fast ranges of weak rock a fifth to a half. It reverses the user's choice at S32 for the default map.
 
 **It also has to end the towers (user, 2026-12-16), and AF2 merges only together with it:** with AF2's default one step in seven ends with a cell 7 to 13 km high at a river mouth shut in beside the map's edge (`docs/plans/af2-plan.md`, Execute notes, session 2). Its branch starts from AF2's.
+
+**And the sand mounds along the coast (user, 2026-12-16, from a run in the app at 83 kyr):** the same rule also raises whole closed bays beside the map's edge, not only single cells, and the heaps stay (`STATUS.md`, Open questions).
 - **Tasks:**
-  - A rule that limits how high a mouth cell with no sea beside it but edge cells can build, with what is above the limit leaving the map and counted by the ledger. A share alone only makes the towers lower.
+  - First make a coast like the one in the user's picture again (a row of sand mounds; seed 6 of the default at 16 kyr has one like it) and show which rule makes it. Mounds on an open coast, away from the map's edge, would be another fault.
+  - A rule that limits how high a fan can build when it has no sea left to spread to, whether it is shut in on one mouth cell or in a bay of many, with what is above the limit leaving the map and counted by the ledger. A share alone only makes the towers and mounds lower.
   - A config key for the share of a mouth's volume that stays; the rest leaves the map in that step and the ledger counts it as leaving. A share of 1 is today's rule, bit for bit.
   - The Python second version follows; the key goes into every file in `configs/`, the panel, the stored config of older snapshots (1), the model card and the README.
-  - Measured: the sea's area over time at 200 and 100 m on three seeds, against today's; the steps with a tower, counted step by step as in AF2 (none expected).
+  - Measured: the sea's area over time at 200 and 100 m on three seeds, against today's; the steps with a tower, counted step by step as in AF2 (none expected); and the fans that end a step more than 20 m above the sea, on seeds 1 to 6 over the first 120 kyr (10 with AF2's default; none expected), since AF2's count sees only what is 500 m above the usual top.
 - **Decide at the start:**
   - The default share, from the sources (`docs/studies/accuracy-review.md`, Results 11).
   - Whether the share applies to all that reaches a mouth or to the rivers' load only (creep and debris at a shore are coarse and stay in real life).
-  - What the height limit of a shut-in mouth is (the review's F3), and whether it holds with a share of 1 too. It then changes today's results there, and "bit for bit" below holds only for maps without such a mouth.
+  - What the height limit of a shut-in fan is (the review's F3), and whether it holds with a share of 1 too. It then changes today's results there, and "bit for bit" below holds only for maps without such a fan.
 - **Watch out for:** it makes the sea last longer, not for good: a third of the filling is the sea floor's own rise, and the load keeps coming; in real life the mud leaves and the sand stays, and we have one sediment; lakes are not touched (real lakes keep about 95 %); the README's pictures change again after AF2 and are retaken in this step; a limit that depends on the cell size, since the same river builds four times higher at half the cell size.
-- **Tests:** with a share of 1, snapshots and ledgers match `main` bit for bit; a fan's volume is the share of what arrived, at two cell sizes; the ledger closes; `check_step.py` on `check-64` with a share below 1.
-- **Done when:** the tests pass; the sea's area over time is written down for both shares; you have seen a default run and accept the coast; the card, Known limits and the README are up to date.
+- **Tests:** with a share of 1, snapshots and ledgers match `main` bit for bit; a fan's volume is the share of what arrived, at two cell sizes; a fan shut in on one cell and one in a bay of many cells both stay under the limit, at two cell sizes; the ledger closes; `check_step.py` on `check-64` with a share below 1.
+- **Done when:** the tests pass; the sea's area over time is written down for both shares; no tower or mound is counted; you have seen a default run, step by step through its first 100 kyr, and accept the coast; the card, Known limits and the README are up to date.
 
 ### Speed step 2 (between S46e and S47)
 Added 2026-12-14 at the user's request. Make runs faster, with results bit for bit as before (decided by the user, as in the first speed step), so no float32, GPU or approximate methods; the GPU decision stays at G1. It starts when the fixes chosen in the accuracy review (AF1 to AF3) are in `main`, and is compared with that `main`.
