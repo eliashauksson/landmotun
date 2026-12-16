@@ -4,9 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-AF3 (the sea loses a share) is built on `step/af3-sea-loses-share` and waits for the user's review: `[delta] kept_share`, 0.5 by default, and a fan with no sea left to spread to ends at its flat top (`docs/studies/af3-coast.md`). The user has still to play a default run step by step through its first 100 kyr and accept the coast. The README's pictures are retaken.
-
-AF2 (the tuned values set again with rivers and hillsides on separate cells; `docs/studies/af2-values.md`) is built and reviewed with it: the branch holds both, and **they merge to `main` together** (the user's decision). The new default has `channel_area_m2 = 50000` and creep `D = 0.4`.
+AF3 (the sea loses a share) and AF2 (the tuned values set again) are done and merged together (approved 2026-12-16). The default now has `channel_area_m2 = 50000`, creep `D = 0.4` and `[delta] kept_share = 0.5`, and a fan with no sea left to spread to ends at its flat top (`docs/studies/af2-values.md`, `docs/studies/af3-coast.md`). The 3D view still draws sand mounds on steep delta fronts that the cells do not have; the user approved knowing this, and S46g, the next step, mends it.
 
 AF1 (rivers and hillsides on separate cells, `[erosion] channel_area_m2`) is done and merged (approved 2026-12-15), off by default on `main` (`docs/studies/accuracy-review.md`, "AF1: the ladder").
 
@@ -90,6 +88,9 @@ The accuracy review (between S46e and speed step 2) is done and merged (approved
 - M4d: braided gravel beds added to S47 and S48 at the user's request (documents only): where a valley has room, a river that would braid gets a gravel bed with several threads, made up from the world. M4d still has 15 steps. 578 tests (not run again). Approved 2026-12-15.
 - Accuracy review (between S46e and speed step 2): 45 shortcuts ranked by their effect, from 68 runs and the published sources (`docs/studies/accuracy-review.md`). The largest error: hillside rock is laid on the rivers' beds and the river law acts on every cell, so finer cells give ever higher land. Three fixes chosen and drafted, AF1 to AF3; D3 reworded (`PLAN.md`). No simulation code or default changed. 578 tests. Approved 2026-12-15.
 - AF1: rivers and hillsides on separate cells (`[erosion] channel_area_m2`, 0 is off, and was the default until AF2; `sim/channels.hpp`): rivers cut only cells that drain enough, creep and slides shape only the others, and what they bring to a river goes down it within the step. With it on, the steady mean height is 307, 304 and 308 m at 200, 100 and 50 m (302, 418 and 654 without). Results with the key off unchanged bit for bit. 606 tests. Approved 2026-12-15.
+- AF2: the tuned values set again with rivers and hillsides on separate cells (`docs/studies/af2-values.md`): the default is `channel_area_m2 = 50000` and creep `D = 0.4`, all else as before. The mean height changes by at most 3.6 % with a halving of the cells, down to 25 m; D3's 5 % for the channels is recorded as not met. Merged together with AF3. 606 tests. Approved 2026-12-16.
+- AF3: the sea keeps a share of what reaches a river mouth (`[delta] kept_share`, 0.5 by default), and a fan shut in by land and the map's edge ends at its flat top, the rest leaving the map (THE SHARE and FILL, `sim/deltas.hpp`; `docs/studies/af3-coast.md`). No tower or heap is left in the steps counted, and the default map's sea lasts about half as long again. The README's pictures show the new default. 616 tests. Approved 2026-12-16.
+- M4d: S46g added as the next step at the user's request (documents only): no mounds on steep shores in the 3D view. M4d now has 17 steps. 616 tests (not run again). 2026-12-16.
 
 ## Not yet checked
 
@@ -221,7 +222,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The user's review of AF3, with a default run played through its first 100 kyr in the app; then AF2 and AF3 merge together. The next step to build is S46g, no mounds on steep shores: its plan session first (`docs/plans/s46g-plan.md`). Speed step 2, S46f and S47 follow. At the review the user found mounds that the 3D view draws and the cells do not have; whether the merge waits for S46g is the user's to decide. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go once AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+The plan session of S46g, no mounds on steep shores (Fable; `IMPLEMENTATION.md`, S46g; it writes `docs/plans/s46g-plan.md`). Speed step 2, S46f and S47 follow. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
