@@ -1,5 +1,5 @@
 """What check_step.py puts back after the rivers: lakes filling (src/sim/lakes.hpp,
-FILLING) and the deltas' fans (src/sim/deltas.hpp, SHAPE, ROUGHNESS,
+FILLING) and the deltas' fans (src/sim/deltas.hpp, THE SHARE, SHAPE, ROUGHNESS,
 FILL, DEPOSITS)."""
 
 from __future__ import annotations
@@ -111,7 +111,7 @@ def fill_fan(
     sediment: list[float],
     stats,
 ) -> None:
-    """SHAPE, FILL and DEPOSITS of deltas.hpp for one source."""
+    """SHAPE, FILL and DEPOSITS of deltas.hpp for one source; volume is its K."""
     nx, dx = case.nx, case.dx
     topset, foreset = case.topset, case.foreset
 
@@ -143,12 +143,13 @@ def fill_fan(
     last = None
     switched = False
     held_back = False
-    r_end = None
+    shut_in = False
     while events:
         rate = foreset * fore + topset * top
         r_next, kind, d2, c, z = events[0]
         at = v_now + rate * (r_next - r_now)
         if not at < volume:
+            r_end = r_now + (volume - v_now) / rate
             break
         heapq.heappop(events)
         r_now, v_now = r_next, at
@@ -184,8 +185,8 @@ def fill_fan(
                 heapq.heappush(
                     events, (max(entry(nb, under), r_now), enter, dist2(nb), nb, under)
                 )
-    if r_end is None:
-        r_end = r_now + (volume - v_now) / (foreset * fore + topset * top)
+    else:  # no event remains
+        shut_in, r_end = True, r_now
 
     before = {c: ground(c) for c in covered}
     deposit: dict[int, float] = {}
@@ -195,11 +196,13 @@ def fill_fan(
         deposit[c] = dep
         total.add(dep)
     rest = volume - total.value()
-    if last is not None and rest >= 0.0:
-        target = last
-    else:
-        target = min((c for c in covered if not outlet[c]), key=lambda c: (-deposit[c], c))
-    deposit[target] = max(0.0, deposit[target] + rest)
+    leaves = shut_in and rest > 0.0  # off the map, so no cell takes it
+    if not leaves:
+        if last is not None and rest >= 0.0:
+            target = last
+        else:
+            target = min((c for c in covered if not outlet[c]), key=lambda c: (-deposit[c], c))
+        deposit[target] = max(0.0, deposit[target] + rest)
     for c in covered:
         if deposit[c] != 0.0 and not outlet[c]:
             sediment[c] = sediment[c] + deposit[c]
@@ -210,6 +213,7 @@ def fill_fan(
         outlet[c] and floor[c] > before[c] for c in covered
     )
     stats["delta fans with a partly covered last cell"] += last is not None
+    stats["delta fans shut in"] += leaves
 
 
 def fill_deltas(
@@ -222,12 +226,14 @@ def fill_deltas(
     outlet: list[bool],
     neighbours,
 ) -> None:
-    """ORDER of deltas.hpp, then each source's fan."""
+    """ORDER of deltas.hpp, then THE SHARE and each source's fan."""
     sources = sorted((c for c in arrival if arrival[c] > 0.0), key=lambda c: (-arrival[c], c))
     stats["delta sources"] = len(sources)
     was_below = [c for c in range(len(bedrock)) if water.sea[c] and bedrock[c] + sediment[c] <= SEA_LEVEL_M]
     for mouth in sources:
-        fill_fan(case, water, outlet, neighbours, mouth, arrival[mouth], bedrock, sediment, stats)
+        kept = case.kept_share * arrival[mouth]
+        if kept > 0.0:
+            fill_fan(case, water, outlet, neighbours, mouth, kept, bedrock, sediment, stats)
     stats["sea cells raised above sea level"] = sum(
         1 for c in was_below if bedrock[c] + sediment[c] > SEA_LEVEL_M
     )

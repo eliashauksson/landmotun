@@ -1,7 +1,8 @@
 #pragma once
 
-// Deltas (M4, S32): what rivers and creep bring to the sea stays there, placed
-// around each mouth, except what a fan puts on the outlet cells. All with the
+// Deltas (M4, S32): of what rivers, creep and slides bring to the sea, a share stays
+// there, placed around each mouth, and the rest leaves the map. What a fan puts on the
+// outlet cells, or has no sea left for, leaves too. All with the
 // rules of IEEE double arithmetic (no fused multiply-add).
 // tools/python/check_step.py is the second version.
 //
@@ -22,6 +23,12 @@
 // A mouth with V > 0 is a source. With V <= 0 (NEGATIVE FLUX, sim/erosion.hpp)
 // nothing happens there, and V stays part of what left. What rivers, creep or
 // slides bring straight to an outlet cell, sea or dry, leaves the map.
+//
+// THE SHARE (AF3). Of each source's V the sea keeps at most
+//   K = kept_share * V,
+// the volume its fan is built with, and B = V - K (the bypass) leaves the map at
+// once. With kept_share = 1 K is V and B is 0. A source whose K is not above 0
+// builds no fan.
 //
 // ORDER. Sources are filled one after another, by decreasing V, then by
 // increasing cell index. Each sees the ground the earlier ones left.
@@ -71,31 +78,39 @@
 // computed in this way from the two counts. With R_now the R of the last event
 // taken and V_now the volume there (both start at m's entry with V_now = 0), the
 // next event at R_next is taken only if
-//   at = V_now + rate * (R_next - R_now)  <  V.
-// Otherwise the fan ends at R* = R_now + (V - V_now) / rate. When an event is
+//   at = V_now + rate * (R_next - R_now)  <  K.
+// Otherwise the fan ends at R* = R_now + (K - V_now) / rate. When an event is
 // taken, R_now = R_next and V_now = at, and
 //   - a switch moves its cell to the topset rate;
 //   - an entry covers its cell, outlet cells like any other. If it was queued
 //     later than its E (R_next > E), the cell is already below the surface, and the volume jumps by
-//     jump = max(0, P(R_now, d) - z). If V_now + jump >= V, the fan ends at
+//     jump = max(0, P(R_now, d) - z). If V_now + jump >= K, the fan ends at
 //     R* = R_now, with this the LAST CELL, covered partly. Else V_now = V_now +
 //     jump, and the cell queues its switch and its neighbours as above.
-// Should no event remain (every way on from the covered cells ends at an outlet
-// cell), the fan ends at R* as above.
+// Should no event remain, the fan is SHUT IN (AF3) and ends at R* = R_now: it has
+// covered all the sea it can reach, every covered cell is at the topset rate, and
+// every way on ends at an outlet cell. What is left of K then leaves the map
+// (DEPOSITS). So the fan ends at its own flat top, which is as high above the sea as
+// the topset slope makes it over the sea it covered, whatever the river brings, and
+// does not depend on the cell size. Before AF3 the rest raised all its cells evenly,
+// without limit. A fan always has an outlet cell to leave through: sea is what an
+// outlet cell reaches through sea cells (sim/depressions.hpp).
 //
 // DEPOSITS. Over the covered cells in the order they were covered,
 //   dep = max(0, P(R*, d) - z),  but 0 for the LAST CELL,
 // and sum = the compensated sum (core/ledger.hpp) of dep over all of them, in
-// that order. The remainder rest = V - sum goes to one cell, dep = max(0, dep +
-// rest): the LAST CELL if there is one and rest >= 0, else, of the cells that are
-// not outlet cells, the one with the largest dep (the lowest index on ties). m is
-// such a cell. Then, over the covered cells in the same order:
-//   an outlet cell's dep leaves the map: export = the compensated sum of them,
-//   its ground unchanged;
+// that order. With rest = K - sum,
+//   in a SHUT IN fan with rest > 0, rest leaves the map and no dep changes;
+//   else rest goes to one cell, dep = max(0, dep + rest): the LAST CELL if there is
+//   one and rest >= 0, else, of the cells that are not outlet cells, the one with the
+//   largest dep (the lowest index on ties). m is such a cell.
+// Then, over the covered cells in the same order:
+//   an outlet cell's dep leaves the map: export = the compensated sum of them, its
+//   ground unchanged, and then of the rest of a SHUT IN fan, if it leaves;
 //   every other cell does sediment = sediment + dep.
-// What the fan keeps is V - export. So export is what the fan's surface holds over
-// the edge cells it covers above their FLOOR, and nothing is counted for ground
-// beyond the map.
+// What the fan keeps is K - export. So but for a SHUT IN fan's rest, export is what
+// the fan's surface holds over the edge cells it covers above their FLOOR, and
+// nothing is counted for ground beyond the map.
 //
 // A cell raised above sea level is land at the next step. Sea cut off from the
 // outlets by a delta is a lake at the next fill. The distance is the straight
@@ -103,8 +118,10 @@
 //
 // ROUNDING, for the rock ledger (sim/evolution.hpp), for each source: half the
 // spacing of doubles at each sum into V after the first; 4u * V (u = 2^-53: the
-// compensated sums, and the sums behind the ledger's terms); at rest and at the
-// dep it was added to; and at each new sediment.
+// compensated sums, and the sums behind the ledger's terms); at rest, and at the
+// dep it was added to, if any; and at each new sediment. Rounding K costs nothing:
+// the ledger takes K - export off its outputs, and the same K is laid down. B is
+// reported only, off by half its spacing.
 
 #include <cstddef>
 #include <cstdint>
@@ -158,11 +175,14 @@ RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& 
 
 struct DeltaFill {
     double placed_m3 = 0.0;    // what the fans keep
-    double export_m3 = 0.0;    // what fans put on outlet cells, off the map
+    double export_m3 = 0.0;    // what fans put on outlet cells, and what shut-in
+                               // fans had no sea left for, off the map
+    double bypass_m3 = 0.0;    // the B of THE SHARE, off the map without a fan
     double rounding_m3 = 0.0;  // ROUNDING, m^3
     std::size_t sources = 0;
-    // The largest |rest| / V of any fan without a LAST CELL. Rounding only, so
-    // far below 1: a test holds it.
+    std::size_t shut_in = 0;  // fans that ended SHUT IN
+    // The largest |rest| / K of any fan without a LAST CELL that was not SHUT IN.
+    // Rounding only, so far below 1: a test holds it.
     double largest_rest = 0.0;
 };
 
@@ -170,8 +190,9 @@ struct DeltaFill {
 // holds sea cells that are not outlet cells, as find_river_mouths gives them
 // (not checked). fill is that
 // of the ground at the start of the step; bedrock is read only. Throws
-// std::invalid_argument for grids that differ and slopes that are not finite and
-// positive or a roughness that is not finite and 0 or more. offsets, for tests
+// std::invalid_argument for grids that differ, slopes that are not finite and
+// positive, a roughness that is not finite and 0 or more and a kept_share outside 0
+// to 1. offsets, for tests
 // that turn them with the ground, replaces the o of ROUGHNESS cell by cell.
 DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
                       const BoundaryConfig& boundary, const DeltaConfig& delta,

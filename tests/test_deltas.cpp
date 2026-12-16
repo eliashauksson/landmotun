@@ -4,8 +4,10 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -17,6 +19,7 @@
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/evolution.hpp"
+#include "same_world.hpp"
 #include "sim/terrain.hpp"
 #include "test_worlds.hpp"
 
@@ -55,6 +58,17 @@ struct Sea {
             sum.add(s);
         }
         return sum.value();
+    }
+    // Of the cells that fans have raised.
+    double highest_fill() const {
+        double top = -std::numeric_limits<double>::infinity();
+        const Field2D<double> z = ground();
+        for (std::size_t k = 0; k < z.size(); ++k) {
+            if (sediment.values()[k] > 0.0) {
+                top = std::max(top, z.values()[k]);
+            }
+        }
+        return top;
     }
 };
 
@@ -265,15 +279,165 @@ TEST_CASE("a fan does not spread along the map's edge", "[sim][delta]") {
 
 TEST_CASE("a sea with nowhere left but its edge sends the rest there", "[sim][delta]") {
     // 3 x 3 sea cells inside the edge, and far more than they and the edge hold
-    // at sea level: the surface rises over all of them.
+    // at sea level: the fan stops at its flat top, and the rest leaves the map.
     Sea sea(5, 100.0, 10.0, no_land);
     const double volume = 1000.0;
     const lm::DeltaFill filled = pour(sea, {{sea.index(2, 2), volume}});
     const double dx2 = 1e4;
     CHECK(std::abs(filled.placed_m3 + filled.export_m3 - volume * dx2) <= 1e-12 * volume * dx2);
-    CHECK(filled.export_m3 > filled.placed_m3);  // 16 edge cells against 9
-    CHECK(filled.largest_rest < 1e-9);
-    CHECK(sea.ground()(2, 2) > 0.0);
+    CHECK(filled.export_m3 > filled.placed_m3);
+    CHECK(filled.shut_in == 1);
+    CHECK(filled.largest_rest == 0.0);  // which leaves shut-in fans out
+    // The shoreline is as far as the furthest cell, the corner of the edge.
+    const double top = test_delta.topset_slope * 100.0 * std::sqrt(8.0);
+    const Field2D<double> z = sea.ground();
+    CHECK(std::abs(z(2, 2) - top) <= 1e-12);
+    for (int j = 1; j < 4; ++j) {
+        for (int i = 1; i < 4; ++i) {
+            CHECK(z(i, j) > 0.0);
+            CHECK(z(i, j) <= z(2, 2));
+        }
+    }
+}
+
+TEST_CASE("the sea keeps the share of a mouth's volume, and the rest leaves", "[sim][delta]") {
+    for (const double dx : {100.0, 50.0}) {
+        for (const double share : {0.5, 0.25}) {
+            CAPTURE(dx, share);
+            const int cells = static_cast<int>(6000.0 / dx) + 1;
+            const double volume = 20.0 * std::numbers::pi * std::pow(1500.0 / dx, 2);
+            const double dx2 = dx * dx;
+            lm::DeltaConfig delta = test_delta;
+            delta.roughness = 3.0;
+            Sea whole(cells, dx, 20.0, no_land);
+            Sea shared = whole;
+            const std::uint32_t m = whole.index(cells / 2, cells / 2);
+            const lm::DepressionFill fill = lm::fill_depressions(whole.ground(), all_outlet);
+            const lm::DeltaFill of_less = pour(whole, {{m, share * volume}}, fill, delta);
+            CHECK(of_less.bypass_m3 == 0.0);
+            delta.kept_share = share;
+            const lm::DeltaFill filled = pour(shared, {{m, volume}}, fill, delta);
+            CHECK(filled.sources == 1);
+            CHECK(filled.shut_in == 0);
+            CHECK(filled.export_m3 == 0.0);
+            CHECK(filled.placed_m3 == of_less.placed_m3);
+            CHECK(std::abs(filled.placed_m3 - share * volume * dx2) <= 1e-12 * volume * dx2);
+            CHECK(std::abs(filled.bypass_m3 - (1.0 - share) * volume * dx2) <=
+                  1e-12 * volume * dx2);
+            CHECK(std::ranges::equal(shared.sediment.values(), whole.sediment.values()));
+        }
+    }
+}
+
+TEST_CASE("a share of 0 keeps nothing", "[sim][delta]") {
+    Sea sea(21, 100.0, 10.0, no_land);
+    lm::DeltaConfig delta = test_delta;
+    delta.kept_share = 0.0;
+    const lm::DeltaFill filled = pour(sea, {{sea.index(10, 10), 500.0}},
+                                      lm::fill_depressions(sea.ground(), all_outlet), delta);
+    CHECK(filled.sources == 1);
+    CHECK(filled.placed_m3 == 0.0);
+    CHECK(filled.bypass_m3 == 500.0 * 1e4);
+    CHECK(sea.sediment_m() == 0.0);
+}
+
+TEST_CASE("a fan shut in on one cell ends at its flat top", "[sim][delta]") {
+    for (const double dx : {100.0, 50.0}) {
+        for (const double roughness : {0.0, 3.0}) {
+            CAPTURE(dx, roughness);
+            // Land, but for the edge and one cell beside it.
+            const auto land = [](int i, int j) { return i > 0 && !(i == 1 && j == 5); };
+            Sea sea(11, dx, 10.0, land);
+            lm::DeltaConfig delta = test_delta;
+            delta.roughness = roughness;
+            // The same river's load of a step at both sizes: 3 km over a cell of 100 m.
+            const double volume = 3e7 / (dx * dx);
+            const lm::DeltaFill filled = pour(sea, {{sea.index(1, 5), volume}},
+                                              lm::fill_depressions(sea.ground(), all_outlet), delta);
+            CHECK(filled.shut_in == 1);
+            const double z = sea.ground()(1, 5);
+            CHECK(z > -roughness * delta.topset_slope * dx);
+            CHECK(z <= delta.topset_slope * (2.0 + roughness) * dx);
+            CHECK(std::abs(filled.placed_m3 + filled.export_m3 - 3e7) <= 1e-12 * 3e7);
+            CHECK(std::abs(filled.placed_m3 - sea.sediment_m() * dx * dx) <= 1e-12 * 3e7);
+        }
+    }
+}
+
+TEST_CASE("a fan shut in in a bay ends at the same flat top at two cell sizes", "[sim][delta]") {
+    // A bay 1600 m deep and wide in the land, open to the map's west edge alone.
+    struct Bay {
+        Sea sea;
+        int mouth_i;
+        int mouth_j;
+        double furthest_m;  // of the bay's cells, the edge's too, from the mouth
+
+        explicit Bay(double dx)
+            : sea(static_cast<int>(4000.0 / dx), dx, 10.0,
+                  [dx](int i, int j) {
+                      const double x = (i + 0.5) * dx;
+                      const double y = (j + 0.5) * dx;
+                      return !(x < 1600.0 && y > 1200.0 && y < 2800.0);
+                  }),
+              mouth_i(static_cast<int>(1600.0 / dx) - 1),
+              mouth_j(static_cast<int>(2000.0 / dx)),
+              furthest_m(std::hypot(mouth_i * dx, mouth_j * dx - 1200.0)) {}
+    };
+    for (const double roughness : {0.0, 3.0}) {
+        CAPTURE(roughness);
+        lm::DeltaConfig delta = test_delta;
+        delta.roughness = roughness;
+        std::vector<double> tops;
+        for (const double dx : {100.0, 50.0}) {
+            CAPTURE(dx);
+            Bay bay(dx);
+            Bay twice = bay;
+            const lm::DepressionFill fill = lm::fill_depressions(bay.sea.ground(), all_outlet);
+            const double offset_m = roughness * delta.topset_slope * dx;
+            const double volume = 1e9 / (dx * dx);  // 390 m over the whole bay
+            const std::uint32_t m = bay.sea.index(bay.mouth_i, bay.mouth_j);
+            const lm::DeltaFill filled = pour(bay.sea, {{m, volume}}, fill, delta);
+            CHECK(filled.shut_in == 1);
+            CHECK(std::abs(filled.placed_m3 + filled.export_m3 - 1e9) <= 1e-12 * 1e9);
+            const double top = delta.topset_slope * bay.furthest_m;
+            CHECK(bay.sea.highest_fill() <= top + offset_m + 1e-12);
+            tops.push_back(bay.sea.highest_fill());
+
+            // Two such fans in one step: the second stands on the first.
+            const std::uint32_t other = twice.sea.index(bay.mouth_i, bay.mouth_j - 1);
+            const lm::DeltaFill both = pour(twice.sea, {{other, volume}, {m, volume}}, fill, delta);
+            CHECK(both.shut_in == 2);
+            CHECK(twice.sea.highest_fill() > bay.sea.highest_fill());
+            CHECK(twice.sea.highest_fill() <= 2.0 * top + offset_m + 1e-12);
+        }
+        if (roughness == 0.0) {
+            CHECK(std::abs(tops[1] - tops[0]) <= delta.topset_slope * 100.0);
+        }
+    }
+}
+
+TEST_CASE("a fan shut in among scattered sea cells builds no heaps", "[sim][delta]") {
+    // A nearly full bay, as roughness leaves one: shallow sea cells among land cells.
+    constexpr int cells = 31;
+    constexpr double dx = 100.0;
+    lm::DeltaConfig delta = test_delta;
+    delta.roughness = 3.0;
+    const double offset_m = 3.0 * delta.topset_slope * dx;
+    Sea sea(cells, dx, 0.1, [](int i, int j) {
+        const auto c = static_cast<std::uint64_t>(j * cells + i);
+        const bool in_bay = i < 16 && j >= 8 && j < 23;
+        return !in_bay || (i > 0 && i < 15 && lm::splitmix64_mix(c + 99) % 2 == 0);
+    });
+    const lm::DepressionFill fill = lm::fill_depressions(sea.ground(), all_outlet);
+    const std::uint32_t m = sea.index(15, 15);
+    REQUIRE(fill.sea.values()[m] == 1);
+    const lm::DeltaFill filled = pour(sea, {{m, 5000.0}}, fill, delta);
+    CHECK(filled.shut_in == 1);
+    CHECK(std::ranges::count_if(sea.sediment.values(), [](double s) { return s > 0.0; }) > 50);
+    // A cell whose offset puts it above the sea is entered up to one offset later,
+    // so the top is up to one offset higher, and a cell's own offset is on top of it.
+    const double furthest_m = dx * std::hypot(15, 8);
+    CHECK(sea.highest_fill() <= delta.topset_slope * furthest_m + 2.0 * offset_m);
 }
 
 TEST_CASE("a small volume goes into the mouth cell, and none where V is not above 0",
@@ -348,11 +512,13 @@ TEST_CASE("the mouth cells are the sea cells beside land, without the outlet cel
 }
 
 TEST_CASE("the rock ledger closes with deltas, at two cell sizes", "[sim][delta]") {
-    for (const auto& [refine, roughness] :
-         {std::pair{1, 0.0}, std::pair{2, 0.0}, std::pair{1, 3.0}, std::pair{2, 3.0}}) {
-        CAPTURE(refine, roughness);
+    for (const auto& [refine, roughness, share] :
+         {std::tuple{1, 0.0, 1.0}, std::tuple{2, 0.0, 1.0}, std::tuple{1, 3.0, 1.0},
+          std::tuple{2, 3.0, 1.0}, std::tuple{1, 3.0, 0.5}, std::tuple{2, 3.0, 0.5}}) {
+        CAPTURE(refine, roughness, share);
         lm::DeltaConfig delta = test_delta;
         delta.roughness = roughness;
+        delta.kept_share = share;
         lm::Config config = terrain_config();
         config.map.nx *= refine;
         config.map.ny *= refine;
@@ -366,7 +532,24 @@ TEST_CASE("the rock ledger closes with deltas, at two cell sizes", "[sim][delta]
         CHECK(result.rock_balances());
         CHECK(result.delta_m3.value() > 0.0);
         CHECK(result.delta_export_m3.value() > 0.0);
+        CHECK((result.delta_bypass_m3.value() > 0.0) == (share < 1.0));
+        CHECK(result.shut_in_fans > 0);
     }
+}
+
+TEST_CASE("a split run equals a run in one piece with a share below 1", "[sim][delta]") {
+    const lm::Config config = terrain_config();
+    lm::DeltaConfig delta = test_delta;
+    delta.roughness = 3.0;
+    delta.kept_share = 0.5;
+    const lm::Processes processes{one_material(1e-4, 0.5, 1.0), {0.5}, delta, no_slides};
+    lm::World whole = lm::generate_world(config);
+    lm::World parts = whole;
+    lm::CommandQueue none;
+    lm::run(whole, none, config.boundary, processes, 1000.0 * year, 20);
+    lm::run(parts, none, config.boundary, processes, 1000.0 * year, 7);
+    lm::run(parts, none, config.boundary, processes, 1000.0 * year, 13);
+    check_same(parts, whole);
 }
 
 TEST_CASE("creep alone into the sea stays there", "[sim][delta]") {
@@ -502,14 +685,18 @@ TEST_CASE("offsets do not add up from one fan to the next", "[sim][delta]") {
     CHECK(apart <= 2);
 }
 
-TEST_CASE("advance refuses delta slopes out of range before anything changes", "[sim][delta]") {
+TEST_CASE("advance refuses delta settings out of range before anything changes", "[sim][delta]") {
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
     const lm::Config config = terrain_config();
     const lm::World start = lm::generate_world(config);
     for (const lm::DeltaConfig delta : {lm::DeltaConfig{0.0, 0.05}, lm::DeltaConfig{2.0, 0.05},
                                         lm::DeltaConfig{0.001, 0.0},
                                         lm::DeltaConfig{0.001, 11.0},
                                         lm::DeltaConfig{0.001, 0.05, -1.0},
-                                        lm::DeltaConfig{0.001, 0.05, 11.0}}) {
+                                        lm::DeltaConfig{0.001, 0.05, 11.0},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, -0.1},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, 1.1},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, nan}}) {
         lm::World world = start;
         std::vector<lm::Timing> timings;
         CHECK_THROWS_AS(lm::advance(world, config.boundary,

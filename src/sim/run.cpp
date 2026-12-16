@@ -64,6 +64,8 @@ void add_step(RunResult& result, const StepReport& step) {
     result.rock.outputs.add(-step.delta_m3);  // what the sea kept did not leave
     result.delta_m3.add(step.delta_m3);
     result.delta_export_m3.add(step.delta_export_m3);
+    result.delta_bypass_m3.add(step.delta_bypass_m3);
+    result.shut_in_fans += step.shut_in_fans;
     result.uplift_m3.add(step.uplift_m3);
     result.delivered_m3.add(step.delivered_m3);
     result.eroded_m3.add(step.eroded_m3);

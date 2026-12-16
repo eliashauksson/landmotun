@@ -1,7 +1,7 @@
 """Measures of a routed map, the same code for our maps and for real land.
 
-Used by study_stream_power.py, study_sediment.py, study_plains.py and
-compare_real_land.py. A map is a snapshot saved with --routing. All measures are
+Used by study_stream_power.py, study_sediment.py, study_plains.py, study_values.py
+and compare_real_land.py. A map is a snapshot saved with --routing. All measures are
 of DRY LAND (cells that are neither base level, that is sea and outlet cells, nor
 lake), except those of RIVERS ON LOW GROUND, which take lake cells too.
 
@@ -42,7 +42,9 @@ The comparison with real land (`landform`) adds:
   hillslope p50,   the same two percentiles over dry cells that are not on low
   p95              ground and drain less than HILL_AREA_M2. Our maps are also
                    split by surface: COVER_M of sediment or more, else the hard
-                   or soft rock of the layers
+                   or soft rock of the layers; and, where rivers and hillsides
+                   are on separate cells (sim/channels.hpp), by kind: below the
+                   channel area, or from it up
 
 RIVERS ON LOW GROUND (`plain_measures`, S39). Low ground is lake, and dry land
 where the filled surface falls less than LOW_SLOPE over the REACH_M of flow
@@ -261,9 +263,18 @@ def percentile_or_nan(values, p: float) -> float:
     return float(np.percentile(values, p)) if len(values) >= MIN_SAMPLES else math.nan
 
 
-def hillslopes_by_surface(path: Path) -> dict[str, tuple[float, float, float]]:
-    """Per surface: its share of the hillslope cells in %, and their median and
+def by_group(slope, groups: dict[str, np.ndarray]) -> dict[str, tuple[float, float, float]]:
+    """Per group of the hillslope cells: its share of them in %, and their median and
     95th percentile slope."""
+    return {
+        name: (100.0 * float(mine.mean()), percentile_or_nan(slope[mine], 50),
+               percentile_or_nan(slope[mine], 95))
+        for name, mine in groups.items()
+    }  # fmt: skip
+
+
+def hillslopes_by_surface(path: Path) -> dict[str, tuple[float, float, float]]:
+    """The hillslope cells by the surface they have (by_group)."""
     cells = cells_of(path)
     snapshot, f = cells[0], cells[1]
     index, slope = hillslopes(cells, low_ground(cells))
@@ -275,11 +286,15 @@ def hillslopes_by_surface(path: Path) -> dict[str, tuple[float, float, float]]:
         surfaces = {"sediment": covered, "rock": ~covered}
     else:
         surfaces = {"sediment": covered, "soft rock": ~covered & ~hard, "hard rock": ~covered & hard}
-    return {
-        name: (100.0 * float(mine.mean()), percentile_or_nan(slope[mine], 50),
-               percentile_or_nan(slope[mine], 95))
-        for name, mine in surfaces.items()
-    }  # fmt: skip
+    return by_group(slope, surfaces)
+
+
+def hillslopes_by_kind(path: Path, channel_area_m2: float) -> dict[str, tuple[float, float, float]]:
+    """The hillslope cells by kind: hillside or river cell (by_group)."""
+    cells = cells_of(path)
+    index, slope = hillslopes(cells, low_ground(cells))
+    river = cells[1]["drainage_area_m2"][index] >= channel_area_m2
+    return by_group(slope, {"hillside": ~river, "river": river})
 
 
 def landform(path: Path) -> tuple[dict[str, float], dict[str, np.ndarray]]:

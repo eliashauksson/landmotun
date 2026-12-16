@@ -107,6 +107,9 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
         static_assert(max_delta_roughness == 10.0, "the message states it");
         throw std::invalid_argument("advance: the delta roughness must be 0 to 10");
     }
+    if (!(delta.kept_share >= 0.0 && delta.kept_share <= 1.0)) {
+        throw std::invalid_argument("advance: the delta kept share must be 0 to 1");
+    }
     const double diffusivity = hillslope.diffusivity_m2_per_yr;
     if (!(std::isfinite(diffusivity) && diffusivity >= 0.0)) {
         throw std::invalid_argument(
@@ -458,6 +461,8 @@ void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& bounda
                                          world.bedrock, world.sediment);
     report.delta_m3 = filled.placed_m3;
     report.delta_export_m3 = filled.export_m3;
+    report.delta_bypass_m3 = filled.bypass_m3;
+    report.shut_in_fans = filled.shut_in;
     // The ledger takes what the fans keep off its outputs, so its terms there
     // no longer all have one sign: their own rounding is added here.
     report.rounding_m3 += filled.rounding_m3;

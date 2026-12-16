@@ -20,6 +20,12 @@ study_sediment.py (`analyse`) at every checkpoint, and those of the comparison
 with real land (landform.py, `landform`) at the end. Prints tables of the end
 values, and writes them to OUT/tables.md.
 
+The review ran on the default config from before AF2 (`git show 94551e7:configs/default.toml`),
+with rivers and hillsides on the same cells. Since AF2 the default has the channel area
+of the `channels` variant and more creep, so `default` is another case now: give that
+file as --config to repeat the review, with `kept_share = 1.0` added under [delta]
+since AF3 (and shut-in fans still end lower than they did).
+
   rate out         what left the map in the last segment (study_runs.py,
                    `exported`), as a thickness over the dry land of its end, in
                    mm a year. The default uplift is 1 mm a year where its map is 1
@@ -121,6 +127,15 @@ def simulate(program: Path, folder: Path, text: str, years: int) -> None:
         print(f"{folder.name}: stopped\n{error}", flush=True)
 
 
+def simulate_all(program: Path, runs: list[tuple[Path, str, int]], jobs: int) -> None:
+    """Each run is its folder, config text and length. None starts if a folder holds
+    another case."""
+    for folder, text, years in runs:
+        refuse_other_case(folder, text, years // SEGMENTS)
+    with ThreadPoolExecutor(jobs) as pool:
+        list(pool.map(lambda run: simulate(program, *run), runs))
+
+
 def measure(folder: Path, years: int) -> dict | None:
     """The case's measures, from measures.json if it is there; None if the run
     did not reach its end."""
@@ -193,10 +208,7 @@ def main() -> None:
     chosen.sort(key=lambda c: c[1] ** 2 * c[3] / c[2])
     runs = [(args.out / case_name(*c), case_config(base_text, changes[c[0]], c[1], c[2]), c[3])
             for c in chosen]  # fmt: skip
-    for folder, text, years in runs:  # before any of them starts
-        refuse_other_case(folder, text, years // SEGMENTS)
-    with ThreadPoolExecutor(args.jobs) as pool:
-        list(pool.map(lambda run: simulate(args.lmcli, *run), runs))
+    simulate_all(args.lmcli, runs, args.jobs)
     results = {}
     text = ""
     for folder, _, years in runs:

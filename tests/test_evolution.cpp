@@ -1184,7 +1184,9 @@ TEST_CASE("erosion steps at n = 1 on random terrain with lakes", "[sim][erosion]
     // The terrain of the test above, as generated, with its lakes. S30 changed
     // what these steps give (lakes keep what reaches them), so the hash of S23,
     // 0x51cc1f5029ebd590, no longer holds; S32 changed them again (the sea keeps
-    // what reaches it), and this is the pin from S32.
+    // what reaches it), and AF3 once more: nine fans of the first two steps are shut in
+    // and end at their flat tops. From the same starts the other four steps give what
+    // the code before AF3 gave, bit for bit. This is the pin from AF3.
     const lm::Config config = terrain_config();
     World world = lm::generate_world(config);
     CommandQueue none;
@@ -1194,7 +1196,8 @@ TEST_CASE("erosion steps at n = 1 on random terrain with lakes", "[sim][erosion]
     CAPTURE(result.eroded_cells);
     CHECK(result.eroded_cells > 1000);
     CHECK(result.lake_river_m3.value() > 0.0);
-    CHECK(lm::hash_field(world.bedrock) == 0x52359ea35ef5a2e1ull);
+    CHECK(result.shut_in_fans == 9);
+    CHECK(lm::hash_field(world.bedrock) == 0x22d71e1d5a3488a1ull);
 }
 
 TEST_CASE("a steady surface follows the slope-area law at other exponents n",

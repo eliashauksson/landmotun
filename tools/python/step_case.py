@@ -133,6 +133,7 @@ class Case:
     topset: float
     foreset: float
     roughness: float
+    kept_share: float
     slide_slopes: tuple[float, float, float]  # sediment, soft rock, hard rock
     uplift: float
     factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
@@ -178,6 +179,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         topset = float(config["delta"]["topset_slope"])
         foreset = float(config["delta"]["foreset_slope"])
         roughness = float(config["delta"]["roughness"])
+        kept_share = float(config["delta"]["kept_share"])
         slides = config["landslides"]
         slide_slopes = (
             float(slides["sediment_slope"]),
@@ -225,6 +227,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         topset=topset,
         foreset=foreset,
         roughness=roughness,
+        kept_share=kept_share,
         slide_slopes=slide_slopes,
         uplift=uplift,
         factor=factor,

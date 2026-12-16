@@ -131,8 +131,9 @@ def tower_measures(cells, rings) -> dict:
     }
 
 
-def measure(folder: Path) -> dict:
-    cells = cells_of(folder / f"t{SEGMENTS}.lmsnap")
+def measure(folder: Path, segment: int = SEGMENTS) -> dict:
+    """The measures of the snapshot at the end of a segment."""
+    cells = cells_of(folder / f"t{segment}.lmsnap")
     snapshot, f, z, receiver, base, lake = cells
     config = tomllib.loads((folder / "config.toml").read_text())
     erosion = config["erosion"]
@@ -173,6 +174,7 @@ def measure(folder: Path) -> dict:
         result["classes"].append({
             "cells": int(mine.sum()),
             "cut": median(cut[mine]),
+            "cut_mean": float(cut[mine].mean()) if mine.sum() >= MIN_CELLS else math.nan,
             "creep": 1000.0 * median(creep[mine]),
             "sediment": median(f["sediment"][mine]),
             "cut_over_expected": median(cut[mine] / expected[mine]),

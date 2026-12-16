@@ -40,8 +40,9 @@ fade_offshore_m = 5000.0
 # year, so 1/yr at m = 0.5, whatever n is. n is 0.5 to 4; n = 1 is the direct
 # solver. g is river deposition (Yuan et al. 2019), no unit, 0 to 10; about 1 and
 # above makes a step several times slower, and a large g with a long step can be
-# refused. The k and hillslope values below were set together against real
-# hillslopes at 100 and 200 m cells (docs/studies/s42-hillslopes.md).
+# refused. The k, the channel area, creep's D, hard_k_factor and the landslide slopes
+# were set together, against real land at 100 and 200 m cells and so that results
+# change little with the cell size (docs/studies/af2-values.md).
 # k and g are bedrock's, k_sediment and g_sediment sediment's. Sediment
 # is cut at k_sediment until it is gone, then the rock under it at k. g is taken
 # for a step from the sediment a cell starts it with: sediment's from 1 m of
@@ -57,26 +58,31 @@ g_sediment = 0.0
 # Rivers and hillsides on separate cells (sim/channels.hpp): a dry cell that drains at
 # least this area, m^2, is a river cell, where only the river law acts; on the others
 # only creep and landslides do, and what they bring to a river goes down it. Several
-# cells' area or more. 0: off, all act on every dry cell; the k and hillslope values
-# here were set with it off.
-channel_area_m2 = 0.0
+# cells' area or more: on cells of 224 m or wider 50000 makes every dry cell a river
+# cell, and creep and landslides do nothing. 0: off, all act on every dry cell, and the
+# land then gets higher with every halving of the cells.
+channel_area_m2 = 50000.0
 
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
-# 0.001 to 0.01 is common on temperate, soil-covered slopes. 0.2 is an effective
-# value: it also stands for the gullies and small slides that 100 m cells cannot
-# hold.
+# 0.001 to 0.01 is common on temperate, soil-covered slopes. 0.4 is an effective
+# value, above every published one: it also stands for the gullies and small slides
+# that 100 m cells cannot hold.
 [hillslope]
-diffusivity_m2_per_yr = 0.2
+diffusivity_m2_per_yr = 0.4
 
-# Deltas: what rivers and creep bring to the sea stays there, around each mouth.
+# Deltas: what rivers, creep and slides bring to the sea is laid down around each mouth.
 # The slopes (no unit): the top rises inland from the shoreline, the front
 # falls to the sea floor. topset 1e-6 to 1, foreset 1e-6 to 10. roughness (no
 # unit, 0 to 10) offsets each cell by up to roughness * topset_slope * cell
 # size, so that rivers on new land do not run straight; 0 gives smooth cones.
+# kept_share (0 to 1) is the share of what reaches a river mouth that stays; the
+# rest leaves the map, as does what a delta has no sea left for. Real coasts keep a
+# quarter to four fifths (docs/studies/accuracy-review.md).
 [delta]
 topset_slope = 0.001
 foreset_slope = 0.05
 roughness = 3.0
+kept_share = 0.5
 
 # Landslides: ground steeper than its limit (height over distance to any of the 8
 # neighbours) slides, and the debris runs downhill. 0 to 100; sediment_slope = 0:
