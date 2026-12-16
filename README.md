@@ -259,6 +259,8 @@ The last two download elevation tiles to `out/`.
 
 The [study of hillslopes](docs/studies/s42-hillslopes.md) is made by `tools/.venv/bin/python -I tools/python/study_hillslopes.py` (needs the elevation tiles of the comparison; about 8 GB under `out/`).
 
+The [study of today's default values](docs/studies/af2-values.md) is made by `tools/.venv/bin/python -I tools/python/study_values.py` (the same tiles; about 30 GB under `out/`; its text has the commands).
+
 The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.venv/bin/python -I tools/python/study_plains.py`, which downloads USGS elevation tiles and writes about 12 GB under `out/`.
 
 | Path | Holds |
