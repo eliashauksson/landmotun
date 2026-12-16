@@ -193,3 +193,5 @@ Session 2:
 - **Machine time** in session 1: about 5 h 5 min of the 16 h. Session 2's ladders are planned at about 6 h.
 - **For session 2:** the relief, the `ksn` and the mean height of seeds 2 and 3 were never targets of the search; if (b) and (d) are to hold on three seeds, that is a change of the targets.
 - **Decided by the user, 2026-12-16:** two more candidates, `a50-k1.25-d0.4-h0.5-s0.45` and `-s0.6`, with the same runs as the first three.
+- **The two more, read 2026-12-16:** both miss (a) at 50 m on seed 1, in the rivers of 0.1 to 0.3 km2: 0.871 with `s0.45` and 0.893 with `s0.6` (0.90 asked; AF1's set 0.941). `s0.6` meets (a) at 200 and 100 m on three seeds, `s0.45` on seed 1 only. Both miss (c) at 200 m, by 11 and 18 %. The study recommends one more, `a50-k1.25-d0.4-h0.5-s0.8` (about 1 h); the user decides.
+- **Machine time** so far: about 6 h 25 min of the 16 h.
