@@ -983,15 +983,18 @@ Chosen 2026-12-15 with AF1. `k`, creep's `D`, `hard_k_factor` and the slide limi
 
 ### AF3: The sea loses a share
 Chosen 2026-12-15 (accuracy review, rank 4; `PLAN.md`, decision log). Of what reaches a river mouth the fans keep all but 0.5 %, and the default map's sea is full after 0.4 to 0.8 Myr. Real coasts keep a quarter to four fifths near the mouth, and those off fast ranges of weak rock a fifth to a half. It reverses the user's choice at S32 for the default map.
+
+**It also has to end the towers (user, 2026-12-16), and AF2 merges only together with it:** with AF2's default one step in seven ends with a cell 7 to 13 km high at a river mouth shut in beside the map's edge (`docs/plans/af2-plan.md`, Execute notes, session 2). Its branch starts from AF2's.
 - **Tasks:**
+  - A rule that limits how high a mouth cell with no sea beside it but edge cells can build, with what is above the limit leaving the map and counted by the ledger. A share alone only makes the towers lower.
   - A config key for the share of a mouth's volume that stays; the rest leaves the map in that step and the ledger counts it as leaving. A share of 1 is today's rule, bit for bit.
   - The Python second version follows; the key goes into every file in `configs/`, the panel, the stored config of older snapshots (1), the model card and the README.
-  - Measured: the sea's area over time at 200 and 100 m on three seeds, against today's.
+  - Measured: the sea's area over time at 200 and 100 m on three seeds, against today's; the steps with a tower, counted step by step as in AF2 (none expected).
 - **Decide at the start:**
   - The default share, from the sources (`docs/studies/accuracy-review.md`, Results 11).
   - Whether the share applies to all that reaches a mouth or to the rivers' load only (creep and debris at a shore are coarse and stay in real life).
-  - Whether a mouth in a pocket of edge cells gets a height limit with it (the review's F3; recommended: no, a rule of its own).
-- **Watch out for:** it makes the sea last longer, not for good: a third of the filling is the sea floor's own rise, and the load keeps coming; in real life the mud leaves and the sand stays, and we have one sediment; lakes are not touched (real lakes keep about 95 %); the README's pictures change again after AF2 and are retaken in this step; the one-cell towers at mouths shut in beside the map's edge (`STATUS.md`, Open questions, AF2), which this step should end or say why not.
+  - What the height limit of a shut-in mouth is (the review's F3), and whether it holds with a share of 1 too. It then changes today's results there, and "bit for bit" below holds only for maps without such a mouth.
+- **Watch out for:** it makes the sea last longer, not for good: a third of the filling is the sea floor's own rise, and the load keeps coming; in real life the mud leaves and the sand stays, and we have one sediment; lakes are not touched (real lakes keep about 95 %); the README's pictures change again after AF2 and are retaken in this step; a limit that depends on the cell size, since the same river builds four times higher at half the cell size.
 - **Tests:** with a share of 1, snapshots and ledgers match `main` bit for bit; a fan's volume is the share of what arrived, at two cell sizes; the ledger closes; `check_step.py` on `check-64` with a share below 1.
 - **Done when:** the tests pass; the sea's area over time is written down for both shares; you have seen a default run and accept the coast; the card, Known limits and the README are up to date.
 
