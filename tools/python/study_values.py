@@ -9,7 +9,7 @@ A set is a channel area, k, creep's D, hard_k_factor and a level of the slide li
 a50-k1.25-d0.2-h0.5-s0.8 is 50 000 m2, 1.25e-5, 0.2 m2/yr, 0.5 and the limits whose
 soft rock slope is 0.8. A run is a set, a seed, cells a side, a time step and a
 length. Each run's config is --config with all of these replaced; --config is a copy
-of the default config from before AF2 (`git show <commit>:configs/default.toml`), so
+of the default config from before AF2 (`git show 94551e7:configs/default.toml`), so
 that the runs stay the same when the default changes.
 
 Runs are made as study_accuracy.py makes them (`simulate`): in ten segments, and a
@@ -56,7 +56,7 @@ import argparse
 import math
 import re
 import sys
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -68,15 +68,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accuracy_cells  # noqa: E402
 from compare_real_land import CELLS, plot_hillshades  # noqa: E402
 from landform import cells_of, hillslopes_by_kind, hillslopes_by_surface, landform  # noqa: E402
-from study_accuracy import MYR, case_config, measure, simulate  # noqa: E402
+from study_accuracy import MYR, case_config, case_name, measure, simulate_all  # noqa: E402
 from study_hillslopes import (  # noqa: E402
     P50_FACTOR,
     P95_FACTOR,
+    STAGES as S42_STAGES,
     real_ranges,
     rivers_on_low_ground,
     seconds,
+    shares_and_medians,
 )
-from study_runs import SEGMENTS, cell, printed_number, refuse_other_case, table  # noqa: E402
+from study_runs import SEGMENTS, cell, printed_number, table  # noqa: E402
 
 CUT_BAND = 0.10
 D3_BAND = 0.05
@@ -130,15 +132,18 @@ class Run:
     dt_yr: int = 1000
     years: int = 2 * MYR
 
+    @property
+    def steps(self) -> int:
+        return self.years // self.dt_yr
+
     def folder(self, out: Path) -> Path:
-        return out / (f"{self.values.name()}-seed{self.seed}-n{self.cells}-dt{self.dt_yr}"
-                      f"-{self.years // MYR}Myr")  # fmt: skip
+        return out / case_name(f"{self.values.name()}-seed{self.seed}", self.cells, self.dt_yr, self.years)
 
     def config(self, base: str) -> str:
         return case_config(base, {**self.values.keys(), "seed": f"{self.seed}"}, self.cells, self.dt_yr)
 
 
-AF1 = Values(0.2, "0.8")  # the values of AF1's ladder, so the default's with the rule on
+AF1 = Values(0.2, "0.8")  # the values of AF1's ladder: the default's from before AF2, with the rule on
 
 STAGES: dict[str, list[Values]] = {
     "a": [Values(d, limits) for limits in ("0.8", "0.6", "0.45", "0.3") for d in (0.01, 0.036, 0.1, 0.2, 0.4)],
@@ -186,21 +191,20 @@ def runs_of(stage: str) -> list[Run]:
 
 def log_figures(folder: Path) -> dict[str, float]:
     """What the run's output says of the hand-over, the slides and the time."""
-    creep = slides = sweeps = left = handover_s = 0.0
+    creep = slides = sweeps = left = 0.0
     for i in range(1, SEGMENTS + 1):
         log = folder / f"t{i}.txt"
         text = log.read_text()
         creep += printed_number(text, r"handed to them (\S+) m3 by creep", log)
         slides += printed_number(text, r"m3 by creep and (\S+) m3 by slides", log)
         sweeps = max(sweeps, printed_number(text, r"on average, (\d+) at most", log))
-        handover_s += printed_number(text, r"^\s+handover\s*(\d\S*)$", log)
         found = re.search(r"the sweep limit was reached: up to (\S+)", text)
         left = max(left, float(found[1]) if found else 0.0)
     return {
         "by_slides": 100.0 * slides / (creep + slides) if creep + slides > 0.0 else math.nan,
         "sweeps": sweeps,
         "sweep_limit": left,
-        "seconds": seconds(folder) + handover_s,  # S42's stages have no hand-over
+        "seconds": seconds(folder, (*S42_STAGES, "handover")),
     }
 
 
@@ -210,11 +214,14 @@ def towers_and_relief(path: Path) -> tuple[int, float]:
     p = np.pad(z.reshape(snapshot.ny, snapshot.nx), 1, constant_values=np.nan)
     around = [np.roll(p, (dj, di), (0, 1))[1:-1, 1:-1]
               for dj in (-1, 0, 1) for di in (-1, 0, 1) if (dj, di) != (0, 0)]  # fmt: skip
-    above = z - np.nanmedian(np.stack(around), axis=0).reshape(-1)
     dry = ~base & ~lake
-    tower = dry & (np.minimum(above, z) >= TOWER_M) & (f["sediment"] >= TOWER_M)
-    rest = z[dry & ~tower]
-    return int(tower.sum()), float(rest.max() - rest.min())
+    # The few cells that can be one first: the median of every cell's neighbours is slow.
+    tower = np.flatnonzero(dry & (z >= TOWER_M) & (f["sediment"] >= TOWER_M))
+    if tower.size:
+        beside = np.stack([a.reshape(-1)[tower] for a in around])
+        tower = tower[z[tower] - np.nanmedian(beside, axis=0) >= TOWER_M]
+    dry[tower] = False
+    return len(tower), float(z[dry].max() - z[dry].min())
 
 
 def read(run: Run, out: Path) -> dict:
@@ -224,19 +231,19 @@ def read(run: Run, out: Path) -> dict:
     at_1_myr = folder / f"t{SEGMENTS * MYR // run.years}.lmsnap"
     result = measure(folder, run.years)
     snapshots = [folder / f"t{i}.lmsnap" for i in range(1, SEGMENTS + 1)]
-    at_end = accuracy_cells.measure(folder)
-    half = [accuracy_cells.measure(folder, i) for i in AVERAGED if i < SEGMENTS] + [at_end]
+    shape = {path: towers_and_relief(path) for path in snapshots}
+    half = [accuracy_cells.measure(folder, i) for i in AVERAGED]
     return {
-        **at_end,
+        **half[-1],
         **result["end"],
         "cut_means": [sum(c["cut_mean"] for c in same) / len(same)
                       for same in zip(*(m["classes"] for m in half))],
         "averaged_mean": sum(m["mean"] for m in half) / len(half),
-        "relief": towers_and_relief(last)[1],
-        "towers": sum(towers_and_relief(path)[0] > 0 for path in snapshots),
+        "relief": shape[last][1],
+        "towers": sum(towers > 0 for towers, _ in shape.values()),
         "balance": result["over_time"][-1]["balance"],
         "slides_cut": result["over_time"][-1]["slides_cut"],
-        "at_1_myr": {**landform(at_1_myr)[0], "relief": towers_and_relief(at_1_myr)[1]},
+        "at_1_myr": {**landform(at_1_myr)[0], "relief": shape[at_1_myr][1]},
         "kinds": hillslopes_by_kind(last, 1000.0 * run.values.area),
         "surfaces": hillslopes_by_surface(last),
         "rivers": rivers_on_low_ground(last),
@@ -299,11 +306,11 @@ def set_name(run: Run) -> str:
 
 def target_rows(results: dict[Run, dict], real: dict[int, dict]) -> list[list[str]]:
     """The best first."""
-    judged = [(rank(run.values, over), run, sizes, over)
-              for run, sizes in by_set(results).items()
-              for over in [targets(sizes, real)]]  # fmt: skip
+    judged = [(run, sizes, targets(sizes, real)) for run, sizes in by_set(results).items()]
+    judged.sort(key=lambda j: rank(j[0].values, j[2]))
     rows = []
-    for _, run, sizes, over in sorted(judged, key=lambda j: j[0]):
+    for run, sizes, over in judged:
+        cuts = [furthest_cut(sizes[c]["cut_means"]) for c in sorted(sizes)]
         missed = [t for t in "abcd" if over[t] > 1.0]
         unsteady = [f"{c}" for c, r in sorted(sizes.items())
                     if not STEADY[0] <= r["balance"] <= STEADY[1]]  # fmt: skip
@@ -312,8 +319,8 @@ def target_rows(results: dict[Run, dict], real: dict[int, dict]) -> list[list[st
             *(f"{over[t]:.2f}" for t in "abcd"),
             "met" if not missed else "misses " + ", ".join(missed),
             " / ".join(f"{100.0 * change:+.1f}" for change in halvings(sizes)),
-            "; ".join(furthest_cut(sizes[c]["cut_means"])[1] for c in sorted(sizes)),
-            "yes" if all(furthest_cut(r["cut_means"])[0] <= D3_BAND for r in sizes.values()) else "no",
+            "; ".join(value for _, value in cuts),
+            "yes" if all(off <= D3_BAND for off, _ in cuts) else "no",
             "; ".join(furthest_cut([k["cut"] for k in sizes[c]["classes"]])[1] for c in sorted(sizes)),
             "not steady: " + ", ".join(unsteady) if unsteady else "",
         ])  # fmt: skip
@@ -329,7 +336,6 @@ def measure_row(run: Run, r: dict, af1_seconds: float) -> list[str]:
     def both(key: str, form: str) -> str:
         return f"{cell(r[key], form)} ({cell(r['at_1_myr'][key], form)})"
 
-    kinds = r["kinds"].values()
     notes = []
     if r["sweep_limit"] > 0.0:
         notes.append(f"sweep limit reached, {r['sweep_limit']:g} m left")
@@ -341,10 +347,7 @@ def measure_row(run: Run, r: dict, af1_seconds: float) -> list[str]:
         cell(r["slope_p50"], ".3f"),
         cell(r["channel_part"], ".0f") + " / " + cell(r["hillside_part"], ".0f"),
         cell(100.0 * r["river_share"], ".0f"),
-        " / ".join(cell(share, ".0f") for share, _, _ in kinds),
-        " / ".join(cell(median, ".2f") for _, median, _ in kinds),
-        " / ".join(cell(share, ".0f") for share, _, _ in r["surfaces"].values()),
-        " / ".join(cell(median, ".2f") for _, median, _ in r["surfaces"].values()),
+        *shares_and_medians(r["kinds"]), *shares_and_medians(r["surfaces"]),
         cell(r["density"], ".2f"), cell(r["by_slides"], ".0f"), cell(r["slides_cut"], ".0f"),
         f"{r['sweeps']:.0f}", f"{r['towers']}", *r["rivers"], cell(r["balance"], ".3f"), f"{r['seconds']:.0f}",
         ", ".join(notes),
@@ -384,10 +387,10 @@ def report(stage: str, results: dict[Run, dict], searched: dict[Run, dict], real
     text.append("## The targets, the best set first\n")
     text.append(table(TARGET_HEAD, target_rows(results, real)))
     text.append("## Measures at the end (and at 1 Myr)\n")
-    at_af1 = {run.cells: r["seconds"] * run.dt_yr / run.years
+    at_af1 = {run.cells: r["seconds"] / run.steps
               for run, r in searched.items() if run.values == AF1}  # fmt: skip
     text.append(table(MEASURE_HEAD, [
-        measure_row(run, r, at_af1.get(run.cells, math.inf) * run.years / run.dt_yr)
+        measure_row(run, r, at_af1.get(run.cells, math.inf) * run.steps)
         for run, r in results.items()
     ]))  # fmt: skip
     text.append("## Over the run's second half\n")
@@ -400,8 +403,8 @@ def report(stage: str, results: dict[Run, dict], searched: dict[Run, dict], real
 def plot_candidates(root: Path, out: Path) -> None:
     last = f"t{SEGMENTS}.lmsnap"
     maps = {
-        "default, rule off": root / "out/accuracy/default-n512-dt1000-5Myr" / last,
-        "default's values, rule on": root / "out/af1/channels-n512-dt1000-5Myr" / last,
+        "default, rule off": root / "out/accuracy" / case_name("default", 512, 1000, 5 * MYR) / last,
+        "default's values, rule on": root / "out/af1" / case_name("channels", 512, 1000, 5 * MYR) / last,
     }
     for values in STAGES["candidates"]:
         maps[values.name()] = Run(values, years=5 * MYR).folder(out) / last
@@ -421,14 +424,10 @@ def main() -> None:
 
     base = args.config.read_text()
     runs = runs_of(args.stage)
-    for run in runs:  # before any of them starts
-        refuse_other_case(run.folder(args.out), run.config(base), run.years // SEGMENTS)
     # The cheapest first, so that a mistake shows early.
-    runs.sort(key=lambda run: run.cells**2 * run.years / run.dt_yr)
-    with ThreadPoolExecutor(args.jobs) as pool:
-        list(pool.map(
-            lambda run: simulate(args.lmcli, run.folder(args.out), run.config(base), run.years), runs
-        ))  # fmt: skip
+    by_cost = sorted(runs, key=lambda run: run.cells**2 * run.steps)
+    simulate_all(args.lmcli, [(run.folder(args.out), run.config(base), run.years) for run in by_cost],
+                 args.jobs)  # fmt: skip
     stopped = [run.folder(args.out).name for run in runs
                if (run.folder(args.out) / "refused.txt").exists()]  # fmt: skip
     if stopped:
@@ -437,10 +436,10 @@ def main() -> None:
     real = {cells: real_ranges(args, cells) for cells in CELLS}
     search = [run for stage in ("a", "b", "c", "more") for run in runs_of(stage)]
     finished = [run for run in search if (run.folder(args.out) / f"t{SEGMENTS}.lmsnap").exists()]
-    wanted = list(dict.fromkeys(runs_of(args.stage) + finished))
+    wanted = list(dict.fromkeys(runs + finished))
     with ProcessPoolExecutor(args.jobs) as pool:
         everything = dict(zip(wanted, pool.map(read, wanted, [args.out] * len(wanted))))
-    text = report(args.stage, {run: everything[run] for run in runs_of(args.stage)},
+    text = report(args.stage, {run: everything[run] for run in runs},
                   {run: everything[run] for run in finished}, real)  # fmt: skip
     (args.out / f"tables-{args.stage}.md").write_text(text)
     print(text)

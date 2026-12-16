@@ -58,8 +58,9 @@ g_sediment = 0.0
 # Rivers and hillsides on separate cells (sim/channels.hpp): a dry cell that drains at
 # least this area, m^2, is a river cell, where only the river law acts; on the others
 # only creep and landslides do, and what they bring to a river goes down it. Several
-# cells' area or more. 0: off, all act on every dry cell, and the land then gets
-# higher with every halving of the cells.
+# cells' area or more: on cells of 224 m or wider 50000 makes every dry cell a river
+# cell, and creep and landslides do nothing. 0: off, all act on every dry cell, and the
+# land then gets higher with every halving of the cells.
 channel_area_m2 = 50000.0
 
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About

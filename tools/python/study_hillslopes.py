@@ -115,13 +115,13 @@ def case_text(config: Path, cells: int, keys: dict[str, str]) -> str:
     return text
 
 
-def seconds(folder: Path) -> float:
-    """The sum of the stage times over a run's segments (fill and routing overlap)."""
+def seconds(folder: Path, stages: tuple[str, ...] = STAGES) -> float:
+    """The sum of the stages' times over a run's segments (fill and routing overlap)."""
     total = 0.0
     for i in range(1, SEGMENTS + 1):
         log = folder / f"t{i}.txt"
         text = log.read_text()
-        total += sum(printed_number(text, rf"^\s+{stage}\s*(\d\S*)$", log) for stage in STAGES)
+        total += sum(printed_number(text, rf"^\s+{stage}\s*(\d\S*)$", log) for stage in stages)
     return total
 
 
@@ -152,10 +152,15 @@ def rivers_on_low_ground(path: Path) -> list[str]:
             cell(found["largest_share"], ".0f")]  # fmt: skip
 
 
+def shares_and_medians(groups: dict[str, tuple[float, float, float]]) -> list[str]:
+    """The table cells of landform.by_group's shares, and of its medians."""
+    return [" / ".join(cell(share, ".0f") for share, _, _ in groups.values()),
+            " / ".join(cell(median, ".2f") for _, median, _ in groups.values())]  # fmt: skip
+
+
 def row(name: str, folder: Path, real: dict[str, tuple[float, float]]) -> list[str]:
     path = folder / f"t{SEGMENTS}.lmsnap"
     ours = landform(path)[0]
-    surfaces = hillslopes_by_surface(path)
     missed = [
         label
         for label, met in (
@@ -176,8 +181,7 @@ def row(name: str, folder: Path, real: dict[str, tuple[float, float]]) -> list[s
         f"{ours['ksn']:.1f}",
         f"{ours['mean']:.0f}",
         f"{ours['relief']:.0f}",
-        " / ".join(cell(share, ".0f") for share, _, _ in surfaces.values()),
-        " / ".join(cell(median, ".2f") for _, median, _ in surfaces.values()),
+        *shares_and_medians(hillslopes_by_surface(path)),
         *rivers_on_low_ground(path),
         f"{seconds(folder):.0f}",
         "met" if not missed else "missed: " + ", ".join(missed),
