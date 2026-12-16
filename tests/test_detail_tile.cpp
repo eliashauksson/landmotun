@@ -98,6 +98,14 @@ std::vector<DetailMap> maps() {
     return all;
 }
 
+// And those for the bounds, where deep water and the land beside it set them.
+std::vector<DetailMap> bound_maps() {
+    std::vector<DetailMap> all = maps();
+    all.push_back(delta_front_map(100.0, 55.0));
+    all.push_back(delta_front_map(25.0, 55.0));
+    return all;
+}
+
 }  // namespace
 
 TEST_CASE("a tile's vertices are the surface at their places", "[detail][tile]") {
@@ -545,7 +553,7 @@ TEST_CASE("a tile culled by its range or its bound has every vertex outside one 
 }
 
 TEST_CASE("the map's bound holds every tile's bound", "[detail][tile]") {
-    for (const DetailMap& map : maps()) {
+    for (const DetailMap& map : bound_maps()) {
         const auto [low, high] =
             std::minmax_element(map.ground.values().begin(), map.ground.values().end());
         const double dx_m = map.ground.dx();
@@ -582,7 +590,7 @@ TEST_CASE("tiles are the same every time and on any number of threads", "[detail
 }
 
 TEST_CASE("a tile's range holds its levels, and its bound holds the range", "[detail][tile]") {
-    for (const DetailMap& map : maps()) {
+    for (const DetailMap& map : bound_maps()) {
         const lm::DetailSource source = map.source();
         for (int level = -1; level >= lm::detail_finest_level(map.ground.dx()); --level) {
             for (const lm::PatchId patch : some_patches(map, level)) {

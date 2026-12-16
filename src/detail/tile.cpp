@@ -40,10 +40,10 @@ void include(HeightRange& range, double level_m) {
     range.max_m = std::max(range.max_m, level_m);
 }
 
-// How far the ground of a level can go beyond the cells it is made from.
-double level_margin_m(HeightRange cells, double dx_m, int level) {
+// How far the ground of a level can go beyond the heights it is made from.
+double level_margin_m(HeightRange heights, double dx_m, int level) {
     constexpr double rounding_m = 1e-6;  // far above what adding up the surface loses
-    double margin = curved_widening * (cells.max_m - cells.min_m) + rounding_m;
+    double margin = curved_widening * (heights.max_m - heights.min_m) + rounding_m;
     for (int octave_level = -2; octave_level >= level; --octave_level) {
         margin += detail_octave_bound(dx_m, octave_level);
     }
@@ -54,12 +54,13 @@ constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(
                                  .max_m = -std::numeric_limits<double>::infinity()};
 
 // The bound of a level made from cells of these heights, near water of these drawn levels:
-// held ground and water are between the free ground and those, a cap shore_least_depth_m
-// below them.
+// a second height (DEEP WATER) is between a wet cell's own and its level, and held ground and
+// water are between the free ground and those levels, a cap shore_least_depth_m below them.
 HeightRange surface_bound(HeightRange heights, HeightRange water, double dx_m, int level) {
-    const double margin = level_margin_m(heights, dx_m, level);
+    const double highest = std::max(heights.max_m, water.max_m);
+    const double margin = level_margin_m({heights.min_m, highest}, dx_m, level);
     return {.min_m = std::min(heights.min_m - margin, water.min_m - shore_least_depth_m),
-            .max_m = std::max(heights.max_m + margin, water.max_m)};
+            .max_m = highest + margin};
 }
 
 }  // namespace

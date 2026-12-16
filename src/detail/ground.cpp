@@ -49,17 +49,27 @@ struct Window {
     CellIndex first;
     Field2D<double> ground;
     Field2D<double> water;
+    Field2D<double> second;  // z' of DEEP WATER
+    Field2D<std::uint8_t> dry;
 
     Window(const DetailSource& source, CellIndex from, CellIndex to)
         : first(from),
           ground(to.i - from.i + 1, to.j - from.j + 1, source.ground->dx()),
-          water(ground) {
+          water(ground),
+          second(ground),
+          dry(ground.nx(), ground.ny(), ground.dx()) {
+        const double drop_m = shore_drop * ground.dx();
         for (int j = 0; j < ground.ny(); ++j) {
             for (int i = 0; i < ground.nx(); ++i) {
                 const std::size_t k = source.ground->index(from.i + i, from.j + j);
-                ground(i, j) = source.ground->values()[k];
-                water(i, j) =
+                const double z = source.ground->values()[k];
+                const double in_water =
                     drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
+                const bool wet = in_water != 0.0;
+                ground(i, j) = z;
+                water(i, j) = in_water;
+                second(i, j) = wet ? std::max(z, drawn_level(z, in_water) - drop_m) : z;
+                dry(i, j) = wet ? 0 : 1;
             }
         }
     }
@@ -165,6 +175,8 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
     }
     first_height_ = window.first;
     heights_ = std::move(window.ground);
+    second_heights_ = std::move(window.second);
+    dry_ = std::move(window.dry);
     const std::uint64_t detail_seed =
         splitmix64_mix(source.seed ^ 0x64657461696c5f5fULL);  // "detail__"
     for (int octave_level = -2; octave_level >= level; --octave_level) {
@@ -256,7 +268,7 @@ GroundPoint DetailGround::cells_mesh(double u, double v) const {
             .sand = square.mesh(&Cell::sand)};
 }
 
-double DetailGround::curved_piece(double u, double v) const {
+double DetailGround::curved_sum(const Field2D<double>& heights, double u, double v) const {
     const int i = floor_int(u + 0.5);
     const int j = floor_int(v + 0.5);
     const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
@@ -272,11 +284,45 @@ double DetailGround::curved_piece(double u, double v) const {
         const int row = std::clamp(j + q - 2, 0, grid_last_.j) - first_height_.j;
         double in_row = 0.0;
         for (std::size_t p = 0; p < 5; ++p) {
-            in_row += along_x[p] * heights_(columns[p], row);
+            in_row += along_x[p] * heights(columns[p], row);
         }
         sum += along_y[static_cast<std::size_t>(q)] * in_row;
     }
     return sum;
+}
+
+double DetailGround::curved_piece(double u, double v) const {
+    return curved_sum(heights_, u, v);
+}
+
+double DetailGround::land_weight(double u, double v) const {
+    const int i = floor_int(u + 0.5);
+    const int j = floor_int(v + 0.5);
+    const auto dry = [this](int ci, int cj) {
+        return dry_(std::clamp(ci, 0, grid_last_.i) - first_height_.i,
+                    std::clamp(cj, 0, grid_last_.j) - first_height_.j) != 0;
+    };
+    if (dry(i, j)) {
+        return 1.0;  // at all four corners, and so all over the cell
+    }
+    // The corner between cells ci - 1 and ci, cj - 1 and cj.
+    const auto corner = [&dry](int ci, int cj) {
+        return dry(ci - 1, cj - 1) || dry(ci, cj - 1) || dry(ci - 1, cj) || dry(ci, cj) ? 1.0
+                                                                                        : 0.0;
+    };
+    const auto smooth = [](double x) { return x * x * (3.0 - 2.0 * x); };
+    const double fx = smooth(u - i + 0.5);
+    return mix(mix(corner(i, j), corner(i + 1, j), fx),
+               mix(corner(i, j + 1), corner(i + 1, j + 1), fx), smooth(v - j + 0.5));
+}
+
+double DetailGround::smooth_ground(double u, double v) const {
+    const double w = land_weight(u, v);
+    if (w == 0.0) {
+        return curved_sum(heights_, u, v);
+    }
+    const double beside_land = curved_sum(second_heights_, u, v);
+    return w == 1.0 ? beside_land : mix(curved_sum(heights_, u, v), beside_land, w);
 }
 
 double DetailGround::octave_at(const Octave& octave, double u, double v) const {
@@ -306,7 +352,7 @@ double DetailGround::octave(int octave_level, double u, double v) const {
 }
 
 double DetailGround::free_ground(double u, double v) const {
-    double ground = curved_piece(u, v);
+    double ground = smooth_ground(u, v);
     for (const Octave& octave : octaves_) {
         ground += octave_at(octave, u, v);
     }

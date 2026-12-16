@@ -15,6 +15,8 @@
 //
 // PER CELL
 //   z       the ground, metres
+//   z'      its second height (DEEP WATER): z on a dry cell, and on a wet one
+//           max(z, L - shore_drop dx)
 //   wet     its drawn water value (drawn_water, core/view3d.hpp) is not 0, so a lake
 //           too shallow to be drawn is dry
 //   side    1 if it is wet; 0 if it is dry with a wet cell in its 3 x 3 (a SHORE CELL);
@@ -45,6 +47,19 @@
 // 5 x 5 cells around, widened by curved_widening of that range at each end: the W_p add
 // up to 1 and their sizes to at most 41 / 24, at the centre.
 //
+// DEEP WATER. A dry cell beside water far deeper than the cell is high would be drawn as a
+// mound: its side by the water falls towards the bed, and the rest of it rises to keep the
+// mean. So land is made as if the water were at most shore_drop dx deep, and the fall to the
+// true bed lies inside the first wet cell:
+//   c   at a corner of four cells: 1 if any of them is dry, else 0
+//   w   in cell (i, j), with t = u - i + 0.5, s = v - j + 0.5 and f(x) = x x (3 - 2 x):
+//       mix(mix(c_sw, c_se, f(t)), mix(c_nw, c_ne, f(t)), f(s))
+//   G = B of z where w = 0, B of z' where w = 1, else mix(B of z, B of z', w)
+// w is 1 all over a dry cell and 0 all over a wet one with no dry cell in its 3 x 3. It and
+// its slope are the same on both sides of every border, since f is level at 0 and 1, so G
+// has no step and no crease. Over a dry cell G is B of z', whose mean is z' = z. Where no
+// cell of the 5 x 5 has z' != z, G is B bit for bit.
+//
 // ROUGHNESS r, per cell and bilinear between the centres, without unit: 0 on a wet cell,
 // and on a dry one
 //   mix(hard ? rough_hard : rough_soft, rough_sediment, sand)
@@ -71,8 +86,9 @@
 // most (sqrt(2) / 2) (dx / M) rough_hard (detail_octave_bound).
 //
 // THE FREE GROUND of level K < 0 is
-//   S = B + the octaves -2, -3, .. K, added in that order,
-// everywhere, under water too. Its mean over every cell is z.
+//   S = G + the octaves -2, -3, .. K, added in that order,
+// everywhere, under water too. Its mean is z over every dry cell, and over every wet one
+// where G is B.
 //
 // SHORES. The free ground crosses the water level where it will. It is held to the water
 // only where water would stand further than half a cell from a wet cell, or dry ground
@@ -108,9 +124,11 @@
 // and a finer level moves the ground and the drawn level by at most detail_octave_bound.
 // Level 0 shows the cells, which are the means of this surface, not points on it.
 //
-// THE MEAN. Over a cell that is not HELD the mean of the ground is z, at every level, to
-// rounding. A held dry cell is usually too high and a held wet one too low. A tile's
-// vertices only sample the surface, so their mean comes near z but is not exactly it.
+// THE MEAN. Over a dry cell that is not HELD the mean of the ground is z, at every level, to
+// rounding, and so it is over a wet one where G is B. Over the other wet cells, those beside
+// land in deep water, it is not: they are mostly drawn shallower. A held dry cell is usually
+// too high and a held wet one too low. A tile's vertices only sample the surface, so their
+// mean comes near z but is not exactly it.
 //
 // REPRODUCIBLE: the same build gives the same bits, on any number of threads and
 // whatever box a point is asked in. Only +, -, *, / and std::floor make the values, but
@@ -144,6 +162,9 @@ inline constexpr double rough_soft = 0.08;
 inline constexpr double rough_sediment = 0.02;
 inline constexpr double rough_flat_share = 0.3;   // of it on level ground
 inline constexpr double rough_steep_slope = 0.5;  // all of it from here on
+
+// DEEP WATER: metres of depth per metre of cell. No source.
+inline constexpr double shore_drop = 0.02;
 
 // SHORES. Neither has a source.
 inline constexpr double shore_slope = 1.0;  // of floor and cap where they leave L
@@ -195,7 +216,9 @@ public:
     // What each is at a point of the box.
     GroundPoint at(double u, double v) const;           // THE SURFACE
     GroundPoint cells_mesh(double u, double v) const;   // THE CELLS' MESH
-    double curved_piece(double u, double v) const;      // B
+    double curved_piece(double u, double v) const;      // B of z
+    double land_weight(double u, double v) const;       // w
+    double smooth_ground(double u, double v) const;     // G
     double free_ground(double u, double v) const;       // S
     double side(double u, double v) const;              // s
     double roughness(double u, double v) const;         // r
@@ -234,6 +257,8 @@ private:
         std::vector<vec2> gradients;  // tied and scaled, row by row
     };
 
+    // B of heights_ or of second_heights_.
+    double curved_sum(const Field2D<double>& heights, double u, double v) const;
     const Cell& cell(int i, int j) const;
     Square square_at(double u, double v) const;
     double water_level(double u, double v) const;  // W, or infinity without a wet corner
@@ -245,8 +270,11 @@ private:
     CellIndex first_cell_;  // of cells_
     int width_ = 0;
     std::vector<Cell> cells_;
-    CellIndex first_height_;   // of heights_
-    Field2D<double> heights_;  // z of the cells and two more on each side, for B
+    // Of the cells and two more on each side, for B and w, all on one grid from first_height_.
+    CellIndex first_height_;
+    Field2D<double> heights_;         // z
+    Field2D<double> second_heights_;  // z'
+    Field2D<std::uint8_t> dry_;
     std::vector<Octave> octaves_;  // from level -2 on
 };
 
