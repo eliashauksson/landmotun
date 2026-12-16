@@ -2,7 +2,7 @@
 
 With AF2's default a river mouth shut in beside the map's edge built towers up to 13 km high and rows of sand mounds, and the sea was full after 0.4 to 0.6 Myr. AF3 (`IMPLEMENTATION.md`, M4d; `docs/plans/af3-plan.md`) ends a fan that has no sea left to spread to, and lets a share of what reaches a mouth leave the map (`[delta] kept_share`, 0.5 by default). The rules are in `src/sim/deltas.hpp`, THE SHARE and FILL.
 
-**In short (2026-12-16).** No tower and no heap is left in any step looked at. Where no fan is shut in, a share of 1 gives the old results bit for bit. With a share of 0.5 the sea lasts about half as long again, not for good. The mean height and the rivers' cut hardly move.
+**In short (2026-12-16).** No tower and no heap is left in the simulated cells in any step looked at. **The 3D view still shows sand mounds along delta fronts:** the ground it draws between the cells makes them (below, The mounds that are drawn). Where no fan is shut in, a share of 1 gives the old results bit for bit. With a share of 0.5 the sea lasts about half as long again, not for good. The mean height and the rivers' cut hardly move.
 
 ## How to run it
 
@@ -100,6 +100,17 @@ Seed 1, 5 Myr, averaged over the second half as in AF2. The last columns are the
 | Share 0.5 | 100 | 287.9 | 0.981 | 0.976 | 1.007 | 1.015 | 0.974 | 1.070 |
 
 The mean height is 1.4 and 0.6 % lower, and grows by 3.0 % from 200 to 100 m cells (2.1 % before), inside AF2's 3.6 %. The cut moves by up to 0.035. AF2's reading of D3 stands.
+
+## The mounds that are drawn
+
+Found by the user in 3D after the step was built. On steep delta fronts the 3D view shows a row of mounds, one per cell. The cells there are flat. The drawn ground (`src/detail/ground.hpp`, THE CURVED PIECES) keeps every cell's mean height and has no step at the cell borders. Where a land cell at 1 m lies beside sea 60 m deep, its seaward side falls towards the sea floor, and the rest of it bulges up to keep the mean.
+
+- A straight front with land at 2 m, by the formula: the highest drawn point is 6 m beside sea 20 m deep, 11 m beside 45 m and 17 m beside 80 m. Corners go higher.
+- A real front (seed 1, 75 kyr, 100 m cells, `lmcli detail` at level -4, cells 212..236 x 54..72): 27 land cells beside sea over 25 m deep, none higher than 1.9 m, are drawn with tops of 12 m (median) and 27 m (most).
+- Whole maps (six seeds, share 0.5, 25 to 100 kyr; the curved pieces alone, without noise and SHORES): 71 to 243 of the 714 to 1751 sandy coast cells under 4 m are drawn over 10 m high, the highest at 65 m. With a share of 1 it is much the same (142 to 310, seeds 1 to 3, 50 to 200 kyr). AF3 neither made nor changed this; it came with S46.
+- In the cells themselves, over the first 100 steps of six seeds, no cell that was sea at the start of a step ends it more than 4 m above the median land within 3 cells. Coast cells 4 to 8 m above it do occur: old delta ground that has risen since.
+
+The scripts were throwaway ones (`out/af3/mounds/`, not committed).
 
 ## Not measured
 
