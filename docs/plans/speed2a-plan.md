@@ -93,7 +93,7 @@ One script, standard library only, three commands. It never runs two `lmcli` at 
   | refused-substeps | `diffusivity_m2_per_yr = 1.0e6`, 1 step: both must fail with the same text. If the config reader refuses the value before the step does, lower it until the step refuses, and keep that value. |
 
   Configs are made in the script from `configs/default.toml` by replacing whole `key = value` lines, and it fails if a key to replace is not found once. The heights file for `route --heights` is written with `lmio.read_snapshot` (bedrock plus sediment, float64, south row first; `io/heights.hpp`).
-- `speed_compare.py times --old OLD --new NEW [--repeats 3]`: for each case, OLD and NEW in turn, `--repeats` times; prints the median of each stage, of the wall time, of the peak memory and of the page faults, for old and new, and new over old. Wall time, peak (`ru_maxrss`) and faults (`ru_minflt`) come from `os.wait4` on the child. Cases: `new-4096` (5 steps), `evolved-4096` (5 steps from `n4096-200kyr`), `evolved-1024` (20 steps from `n1024-500kyr`), `deposition-1024` (10 steps, `g = 1`). Saves go to `out/speed2/tmp/` and are removed after each run (not `/dev/null`, so that writing is as in use; not `/tmp`, which is in memory on this machine).
+- `speed_compare.py times --old OLD --new NEW [--repeats 3]`: for each case, OLD and NEW in turn, `--repeats` times; prints the median of each stage, of the wall time, of the peak memory and of the page faults, for old and new, and new over old. Wall time, peak (`ru_maxrss`) and faults (`ru_minflt`) come from `os.wait4` on the child. Cases: `new-4096` (5 steps) and `new-4096-one` (1 step; a step's time is the difference of the two over 4, which leaves out generating the map), `evolved-4096` (5 steps from `n4096-200kyr`), `evolved-1024` (20 steps from `n1024-500kyr`), `deposition-1024` (10 steps, `g = 1`). Saves go to `out/speed2/tmp/` and are removed after each run (not `/dev/null`, so that writing is as in use; not `/tmp`, which is in memory on this machine).
 - `speed_compare.py worlds --old OLD`: makes the two evolved worlds if they are missing.
 
 ### 3. Timers
@@ -178,7 +178,7 @@ python3 tools/python/run_beside.py build/release/bin/landmotun --smoke      # de
 ```
 
 - `bits`: every case "same", exit code 0.
-- `times`: `new-4096` at least 12 % less wall time than old (15 to 20 % expected: about 0.9 s of 5.9 a step); peak memory at most 10 % above old in every case; page faults of `new-4096` at least 10 times fewer. The table goes into the summary and `HISTORY.md`.
+- `times`: a step of `new-4096` (its 5 steps less `new-4096-one`'s 1, over 4) at least 12 % shorter than old (15 to 20 % expected: about 0.9 s of 5.9); peak memory at most 10 % above old in every case; page faults of `new-4096` at least 10 times fewer. The table goes into the summary and `HISTORY.md`.
 - `out/speed2/main/` holds the two programs, `commit.txt` and the six `--frame-times` outputs.
 - The summary says, for each candidate loop, its share of the step and whether it was threaded, and what "setup" still takes.
 
