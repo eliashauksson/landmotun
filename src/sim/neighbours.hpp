@@ -1,8 +1,28 @@
 #pragma once
 
-// Internal to lm_sim: the neighbour scan and the queue that depression
-// filling and flow routing share. Both results depend on them, so there is one
-// definition. Cells are indices k = j * nx + i, kept in 32 bits.
+// Internal to lm_sim: the neighbour scan and the flood that depression filling
+// and flow routing share. Cells are indices k = j * nx + i, kept in 32 bits.
+//
+// FLOODS. How the FILLED SURFACE (sim/depressions.hpp) and the ROUTING SURFACE
+// (sim/flow.hpp) are found. Both are fixed by their definitions, whatever the
+// order cells are taken in, so only cells whose neighbours need an order wait in
+// a queue. With z the ground and v the surface being made, each cell set once:
+//   Take the lowest cell c from the queue; call its v L. SPREAD from c: every
+//   neighbour n that is not set gets v = z if z[n] > L, and is grown from. Else
+//   it gets L (the fill), and is spread from in the same way, also at L; or
+//   L + routing_epsilon_m (the routing surface), and is queued.
+//   GROW from a cell g: every neighbour m that is not set and has z[m] > v[g]
+//   gets v = z, and is grown from in turn.
+//   When there is nothing left to grow from, queue each grown cell that still has
+//   a neighbour that is not set.
+// Why a grown value is right: the ground is the least that either surface can be
+// at a cell above a neighbour's v. Why one set from L is right: no neighbour of
+// n has a v below L. One that is set would have been taken from the queue before
+// c and have set n: a cell grown in an earlier round was queued at its end, as n
+// was not set, and all grown in this round are above L. One that is not set
+// would lead, down its own way to base level, to a set cell below L beside a cell
+// that is not set, which would also have been taken before c.
+// Everything queued is above L, as FloodQueue needs.
 
 #include <algorithm>
 #include <array>
@@ -120,7 +140,7 @@ void for_neighbours(std::uint32_t index, int nx, int ny, Visit visit) {
     }
 }
 
-// Seeds a flood. Every base-level cell is done from the start, its level
+// Seeds a flood (FLOODS above). Every base-level cell is done from the start, its level
 // sea_level_m on sea and its ground elsewhere. Only those with something to
 // spread to go into the queue: the whole sea away from its shore stays out,
 // which keeps the queue small when much of the map is sea. Returns whether
@@ -146,6 +166,102 @@ inline bool seed_flood(int nx, int ny, std::span<const double> height,
         }
     }
     return any_base;
+}
+
+// The surface a flood is making.
+struct FloodSurface {
+    int nx;
+    int ny;
+    std::span<const double> height;
+    std::span<double> level;
+    std::span<std::uint8_t> done;  // 1 once a cell's level is set
+
+    void set(std::uint32_t k, double to) const {
+        done[k] = 1;
+        level[k] = to;
+    }
+
+    // Whether a neighbour of the cell is not set.
+    bool neighbour_left(std::uint32_t k) const {
+        bool left = false;
+        for_neighbours(k, nx, ny, [&](std::uint32_t n) { left = left || done[n] == 0; });
+        return left;
+    }
+};
+
+// GROW (FLOODS above) from the cells of grown, which it empties. Those that then
+// had a neighbour not set go on the list waiting.
+inline void grow_all(const FloodSurface surface, std::vector<std::uint32_t>& grown,
+                     std::vector<std::uint32_t>& waiting) {
+    while (!grown.empty()) {
+        const std::uint32_t k = grown.back();
+        grown.pop_back();
+        const double from = surface.level[k];
+        bool left = false;
+        for_neighbours(k, surface.nx, surface.ny, [&](std::uint32_t n) {
+            if (surface.done[n] != 0) {
+                return;
+            }
+            if (surface.height[n] > from) {
+                surface.set(n, surface.height[n]);
+                grown.push_back(n);
+            } else {
+                left = true;
+            }
+        });
+        if (left) {
+            waiting.push_back(k);
+        }
+    }
+}
+
+// Runs a seeded flood (FLOODS above): sets the level of every cell the seeds
+// reach. lift(L) is the level of a neighbour whose ground is not above L.
+// queue_lifted says whether such a cell is queued, for which lift(L) must be
+// above L, or spread from at once, for which it must be L.
+template <typename Lift>
+void run_flood(const FloodSurface surface, FloodQueue& queue, bool queue_lifted, Lift lift) {
+    // Lists and not recursion, which would overflow the call stack on a long slope.
+    std::vector<std::uint32_t> level_cells;  // to spread from at the level taken
+    std::vector<std::uint32_t> grown;        // to grow from
+    std::vector<std::uint32_t> waiting;      // grown from, with a neighbour then not set
+
+    const auto spread = [&](std::uint32_t k, double from) {
+        for_neighbours(k, surface.nx, surface.ny, [&](std::uint32_t n) {
+            if (surface.done[n] != 0) {
+                return;
+            }
+            if (surface.height[n] > from) {
+                surface.set(n, surface.height[n]);
+                grown.push_back(n);
+                return;
+            }
+            const double lifted = lift(from);
+            surface.set(n, lifted);
+            if (queue_lifted) {
+                queue.push(lifted, n);
+            } else {
+                level_cells.push_back(n);
+            }
+        });
+    };
+
+    while (!queue.empty()) {
+        const Queued lowest = queue.pop();
+        spread(lowest.index, lowest.level);
+        while (!level_cells.empty()) {
+            const std::uint32_t k = level_cells.back();
+            level_cells.pop_back();
+            spread(k, lowest.level);
+        }
+        grow_all(surface, grown, waiting);
+        for (const std::uint32_t k : waiting) {
+            if (surface.neighbour_left(k)) {
+                queue.push(surface.level[k], k);
+            }
+        }
+        waiting.clear();
+    }
 }
 
 }  // namespace lm::detail

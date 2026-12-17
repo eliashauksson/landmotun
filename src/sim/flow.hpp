@@ -10,21 +10,18 @@
 // double arithmetic without fused multiply-add. Heights are in metres.
 //
 // ROUTING SURFACE. The filled surface is flat on lakes and plateaus, so it
-// cannot say where their water goes. The routing surface s is a second flood
-// of the same ground that rises by at least a little on each step away from the
-// drain (Priority-Flood+epsilon, Barnes, Lehman & Mulla 2014). A queue holds
-// cells with their s, and gives out the lowest s first; among equal values, the
-// lowest index first.
-//   Start: every base-level cell has its fixed water surface as s (sea_level_m
-//   on sea, the ground z on other outlet cells) and is done. Queue each of them,
-//   except that a sea cell whose neighbours are all sea need not be queued.
-//   Repeat: take a cell from the queue; call its s L. For each neighbour n that
-//   is not done: s[n] = z[n] if z[n] > L, else L + routing_epsilon_m (rounded to
-//   a double). Mark n done and queue it.
-// So a base-level cell never gets epsilon, and every other cell has a neighbour
-// with a strictly lower s: the one it was reached from. s is never below the
-// filled surface. A cell whose ground is above L, even by less than epsilon,
-// keeps its ground height.
+// cannot say where their water goes. The routing surface s is a second surface
+// on the same ground that rises by at least a little on each step away from the
+// drain (Priority-Flood+epsilon, Barnes, Lehman & Mulla 2014). It is the
+// solution of
+//   s[k] = sea_level_m on sea, z[k] on other outlet cells;
+//   s[k] = z[k] if z[k] > L, else L + routing_epsilon_m (rounded to a double),
+//          on every other cell, where L is the lowest s among its neighbours,
+// which has exactly one (tools/python/check_routing.py says why). So a
+// base-level cell never gets epsilon, and every other cell has a neighbour with
+// a strictly lower s. s is never below the filled surface. A cell whose ground
+// is above L, even by less than epsilon, keeps its ground height. How s is found
+// does not change it: FLOODS, sim/neighbours.hpp.
 //
 // RECEIVER. The cell a cell's water goes to. A base-level cell is its own
 // receiver: flow ends there. Every other cell takes, among its neighbours n with

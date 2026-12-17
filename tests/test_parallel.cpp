@@ -1,6 +1,6 @@
 // The pool (core/parallel.hpp), and the two things that keep results bit for
-// bit with it: the floods' queue (sim/neighbours.hpp) and the same results for
-// any number of threads.
+// bit with it: the floods (sim/neighbours.hpp) and the same results for any
+// number of threads.
 
 #include <algorithm>
 #include <atomic>
@@ -12,11 +12,13 @@
 #include <queue>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
@@ -31,6 +33,7 @@
 #include "sim/neighbours.hpp"
 #include "sim/terrain.hpp"
 #include "sim/world.hpp"
+#include "test_worlds.hpp"
 
 namespace {
 
@@ -60,16 +63,19 @@ lm::Field2D<double> terraced(int cells, double step) {
     return z;
 }
 
-// The surface of ROUTING SURFACE the plain way: one queue of (level, index).
-lm::Field2D<double> reference_surface(const lm::Field2D<double>& z, const lm::DepressionFill& fill) {
-    lm::Field2D<double> s = z;
+// One of the two surfaces the plain way: every cell goes through one queue of
+// (level, index), and value(height, L) is what it gets when reached from L.
+template <typename Value>
+lm::Field2D<double> reference_flood(const lm::Field2D<double>& z, const lm::DepressionFill& fill,
+                                    Value value) {
+    lm::Field2D<double> surface = z;
     std::vector<std::uint8_t> done(z.size(), 0);
     Reference queue;
     for (std::uint32_t k = 0; k < z.size(); ++k) {
         if (fill.base_level.values()[k] != 0) {
             done[k] = 1;
-            s.values()[k] = fill.sea.values()[k] != 0 ? lm::sea_level_m : z.values()[k];
-            queue.push({s.values()[k], k});
+            surface.values()[k] = fill.sea.values()[k] != 0 ? lm::sea_level_m : z.values()[k];
+            queue.push({surface.values()[k], k});
         }
     }
     while (!queue.empty()) {
@@ -78,13 +84,48 @@ lm::Field2D<double> reference_surface(const lm::Field2D<double>& z, const lm::De
         lm::detail::for_neighbours(k, z.nx(), z.ny(), [&](std::uint32_t n) {
             if (done[n] == 0) {
                 done[n] = 1;
-                const double height = z.values()[n];
-                s.values()[n] = height > level ? height : level + lm::routing_epsilon_m;
-                queue.push({s.values()[n], n});
+                surface.values()[n] = value(z.values()[n], level);
+                queue.push({surface.values()[n], n});
             }
         });
     }
-    return s;
+    return surface;
+}
+
+// The first cell in which the surfaces that the floods find differ from the
+// references, or "same".
+std::string flood_difference(const lm::Field2D<double>& z, const lm::BoundaryConfig& boundary) {
+    const lm::DepressionFill fill = lm::fill_depressions(z, boundary);
+    const auto compare = [&](const char* name, const lm::Field2D<double>& found,
+                             const lm::Field2D<double>& expected) -> std::string {
+        for (std::size_t k = 0; k < z.size(); ++k) {
+            if (found.values()[k] != expected.values()[k]) {
+                return std::string(name) + " at cell " + std::to_string(k);
+            }
+        }
+        return "same";
+    };
+    const std::string filled = compare(
+        "filled", fill.filled,
+        reference_flood(z, fill, [](double height, double level) { return std::max(height, level); }));
+    if (filled != "same") {
+        return filled;
+    }
+    return compare("routing surface", lm::route_flow(z, fill).surface,
+                   reference_flood(z, fill, [](double height, double level) {
+                       return height > level ? height : level + lm::routing_epsilon_m;
+                   }));
+}
+
+// Heights drawn cell by cell from lowest + step * (0 .. levels - 1).
+lm::Field2D<double> random_ground(int nx, int ny, std::uint64_t seed, double lowest, double step,
+                                  std::uint64_t levels) {
+    lm::Field2D<double> z(nx, ny, 100.0);
+    lm::Xoshiro256ss rng(seed);
+    for (double& v : z.values()) {
+        v = lowest + step * static_cast<double>(rng.next() % levels);
+    }
+    return z;
 }
 
 template <typename T>
@@ -237,14 +278,74 @@ TEST_CASE("flood queue: a level not above the last taken is refused", "[flow]") 
     CHECK_THROWS_AS(queue.push(1.0, 5), std::logic_error);
 }
 
-TEST_CASE("flow: lakes and flats route as with a plain queue", "[flow]") {
-    const lm::BoundaryConfig open = check_config().boundary;
+TEST_CASE("floods: both surfaces as a plain queue gives them", "[flow]") {
+    const auto check = [](std::string_view ground, const lm::Field2D<double>& z,
+                          const lm::BoundaryConfig& boundary) {
+        INFO(ground);
+        CHECK(flood_difference(z, boundary) == "same");
+    };
+    const lm::Config small = check_config();
     for (const double step : {0.5, 20.0, 100.0}) {
-        const lm::Field2D<double> z = terraced(200, step);
-        const lm::DepressionFill fill = lm::fill_depressions(z, open);
-        const lm::FlowRouting routing = lm::route_flow(z, fill);
-        CHECK(same(routing.surface, reference_surface(z, fill)));
+        check("terraces", terraced(200, step), small.boundary);
     }
+    check("check-64", lm::generate_bedrock(small), small.boundary);
+
+    lm::Config config = lm::load_config(LM_SOURCE_DIR "/configs/default.toml");
+    config.map = {.width_m = 25600.0, .nx = 256, .ny = 256};
+    const lm::Field2D<double> new_map = lm::generate_bedrock(config);
+    check("new map", new_map, config.boundary);
+    check("new map, west outlet", new_map, west_outlet);
+    // Smaller, for the time it takes: after steps that fill lakes and build deltas.
+    config.map = {.width_m = 12800.0, .nx = 128, .ny = 128};
+    lm::World world = lm::generate_world(config);
+    lm::CommandQueue commands;
+    const lm::RunResult run =
+        lm::run(world, commands, config.boundary, config.processes(),
+                config.time.dt_yr * lm::seconds_per_year, 50);
+    CHECK(run.full_lakes > 0);
+    check("stepped map", world.elevation(), config.boundary);
+    check("stepped map, west outlet", world.elevation(), west_outlet);
+
+    // Nearly every cell a pit or a peak, with sea; then steps of half an epsilon.
+    for (const std::uint64_t seed : {1u, 2u, 3u}) {
+        check("random", random_ground(200, 150, seed, -50.0, 0.01, 20000), all_outlet);
+        check("random, west outlet", random_ground(200, 150, seed, -50.0, 0.01, 20000),
+              west_outlet);
+        check("random within epsilons",
+              random_ground(200, 150, seed, 10.0, 0.5 * lm::routing_epsilon_m, 8), west_outlet);
+    }
+    check("row", random_ground(500, 1, 4, 1.0, 0.1, 300), all_outlet);
+    check("row, west outlet", random_ground(500, 1, 5, 1.0, 0.1, 300), west_outlet);
+    check("column", random_ground(1, 500, 6, 1.0, 0.1, 300), all_outlet);
+
+    // A plateau behind a wall with one gap, and the same with a pit in it.
+    lm::Field2D<double> plateau(60, 40, 100.0);
+    plateau.fill(10.0);
+    for (int j = 0; j < 40; ++j) {
+        plateau(0, j) = j == 13 ? 5.0 : 20.0;
+    }
+    check("plateau", plateau, west_outlet);
+    for (int j = 20; j < 30; ++j) {
+        for (int i = 30; i < 45; ++i) {
+            plateau(i, j) = 10.0 - 0.5 * (j - 19);
+        }
+    }
+    check("plateau with a pit", plateau, west_outlet);
+
+    // Ground below the sea that no outlet reaches: a lake below 0 m.
+    lm::Field2D<double> basin = random_ground(60, 40, 7, -80.0, 0.1, 500);
+    for (int j = 0; j < 40; ++j) {
+        basin(0, j) = 3.0;
+    }
+    check("basin below the sea", basin, west_outlet);
+}
+
+TEST_CASE("floods: heights too large for epsilon are named", "[flow]") {
+    lm::Field2D<double> huge(3, 1, 10.0);
+    huge.fill(1e12);
+    const lm::DepressionFill fill = lm::fill_depressions(huge, west_outlet);
+    CHECK_THROWS_WITH(lm::route_flow(huge, fill),
+                      "route_flow: the heights are too large for routing_epsilon_m");
 }
 
 TEST_CASE("parallel: threads do not change results", "[parallel]") {

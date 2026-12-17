@@ -18,7 +18,6 @@ namespace {
 
 using detail::FloodQueue;
 using detail::for_neighbours;
-using detail::Queued;
 
 void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     if (z.empty()) {
@@ -57,22 +56,15 @@ void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& s
         throw std::invalid_argument("route_flow: the fill has no base-level cell");
     }
 
-    while (!queue.empty()) {
-        const Queued lowest = queue.pop();
-        for_neighbours(lowest.index, nx, ny, [&](std::uint32_t n) {
-            if (done[n] != 0) {
-                return;
-            }
-            done[n] = 1;
-            surface[n] = height[n] > lowest.level ? height[n] : lowest.level + routing_epsilon_m;
-            // Without this, the cells would not drain.
-            if (!(surface[n] > lowest.level)) {
-                throw std::invalid_argument(
-                    "route_flow: the heights are too large for routing_epsilon_m");
-            }
-            queue.push(surface[n], n);
-        });
-    }
+    detail::run_flood({nx, ny, height, surface, done}, queue, true, [](double level) {
+        const double lifted = level + routing_epsilon_m;
+        // Without this, the cells would not drain.
+        if (!(lifted > level)) {
+            throw std::invalid_argument(
+                "route_flow: the heights are too large for routing_epsilon_m");
+        }
+        return lifted;
+    });
 }
 
 // Sets each cell's receiver: see RECEIVER in the header.

@@ -57,13 +57,13 @@ struct DepressionFill {
     }
 };
 
-// Fills the depressions of the ground surface z (metres) with Priority-Flood
-// (Barnes, Lehman & Mulla 2014). Heights are compared and copied exactly, with
-// no epsilon, so lakes are flat; a routing surface that drains them is a
-// separate step. At least one edge of boundary should be an outlet: with none,
-// there is no base level and this throws. Also throws std::invalid_argument
-// for an empty field, one with 2^32 cells or more, or a height that is not
-// finite.
+// Fills the depressions of the ground surface z (metres) by the flood of
+// sim/neighbours.hpp (after Barnes, Lehman & Mulla 2014). Heights are compared
+// and copied exactly, with no epsilon, so lakes are flat; a routing surface that
+// drains them is a separate step. At least one edge of boundary should be an
+// outlet: with none, there is no base level and this throws. Also throws
+// std::invalid_argument for an empty field, one with 2^32 cells or more, or a
+// height that is not finite.
 DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary);
 
 struct LakeSummary {
