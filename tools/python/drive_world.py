@@ -68,17 +68,6 @@ def drive(program: Path, config: Path, out: Path, years: float) -> tuple[Path, l
     return state, given
 
 
-def differences(a: Path, b: Path) -> list[str]:
-    """The names of what differs between two snapshots."""
-    x, y = lmio.read_snapshot(a), lmio.read_snapshot(b)
-    names = [n for n in ("nx", "ny", "dx_m", "time_s", "rng_state", "config_text", "scalars")
-             if getattr(x, n) != getattr(y, n)]  # fmt: skip
-    for n in sorted(x.fields.keys() | y.fields.keys()):
-        if n not in x.fields or n not in y.fields or x.fields[n].tobytes() != y.fields[n].tobytes():
-            names.append(n)
-    return names
-
-
 def check_refusals(program: Path, config: Path, out: Path, years: float) -> None:
     """What `lmcli run --command` refuses: it fails, says why and saves nothing."""
     cases = (
@@ -114,7 +103,7 @@ def main() -> None:
     whole = args.out / "whole.lmsnap"
     lmcli(args.lmcli, "run", args.config, "--years", SEGMENTS * years, "--save", whole, *commands)
     if last.read_bytes() != whole.read_bytes():
-        raise SystemExit(f"{last} differs from {whole} in: {differences(last, whole)}")
+        raise SystemExit(f"{last} differs from {whole} in: {lmio.snapshot_differences(last, whole)}")
     check_refusals(args.lmcli, args.config, args.out, years)
     print(f"{last.name} matches one lmcli run of {SEGMENTS * years:g} yr bit for bit")
 

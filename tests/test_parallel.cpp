@@ -118,6 +118,11 @@ void check_same_report(const lm::RunResult& a, const lm::RunResult& b) {
     CHECK(a.slid_cells == b.slid_cells);
     CHECK(a.slide_sweeps == b.slide_sweeps);
     CHECK(a.full_lakes == b.full_lakes);
+    CHECK(a.passes == b.passes);
+    CHECK(a.most_passes == b.most_passes);
+    CHECK(a.lowest_flux_m == b.lowest_flux_m);
+    CHECK(a.most_slide_sweeps == b.most_slide_sweeps);
+    CHECK(a.slide_left_over_m == b.slide_left_over_m);
 }
 
 }  // namespace

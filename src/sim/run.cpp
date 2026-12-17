@@ -117,11 +117,11 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         add_step(result, step);
         rounding_m3.add(step.rounding_m3);
         for (const Timing& timing : step_timings) {
-            for (Timing& total : result.timings) {
-                if (total.name == timing.name) {
-                    total.seconds += timing.seconds;
-                }
+            const auto total = std::ranges::find(result.timings, timing.name, &Timing::name);
+            if (total == result.timings.end()) {
+                throw std::logic_error("run: the stage " + timing.name + " is not in its list");
             }
+            total->seconds += timing.seconds;
         }
     }
 

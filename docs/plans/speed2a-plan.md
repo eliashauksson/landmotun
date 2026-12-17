@@ -223,3 +223,17 @@ Executed 2026-12-17, against `main` at 0c7ef18. Two things differ from the plan.
 Together they are 7.3 % of a step on the new map and 5.2 % on the evolved one. So `parallel.hpp` gets no rule on per-chunk results, and there is no loop to break. What else "setup" holds: `find_lake_groups` 62 ms (95 evolved), `rock_k_factor` 50 (threaded already), `find_river_mouths` 44, the overflow check 17, the zeroed `space` 11, `check_step_amounts` 9. Outside the candidates, `account` in `erosion.cpp` is the largest serial part seen: 467 ms a step, 803 evolved (11 and 13 %).
 
 Smaller: `speed_compare.py` needs the venv's numpy, through `lmio`, so it is not standard library only. The refusal cases refuse at the plan's values. The review found that no case of `bits` reached a settling sweep or a second substep, so it has two more, "sweeps" and "substeps", which stop the tool if a run does not get there: 16 cases.
+
+After `/simplify`: `lm_huge_pages` is an INTERFACE library, always there and empty where the file does not apply, so a program names it without a condition. `run` stops on a stage that is not in its list, where it dropped the time without a word. `drive_world.py`, `study_coast.py` and `speed_compare.py` share `lmio.snapshot_differences`.
+
+Results, final code against `main`, medians of three on mains:
+
+| | old | new | new/old |
+|---|---|---|---|
+| a step at 4096², new map | 5.61 s | 4.82 s | 0.860 |
+| new-4096, page faults | 3.56 million | 0.13 million | 0.036 |
+| evolved-4096, wall | 38.1 s | 32.5 s | 0.854 |
+| evolved-1024, wall | 6.55 s | 6.38 s | 0.975 |
+| deposition-1024, wall | 3.23 s | 3.06 s | 0.946 |
+
+Measured before `/simplify`, a step took 3.79 s against 4.48 (0.848); the laptop was faster then, so compare only within a pair. Peak memory is at most 1.2 % above `main`'s. "setup" takes 0.34 to 0.39 s a step at 4096² and "order" 0.23 to 0.32. The app at 4096² (`--frame-times`, one run against `main`'s three): 0.18 to 0.20 steps a second against 0.13 to 0.15, frame times no worse, peak 6.54 GiB against 6.35. At 1024² it did not change beyond the noise.

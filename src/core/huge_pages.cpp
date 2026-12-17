@@ -30,14 +30,12 @@
 namespace {
 
 constexpr std::size_t huge_page_bytes = std::size_t{2} << 20;
-constexpr std::size_t huge_block_bytes = std::size_t{4} << 20;
+// So large that a whole huge page always lies inside.
+constexpr std::size_t huge_block_bytes = 2 * huge_page_bytes;
 
 void ask_for_huge_pages(void* block, std::size_t size) {
-    // The first boundary inside the block; a block of two pages or more has one.
-    if (std::align(huge_page_bytes, huge_page_bytes, block, size) != nullptr) {
-        // A failure leaves small pages.
-        madvise(block, size / huge_page_bytes * huge_page_bytes, MADV_HUGEPAGE);
-    }
+    std::align(huge_page_bytes, huge_page_bytes, block, size);  // moves both to the first one
+    madvise(block, size / huge_page_bytes * huge_page_bytes, MADV_HUGEPAGE);  // may fail
 }
 
 }  // namespace

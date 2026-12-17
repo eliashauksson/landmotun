@@ -254,3 +254,19 @@ def read_snapshot(path: str | Path) -> Snapshot:
         scalars=scalars,
         fields=fields,
     )
+
+
+def snapshot_differences(a: str | Path, b: str | Path) -> list[str]:
+    """The names of what differs between two snapshots, bit for bit. Not who wrote
+    them: program_version, which is also the first line of the config text."""
+    x, y = read_snapshot(a), read_snapshot(b)
+    # repr gives every bit of a float, its sign at 0 too, and the order of a dict.
+    names = [n for n in ("format_version", "nx", "ny", "dx_m", "origin_x_m", "origin_y_m",
+                         "time_s", "rng_state", "scalars")
+             if repr(getattr(x, n)) != repr(getattr(y, n))]  # fmt: skip
+    if x.config_text.split("\n", 1)[1:] != y.config_text.split("\n", 1)[1:]:
+        names.append("config_text")
+    if list(x.fields) != list(y.fields):
+        names.append("the fields' names or order")
+    names += [n for n in x.fields if n in y.fields and x.fields[n].tobytes() != y.fields[n].tobytes()]
+    return names

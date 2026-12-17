@@ -44,11 +44,8 @@ add_executable(lm_tests
     test_view2d.cpp
     test_view3d.cpp)
 target_link_libraries(lm_tests PRIVATE
-    lm_core lm_sim lm_detail lm_io lm_session lm_options Catch2::Catch2WithMain)
-if(TARGET lm_huge_pages)
-    target_link_libraries(lm_tests PRIVATE lm_huge_pages)
-    target_compile_definitions(lm_tests PRIVATE LM_HUGE_PAGES=1)
-endif()
+    lm_core lm_sim lm_detail lm_io lm_session lm_huge_pages lm_options
+    Catch2::Catch2WithMain)
 # test_sim_thread compares the worker's run with one by lmcli.
 add_dependencies(lm_tests lmcli)
 

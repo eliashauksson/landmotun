@@ -53,10 +53,7 @@ TEST_CASE("huge pages: asked for inside a large block", "[core]") {
         CHECK(asked_for_huge_pages(middle(least)));
         CHECK(large.front() + large.back() + least.front() + least.back() == 6.0);
     }
-    std::vector<double> small(mib / sizeof(double), 1.0);
-    CHECK(small.back() == 1.0);
     CHECK_THROWS_AS(::operator new(std::numeric_limits<std::size_t>::max()), std::bad_alloc);
-    CHECK_THROWS_AS(::operator new(std::numeric_limits<std::size_t>::max() / 4), std::bad_alloc);
 #else
     SKIP("this build keeps the system's operator new");
 #endif

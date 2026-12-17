@@ -26,7 +26,6 @@ import argparse
 import os
 import re
 import statistics
-import struct
 import subprocess
 import time
 from collections.abc import Callable
@@ -95,46 +94,57 @@ def must_run(program: Path, folder: Path, *args: object) -> Outcome:
 @dataclass
 class BitCase:
     """Commands run one after another in one folder, which holds config.toml and the
-    files of `inputs`. Their snapshots are named in `saves`."""
+    files of `inputs`."""
 
     name: str
     text: str
     commands: list[list[object]]
-    saves: list[str]
     inputs: Callable[[Path], None] = lambda folder: None
     refusal: str = ""  # what the error text must hold; empty: every command succeeds
     reaches: str = ""  # a pattern in each command's output: that the case gets where it should
 
+    def saves(self) -> list[str]:
+        """The snapshots that the commands leave."""
+        return [] if self.refusal else [str(c[c.index("--save") + 1]) for c in self.commands]
 
-def step_run(steps: int, *extra: object, save: str = "end.lmsnap", dt_yr: int = DT_YR) -> list[object]:
-    return ["run", "config.toml", *extra, "--years", steps * dt_yr, "--save", save]
+
+def make_world(old: Path, path: Path, cells: int, steps: int) -> None:
+    """Makes the world at PATH with OLD, in the folder beside it, if it is missing."""
+    if path.exists():
+        return
+    folder = path.with_suffix("")
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "config.toml").write_text(config(**sized(cells)))
+    must_run(old, folder, *step_run(steps, save="part.lmsnap"))
+    (folder / "part.lmsnap").rename(path)
+
+
+def step_run(steps: int, *extra: object, save: str = "end.lmsnap") -> list[object]:
+    return ["run", "config.toml", *extra, "--years", steps * DT_YR, "--save", save]
 
 
 def simple(name: str, steps: int, routing: bool = False, **values: object) -> BitCase:
     command = step_run(steps) + (["--routing"] if routing else [])
-    return BitCase(name, config(**values), [command], ["end.lmsnap"])
+    return BitCase(name, config(**values), [command])
 
 
 def bit_cases(old: Path, shared: Path) -> list[BitCase]:
     """The cases. SHARED holds the inputs that both programs get, made by OLD."""
     small = config(**sized(256))
+    world = shared / "evolved.lmsnap"
+    make_world(old, world, 256, 300)
 
     def evolved(folder: Path) -> None:
-        made = shared / "evolved.lmsnap"
-        if not made.exists():
-            (shared / "config.toml").write_text(small)
-            must_run(old, shared, *step_run(300, save="part.lmsnap"))
-            (shared / "part.lmsnap").rename(made)
-        (folder / "start.lmsnap").symlink_to(made)
+        (folder / "start.lmsnap").symlink_to(world)
 
     def ground(folder: Path) -> None:
-        fields = lmio.read_snapshot(shared.parent / "default" / "old" / "end.lmsnap").fields
+        fields = lmio.read_snapshot(world).fields
         (fields["bedrock"] + fields["sediment"]).astype("<f8").tofile(folder / "ground.f64")
 
     return [
         simple("default", 20, routing=True),
         BitCase("evolved", small, [[*step_run(20, "--from", "start.lmsnap"), "--routing"]],
-                ["end.lmsnap"], evolved),  # fmt: skip
+                evolved),  # fmt: skip
         simple("n2", 10, n=2.0),
         simple("n05", 10, n=0.5),
         simple("deposition", 10, g=1.0, g_sediment=1.0),
@@ -142,24 +152,23 @@ def bit_cases(old: Path, shared: Path) -> list[BitCase]:
         simple("rivers-only", 10, diffusivity_m2_per_yr=0.0, sediment_slope=0.0),
         simple("closed", 10, west='"closed"', north='"closed"'),
         BitCase("sweeps", config(sediment_slope=0.05, soft_rock_slope=0.1, hard_rock_slope=0.3),
-                [step_run(10)], ["end.lmsnap"], reaches="settling sweeps per step [1-9]"),  # fmt: skip
+                [step_run(10)], reaches="settling sweeps per step [1-9]"),  # fmt: skip
         BitCase("substeps", config(diffusivity_m2_per_yr=10.0),
-                [step_run(10)], ["end.lmsnap"], reaches="substeps per step: [2-9]"),  # fmt: skip
+                [step_run(10)], reaches="substeps per step: [2-9]"),  # fmt: skip
         simple("large", 5, **sized(1024)),
         BitCase("command", config(),
                 [[*step_run(10), "--command", 4000, "uplift_m_per_yr", 0.002,
-                  "--command", 6000, "rain_m_per_yr", 0.5]], ["end.lmsnap"]),  # fmt: skip
+                  "--command", 6000, "rain_m_per_yr", 0.5]]),  # fmt: skip
         BitCase("from-file", config(),
-                [step_run(10, save="half.lmsnap"), step_run(10, "--from", "half.lmsnap")],
-                ["half.lmsnap", "end.lmsnap"]),  # fmt: skip
-        BitCase("route", config(),
+                [step_run(10, save="half.lmsnap"), step_run(10, "--from", "half.lmsnap")]),  # fmt: skip
+        BitCase("route", small,
                 [["route", "config.toml", "--save", "new.lmsnap", "--routing"],
                  ["route", "config.toml", "--heights", "ground.f64", "--save", "stepped.lmsnap",
-                  "--routing"]], ["new.lmsnap", "stepped.lmsnap"], ground),  # fmt: skip
+                  "--routing"]], ground),  # fmt: skip
         BitCase("refused-passes", config(g=10.0, g_sediment=10.0, dt_yr=100000.0),
-                [step_run(1, dt_yr=100000)], [], refusal="passes"),  # fmt: skip
+                [step_run(100)], refusal="passes"),  # fmt: skip
         BitCase("refused-substeps", config(diffusivity_m2_per_yr=1.0e6),
-                [step_run(1)], [], refusal="substeps"),  # fmt: skip
+                [step_run(1)], refusal="substeps"),  # fmt: skip
     ]
 
 
@@ -172,27 +181,6 @@ def compared_output(text: str) -> list[str]:
         if not in_stages and not line.startswith("wrote "):
             kept.append(line)
     return kept
-
-
-def bits(value: float) -> bytes:
-    return struct.pack("<d", value)
-
-
-def snapshot_differences(a: Path, b: Path) -> list[str]:
-    """The names of what differs between two snapshots, but for who wrote them."""
-    x, y = lmio.read_snapshot(a), lmio.read_snapshot(b)
-    names = [n for n in ("format_version", "nx", "ny", "rng_state") if getattr(x, n) != getattr(y, n)]
-    names += [n for n in ("dx_m", "origin_x_m", "origin_y_m", "time_s")
-              if bits(getattr(x, n)) != bits(getattr(y, n))]  # fmt: skip
-    if [(n, bits(v)) for n, v in x.scalars.items()] != [(n, bits(v)) for n, v in y.scalars.items()]:
-        names.append("scalars")
-    if x.config_text.split("\n", 1)[1:] != y.config_text.split("\n", 1)[1:]:
-        names.append("config text")
-    if list(x.fields) != list(y.fields):
-        names.append("the fields' names or order")
-    names += [n for n in x.fields.keys() & y.fields.keys()
-              if x.fields[n].tobytes() != y.fields[n].tobytes()]  # fmt: skip
-    return names
 
 
 def run_bit_case(case: BitCase, program: Path, folder: Path) -> list[Outcome]:
@@ -229,8 +217,8 @@ def compare_bits(old: Path, new: Path, out: Path) -> bool:
                                ("standard output", compared_output(a.out), compared_output(b.out))):  # fmt: skip
                 if x != y:
                     found.append(f"{name} of command {i}")
-        for name in case.saves:
-            found += [f"{n} in {name}" for n in snapshot_differences(*(f / name for f in folders))]
+        for name in case.saves():
+            found += [f"{n} in {name}" for n in lmio.snapshot_differences(*(f / name for f in folders))]
         print(f"{case.name:17} {'DIFFERS: ' + ', '.join(found) if found else 'same'}", flush=True)
         all_same = all_same and not found
     return all_same
@@ -283,7 +271,11 @@ def print_row(name: str, unit: str, old: float | None, new: float | None) -> Non
 
 def compare_times(old: Path, new: Path, repeats: int) -> None:
     walls: dict[str, list[float]] = {}
-    for case in time_cases():
+    cases = time_cases()
+    for case in cases:
+        if case.start and not case.start.exists():
+            raise SystemExit(f"{case.start} is missing: make it with the command worlds")
+    for case in cases:
         runs: tuple[list[dict[str, float]], list[dict[str, float]]] = ([], [])
         for _ in range(repeats):
             for program, done in zip((old, new), runs):
@@ -300,9 +292,11 @@ def compare_times(old: Path, new: Path, repeats: int) -> None:
         spread = [f"{min(r['wall'] for r in done):.2f} to {max(r['wall'] for r in done):.2f}"
                   for done in runs]  # fmt: skip
         print(f"  wall, least to most: old {spread[0]} s, new {spread[1]} s", flush=True)
-    print("a step of new-4096 (its 5 steps less new-4096-one's 1, over 4)")
-    steps = [(five - one) / 4.0 for five, one in zip(walls["new-4096"], walls["new-4096-one"])]
-    print_row("step", "s", *steps)
+    print("a step of new-4096 (its run less new-4096-one's, over the steps between)")
+    steps = {case.name: case.steps for case in cases}
+    between = steps["new-4096"] - steps["new-4096-one"]
+    print_row("step", "s", *((a - b) / between
+                             for a, b in zip(walls["new-4096"], walls["new-4096-one"])))  # fmt: skip
 
 
 # --- worlds ------------------------------------------------------------------
@@ -310,15 +304,8 @@ def compare_times(old: Path, new: Path, repeats: int) -> None:
 
 def make_worlds(old: Path) -> None:
     for path, cells, steps in ((EVOLVED_1024, 1024, 500), (EVOLVED_4096, 4096, 200)):
-        if path.exists():
-            print(f"{path} is there")
-            continue
-        folder = WORLDS / path.stem
-        folder.mkdir(parents=True, exist_ok=True)
-        (folder / "config.toml").write_text(config(**sized(cells)))
-        done = must_run(old, folder, *step_run(steps, save="part.lmsnap"))
-        (folder / "part.lmsnap").rename(path)
-        print(f"made {path} in {done.wall_s:.0f} s", flush=True)
+        make_world(old, path, cells, steps)
+        print(f"{path} is there", flush=True)
 
 
 def main() -> None:

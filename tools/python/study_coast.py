@@ -44,7 +44,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accuracy_cells  # noqa: E402
-from drive_world import differences  # noqa: E402
+import lmio  # noqa: E402
 from landform import cells_of, sea_of  # noqa: E402
 from study_accuracy import MYR, case_config  # noqa: E402
 from study_runs import (  # noqa: E402
@@ -152,7 +152,7 @@ def ledger_lines(printed: str) -> list[str]:
 
 def same(a: Path, b: Path, printed_a: str, printed_b: str) -> bool:
     """Whether two snapshots and their runs' ledgers are equal but for the config text."""
-    return set(differences(a, b)) <= {"config_text"} and ledger_lines(printed_a) == ledger_lines(printed_b)
+    return set(lmio.snapshot_differences(a, b)) <= {"config_text"} and ledger_lines(printed_a) == ledger_lines(printed_b)
 
 
 def shut_in(printed: str, where: Path) -> int:
