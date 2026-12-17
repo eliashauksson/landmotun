@@ -236,6 +236,8 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                           const ErosionConfig& erosion, const HillslopeConfig& hillslope,
                           const DeltaConfig& delta, const LandslideConfig& landslides,
                           double dt_s, const GroundWater* water, std::vector<Timing>& timings) {
+    // All but the water, which has stages of its own, so in two parts.
+    std::optional<ScopedTimer> timer(std::in_place, "setup", timings);
     PreparedStep step;
     step.amounts = check_step_amounts(world, erosion, hillslope, delta, dt_s);
     check_landslides(landslides);
@@ -263,7 +265,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     if (step.amounts.slides) {
         step.slides = LandslideSpace(world.bedrock.size());
     }
+    timer.reset();
     find_water(step, world, boundary, water, timings);
+    timer.emplace("setup", timings);
     if (erodes) {
         // F grows with k, so the larger of the two materials' is enough. Rock
         // layers only lower bedrock's (a factor of at most 1). With deposition a

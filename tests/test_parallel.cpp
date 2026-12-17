@@ -104,6 +104,27 @@ bool same(const lm::FlowRouting& a, const lm::FlowRouting& b) {
            a.max_lift_m == b.max_lift_m;
 }
 
+// What a run counts and sums, in which a count or a maximum put together wrongly
+// shows though the world is the same.
+void check_same_report(const lm::RunResult& a, const lm::RunResult& b) {
+    CHECK(a.rock.inputs.value() == b.rock.inputs.value());
+    CHECK(a.rock.outputs.value() == b.rock.outputs.value());
+    CHECK(a.rock_limit_m3 == b.rock_limit_m3);
+    CHECK(a.eroded_cells == b.eroded_cells);
+    CHECK(a.deposited_cells == b.deposited_cells);
+    CHECK(a.clamped_cells == b.clamped_cells);
+    CHECK(a.river_cells == b.river_cells);
+    CHECK(a.hillside_cells == b.hillside_cells);
+    CHECK(a.slid_cells == b.slid_cells);
+    CHECK(a.slide_sweeps == b.slide_sweeps);
+    CHECK(a.full_lakes == b.full_lakes);
+    CHECK(a.passes == b.passes);
+    CHECK(a.most_passes == b.most_passes);
+    CHECK(a.lowest_flux_m == b.lowest_flux_m);
+    CHECK(a.most_slide_sweeps == b.most_slide_sweeps);
+    CHECK(a.slide_left_over_m == b.slide_left_over_m);
+}
+
 }  // namespace
 
 TEST_CASE("parallel: every range runs once, whatever the threads", "[parallel]") {
@@ -232,7 +253,9 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     struct Results {
         lm::Field2D<double> bedrock;
         lm::FilledAndRouted together;
-        lm::World stepped;
+        // The world after a run and its report: every cell a river's, then rivers
+        // and hillsides apart.
+        std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
     const auto results = [&](unsigned threads) {
         const Threads set(threads);
@@ -240,12 +263,16 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.map.nx = 300;
         large.map.ny = 217;
         large.geology.hard_fraction = 0.5;  // check-64's rock is uniform
-        Results made{lm::generate_bedrock(large), {}, lm::generate_world(large)};
+        Results made{lm::generate_bedrock(large), {}, {}};
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
-        lm::CommandQueue commands;
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
-        lm::run(made.stepped, commands, large.boundary, large.processes(), dt_s, 3);
+        for (const double channel_area_m2 : {0.0, 50000.0}) {
+            large.erosion.channel_area_m2 = channel_area_m2;
+            lm::CommandQueue commands;
+            auto& [world, report] = made.runs.emplace_back(lm::generate_world(large), lm::RunResult{});
+            report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
+        }
         return made;
     };
     const Results one = results(1);
@@ -253,11 +280,16 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     const lm::DepressionFill fill = lm::fill_depressions(one.bedrock, config.boundary);
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));
+    CHECK(one.runs[1].second.river_cells > 0);
+    CHECK(one.runs[1].second.hillside_cells > 0);
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));
         CHECK(same(many.together.fill, one.together.fill));
         CHECK(same(many.together.routing, one.together.routing));
-        check_same(many.stepped, one.stepped);
+        for (std::size_t k = 0; k < one.runs.size(); ++k) {
+            check_same(many.runs[k].first, one.runs[k].first);
+            check_same_report(many.runs[k].second, one.runs[k].second);
+        }
     }
 }

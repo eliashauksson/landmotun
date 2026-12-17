@@ -68,8 +68,8 @@ struct GroundWater {
 };
 
 // fill_and_route and accumulate_drainage of ground (metres), which throw what
-// those do. Appends the times of "fill", "routing" and "drainage" to timings;
-// the first two run at the same time.
+// those do. Appends the times of "fill", "routing", "order" and "drainage" to
+// timings; the first runs beside the next two.
 GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& boundary,
                          double rain_m_per_yr, std::vector<Timing>& timings);
 

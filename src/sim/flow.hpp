@@ -88,8 +88,9 @@ struct FilledAndRouted {
 
 // fill_depressions and then route_flow of the same ground, with the fill's flood
 // beside the routing on two threads. The results are those of the two calls.
-// Appends the wall-clock times of "fill" and "routing" to timings; most of both
-// runs at the same time, so their sum is more than the call took.
+// Appends the wall-clock times of "fill", "routing" (the routing surface) and
+// "order" (receivers, donors and stack) to timings; the fill runs beside the other
+// two, so their sum is more than the call took.
 FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
                                std::vector<Timing>& timings);
 

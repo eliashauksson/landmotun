@@ -303,7 +303,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
                   : from ? "from the snapshot; the config's fade is not used\n"
                          : "made from the config's fade\n");
     print_rock_ledger(result);
-    std::cout << "time per stage (s), all steps; fill and routing run side by side\n";
+    std::cout << "time per stage (s), all steps; fill runs beside routing and order\n";
     print_timings(result.timings);
     if (!result.rock_balances()) {
         std::cerr << "lmcli: error: the rock ledger does not balance\n";

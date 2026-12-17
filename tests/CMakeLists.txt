@@ -19,6 +19,7 @@ add_executable(lm_tests
     test_geology.cpp
     test_hash.cpp
     test_heights.cpp
+    test_huge_pages.cpp
     test_hillshade.cpp
     test_ledger.cpp
     test_math.cpp
@@ -43,7 +44,8 @@ add_executable(lm_tests
     test_view2d.cpp
     test_view3d.cpp)
 target_link_libraries(lm_tests PRIVATE
-    lm_core lm_sim lm_detail lm_io lm_session lm_options Catch2::Catch2WithMain)
+    lm_core lm_sim lm_detail lm_io lm_session lm_huge_pages lm_options
+    Catch2::Catch2WithMain)
 # test_sim_thread compares the worker's run with one by lmcli.
 add_dependencies(lm_tests lmcli)
 
