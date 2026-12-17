@@ -5,9 +5,9 @@
 // for a step's working arrays is in every step.
 //
 // The block itself stays where malloc puts it. Do not align it to huge_page_bytes:
-// arrays that all start at the same place of a huge page fall on the same sets of the
-// cache, and a loop over several of them at once gets slower (measured at 4096^2:
-// "uplift", with five, took 5 times as long).
+// with that, "uplift", a loop over five arrays at once, took 5 times as long at 4096^2
+// (measured; the cause is not established, but arrays that all start at the same place
+// of a huge page compete for the same sets of the cache).
 //
 // Only a request: where the system grants none (transparent_hugepage is "never", or
 // memory is in too small pieces), the block works as any other. Nothing but time
