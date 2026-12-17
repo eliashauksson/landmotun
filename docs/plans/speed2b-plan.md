@@ -233,6 +233,10 @@ On evolved land over half the cells wait once and have their neighbours looked a
 - The test's stepped map is 128² and not 256²: 50 steps at 256² took 54 s in debug.
 - "lakes and flats route as with a plain queue" is now part of the new case. The error's text is checked in `tests/test_flow.cpp`, in "bad input is rejected", which reached that branch already.
 
+**Tried and not kept:** each surface started as a copy of the ground, so that a grown cell needs only its mark (same rule, all flood tests passed). In turn with the final code, routing took 3 % less on evolved-1024 (five runs each) and 5 % less on evolved-4096 (three), which leaves evolved-1024 above its figure (0.43 against 0.45 of 2a in those runs), and both callers would have to keep the copy.
+
+**Left by `/simplify`:** a branch-free scan in the growing (5 to 15 % by its guess, harder to read, not tried); one `any_neighbour` helper for `seed_flood`, the flood and `find_river_mouths` (reaches outside the step); fewer steps in the new test (17 s in debug). `flood_difference` stays beside `same()` because it names the first cell that differs.
+
 **The rule broken on purpose,** each time on the final code: growing on `>=` and waiting cells not queued both make the new case fail; a waiting cell queued at `L` trips `FloodQueue`'s check.
 
 **A first timing run does not count:** other programs were running, and one run of 2a took 49 s where others took 26.

@@ -17,7 +17,7 @@
 //   s[k] = sea_level_m on sea, z[k] on other outlet cells;
 //   s[k] = z[k] if z[k] > L, else L + routing_epsilon_m (rounded to a double),
 //          on every other cell, where L is the lowest s among its neighbours,
-// which has exactly one (tools/python/check_routing.py says why). So a
+// which has exactly one solution (tools/python/check_routing.py says why). So a
 // base-level cell never gets epsilon, and every other cell has a neighbour with
 // a strictly lower s. s is never below the filled surface. A cell whose ground
 // is above L, even by less than epsilon, keeps its ground height. How s is found
