@@ -227,8 +227,10 @@ struct StepReport {
 };
 
 // One step, with the world's forcing as it is: no commands. Appends the times
-// of the stages "fill", "routing" and "drainage" (the last two only if erosion
-// runs; "routing" also if only diffusion or landslides do), "erosion" (only if
+// of the stages "setup" (twice: what comes before the water of step 1, and what of
+// step 0 comes after it), "fill", "routing", "order" and "drainage" (the last three
+// only if erosion runs; "routing" and "order" also if only diffusion or landslides
+// do), "erosion" (only if
 // it runs), "uplift", "layers" (only if erosion runs), "diffusion" and
 // "landslides" (each only if it runs), "handover" (twice, only in a step with river
 // cells), "lakes" and "deltas" (only if one of
@@ -298,8 +300,8 @@ struct RunResult {
     std::size_t slid_cells = 0;           // cells lowered by cuts and by sweeps
     double slide_left_over_m = 0.0;       // the largest of any step
     std::int64_t substeps = 0;  // of diffusion in the last step; the same in every step
-    // The time of each stage, added up over the steps: "fill", "routing",
-    // "drainage", "uplift", "erosion", "layers", "diffusion", "landslides", "handover",
+    // The time of each stage, added up over the steps: "setup", "fill", "routing",
+    // "order", "drainage", "uplift", "erosion", "layers", "diffusion", "landslides", "handover",
     // "lakes", "deltas".
     // Stages that did not run are 0.
     std::vector<Timing> timings;

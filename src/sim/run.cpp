@@ -99,8 +99,9 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
         throw std::invalid_argument("run: the number of steps must not be negative");
     }
     RunResult result;
-    result.timings = {{"fill", 0.0},    {"routing", 0.0}, {"drainage", 0.0}, {"uplift", 0.0},
-                      {"erosion", 0.0}, {"layers", 0.0},  {"diffusion", 0.0},
+    result.timings = {{"setup", 0.0},    {"fill", 0.0},       {"routing", 0.0},
+                      {"order", 0.0},    {"drainage", 0.0},   {"uplift", 0.0},
+                      {"erosion", 0.0},  {"layers", 0.0},     {"diffusion", 0.0},
                       {"landslides", 0.0}, {"handover", 0.0}, {"lakes", 0.0}, {"deltas", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);

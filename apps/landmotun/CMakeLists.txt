@@ -13,6 +13,9 @@ add_executable(landmotun
     view_camera.cpp view_camera.hpp view_input.cpp view_input.hpp)
 target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_render lm_imgui SDL3::SDL3-static lm_options)
+if(TARGET lm_huge_pages)
+    target_link_libraries(landmotun PRIVATE lm_huge_pages)
+endif()
 
 # Shaders are read at run time, and the default config lies under the source
 # directory, so both paths work from any working directory.

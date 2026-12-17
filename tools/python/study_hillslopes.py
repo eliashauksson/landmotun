@@ -23,6 +23,7 @@ they are 8 or fewer.
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -116,12 +117,15 @@ def case_text(config: Path, cells: int, keys: dict[str, str]) -> str:
 
 
 def seconds(folder: Path, stages: tuple[str, ...] = STAGES) -> float:
-    """The sum of the stages' times over a run's segments (fill and routing overlap)."""
+    """The sum of the stages' times over a run's segments (fill and routing overlap).
+    "order" is a part of routing that logs since speed 2a give a line of its own."""
     total = 0.0
     for i in range(1, SEGMENTS + 1):
         log = folder / f"t{i}.txt"
         text = log.read_text()
         total += sum(printed_number(text, rf"^\s+{stage}\s*(\d\S*)$", log) for stage in stages)
+        if order := re.search(r"^\s+order\s*(\d\S*)$", text, flags=re.MULTILINE):
+            total += float(order[1])
     return total
 
 

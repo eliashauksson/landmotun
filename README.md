@@ -108,7 +108,7 @@ cmake --preset release
 cmake --build --preset release
 ```
 
-The programs end up in `build/release/bin/`.
+The programs end up in `build/release/bin/`. On Linux they ask the system for transparent huge pages for large arrays, which makes a step at 4096² faster where `/sys/kernel/mm/transparent_hugepage/enabled` is `madvise` or `always`; with `never` they run as before, only slower.
 
 ## Quick start
 
@@ -240,6 +240,12 @@ There is also a `tsan` preset (ThreadSanitizer).
 On KDE Plasma 6, `python3 tools/python/run_beside.py build/release/bin/landmotun --smoke` opens the window on the workspace of the terminal it is started from, whichever workspace is shown, and leaves the keyboard where it was. It works for any program and option; on other desktops the program runs as usual, with a warning.
 
 `landmotun --frame-times` measures how fast the 3D view is drawn, from eight fixed cameras at 1920 × 1200 pixels, whatever the window's size, each with the cells alone and with the ground between them. Use the release build. It times the drawing alone, so a frame of the app takes longer. It also prints how many ground patches each camera draws, how many tiles of finer ground it needs and how long they take to arrive, and, for 16, 32 and 48 tiles a frame, how much of the ground is drawn coarser while the camera turns or zooms. Last it plays the map from two of the cameras, with and without the ground between the cells, for 12 pictures or a minute each, and prints the steps and pictures a second and how long the window stands still for a picture. On an Intel Iris Xe the slowest camera takes about 11 ms at 1024² and 13 ms at 4096², and 3 to 7 ms with the cells alone.
+
+`tools/python/speed_compare.py` compares two builds of `lmcli`: `bits` runs 14 cases with both and requires the same snapshots, reports and errors, and `times` runs both in turn and prints the median time of each stage, the peak memory and the page faults. `times` starts two of its cases from evolved worlds, which `worlds` makes once (about 25 minutes). Keep the older program somewhere first, such as `out/speed2/main/lmcli`:
+
+```sh
+tools/.venv/bin/python tools/python/speed_compare.py bits --old out/speed2/main/lmcli --new build/release/bin/lmcli
+```
 
 Plot a snapshot with:
 

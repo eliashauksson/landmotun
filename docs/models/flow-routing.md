@@ -163,7 +163,7 @@ Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, main
 
 | Where | Content |
 |---|---|
-| `lmcli route <config>` | The largest ε lift, the water ledger (with the outflow split into sea and other outlet cells), the largest area and discharge, and the time per stage. Exits with 1 if the ledger does not balance. |
+| `lmcli route <config>` | The largest ε lift, the water ledger (with the outflow split into sea and other outlet cells), the largest area and discharge, and the time per stage (`routing` is the routing surface, `order` the receivers, donors and stack). Exits with 1 if the ledger does not balance. |
 | `--save <file>` | A snapshot with `drainage_area_m2`, `discharge_m3_s` and `lake_depth_m` |
 | `--save <file> --routing` | Also `filled_m`, `routing_surface_m` and `receiver_index` (a cell's receiver as `j * nx + i`) |
 | `lmcli run ... --save <file> --routing` | All six water fields, for the ground and rain at the end of the run |

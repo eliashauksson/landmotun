@@ -217,6 +217,7 @@ FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& b
     result.routing.surface = empty_surface(z);
     double fill_s = 0.0;
     double routing_s = 0.0;
+    double order_s = 0.0;
     // The fill's flood and the routing share only the sea and the base level,
     // which neither changes.
     parallel_invoke(
@@ -229,13 +230,16 @@ FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& b
             const auto begun = Clock::now();
             flood_with_epsilon(z, result.fill.sea, result.fill.base_level,
                                result.routing.surface);
-            order_routing(result.fill.base_level, result.routing);
             routing_s = seconds_since(begun);
+            const auto flooded = Clock::now();
+            order_routing(result.fill.base_level, result.routing);
+            order_s = seconds_since(flooded);
         });
     const auto begun = Clock::now();
     set_max_lift(result.fill, result.routing);  // needs both
     timings.push_back({"fill", fill_s});
     timings.push_back({"routing", routing_s + seconds_since(begun)});
+    timings.push_back({"order", order_s});
     return result;
 }
 

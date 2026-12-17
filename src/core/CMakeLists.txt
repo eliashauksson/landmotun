@@ -33,3 +33,10 @@ find_package(Threads REQUIRED)
 target_link_libraries(lm_core
     PUBLIC Threads::Threads
     PRIVATE lm_options)
+
+# The programs' operator new on huge pages (HUGE PAGES in the file). An object library
+# that each program links itself. The builds with a sanitizer keep the sanitizer's.
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT LM_SANITIZE AND NOT LM_TSAN)
+    add_library(lm_huge_pages OBJECT huge_pages.cpp)
+    target_link_libraries(lm_huge_pages PRIVATE lm_options)
+endif()
