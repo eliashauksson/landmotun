@@ -69,6 +69,7 @@
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
+#include "sim/flux_walk.hpp"
 #include "sim/lakes.hpp"
 
 namespace lm {
@@ -107,10 +108,23 @@ struct PassedDown {
     double rounding_m3 = 0.0;  // ROUNDING, that of hand_over included, m^3
 };
 
+// Working space of pass_down for these lakes and this routing, about 8 bytes a cell. A
+// step makes it before it changes the world, so that running out of memory cannot stop
+// it half done.
+struct PassingSpace {
+    detail::WalkTerms rounding;
+    detail::WalkTerms taken;
+
+    PassingSpace(const FlowRouting& routing, const LakeGroups& lakes)
+        // ROUNDING: one term a cell, and three at an exit. What a group took: one.
+        : rounding(routing, lakes, 1, 3), taken(routing, lakes, 0, 1) {}
+};
+
 // PASSING DOWN. routing is that of the ground at the start of the step. Adds to
 // lakes.river and to the V of the mouths. q is working space with one value per
-// cell.
+// cell, and space is made for this routing and these lakes.
 PassedDown pass_down(const HandOver& hand_over, const FlowRouting& routing, LakeGroups& lakes,
-                     RiverMouths& mouths, std::span<double> q, double dx_m);
+                     RiverMouths& mouths, std::span<double> q, PassingSpace& space,
+                     double dx_m);
 
 }  // namespace lm

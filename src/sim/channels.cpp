@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 #include "sim/flux_walk.hpp"
@@ -29,38 +28,36 @@ RiverCells find_river_cells(const DepressionFill& fill, const Field2D<double>& a
 }
 
 PassedDown pass_down(const HandOver& hand_over, const FlowRouting& routing, LakeGroups& lakes,
-                     RiverMouths& mouths, std::span<double> q, double dx_m) {
-    std::vector<std::vector<double>> terms(routing.pieces());
-    std::vector<std::vector<double>> lake_terms(routing.pieces());
+                     RiverMouths& mouths, std::span<double> q, PassingSpace& space,
+                     double dx_m) {
     detail::start_flux(lakes, q);
     for_stack_pieces(routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
-        std::vector<double> rounding;
-        std::vector<double> lake;
-        rounding.reserve(piece.size() + 3 * lakes.exit.size());  // three an exit
+        double* term = space.rounding.begin(i);
+        double* lake_term = space.taken.begin(i);
         detail::walk_flux(
             routing, piece, lakes, q,
             [&hand_over](std::uint32_t c) { return hand_over.handed[c]; },
             [&](std::size_t g) {
                 const double left = lakes.capacity[g] - lakes.river[g];
-                rounding.push_back(half_spacing(left));
+                *term++ = half_spacing(left);
                 return left;
             },
             [&](std::size_t g, double taken) {
                 const double river = lakes.river[g] + taken;
                 lakes.river[g] = std::min(lakes.capacity[g], river);
-                rounding.push_back(half_spacing(river));
-                lake.push_back(taken);
+                *term++ = half_spacing(river);
+                *lake_term++ = taken;
             },
-            [&rounding](double out, double sum) {
-                rounding.push_back(half_spacing(out) + half_spacing(sum));
+            [&term](double out, double sum) {
+                *term++ = half_spacing(out) + half_spacing(sum);
             });
-        terms[i] = std::move(rounding);
-        lake_terms[i] = std::move(lake);
+        space.rounding.finish(i, term);
+        space.taken.finish(i, lake_term);
     });
     double rounding_m = hand_over.rounding_m;  // a bound, so a plain sum is enough
-    detail::add_in_walk_order(terms, [&rounding_m](double term) { rounding_m += term; });
+    space.rounding.add_in_walk_order([&rounding_m](double term) { rounding_m += term; });
     CompensatedSum lake_m;
-    detail::add_in_walk_order(lake_terms, [&lake_m](double taken) { lake_m.add(taken); });
+    space.taken.add_in_walk_order([&lake_m](double taken) { lake_m.add(taken); });
     CompensatedSum out_m;
     const auto receiver = routing.receiver.values();
     for (std::size_t c = 0; c < q.size(); ++c) {

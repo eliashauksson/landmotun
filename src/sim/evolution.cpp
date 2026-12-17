@@ -189,6 +189,7 @@ struct PreparedStep {
     Field2D<double> k_factor;      // only if landslides run on rock layers
     std::vector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
     RiverCells river_cells;  // empty in a step that does not tell them apart
+    std::optional<PassingSpace> passing;  // only with river cells
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
     LandslideSpace slides;         // empty unless landslides run
@@ -441,7 +442,7 @@ void apply_landslides(World& world, PreparedStep& step, const LandslideConfig& l
 // PASSING DOWN of what creep and slides handed to the river cells (sim/channels.hpp).
 void apply_hand_over(PreparedStep& step, const HandOver& hand_over, StepReport& report) {
     const PassedDown passed = pass_down(hand_over, step.routing(), step.lakes, step.mouths,
-                                        step.space, step.surface.dx());
+                                        step.space, *step.passing, step.surface.dx());
     report.handed_lake_m3 = passed.lake_m3;
     report.handed_out_m3 = passed.out_m3;
     report.rounding_m3 += passed.rounding_m3;
@@ -480,8 +481,8 @@ void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& bounda
 }
 
 // Uplift, erosion, diffusion, landslides, the hand-over, lakes and deltas. The
-// erosion is solved first, on working space, since it alone can still throw: after
-// it, nothing does.
+// erosion is solved first, on working space, since it and the space for the hand-over
+// made after it can still throw: after them, nothing does.
 StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
                       const ErosionConfig& erosion, const DeltaConfig& delta,
                       const LandslideConfig& landslides, std::vector<Timing>& timings) {
@@ -491,6 +492,10 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
         const ScopedTimer timer("erosion", timings);
         // The layers are still those of the step's start: they change later.
         solve_erosion(step, world, rise, erosion, report);
+        if (!step.river_cells.river.empty()) {
+            // Here and not in prepare_step: the erosion has freed as much by now.
+            step.passing.emplace(step.routing(), step.lakes);
+        }
     }
     {
         const ScopedTimer timer("uplift", timings);
@@ -536,8 +541,8 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const Processes
     PreparedStep step =
         prepare_step(world, boundary, processes.erosion, processes.hillslope, processes.delta,
                      processes.landslides, dt_s, water, timings);
-    // Only the erosion's passes can still throw, before anything has changed, so
-    // the world is changed whole or not at all.
+    // Only the erosion and the space made after it can still throw, before anything
+    // has changed, so the world is changed whole or not at all.
     const StepReport report = apply_step(world, step, boundary, processes.erosion,
                                          processes.delta, processes.landslides, timings);
     world.time_s += dt_s;

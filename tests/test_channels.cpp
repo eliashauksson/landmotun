@@ -486,8 +486,9 @@ TEST_CASE("handed rock fills the lake on its way and the rest reaches the mouth"
         Hands hands(start.river);
         hands.over.add(above, v);
         hands.over.add(below, 3.0);
+        lm::PassingSpace space(start.water.routing, lakes);
         const lm::PassedDown passed =
-            lm::pass_down(hands.over, start.water.routing, lakes, mouths, q, 100.0);
+            lm::pass_down(hands.over, start.water.routing, lakes, mouths, q, space, 100.0);
         const double taken = std::min(v, left);
         CHECK(passed.lake_m3 == taken * dx2);
         CHECK(passed.out_m3 == (v - taken + 3.0) * dx2);
@@ -575,9 +576,10 @@ TEST_CASE("passing down is the walk of its rules, term for term", "[sim][channel
         lm::LakeGroups passed_lakes = before;
         lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, config.boundary);
         std::vector<double> passed_q(q.size(), -1.0);
+        const lm::FlowRouting cut = every_tree ? cut_at_every_root(routing) : routing;
+        lm::PassingSpace space(cut, passed_lakes);
         const lm::PassedDown passed =
-            lm::pass_down(hands.over, every_tree ? cut_at_every_root(routing) : routing,
-                          passed_lakes, mouths, passed_q, dx);
+            lm::pass_down(hands.over, cut, passed_lakes, mouths, passed_q, space, dx);
         CHECK(passed_q == q);
         CHECK(passed_lakes.river == lakes.river);
         CHECK(passed.lake_m3 == lake_m.value() * (dx * dx));
