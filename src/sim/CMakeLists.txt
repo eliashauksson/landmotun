@@ -40,6 +40,7 @@ add_library(lm_sim STATIC
     terrain.hpp
     uplift.cpp
     uplift.hpp
+    walk_terms.hpp
     world.cpp
     world.hpp)
 

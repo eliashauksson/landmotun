@@ -41,11 +41,22 @@
 // preorder: a cell, then for each of its donors in increasing index order, that
 // donor's tree. Walking the stack forwards goes upstream; backwards, every cell
 // comes before its receiver.
+//
+// PIECES OF THE STACK. A root's tree is one run of the stack, and a cell's
+// receiver is in the cell's own tree. So is the exit of a lake's group
+// (sim/lakes.hpp), since it is the receiver of every lake cell that leads out of
+// the group. A walk along the stack in which a cell reads and writes only its own
+// values, its receiver's and its group's therefore reads nothing of another tree,
+// and the walks run the pieces that stack_cuts marks on several threads
+// (for_stack_pieces). A tree is never cut.
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "core/field2d.hpp"
+#include "core/parallel.hpp"
 #include "core/snapshot.hpp"
 #include "core/timer.hpp"
 #include "sim/depressions.hpp"
@@ -64,10 +75,32 @@ struct FlowRouting {
     std::vector<std::uint32_t> donor_start;  // one more entry than there are cells
     std::vector<std::uint32_t> donors;       // one entry per cell that is not a root
     std::vector<std::uint32_t> stack;        // one entry per cell
+    // Where the PIECES OF THE STACK start, and the stack's size last. Each is a
+    // whole number of trees and, but for the last, at least cells_per_task cells.
+    // Empty: the stack is one piece.
+    std::vector<std::uint32_t> stack_cuts;
     // The largest amount by which s is above the filled surface: how much
     // height epsilon added.
     double max_lift_m = 0.0;
+
+    std::size_t pieces() const { return stack_cuts.empty() ? 1 : stack_cuts.size() - 1; }
+    // The cells of piece i, in the stack's order.
+    std::span<const std::uint32_t> piece(std::size_t i) const {
+        const std::span<const std::uint32_t> all(stack);
+        return stack_cuts.empty() ? all
+                                  : all.subspan(stack_cuts[i], stack_cuts[i + 1] - stack_cuts[i]);
+    }
 };
+
+// Calls body(i, routing.piece(i)) for every piece, on any threads and in any order.
+template <class Body>
+void for_stack_pieces(const FlowRouting& routing, Body body) {
+    parallel_for(routing.pieces(), 1, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t i = begin; i < end; ++i) {
+            body(i, routing.piece(i));
+        }
+    });
+}
 
 // Routes the flow over the ground surface z (metres). fill must be
 // fill_depressions of this z: only its grid is checked against z, and passing

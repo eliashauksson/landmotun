@@ -5,8 +5,8 @@
 //
 // RULES for code that uses it, since results are bit for bit (frozen
 // definitions, split runs, the Python checks):
-//   - The chunks depend on the count and grain only, never on the number of
-//     threads.
+//   - The chunks depend on the count and grain, or on the data (the pieces of
+//     the stack, sim/flow.hpp), never on the number of threads.
 //   - Each output value is written by one chunk only, and no chunk reads what
 //     another writes.
 //   - No sum is built up across chunks: a floating-point sum depends on its

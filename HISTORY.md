@@ -845,3 +845,22 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `flood` 74 lines (new): taking its scans out would mean passing most of its state. No source file it changed is over 600.
   - Models: plan Fable/high, execute Opus 5.5, advisor on. Review rounds before approval: 1. Fixes needed after merge: (filled in later).
   - Not checked: the app (its figures come with 2c).
+- Speed 2c (river walks across river trees, then the app; M4d, the last of speed step 2's three steps): approved 2026-12-17, with the target of 2.7 s missed. 627 tests (623 before). No simulation result, config key, snapshot or shader change: 16 of 16 cases of `speed_compare.py bits` the same as `main` from before 2a.
+  - **Built:** the stack remembers where it can be cut between river trees, at least 16 384 cells apart (`FlowRouting::stack_cuts`, `for_stack_pieces`; PIECES OF THE STACK, `sim/flow.hpp`). Erosion's passes and flux, the hand-over's walk and the drainage counts run one piece per task. The terms of sums that depend on their order go into one buffer with a run for each piece, and one thread adds them in the old order (`detail::WalkTerms`, `sim/walk_terms.hpp`). The hand-over's buffer (`PassingSpace`) is made before the world changes; `LakeGroups::first_at` gives its size.
+  - **Measured** (release, mains, medians of three, both builds in turn, new over old):
+
+    | | 2a over `main` | 2b over 2a | 2c over 2b | 2c over `main` before 2a |
+    |---|---|---|---|---|
+    | a step, new 4096² | 0.860 (5.61 → 4.82 s) | 0.89 (4.31 → 3.85 s) | 0.795 (3.89 → 3.09 s) | 0.532 (5.54 → 2.95 s) |
+    | evolved 4096², 5 steps, wall | 0.854 | 0.760 | 0.779 | 0.530 |
+    | evolved 1024², 20 steps, wall | 0.975 | 0.821 | 0.745 | 0.603 |
+    | 1024² with `g = 1`, 10 steps, wall | 0.946 | 0.963 | 0.730 | 0.645 |
+
+    Erosion, hand-over and drainage together: 0.40 of 2b's time on the new 4096² map (0.5 asked) and 0.46 on the evolved one (0.65 asked). Peak memory at most 4.8 % above `main`'s from before 2a. The laptop's pace changes by a fifth within a day, so seconds compare only within a pair.
+  - **The app** (`--frame-times`, three runs each of the program from before 2a and of 2c, in turn): at 4096² 0.32 steps and pictures a second against 0.18 and 0.17; low over the ground with detail 0.29 against 0.17 and 0.15. The window stands still 0.40 to 0.49 s a picture against 0.51 to 0.61; peak 6.54 against 6.36 GiB. At 1024² 5.6 steps a second against 4.0, but low over the ground the window stands still 0.12 s a picture against 0.11. The fixed cameras' frame times are the same at 4096² with detail on.
+  - **Missed:** the target of 2.7 s a step, by 0.25 s (0.39 s in the pair with 2b). Two single runs the same morning gave 2.55 and 2.61 s. The time is in the floods (0.9 s side by side), "setup" (0.39), erosion (0.33), the stack's order and diffusion (0.26 each).
+  - **Plan changes during execute** (`docs/plans/speed2c-plan.md`, Execute notes): a piece's flux walk and its pass run in one task; one buffer of terms in place of a list for each piece; `bits` does not see terms added in another order, so two tests use values of many magnitudes.
+  - **Checks:** debug, release and tsan presets, `--smoke` in all three (tsan: the two known library warnings); `check_step.py` by hand on a map of 4 pieces with `g = 0`, `g = 0.5` and `n = 2`, and `check_routing.py`; the code broken on purpose in five ways, each caught. **Reviews:** `/code-review high` three times: the first found that the hand-over took memory after the world had changed, and that each piece reserved room for every lake of the map, both fixed; the other two, on that fix and on `/simplify`'s changes, found nothing important. `/simplify`: the buffer in a header of its own, with a writer that checks its room; what was left is in Open questions.
+  - **Size:** `accumulate_drainage` 69 lines (63), `find_lake_groups` 69 (67), `erode_and_deposit` 82 (80). No source file over 600.
+  - Models: plan Fable/high, execute Opus 5.5 (one session), advisor on. Review rounds before approval: 1. Fixes needed after merge: (filled in later).
+  - Not checked: the app by eye; on battery; the step, copy and water of a picture at 4096² apart; why a picture low over the ground at 1024² stands still 10 ms longer; timings after the last code commit, which only clears a span to freed memory. No test holds the order in which what the lakes took is added up, since both orders gave the same sum.

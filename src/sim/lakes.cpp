@@ -31,7 +31,8 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
     const auto base = fill.base_level.values();
     groups.slot.assign(ground.size(), LakeGroups::none);
     auto& slot = groups.slot;
-    for (const std::uint32_t c : routing.stack) {
+    for (std::uint32_t at = 0; at < routing.stack.size(); ++at) {
+        const std::uint32_t c = routing.stack[at];
         if (!(depth[c] > 0.0)) {
             continue;
         }
@@ -44,6 +45,7 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
             slot[r] = -2 - static_cast<std::int32_t>(groups.exit.size());
             groups.exit.push_back(r);
             groups.exit_is_base.push_back(base[r] != 0 ? 1 : 0);
+            groups.first_at.push_back(at);
         }
         slot[c] = static_cast<std::int32_t>(groups.group_of_exit(r));
     }

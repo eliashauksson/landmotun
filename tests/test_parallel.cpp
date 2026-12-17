@@ -141,7 +141,15 @@ bool same(const lm::DepressionFill& a, const lm::DepressionFill& b) {
 bool same(const lm::FlowRouting& a, const lm::FlowRouting& b) {
     return same(a.surface, b.surface) && same(a.receiver, b.receiver) &&
            a.donor_start == b.donor_start && a.donors == b.donors && a.stack == b.stack &&
-           a.max_lift_m == b.max_lift_m;
+           a.stack_cuts == b.stack_cuts && a.max_lift_m == b.max_lift_m;
+}
+
+bool same(const lm::Drainage& a, const lm::Drainage& b) {
+    return same(a.upstream_cells, b.upstream_cells) && same(a.area_m2, b.area_m2) &&
+           same(a.discharge_m3_s, b.discharge_m3_s) &&
+           a.water.inputs.value() == b.water.inputs.value() &&
+           a.water.outputs.value() == b.water.outputs.value() && a.to_sea_m3_s == b.to_sea_m3_s &&
+           a.off_edges_m3_s == b.off_edges_m3_s;
 }
 
 // What a run counts and sums, in which a count or a maximum put together wrongly
@@ -150,6 +158,20 @@ void check_same_report(const lm::RunResult& a, const lm::RunResult& b) {
     CHECK(a.rock.inputs.value() == b.rock.inputs.value());
     CHECK(a.rock.outputs.value() == b.rock.outputs.value());
     CHECK(a.rock_limit_m3 == b.rock_limit_m3);
+    using Sum = lm::CompensatedSum lm::RunResult::*;
+    using R = lm::RunResult;
+    for (const Sum sum :
+         {&R::uplift_m3, &R::delivered_m3, &R::eroded_m3, &R::deposited_m3, &R::lake_river_m3,
+          &R::lake_creep_m3, &R::diffusion_in_m3, &R::diffusion_out_m3, &R::delta_m3,
+          &R::delta_export_m3, &R::delta_bypass_m3, &R::slide_cut_m3, &R::slide_deposited_m3,
+          &R::slide_lake_m3, &R::slide_out_m3, &R::handed_creep_m3, &R::handed_debris_m3,
+          &R::handed_lake_m3, &R::handed_out_m3}) {
+        CHECK((a.*sum).value() == (b.*sum).value());
+    }
+    CHECK(a.bisected_cells == b.bisected_cells);
+    CHECK(a.unconverged_cells == b.unconverged_cells);
+    CHECK(a.iterations == b.iterations);
+    CHECK(a.shut_in_fans == b.shut_in_fans);
     CHECK(a.eroded_cells == b.eroded_cells);
     CHECK(a.deposited_cells == b.deposited_cells);
     CHECK(a.clamped_cells == b.clamped_cells);
@@ -345,8 +367,9 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     struct Results {
         lm::Field2D<double> bedrock;
         lm::FilledAndRouted together;
+        lm::Drainage drainage;
         // The world after a run and its report: every cell a river's, then rivers
-        // and hillsides apart.
+        // and hillsides apart; both without deposition, then with it.
         std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
     const auto results = [&](unsigned threads) {
@@ -355,15 +378,21 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.map.nx = 300;
         large.map.ny = 217;
         large.geology.hard_fraction = 0.5;  // check-64's rock is uniform
-        Results made{lm::generate_bedrock(large), {}, {}};
+        Results made{lm::generate_bedrock(large), {}, {}, {}};
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
+        made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
-        for (const double channel_area_m2 : {0.0, 50000.0}) {
-            large.erosion.channel_area_m2 = channel_area_m2;
-            lm::CommandQueue commands;
-            auto& [world, report] = made.runs.emplace_back(lm::generate_world(large), lm::RunResult{});
-            report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
+        const lm::World start = lm::generate_world(large);
+        for (const double g : {0.0, 0.5}) {
+            for (const double channel_area_m2 : {0.0, 50000.0}) {
+                large.erosion.g = g;
+                large.erosion.g_sediment = g;
+                large.erosion.channel_area_m2 = channel_area_m2;
+                lm::CommandQueue commands;
+                auto& [world, report] = made.runs.emplace_back(start, lm::RunResult{});
+                report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
+            }
         }
         return made;
     };
@@ -372,16 +401,116 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     const lm::DepressionFill fill = lm::fill_depressions(one.bedrock, config.boundary);
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));
-    CHECK(one.runs[1].second.river_cells > 0);
-    CHECK(one.runs[1].second.hillside_cells > 0);
+    REQUIRE(one.together.routing.pieces() >= 2);
+    for (const std::size_t with_channels : {1u, 3u}) {
+        CHECK(one.runs[with_channels].second.river_cells > 0);
+        CHECK(one.runs[with_channels].second.hillside_cells > 0);
+    }
+    CHECK(one.runs[3].second.most_passes > 1);
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));
         CHECK(same(many.together.fill, one.together.fill));
         CHECK(same(many.together.routing, one.together.routing));
+        CHECK(same(many.drainage, one.drainage));
         for (std::size_t k = 0; k < one.runs.size(); ++k) {
             check_same(many.runs[k].first, one.runs[k].first);
             check_same_report(many.runs[k].second, one.runs[k].second);
+        }
+    }
+}
+
+TEST_CASE("parallel: a step over pieces of the stack is the step over all of it", "[parallel]") {
+    for (const bool every_tree : {true, false}) {
+        CAPTURE(every_tree);
+        const lm::Config config = every_tree ? terrain_config() : large_terrain_config();
+        const double dt_s = 1000.0 * lm::seconds_per_year;
+        const lm::World start = lm::generate_world(config);
+        std::vector<lm::Timing> timings;
+        lm::GroundWater pieces = lm::ground_water(start.elevation(), config.boundary,
+                                                  start.forcing.rain_m_per_yr, timings);
+        if (every_tree) {
+            pieces.routing = cut_at_every_root(std::move(pieces.routing));
+        }
+        lm::GroundWater whole = pieces;
+        whole.routing.stack_cuts.clear();
+        REQUIRE(pieces.routing.pieces() >= (every_tree ? 100 : 2));
+        REQUIRE(whole.routing.pieces() == 1);
+        const double rain = pieces.rain_m_per_yr;
+        CHECK(same(lm::accumulate_drainage(pieces.routing, pieces.fill, rain),
+                   lm::accumulate_drainage(whole.routing, whole.fill, rain)));
+
+        // On the large map one variant only, for the time it takes.
+        using Values = std::vector<double>;
+        for (const double n : every_tree ? Values{1.0, 2.0} : Values{1.0}) {
+            for (const double g : every_tree ? Values{0.0, 0.5} : Values{0.5}) {
+                for (const double channel_area_m2 :
+                     every_tree ? Values{0.0, 200'000.0} : Values{200'000.0}) {
+                    CAPTURE(n, g, channel_area_m2);
+                    lm::ErosionConfig erosion = one_material(1e-5, 0.5, n, g);
+                    erosion.channel_area_m2 = channel_area_m2;
+                    // Slopes that fail often, so that much is handed over.
+                    const lm::Processes processes{erosion, {0.5}, test_delta, {0.05, 0.1, 0.2}};
+                    const auto step = [&](lm::World& world, const lm::GroundWater& water) {
+                        lm::CommandQueue commands;
+                        return lm::run(world, commands, config.boundary, processes, dt_s, 1,
+                                       &water);
+                    };
+                    lm::World a = start;
+                    lm::World b = start;
+                    const lm::RunResult in_pieces = step(a, pieces);
+                    check_same_report(in_pieces, step(b, whole));
+                    check_same(a, b);
+                    CHECK(in_pieces.lake_river_m3.value() > 0.0);
+                    CHECK((in_pieces.handed_lake_m3.value() > 0.0) == (channel_area_m2 > 0.0));
+                }
+            }
+        }
+    }
+}
+
+TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", "[parallel]") {
+    const lm::Config config = large_terrain_config();
+    const lm::Field2D<double> ground = lm::generate_world(config).elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 1.0, timings);
+    // Areas of many magnitudes, so that the fluxes are too: a term of ROUNDING is two
+    // powers of two, and a sum of terms of like size is the same in any order.
+    lm::Field2D<double> area = ground;
+    lm::Xoshiro256ss rng(11);
+    for (double& a : area.values()) {
+        a = std::pow(10.0, static_cast<double>(rng.next() % 4000) * 0.01 - 34.0);
+    }
+    const lm::Field2D<double> sediment(ground.nx(), ground.ny(), ground.dx());
+    const auto erode = [&](const lm::FlowRouting& routing, double g) {
+        lm::Field2D<double> surface = ground;
+        std::vector<double> q_in;
+        lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, routing,
+                                                    lm::CellRise(0.0, {}, water.fill));
+        const lm::ErosionReport report = lm::erode_and_deposit(
+            surface, ground, sediment, water.fill, routing, area, water.drainage.upstream_cells,
+            // The rise only loosens the tolerance of PASSES, so that some flux is negative.
+            {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = g, .rise_m = 1e4, .k_dt_sediment = 0.1,
+             .g_sediment = g},
+            q_in, lakes);
+        return std::pair(report, q_in);
+    };
+    const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
+    lm::FlowRouting whole = water.routing;
+    whole.stack_cuts.clear();
+    for (const double g : {0.0, 4.0}) {
+        CAPTURE(g);
+        const auto [expected, expected_q] = erode(whole, g);
+        if (g > 0.0) {
+            CHECK(expected.lowest_flux_m < 0.0);
+        }
+        for (const lm::FlowRouting* routing : {&water.routing, &every_tree}) {
+            const auto [report, q] = erode(*routing, g);
+            CHECK(q == expected_q);
+            CHECK(report.rounding_m3 == expected.rounding_m3);
+            CHECK(report.lowest_flux_m == expected.lowest_flux_m);
+            CHECK(report.delivered_m3 == expected.delivered_m3);
+            CHECK(report.passes == expected.passes);
         }
     }
 }

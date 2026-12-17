@@ -46,7 +46,9 @@
 // and pending - taken goes on, as in FLUX. What arrives at a root of the stack
 // leaves the land: at a mouth cell it is added to the mouth's V (SOURCES,
 // sim/deltas.hpp), elsewhere it leaves the map. The sum over the roots is an output
-// of the rock ledger (sim/evolution.hpp).
+// of the rock ledger (sim/evolution.hpp). The walk runs a piece of the stack at a time
+// (sim/flow.hpp), and ROUNDING and what the lakes took are added in the order of one
+// walk.
 //   So the hand-over is one-way: the river carries all of it, whatever its slope, and
 // no land cell takes any. With deposition (g > 0) that is a shortcut: handed rock is
 // no part of the flux Q that the passes see, so rivers deposit less than g says, and
@@ -68,6 +70,7 @@
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
 #include "sim/lakes.hpp"
+#include "sim/walk_terms.hpp"
 
 namespace lm {
 
@@ -105,10 +108,21 @@ struct PassedDown {
     double rounding_m3 = 0.0;  // ROUNDING, that of hand_over included, m^3
 };
 
+// Working space of pass_down for these lakes and this routing, about 8 bytes a cell. A
+// step makes it before it changes the world, so that running out of memory cannot stop
+// it half done.
+struct PassingSpace {
+    detail::WalkTerms rounding;
+    detail::WalkTerms taken;
+
+    PassingSpace(const FlowRouting& routing, const LakeGroups& lakes);
+};
+
 // PASSING DOWN. routing is that of the ground at the start of the step. Adds to
 // lakes.river and to the V of the mouths. q is working space with one value per
-// cell.
+// cell, and space is made for this routing and these lakes.
 PassedDown pass_down(const HandOver& hand_over, const FlowRouting& routing, LakeGroups& lakes,
-                     RiverMouths& mouths, std::span<double> q, double dx_m);
+                     RiverMouths& mouths, std::span<double> q, PassingSpace& space,
+                     double dx_m);
 
 }  // namespace lm

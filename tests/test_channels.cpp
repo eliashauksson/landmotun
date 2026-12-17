@@ -16,6 +16,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/rng.hpp"
 #include "same_world.hpp"
 #include "sim/channels.hpp"
 #include "sim/diffusion.hpp"
@@ -486,8 +487,9 @@ TEST_CASE("handed rock fills the lake on its way and the rest reaches the mouth"
         Hands hands(start.river);
         hands.over.add(above, v);
         hands.over.add(below, 3.0);
+        lm::PassingSpace space(start.water.routing, lakes);
         const lm::PassedDown passed =
-            lm::pass_down(hands.over, start.water.routing, lakes, mouths, q, 100.0);
+            lm::pass_down(hands.over, start.water.routing, lakes, mouths, q, space, 100.0);
         const double taken = std::min(v, left);
         CHECK(passed.lake_m3 == taken * dx2);
         CHECK(passed.out_m3 == (v - taken + 3.0) * dx2);
@@ -499,6 +501,92 @@ TEST_CASE("handed rock fills the lake on its way and the rest reaches the mouth"
         CHECK(at_mouths == v - taken + 3.0);
         CHECK(passed.rounding_m3 > 0.0);
         CHECK(passed.rounding_m3 < 1e-10 * dx2);
+    }
+}
+
+TEST_CASE("passing down is the walk of its rules, term for term", "[sim][channels]") {
+    const lm::Config config = large_terrain_config();
+    const World world = lm::generate_world(config);
+    const double dx = world.bedrock.dx();
+    const Start start(world, config.boundary, 5.0 * dx * dx);
+    const lm::FlowRouting& routing = start.water.routing;
+    const auto receiver = routing.receiver.values();
+    REQUIRE(routing.pieces() >= 2);
+
+    Hands hands(start.river);
+    lm::Xoshiro256ss rng(3);
+    // Of 17 magnitudes: a term is a power of two or two, so that a sum of terms of
+    // like size is exact and the same in any order.
+    for (std::size_t c = 0; c < start.river.size(); ++c) {
+        if (start.river[c] != 0) {
+            hands.over.add(c, std::pow(10.0, 17.0 * rng.uniform01() - 16.0));
+        }
+    }
+    const lm::CellRise no_rise(0.0, world.uplift_factor, start.water.fill);
+    lm::LakeGroups before =
+        lm::find_lake_groups(world.elevation(), start.water.fill, routing, no_rise);
+    for (std::size_t g = 0; g < before.exit.size(); ++g) {
+        before.river[g] = 0.3 * before.capacity[g];  // what erosion's flux left there
+    }
+
+    // PASSING DOWN and its ROUNDING (sim/channels.hpp) along the whole stack.
+    lm::LakeGroups lakes = before;
+    std::vector<double> q(start.river.size(), 0.0);
+    lm::CompensatedSum lake_m;
+    double rounding_m = hands.over.rounding_m;
+    std::size_t filled = 0;
+    std::size_t took_part = 0;
+    for (std::size_t s = routing.stack.size(); s > 0; --s) {
+        const std::uint32_t c = routing.stack[s - 1];
+        const std::uint32_t r = receiver[c];
+        if (lakes.is_exit(c)) {
+            const std::size_t g = lakes.group_of_exit(c);
+            const double left = lakes.capacity[g] - lakes.river[g];
+            rounding_m += lm::half_spacing(left);
+            const double taken = std::min(std::max(lakes.pending[g], 0.0), left);
+            const double river = lakes.river[g] + taken;
+            rounding_m += lm::half_spacing(river);
+            lakes.river[g] = std::min(lakes.capacity[g], river);
+            lake_m.add(taken);
+            const double rest = lakes.pending[g] - taken;
+            q[c] = q[c] + rest;
+            rounding_m += lm::half_spacing(rest) + lm::half_spacing(q[c]);
+            if (taken > 0.0) {
+                ++(rest > 0.0 ? filled : took_part);
+            }
+        }
+        if (r != c) {
+            const double out = q[c] + hands.handed[c];
+            double& into = lakes.is_lake(c) && !lakes.is_lake(r)
+                               ? lakes.pending[static_cast<std::size_t>(lakes.slot[c])]
+                               : q[r];
+            into = into + out;
+            rounding_m += lm::half_spacing(out) + lm::half_spacing(into);
+        }
+    }
+    CHECK(filled > 0);
+    CHECK(took_part > 0);
+    lm::CompensatedSum out_m;
+    for (std::size_t c = 0; c < q.size(); ++c) {
+        if (receiver[c] == c) {
+            out_m.add(q[c]);
+        }
+    }
+
+    for (const bool every_tree : {false, true}) {
+        CAPTURE(every_tree);
+        lm::LakeGroups passed_lakes = before;
+        lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, config.boundary);
+        std::vector<double> passed_q(q.size(), -1.0);
+        const lm::FlowRouting cut = every_tree ? cut_at_every_root(routing) : routing;
+        lm::PassingSpace space(cut, passed_lakes);
+        const lm::PassedDown passed =
+            lm::pass_down(hands.over, cut, passed_lakes, mouths, passed_q, space, dx);
+        CHECK(passed_q == q);
+        CHECK(passed_lakes.river == lakes.river);
+        CHECK(passed.lake_m3 == lake_m.value() * (dx * dx));
+        CHECK(passed.out_m3 == out_m.value() * (dx * dx));
+        CHECK(passed.rounding_m3 == rounding_m * (dx * dx));
     }
 }
 

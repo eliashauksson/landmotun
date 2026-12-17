@@ -111,6 +111,9 @@ struct LakeGroups {
     // One value per group.
     std::vector<std::uint32_t> exit;          // the exit cell
     std::vector<std::uint8_t> exit_is_base;   // 1 if the exit is a base-level cell
+    // Where in the stack the group's first lake cell is. It increases, and lies in the
+    // same of the PIECES OF THE STACK (sim/flow.hpp) as the group's cells and exit.
+    std::vector<std::uint32_t> first_at;
     std::vector<double> capacity;             // m, the sum of the room of its cells
     std::vector<double> pending;              // working space of FLUX
     std::vector<double> river;                // what FLUX and PASSING DOWN took, m
