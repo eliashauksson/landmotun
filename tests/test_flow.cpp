@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
@@ -469,6 +470,8 @@ TEST_CASE("flow: bad input is rejected", "[flow]") {
     // At 1e12 m, doubles are further apart than twice epsilon.
     const lm::Field2D<double> huge(3, 1, 10.0, 0.0, 0.0, 1e12);
     CHECK_THROWS_AS(route(huge, only_west), std::invalid_argument);
+    CHECK_THROWS_WITH(route(huge, only_west),
+                      "route_flow: the heights are too large for routing_epsilon_m");
 }
 
 TEST_CASE("flow: directions name the neighbour the receiver is", "[flow]") {

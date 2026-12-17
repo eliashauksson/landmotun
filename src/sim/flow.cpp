@@ -16,9 +16,7 @@
 namespace lm {
 namespace {
 
-using detail::FloodQueue;
 using detail::for_neighbours;
-using detail::Queued;
 
 void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     if (z.empty()) {
@@ -42,36 +40,18 @@ void check_input(const Field2D<double>& z, const DepressionFill& fill) {
 // the fill, since fill_and_route sets the rest while this runs.
 void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& sea_cells,
                         const Field2D<std::uint8_t>& base_level, Field2D<double>& s) {
-    const int nx = z.nx();
-    const int ny = z.ny();
-    const auto height = z.values();
-    const auto surface = s.values();
-
-    // 1 once a cell's s is set.
-    std::vector<std::uint8_t> done(z.size(), 0);
-    FloodQueue queue;
-    // All base-level cells are done before the first is taken from the queue,
-    // so none of them gets epsilon.
-    if (!detail::seed_flood(nx, ny, height, sea_cells.values(), base_level.values(), surface, done,
-                            queue)) {
+    const auto lift = [](double level) {
+        const double lifted = level + routing_epsilon_m;
+        // Without this, the cells would not drain.
+        if (!(lifted > level)) {
+            throw std::invalid_argument(
+                "route_flow: the heights are too large for routing_epsilon_m");
+        }
+        return lifted;
+    };
+    if (!detail::flood(z.nx(), z.ny(), z.values(), sea_cells.values(), base_level.values(),
+                       s.values(), lift)) {
         throw std::invalid_argument("route_flow: the fill has no base-level cell");
-    }
-
-    while (!queue.empty()) {
-        const Queued lowest = queue.pop();
-        for_neighbours(lowest.index, nx, ny, [&](std::uint32_t n) {
-            if (done[n] != 0) {
-                return;
-            }
-            done[n] = 1;
-            surface[n] = height[n] > lowest.level ? height[n] : lowest.level + routing_epsilon_m;
-            // Without this, the cells would not drain.
-            if (!(surface[n] > lowest.level)) {
-                throw std::invalid_argument(
-                    "route_flow: the heights are too large for routing_epsilon_m");
-            }
-            queue.push(surface[n], n);
-        });
     }
 }
 

@@ -12,9 +12,7 @@
 namespace lm {
 namespace {
 
-using detail::FloodQueue;
 using detail::for_neighbours;
-using detail::Queued;
 
 // Calls visit(index) for every outlet cell, once each.
 template <typename Visit>
@@ -92,49 +90,14 @@ DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& b
 }
 
 void flood_filled(const Field2D<double>& z, DepressionFill& result) {
-    const int nx = z.nx();
-    const int ny = z.ny();
     const auto height = z.values();
     const auto filled = result.filled.values();
     const auto sea = result.sea.values();
-    const auto base = result.base_level.values();
     const auto count = static_cast<std::uint32_t>(z.size());
 
-    // 1 once a cell's water surface is set.
-    std::vector<std::uint8_t> done(z.size(), 0);
-    FloodQueue queue;
-
-    detail::seed_flood(nx, ny, height, sea, base, filled, done, queue);
-
-    // Take the lowest water surface reached so far, and extend it to the
-    // neighbours not yet reached: a neighbour's surface is its own ground or
-    // that level, whichever is higher. A neighbour at that level is no lower
-    // than anything in the queue, so it waits in a plain list instead (Barnes,
-    // Lehman & Mulla 2014, algorithm 2); the order among equals changes no
-    // surface.
-    std::vector<std::uint32_t> level_cells;  // reached at the level being spread
-    const auto spread = [&](std::uint32_t k, double level) {
-        for_neighbours(k, nx, ny, [&](std::uint32_t n) {
-            if (done[n] == 0) {
-                done[n] = 1;
-                filled[n] = std::max(height[n], level);
-                if (height[n] > level) {
-                    queue.push(filled[n], n);
-                } else {
-                    level_cells.push_back(n);
-                }
-            }
-        });
-    };
-    while (!queue.empty()) {
-        const Queued lowest = queue.pop();
-        spread(lowest.index, lowest.level);
-        while (!level_cells.empty()) {
-            const std::uint32_t k = level_cells.back();
-            level_cells.pop_back();
-            spread(k, lowest.level);
-        }
-    }
+    // A neighbour no higher than the level is flooded to it.
+    detail::flood(z.nx(), z.ny(), height, sea, result.base_level.values(), filled,
+                  [](double level) { return level; });
 
     const auto depth = result.lake_depth.values();
     for (std::uint32_t k = 0; k < count; ++k) {
