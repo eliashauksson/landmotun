@@ -202,4 +202,37 @@ tools/.venv/bin/python tools/python/speed_compare.py times --old out/speed2/2a/l
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Executed 2026-12-17, on the `main` at c194ced, which has speed 2a. The rule is the plan's and no cell differs: `speed_compare.py bits` against the `main` of before 2a gives "same" in all 16 cases.
+
+**Results,** final code against 2a, medians of three on mains with nothing else running:
+
+| | Fill | Routing | Aim | Whole run |
+|---|---|---|---|---|
+| new-4096, 5 steps | 0.473 | 0.538 | 0.65 | 0.896 |
+| new-4096-one, 1 step | 0.506 | 0.608 | 0.65 | 0.901 |
+| evolved-4096 | 0.293 | 0.381 | 0.4 | 0.760 |
+| evolved-1024 | 0.393 | **0.434** | 0.4 | 0.821 |
+| deposition-1024 | 0.746 | 0.757 | none | 0.963 |
+
+A step at 4096² on a new map takes 3.85 s against 4.31 (0.894). Peak memory is 3.03 GiB on a new map and 3.05 on the evolved one, 2.2 and 1.2 % above the 2.96 and 3.02 of `main` before 2a (from 2a's own run).
+
+**Routing on evolved-1024 misses its figure.** A probe (temporary timers and counters in the version before `/simplify`, since removed) showed where the time is. The work around the loop (finding the sea, the seeds, the marks, the lakes' depths, the lift's maximum) is 6 to 16 % of a stage on the evolved worlds, and 25 % of "fill" and 9 % of "routing" on a new map, so it is the loop. Cells in millions, in one step (one flood of a new map for the first):
+
+| | Cells | Taken from the queue, fill and routing | Waited once | Of those queued |
+|---|---|---|---|---|
+| new map, 4096² | 16.8 | 2.6, 4.6 | 6.2, 6.5 | 2.4, 3.0 |
+| evolved, 4096² | 16.8 | 1.4, 4.8 | 9.4, 9.6 | 1.4, 2.1 |
+| evolved, 1024² | 1.05 | 0.08, 0.11 | 0.77, 0.77 | 0.07, 0.09 |
+
+On evolved land over half the cells wait once and have their neighbours looked at again, which the rule asks for, and few of them are then queued. At 1024² little queue work is left, and a cell cost less there before than at 4096² (105 ns against 148), so the looks weigh more.
+
+**Differences from the plan:**
+- The rule's outer "until both lists are empty" is one pass: growing never adds to the level list.
+- `detail::flood` holds the marks, the queue and the seeding, so each caller is one call. Whether a lifted cell is queued follows from `lift(L) > L`, with no flag for it. It is 74 lines, of which three scans are short named lambdas; taken out, each would need most of the flood's state passed to it.
+- One scan for spreading and growing together, told apart by the cell's level, was up to 50 % slower on the evolved world, and still about a quarter slower in routing with the level passed in. So they are two scans that share `set_higher`.
+- The test's stepped map is 128² and not 256²: 50 steps at 256² took 54 s in debug.
+- "lakes and flats route as with a plain queue" is now part of the new case. The error's text is checked in `tests/test_flow.cpp`, in "bad input is rejected", which reached that branch already.
+
+**The rule broken on purpose,** each time on the final code: growing on `>=` and waiting cells not queued both make the new case fail; a waiting cell queued at `L` trips `FloodQueue`'s check.
+
+**A first timing run does not count:** other programs were running, and one run of 2a took 49 s where others took 26.

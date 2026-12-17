@@ -146,14 +146,14 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after the speed step. Seconds. Fill and routing run side by side, so the stages add up to more than the wall time.
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after speed 2b. Seconds. Fill runs beside routing and order (the receivers, donors and stack), so the stages add up to more than the wall time.
 
-| Grid | Terrain | Fill | Routing | Drainage | `route` wall time | Peak memory | Wall time before (S28) |
-|---|---|---|---|---|---|---|---|
-| 512² | 0.019 | 0.029 | 0.033 | 0.005 | 0.07 | 26 MiB | 0.22 |
-| 1024² | 0.076 | 0.12 | 0.14 | 0.021 | 0.27 | 92 MiB | 0.91 |
-| 2048² | 0.30 | 0.52 | 0.56 | 0.084 | 1.10 | 351 MiB | 3.70 |
-| 4096² | 1.21 | 2.47 | 2.67 | 0.37 | 4.85 | 1.35 GiB | 15.42 |
+| Grid | Terrain | Fill | Routing | Order | Drainage | `route` wall time | Peak memory | Wall time before the speed steps (S28) |
+|---|---|---|---|---|---|---|---|---|
+| 512² | 0.026 | 0.017 | 0.017 | 0.004 | 0.002 | 0.05 | 31 MiB | 0.22 |
+| 1024² | 0.097 | 0.049 | 0.049 | 0.016 | 0.009 | 0.18 | 107 MiB | 0.91 |
+| 2048² | 0.43 | 0.15 | 0.16 | 0.058 | 0.037 | 0.74 | 412 MiB | 3.70 |
+| 4096² | 1.87 | 0.54 | 0.52 | 0.22 | 0.16 | 3.00 | 1.65 GiB | 15.42 |
 
 - Terrain rows, the receivers and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
 - Both floods set a cell whose ground is above a neighbour's level without a queue, and queue only cells that still have a neighbour not set (FLOODS, `src/sim/neighbours.hpp`; speed 2b): tried in Python at 512² and 1024², 45 % (routing) and 30 % (fill) of the cells that are not base level on a new map, 5 to 11 % on evolved ones.
