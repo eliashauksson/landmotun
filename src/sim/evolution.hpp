@@ -250,8 +250,8 @@ struct StepReport {
 // ground_water of world.elevation() as it is now: only its edges and grid are
 // checked, and water that fails that check is not used, nor is its drainage if
 // its rain is not the world's; the step then computes its own. What is used has
-// no time. water is only read, and only fill, routing.receiver, routing.stack
-// and drainage of it (so the rest of the routing may have been dropped); it
+// no time. water is only read, and only fill, drainage and the routing's receiver,
+// stack and stack_cuts (so the rest of the routing may have been dropped); it
 // must not change during the call.
 StepReport advance(World& world, const BoundaryConfig& boundary, const Processes& processes,
                    double dt_s, std::vector<Timing>& timings,

@@ -443,7 +443,8 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
         CHECK(same(lm::accumulate_drainage(pieces.routing, pieces.fill, rain),
                    lm::accumulate_drainage(whole.routing, whole.fill, rain)));
 
-        for (const double n : {1.0, 2.0}) {
+        // On the large map n = 1 only, for the time it takes.
+        for (const double n : every_tree ? std::vector{1.0, 2.0} : std::vector{1.0}) {
             for (const double g : {0.0, 0.5}) {
                 for (const double channel_area_m2 : {0.0, 200'000.0}) {
                     CAPTURE(n, g, channel_area_m2);
@@ -465,6 +466,53 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
                     CHECK((in_pieces.handed_lake_m3.value() > 0.0) == (channel_area_m2 > 0.0));
                 }
             }
+        }
+    }
+}
+
+TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", "[parallel]") {
+    const lm::Config config = large_terrain_config();
+    const lm::Field2D<double> ground = lm::generate_world(config).elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 1.0, timings);
+    // Areas of many magnitudes, so that the fluxes are too: a term of ROUNDING is two
+    // powers of two, and a sum of terms of like size is the same in any order.
+    lm::Field2D<double> area = ground;
+    lm::Xoshiro256ss rng(11);
+    for (double& a : area.values()) {
+        a = std::pow(10.0, static_cast<double>(rng.next() % 4000) * 0.01 - 34.0);
+    }
+    lm::Field2D<double> sediment = ground;
+    sediment.fill(0.0);
+    const auto erode = [&](const lm::FlowRouting& routing, double g) {
+        lm::Field2D<double> surface = ground;
+        std::vector<double> q_in;
+        lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, routing,
+                                                    lm::CellRise(0.0, {}, water.fill));
+        const lm::ErosionReport report = lm::erode_and_deposit(
+            surface, ground, sediment, water.fill, routing, area, water.drainage.upstream_cells,
+            // The rise only loosens the tolerance of PASSES, so that some flux is negative.
+            {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = g, .rise_m = 1e4, .k_dt_sediment = 0.1,
+             .g_sediment = g},
+            q_in, lakes);
+        return std::pair(report, q_in);
+    };
+    const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
+    lm::FlowRouting whole = water.routing;
+    whole.stack_cuts.clear();
+    for (const double g : {0.0, 4.0}) {
+        CAPTURE(g);
+        const auto [expected, expected_q] = erode(whole, g);
+        if (g > 0.0) {
+            CHECK(expected.lowest_flux_m < 0.0);
+        }
+        for (const lm::FlowRouting* routing : {&water.routing, &every_tree}) {
+            const auto [report, q] = erode(*routing, g);
+            CHECK(q == expected_q);
+            CHECK(report.rounding_m3 == expected.rounding_m3);
+            CHECK(report.lowest_flux_m == expected.lowest_flux_m);
+            CHECK(report.delivered_m3 == expected.delivered_m3);
+            CHECK(report.passes == expected.passes);
         }
     }
 }

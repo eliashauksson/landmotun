@@ -513,10 +513,12 @@ TEST_CASE("passing down is the walk of its rules, term for term", "[sim][channel
 
     Hands hands(start.river);
     std::mt19937_64 random(3);
-    std::uniform_real_distribution<double> metres(0.0, 2.0);
+    // Of 17 magnitudes: a term is a power of two or two, so that a sum of terms of
+    // like size is exact and the same in any order.
+    std::uniform_real_distribution<double> exponent(-16.0, 1.0);
     for (std::size_t c = 0; c < start.river.size(); ++c) {
         if (start.river[c] != 0) {
-            hands.over.add(c, metres(random));
+            hands.over.add(c, std::pow(10.0, exponent(random)));
         }
     }
     const lm::CellRise no_rise(0.0, world.uplift_factor, start.water.fill);

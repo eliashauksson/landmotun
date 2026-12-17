@@ -38,7 +38,9 @@
 // The roots of the stack are the base-level cells. What arrives at them leaves
 // the land: at an outlet cell the map, at a mouth in the sea it goes into a fan
 // (sim/deltas.hpp). PASSING DOWN (sim/channels.hpp) is the same walk of what creep
-// and landslides hand to river cells; both use sim/flux_walk.hpp.
+// and landslides hand to river cells; both use sim/flux_walk.hpp. FLUX and ONE PASS run
+// the PIECES OF THE STACK (sim/flow.hpp) on several threads; the terms of ROUNDING are
+// then added in the order of one walk backwards.
 // LAKES KEEP WHAT REACHES THEM (S30, written out in sim/lakes.hpp). What the lake
 // cells of a group pass on, where their receiver is not a lake cell, is not added
 // to q_in of that receiver (the exit x) but to a sum of the group, and when x is

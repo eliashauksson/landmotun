@@ -6,6 +6,8 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "core/config.hpp"
 #include "core/ledger.hpp"
@@ -328,12 +330,23 @@ void run_passes(const Problem& p, ErosionReport& report) {
 
 // What the final heights say: the flux that leaves, the volumes and ROUNDING.
 void account(const Problem& p, ErosionReport& report) {
-    double rounding_m = 0.0;  // a bound, so a plain sum is enough
+    std::vector<std::vector<double>> terms(p.routing.pieces());
+    std::vector<double> lowest(p.routing.pieces());
     detail::start_flux(p.lakes, p.q_in);
-    accumulate_flux(p, p.routing.stack, [&](double out, double sum) {
-        rounding_m += half_spacing(out) + half_spacing(sum);
-        report.lowest_flux_m = std::min(report.lowest_flux_m, out);
+    for_stack_pieces(p.routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
+        std::vector<double> rounding;
+        double lowest_flux_m = 0.0;
+        rounding.reserve(piece.size() + p.lakes.exit.size());  // one a call of each
+        accumulate_flux(p, piece, [&](double out, double sum) {
+            rounding.push_back(half_spacing(out) + half_spacing(sum));
+            lowest_flux_m = std::min(lowest_flux_m, out);
+        });
+        terms[i] = std::move(rounding);
+        lowest[i] = lowest_flux_m;
     });
+    double rounding_m = 0.0;  // a bound, so a plain sum is enough
+    detail::add_in_walk_order(terms, [&rounding_m](double term) { rounding_m += term; });
+    report.lowest_flux_m = std::ranges::min(lowest);
     CompensatedSum delivered_m;
     CompensatedSum eroded_m;
     CompensatedSum deposited_m;

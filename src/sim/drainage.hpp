@@ -7,7 +7,8 @@
 // cell k, k itself included. Every count starts at 1. The stack is walked
 // backwards, and each cell k that is not its own receiver adds count[k] to
 // count[receiver[k]]. Roots add nothing, so none counts itself twice. Counts
-// are integers, so no result here depends on the order of an addition.
+// are integers, so no result here depends on the order of an addition. The walk runs
+// the PIECES OF THE STACK (sim/flow.hpp) on several threads.
 //
 // DRAINAGE AREA, m^2:  area[k] = double(count[k]) * (dx * dx)
 // One rounding of the exact count, for any dx. Adding up dx * dx along the
@@ -24,7 +25,8 @@
 //            sea cells, and the other outlet cells
 //   storage  none
 // The two sides are added up separately: the inputs do not use the counts, so a
-// cell that fails to reach a root shows up in the residual.
+// cell that fails to reach a root shows up in the residual. Both sums take the
+// cells in index order.
 
 #include <cstdint>
 #include <vector>

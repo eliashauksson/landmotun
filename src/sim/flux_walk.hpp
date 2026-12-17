@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <vector>
 
 #include "core/parallel.hpp"
 #include "sim/flow.hpp"
@@ -67,6 +68,19 @@ void walk_flux(const FlowRouting& routing, std::span<const std::uint32_t> piece,
         } else {
             q_in[r] += out;
             each(out, q_in[r]);
+        }
+    }
+}
+
+// Calls add(term) for the terms that the walks of the pieces wrote down, one list a
+// piece, in the order in which one walk of the whole stack meets them. For sums that
+// depend on their order.
+template <class Add>
+void add_in_walk_order(const std::vector<std::vector<double>>& terms, Add add) {
+    // The walk goes backwards, so the last piece comes first.
+    for (auto piece = terms.rbegin(); piece != terms.rend(); ++piece) {
+        for (const double term : *piece) {
+            add(term);
         }
     }
 }

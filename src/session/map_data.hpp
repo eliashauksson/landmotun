@@ -32,7 +32,8 @@ struct MapData {
     // are those of the config the map was generated from, or, after Load, of
     // the settings the snapshot gave: like config_text, not changed by editing
     // the panel. Its rain is world.forcing's. Of its routing only receiver,
-    // stack and max_lift_m are kept: the rest was only needed to make them.
+    // stack, stack_cuts and max_lift_m are kept: the rest was only needed to
+    // make them.
     std::shared_ptr<const GroundWater> water;
     LakeSummary lakes;  // of water->fill
 };

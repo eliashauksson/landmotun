@@ -46,7 +46,9 @@
 // and pending - taken goes on, as in FLUX. What arrives at a root of the stack
 // leaves the land: at a mouth cell it is added to the mouth's V (SOURCES,
 // sim/deltas.hpp), elsewhere it leaves the map. The sum over the roots is an output
-// of the rock ledger (sim/evolution.hpp).
+// of the rock ledger (sim/evolution.hpp). The walk runs a piece of the stack at a time
+// (sim/flow.hpp), and ROUNDING and what the lakes took are added in the order of one
+// walk.
 //   So the hand-over is one-way: the river carries all of it, whatever its slope, and
 // no land cell takes any. With deposition (g > 0) that is a shortcut: handed rock is
 // no part of the flux Q that the passes see, so rivers deposit less than g says, and
