@@ -3,8 +3,10 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <span>
 #include <stdexcept>
 
+#include "core/parallel.hpp"
 #include "core/units.hpp"
 
 namespace lm {
@@ -43,12 +45,14 @@ Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& f
     const auto count = result.upstream_cells.values();
     // Backwards, every cell comes before its receiver, so its count is complete
     // when it is passed on.
-    for (std::size_t s = routing.stack.size(); s > 0; --s) {
-        const std::uint32_t k = routing.stack[s - 1];
-        if (receiver[k] != k) {
-            count[receiver[k]] += count[k];
+    for_stack_pieces(routing, [&](std::size_t, std::span<const std::uint32_t> piece) {
+        for (auto it = piece.rbegin(); it != piece.rend(); ++it) {
+            const std::uint32_t k = *it;
+            if (receiver[k] != k) {
+                count[receiver[k]] += count[k];
+            }
         }
-    }
+    });
 
     const double cell_m2 = dx * dx;
     const double rain_m_per_s = rain_m_per_yr / seconds_per_year;
@@ -56,12 +60,16 @@ Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& f
     result.discharge_m3_s = Field2D<double>(nx, ny, dx, x0, y0);
     const auto area = result.area_m2.values();
     const auto discharge = result.discharge_m3_s.values();
+    parallel_for(receivers.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t k = begin; k < end; ++k) {
+            area[k] = static_cast<double>(count[k]) * cell_m2;
+            discharge[k] = area[k] * rain_m_per_s;
+        }
+    });
     const auto sea = fill.sea.values();
     CompensatedSum to_sea;
     CompensatedSum off_edges;
     for (std::size_t k = 0; k < receivers.size(); ++k) {
-        area[k] = static_cast<double>(count[k]) * cell_m2;
-        discharge[k] = area[k] * rain_m_per_s;
         result.water.inputs.add(rain_m_per_s * cell_m2);
         if (receiver[k] == k) {
             result.water.outputs.add(discharge[k]);
