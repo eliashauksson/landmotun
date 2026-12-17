@@ -190,7 +190,7 @@ Executed 2026-12-17 in one session, against the `main` that has 2b. What differs
 
 **`bits` does not guard the order of the terms**, though Risks says it does. With the lists added first to last, all 16 cases were still "same", and so were all tests as first written. The terms are powers of two, so a sum of terms of like size is exact in any order, and the report prints the limit with few digits. Two tests now use values of many magnitudes and fail when the order is wrong: "erosion adds up what it reports in the order of one walk" and "passing down is the walk of its rules, term for term". What the lakes took is a compensated sum, which came out the same in both orders, so no test holds its order; only the code does.
 
-Broken on purpose, each caught by at least two tests unless said: two pieces sharing a `Pass`; a piece that starts one cell late; terms added first to last; the lakes' room left out of the buffer's runs; the lowest flux taken from the first piece only (one test).
+Broken on purpose, all repeated on the final code in release, each caught by at least one test: two pieces sharing a `Pass`; every piece but the first starting one cell late; terms added first to last; the lakes' room left out of the buffer's runs (the test program crashes; a debug build has an assertion for it); the lowest flux taken from the first piece only.
 
 After `/simplify`: `detail::WalkTerms` is in `sim/walk_terms.hpp`, with a `Writer` for each piece that asserts its room; the erosion frees the held coefficients before it accounts; the large map of "a step over pieces of the stack…" runs one variant, not four.
 
@@ -223,6 +223,8 @@ After `/simplify`: `detail::WalkTerms` is in `sim/walk_terms.hpp`, with a `Write
 | 1024², closest, low, detail on | 2.8, 1.7 | 3.7, 1.9 |
 | 1024², the window stands still, closest, low, on | 0.110 s | 0.120 s |
 
+The rows with detail on at 4096² and 1024² are also the measurement of RARER, which was not changed. Of a picture's parts at 4096², the upload went from 0.48 to 0.36 s and the detail of the closest, low camera from 0.195 to 0.191 s; the step, the copy and the water were not measured apart, since `--frame-times` does not print them and `--smoke` plays a small map of its own.
+
 The fixed cameras' frame times at 4096² with detail on are the same within 2 %. The faster ones (detail off, and the whole map at 1024²) scatter between runs of one program, by up to 2.5 ms, and the differences between the two programs go both ways and stay within that. Not looked into: why the picture at 1024² low over the ground stands still 10 ms longer.
 
-**The second definitions by hand**: `check_step.py` on the default settings at 300 × 217 (4 pieces) after 100 kyr, with `g = 0` and `g = 0.5`, and `check_routing.py` on the same map, new and evolved: all match bit for bit. `check-64` has one piece.
+**The second definitions by hand**: `check_step.py` on the default settings at 300 × 217 (4 pieces) after 100 kyr, with `g = 0`, with `g = 0.5`, and with `n = 2` and `g = 0.5`, and `check_routing.py` on the same map, new and evolved: all match bit for bit. `check-64` has one piece.

@@ -429,21 +429,21 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     q_in.resize(surface.size());
     // Allocated before surface changes. Negative: the cell has not been solved.
     std::vector<double> held(law.g > 0.0 || law.g_sediment > 0.0 ? surface.size() : 0, -1.0);
-    const Problem problem{fill,
-                          routing,
-                          area_m2.values(),
-                          upstream_cells.values(),
-                          after_uplift.values(),
-                          sediment.values(),
-                          surface.values(),
-                          q_in,
-                          lakes,
-                          static_cast<std::uint32_t>(surface.nx()),
-                          surface.dx(),
-                          law,
-                          layers,
-                          held,
-                          river_cells};
+    Problem problem{fill,
+                    routing,
+                    area_m2.values(),
+                    upstream_cells.values(),
+                    after_uplift.values(),
+                    sediment.values(),
+                    surface.values(),
+                    q_in,
+                    lakes,
+                    static_cast<std::uint32_t>(surface.nx()),
+                    surface.dx(),
+                    law,
+                    layers,
+                    held,
+                    river_cells};
     for (std::size_t c = 0; c < problem.h.size(); ++c) {
         if (problem.stays(c)) {
             problem.h[c] = problem.h_up[c];
@@ -451,6 +451,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     }
     ErosionReport report;
     run_passes(problem, report);
+    problem.held = {};
     held = std::vector<double>();  // only the passes read it, and account needs room
     account(problem, report);
     return report;
