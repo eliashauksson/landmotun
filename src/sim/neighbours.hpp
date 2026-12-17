@@ -169,100 +169,84 @@ inline bool seed_flood(int nx, int ny, std::span<const double> height,
     return any_base;
 }
 
-// The surface a flood is making.
-struct FloodSurface {
-    int nx;
-    int ny;
-    std::span<const double> height;
-    std::span<double> level;
-    std::span<std::uint8_t> done;  // 1 once a cell's level is set
-
-    void set(std::uint32_t k, double to) const {
-        done[k] = 1;
-        level[k] = to;
-    }
-
-    // Whether a neighbour of the cell is not set.
-    bool neighbour_left(std::uint32_t k) const {
-        bool left = false;
-        for_neighbours(k, nx, ny, [&](std::uint32_t n) { left = left || done[n] == 0; });
-        return left;
-    }
-};
-
-// GROW (FLOODS above) from the cells of grown, which it empties. Those that then
-// had a neighbour not set go on the list waiting.
-inline void grow_all(const FloodSurface surface, std::vector<std::uint32_t>& grown,
-                     std::vector<std::uint32_t>& waiting) {
-    while (!grown.empty()) {
-        const std::uint32_t k = grown.back();
-        grown.pop_back();
-        const double from = surface.level[k];
-        bool left = false;
-        for_neighbours(k, surface.nx, surface.ny, [&](std::uint32_t n) {
-            if (surface.done[n] != 0) {
-                return;
-            }
-            if (surface.height[n] > from) {
-                surface.set(n, surface.height[n]);
-                grown.push_back(n);
-            } else {
-                left = true;
-            }
-        });
-        if (left) {
-            waiting.push_back(k);
-        }
-    }
-}
-
-// Runs a seeded flood (FLOODS above): sets the level of every cell the seeds
-// reach. lift(L) is the level of a neighbour whose ground is not above L.
-// queue_lifted says whether such a cell is queued, for which lift(L) must be
-// above L, or spread from at once, for which it must be L.
+// FLOODS above: sets level on every cell that is joined to base level. lift(L) is
+// the level of a neighbour whose ground is not above L: L itself, and the cell is
+// spread from at once, or more, and it is queued. Returns whether there is a
+// base-level cell.
 template <typename Lift>
-void run_flood(const FloodSurface surface, FloodQueue& queue, bool queue_lifted, Lift lift) {
+bool flood(int nx, int ny, std::span<const double> height, std::span<const std::uint8_t> sea,
+           std::span<const std::uint8_t> base, std::span<double> level, Lift lift) {
+    std::vector<std::uint8_t> done(height.size(), 0);  // 1 once a cell's level is set
+    FloodQueue queue;
+    if (!seed_flood(nx, ny, height, sea, base, level, done, queue)) {
+        return false;
+    }
     // Lists and not recursion, which would overflow the call stack on a long slope.
-    std::vector<std::uint32_t> level_cells;  // to spread from at the level taken
-    std::vector<std::uint32_t> grown;        // to grow from
+    std::vector<std::uint32_t> level_cells;  // to spread from, at the level taken
+    std::vector<std::uint32_t> grown;        // to grow from, all above it
     std::vector<std::uint32_t> waiting;      // grown from, with a neighbour then not set
 
-    const auto spread = [&](std::uint32_t k, double from) {
-        for_neighbours(k, surface.nx, surface.ny, [&](std::uint32_t n) {
-            if (surface.done[n] != 0) {
+    // Sets every neighbour of k that is above `from`, and calls lower(n) for each
+    // other one that is not set.
+    const auto set_higher = [&](std::uint32_t k, double from, auto lower) {
+        for_neighbours(k, nx, ny, [&](std::uint32_t n) {
+            if (done[n] != 0) {
                 return;
             }
-            if (surface.height[n] > from) {
-                surface.set(n, surface.height[n]);
+            if (height[n] > from) {
+                done[n] = 1;
+                level[n] = height[n];
                 grown.push_back(n);
-                return;
+            } else {
+                lower(n);
             }
-            const double lifted = lift(from);
-            surface.set(n, lifted);
-            if (queue_lifted) {
-                queue.push(lifted, n);
+        });
+    };
+    const auto spread = [&](std::uint32_t k, double taken) {
+        set_higher(k, taken, [&](std::uint32_t n) {
+            done[n] = 1;
+            level[n] = lift(taken);
+            if (level[n] > taken) {
+                queue.push(level[n], n);
             } else {
                 level_cells.push_back(n);
             }
         });
+    };
+    const auto grow = [&](std::uint32_t k) {
+        bool neighbour_left = false;
+        set_higher(k, level[k], [&](std::uint32_t) { neighbour_left = true; });
+        if (neighbour_left) {
+            waiting.push_back(k);
+        }
+    };
+    const auto take_last = [](std::vector<std::uint32_t>& cells) {
+        const std::uint32_t k = cells.back();
+        cells.pop_back();
+        return k;
     };
 
     while (!queue.empty()) {
         const Queued lowest = queue.pop();
         spread(lowest.index, lowest.level);
         while (!level_cells.empty()) {
-            const std::uint32_t k = level_cells.back();
-            level_cells.pop_back();
-            spread(k, lowest.level);
+            spread(take_last(level_cells), lowest.level);
         }
-        grow_all(surface, grown, waiting);
+        while (!grown.empty()) {
+            grow(take_last(grown));
+        }
         for (const std::uint32_t k : waiting) {
-            if (surface.neighbour_left(k)) {
-                queue.push(surface.level[k], k);
+            bool neighbour_left = false;
+            for_neighbours(k, nx, ny, [&](std::uint32_t n) {
+                neighbour_left = neighbour_left || done[n] == 0;
+            });
+            if (neighbour_left) {
+                queue.push(level[k], k);
             }
         }
         waiting.clear();
     }
+    return true;
 }
 
 }  // namespace lm::detail

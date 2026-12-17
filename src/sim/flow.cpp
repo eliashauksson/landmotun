@@ -16,7 +16,6 @@
 namespace lm {
 namespace {
 
-using detail::FloodQueue;
 using detail::for_neighbours;
 
 void check_input(const Field2D<double>& z, const DepressionFill& fill) {
@@ -41,22 +40,7 @@ void check_input(const Field2D<double>& z, const DepressionFill& fill) {
 // the fill, since fill_and_route sets the rest while this runs.
 void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& sea_cells,
                         const Field2D<std::uint8_t>& base_level, Field2D<double>& s) {
-    const int nx = z.nx();
-    const int ny = z.ny();
-    const auto height = z.values();
-    const auto surface = s.values();
-
-    // 1 once a cell's s is set.
-    std::vector<std::uint8_t> done(z.size(), 0);
-    FloodQueue queue;
-    // All base-level cells are done before the first is taken from the queue,
-    // so none of them gets epsilon.
-    if (!detail::seed_flood(nx, ny, height, sea_cells.values(), base_level.values(), surface, done,
-                            queue)) {
-        throw std::invalid_argument("route_flow: the fill has no base-level cell");
-    }
-
-    detail::run_flood({nx, ny, height, surface, done}, queue, true, [](double level) {
+    const auto lift = [](double level) {
         const double lifted = level + routing_epsilon_m;
         // Without this, the cells would not drain.
         if (!(lifted > level)) {
@@ -64,7 +48,11 @@ void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& s
                 "route_flow: the heights are too large for routing_epsilon_m");
         }
         return lifted;
-    });
+    };
+    if (!detail::flood(z.nx(), z.ny(), z.values(), sea_cells.values(), base_level.values(),
+                       s.values(), lift)) {
+        throw std::invalid_argument("route_flow: the fill has no base-level cell");
+    }
 }
 
 // Sets each cell's receiver: see RECEIVER in the header.

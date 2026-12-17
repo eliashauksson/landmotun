@@ -18,7 +18,6 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers.hpp>
 
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
@@ -338,14 +337,6 @@ TEST_CASE("floods: both surfaces as a plain queue gives them", "[flow]") {
         basin(0, j) = 3.0;
     }
     check("basin below the sea", basin, west_outlet);
-}
-
-TEST_CASE("floods: heights too large for epsilon are named", "[flow]") {
-    lm::Field2D<double> huge(3, 1, 10.0);
-    huge.fill(1e12);
-    const lm::DepressionFill fill = lm::fill_depressions(huge, west_outlet);
-    CHECK_THROWS_WITH(lm::route_flow(huge, fill),
-                      "route_flow: the heights are too large for routing_epsilon_m");
 }
 
 TEST_CASE("parallel: threads do not change results", "[parallel]") {

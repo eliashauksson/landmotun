@@ -12,7 +12,6 @@
 namespace lm {
 namespace {
 
-using detail::FloodQueue;
 using detail::for_neighbours;
 
 // Calls visit(index) for every outlet cell, once each.
@@ -91,22 +90,14 @@ DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& b
 }
 
 void flood_filled(const Field2D<double>& z, DepressionFill& result) {
-    const int nx = z.nx();
-    const int ny = z.ny();
     const auto height = z.values();
     const auto filled = result.filled.values();
     const auto sea = result.sea.values();
-    const auto base = result.base_level.values();
     const auto count = static_cast<std::uint32_t>(z.size());
 
-    // 1 once a cell's water surface is set.
-    std::vector<std::uint8_t> done(z.size(), 0);
-    FloodQueue queue;
-    detail::seed_flood(nx, ny, height, sea, base, filled, done, queue);
-
     // A neighbour no higher than the level is flooded to it.
-    detail::run_flood({nx, ny, height, filled, done}, queue, false,
-                      [](double level) { return level; });
+    detail::flood(z.nx(), z.ny(), height, sea, result.base_level.values(), filled,
+                  [](double level) { return level; });
 
     const auto depth = result.lake_depth.values();
     for (std::uint32_t k = 0; k < count; ++k) {
