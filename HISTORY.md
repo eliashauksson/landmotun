@@ -826,3 +826,22 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `prepare_step` 61 lines (57). No source file it changed is over 600.
   - Models: plan Fable/high, execute Opus 5.5, advisor on. Review rounds before approval: 1. Fixes needed after merge: (filled in later).
   - Not checked: a system with huge pages off, running on battery, the app by eye.
+- Speed 2b (floods that queue only what needs an order; M4d, the second of speed step 2's three steps): approved 2026-12-17, with one figure of the plan missed. 623 tests (623 before; one case replaced another). No simulation result, config key, snapshot or shader change: 16 of 16 cases of `speed_compare.py bits` the same as `main` from before 2a.
+  - **Built:** `detail::flood` and its rule, FLOODS, in `sim/neighbours.hpp`: a neighbour whose ground is above the level it is reached at takes its ground and is grown from at once, and a grown cell is queued only if a neighbour is still unset at the end of the round. `fill_depressions` and the routing surface both call it, each with its own lift. `sim/flow.hpp` states the routing surface as the one solution of its equations. The case "floods: both surfaces as a plain queue gives them" holds both against plain-queue floods.
+  - **Measured** (release, mains, medians of three, new over 2a):
+
+    | | Fill | Routing | Figure | Whole run | Peak memory |
+    |---|---|---|---|---|---|
+    | new 4096², 5 steps | 0.473 | 0.538 | 0.65 | 0.896 | 1.018 |
+    | new 4096², 1 step | 0.506 | 0.608 | 0.65 | 0.901 | 0.987 |
+    | evolved 4096², 5 steps | 0.293 | 0.381 | 0.40 | 0.760 | 0.999 |
+    | evolved 1024², 20 steps | 0.393 | 0.434 | 0.40 | 0.821 | 0.997 |
+    | 1024² with `g = 1`, 10 steps | 0.746 | 0.757 | none | 0.963 | 0.932 |
+
+    A step at 4096² on a new map 4.31 and 3.85 s. Peak memory at most 2.2 % above the `main` of before 2a.
+  - **Missed:** "routing" on the evolved 1024² world. Over half the cells of evolved land wait once and have their neighbours looked at again, as the rule asks, and little queue work is left at that size. Starting the surface as a copy of the ground gained 3 to 5 % and was not kept.
+  - **Plan changes during execute** (`docs/plans/speed2b-plan.md`, Execute notes): one pass in place of the outer loop; one function for both floods; the test's stepped map is 128², not 256² (54 s in debug).
+  - **Checks:** debug, release and tsan presets; the rule broken on purpose in three ways, each caught by the new case. **Reviews:** `/code-review high` twice, the second on the final form of the loop, no findings; `/simplify`: one entry point, the growing rule written once.
+  - **Size:** `flood` 74 lines (new): taking its scans out would mean passing most of its state. No source file it changed is over 600.
+  - Models: plan Fable/high, execute Opus 5.5, advisor on. Review rounds before approval: 1. Fixes needed after merge: (filled in later).
+  - Not checked: the app (its figures come with 2c).
