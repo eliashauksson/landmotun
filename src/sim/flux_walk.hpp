@@ -7,9 +7,7 @@
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
-#include <memory>
 #include <span>
-#include <vector>
 
 #include "core/parallel.hpp"
 #include "sim/flow.hpp"
@@ -72,49 +70,5 @@ void walk_flux(const FlowRouting& routing, std::span<const std::uint32_t> piece,
         }
     }
 }
-
-// What the walks of the pieces write down for a sum that depends on its order: each
-// piece's terms, in the order in which its walk meets them.
-class WalkTerms {
-public:
-    // Room for per_cell terms a cell and per_group terms a group of lakes.
-    WalkTerms(const FlowRouting& routing, const LakeGroups& lakes, std::size_t per_cell,
-              std::size_t per_group) {
-        std::size_t cells = 0;
-        for (std::size_t i = 0; i < routing.pieces(); ++i) {
-            const auto groups = std::ranges::lower_bound(lakes.first_at, cells);
-            begins_.push_back(per_cell * cells +
-                              per_group * static_cast<std::size_t>(groups - lakes.first_at.begin()));
-            cells += routing.piece(i).size();
-        }
-        begins_.push_back(per_cell * cells + per_group * lakes.exit.size());
-        ends_.assign(begins_.begin(), begins_.end() - 1);
-        // Left unset: a walk writes a term before it is read.
-        terms_ = std::make_unique_for_overwrite<double[]>(begins_.back());
-    }
-
-    // Where the walk of piece i writes its first term; after its last, it says so.
-    double* begin(std::size_t i) { return terms_.get() + begins_[i]; }
-    void finish(std::size_t i, const double* end) {
-        ends_[i] = static_cast<std::size_t>(end - terms_.get());
-        assert(ends_[i] <= begins_[i + 1]);
-    }
-
-    // Calls add(term) for every term, in the order in which one walk of the whole stack
-    // meets them: it goes backwards, so the last piece comes first.
-    template <class Add>
-    void add_in_walk_order(Add add) const {
-        for (std::size_t i = ends_.size(); i > 0; --i) {
-            for (std::size_t t = begins_[i - 1]; t < ends_[i - 1]; ++t) {
-                add(terms_[t]);
-            }
-        }
-    }
-
-private:
-    std::vector<std::size_t> begins_;  // one more than there are pieces
-    std::vector<std::size_t> ends_;
-    std::unique_ptr<double[]> terms_;
-};
 
 }  // namespace lm::detail

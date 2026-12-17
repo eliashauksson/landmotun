@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <stdexcept>
-#include <vector>
 
 #include "sim/flux_walk.hpp"
 
@@ -27,32 +26,34 @@ RiverCells find_river_cells(const DepressionFill& fill, const Field2D<double>& a
     return out;
 }
 
+// ROUNDING: one term a cell, and three at an exit. What a group took: one.
+PassingSpace::PassingSpace(const FlowRouting& routing, const LakeGroups& lakes)
+    : rounding(routing, lakes, 1, 3), taken(routing, lakes, 0, 1) {}
+
 PassedDown pass_down(const HandOver& hand_over, const FlowRouting& routing, LakeGroups& lakes,
                      RiverMouths& mouths, std::span<double> q, PassingSpace& space,
                      double dx_m) {
     detail::start_flux(lakes, q);
     for_stack_pieces(routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
-        double* term = space.rounding.begin(i);
-        double* lake_term = space.taken.begin(i);
+        detail::WalkTerms::Writer rounding(space.rounding, i);
+        detail::WalkTerms::Writer lake_taken(space.taken, i);
         detail::walk_flux(
             routing, piece, lakes, q,
             [&hand_over](std::uint32_t c) { return hand_over.handed[c]; },
             [&](std::size_t g) {
                 const double left = lakes.capacity[g] - lakes.river[g];
-                *term++ = half_spacing(left);
+                rounding.add(half_spacing(left));
                 return left;
             },
             [&](std::size_t g, double taken) {
                 const double river = lakes.river[g] + taken;
                 lakes.river[g] = std::min(lakes.capacity[g], river);
-                *term++ = half_spacing(river);
-                *lake_term++ = taken;
+                rounding.add(half_spacing(river));
+                lake_taken.add(taken);
             },
-            [&term](double out, double sum) {
-                *term++ = half_spacing(out) + half_spacing(sum);
+            [&rounding](double out, double sum) {
+                rounding.add(half_spacing(out) + half_spacing(sum));
             });
-        space.rounding.finish(i, term);
-        space.taken.finish(i, lake_term);
     });
     double rounding_m = hand_over.rounding_m;  // a bound, so a plain sum is enough
     space.rounding.add_in_walk_order([&rounding_m](double term) { rounding_m += term; });

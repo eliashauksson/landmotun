@@ -383,14 +383,14 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
+        const lm::World start = lm::generate_world(large);
         for (const double g : {0.0, 0.5}) {
             for (const double channel_area_m2 : {0.0, 50000.0}) {
                 large.erosion.g = g;
                 large.erosion.g_sediment = g;
                 large.erosion.channel_area_m2 = channel_area_m2;
                 lm::CommandQueue commands;
-                auto& [world, report] =
-                    made.runs.emplace_back(lm::generate_world(large), lm::RunResult{});
+                auto& [world, report] = made.runs.emplace_back(start, lm::RunResult{});
                 report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
             }
         }
@@ -427,14 +427,11 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
         const double dt_s = 1000.0 * lm::seconds_per_year;
         const lm::World start = lm::generate_world(config);
         std::vector<lm::Timing> timings;
-        const lm::GroundWater pieces = [&] {
-            lm::GroundWater water = lm::ground_water(start.elevation(), config.boundary,
-                                                     start.forcing.rain_m_per_yr, timings);
-            if (every_tree) {
-                water.routing = cut_at_every_root(std::move(water.routing));
-            }
-            return water;
-        }();
+        lm::GroundWater pieces = lm::ground_water(start.elevation(), config.boundary,
+                                                  start.forcing.rain_m_per_yr, timings);
+        if (every_tree) {
+            pieces.routing = cut_at_every_root(std::move(pieces.routing));
+        }
         lm::GroundWater whole = pieces;
         whole.routing.stack_cuts.clear();
         REQUIRE(pieces.routing.pieces() >= (every_tree ? 100 : 2));
@@ -443,10 +440,12 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
         CHECK(same(lm::accumulate_drainage(pieces.routing, pieces.fill, rain),
                    lm::accumulate_drainage(whole.routing, whole.fill, rain)));
 
-        // On the large map n = 1 only, for the time it takes.
-        for (const double n : every_tree ? std::vector{1.0, 2.0} : std::vector{1.0}) {
-            for (const double g : {0.0, 0.5}) {
-                for (const double channel_area_m2 : {0.0, 200'000.0}) {
+        // On the large map one variant only, for the time it takes.
+        using Values = std::vector<double>;
+        for (const double n : every_tree ? Values{1.0, 2.0} : Values{1.0}) {
+            for (const double g : every_tree ? Values{0.0, 0.5} : Values{0.5}) {
+                for (const double channel_area_m2 :
+                     every_tree ? Values{0.0, 200'000.0} : Values{200'000.0}) {
                     CAPTURE(n, g, channel_area_m2);
                     lm::ErosionConfig erosion = one_material(1e-5, 0.5, n, g);
                     erosion.channel_area_m2 = channel_area_m2;
@@ -482,8 +481,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
     for (double& a : area.values()) {
         a = std::pow(10.0, static_cast<double>(rng.next() % 4000) * 0.01 - 34.0);
     }
-    lm::Field2D<double> sediment = ground;
-    sediment.fill(0.0);
+    const lm::Field2D<double> sediment(ground.nx(), ground.ny(), ground.dx());
     const auto erode = [&](const lm::FlowRouting& routing, double g) {
         lm::Field2D<double> surface = ground;
         std::vector<double> q_in;

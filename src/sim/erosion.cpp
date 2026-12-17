@@ -11,6 +11,7 @@
 #include "core/config.hpp"
 #include "core/ledger.hpp"
 #include "sim/flux_walk.hpp"
+#include "sim/walk_terms.hpp"
 
 namespace lm {
 
@@ -329,21 +330,20 @@ void run_passes(const Problem& p, ErosionReport& report) {
 
 // What the final heights say: the flux that leaves, the volumes and ROUNDING.
 void account(const Problem& p, ErosionReport& report) {
-    detail::WalkTerms rounding(p.routing, p.lakes, 1, 1);  // one a call of each
+    detail::WalkTerms terms(p.routing, p.lakes, 1, 1);  // one a call of each
     std::vector<double> lowest(p.routing.pieces());
     detail::start_flux(p.lakes, p.q_in);
     for_stack_pieces(p.routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
-        double* term = rounding.begin(i);
+        detail::WalkTerms::Writer rounding(terms, i);
         double lowest_flux_m = 0.0;
         accumulate_flux(p, piece, [&](double out, double sum) {
-            *term++ = half_spacing(out) + half_spacing(sum);
+            rounding.add(half_spacing(out) + half_spacing(sum));
             lowest_flux_m = std::min(lowest_flux_m, out);
         });
-        rounding.finish(i, term);
         lowest[i] = lowest_flux_m;
     });
     double rounding_m = 0.0;  // a bound, so a plain sum is enough
-    rounding.add_in_walk_order([&rounding_m](double term) { rounding_m += term; });
+    terms.add_in_walk_order([&rounding_m](double term) { rounding_m += term; });
     report.lowest_flux_m = std::ranges::min(lowest);
     CompensatedSum delivered_m;
     CompensatedSum eroded_m;
@@ -451,6 +451,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     }
     ErosionReport report;
     run_passes(problem, report);
+    held = std::vector<double>();  // only the passes read it, and account needs room
     account(problem, report);
     return report;
 }

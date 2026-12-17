@@ -69,8 +69,8 @@
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
-#include "sim/flux_walk.hpp"
 #include "sim/lakes.hpp"
+#include "sim/walk_terms.hpp"
 
 namespace lm {
 
@@ -115,9 +115,7 @@ struct PassingSpace {
     detail::WalkTerms rounding;
     detail::WalkTerms taken;
 
-    PassingSpace(const FlowRouting& routing, const LakeGroups& lakes)
-        // ROUNDING: one term a cell, and three at an exit. What a group took: one.
-        : rounding(routing, lakes, 1, 3), taken(routing, lakes, 0, 1) {}
+    PassingSpace(const FlowRouting& routing, const LakeGroups& lakes);
 };
 
 // PASSING DOWN. routing is that of the ground at the start of the step. Adds to

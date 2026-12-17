@@ -173,8 +173,8 @@ bool water_fits(const GroundWater& water, const Field2D<double>& ground,
     return water.boundary == boundary && same_grid(water.fill.filled, ground);
 }
 
-// A step that only its erosion's passes can still refuse: its amounts, the water
-// of its start and the working space.
+// A step ready for apply_step: its amounts, the water of its start and the working
+// space.
 struct PreparedStep {
     StepAmounts amounts;
     const GroundWater* handed = nullptr;  // the caller's water, if it fits
@@ -232,7 +232,7 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
     }
 }
 
-// Step 0, with every refusal but that of the passes. Changes nothing in the world.
+// Step 0, with every refusal but those of apply_step. Changes nothing in the world.
 PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                           const ErosionConfig& erosion, const HillslopeConfig& hillslope,
                           const DeltaConfig& delta, const LandslideConfig& landslides,
@@ -257,8 +257,8 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     }
 
     // The working space is allocated here, so that running out of memory cannot
-    // stop a step half done. (What the erosion allocates itself, it does before
-    // anything of the world changes; it runs first.)
+    // stop a step half done. (The erosion's own and the hand-over's are allocated in
+    // apply_step, before anything of the world changes.)
     if (moves) {
         step.surface = world.elevation();
         step.space.resize(world.bedrock.size());
@@ -541,8 +541,7 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const Processes
     PreparedStep step =
         prepare_step(world, boundary, processes.erosion, processes.hillslope, processes.delta,
                      processes.landslides, dt_s, water, timings);
-    // Only the erosion and the space made after it can still throw, before anything
-    // has changed, so the world is changed whole or not at all.
+    // The world is changed whole or not at all: see apply_step.
     const StepReport report = apply_step(world, step, boundary, processes.erosion,
                                          processes.delta, processes.landslides, timings);
     world.time_s += dt_s;

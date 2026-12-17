@@ -16,6 +16,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/rng.hpp"
 #include "same_world.hpp"
 #include "sim/channels.hpp"
 #include "sim/diffusion.hpp"
@@ -513,13 +514,12 @@ TEST_CASE("passing down is the walk of its rules, term for term", "[sim][channel
     REQUIRE(routing.pieces() >= 2);
 
     Hands hands(start.river);
-    std::mt19937_64 random(3);
+    lm::Xoshiro256ss rng(3);
     // Of 17 magnitudes: a term is a power of two or two, so that a sum of terms of
     // like size is exact and the same in any order.
-    std::uniform_real_distribution<double> exponent(-16.0, 1.0);
     for (std::size_t c = 0; c < start.river.size(); ++c) {
         if (start.river[c] != 0) {
-            hands.over.add(c, std::pow(10.0, exponent(random)));
+            hands.over.add(c, std::pow(10.0, 17.0 * rng.uniform01() - 16.0));
         }
     }
     const lm::CellRise no_rise(0.0, world.uplift_factor, start.water.fill);
@@ -551,7 +551,9 @@ TEST_CASE("passing down is the walk of its rules, term for term", "[sim][channel
             const double rest = lakes.pending[g] - taken;
             q[c] = q[c] + rest;
             rounding_m += lm::half_spacing(rest) + lm::half_spacing(q[c]);
-            (rest > 0.0 ? filled : took_part) += taken > 0.0 ? 1 : 0;
+            if (taken > 0.0) {
+                ++(rest > 0.0 ? filled : took_part);
+            }
         }
         if (r != c) {
             const double out = q[c] + hands.handed[c];

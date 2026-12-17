@@ -182,4 +182,12 @@ python3 tools/python/run_beside.py build/release/bin/landmotun --frame-times --c
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Executed 2026-12-17 in one session, against the `main` that has 2b. What differs from the plan:
+
+**A piece's flux walk and its pass run in one task**, where the plan has two separate runs over the pieces. A tree's flux depends on nothing outside the tree, so the results are the same.
+
+**The lists of terms are one buffer, made before the world changes.** Built as planned, each piece had its own growing list. `/code-review high` found two faults in that: `pass_down` then took memory after uplift, erosion and creep had changed the world, so running out of it would have left a step half done, which `evolution.cpp` promises cannot happen; and each piece reserved room for every lake of the map. `detail::WalkTerms` (`sim/walk_terms.hpp`) is now one buffer of the exact size with a run for each piece, and a step makes the hand-over's (`PassingSpace`) right after the erosion's passes, before anything changes. For the size, `LakeGroups` has a new field, `first_at`: where in the stack each group starts.
+
+**`bits` does not guard the order of the terms**, though Risks says it does. With the lists added first to last, all 16 cases were still "same", and so were all tests as first written. The terms are powers of two, so a sum of terms of like size is exact in any order, and the report prints the limit with few digits. Two tests now use values of many magnitudes and fail when the order is wrong: "erosion adds up what it reports in the order of one walk" and "passing down is the walk of its rules, term for term". What the lakes took is a compensated sum, which came out the same in both orders, so no test holds its order; only the code does.
+
+Broken on purpose, each caught by at least two tests unless said: two pieces sharing a `Pass`; a piece that starts one cell late; terms added first to last; the lakes' room left out of the buffer's runs; the lowest flux taken from the first piece only (one test).

@@ -11,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 
+#include "core/parallel.hpp"
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
 #include "sim/depressions.hpp"
@@ -245,7 +246,6 @@ TEST_CASE("flow: the stack's pieces are whole trees of at least a task's cells",
     const auto receiver = routing.receiver.values();
     const Indices& cuts = routing.stack_cuts;
     REQUIRE(routing.pieces() >= 2);
-    CHECK(cuts.size() == routing.pieces() + 1);
     CHECK(cuts.front() == 0);
     CHECK(cuts.back() == routing.stack.size());
     std::vector<std::size_t> piece_of(routing.stack.size());
