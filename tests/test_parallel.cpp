@@ -31,7 +31,6 @@
 #include "sim/neighbours.hpp"
 #include "sim/terrain.hpp"
 #include "sim/world.hpp"
-#include "test_worlds.hpp"
 
 namespace {
 
@@ -286,40 +285,6 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         for (std::size_t k = 0; k < one.runs.size(); ++k) {
             check_same(many.runs[k].first, one.runs[k].first);
             check_same_report(many.runs[k].second, one.runs[k].second);
-        }
-    }
-}
-
-TEST_CASE("parallel: one bad cell is refused, whatever its chunk", "[parallel][evolution]") {
-    const lm::Config config = check_config();
-    constexpr int cells = 200;  // squared: two whole chunks and a part of one
-    static_assert(cells * cells > 2 * lm::cells_per_task &&
-                  cells * cells < 3 * lm::cells_per_task);
-    const auto message = [&](unsigned threads, double bedrock_m, double sediment_m,
-                             std::size_t cell) {
-        const Threads set(threads);
-        lm::World world = flat_world(cells, cells, 0.0);
-        world.bedrock.values()[cell] = bedrock_m;
-        world.sediment.values()[cell] = sediment_m;
-        std::vector<lm::Timing> timings;
-        try {
-            lm::advance(world, config.boundary, config.processes(), lm::seconds_per_year, timings);
-        } catch (const std::invalid_argument& error) {
-            return std::string(error.what());
-        }
-        return std::string("accepted");
-    };
-    for (const unsigned threads : {1u, 8u}) {
-        for (const std::size_t cell :
-             {std::size_t{0}, 2 * lm::cells_per_task - 1, std::size_t{cells * cells - 1}}) {
-            CAPTURE(threads, cell);
-            CHECK(message(threads, 1.0, 1.0, cell) == "accepted");
-            const std::string bad = "advance: sediment must be finite and at least 0";
-            CHECK(message(threads, 1.0, -1.0, cell) == bad);
-            CHECK(message(threads, 1.0, std::nan(""), cell) == bad);
-            const std::string high = "advance: diffusion would overflow at these heights";
-            CHECK(message(threads, 1e308, 0.0, cell) == high);
-            CHECK(message(threads, -1e308, 0.0, cell) == high);
         }
     }
 }

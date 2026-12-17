@@ -8,7 +8,8 @@ bits runs every case of bit_cases with both programs and compares what they leav
 each snapshot (all but the name of the program that wrote it, which is in
 program_version and in the first line of the config text), standard output (all but
 the times per stage and the "wrote" lines), standard error and the exit code. One
-line a case; exits with 1 if any differs.
+line a case; exits with 1 if any differs. Both programs get configs made from today's
+configs/default.toml, so it cannot compare across a change of the config keys.
 
 times runs each case of time_cases with both programs in turn, --repeats times, and
 prints the medians of the wall time, the stages, the peak memory and the page faults.
@@ -102,6 +103,7 @@ class BitCase:
     saves: list[str]
     inputs: Callable[[Path], None] = lambda folder: None
     refusal: str = ""  # what the error text must hold; empty: every command succeeds
+    reaches: str = ""  # a pattern in each command's output: that the case gets where it should
 
 
 def step_run(steps: int, *extra: object, save: str = "end.lmsnap", dt_yr: int = DT_YR) -> list[object]:
@@ -139,6 +141,10 @@ def bit_cases(old: Path, shared: Path) -> list[BitCase]:
         simple("one-rule", 10, channel_area_m2=0.0),
         simple("rivers-only", 10, diffusivity_m2_per_yr=0.0, sediment_slope=0.0),
         simple("closed", 10, west='"closed"', north='"closed"'),
+        BitCase("sweeps", config(sediment_slope=0.05, soft_rock_slope=0.1, hard_rock_slope=0.3),
+                [step_run(10)], ["end.lmsnap"], reaches="settling sweeps per step [1-9]"),  # fmt: skip
+        BitCase("substeps", config(diffusivity_m2_per_yr=10.0),
+                [step_run(10)], ["end.lmsnap"], reaches="substeps per step: [2-9]"),  # fmt: skip
         simple("large", 5, **sized(1024)),
         BitCase("command", config(),
                 [[*step_run(10), "--command", 4000, "uplift_m_per_yr", 0.002,
@@ -203,6 +209,8 @@ def run_bit_case(case: BitCase, program: Path, folder: Path) -> list[Outcome]:
             raise SystemExit(
                 f"{case.name}: {program} exited with {done.code}, not {expected}:\n{done.out}{done.err}"
             )
+        if not re.search(case.reaches, done.out):
+            raise SystemExit(f"{case.name}: '{case.reaches}' is not in the output:\n{done.out}")
         outcomes.append(done)
     return outcomes
 

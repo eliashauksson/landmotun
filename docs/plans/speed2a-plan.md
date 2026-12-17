@@ -201,4 +201,25 @@ python3 tools/python/run_beside.py build/release/bin/landmotun --smoke      # de
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Executed 2026-12-17, against `main` at 0c7ef18. Two things differ from the plan.
+
+**Large blocks are not aligned to 2 MiB.** Built as planned, the replaced `operator new` gained less than `glibc.malloc.hugetlb=1` does, which the plan's risks say to explain first. "uplift" took 1.2 to 1.5 s in 5 steps at 4096² against 0.24 to 0.29, and drainage and erosion were somewhat slower too. Variants preloaded under `main`'s `lmcli` (three runs each) showed why: `aligned_alloc` with `madvise` has the slow "uplift", and `malloc` with `madvise` on the whole huge pages inside the block has not. The likely cause is that arrays which all start at the same place of a huge page fall on the same sets of the cache; no cache counters were read (`perf` is not permitted here). So a block stays where `malloc` puts it. `aligned_alloc` without `madvise` did not have the slow "uplift", so it takes both. `tests/test_huge_pages.cpp` therefore checks the mapping's `hg` flag in `/proc/self/smaps` and not an address. In a run at 4096², 2.04 of 2.10 GB resident lay on huge pages (read with the aligned version).
+
+**No plain loop is threaded**, as none of the candidates takes 2 % of a step. Medians of three 5-step runs at 4096² with temporary timers, since removed; a step took 4.26 s on the new map and 6.12 s on the evolved one:
+
+| Candidate | New map, ms | % | Evolved, ms | % |
+|---|---|---|---|---|
+| landslides' set-up (`Slides`' constructor) | 71 | 1.7 | 74 | 1.2 |
+| `LandslideSpace`'s zero-fill | 58 | 1.4 | 58 | 1.0 |
+| `erode_and_deposit`'s first loop | 37 | 0.9 | 38 | 0.6 |
+| `find_river_cells` | 37 | 0.9 | 40 | 0.7 |
+| `World::elevation` | 27 | 0.6 | 27 | 0.4 |
+| `apply_diffusion`'s first loop | 20 | 0.5 | 21 | 0.3 |
+| `largest_height_after_uplift` | 18 | 0.4 | 19 | 0.3 |
+| copy into `after_uplift` | 16 | 0.4 | 16 | 0.3 |
+| `h_up[k] += rise(k)` | 15 | 0.4 | 15 | 0.2 |
+| `check_sediment` | 13 | 0.3 | 13 | 0.2 |
+
+Together they are 7.3 % of a step on the new map and 5.2 % on the evolved one. So `parallel.hpp` gets no rule on per-chunk results, and there is no loop to break. What else "setup" holds: `find_lake_groups` 62 ms (95 evolved), `rock_k_factor` 50 (threaded already), `find_river_mouths` 44, the overflow check 17, the zeroed `space` 11, `check_step_amounts` 9. Outside the candidates, `account` in `erosion.cpp` is the largest serial part seen: 467 ms a step, 803 evolved (11 and 13 %).
+
+Smaller: `speed_compare.py` needs the venv's numpy, through `lmio`, so it is not standard library only. The refusal cases refuse at the plan's values. The review found that no case of `bits` reached a settling sweep or a second substep, so it has two more, "sweeps" and "substeps", which stop the tool if a run does not get there: 16 cases.
