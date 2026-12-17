@@ -146,16 +146,16 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after speed 2b. Seconds. Fill runs beside routing and order (the receivers, donors and stack), so the stages add up to more than the wall time.
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after speed 2c. Seconds. Fill runs beside routing and order (the receivers, donors and stack), so the stages add up to more than the wall time.
 
 | Grid | Terrain | Fill | Routing | Order | Drainage | `route` wall time | Peak memory | Wall time before the speed steps (S28) |
 |---|---|---|---|---|---|---|---|---|
-| 512² | 0.026 | 0.017 | 0.017 | 0.004 | 0.002 | 0.05 | 31 MiB | 0.22 |
-| 1024² | 0.097 | 0.049 | 0.049 | 0.016 | 0.009 | 0.18 | 107 MiB | 0.91 |
-| 2048² | 0.43 | 0.15 | 0.16 | 0.058 | 0.037 | 0.74 | 412 MiB | 3.70 |
-| 4096² | 1.87 | 0.54 | 0.52 | 0.22 | 0.16 | 3.00 | 1.65 GiB | 15.42 |
+| 512² | 0.027 | 0.016 | 0.017 | 0.005 | 0.002 | 0.05 | 31 MiB | 0.22 |
+| 1024² | 0.096 | 0.052 | 0.051 | 0.015 | 0.007 | 0.18 | 107 MiB | 0.91 |
+| 2048² | 0.44 | 0.15 | 0.15 | 0.059 | 0.025 | 0.72 | 412 MiB | 3.70 |
+| 4096² | 1.87 | 0.55 | 0.53 | 0.22 | 0.10 | 2.96 | 1.65 GiB | 15.42 |
 
-- Terrain rows, the receivers and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
+- Terrain rows, the receivers, the drainage counts (one piece of the stack per task: PIECES OF THE STACK, `src/sim/flow.hpp`) and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
 - Both floods set a cell whose ground is above a neighbour's level without a queue, and queue only cells that still have a neighbour not set (FLOODS, `src/sim/neighbours.hpp`; speed 2b): tried in Python at 512² and 1024², 45 % (routing) and 30 % (fill) of the cells that are not base level on a new map, 5 to 11 % on evolved ones.
 - The queue is a radix heap. Before it, at 4096² (S20, `perf`), a binary heap took about 40 % of each flood.
 - The results alone take 18 bytes per cell (fill), 24 (routing) and 20 (drainage). `route` was not run at 16384²; scaled from 4096², it would peak at about 22 GiB (an estimate).

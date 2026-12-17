@@ -191,3 +191,38 @@ Executed 2026-12-17 in one session, against the `main` that has 2b. What differs
 **`bits` does not guard the order of the terms**, though Risks says it does. With the lists added first to last, all 16 cases were still "same", and so were all tests as first written. The terms are powers of two, so a sum of terms of like size is exact in any order, and the report prints the limit with few digits. Two tests now use values of many magnitudes and fail when the order is wrong: "erosion adds up what it reports in the order of one walk" and "passing down is the walk of its rules, term for term". What the lakes took is a compensated sum, which came out the same in both orders, so no test holds its order; only the code does.
 
 Broken on purpose, each caught by at least two tests unless said: two pieces sharing a `Pass`; a piece that starts one cell late; terms added first to last; the lakes' room left out of the buffer's runs; the lowest flux taken from the first piece only (one test).
+
+After `/simplify`: `detail::WalkTerms` is in `sim/walk_terms.hpp`, with a `Writer` for each piece that asserts its room; the erosion frees the held coefficients before it accounts; the large map of "a step over pieces of the stack…" runs one variant, not four.
+
+**Times**, final code, release, mains, medians of three, both builds in turn, new over old. The laptop's pace changes by a fifth within a day (2b's step: 3.26 to 3.29 s in single runs in the morning, 3.89 s here), so compare only within a pair.
+
+| | over 2b | over `main` from before 2a |
+|---|---|---|
+| a step at 4096², new map | 3.89 → 3.09 s, 0.795 | 5.54 → 2.95 s, 0.532 |
+| new-4096, 5 steps, wall | 0.835 | 0.582 |
+| evolved-4096, 5 steps, wall | 0.779 | 0.530 |
+| evolved-1024, 20 steps, wall | 0.745 | 0.603 |
+| deposition-1024, 10 steps, wall | 0.730 | 0.645 |
+| erosion, new-4096 / evolved-4096 | 0.381 / 0.467 | 0.381 / 0.455 |
+| hand-over | 0.306 / 0.413 | 0.293 / 0.399 |
+| drainage | 0.719 / 0.604 | 0.549 / 0.494 |
+| the three together | 0.40 / 0.46 (asked: 0.5 / 0.65) | 0.38 / 0.44 |
+| peak memory, largest of the cases | 1.046 | 1.048 |
+
+**The target of 2.7 s a step is missed** in this run, by 0.25 s against `main` and 0.39 s against 2b; two single runs the same morning gave 2.55 and 2.61 s. What holds the time: the floods 0.9 s side by side, "setup" 0.39, erosion 0.33, order 0.26, diffusion 0.26, deltas 0.15, hand-over 0.14, drainage 0.13, landslides 0.11.
+
+**The app** (`--frame-times`, three runs of `main` and of 2c in turn, medians):
+
+| | `main` | 2c |
+|---|---|---|
+| 4096², detail off: steps and pictures a second | 0.18, 0.17 | 0.32, 0.32 |
+| 4096², closest, low, detail on | 0.17, 0.15 | 0.29, 0.29 |
+| 4096², the window stands still for a picture, detail off / closest, low, on | 0.51 / 0.61 s | 0.40 / 0.49 s |
+| 4096², peak memory | 6.36 GiB | 6.54 GiB (1.028) |
+| 1024², detail off: steps and pictures a second | 4.0, 4.0 | 5.6, 5.6 |
+| 1024², closest, low, detail on | 2.8, 1.7 | 3.7, 1.9 |
+| 1024², the window stands still, closest, low, on | 0.110 s | 0.120 s |
+
+The fixed cameras' frame times at 4096² with detail on are the same within 2 %. The faster ones (detail off, and the whole map at 1024²) scatter between runs of one program, by up to 2.5 ms, and the differences between the two programs go both ways and stay within that. Not looked into: why the picture at 1024² low over the ground stands still 10 ms longer.
+
+**The second definitions by hand**: `check_step.py` on the default settings at 300 × 217 (4 pieces) after 100 kyr, with `g = 0` and `g = 0.5`, and `check_routing.py` on the same map, new and evolved: all match bit for bit. `check-64` has one piece.

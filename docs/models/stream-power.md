@@ -178,9 +178,11 @@ The default config, `g = 0`, from 200 to 50 m on three seeds to 5 Myr, and to 25
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config (with one material, before S33), after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion run on one thread. At `n = 2` the erosion stage is about 4× slower (S24). Since S29 (on battery, not comparable with the figures above), 300 steps at 512² take 20.1 s at `g = 0` and 30, 43 and 51 s at `g` = 0.1, 1 and 2, with about 4, 8 and 10 passes a step on average.
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads), default config (with one material, before S33), after the speed step, from 10-step runs: one step takes about 0.06 s at 512², 0.23 s at 1024² and 1.0 s at 2048². At 1024² the fill and the routing, which run side by side, take about 0.13 s of it, erosion 0.04 s, drainage 0.02 s and diffusion 0.013 s. Erosion, drainage and diffusion ran on one thread then. At `n = 2` the erosion stage is about 4× slower (S24). Since S29 (on battery, not comparable with the figures above), 300 steps at 512² take 20.1 s at `g = 0` and 30, 43 and 51 s at `g` = 0.1, 1 and 2, with about 4, 8 and 10 passes a step on average.
 
 With today's defaults (S43, `lmcli run`, generate included, mains power): 100 steps at 1024² take 37 s (66 s at `g = 1`), peak 0.3 GiB; 10 steps at 4096² take 89 s, of which creep's 6 substeps are 15 s, peak 2.9 GiB. AF2's default (the channel area and `D = 0.4`) takes 0.40 s a step at 1024², where the one before takes 0.30 s (each from its own land at 1 Myr, 20 steps, on mains, by turns): 0.06 s of it is the hand-over, the rest mostly slides and the river law.
+
+Since speed 2c (release, mains) erosion, its flux, the hand-over's walk and the drainage counts run on all threads, one piece of the stack per task (PIECES OF THE STACK, `src/sim/flow.hpp`): a piece is made of whole river trees, so the gain is smaller where one tree holds much of the map. With today's defaults, `lmcli run` with its start and one snapshot, medians of three: 100 steps at 1024² take 15 s (17 s at `g = 1`), peak 0.31 GiB; 10 steps at 4096² take 41 s, peak 3.2 GiB. Of a 4096² step of about 3 s on a new map, erosion is 0.33 s, the hand-over 0.14 s and drainage 0.13 s.
 
 ## References
 
