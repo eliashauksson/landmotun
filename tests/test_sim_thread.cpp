@@ -238,6 +238,7 @@ TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it
     REQUIRE(lm::hash_field(water.fill.lake_depth) == lm::hash_field(expected.fill.lake_depth));
     REQUIRE(lm::hash_field(water.routing.receiver) == lm::hash_field(expected.routing.receiver));
     REQUIRE(water.routing.stack == expected.routing.stack);
+    REQUIRE(water.routing.stack_cuts == expected.routing.stack_cuts);
     REQUIRE(lm::hash_field(water.drainage.area_m2) ==
             lm::hash_field(expected.drainage.area_m2));
     // The rest of the routing is not kept.

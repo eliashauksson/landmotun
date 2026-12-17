@@ -12,6 +12,7 @@
 #include "core/config.hpp"
 #include "core/units.hpp"
 #include "sim/erosion.hpp"
+#include "sim/flow.hpp"
 #include "sim/evolution.hpp"
 #include "sim/world.hpp"
 
@@ -80,6 +81,26 @@ inline lm::Config terrain_config() {
     config.climate.rain_m_per_yr = 1.0;
     config.uplift.rate_m_per_yr = 0.001;
     return config;
+}
+
+// The same terrain on 300 x 217 cells: more than one of the PIECES OF THE STACK.
+inline lm::Config large_terrain_config() {
+    lm::Config config = terrain_config();
+    config.map = {.width_m = 60000.0, .nx = 300, .ny = 217};
+    return config;
+}
+
+// The routing with each river tree a piece of its own.
+inline lm::FlowRouting cut_at_every_root(lm::FlowRouting routing) {
+    routing.stack_cuts.clear();
+    for (std::uint32_t at = 0; at < routing.stack.size(); ++at) {
+        const std::uint32_t k = routing.stack[at];
+        if (routing.receiver.values()[k] == k) {
+            routing.stack_cuts.push_back(at);
+        }
+    }
+    routing.stack_cuts.push_back(static_cast<std::uint32_t>(routing.stack.size()));
+    return routing;
 }
 
 // Raises the ground so that its lowest cell is 1 m above sea level: no sea, so

@@ -16,6 +16,7 @@
 #include "sim/depressions.hpp"
 #include "sim/flow.hpp"
 #include "sim/world.hpp"
+#include "test_worlds.hpp"
 
 namespace {
 
@@ -236,6 +237,41 @@ TEST_CASE("flow: every rule holds on generated terrain", "[flow]") {
     // The terrain must exercise both sea and lakes.
     CHECK(sea_cells > 0);
     CHECK(lake_cells > 0);
+}
+
+TEST_CASE("flow: the stack's pieces are whole trees of at least a task's cells", "[flow]") {
+    const lm::Config config = large_terrain_config();
+    const lm::FlowRouting routing = route(lm::generate_world(config).elevation(), config.boundary);
+    const auto receiver = routing.receiver.values();
+    const Indices& cuts = routing.stack_cuts;
+    REQUIRE(routing.pieces() >= 2);
+    CHECK(cuts.size() == routing.pieces() + 1);
+    CHECK(cuts.front() == 0);
+    CHECK(cuts.back() == routing.stack.size());
+    std::vector<std::size_t> piece_of(routing.stack.size());
+    Indices joined;
+    for (std::size_t i = 0; i < routing.pieces(); ++i) {
+        const auto piece = routing.piece(i);
+        REQUIRE_FALSE(piece.empty());
+        CHECK(receiver[piece.front()] == piece.front());
+        CHECK((i + 1 == routing.pieces() || piece.size() >= lm::cells_per_task));
+        for (const std::uint32_t c : piece) {
+            piece_of[c] = i;
+            joined.push_back(c);
+        }
+    }
+    CHECK(joined == routing.stack);
+    std::size_t in_other_piece = 0;
+    for (std::size_t c = 0; c < receiver.size(); ++c) {
+        in_other_piece += piece_of[receiver[c]] != piece_of[c] ? 1 : 0;
+    }
+    CHECK(in_other_piece == 0);
+
+    // Without cuts, as in a routing put together by hand, all is one piece.
+    lm::FlowRouting by_hand;
+    by_hand.stack = {2, 0, 1};
+    REQUIRE(by_hand.pieces() == 1);
+    CHECK(std::ranges::equal(by_hand.piece(0), by_hand.stack));
 }
 
 TEST_CASE("flow: a plane tilted east drains west", "[flow]") {

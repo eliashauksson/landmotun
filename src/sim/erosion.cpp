@@ -81,13 +81,13 @@ struct Problem {
     }
 };
 
-// FLUX of the heights h into q_in, with the capture of the lakes. each is that of
-// detail::walk_flux.
+// FLUX of the heights h into q_in, with the capture of the lakes, for one piece of the
+// stack. After detail::start_flux; each is that of detail::walk_flux.
 template <class Each>
-void accumulate_flux(const Problem& p, Each each) {
+void accumulate_flux(const Problem& p, std::span<const std::uint32_t> piece, Each each) {
     LakeGroups& lakes = p.lakes;
     detail::walk_flux(
-        p.routing, lakes, p.q_in, [&p](std::uint32_t c) { return p.h_up[c] - p.h[c]; },
+        p.routing, piece, lakes, p.q_in, [&p](std::uint32_t c) { return p.h_up[c] - p.h[c]; },
         [&lakes](std::size_t g) { return lakes.capacity[g]; },
         [&lakes](std::size_t g, double taken) { lakes.river[g] = taken; }, each);
 }
@@ -100,6 +100,16 @@ struct Pass {
     std::size_t bisected_cells = 0;
     std::size_t unconverged_cells = 0;
     std::size_t iterations = 0;
+
+    // The pass over the cells of both. No value depends on the order.
+    void join(const Pass& other) {
+        change_m = std::max(change_m, other.change_m);
+        finite = finite && other.finite;
+        clamped_cells += other.clamped_cells;
+        bisected_cells += other.bisected_cells;
+        unconverged_cells += other.unconverged_cells;
+        iterations += other.iterations;
+    }
 };
 
 // SLOPE EXPONENT's solves for one cell, one or two of them.
@@ -189,8 +199,8 @@ double equivalent_coefficient(const CellSolve& split, double h_up, double b, dou
     return ((h_up - b) - x) / (n == 1.0 ? x : std::pow(x, n));
 }
 
-// ONE PASS, with q_in as it is.
-Pass run_pass(const Problem& p) {
+// ONE PASS over one piece of the stack, with q_in as it is.
+Pass run_pass(const Problem& p, std::span<const std::uint32_t> piece) {
     const ErosionLaw& law = p.law;
     const bool direct = law.n == 1.0;
     // THE TWO MATERIALS: sediment's value minus bedrock's.
@@ -201,7 +211,7 @@ Pass run_pass(const Problem& p) {
     const std::uint32_t width = p.width;
 
     Pass pass;
-    for (const std::uint32_t c : p.routing.stack) {
+    for (const std::uint32_t c : piece) {
         if (p.stays(c)) {
             continue;
         }
@@ -278,11 +288,21 @@ double pass_tolerance(std::span<const double> h_up, double rise_m, double first_
 void run_passes(const Problem& p, ErosionReport& report) {
     const bool deposits = p.law.g > 0.0 || p.law.g_sediment > 0.0;
     double tolerance_m = 0.0;
+    std::vector<Pass> of_piece(p.routing.pieces());
     for (int number = 1; number <= max_deposition_passes; ++number) {
         if (deposits) {
-            accumulate_flux(p, [](double, double) {});
+            detail::start_flux(p.lakes, p.q_in);
         }
-        const Pass pass = run_pass(p);
+        for_stack_pieces(p.routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
+            if (deposits) {
+                accumulate_flux(p, piece, [](double, double) {});
+            }
+            of_piece[i] = run_pass(p, piece);
+        });
+        Pass pass;
+        for (const Pass& one : of_piece) {
+            pass.join(one);
+        }
         report.passes = number;
         report.clamped_cells = pass.clamped_cells;
         report.bisected_cells = pass.bisected_cells;
@@ -309,7 +329,8 @@ void run_passes(const Problem& p, ErosionReport& report) {
 // What the final heights say: the flux that leaves, the volumes and ROUNDING.
 void account(const Problem& p, ErosionReport& report) {
     double rounding_m = 0.0;  // a bound, so a plain sum is enough
-    accumulate_flux(p, [&](double out, double sum) {
+    detail::start_flux(p.lakes, p.q_in);
+    accumulate_flux(p, p.routing.stack, [&](double out, double sum) {
         rounding_m += half_spacing(out) + half_spacing(sum);
         report.lowest_flux_m = std::min(report.lowest_flux_m, out);
     });

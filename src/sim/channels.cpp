@@ -30,8 +30,9 @@ PassedDown pass_down(const HandOver& hand_over, const FlowRouting& routing, Lake
                      RiverMouths& mouths, std::span<double> q, double dx_m) {
     CompensatedSum lake_m;
     double rounding_m = hand_over.rounding_m;  // a bound, so a plain sum is enough
+    detail::start_flux(lakes, q);
     detail::walk_flux(
-        routing, lakes, q, [&hand_over](std::uint32_t c) { return hand_over.handed[c]; },
+        routing, routing.stack, lakes, q, [&hand_over](std::uint32_t c) { return hand_over.handed[c]; },
         [&](std::size_t g) {
             const double left = lakes.capacity[g] - lakes.river[g];
             rounding_m += half_spacing(left);

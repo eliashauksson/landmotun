@@ -128,17 +128,21 @@ void list_donors(FlowRouting& routing) {
     }
 }
 
-// Builds the stack: see STACK in the header. Braun & Willett describe it with
+// Builds the stack and its cuts: see STACK in the header. Braun & Willett describe it with
 // recursion, which would overflow the call stack on a long river.
 void order_stack(FlowRouting& routing) {
     const auto receiver = routing.receiver.values();
     const auto count = static_cast<std::uint32_t>(receiver.size());
     routing.stack.reserve(receiver.size());
+    routing.stack_cuts.assign(1, 0);
 
     std::vector<std::uint32_t> waiting;  // the next cell to take is at the back
     for (std::uint32_t root = 0; root < count; ++root) {
         if (receiver[root] != root) {
             continue;
+        }
+        if (routing.stack.size() - routing.stack_cuts.back() >= cells_per_task) {
+            routing.stack_cuts.push_back(static_cast<std::uint32_t>(routing.stack.size()));
         }
         waiting.push_back(root);
         while (!waiting.empty()) {
@@ -152,6 +156,7 @@ void order_stack(FlowRouting& routing) {
             }
         }
     }
+    routing.stack_cuts.push_back(count);
 }
 
 // RECEIVERS, DONORS and STACK of a routing whose surface is set.
