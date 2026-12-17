@@ -15,13 +15,14 @@
 //   gets v = z, and is grown from in turn.
 //   When there is nothing left to grow from, queue each grown cell that still has
 //   a neighbour that is not set.
-// Why a grown value is right: the ground is the least that either surface can be
-// at a cell above a neighbour's v. Why one set from L is right: no neighbour of
-// n has a v below L. One that is set would have been taken from the queue before
-// c and have set n: a cell grown in an earlier round was queued at its end, as n
-// was not set, and all grown in this round are above L. One that is not set
-// would lead, down its own way to base level, to a set cell below L beside a cell
-// that is not set, which would also have been taken before c.
+// Why a grown value is right: neither surface is ever below the ground, and a
+// cell whose ground is above a neighbour's v needs nothing more. Why one set from
+// L is right: no neighbour of n has a v below L. One that is set would have been
+// taken from the queue before c and have set n: a cell grown in an earlier round
+// was queued at its end, as n was not set, and all grown in this round are above
+// L. One that is not set would lead, down its own way to base level, to a set
+// cell below L beside a cell that is not set, which would also have been taken
+// before c.
 // Everything queued is above L, as FloodQueue needs.
 
 #include <algorithm>
