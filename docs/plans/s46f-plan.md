@@ -2,8 +2,10 @@
 
 Planned by: Fable, 2026-12-19 (the effort was not read in the session, `model-workflow.md` sets high; the advisor tool was on and was called)
 Approved by user: 2026-12-19
+Second round planned by: Fable, 2026-12-19 (the effort was not read in the session; no advisor)
+Second round approved by user: 2026-12-19
 
-One execute session.
+Two execute sessions. The first stopped (Execute notes). **The second reads "Second round" at the end first:** it replaces the first round's rule for the water depth, says what of the built work stays (all of it) and what is left to do.
 
 ## Goal
 
@@ -63,7 +65,7 @@ centres to the wet ones, a sixth on average. m is of the place alone, the same o
                                            where s' > 0; none where |s'| = 1
   cap    = L - shore_least_depth_m + shore_slope dx (1 - s') / s'       none where s' <= 0
   ground = min(max(S, floor), cap)
-  water depth = W - ground, at most 0 where s' <= 0
+  water depth = W - ground, at most 0 where s' <= 0      (replaced: Second round, Approach)
 ```
 
 What follows, and is tested:
@@ -73,7 +75,7 @@ What follows, and is tested:
 - **No step.** Floor and cap are L and none at `s' = 0` as they were at `s = 0`, and gone at `|s'| = 1`. `m` has no step (the noise has none), and `s` is as before.
 - **Corners.** In the square at a lake's corner three centres are shore cells and one is wet, so `s = fx fy`, counted from the corner opposite the wet one, and the moved line is the curve `fx fy = c` with `c = shore_shift m / (1 + shore_shift m)`. It cuts the corner off: from a point of a centre line with `fx < c` the normal meets no water in that square, and just past it the water is `c / fx` away. So beside a corner the shore leaves the line by up to a cell, and the right angle becomes a curve.
 - **Behind the line** the ground is no longer raised to L on the centre lines: it may lie below the lake by up to `shore_bank_slope dx shore_shift / (1 - shore_shift)` there (20 m on 100 m cells; in fact the free ground there is mostly within 0.5 m of L). In a square of four shore cells (`s = 0` all over) the ground was a flat at L where it was lower; now it is the free ground above that floor.
-- **Levels.** Holding still depends on the place and on S alone, so a vertex has the same ground, depth and level on every level below 0.
+- **Levels.** Holding still depends on the place and on S alone, so a vertex has the same ground, depth and level on every level below 0. (True of the vertices' values; that the shore drawn between them follows the line on every level was not, and is the Second round's subject.)
 - **Bounds.** The floor stays at or below L and the cap at or above `L - shore_least_depth_m`, so `surface_bound` (`src/detail/tile.cpp`) holds as it is.
 
 L and its division by the share of the weight keep using `s`, not `s'`.
@@ -244,3 +246,189 @@ At points, level -5, 16 boxes of 128 cells (`out/s46f/figures-*.txt`):
 Changes to existing cases: "a shore is at most half a cell...", "waters of two levels..." and "a lake too shallow..." ask for the bank's floor (`check_bank`) where they asked for L on a centre line. The last one counted raised points on the ring; none is raised there now, so it counts points whose free ground is below the lake. `low_bench_map` is a third map without free shore cells, so the count of 7 stays. "Water is held back at its edge" looks at a sample of the squares on large maps and at level -6, for time (29 s in debug), and asks for its count of held edges over all maps, since on the coasts of deep water the free ground makes every edge.
 
 Not done: tsan, `--check-shading`, `--smoke`, frame times, time per tile, `/simplify`, README, the user's look.
+
+# Second round: the depth a vertex carries at a held shore
+
+Plan session of 2026-12-19, after the stop above. Its probes are in `out/s46f/probe/` (not in git): `mesh.cpp` (the mesh of each level under several rules for the depth; the first round's probe is kept as `mesh-first.cpp`), `pic.cpp` (the mesh's water from above), `held.sh` and `lmcli-var*` (held cells with another shift or bank), results in `cand*.txt`, pictures in `pics/`.
+
+## Goal
+
+The shore that is drawn, between a level's vertices, follows the moved line on every level below 0, and a test looks at that mesh. Only the size of the water depth changes: the line, its noise, the bank, the ground and the drawn level stay as built, bit for bit.
+
+Decided, 2026-12-19:
+
+1. **Depth:** `min(W - ground, shore_edge_slope dx s')` where `s' < 1`, with `shore_edge_slope = 0.03` (Approach). Chosen from the probe.
+2. **Level:** as built, W where the depth is above 0, else the ground (Approach, The level).
+3. **Level -1 may look coarser** (user): one line and one rule for every level. Level -1 has two vertices a cell, so there a held shore is drawn in straight pieces half a cell long, off the grid but angular, and its shape changes a little on the way to levels -2 and -3 (`out/s46f/probe/pics/lakeA-sheet.png`, `lakeB-sheet.png`: before S46f, as built, and this rule at levels -1, -2, -3).
+4. **28.9 % of the shore cells held on a new map is accepted** (user; 19.7 % before S46f; after 100 kyr 12.7 %, 10.2 % before). Their means are off by 0.030 m rms and 0.26 m at most (before: 0.028 m and 0.56 m). `shore_shift` stays 0.5 and `shore_bank_slope` 0.2. Measured instead on the new map, level -5, 16 boxes: `shore_shift` 0.35 gives 26.2 % (11.4 % after 100 kyr), 0.25 gives 24.0 % (10.6 %), a bank of 1.0 gives 25.9 % (11.1 %, means off by 0.012 m rms). None comes back to 20 %: most of the rise is the moved line itself.
+
+## What the probe found
+
+For every edge of a level's mesh (east, north and each quad's diagonal) with water at one end only: where the straight line between the two vertices' depths is 0, which is where `terrain.frag` ends the water, against where the water of `at()` ends on that edge. In vertex spacings, mean over the edges. "Held" edges have the dry end's ground below the water (6144 at level -1, 215 757 at level -5), "free" are the rest (56 838 and 911 199). New default map (`out/s46g/new.lmsnap`), cells 1 to 510:
+
+| Rule for the depth (f = W - ground) | Held, level -1 | -2 | -3 | -4 | -5 | Free, level -1 | -3 | -5 |
+|---|---|---|---|---|---|---|---|---|
+| As built: 0 behind the line | 0.447 | 0.537 | 0.496 | 0.484 | 0.490 | 0.076 | 0.058 | 0.051 |
+| 0.2 dx s' behind, f ahead | 0.318 | 0.151 | 0.144 | 0.149 | 0.179 | 0.116 | 0.054 | 0.049 |
+| 1.0 dx s' behind, f ahead | 0.491 | 0.289 | 0.294 | 0.229 | 0.152 | 0.160 | 0.066 | 0.052 |
+| 0.03 dx s' behind, f ahead | 0.138 | 0.280 | 0.308 | 0.342 | 0.375 | 0.065 | 0.054 | 0.050 |
+| -\|f\| behind, f ahead | 0.205 | 0.310 | 0.219 | 0.194 | 0.204 | 0.076 | 0.058 | 0.051 |
+| f s' where f > 0 | 0.212 | 0.158 | 0.123 | 0.120 | 0.138 | 0.134 | 0.168 | 0.193 |
+| f clamp(4 s', -1, 1) where f > 0 | 0.187 | 0.161 | 0.124 | 0.120 | 0.138 | 0.074 | 0.066 | 0.076 |
+| min(f, 0.01 dx s') | 0.059 | 0.042 | 0.027 | 0.016 | 0.008 | 0.129 | 0.098 | 0.062 |
+| min(f, 0.02 dx s') | 0.061 | 0.043 | 0.028 | 0.016 | 0.009 | 0.086 | 0.061 | 0.053 |
+| **min(f, 0.03 dx s')** | **0.065** | **0.045** | **0.030** | **0.017** | **0.009** | **0.070** | **0.053** | **0.050** |
+| min(f, 0.05 dx s') | 0.090 | 0.050 | 0.034 | 0.020 | 0.011 | 0.065 | 0.048 | 0.048 |
+| min(f, 0.03 dx s' / (1 - \|s'\|)) | 0.084 | 0.053 | 0.032 | 0.018 | 0.010 | 0.064 | 0.051 | 0.050 |
+| Two values, f and s', each interpolated | 0.059 | 0.042 | 0.027 | 0.015 | 0.008 | 0.060 | 0.045 | 0.046 |
+
+- **Why the limit is on both sides.** The 0 between two vertices falls on the line only if the depth changes evenly across it. With a fall behind the line alone, the wet vertex keeps f, which has another size (under 1 m beside a fall of several metres at level -1, and the reverse at level -5), and the 0 falls beside a vertex again. With the limit on both sides the depth is `shore_edge_slope dx s'` on both, wherever the ground is further below W than that.
+- **Why 0.03.** A smaller slope takes the size from f on more wet vertices beside free shores, whose dry ends keep f, and those shores move towards the wet vertices (0.01: free 0.129 at level -1). A larger one leaves f in force beside held lines (0.05: held 0.090). 0.03 leaves the free shores as good as they are and comes within a tenth of two separate values, which would need a third texture and a shader change.
+- **Other maps,** 0.03, held at levels -1 to -5: seed 1 after 100 kyr 0.131, 0.051, 0.032, 0.019, 0.010; seed 2 after 25 kyr 0.078, 0.041, 0.027, 0.015, 0.008; seed 5 after 50 kyr 0.086, 0.045, 0.031, 0.017, 0.009; free edges as good as built or better on all. On seed 1 after 990 kyr the probe found no wet-dry edge in cells 1 to 510. 0.02 does better on their held edges at level -1 (0.094, 0.060, 0.072) and worse on the free ones.
+- **Along the grid.** Drawn water within 1/64 cell of a line between two shore cells' centres, in cell lengths of 21 410, levels -1 to -5: before S46f 1562, 1533, 1554, 1614, 1665 (lines over half: 398, 640, 754, 857, 939); as built 1572, 1008, 18, 0, 0 (400, 279, 0, 0, 0); this rule 0 at every level.
+- **The water's edge and its level.** With this rule the drawn water's edge lies below W on 6204 edges at level -1: by over 0.5 m on 1792, over 1 m on 405, 2.70 m at most. Level -2: 1.99 m at most; -3: 1.72 m; -4: 0.95 m; -5: 0.47 m. On free shores it is drawn above W, as S46b accepted: at level -1 on 56 778 edges, over 1 m on 7438, 3.83 m at most. After 100 kyr: below by 2.26 m at most, above by 7.08 m.
+
+## Conventions touched
+
+`docs/conventions.md`, Rendering:
+
+- **Detail is the ground finer than a cell:** where it says the tiles carry the water depth and the shader only reads them, add that the depth's size is made for the shader's interpolation and is not the water's depth near a shore (THE DRAWN SHORE).
+- **Five 3D rules exist twice:** not changed. `shaders/terrain.frag` changes in a comment only.
+- **What `--check-shading` covers:** not changed in wording.
+- **Parallel code:** the tsan preset is still to be run.
+- **Not touched:** frozen definitions, config keys, the snapshot, Python second definitions, `src/core`, `src/render`, `src/sim`, `src/session`.
+
+## Approach
+
+Header text for `ground.hpp` (reword freely, keep the content). THE SURFACE becomes:
+
+```
+THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
+  water depth = min(W - ground, shore_edge_slope dx s') where s' < 1, W - ground where
+                s' = 1; 0 where no touching square has a wet corner
+  drawn level = W where the water depth is above 0, else the ground.
+
+THE DRAWN SHORE. A tile carries the depth at its vertices, and water is drawn where the depth,
+interpolated straight between them, is above 0 (shaders/terrain.frag). The depth is above 0
+exactly where s' > 0 and the ground is below W. Its size is made for that interpolation, and
+within a cell of a shore cell it is not the water's depth: across the moved line it is
+shore_edge_slope dx s', which changes evenly from behind the line to ahead of it, so the 0
+between a dry vertex and a wet one falls on the line, on every level, as near as its vertices
+allow. Behind the line the ground may lie below W: were the depth 0 there, the drawn water
+would run on to the dry vertex and the shore go in steps along the vertices. With the limit
+on one side only, the two sides differ in size and the 0 falls beside a vertex again. Where
+the ground itself comes up through W ahead of the line, the depth is W - ground on both
+sides, as on a free shore. A dry vertex is drawn at its ground, so behind a held line the
+water's edge may be drawn below W, as on a free shore it is drawn above it.
+```
+
+What follows, and is tested:
+
+- **The sign is as built** at every point: above 0 exactly where `s' > 0` and `W - ground > 0`. So every case that asks where water is, and `lmcli detail`'s other lines, see no change.
+- **Nothing else changes:** `ground_m` and `level_m` have the bits of the built rule everywhere, so held cells, means, mounds and the tiles' bounds are as measured in Execute notes.
+- **Levels.** The depth is still of the place alone, so a vertex has the same depth on every level below 0.
+- **`s' = 1`** is only between wet centres. The depth jumps there from at most `shore_edge_slope dx` to `W - ground`; both are above 0, and only the sign is read. `s' / (1 - s')` would have no jump and is worse at level -1 (table).
+- **Where no touching square has a wet corner** the depth stays 0. A wet vertex's neighbours all have a W, so a 0 is never beside water.
+
+**The level.** A dry vertex keeps its ground as its drawn level, also where that is below W. Raising it to W would draw land at the lake's level out to the edge of the squares with a wet corner and leave a step there (the ground on those edges may be below W by the bank's fall), or need a second bank for the drawn level alone. What it costs is in the figures above, and it is less than free shores already show the other way. Water is lit flat, so the tilt does not show in the shading.
+
+### Alternatives dropped
+
+- **Two values in the tile** (`W - ground` and `s'`), the shader taking the smaller: exact, but a third texture, a shader change, a second copy for `--check-shading`, and one value does nearly as well.
+- **A fall behind the line only, the mirror, the products:** table.
+- **The level raised to W behind the line:** above.
+- **A smaller shift or a steeper bank** to hold fewer cells: decision 4.
+
+## Changes
+
+Order matters: step 1 is committed and built before step 2, so that "as built" and "after" come from one tool.
+
+1. **`apps/lmcli/detail_command.cpp`** (`points_beside_water`, `ShoreLines`' comments, the output line): the count is made on the level's mesh. Of the level's vertices on the line (k = 0 to per_cell - 1, as now), one counts if its depth is not above 0 and, for the next vertex across the line on either side, that vertex's depth d1 is above 0 and `spacing * -d0 / (d1 - d0) <= 1.0 / 64`, with d0 the line vertex's depth: the drawn shore is within 1/64 cell of the line. (From level -6 on a spacing is that short, and it is the old count.) The line reads `shore lines: the drawn water comes within 1/64 cell of N of M cell lengths between shore cells' centres; L lines over half, the longest straight run R cells`. Help text in `main.cpp`. Commit; build release; `cp build/release/bin/lmcli out/s46f/lmcli-built`. For "before S46f": `git worktree add out/s46f/before-tree 3a807da`, copy the new `detail_command.cpp` into it (it uses only `side` and `at`), build release there, `cp` its `lmcli` to `out/s46f/lmcli-before2`, remove the worktree.
+2. **`src/detail/ground.hpp`:** `inline constexpr double shore_edge_slope = 0.03;  // THE DRAWN SHORE: of the depth's limit across the line` with the SHORES constants ("None has a source" covers it; say in THE DRAWN SHORE or beside it that 0.01 to 0.05 were compared in S46f's plan). The header as above. `GroundPoint::water_depth_m`'s comment: the drawn water is where it is > 0; its size is THE DRAWN SHORE's.
+3. **`src/detail/ground.cpp`,** `at()`: the depth is `moved_s < 1.0 ? std::min(water - ground, shore_edge_slope * dx_m_ * moved_s) : water - ground`, and 0 where `water` is infinite, as now (today `std::min(water - ground, 0.0)` gives that 0; keep it explicit). No other line of `ground.cpp` changes.
+4. **`shaders/terrain.frag`,** the comment at the top: below level 0 a held shore can have its dry vertex below the water, so the water on that triangle slopes down to the land (THE DRAWN SHORE). Comment only.
+5. **Tests** (below).
+6. **Documents:** what the first round's Changes 6 lists and is not done (`README.md`, `src/io/settings_help.cpp` if it says where a held shore runs, `STATUS.md`, `HISTORY.md`, pictures of `docs/images/` if they change), with this round's additions:
+   - `docs/conventions.md`: the sentence above.
+   - `STATUS.md`, Known limits, under "The ground finer than a cell": the first round's entry, and: the depth in a tile is not the water's depth within a cell of a shore cell; level -1 draws a held shore in pieces half a cell long (accepted); behind a held line the water's edge is drawn below its level, with the figures above; 28.9 % of the shore cells are held on a new map (accepted), with decision 4's figures. `shore_edge_slope` has no source. Not yet checked: the user's look.
+   - `README.md`, the limit on the ground between the cells: lakes are drawn slightly smaller where a shore is held, and from afar such a shore is angular.
+   - `HISTORY.md`: two plan rounds and two execute sessions; "Plan changes during execute: the water depth, found by /code-review" and the model lines.
+
+## Numerics
+
+- No simulation code changes: ledger, snapshots and both Python checks are not affected.
+- **Bit for bit as built:** `ground_m`, `level_m` and `sand` at every point of every level; the depth where `s' = 1`, where `s = -1` and where no touching square has a wet corner; whether the depth is above 0, everywhere. Levels 0 and up, and detail off, as before S46f.
+- `shore_edge_slope` is metres of depth per metre on the ground; `dx s'` is metres across the line where s goes from 0 to 1 over a cell.
+- Only +, -, * and `std::min` are added, so REPRODUCIBLE holds.
+- **Budgets** as in the first round: a tile at most 1 ms on one thread; the change adds one product and one `min` a point.
+
+## Tests
+
+`tests/test_detail_shores.cpp`:
+
+- **"the drawn shore is the surface's on every level"** (new, written first and seen to fail on the built rule: break 6). On every map of `shore_maps()` at levels -1 to -5, in the squares with both a wet and a dry corner (a sample of them on the large maps and the finer levels, as "water is held back at its edge" takes, so that the case stays under about 30 s in debug): every edge of the level's mesh, east, north and each quad's north-west to south-east diagonal (PATCHES, `core/terrain_lod.hpp`), whose ends are one with `water_depth_m > 0` and one without.
+  - (a) `REQUIRE`: the dry end's depth is below 0.
+  - (b) t, the share of the edge from the wet end at which the straight line between the two depths is 0, against where the water of `at()` ends on the edge: the first of 8 equal steps from the wet end that is dry, then halved 16 times. The edge is "held" if the dry end's `ground_m` is below the wet end's `level_m`, else "free". `CHECK`, over all maps, per level: the mean of the differences' sizes over held edges is at most 0.15 at level -1, 0.08 at -2 and -3, 0.05 at -4 and -5; over free edges at most 0.10 at every level.
+  - Required: at least 50 held edges a level on `low_bench_map` and `shallow_margin_map` together, and 200 free edges a level over all maps. Too few at level -1: say so in Execute notes and require what there is, at least 20.
+  - Before fixing the bounds, print the means on the test maps with the rule built and put them into Execute notes. A held mean over 0.13 at level -1 or over 0.07 at a finer level: stop (Risks). Do not widen a bound to pass.
+- **"a held shore leaves the grid", "water is held back at its edge", "a held shore runs on the same line on every level":** pass unchanged.
+
+`tests/test_detail.cpp`:
+
+- **"water is level"** (the `REQUIRE` at line 453): at a point with water, the depth is `lowest - ground_m` where `moved_side` is 1, else `std::min(lowest - ground_m, lm::shore_edge_slope * dx * surface.moved_side(u, v))`.
+- **The two-levels case** (lines 803 to 810, the shore cells between two waters): the same `std::min` with the lower water's level in place of `0.0 - ground_m` and `30.0 - ground_m`. Its comment stays true: the depth is at or below `W - ground`.
+- **Unchanged:** every other case, among them "a vertex has the same ground on every level below 0" (it compares the depth too), all of `test_detail_tile.cpp` (it compares tiles with `detail_point`) and `test_detail_cache.cpp`. Name each change to a case in Execute notes, second round.
+
+Shown to fail once each, output appended to `out/s46f/breaks.txt`:
+
+6. The depth as built (`moved_s > 0.0 ? water - ground : std::min(water - ground, 0.0)`): (a), and (b) on held edges (probe: 0.45 to 0.54).
+7. The limit behind the line only: (b) on held edges from level -2 on (probe: 0.28 to 0.38).
+8. `shore_edge_slope = 1`: (b) on held edges.
+
+## Done when
+
+```
+# after Changes 1, before 2 (and lmcli-before2 from the worktree, Changes 1):
+cmake --build --preset release && cp build/release/bin/lmcli out/s46f/lmcli-built
+# after 2 to 5:
+echo '{}' | .claude/hooks/test-on-stop.sh; tail -5 build/debug/claude-stop-hook.log
+cmake --preset tsan && cmake --build --preset tsan && setarch -R ctest --preset tsan
+cmake --build --preset release
+out/s46f/measure.sh build/release/bin/lmcli after2 && diff out/s46f/figures-after.txt out/s46f/figures-after2.txt
+python3 tools/python/run_beside.py build/debug/bin/landmotun --check-shading
+python3 tools/python/run_beside.py build/release/bin/landmotun --check-shading
+python3 tools/python/run_beside.py build/release/bin/landmotun --smoke
+python3 tools/python/run_beside.py build/release/bin/landmotun --config out/s46g/1024.toml --frame-times
+python3 tools/python/run_beside.py build/release/bin/landmotun --config out/s46g/4096.toml --frame-times
+```
+
+Report:
+
+- **The diff of the figures:** only the `shore lines` lines differ. Any other line: the ground has changed, which this round must not do; stop.
+- **Along the grid:** the `shore lines` line on the new default map at levels -1 to -5, in 16 boxes of 128 cells, from `lmcli-before2`, `lmcli-built` and the new build. Expected, about (the probe counted the whole map, the boxes leave out the lines between them): before 1560, 1530, 1550, 1610, 1670 cell lengths; as built 1570, 1010, 18, 0, 0; after 0 at every level, with no line over half. Also after 100 kyr at levels -1 and -5.
+- **The two lakes:** hillshades of cells 229..242 x 294..307 and 164..177 x 178..191 from `lmcli-before` and the new build, side by side, as the first round asks. These are made from points and are the same as the first session's; say so.
+- **Held cells and mounds:** the figures of Execute notes stand (the diff shows it). They go into Known limits with decision 4.
+- **Time per tile, frame times, shading scenes:** as the first round's "Done when" says, with its stops.
+
+The user looks, release, 3D with detail on, at 512 cells: the two lakes from afar, where level -1 is drawn, and while zooming in; lake shores close up on a new map and after a run; a lake's outlet.
+
+Checks of `CLAUDE.md`: 2 not affected; 3 none changed (SHORES exists once; the shader's comment is not a copy of a rule); 4 `/code-review medium` on the whole step's diff against `main`, since the first session's review was cut short by its finding; 5 `/simplify` only if `git diff main --shortstat` shows over 500 changed lines; 6 as the first round names, and the new test case's function; 7 and 8 as under Documents.
+
+## Risks
+
+- **The test maps give other figures than the real ones.** Their lakes are 2 m deep with a bench 0.1 to 0.4 m above the water, so the limit is in force on most wet vertices beside a held line, which should help. If a held mean is over the stop value, stop and write Execute notes with the figures per map and level; do not change `shore_edge_slope` or the maps to pass.
+- **`--check-shading` fails or loses a shore branch.** Its reference leaves out pixels "on shore" by the depth's size (`shore_margin_m`, 1 mm in `apps/landmotun/shading_reference.cpp`); across a held line the depth now changes at 0.03, so that band is about 3 cm wide there. Pixel counts may move. A scene that fails is a finding: stop and report, do not change a margin.
+- **A use of the depth's size that I did not find.** `grep water_depth_m` shows signs only in `src`, `apps` and `shaders`, but for that margin and the mix between a vertex and its parent (`tile_vertex`, `terrain.vert`), which mixes it with the cells' true depth at level -1's parents; both ends have the same sign rule, and that is as built. If the execute session finds another use, stop.
+- **Level -1 looks wrong in the window** though the user accepted the pictures: the user decides at the review; a third plan round would change the noise, not this rule.
+- **Branch:** continue on `step/s46f-shore-sills`. `step/s46f-shore-sills-rest` (the worktree `out/s46f/breaks-tree`) is at the first session's last commit, without this round's plan; rebase it or leave it.
+- **Session order:** (1) the count, `lmcli-built` and `lmcli-before2`, their figures; (2) the new case, failing; (3) the rule, the two changed cases, the breaks; (4) the diff of the figures, tsan, the window runs, review; (5) documents. If the session ends inside (3) or (4), commit, write Execute notes and tell the user.
+
+## Out of scope
+
+- The moved line, its noise and its three sizes, `shore_shift`, `shore_bank_slope`, `shore_slope`, the floor, the cap, the ground, the drawn level.
+- A second value in the tiles, any change to the shaders' code, `src/render`, `src/core`, the tiles' bounds.
+- Everything the first round's Out of scope lists.
+- A committed study script: the probes stay in `out/s46f/probe/`.
+
+## Execute notes, second round
+
