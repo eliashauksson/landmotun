@@ -1,0 +1,222 @@
+// The line that a held shore runs on, and where water ends (SHORES and THE MOVED LINE,
+// detail/ground.hpp). The rest of SHORES is checked in test_detail.cpp.
+
+#include <algorithm>
+#include <cstddef>
+#include <limits>
+#include <optional>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/math.hpp"
+#include "core/rng.hpp"
+#include "detail/ground.hpp"
+#include "detail_maps.hpp"
+#include "detail_shores.hpp"
+
+namespace {
+
+// Two places a hair apart, with drawn water at the one and none at the other.
+struct Edge {
+    lm::vec2 water;
+    lm::vec2 dry;
+};
+
+bool has_water(const lm::DetailGround& surface, lm::vec2 at) {
+    return surface.at(at.x, at.y).water_depth_m > 0.0;
+}
+
+// Halves an edge whose ends are `apart` cells from each other down to 1e-9 cells.
+Edge narrowed(const lm::DetailGround& surface, Edge edge, double apart) {
+    for (; apart > 1e-9; apart /= 2.0) {
+        const lm::vec2 middle{(edge.water.x + edge.dry.x) / 2.0,
+                              (edge.water.y + edge.dry.y) / 2.0};
+        (has_water(surface, middle) ? edge.water : edge.dry) = middle;
+    }
+    return edge;
+}
+
+// The distance to the first water from a point along a normal of length 1, within one cell:
+// the last dry place before it, so exactly 0 where water stands right beside the point.
+std::optional<double> distance_to_water(const lm::DetailGround& surface, lm::vec2 from,
+                                        lm::vec2 normal) {
+    constexpr int steps = 64;
+    const auto place = [&](int k) {
+        const double t = static_cast<double>(k) / steps;
+        return lm::vec2{from.x + t * normal.x, from.y + t * normal.y};
+    };
+    for (int k = 1; k <= steps; ++k) {
+        if (has_water(surface, place(k))) {
+            const Edge edge = narrowed(surface, {place(k), place(k - 1)}, 1.0 / steps);
+            return (edge.dry.x - from.x) * normal.x + (edge.dry.y - from.y) * normal.y;
+        }
+    }
+    return std::nullopt;
+}
+
+// What the shoreline does beside lines between two neighbouring shore cells' centres.
+struct HeldLines {
+    int lines = 0;         // where the free ground is below the water along most of it
+    int followed = 0;      // of them, those with water on the normal of half the points
+    int away = 0;          // points with none on their normal: the shore has turned off
+    int on_the_line = 0;   // points with water right beside the line
+    double least_change = std::numeric_limits<double>::infinity();  // along a followed line
+};
+
+// Adds the line from a cell's centre to the next one along x or y, seen towards `normal`.
+void add_line(const DetailMap& map, const lm::DetailGround& surface, lm::CellIndex cell,
+              lm::CellIndex along, lm::CellIndex normal, HeldLines& found) {
+    const lm::CellIndex next{cell.i + along.i, cell.j + along.j};
+    const auto is_shore = [&](lm::CellIndex c) {
+        return map.ground.in_bounds(c.i, c.j) && !is_wet(map, c) && map.wet_within(c.i, c.j, 1);
+    };
+    const auto wet_beside = [&](lm::CellIndex c) {
+        return map.wet_within(c.i + normal.i, c.j + normal.j, 0);
+    };
+    if (!is_shore(cell) || !is_shore(next) || !(wet_beside(cell) || wet_beside(next))) {
+        return;
+    }
+    constexpr int points = 16;
+    const double level_m = held_level(map, cell).value();  // one lake on these maps
+    const auto place = [&](int k) {
+        const double t = (k + 0.5) / points;
+        return lm::vec2{cell.i + t * along.i, cell.j + t * along.j};
+    };
+    int below = 0;
+    for (int k = 0; k < points; ++k) {
+        below += surface.free_ground(place(k).x, place(k).y) < level_m ? 1 : 0;
+    }
+    if (below < 12) {
+        return;
+    }
+    ++found.lines;
+    int with_water = 0;
+    double least = std::numeric_limits<double>::infinity();
+    double most = 0.0;
+    for (int k = 0; k < points; ++k) {
+        const std::optional<double> distance = distance_to_water(
+            surface, place(k), {static_cast<double>(normal.i), static_cast<double>(normal.j)});
+        if (!distance) {
+            ++found.away;
+            continue;
+        }
+        ++with_water;
+        found.on_the_line += *distance > 0.0 ? 0 : 1;
+        least = std::min(least, *distance);
+        most = std::max(most, *distance);
+    }
+    if (with_water >= points / 2) {
+        ++found.followed;
+        found.least_change = std::min(found.least_change, most - least);
+    }
+}
+
+}  // namespace
+
+TEST_CASE("a held shore leaves the grid", "[detail][shores]") {
+    for (const DetailMap& map : {low_bench_map(), shallow_margin_map()}) {
+        CAPTURE(map.ground.nx());
+        const lm::DetailGround surface = over_map(map, -5);
+        HeldLines found;
+        for (int j = 0; j < map.ground.ny(); ++j) {
+            for (int i = 0; i < map.ground.nx(); ++i) {
+                for (const int side : {-1, 1}) {
+                    add_line(map, surface, {i, j}, {1, 0}, {0, side}, found);
+                    add_line(map, surface, {i, j}, {0, 1}, {side, 0}, found);
+                }
+            }
+        }
+        CHECK(found.lines >= 20);
+        CHECK(found.on_the_line == 0);
+        // A metre on these cells, which still looks straight: this proves only that the shore
+        // is off the line between the centres.
+        CHECK(found.least_change >= 0.01);
+        CHECK(found.followed >= 10);
+        CHECK(found.away >= 4);
+    }
+}
+
+TEST_CASE("water is held back at its edge", "[detail][shores]") {
+    int held = 0;
+    for (const DetailMap& map : shore_maps()) {
+        CAPTURE(map.ground.nx(), map.ground.dx(), map.world.seed);
+        const int nx = map.ground.nx();
+        const int ny = map.ground.ny();
+        for (const int level : {-3, -6}) {
+            CAPTURE(level);
+            // For the time it takes, not every square of the large maps and the finer level.
+            const int every = (nx > 24 ? 4 : 1) * (level == -6 ? 8 : 1);
+            int squares = 0;
+            const int per_cell = 1 << -level;
+            const double spacing = 1.0 / per_cell;
+            const lm::DetailGround surface = over_map(map, level);
+            int edges = 0;
+            const auto check = [&](lm::vec2 a, lm::vec2 b, bool water_at_a) {
+                const Edge edge =
+                    narrowed(surface, water_at_a ? Edge{a, b} : Edge{b, a}, spacing);
+                const double water_m = surface.at(edge.water.x, edge.water.y).level_m;
+                const double ground_m = surface.at(edge.dry.x, edge.dry.y).ground_m;
+                REQUIRE(ground_m >= water_m - 1e-6);
+                ++edges;
+                held += ground_m != surface.free_ground(edge.dry.x, edge.dry.y) ? 1 : 0;
+            };
+            for (int j = 0; j < ny - 1; ++j) {
+                for (int i = 0; i < nx - 1; ++i) {
+                    // Water ends only in a square with both a wet and a dry corner.
+                    const Corners corners(map, i + 0.5, j + 0.5);
+                    const auto wet = std::ranges::count_if(
+                        corners.all, [&](lm::CellIndex c) { return is_wet(map, c); });
+                    if (wet == 0 || wet == 4 || squares++ % every != 0) {
+                        continue;
+                    }
+                    const auto place = [&](int a, int b) {
+                        return lm::vec2{i + a * spacing, j + b * spacing};
+                    };
+                    std::vector<bool> south(static_cast<std::size_t>(per_cell) + 1);
+                    for (int b = 0; b <= per_cell; ++b) {
+                        bool west = false;
+                        for (int a = 0; a <= per_cell; ++a) {
+                            const std::size_t column = static_cast<std::size_t>(a);
+                            const bool here = has_water(surface, place(a, b));
+                            if (a > 0 && here != west) {
+                                check(place(a, b), place(a - 1, b), here);
+                            }
+                            if (b > 0 && here != south[column]) {
+                                check(place(a, b), place(a, b - 1), here);
+                            }
+                            west = here;
+                            south[column] = here;
+                        }
+                    }
+                }
+            }
+            CHECK(edges > 100);
+        }
+    }
+    CHECK(held > 1000);  // edges; on the coasts of deep water the free ground makes them all
+}
+
+TEST_CASE("a held shore runs on the same line on every level", "[detail][shores]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::vec2 last{14.0, 14.0};
+    std::vector<lm::DetailGround> surfaces;
+    for (const int level : {-1, -4, -7}) {
+        for (const double first : {0.0, 3.2, 3.6}) {
+            surfaces.emplace_back(source, level, lm::vec2{first, first}, last);
+        }
+    }
+    lm::Xoshiro256ss rng(25);
+    int moved = 0;
+    for (int k = 0; k < 200; ++k) {
+        const double u = 9.5 + 4.5 * rng.uniform01();  // around the lake
+        const double v = 8.5 + 4.5 * rng.uniform01();
+        const double want = surfaces.front().moved_side(u, v);
+        moved += want < surfaces.front().side(u, v) ? 1 : 0;
+        for (const lm::DetailGround& surface : surfaces) {
+            REQUIRE(surface.moved_side(u, v) == want);
+        }
+    }
+    CHECK(moved > 100);
+}

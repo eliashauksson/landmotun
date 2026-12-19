@@ -94,27 +94,49 @@
 // only where water would stand further than half a cell from a wet cell, or dry ground
 // further than that from a dry one. With s = side, bilinear, and L bilinear over those of
 // the four centres that have one, divided by their share of the weight (1 where s >= 0,
-// 1 - |s| below), where s > -1:
-//   floor  = L - shore_slope dx |s| / (1 - |s|)                    none where |s| = 1
-//   cap    = L - shore_least_depth_m + shore_slope dx (1 - s) / s  none where s <= 0
+// 1 - |s| below), and with s' of THE MOVED LINE, where s > -1:
+//   floor  = L - k dx |s'| / (1 - |s'|)      k = shore_bank_slope where s' < 0, shore_slope
+//                                            where s' > 0; none where |s'| = 1
+//   cap    = L - shore_least_depth_m + shore_slope dx (1 - s') / s'      none where s' <= 0
 //   ground = min(max(S, floor), cap)
 // and where s = -1 ground = S. A higher lake further off is not in L, so it raises no
-// ground beside a lower water. On a line between two shore cells' centres (s = 0) the
-// ground is at least L, and between wet centres (s = 1) it is at least shore_least_depth_m
-// under water. In between it is held only where it is far on the wrong side. The ground has
-// no step where a rule ends: the floor has gone down out of reach at s = -1 and s = 1, and
-// the cap up at s = 0. A cell is HELD if its ground differs from S anywhere on it.
+// ground beside a lower water. On the moved line (s' = 0) the ground is at least L, and
+// between wet centres (s = 1) it is at least shore_least_depth_m under water. In between it
+// is held only where it is far on the wrong side. The ground has no step where a rule ends:
+// the floor has gone down out of reach at s' = -1 and s' = 1, and the cap up at s' = 0. A
+// cell is HELD if its ground differs from S anywhere on it.
+//
+// THE MOVED LINE. A shore that is held would follow the lines between the shore cells'
+// centres (s = 0), straight and along the grid. So the line it is held on is moved towards
+// the water by noise:
+//   n1, n2, n4   the noise of sim/noise.hpp on 1, 2 and 4 lattice cells along a cell, at
+//                p = (u + 0.5) M, q = (v + 0.5) M as in NOISE, but with the gradients as
+//                they are: not TIED and not scaled. Each is within sqrt(2) / 2
+//   shore_seed   = splitmix64_mix(seed ^ 0x73686f72655f5f5f)               ("shore___")
+//   octave seed  = splitmix64_mix(shore_seed + n SplitMix64::increment),  n = 1, 2, 3
+//   m    = 0.5 + 0.4 n1 + 0.2 n2 + 0.1 n4            between 0.005 and 0.995
+//   s'   = s - shore_shift m (1 - |s|)
+// s' rises with s, is 1 where s is 1 and -1 where s is -1, and is 0 where s = c, with
+// c = shore_shift m / (1 + shore_shift m): up to a third of the way from the shore cells'
+// centres to the wet ones, a sixth on average. m is of the place alone, the same on every
+// level, so the line is too.
+//
+// Only towards the water: the other way water would pass a lake's spill cell and stand on
+// the slope below it. As s' <= s, water ends at or before the lines between the shore cells'
+// centres. At a lake's corner one centre of the square is wet, the line is a curve, and the
+// shore's right angle goes. Behind the line the ground may lie below the water, at a centre
+// line by up to shore_bank_slope dx shore_shift / (1 - shore_shift).
 //
 // Water stands only in a square with a wet corner, level: at W, the lowest drawn level of
 // the wet corners of every square that touches the point (two on an edge between squares,
 // four at a centre). Cells of one lake have the same level to rounding, and wet cells that
-// touch are of one water. A shore cell between two waters has the higher L, so its centre
-// lines hold back both; W there is the lower level, or the lower water would be drawn up
-// the bank to them. A shallow lake cell beside drawn water is a shore cell, held
+// touch are of one water. A shore cell between two waters has the higher L, so the moved
+// lines on both its sides are held to that; W there is the lower level, or the lower water
+// would be drawn up the bank to its centre lines. A shallow lake cell beside drawn water is a shore cell, held
 // up to that water's level.
 //
 // THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
-//   water depth = W - ground, at most 0 where s <= 0; 0 where no touching square has a
+//   water depth = W - ground, at most 0 where s' <= 0; 0 where no touching square has a
 //                 wet corner
 //   drawn level = W where the water depth is above 0, else the ground.
 //
@@ -166,8 +188,10 @@ inline constexpr double rough_steep_slope = 0.5;  // all of it from here on
 // DEEP WATER: metres of depth per metre of cell. No source.
 inline constexpr double shore_drop = 0.02;
 
-// SHORES. Neither has a source.
-inline constexpr double shore_slope = 1.0;  // of floor and cap where they leave L
+// SHORES. None has a source.
+inline constexpr double shore_slope = 1.0;       // of the floor under water and of the cap
+inline constexpr double shore_bank_slope = 0.2;  // of the floor on the dry side of the line
+inline constexpr double shore_shift = 0.5;       // THE MOVED LINE, as a share of the way
 inline constexpr double shore_least_depth_m = 0.01;
 
 inline constexpr double curved_widening = (41.0 * 41.0 / (24.0 * 24.0) - 1.0) / 2.0;
@@ -230,6 +254,7 @@ public:
     double smooth_ground(double u, double v) const;     // G
     double free_ground(double u, double v) const;       // S
     double side(double u, double v) const;              // s
+    double moved_side(double u, double v) const;        // s'
     double roughness(double u, double v) const;         // r
     double octave(int octave_level, double u, double v) const;  // level to -2
     vec2 cells_slopes(double u, double v) const;        // the cells' mesh of the slopes
@@ -263,7 +288,7 @@ private:
         std::int64_t first_x;
         std::int64_t first_y;
         std::int64_t width;
-        std::vector<vec2> gradients;  // tied and scaled, row by row
+        std::vector<vec2> gradients;  // scaled, and tied in the ground's, row by row
     };
 
     // B of heights_ or of second_heights_.
@@ -271,8 +296,13 @@ private:
     const Cell& cell(int i, int j) const;
     Square square_at(double u, double v) const;
     double water_level(double u, double v) const;  // W, or infinity without a wet corner
-    double octave_at(const Octave& octave, double u, double v) const;
+    template <typename Gradient>
+    static Octave make_octave(int per_cell, std::uint64_t seed, vec2 first, vec2 last,
+                              Gradient gradient);
+    static double octave_at(const Octave& octave, double u, double v);
     void add_octave(int octave_level, std::uint64_t detail_seed, vec2 first, vec2 last);
+    void add_shore_octaves(std::uint64_t seed, vec2 first, vec2 last);
+    double moved(double s, double u, double v) const;  // s' where s is this
 
     double dx_m_;
     CellIndex grid_last_;   // of the whole map
@@ -285,7 +315,8 @@ private:
     Field2D<double> second_heights_;  // z'
     Field2D<double> water_;           // the drawn water values, 0 on a dry cell
     bool deep_shore_ = false;  // whether those hold both a dry cell and one with z' != z
-    std::vector<Octave> octaves_;  // from level -2 on
+    std::vector<Octave> octaves_;        // from level -2 on
+    std::vector<Octave> shore_octaves_;  // n1, n2 and n4; none without a shore cell in cells_
 };
 
 // The same for a single point. To ask for many, make one DetailGround.
