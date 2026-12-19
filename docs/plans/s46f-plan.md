@@ -200,4 +200,47 @@ Checks of `CLAUDE.md`: 2 not affected; 3 none changed (say so: SHORES exists onc
 
 ## Execute notes
 
-(Filled in by the execute session.)
+Execute session of 2026-12-19, Opus. **Stopped: the plan's rule for the water depth is wrong for the drawn mesh.** Found by `/code-review medium`, then measured.
+
+### What is wrong
+
+The plan says "water depth = W - ground, at most 0 where s' <= 0". The shader (`terrain.frag`) draws water wherever the depth *interpolated between vertices* is above 0. Behind the moved line the ground may lie below the water, so the depth of a dry vertex there is clamped to exactly 0, and the drawn water runs on to that vertex, not to the line. Before S46f such a vertex was on a centre line with its ground at L or above, so its depth was 0 or less by itself. The drawn level of such a vertex is its ground, below W, so the water's surface also tilts down over the last triangle.
+
+`lmcli detail`, the pictures it makes and the new test cases all look at points (`at()`), so none of them sees this. Measured with a throwaway probe on the vertices (`out/s46f/probe/mesh.cpp`, output in `mesh-old-new.txt`), new default map, 21 410 lines between shore cells' centres:
+
+| Level | Drawn water reaches the centre line, cell lengths: old rule | new rule | Lines over half: old | new | Wet-dry vertex pairs with the shore drawn at the dry vertex though its ground is below the water: new (old: none) |
+|---|---|---|---|---|---|
+| -1 | 1496 | 1508 | 369 | 372 | 10.3 % |
+| -2 | 1457 | 959 | 598 | 260 | 13.4 % |
+| -3 | 1455 | 17 | 688 | 0 | 17.1 % |
+| -4 | 1492 | 0 | 772 | 0 | 18.4 % |
+| -5 | 1526 | 0 | 843 | 0 | 18.8 % |
+
+So at level -1 the straight shores are all still there, at level -2 most of them, and from level -3 on the shore follows the vertices in steps where it is held. The steps are one vertex wide, which the choice of levels keeps at a few pixels; not looked at in the window.
+
+### To decide in a plan session
+
+- What depth a dry vertex behind the line carries, so that the interpolated 0 comes near s' = 0. By reading only, not tried: a fixed fall such as `dx s'` is far larger than the depth of the wet vertex beside it (often under 1 m), so the 0 would jump to the wet vertices and the shore be straight along those. The two sides have to be of like size.
+- What level it carries, so that the water does not tilt, with `level = ground on dry points` ("water is level") and the tiles' bounds in mind.
+- It must still be the same on every level, bit for bit. At level -1, with vertices half a cell apart, a shore may have to be allowed to look coarser.
+- A test on the interpolated tile, not only on `at()`; and the `shore lines` line of `lmcli detail` should count on the vertices' mesh too.
+
+### What is built, on `step/s46f-shore-sills` and then `step/s46f-shore-sills-rest`
+
+Changes 1 to 5 as planned, and of 6 the conventions entry and `IMPLEMENTATION.md`. All five breaks fail the cases named (`out/s46f/breaks.txt`). Debug: all 630 tests pass, 36 of them (the Python checks) in a second run, since the worktree first lacked `tools/.venv`. The line, the noise and the bank can stay whatever is decided about the depth.
+
+At points, level -5, 16 boxes of 128 cells (`out/s46f/figures-*.txt`):
+
+| Map | Water at the centre lines, cell lengths: before | after | Shore cells held: before | after | Their means off, rms / most: after |
+|---|---|---|---|---|---|
+| new | 1808.5 of 21 374 (1027 lines over half, longest run 4) | 0 | 19.7 % | 28.9 % | 0.030 / 0.26 m |
+| 100 kyr | 170.2 of 2947 | 0 | 10.2 % | 12.7 % | 0.030 / 0.23 m |
+| 990 kyr | 21.4 of 404 | 0 | 25.2 % | 55.9 % | 0.012 / 0.12 m |
+
+- The plan expected about 1585 cell lengths, 927 lines and a run of 3 before: the tool counts the points a little differently from the probe.
+- **Over a quarter of the shore cells are held on the new map** (Risks: the user decides).
+- No mound over 5 m on any of the 18 maps; the highest rises are as before (3.17 m at most).
+
+Changes to existing cases: "a shore is at most half a cell...", "waters of two levels..." and "a lake too shallow..." ask for the bank's floor (`check_bank`) where they asked for L on a centre line. The last one counted raised points on the ring; none is raised there now, so it counts points whose free ground is below the lake. `low_bench_map` is a third map without free shore cells, so the count of 7 stays. "Water is held back at its edge" looks at a sample of the squares on large maps and at level -6, for time (29 s in debug), and asks for its count of held edges over all maps, since on the coasts of deep water the free ground makes every edge.
+
+Not done: tsan, `--check-shading`, `--smoke`, frame times, time per tile, `/simplify`, README, the user's look.

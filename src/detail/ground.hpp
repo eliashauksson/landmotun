@@ -129,11 +129,11 @@
 //
 // Water stands only in a square with a wet corner, level: at W, the lowest drawn level of
 // the wet corners of every square that touches the point (two on an edge between squares,
-// four at a centre). Cells of one lake have the same level to rounding, and wet cells that
-// touch are of one water. A shore cell between two waters has the higher L, so the moved
-// lines on both its sides are held to that; W there is the lower level, or the lower water
-// would be drawn up the bank to its centre lines. A shallow lake cell beside drawn water is a shore cell, held
-// up to that water's level.
+// four at a centre). Cells of one lake have the same level to rounding, and wet cells
+// that touch are of one water. A shore cell between two waters has the higher L, so the
+// moved lines on both its sides are held to that; W there is the lower level, or the
+// lower water would be drawn up the bank to its centre lines. A shallow lake cell beside
+// drawn water is a shore cell, held up to that water's level.
 //
 // THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
 //   water depth = W - ground, at most 0 where s' <= 0; 0 where no touching square has a
