@@ -4,6 +4,8 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
+S46f (shores without straight sills) is built and waits for the user's review (2026-12-19; `docs/plans/s46f-plan.md`, both rounds and their Execute notes). Where a lake is held back at a shore cell, its shore runs on a line moved by noise, with a gentle bank (THE MOVED LINE), and the water drawn between two vertices ends on that line too (THE DRAWN SHORE, both in `detail/ground.hpp`). The app by eye is still to do (Not yet checked).
+
 Speed 2c (river walks across river trees, then the app's figures) is done and merged (approved 2026-12-17), with the 2.7 s target missed: erosion, its flux, the hand-over's walk and the drainage counts run one piece of the stack per task (PIECES OF THE STACK, `sim/flow.hpp`), with the same bits. Together they take 0.40 of 2b's time on a new 4096² map and 0.46 on an evolved one. With it speed step 2 is complete: a 4096² default step takes 0.53 of the time it took before 2a. The final run gave 2.95 s, against 5.54 s for the program from before 2a; two single runs earlier that day, when the laptop was faster, gave 2.55 to 2.61 s.
 
 Speed 2b (floods that queue only what needs an order) is done and merged (approved 2026-12-17): "fill" and "routing" take about half of 2a's time on a new 4096² map and 0.29 and 0.38 of it on an evolved one, with the same bits (FLOODS, `sim/neighbours.hpp`). A 4096² default step takes 3.85 s, 4.31 before. One figure was missed: "routing" on the evolved 1024² world takes 0.43 of 2a's time, not 0.40.
@@ -250,7 +252,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The plan session of S46f (shores without straight sills; `IMPLEMENTATION.md`), and S47 after it. The evolved worlds that `speed_compare.py times` starts from are in `out/speed2/worlds/`. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+The user's review of S46f, with a look at the app, then its merge; then the plan session of S47 (`IMPLEMENTATION.md`). The evolved worlds that `speed_compare.py times` starts from are in `out/speed2/worlds/`. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
