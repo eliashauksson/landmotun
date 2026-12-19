@@ -1,0 +1,247 @@
+# S47 plan: river channels
+
+Planned by: Fable, 2026-12-19 (the effort was not read in the session, `model-workflow.md` sets high; no advisor)
+Approved by user: 2026-12-19
+
+Two execute sessions, agreed with the user. **Part 1** (the river line and the paint on it) ends with the user's look and a commit on the step branch. **Part 2** (the ground) ends with the user's look, then checks 1 to 8 once. If Part 2 runs out, THE CUT is dropped before THE MOVE (Approach).
+
+## Goal
+
+Why: in 3D a river is painted from cell centre to cell centre, in 45° zigzags, on ground that goes up and down under it. Measured in this session on today's default (1024², 100 m, 501 kyr), along the rivers from 1 km²: the ground between the cells lies a median of 3.2 m below the simulated bed (14 m at the 5th percentile, 49 m at worst; above it by 4 m at the 95th and 26 m at most), and it rises downstream on 40 % of the line's parts. The cause is the mean rule: a river cell in a valley holds part of both valley sides, so for its mean to be its height the bottom must go below it. Step: `IMPLEMENTATION.md`, M4d, S47.
+
+What it delivers: rivers in 3D run on a line through the cells' centres with its corners rounded, the valley's bottom lies on the simulated bed along that line and falls all the way, and a channel as wide and as deep as the river's discharge says is cut into it. The simulation is unchanged.
+
+Decided by the user, 2026-12-19:
+
+1. **A river cell's height is the bed.** The valley bottom is moved to it and keeps its shape. Cells near a channel no longer keep their mean: a known limit, as held shores are, and M4d's check is reworded.
+2. **Braided gravel beds are a step of their own, S47a,** right after S47, planned after the single channels have been seen. M4d has 19 steps.
+3. **The water is the painted line,** moved onto the smoothed line in both copies of the paint, at every distance and in both looks. Nothing hands over. A channel's water is not a level surface with a depth.
+4. **The smallest river with a channel drains 1 km²,** a constant of the ground between the cells, not the view's threshold. A painted river below it is on the smoothed line too, on ground left as it is.
+5. **The channel is the water's at mean flow:** S46e's width, Moody & Troutman's depth `d = 0.27 Q^0.39` as its mean, a parabola (1.5 d in the middle), banks at 0.5. The same in both looks.
+6. **One step, two execute sessions.**
+
+Found in the plan session (throwaway scripts and pictures in `out/s47/`, not committed; the ground without its noise; world `out/s47/w1024.lmsnap`, made by `lmcli run out/speed2/worlds/n1024-500kyr/config.toml --from out/speed2/worlds/n1024-500kyr.lmsnap --years 1000 --save out/s47/w1024.lmsnap --routing`):
+
+- **The rule below was tried as planned** (`out/s47/final.py`): on seven land-only windows, at 9 points along each of 3115 parts, the finished ground on the lines rises downstream in 0 of 24 920 steps. A point on a line has a median of 6 parts within reach, 18 at most.
+- **Its price** (window of 400 x 400 cells, reach 0.6, `measure2.py`, widths as a first version had them): with channels from 1 km², 7 % of land cells have a piece, 12.4 % have their mean moved by over 5 cm and 5.7 % by over 1 m; cells with a piece end 3.0 m higher on average; a cell's mean moves by -2.6 to +15 m. From 0.1 km² it is 24 %.
+- **Dropped: clamping the ground between a floor and a cap at the bed,** as SHORES does. In deep valleys the river then runs on a raised strip (`rise.png`, `cross.png`); with a level floor the bed takes the highest part within reach.
+- **Dropped: keeping the mean** by a walk down each river tree (a stepped profile, and the drawn river stays metres off the simulated one), or by taking off the rest of each cell what the channel adds (a sum over each channel cell, over the tile budget by estimate). Neither was prototyped.
+- **A cell's bed level is not below its receiver's** but for the fill's rounding: 16 of 1 048 576 cells, by 1e-5 m at most, on lake flats.
+- **The depth law could not be confirmed:** the USGS page of Moody & Troutman 2002 refuses fetches and two searches gave no quotation. The exponent agrees with Leopold & Maddock's 0.4 (read in full at S46e); the coefficient 0.27 is as `docs/research/s46e-river-width.md` quotes it.
+
+## Conventions touched
+
+`docs/conventions.md`:
+
+- **Rendering, "Five 3D rules exist twice":** the river paint (`river_paint`, `terrain.frag`) changes in both copies: pieces on THE RIVER LINE in place of segments from centre to centre. `river_line_parts` reaches the shader as a uniform ("The 3D look and river constants are written once").
+- **Rendering, "The two views draw rivers differently":** reworded for the 3D line.
+- **Rendering, "What `--check-shading` covers":** the river scenes must hold a bend and a junction, and fail when the shader alone leaves the corner unrounded.
+- **Rendering, "Detail is the ground finer than a cell":** the mean holds on every dry cell that is not HELD and has no channel part within reach; `DetailSource` gains the receivers, the drainage areas and the discharge per area.
+- **Stepping, parallel code:** tiles are made on threads, so the tsan preset is run.
+- **M4d's rules for all steps** (`IMPLEMENTATION.md`) and the milestone's check (`PLAN.md` §4): the mean rule's wording.
+- **Not touched:** frozen definitions (the routing and drainage are read, not changed), config keys, the snapshot, the Python second definitions, `src/sim`, the 2D map.
+
+## Approach
+
+### Part 1: the river line and the paint (`src/core/view3d.*`, `shaders/terrain.frag`)
+
+Header text for RIVERS in `core/view3d.hpp` (reword freely, keep the content):
+
+```
+THE RIVER LINE. A river is drawn on a line through the cells' centres with its corners
+rounded. Each cell c with a segment (river_source_bit) has one PIECE, with r its receiver:
+  from   the middle between the centres of c and r
+  bend   the centre of r
+  to     the middle between the centres of r and its receiver, if r has a segment too;
+         else the centre of r (water, an outlet cell)
+  point(t) = (1 - t)^2 from + 2 t (1 - t) bend + t^2 to,  t in 0 .. 1
+drawn as river_line_parts straight PARTS between point(k / parts), k = 0 .. parts.
+The piece of c ends where the piece of r starts, in the same direction, and the pieces of
+two cells with one receiver end at one point in one direction: rivers join without a
+corner. Three centres in line give the straight line. A piece stays in the triangle of
+its three points, so within 1.5 cells of c's centre along each axis. A river starts half
+a cell below the centre of its first cell.
+```
+
+PAINT keeps every rule it has; "segment" becomes "part", and a piece's parts all have its own cell's discharge, so width and colour still step from piece to piece. The pixel's coverage is the largest over all parts. A piece whose three points' bounding box is further from the pixel than the reach is skipped before any part is worked out (the same picture: every part is then out of reach). The search goes 1.5 cells plus the reach, where it went 1.
+
+New in `core/view3d.hpp`, used by the paint, the shader's reference and `lm_detail`:
+
+```cpp
+inline constexpr int river_line_parts = 4;
+struct RiverPiece { vec2 from; vec2 bend; vec2 to; };   // cells
+// The piece of cell c, whose link byte has the source bit; receiver_link is its receiver's.
+RiverPiece river_piece(CellIndex c, std::uint8_t link, std::uint8_t receiver_link);
+vec2 river_piece_point(const RiverPiece& piece, double t);
+```
+
+The 2D map still colours cells. Level 0 and coarser still draw the cells' mesh: there the painted line lies on it, off the centres by up to a quarter of a cell at a bend, and the hump on north-east to south-west diagonals stays (Known limits).
+
+### Part 2: the ground (`src/detail/ground.*`, `tile.cpp`)
+
+Header text for `detail/ground.hpp`, a new section between THE FREE GROUND and SHORES:
+
+```
+CHANNELS. Along the rivers the free ground is moved so that the valley's bottom lies on
+the simulated bed, and the channel is cut into it. A source without receivers has none,
+and its ground is as without this section, bit for bit.
+
+PER CELL, more:
+  link   river_link_byte (core/view3d.hpp) of its receiver and the drawn water values
+  bed    the level its river runs at: its drawn level if wet, else z + its lake depth
+         (a lake too shallow to be drawn)
+  Q      its drainage area times the source's discharge per area
+A cell c has a CHANNEL PIECE if its link has the source bit, its area is at least
+channel_least_area_m2 and its receiver r is dry. Its line is THE RIVER LINE's piece of c,
+in river_line_parts parts. Along it, with rr the receiver of r:
+  h(t)   = (1 - t)^2 h_from + 2 t (1 - t) h_bend + t^2 h_to
+           h_from = (bed c + bed r) / 2,   h_bend = bed r
+           h_to   = bed r where the piece ends at r's centre; bed rr where rr is wet (the
+                    bed reaches the water half a cell before its centre); else
+                    (bed r + bed rr) / 2
+  a      = min(river_true_half_width_cells(Q of c), river_max_half_width_cells), cells
+  D      = min(channel_depth_coefficient_m * (Q of c)^channel_depth_exponent,
+               channel_most_depth_m)
+h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
+A part's h, between its ends, and its offset o are straight along it:
+  o      = h - G at each end of the part
+
+For a point, each part i has its nearest point, t_i along it, the distance d_i to it in
+cells, and e_i = max(d_i - a_i, 0), the distance beyond the channel's edge.
+
+THE MOVE, over the parts with e_i < channel_reach:
+  w_i    = (channel_reach / max(e_i, channel_least_distance) - 1)^2
+  moved  = S + (sum of w_i o_i(t_i) / sum of w_i) (1 - x^2)^2,   x = least e_i / channel_reach
+and moved = S where no part is that near. On a line the ground comes to h at the parts'
+ends, and the valley keeps its shape: the whole cross-section goes up or down with its
+bottom, less and less out to channel_reach.
+
+THE CUT, over the parts with e_i < channel_bank_reach:
+  bed_i  = h_i(t_i) - channel_middle_depth D_i (1 - (d_i / a_i)^2) where d_i < a_i,
+           else h_i(t_i)
+  bank_i = channel_bank_slope dx e_i / (1 - e_i / channel_bank_reach)
+  C      = min(max(moved, the highest bed_i - bank_i), the lowest bed_i + bank_i)
+and C = moved where no part is that near. Inside a channel the ground is its bed, a
+parabola of mean depth D; a lower channel beside it cuts into it, never the other way.
+SHORES then holds C where it held S.
+```
+
+SHORES, THE SURFACE, LEVELS and THE MEAN are reworded for C in place of S: a cell is HELD if its ground differs from C; a vertex still has the same ground on every level below 0, since the move and the cut are of the place and of S alone; the mean holds on a dry cell that is not HELD and has no part within `channel_reach` of it.
+
+Constants in `ground.hpp`, each with its source or "no source":
+
+```cpp
+inline constexpr double channel_least_area_m2 = 1e6;        // the user's choice
+inline constexpr double channel_reach = 0.6;                // cells beyond the edge; no source
+inline constexpr double channel_bank_reach = 0.1;           // cells; no source
+inline constexpr double channel_bank_slope = 0.5;           // no source
+inline constexpr double channel_least_distance = 1e-9;      // cells: keeps w finite
+inline constexpr double channel_depth_coefficient_m = 0.27; // Moody & Troutman 2002, as quoted
+inline constexpr double channel_depth_exponent = 0.39;      // the same; L&M 1953 give 0.4
+inline constexpr double channel_middle_depth = 1.5;         // of the mean: a parabola
+inline constexpr double channel_most_depth_m = 10.0;        // the law at about 10 000 m^3/s
+```
+
+Why these shapes: the weights make a point on a line take that line's own offset, and blend lines that come close (junctions, the inside of a bend) without a step; straight parts, not the curve, because the nearest point of a straight part moves without a jump; the banks' reach is short because the move already brings the ground within a median of 0.24 m of the bed between a part's ends (2.7 m at most).
+
+### Alternatives dropped
+
+Under "Found in the plan session": the clamp alone, the mean kept by a walk, the mean made up. Also: **water as a level surface in the tiles** (decision 3); **a bankfull channel** (decision 5); **the exact curve in the paint** (a cubic to solve per pixel and piece, and two copies that round differently); **the offset worked out at each point's nearest point** instead of at the parts' ends (one more curved piece per point and part).
+
+## Changes
+
+### Part 1 (first execute session)
+
+1. **`src/core/view3d.hpp`, `view3d.cpp`:** THE RIVER LINE's text, `river_line_parts`, `RiverPiece`, `river_piece`, `river_piece_point`. `river_paint`: the search of `1.5 + river_max_reach_cells`; for a cell with the source bit and enough area, its receiver's link byte, the piece, the bounding-box skip, then `segment_paint` for each part, the largest coverage kept. `segment_paint` is unchanged.
+2. **`shaders/terrain.frag`:** the same in `river_paint`: `first` and `last` with 1.5 in place of 1.0; one more `texelFetch` of `u_flow` at the receiver; the piece; the skip; a loop over `u_river_line_parts`. The header comment says pieces. **`src/render/terrain_view.cpp`:** the new uniform.
+3. **`apps/landmotun/shading_scenes.cpp`, `shading_check.hpp`:** make sure "river paint" and "scenic from afar" hold a bend of 45°, one of 90° and a junction (add cells if not). Show by breaking that a scene fails when the shader alone sets `to = bend`, and when it alone drops the bounding-box skip's reach by half; put both back.
+4. **`tests/test_view3d.cpp`** (Tests).
+5. **Look:** ask the user to open the app (release, 3D, both looks, a new default map and a run): rivers run in curves through bends, join without a corner and are unbroken; from afar they look as before. Then commit on the step branch.
+
+### Part 2 (second execute session)
+
+6. **`src/detail/ground.hpp`, `ground.cpp`:**
+   - `DetailSource` gains `const Field2D<std::uint32_t>* receiver = nullptr;`, `const Field2D<double>* area_m2 = nullptr;` and `double discharge_per_m2 = 0.0;` (none: no channels). `detail_source(world, ground, fill)` stays as it is. New: `DetailSource detail_source(const World&, const Field2D<double>& ground, const GroundWater& water);`, which sets them from `water.routing.receiver`, `water.drainage.area_m2` and `water.rain_m_per_yr / seconds_per_year`, the drainage definition's own expression.
+   - The header text and constants above.
+   - `DetailGround`: the parts near the box, made once in the constructor from the cells within 4 cells of `cells_` (a piece reaches 1.5 cells, a part's effect `river_max_half_width_cells + channel_reach` more), with each part's ends, `h`, `o`, `a` and `D`; and for each cell of `cells_` the list of the parts that can reach it. `G` at the parts' ends is `smooth_ground`, so the height window grows to hold them. A box with no part costs one test per point.
+   - New accessors: `double channel_ground(double u, double v) const;  // C` and `double moved_ground(double u, double v) const;`. `at()` holds `channel_ground` in place of `free_ground`. The parts' sums go into a function of their own so that `at()` stays under 60 lines.
+   - `struct ChannelRange { double least_offset_m; double most_offset_m; HeightRange beds; };` and `ChannelRange channel_range(const DetailSource&, CellIndex first, CellIndex last);`: the least and most `o` (0 without parts) and the range of `h - channel_middle_depth D` to `h` of the parts that can reach those cells.
+7. **`src/detail/tile.cpp`:** `tile_level_bound` widens the free ground's bound by `channel_range`'s offsets and includes its beds, before `surface_bound`. `map_level_bound` widens the curved bound by its own height at each end and by `channel_middle_depth * channel_most_depth_m` below.
+8. **`src/session/map_data.cpp`:** `detail_of` uses the new `detail_source` with `*map.water`. **`apps/lmcli/detail_command.cpp`:** `DetailWorld` holds `ground_water` (the config's boundary, the world's rain) in place of the fill alone.
+9. **`apps/lmcli/detail_command.cpp`, `main.cpp`:** `lmcli detail` prints, for the box, three more lines: the pieces and parts; on their lines, at 9 points a part, how many steps the ground rises downstream by over 1e-3 m and the largest rise; and the cells whose mean the channels move by over 0.05 m (count of the box's dry cells, rms, least and most), from `channel_ground` against `free_ground` at the level's points. HELD is then found against `channel_ground`. Help text updated. It is a function of its own beside `shore_lines`.
+10. **Tests** (below): `tests/test_detail_channels.cpp`, maps in `tests/detail_maps.hpp`, `tests/CMakeLists.txt`.
+11. **Look:** ask the user (release, 3D, detail on): follow a river from its head to the sea on a default map after a run of 200 kyr or more; look at a diagonal reach, a junction, a lake's outlet and a mouth, and at one river while the run plays.
+12. **Documents:**
+    - `docs/conventions.md`: the entries above.
+    - `IMPLEMENTATION.md`, S47: what was built, if it differs from "Decided".
+    - `README.md`: Features (rivers on a smoothed line in a channel), limits (below), Roadmap. `src/io/settings_help.cpp`: the ("view", "detail") and river entries say that the line's curves and the channel are made up from the simulated cells.
+    - `STATUS.md` at approval: Done, Next action (S47a's plan session); Known limits: cells near a channel do not keep their mean, with `lmcli detail`'s figures; no constant of CHANNELS but the area and the laws has a source, and the depth's coefficient was read only in quotation; level 0 keeps the cells' mesh and its hump; a river starts half a cell below its first cell's centre; width and depth step from piece to piece; rivers side by side on plains each get a channel. The Open question "For S47, found by the user in 3D" goes, its level-0 part to Known limits. Not yet checked: the by-eye items.
+    - `HISTORY.md` with the model lines.
+    - Pictures: retake every picture of `docs/images/` that shows rivers in 3D (`docs/images/README.md`), before the review.
+
+Not changed: `src/sim`, `src/io`, `shaders/terrain.vert`, `shaders/map.frag`, `src/core/terrain_lod.*`, `tile_cache.*`, `sim_thread.*`, configs, the snapshot, the Python scripts.
+
+## Numerics
+
+- No simulation code changes: ledger, snapshots and both Python checks are not affected.
+- **Bit for bit as before:** every `DetailSource` without receivers (all existing detail tests and shading scenes); with them, every point with no part within `channel_reach`; levels 0 and up but for the paint.
+- **Units:** piece points, `a`, `d`, `e` and the two reaches are in cells; `h`, `o`, `D`, beds and banks in metres; `channel_bank_slope` is metres per metre, hence `dx e_i`.
+- **The paint:** a straight run gives the same line as before between the middles of its steps; what changes is the first half cell of a river and every bend.
+- **Rounding:** `w` is at most `(0.6 / 1e-9)^2`, finite; the sums are of at most some tens of terms. The weights' ratio is an average of the `o_i`, so `moved` stays between `S` plus the least and the most offset, which `channel_range` relies on. `D` uses `std::pow`, and `a` the width law's: the last bits may differ between maths libraries, as the roughness does through `std::hypot`. REPRODUCIBLE's text says so.
+- **The bed never rises** by more than the fill leaves: on a line `C` is at most `bed_i`, and at least it unless a lower part's bank cuts in.
+- **Budgets:** a tile at most 1 ms on one thread (0.15 to 0.53 ms now), measured with `lmcli detail` on a box full of rivers and on one without; frame times at 1024² and 4096² at most 16.7 ms in every pose of `--frame-times`, with rivers shown; tile memory unchanged (say so); pictures a second of a run close up, against S46d's table.
+
+## Tests
+
+Part 1, `tests/test_view3d.cpp`:
+
+- **Changed, each named in Execute notes:** "a river segment runs from centre to centre with round ends" becomes the piece's rule (from the middle of its step, round ends at both); "a diagonal river is unbroken where its cells meet at corners", "below a confluence a river is wider than each that joined it" and "the river search misses no segment" (now 1.5 cells plus the reach, with a bend among its rivers) keep what they prove.
+- **A corner is rounded** (new): for the 16 pairs of directions that differ by 45°, 90° and 135°, the pixel at `point(0.5)` is covered, the pixel at the bend's centre is not (true widths, close up), and the piece's ends are the middles of the two steps.
+- **Rivers join at one point in one direction** (new): two cells with one receiver: the last parts of both pieces end at the same point and are parallel within 1e-12; the paint has no gap there.
+- **Three centres in line give the straight line; a river into water or to an outlet cell ends at that cell's centre; a piece stays within 1.5 cells** (new, one case each).
+- **Skipping a piece changes nothing** (new): on 2000 random pixels of a map with bends, the paint equals one worked out over every part of every cell without the skip.
+- Unchanged: the width, size, shade, look and cap cases.
+
+Part 2, `tests/test_detail_channels.cpp`. Maps in `tests/detail_maps.hpp`, each a `DetailMap` with its `GroundWater` and an area field of its own (the drainage's times a factor, so that small maps hold rivers of 1 km² and more): `valley_map(shape)` on 100 m cells with a V valley that is straight along a row, straight along the diagonal, bent by 45°, 90° and 135°, or two valleys that join; `outlet_map` (a lake and the river that leaves it); `mouth_map` (a valley into the sea); `wide_river_map` (4 m cells, a river whose law gives 10 cells); and `check_map` after a run, with its routing. `channel_maps()` lists them.
+
+- **No routing, no channel:** `at()` on `rough_map` and `wet_map` has the same bits with receivers whose areas are all below 1 km² as without receivers.
+- **The bed never rises downstream:** on every map of `channel_maps()`, at 33 points of every part, `at().ground_m` at the next point is at most the one before, plus nothing on the hand-made maps and 1e-3 m on `check_map`. Required: at least 40 parts a map, and diagonal steps, a bend and a junction among them. Written first and seen to fail on the diagonal valley with THE MOVE left out.
+- **On a line the ground is the bed:** at those points the ground is `h - 1.5 D` within 1e-9 m, or lower where another part is lower there (required: at least 90 % are equal).
+- **The valley keeps its shape:** across the straight valley, `moved - S` has one sign, falls with the distance from the line and is 0 from `channel_reach` beyond the edge; there the ground has `free_ground`'s bits (required count).
+- **No step:** on every map, for 20 000 pairs of points 1e-7 cells apart, among them pairs across a part's end, a piece's end, a junction, the inside of a bend and both reaches, the ground differs by under 1e-3 m.
+- **Levels, boxes and threads:** the cases "a vertex has the same ground on every level below 0", the box case and the thread case run on `channel_maps()` too.
+- **Tiles:** borders agree, and `tile_level_bound` and `map_level_bound` hold `make_tile`'s levels, on `channel_maps()`.
+- **Shores still hold:** "water is held back at its edge" and "a shore is at most half a cell from a wet and from a dry cell" run on `outlet_map` and `mouth_map` with their channels.
+- **The mean:** a dry cell with no part within `channel_reach` keeps `z` as its mean, as before; on the straight valley the river cells' means rise (the valley bottom was below the bed).
+- **A river wider than a cell:** on `wide_river_map` the channel's half-width is `river_max_half_width_cells`, a point just inside it is on the bed and one just outside is on the bank.
+- **Kept unchanged:** every case of `test_detail.cpp`, `test_detail_shores.cpp`, `test_detail_tile.cpp` and `test_detail_cache.cpp`.
+
+## Done when
+
+1. `echo '{}' | .claude/hooks/test-on-stop.sh` passes; show the end of `build/debug/claude-stop-hook.log`.
+2. `build/release/bin/lmcli detail out/speed2/worlds/n1024-500kyr/config.toml --from out/s47/w1024.lmsnap --level -5 --cells 440 500 479 539` (make the world again with the command under Goal if `out/s47/` is gone): the ground rises downstream at 0 steps; the cells moved by over 0.05 m are near 12 % of the box; a tile takes at most 1 ms. The same on `--cells 300 300 699 699 --level -3` for the share.
+3. `python3 tools/python/run_beside.py build/release/bin/landmotun --check-shading` passes, with the two breaks of Changes 3 shown to fail.
+4. `--smoke` in debug and release; `--frame-times` at 1024² and 4096² with every pose at most 16.7 ms; all through `run_beside.py`.
+5. `cmake --preset tsan && cmake --build --preset tsan && setarch -R ctest --preset tsan`.
+6. The user has seen the smoothed rivers (Part 1) and followed a river from its head to the sea (Part 2).
+
+## Risks
+
+- **The paint's frame time.** Each river cell costs one more fetch and four parts, and the closest pose was within the target by 0.4 ms at S46e. If a pose is over: first the early return S46e's `/simplify` left (before the square root, `log` and `pow` of a part out of reach), then 3 parts, in both copies. If still over, stop and write Execute notes.
+- **The shading check's tolerance at bends.** C++ and the shader work the parts out in double and float; if a scene fails by edge pixels only, compare the counts with a straight river's before changing a tolerance, and say so.
+- **Mouths, outlets and shallow lakes.** The bed's rule there was reasoned, not prototyped (the prototype's windows had no water). If the bed rises near water in the tests, leave the channel out within one piece of a wet cell and record it as a known limit; do not change SHORES.
+- **A tile near many rivers over 1 ms.** The lists per cell keep the parts a point reads to about 6 (18 at most in the prototype). If level -1 tiles are over, shorten the lists to the parts within reach of each cell's own square before anything else.
+- **Existing shore figures move** in `lmcli detail` (HELD against `channel_ground`): report them beside S46f's.
+- **A plan error:** stop, write Execute notes, commit the work so far.
+
+## Out of scope
+
+- Braided beds, gravel, bars (S47a); gravel and sand colours (S48); gullies (S47b).
+- Water as a surface with a depth; a second width law; the scenic look's widening close up.
+- The cells' mesh and its triangles' diagonal (level 0's hump); the 2D map's rivers.
+- Making up for the mean; any feedback into the simulation; config keys.
+- Rivers on plains that run side by side, and channels that jump below a filled lake: both come from the routing.
+
+## Execute notes
+
+(Filled in by the execute sessions only.)
