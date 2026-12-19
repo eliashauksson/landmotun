@@ -36,7 +36,7 @@ Since S45 a step takes two sessions, each on one model: a plan session, then an 
 **Plan session**
 1. Start `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model fable` (no advisor), enter plan mode and tell Claude which step to plan, e.g. "plan S45".
 2. Claude reads `STATUS.md`, the step below, the groups of `docs/conventions.md` it touches and the code it changes, and names those conventions in its first message.
-3. You discuss the plan until you approve it. The step's "Decide at the start" choices are made here.
+3. You discuss the plan until you approve it. The step's "Decide at the start" choices are made here. Claude tries the claim the plan depends on most, and is least sure of, with a throwaway script or program on real data before you approve.
 4. Claude leaves plan mode, creates the branch `step/sNN-name` from `main`, writes the plan to `docs/plans/sNN-plan.md` and commits it on that branch. It changes no code.
 
 **Execute session**
@@ -45,7 +45,7 @@ Since S45 a step takes two sessions, each on one model: a plan session, then an 
 3. Claude implements the plan without planning again:
    - Writes the code and tests for that step only, with no unrequested extras.
    - Runs the debug preset (with sanitizers) and the step's "done when" commands, and shows you the output.
-   - Where there is something to look at (window, map, 3D view), you run the app and confirm by eye. Claude can't see the window.
+   - Where there is something to look at (window, map, 3D view), you run the app and confirm by eye. Claude can't see the window. Claude asks for this look as soon as the change works and the tests that cover it pass, before the long checks and the documents.
 4. If the plan proves wrong, Claude stops, writes what it found under "Execute notes" in the plan file, commits the work so far on the step branch and tells you. A short plan session reads the notes and `git diff main`, corrects the plan file and says which of that work stays. A fresh execute session continues from there.
 
 **You review**
@@ -126,7 +126,7 @@ landmotun/
   - `git init` on branch `main`. Add `.gitignore` covering `build/`, `tools/.venv/` and `out/`.
   - Top-level `CMakeLists.txt`: C++20 with `CMAKE_CXX_EXTENSIONS OFF`, `compile_commands.json` exported, executables in `build/<preset>/bin`.
   - `CMakePresets.json` with two presets:
-    - `debug`: `-O0 -g`, AddressSanitizer and UBSan.
+    - `debug`: `-O1 -g` (`-O0` until 2026-12-19; the tests take a quarter of the time), AddressSanitizer and UBSan.
     - `release`: `-O2` (`-O3` since the speed step).
   - An INTERFACE target `lm_warnings`: `-Wall -Wextra -Wpedantic -Wshadow -Wconversion` and `-ffp-contract=off`.
   - `lm_core` with `lm::version_string()`, using a header CMake generates with the git commit hash.

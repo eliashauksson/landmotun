@@ -31,7 +31,7 @@ Don't switch with `/model` in the middle of a session. The next reply rereads th
 **Plan session (Fable)**
 1. Start: `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1 claude --model fable` (no advisor), then enter plan mode.
 2. Read `STATUS.md`, the step in `IMPLEMENTATION.md`, the groups of `docs/conventions.md` the step touches, and the code it changes.
-3. Discuss the plan with the user until they approve it.
+3. Discuss the plan with the user until they approve it. Before that, try the claim it depends on most with a throwaway script on real data (`CLAUDE.md`), and write the result under Approach.
 4. Leave plan mode, create the branch `step/sNN-name`, write only the handoff file (below) and commit it on that branch. No code changes.
 5. End the session.
 
@@ -64,7 +64,7 @@ What the step delivers, in two or three sentences. Link the step in IMPLEMENTATI
 Frozen definitions, rules that exist twice, config keys, snapshot version, Python second definitions.
 
 ## Approach
-The design, and why. Alternatives considered and why they were dropped.
+The design, and why. What was tried for the claim it depends on most, and the result. Alternatives considered and why they were dropped.
 
 ## Changes
 File by file: what is added or changed. New functions with their signature and purpose.
@@ -116,14 +116,14 @@ Add to each step's `HISTORY.md` entry:
 Models: plan Fable/<effort>, execute Opus/<effort>, advisor <off|fable>
 Review rounds before approval: <n>
 Plan changes during execute: <none | what>
-Fixes needed after merge (filled in later): <none | step and what>
+Fixes needed after merge (the next buffer step fills it in): <none | step and what>
 ```
 
 Baseline: S29 to S44 (opusplan). Their review rounds and later fixes can be read from `HISTORY.md`.
 
 ## Trial and decision
 
-Before the plan renews, compare S45 onward with the baseline:
+Before the plan renews, fill in the "Fixes needed after merge" lines that are still open, then compare S45 onward with the baseline:
 
 - Fewer review rounds, fewer plan changes during execute, fewer fixes after merge?
 - Did plans need less checking by the user?
