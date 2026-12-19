@@ -433,7 +433,7 @@ Checks of `CLAUDE.md`: 2 not affected; 3 none changed (SHORES exists once; the s
 ## Execute notes, second round
 
 
-Execute session of 2026-12-19, Opus. **Stopped at one bound of the new test: the free shores at level -3.** The rule is built as planned and does what it is for; the bound does not fit the test maps. To decide: below.
+Execute session of 2026-12-19, Opus. The rule is built as planned and does what it is for. One bound of the new test did not fit the test maps (free shores at level -3), so the session stopped and asked. **Decided by the user, 2026-12-19: the rule stays, and the free bound is asked only where the ground crosses the water at a slope of at most 1** (To decide, 1). Then the rest was done (After the decision).
 
 ### What fails
 
@@ -484,9 +484,22 @@ Only these two real maps were split by slope, both with 100 m cells, at levels -
 | 100 kyr, -1 | 137.5 (62) | 137.5 (62) | 0 (0) |
 | 100 kyr, -5 | 163.7 (113) | 0 (0) | 0 (0) |
 
-### State
+### State at the stop
 
 - **Done:** Changes 1 to 4 and the tests. Changed cases: "water is level" and the two-levels case, as planned. In the new case (a) is a count of dry ends without a depth below 0, checked to be 0, in place of a `REQUIRE`, so that one run shows (a) and (b). "water is held back at its edge" uses a new helper, `water_ends_in`, for the squares it looks at; what it checks is the same.
 - **Run:** the `[detail]` cases, in release: all pass but this one bound. The new case was seen to fail on the built rule, on (a) and on held edges at every level (the table).
 - **Not done:** the debug build and `ctest`, breaks 6 to 8, the diff of the figures (`measure.sh`), tsan, `--check-shading`, `--smoke`, frame times, time per tile, `/code-review`, `/simplify`, documents (Changes 6), the user's look.
 - **Where:** made in the worktree `out/s46f/before-tree` on a detached HEAD that starts at `1632a63`, the end of `step/s46f-shore-sills`.
+
+### After the decision
+
+- **The bound:** edges steeper than 1 are counted apart (`DrawnShore::steep`) and not bounded. The free means over the rest are 0.066, 0.066, 0.073, 0.054 and 0.045 at levels -1 to -5 (bound 0.10); the steep ones 0.10, 0.12, 0.43, 0.15 and 0.11, over 300 to 807 edges.
+- **Breaks 6 to 8** (`out/s46f/breaks.txt`) each fail the new case: 6 on (a) and on held edges at every level (0.44 to 0.60), 7 on held edges at every level (0.17 at level -1, else 0.33 to 0.39), 8 on held edges at every level (0.15 to 0.48) and on free ones at level -1. Breaks 6 and 7 also fail "water is level".
+- **`/code-review medium`** on the step's whole diff, three findings, no code changed for them:
+  1. Steep free shores: the decision above.
+  2. The depth is not limited where `s' = 1`, so beside a wet centre the 0 can fall near the dry vertex at level -1. True: "only the sign is read" (Approach, `s' = 1`) is wrong at level -1, where an edge runs from a wet centre to a dry vertex. Measured with the limit there too, on four real maps (`out/s46f/probe/mesh2.txt`): no held figure changes, and the free ones at level -1 get worse (0.070 to 0.075, 0.069 to 0.084, 0.061 to 0.067, 0.064 to 0.072). Left as planned.
+  3. Between levels -1 and 0 a vertex's limited depth is mixed with the cells' true one. A dry vertex is at least as far below 0 as before this round, so it floods no sooner; a wet one with a dry parent can dry sooner. Not measured: for the user's look (zooming).
+- **The plan's figures hold:** the probe gives the built code the table's values for `min(f, 0.03 dx s')` on the new map, and the ones under "Other maps" on three more.
+- **`/simplify`** (over 500 changed lines): one row loop and a printing function of its own in `detail_command.cpp`; one walk over the shore squares, on a surface of one square each, in `test_detail_shores.cpp`; the tests' second definition of the depth written once (`drawn_depth`); the depth's comment in `PatchVertex`, `TileValues` and `terrain.vert`. Same assertions, same figures. Skipped: leaving out the dry side's noise in `at()` (about 0.01 ms a tile), and merging the two halvings in the tests. To Open questions: the shore noise's lattice at levels -1 and -2.
+- **Tests on the final code:** debug 631 of 631 (861 s, one at a time), release 631 (52 s), tsan 631 (359 s); one huge-pages case is skipped in debug and tsan, as always. `.claude/` is not in the worktree, so the stop hook's commands were run by hand.
+- **The diff of the figures** (`figures-after.txt`, `figures-after2.txt`; the front, six seeds at three times, three maps in 16 boxes): only the `shore lines` and the time lines differ.
