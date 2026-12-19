@@ -47,6 +47,12 @@ add_executable(lm_tests
 target_link_libraries(lm_tests PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_huge_pages lm_options
     Catch2::Catch2WithMain)
+# With the address sanitizer and -O1, GCC 13 warns "may be used uninitialized"
+# inside its own <regex>, which these files use.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    set_source_files_properties(test_python_copies.cpp test_shader_copies.cpp PROPERTIES
+        COMPILE_OPTIONS -Wno-maybe-uninitialized)
+endif()
 # test_sim_thread compares the worker's run with one by lmcli.
 add_dependencies(lm_tests lmcli)
 
