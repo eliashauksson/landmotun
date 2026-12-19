@@ -152,7 +152,9 @@
 // beside a vertex again. Where the ground itself comes up through W ahead of the line, the
 // depth is W - ground on both sides, as on a free shore. Slopes of 0.01 to 0.05 were compared
 // (docs/plans/s46f-plan.md): a smaller one moves free shores towards the water, a larger one
-// leaves W - ground in force beside held lines.
+// leaves W - ground in force beside held lines. On a free shore far steeper than the slope the
+// wet vertex is limited and the dry one is not, so the 0 falls up to a vertex spacing too far
+// towards the water.
 //
 // A dry vertex is drawn at its ground. So behind a held line the water's edge may be drawn
 // below W, as on a free shore it is drawn above it.

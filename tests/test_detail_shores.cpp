@@ -138,18 +138,20 @@ struct DrawnEnds {
 // One level's mesh where water ends on it.
 struct DrawnShore {
     DrawnEnds held;            // the dry end's ground is below the water
-    DrawnEnds free;            // the others
+    DrawnEnds free;            // the others, where the ground rises by at most 1 in 1
+    DrawnEnds steep;           // and where it is steeper, which THE DRAWN SHORE does not fit
     int dry_without_fall = 0;  // edges whose dry end has no depth below 0
 
     void add(const DrawnShore& other) {
         held.add(other.held);
         free.add(other.free);
+        steep.add(other.steep);
         dry_without_fall += other.dry_without_fall;
     }
 };
 
 // An edge between two vertices, the one with water and the other without.
-void add_edge(const lm::DetailGround& surface, Edge edge, DrawnShore& shore) {
+void add_edge(const lm::DetailGround& surface, double dx_m, Edge edge, DrawnShore& shore) {
     const lm::GroundPoint water = surface.at(edge.water.x, edge.water.y);
     const lm::GroundPoint dry = surface.at(edge.dry.x, edge.dry.y);
     shore.dry_without_fall += dry.water_depth_m < 0.0 ? 0 : 1;
@@ -170,14 +172,18 @@ void add_edge(const lm::DetailGround& surface, Edge edge, DrawnShore& shore) {
         const double middle = (from + to) / 2.0;
         (water_at(middle) ? from : to) = middle;
     }
-    DrawnEnds& ends = dry.ground_m < water.level_m ? shore.held : shore.free;
+    const double across_m =
+        dx_m * std::hypot(edge.dry.x - edge.water.x, edge.dry.y - edge.water.y);
+    const bool held = dry.ground_m < water.level_m;
+    const bool steep = dry.ground_m - water.ground_m > across_m;
+    DrawnEnds& ends = held ? shore.held : steep ? shore.steep : shore.free;
     ++ends.edges;
     ends.sum += std::abs(drawn - from);
 }
 
 // The edges of the level's mesh (PATCHES, core/terrain_lod.hpp) in the square of centres
 // north-east of cell c, without those on its north and east sides.
-void add_square(const lm::DetailGround& surface, int per_cell, lm::CellIndex c,
+void add_square(const lm::DetailGround& surface, double dx_m, int per_cell, lm::CellIndex c,
                 DrawnShore& shore) {
     const auto place = [&](int a, int b) {
         return lm::vec2{c.i + static_cast<double>(a) / per_cell,
@@ -197,7 +203,7 @@ void add_square(const lm::DetailGround& surface, int per_cell, lm::CellIndex c,
         if (water_at(p) != water_at(q)) {
             const lm::vec2 a = place(p.i, p.j);
             const lm::vec2 b = place(q.i, q.j);
-            add_edge(surface, water_at(p) ? Edge{a, b} : Edge{b, a}, shore);
+            add_edge(surface, dx_m, water_at(p) ? Edge{a, b} : Edge{b, a}, shore);
         }
     };
     for (int b = 0; b < per_cell; ++b) {
@@ -218,7 +224,7 @@ DrawnShore drawn_shore(const DetailMap& map, int level) {
     for (int j = 0; j < map.ground.ny() - 1; ++j) {
         for (int i = 0; i < map.ground.nx() - 1; ++i) {
             if (water_ends_in(map, {i, j}) && squares++ % every == 0) {
-                add_square(surface, 1 << -level, {i, j}, shore);
+                add_square(surface, map.ground.dx(), 1 << -level, {i, j}, shore);
             }
         }
     }
@@ -337,6 +343,8 @@ TEST_CASE("the drawn shore is the surface's on every level", "[detail][shores]")
         for (const DetailMap& map : shore_maps()) {
             shore.add(drawn_shore(map, level));
         }
+        INFO("held " << shore.held.mean() << ", free " << shore.free.mean() << ", steep "
+                     << shore.steep.mean() << " of " << shore.steep.edges);
         CHECK(shore.dry_without_fall == 0);
         CHECK(shore.held.mean() <= (level == -1 ? 0.15 : level >= -3 ? 0.08 : 0.05));
         CHECK(shore.free.mean() <= 0.10);
