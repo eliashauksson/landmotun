@@ -2,6 +2,7 @@
 // detail/ground.hpp). The rest of SHORES is checked in test_detail.cpp.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <optional>
@@ -53,6 +54,15 @@ std::optional<double> distance_to_water(const lm::DetailGround& surface, lm::vec
         }
     }
     return std::nullopt;
+}
+
+// Whether the square of centres north-east of cell c has both a wet and a dry corner: water
+// ends in no other.
+bool water_ends_in(const DetailMap& map, lm::CellIndex c) {
+    const Corners corners(map, c.i + 0.5, c.j + 0.5);
+    const auto wet = std::ranges::count_if(
+        corners.all, [&](lm::CellIndex corner) { return is_wet(map, corner); });
+    return wet != 0 && wet != 4;
 }
 
 // What the shoreline does beside lines between two neighbouring shore cells' centres.
@@ -112,6 +122,109 @@ void add_line(const DetailMap& map, const lm::DetailGround& surface, lm::CellInd
     }
 }
 
+// How far, in vertex spacings, the drawn water ends from where the surface's does, over some
+// edges of a level's mesh.
+struct DrawnEnds {
+    int edges = 0;
+    double sum = 0.0;
+
+    void add(const DrawnEnds& other) {
+        edges += other.edges;
+        sum += other.sum;
+    }
+    double mean() const { return sum / edges; }
+};
+
+// One level's mesh where water ends on it.
+struct DrawnShore {
+    DrawnEnds held;            // the dry end's ground is below the water
+    DrawnEnds free;            // the others
+    int dry_without_fall = 0;  // edges whose dry end has no depth below 0
+
+    void add(const DrawnShore& other) {
+        held.add(other.held);
+        free.add(other.free);
+        dry_without_fall += other.dry_without_fall;
+    }
+};
+
+// An edge between two vertices, the one with water and the other without.
+void add_edge(const lm::DetailGround& surface, Edge edge, DrawnShore& shore) {
+    const lm::GroundPoint water = surface.at(edge.water.x, edge.water.y);
+    const lm::GroundPoint dry = surface.at(edge.dry.x, edge.dry.y);
+    shore.dry_without_fall += dry.water_depth_m < 0.0 ? 0 : 1;
+    const double drawn = water.water_depth_m / (water.water_depth_m - dry.water_depth_m);
+
+    const auto water_at = [&](double t) {
+        return has_water(surface, {lm::mix(edge.water.x, edge.dry.x, t),
+                                   lm::mix(edge.water.y, edge.dry.y, t)});
+    };
+    constexpr int steps = 8;
+    int first_dry = 1;
+    while (first_dry < steps && water_at(static_cast<double>(first_dry) / steps)) {
+        ++first_dry;
+    }
+    double from = static_cast<double>(first_dry - 1) / steps;
+    double to = static_cast<double>(first_dry) / steps;
+    for (int k = 0; k < 16; ++k) {
+        const double middle = (from + to) / 2.0;
+        (water_at(middle) ? from : to) = middle;
+    }
+    DrawnEnds& ends = dry.ground_m < water.level_m ? shore.held : shore.free;
+    ++ends.edges;
+    ends.sum += std::abs(drawn - from);
+}
+
+// The edges of the level's mesh (PATCHES, core/terrain_lod.hpp) in the square of centres
+// north-east of cell c, without those on its north and east sides.
+void add_square(const lm::DetailGround& surface, int per_cell, lm::CellIndex c,
+                DrawnShore& shore) {
+    const auto place = [&](int a, int b) {
+        return lm::vec2{c.i + static_cast<double>(a) / per_cell,
+                        c.j + static_cast<double>(b) / per_cell};
+    };
+    const std::size_t side = static_cast<std::size_t>(per_cell) + 1;
+    std::vector<bool> water;
+    for (int b = 0; b <= per_cell; ++b) {
+        for (int a = 0; a <= per_cell; ++a) {
+            water.push_back(has_water(surface, place(a, b)));
+        }
+    }
+    const auto add = [&](lm::CellIndex p, lm::CellIndex q) {
+        const auto water_at = [&](lm::CellIndex at) {
+            return water[static_cast<std::size_t>(at.j) * side + static_cast<std::size_t>(at.i)];
+        };
+        if (water_at(p) != water_at(q)) {
+            const lm::vec2 a = place(p.i, p.j);
+            const lm::vec2 b = place(q.i, q.j);
+            add_edge(surface, water_at(p) ? Edge{a, b} : Edge{b, a}, shore);
+        }
+    };
+    for (int b = 0; b < per_cell; ++b) {
+        for (int a = 0; a < per_cell; ++a) {
+            add({a, b}, {a + 1, b});
+            add({a, b}, {a, b + 1});
+            add({a, b + 1}, {a + 1, b});
+        }
+    }
+}
+
+DrawnShore drawn_shore(const DetailMap& map, int level) {
+    // For the time it takes, not every square of the large maps and the finer levels.
+    const int every = (map.ground.nx() > 24 ? 4 : 1) * (level == -5 ? 4 : level == -4 ? 2 : 1);
+    int squares = 0;
+    const lm::DetailGround surface = over_map(map, level);
+    DrawnShore shore;
+    for (int j = 0; j < map.ground.ny() - 1; ++j) {
+        for (int i = 0; i < map.ground.nx() - 1; ++i) {
+            if (water_ends_in(map, {i, j}) && squares++ % every == 0) {
+                add_square(surface, 1 << -level, {i, j}, shore);
+            }
+        }
+    }
+    return shore;
+}
+
 }  // namespace
 
 TEST_CASE("a held shore leaves the grid", "[detail][shores]") {
@@ -163,11 +276,7 @@ TEST_CASE("water is held back at its edge", "[detail][shores]") {
             };
             for (int j = 0; j < ny - 1; ++j) {
                 for (int i = 0; i < nx - 1; ++i) {
-                    // Water ends only in a square with both a wet and a dry corner.
-                    const Corners corners(map, i + 0.5, j + 0.5);
-                    const auto wet = std::ranges::count_if(
-                        corners.all, [&](lm::CellIndex c) { return is_wet(map, c); });
-                    if (wet == 0 || wet == 4 || squares++ % every != 0) {
+                    if (!water_ends_in(map, {i, j}) || squares++ % every != 0) {
                         continue;
                     }
                     const auto place = [&](int a, int b) {
@@ -219,4 +328,22 @@ TEST_CASE("a held shore runs on the same line on every level", "[detail][shores]
         }
     }
     CHECK(moved > 100);
+}
+
+TEST_CASE("the drawn shore is the surface's on every level", "[detail][shores]") {
+    for (const int level : {-1, -2, -3, -4, -5}) {
+        CAPTURE(level);
+        DrawnShore shore;
+        for (const DetailMap& map : shore_maps()) {
+            shore.add(drawn_shore(map, level));
+        }
+        CHECK(shore.dry_without_fall == 0);
+        CHECK(shore.held.mean() <= (level == -1 ? 0.15 : level >= -3 ? 0.08 : 0.05));
+        CHECK(shore.free.mean() <= 0.10);
+        CHECK(shore.free.edges >= 200);
+        // On the two lakes that are held nearly all round.
+        CHECK(drawn_shore(low_bench_map(), level).held.edges +
+                  drawn_shore(shallow_margin_map(), level).held.edges >=
+              50);
+    }
 }

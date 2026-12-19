@@ -450,8 +450,13 @@ GroundPoint DetailGround::at(double u, double v) const {
             square.bilinear(&Cell::held_to_m) / (1.0 - std::max(-s, 0.0));
         const double moved_s = moved(s, u, v);
         ground = held_ground(ground, held_to, moved_s, dx_m_);
-        const double water = water_level(u, v);  // infinite only where s <= 0
-        depth = moved_s > 0.0 ? water - ground : std::min(water - ground, 0.0);
+        const double water = water_level(u, v);
+        if (std::isfinite(water)) {
+            depth = water - ground;
+            if (moved_s < 1.0) {
+                depth = std::min(depth, shore_edge_slope * dx_m_ * moved_s);
+            }
+        }
         level = depth > 0.0 ? water : ground;
     }
     return {.ground_m = ground,

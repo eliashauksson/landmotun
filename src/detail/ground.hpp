@@ -136,9 +136,26 @@
 // drawn water is a shore cell, held up to that water's level.
 //
 // THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
-//   water depth = W - ground, at most 0 where s' <= 0; 0 where no touching square has a
-//                 wet corner
+//   water depth = min(W - ground, shore_edge_slope dx s') where s' < 1, W - ground where
+//                 s' = 1; 0 where no touching square has a wet corner
 //   drawn level = W where the water depth is above 0, else the ground.
+//
+// THE DRAWN SHORE. A tile carries the depth at its vertices, and water is drawn where the
+// depth, interpolated straight between them, is above 0 (shaders/terrain.frag). The depth is
+// above 0 exactly where s' > 0 and the ground is below W. Its size is made for that
+// interpolation: within a cell of a shore cell it is not the water's depth. Across the moved
+// line it is shore_edge_slope dx s', which changes evenly from behind the line to ahead of
+// it, so the 0 between a dry vertex and a wet one falls on the line, on every level, as near
+// as its vertices allow. Behind the line the ground may lie below W: were the depth 0 there,
+// the drawn water would run on to the dry vertex, and the shore go in steps along the
+// vertices. With the limit on one side only, the two sides differ in size and the 0 falls
+// beside a vertex again. Where the ground itself comes up through W ahead of the line, the
+// depth is W - ground on both sides, as on a free shore. Slopes of 0.01 to 0.05 were compared
+// (docs/plans/s46f-plan.md): a smaller one moves free shores towards the water, a larger one
+// leaves W - ground in force beside held lines.
+//
+// A dry vertex is drawn at its ground. So behind a held line the water's edge may be drawn
+// below W, as on a free shore it is drawn above it.
 //
 // LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
 // level K + 1's vertices, and holding depends on the place and on S alone. So a vertex has
@@ -193,6 +210,7 @@ inline constexpr double shore_slope = 1.0;       // of the floor under water and
 inline constexpr double shore_bank_slope = 0.2;  // of the floor on the dry side of the line
 inline constexpr double shore_shift = 0.5;       // THE MOVED LINE, as a share of the way
 inline constexpr double shore_least_depth_m = 0.01;
+inline constexpr double shore_edge_slope = 0.03;  // THE DRAWN SHORE: the depth's limit
 
 inline constexpr double curved_widening = (41.0 * 41.0 / (24.0 * 24.0) - 1.0) / 2.0;
 
@@ -234,7 +252,8 @@ double detail_octave_bound(double dx_m, int octave_level);
 struct GroundPoint {
     double ground_m = 0.0;
     double level_m = 0.0;        // the drawn level, before exaggeration
-    double water_depth_m = 0.0;  // the drawn water is where it is > 0
+    double water_depth_m = 0.0;  // the drawn water is where it is > 0; its size is made for
+                                 // the shader (THE DRAWN SHORE), not the water's depth
     double sand = 0.0;           // share of the sediment tint, 0 to 1
 };
 

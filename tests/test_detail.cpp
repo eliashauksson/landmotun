@@ -450,7 +450,11 @@ TEST_CASE("water is level", "[detail][shores]") {
                     }
                 }
                 REQUIRE(point.level_m == lowest);
-                REQUIRE(point.water_depth_m == lowest - point.ground_m);
+                // THE DRAWN SHORE: less than that between wet and shore cells.
+                const double moved = surface.moved_side(u, v);
+                const double limit = lm::shore_edge_slope * map.ground.dx() * moved;
+                const double depth = lowest - point.ground_m;
+                REQUIRE(point.water_depth_m == (moved < 1.0 ? std::min(depth, limit) : depth));
             });
         }
         CHECK(water > 1000);
@@ -800,13 +804,16 @@ TEST_CASE("waters of two levels are held apart by the dry cells between", "[deta
             check_bank(map, surface, u, 9.0, 40.0);
         }
         // Their depth is below the lower one, or that water would be drawn up to the crest.
+        const auto check_depth = [&](double u, double v, double lower_m) {
+            const lm::GroundPoint point = surface.at(u, v);
+            const double limit = lm::shore_edge_slope * map.ground.dx() * surface.moved_side(u, v);
+            REQUIRE(point.water_depth_m == std::min(lower_m - point.ground_m, limit));
+        };
         for (double v = 4.0; v <= 14.0; v += 0.0625) {
-            const lm::GroundPoint point = surface.at(3.0, v);
-            REQUIRE(point.water_depth_m == 0.0 - point.ground_m);
+            check_depth(3.0, v, 0.0);
         }
         for (double u = 4.0; u <= 7.0; u += 0.0625) {
-            const lm::GroundPoint point = surface.at(u, 9.0);
-            REQUIRE(point.water_depth_m == 30.0 - point.ground_m);
+            check_depth(u, 9.0, 30.0);
         }
     }
 }

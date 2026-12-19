@@ -432,3 +432,61 @@ Checks of `CLAUDE.md`: 2 not affected; 3 none changed (SHORES exists once; the s
 
 ## Execute notes, second round
 
+
+Execute session of 2026-12-19, Opus. **Stopped at one bound of the new test: the free shores at level -3.** The rule is built as planned and does what it is for; the bound does not fit the test maps. To decide: below.
+
+### What fails
+
+"the drawn shore is the surface's on every level", means over `shore_maps()` in vertex spacings (release; the sample of squares: one in 4 on the maps over 24 cells, and one in 2 at level -4, one in 4 at level -5):
+
+| Level | Held, as built | Held, the rule | Bound | Free, as built | Free, the rule | Bound |
+|---|---|---|---|---|---|---|
+| -1 | 0.445 | 0.104 | 0.15 | 0.076 | 0.072 | 0.10 |
+| -2 | 0.601 | 0.059 | 0.08 | 0.080 | 0.072 | 0.10 |
+| -3 | 0.529 | 0.029 | 0.08 | 0.066 | **0.1015** | 0.10 |
+| -4 | 0.512 | 0.018 | 0.05 | 0.046 | 0.063 | 0.10 |
+| -5 | 0.517 | 0.010 | 0.05 | 0.040 | 0.051 | 0.10 |
+
+- No held mean is over a stop value. Single maps differ: `two_levels_map` has 0.48 at level -1 (31 edges) and 0.20 at level -2 (67).
+- At level -3 the free mean of `wet_map(65, 70, 12.5)` goes from 0.059 to 0.474, and of `wet_map(24, 24, 100)` from 0.032 to 0.174.
+
+### Why
+
+Steep free shores. Where the ground crosses the water at a slope far over `shore_edge_slope` within a cell of a shore cell, the wet vertex's depth is cut to `shore_edge_slope dx s'` and the dry one keeps `W - ground`, so the 0 falls beside the wet vertex. "What the probe found" names this for smaller slopes; its maps have next to no such shores. Free edges by the ground's slope across the edge, mean error as built, then with the rule (`out/s46f/probe/steep.cpp`, `steep.txt`):
+
+| Map, level | under 0.1 | 0.1 to 0.3 | 0.3 to 1 | 1 to 3 | over 3 |
+|---|---|---|---|---|---|
+| Test maps, -3 (every square) | 0.063, 0.055 | 0.045, 0.049 | 0.090, 0.133 | 0.040, 0.346 | 0.059, 0.493 |
+| their edges | 13 147 | 1667 | 1775 | 444 | 1172 |
+| New default map, -3 | 0.065, 0.056 | 0.025, 0.033 | 0.010, 0.090 | - | - |
+| its edges | 188 264 | 34 631 | 12 | 0 | 0 |
+| Seed 1, 100 kyr, -3 | 0.041, 0.038 | 0.039, 0.040 | 0.037, 0.083 | - | - |
+| its edges | 28 393 | 12 385 | 1591 | 0 | 0 |
+
+Only these two real maps were split by slope, both with 100 m cells, at levels -1, -3 and -5 (over 1: 60 edges at level -1 and 18 at level -5, both after 100 kyr). Maps with smaller cells were not looked at.
+
+### To decide
+
+1. **Keep the rule; ask the free bound only where the ground crosses the water at a slope of at most 1** (recommended). By the table the mean at level -3 is then about 0.06. The steep coasts go into Known limits: there the drawn shore can be most of a vertex spacing too far towards the water.
+2. Two values in the tile (Alternatives dropped): exact on steep shores too, at the cost of a third texture, a shader change and a second copy for `--check-shading`. A third plan round.
+
+### Along the grid
+
+`shore lines`, 16 boxes, cell lengths (lines over half), of 21 374 on the new map and 2947 after 100 kyr (`out/s46f/lines-*.txt`):
+
+| Map, level | Before S46f | As built | The rule |
+|---|---|---|---|
+| new, -1 | 1554.5 (396) | 1564.5 (399) | 0 (0) |
+| new, -2 | 1523.2 (633) | 1003.5 (277) | 0 (0) |
+| new, -3 | 1543.6 (746) | 17.6 (0) | 0 (0) |
+| new, -4 | 1603.3 (849) | 0 (0) | 0 (0) |
+| new, -5 | 1654.0 (930) | 0 (0) | 0 (0) |
+| 100 kyr, -1 | 137.5 (62) | 137.5 (62) | 0 (0) |
+| 100 kyr, -5 | 163.7 (113) | 0 (0) | 0 (0) |
+
+### State
+
+- **Done:** Changes 1 to 4 and the tests. Changed cases: "water is level" and the two-levels case, as planned. In the new case (a) is a count of dry ends without a depth below 0, checked to be 0, in place of a `REQUIRE`, so that one run shows (a) and (b). "water is held back at its edge" uses a new helper, `water_ends_in`, for the squares it looks at; what it checks is the same.
+- **Run:** the `[detail]` cases, in release: all pass but this one bound. The new case was seen to fail on the built rule, on (a) and on held edges at every level (the table).
+- **Not done:** the debug build and `ctest`, breaks 6 to 8, the diff of the figures (`measure.sh`), tsan, `--check-shading`, `--smoke`, frame times, time per tile, `/code-review`, `/simplify`, documents (Changes 6), the user's look.
+- **Where:** made in the worktree `out/s46f/before-tree` on a detached HEAD that starts at `1632a63`, the end of `step/s46f-shore-sills`.
