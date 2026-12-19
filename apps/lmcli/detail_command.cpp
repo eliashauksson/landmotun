@@ -186,17 +186,21 @@ ShoreFigures shore_figures(const lm::DetailSource& source, int level, lm::CellIn
     return total;
 }
 
-// The lines between the centres of neighbouring shore cells, and how much of them has water
-// right beside it. Where a shore is held on those lines it is straight and along the grid.
+// The lines between the centres of neighbouring shore cells, and how much of them the drawn
+// water comes up to. Where a shore is held on those lines it is straight and along the grid.
 struct ShoreLines {
     int lines = 0;
-    int points = 0;       // with water at the level's next point on either side
+    int points = 0;       // with the drawn water's edge within shore_line_reach
     int over_half = 0;    // lines where more than half the points have it
     int longest_run = 0;  // of such lines, end to end in one row or column
 };
 
-// Of the level's points on the line from a cell's centre to the next one along x or y, those
-// with water beside them; -1 if the two are not both shore cells.
+constexpr double shore_line_reach = 1.0 / 64.0;  // cells
+
+// Of the level's vertices on the line from a cell's centre to the next one along x or y, those
+// that the drawn water comes within shore_line_reach of, going straight across the line; -1 if
+// the two are not both shore cells. Water is drawn where the depth, interpolated between the
+// vertices, is above 0 (shaders/terrain.frag).
 int points_beside_water(const lm::DetailGround& surface, int per_cell, lm::CellIndex cell,
                         lm::CellIndex along) {
     if (surface.side(cell.i, cell.j) != 0.0 ||
@@ -206,12 +210,17 @@ int points_beside_water(const lm::DetailGround& surface, int per_cell, lm::CellI
     const double spacing = 1.0 / per_cell;
     int points = 0;
     for (int k = 0; k < per_cell; ++k) {
-        const auto water = [&](int across) {
+        const auto depth_m = [&](int across) {
             return surface.at(cell.i + spacing * (k * along.i + across * along.j),
                               cell.j + spacing * (k * along.j + across * along.i))
-                       .water_depth_m > 0.0;
+                .water_depth_m;
         };
-        points += water(-1) || water(1) ? 1 : 0;
+        const double on_line_m = depth_m(0);
+        const auto comes_near = [&](double beside_m) {
+            return beside_m > 0.0 &&
+                   spacing * -on_line_m / (beside_m - on_line_m) <= shore_line_reach;
+        };
+        points += on_line_m <= 0.0 && (comes_near(depth_m(-1)) || comes_near(depth_m(1))) ? 1 : 0;
     }
     return points;
 }
@@ -368,7 +377,7 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
 
     print_shore_figures(shore_figures(source, level, first, last));
     const ShoreLines straight = shore_lines(source, level, first, last);
-    std::cout << "shore lines: water stands at "
+    std::cout << "shore lines: the drawn water comes within 1/64 cell of "
               << static_cast<double>(straight.points) / per_cell << " of " << straight.lines
               << " cell lengths between shore cells' centres; " << straight.over_half
               << " lines over half, the longest straight run " << straight.longest_run

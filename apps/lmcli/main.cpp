@@ -102,8 +102,9 @@ void print_usage(std::ostream& out) {
            "                    shores are held to the water and no longer have their\n"
            "                    height as mean, how many are drawn as mounds above the\n"
            "                    dry cells around them, how far the beds beside land are\n"
-           "                    off their cells, how much of the shores runs straight\n"
-           "                    along the cells, and the time a tile takes\n"
+           "                    off their cells, how much of the shores drawn between the\n"
+           "                    points runs straight along the cells, and the time a tile\n"
+           "                    takes\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }
