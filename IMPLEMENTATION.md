@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (18 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c drafted 2026-12-19)
+## M4d: Zoom into detail (18 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c added 2026-12-19)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -805,7 +805,7 @@ Another step added 2026-12-16 at the user's request, from what the user saw at A
 
 Speed step 2 split 2026-12-17 at its plan session, which took the profile the step asks for and then, at the user's request, looked for everything that can be made faster with the same bits: speed 2a (measuring tools, huge pages, plain loops), 2b (the two floods) and 2c (the river walks, then the app's figures). All three were planned in that session and each is built, reviewed and merged on its own. The profile, the choices and the three steps are under "Speed step 2" below; the plans are `docs/plans/speed2a-plan.md`, `speed2b-plan.md` and `speed2c-plan.md`.
 
-A step drafted 2026-12-19 at the user's request, not yet approved: flying through the land in a plane (S49c). It comes between S49b and S50, when there are rocks and trees to find, and S50 then measures it too.
+A step added and approved 2026-12-19, at the user's request: flying through the land in a plane (S49c). It comes between S49b and S50, when there are rocks and trees to find, and S50 then measures it too.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1134,7 +1134,7 @@ Added 2026-12-14 after the user tried S46a: up close the detail is plainly noise
 - **Done when:** the tests pass and it runs at 30 frames a second or more on this GPU at 4096² (D10).
 
 ### S49c: Flying through the land
-Drafted 2026-12-19, asked for by the user: fly through the terrain in a plane, to discover it. Accurate flight is not wanted. It comes after S49b, so that there are rocks, trees and channels to find, and before S50, which can then measure it. It needs only S46a to S46d and can be moved forward. It changes the app and the 3D camera, not the simulation.
+Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to discover it. Accurate flight is not wanted. It comes after S49b, so that there are rocks, trees and channels to find, and before S50, which can then measure it. It needs only S46a to S46d and can be moved forward. It changes the app and the 3D camera, not the simulation.
 - **Tasks:**
   - First measure, with a camera moved by `--frame-times` along a fixed path, how much of the picture is drawn coarser than wanted (S46c's measure) at several speeds and heights above the ground, at 1024² and 4096². 48 tiles a frame were enough for a turn of 1 degree a frame, not of 2 (`docs/plans/s46c-plan.md`); a camera that moves forward without stopping has not been measured.
   - A free camera: an eye with a heading, a pitch and a roll. Today's looks down at a target on the ground, by 1 degree at least, so it cannot look level along a valley or up at a ridge.
