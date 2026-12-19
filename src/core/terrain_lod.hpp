@@ -228,7 +228,8 @@ struct PatchVertex {
     vec2 cell;                   // where it is drawn, in cells: (i, j) is a cell's centre
     double elevation_m = 0.0;
     double level_m = 0.0;        // drawn level, before exaggeration
-    double water_depth_m = 0.0;  // vertex_water_depth
+    double water_depth_m = 0.0;  // drawn water is where it is > 0: vertex_water_depth, or below
+                                 // level 0 THE DRAWN SHORE (detail/ground.hpp), not a true depth
     double slope_x = 0.0;        // true dz/dx, as mesh_normal has it
     double slope_y = 0.0;
     double sand = 0.0;           // share of the sediment tint, 0 to 1

@@ -65,7 +65,7 @@ uniform float u_slide_end;
 // Patches that share a vertex must put it on the same pixel.
 invariant gl_Position;
 out float v_elevation;  // true elevation of the ground, metres
-out float v_water_depth;  // water where above 0, metres (vertex_water_depth)
+out float v_water_depth;  // water where above 0; not a true depth (PatchVertex)
 out vec2 v_slope;       // true (dz/dx, dz/dy)
 out float v_sand;       // share of the sediment tint, 0 to 1
 out vec3 v_position;    // as drawn, relative to the anchor, for the haze

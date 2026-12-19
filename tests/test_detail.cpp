@@ -11,7 +11,6 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/terrain_lod.hpp"
-#include "core/view3d.hpp"
 #include "detail/ground.hpp"
 #include "detail_maps.hpp"
 #include "detail_shores.hpp"
@@ -91,6 +90,16 @@ void check_bank(const DetailMap& map, const lm::DetailGround& surface, double u,
     REQUIRE(moved_side > -lm::shore_shift);
     const double fall = lm::shore_bank_slope * map.ground.dx() * -moved_side / (1.0 + moved_side);
     REQUIRE(surface.at(u, v).ground_m >= level_m - fall - 1e-9);
+}
+
+// The depth that THE DRAWN SHORE gives a point of the surface beside water at water_m.
+double drawn_depth(const DetailMap& map, const lm::DetailGround& surface, double u, double v,
+                   double water_m) {
+    const double depth = water_m - surface.at(u, v).ground_m;
+    const double moved_side = surface.moved_side(u, v);
+    return moved_side < 1.0
+               ? std::min(depth, lm::shore_edge_slope * map.ground.dx() * moved_side)
+               : depth;
 }
 
 // Whether the ground of cell (i, j) differs from the free ground anywhere on a 17 x 17
@@ -450,11 +459,7 @@ TEST_CASE("water is level", "[detail][shores]") {
                     }
                 }
                 REQUIRE(point.level_m == lowest);
-                // THE DRAWN SHORE: less than that between wet and shore cells.
-                const double moved = surface.moved_side(u, v);
-                const double limit = lm::shore_edge_slope * map.ground.dx() * moved;
-                const double depth = lowest - point.ground_m;
-                REQUIRE(point.water_depth_m == (moved < 1.0 ? std::min(depth, limit) : depth));
+                REQUIRE(point.water_depth_m == drawn_depth(map, surface, u, v, lowest));
             });
         }
         CHECK(water > 1000);
@@ -804,16 +809,11 @@ TEST_CASE("waters of two levels are held apart by the dry cells between", "[deta
             check_bank(map, surface, u, 9.0, 40.0);
         }
         // Their depth is below the lower one, or that water would be drawn up to the crest.
-        const auto check_depth = [&](double u, double v, double lower_m) {
-            const lm::GroundPoint point = surface.at(u, v);
-            const double limit = lm::shore_edge_slope * map.ground.dx() * surface.moved_side(u, v);
-            REQUIRE(point.water_depth_m == std::min(lower_m - point.ground_m, limit));
-        };
         for (double v = 4.0; v <= 14.0; v += 0.0625) {
-            check_depth(3.0, v, 0.0);
+            REQUIRE(surface.at(3.0, v).water_depth_m == drawn_depth(map, surface, 3.0, v, 0.0));
         }
         for (double u = 4.0; u <= 7.0; u += 0.0625) {
-            check_depth(u, 9.0, 30.0);
+            REQUIRE(surface.at(u, 9.0).water_depth_m == drawn_depth(map, surface, u, 9.0, 30.0));
         }
     }
 }

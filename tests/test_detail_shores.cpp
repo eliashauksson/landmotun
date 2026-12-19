@@ -31,8 +31,7 @@ bool has_water(const lm::DetailGround& surface, lm::vec2 at) {
 // Halves an edge whose ends are `apart` cells from each other down to 1e-9 cells.
 Edge narrowed(const lm::DetailGround& surface, Edge edge, double apart) {
     for (; apart > 1e-9; apart /= 2.0) {
-        const lm::vec2 middle{(edge.water.x + edge.dry.x) / 2.0,
-                              (edge.water.y + edge.dry.y) / 2.0};
+        const lm::vec2 middle = (edge.water + edge.dry) / 2.0;
         (has_water(surface, middle) ? edge.water : edge.dry) = middle;
     }
     return edge;
@@ -45,12 +44,12 @@ std::optional<double> distance_to_water(const lm::DetailGround& surface, lm::vec
     constexpr int steps = 64;
     const auto place = [&](int k) {
         const double t = static_cast<double>(k) / steps;
-        return lm::vec2{from.x + t * normal.x, from.y + t * normal.y};
+        return from + t * normal;
     };
     for (int k = 1; k <= steps; ++k) {
         if (has_water(surface, place(k))) {
             const Edge edge = narrowed(surface, {place(k), place(k - 1)}, 1.0 / steps);
-            return (edge.dry.x - from.x) * normal.x + (edge.dry.y - from.y) * normal.y;
+            return dot(edge.dry - from, normal);
         }
     }
     return std::nullopt;
@@ -63,6 +62,23 @@ bool water_ends_in(const DetailMap& map, lm::CellIndex c) {
     const auto wet = std::ranges::count_if(
         corners.all, [&](lm::CellIndex corner) { return is_wet(map, corner); });
     return wet != 0 && wet != 4;
+}
+
+// Calls visit(surface, c) for one in `every` of the squares where water ends, with the level's
+// surface on that square and its south-west cell. All of them take long on the large maps and
+// the finer levels, and so does a surface over the whole map.
+template <typename Visit>
+void for_some_shore_squares(const DetailMap& map, int level, int every, Visit visit) {
+    int squares = 0;
+    for (int j = 0; j < map.ground.ny() - 1; ++j) {
+        for (int i = 0; i < map.ground.nx() - 1; ++i) {
+            if (water_ends_in(map, {i, j}) && squares++ % every == 0) {
+                const lm::DetailGround surface(map.source(), level, lm::vec2{i + 0.0, j + 0.0},
+                                               lm::vec2{i + 1.0, j + 1.0});
+                visit(surface, lm::CellIndex{i, j});
+            }
+        }
+    }
 }
 
 // What the shoreline does beside lines between two neighbouring shore cells' centres.
@@ -216,18 +232,12 @@ void add_square(const lm::DetailGround& surface, double dx_m, int per_cell, lm::
 }
 
 DrawnShore drawn_shore(const DetailMap& map, int level) {
-    // For the time it takes, not every square of the large maps and the finer levels.
     const int every = (map.ground.nx() > 24 ? 4 : 1) * (level == -5 ? 4 : level == -4 ? 2 : 1);
-    int squares = 0;
-    const lm::DetailGround surface = over_map(map, level);
     DrawnShore shore;
-    for (int j = 0; j < map.ground.ny() - 1; ++j) {
-        for (int i = 0; i < map.ground.nx() - 1; ++i) {
-            if (water_ends_in(map, {i, j}) && squares++ % every == 0) {
-                add_square(surface, map.ground.dx(), 1 << -level, {i, j}, shore);
-            }
-        }
-    }
+    for_some_shore_squares(
+        map, level, every, [&](const lm::DetailGround& surface, lm::CellIndex c) {
+            add_square(surface, map.ground.dx(), 1 << -level, c, shore);
+        });
     return shore;
 }
 
@@ -260,18 +270,14 @@ TEST_CASE("water is held back at its edge", "[detail][shores]") {
     int held = 0;
     for (const DetailMap& map : shore_maps()) {
         CAPTURE(map.ground.nx(), map.ground.dx(), map.world.seed);
-        const int nx = map.ground.nx();
-        const int ny = map.ground.ny();
         for (const int level : {-3, -6}) {
             CAPTURE(level);
-            // For the time it takes, not every square of the large maps and the finer level.
-            const int every = (nx > 24 ? 4 : 1) * (level == -6 ? 8 : 1);
-            int squares = 0;
+            const int every = (map.ground.nx() > 24 ? 4 : 1) * (level == -6 ? 8 : 1);
             const int per_cell = 1 << -level;
             const double spacing = 1.0 / per_cell;
-            const lm::DetailGround surface = over_map(map, level);
             int edges = 0;
-            const auto check = [&](lm::vec2 a, lm::vec2 b, bool water_at_a) {
+            const auto check = [&](const lm::DetailGround& surface, lm::vec2 a, lm::vec2 b,
+                                   bool water_at_a) {
                 const Edge edge =
                     narrowed(surface, water_at_a ? Edge{a, b} : Edge{b, a}, spacing);
                 const double water_m = surface.at(edge.water.x, edge.water.y).level_m;
@@ -280,32 +286,28 @@ TEST_CASE("water is held back at its edge", "[detail][shores]") {
                 ++edges;
                 held += ground_m != surface.free_ground(edge.dry.x, edge.dry.y) ? 1 : 0;
             };
-            for (int j = 0; j < ny - 1; ++j) {
-                for (int i = 0; i < nx - 1; ++i) {
-                    if (!water_ends_in(map, {i, j}) || squares++ % every != 0) {
-                        continue;
-                    }
-                    const auto place = [&](int a, int b) {
-                        return lm::vec2{i + a * spacing, j + b * spacing};
-                    };
-                    std::vector<bool> south(static_cast<std::size_t>(per_cell) + 1);
-                    for (int b = 0; b <= per_cell; ++b) {
-                        bool west = false;
-                        for (int a = 0; a <= per_cell; ++a) {
-                            const std::size_t column = static_cast<std::size_t>(a);
-                            const bool here = has_water(surface, place(a, b));
-                            if (a > 0 && here != west) {
-                                check(place(a, b), place(a - 1, b), here);
-                            }
-                            if (b > 0 && here != south[column]) {
-                                check(place(a, b), place(a, b - 1), here);
-                            }
-                            west = here;
-                            south[column] = here;
+            for_some_shore_squares(map, level, every, [&](const lm::DetailGround& surface,
+                                                          lm::CellIndex c) {
+                const auto place = [&](int a, int b) {
+                    return lm::vec2{c.i + a * spacing, c.j + b * spacing};
+                };
+                std::vector<bool> south(static_cast<std::size_t>(per_cell) + 1);
+                for (int b = 0; b <= per_cell; ++b) {
+                    bool west = false;
+                    for (int a = 0; a <= per_cell; ++a) {
+                        const std::size_t column = static_cast<std::size_t>(a);
+                        const bool here = has_water(surface, place(a, b));
+                        if (a > 0 && here != west) {
+                            check(surface, place(a, b), place(a - 1, b), here);
                         }
+                        if (b > 0 && here != south[column]) {
+                            check(surface, place(a, b), place(a, b - 1), here);
+                        }
+                        west = here;
+                        south[column] = here;
                     }
                 }
-            }
+            });
             CHECK(edges > 100);
         }
     }
@@ -337,10 +339,11 @@ TEST_CASE("a held shore runs on the same line on every level", "[detail][shores]
 }
 
 TEST_CASE("the drawn shore is the surface's on every level", "[detail][shores]") {
+    const std::vector<DetailMap> maps = shore_maps();
     for (const int level : {-1, -2, -3, -4, -5}) {
         CAPTURE(level);
         DrawnShore shore;
-        for (const DetailMap& map : shore_maps()) {
+        for (const DetailMap& map : maps) {
             shore.add(drawn_shore(map, level));
         }
         INFO("held " << shore.held.mean() << ", free " << shore.free.mean() << ", steep "
