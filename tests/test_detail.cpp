@@ -11,9 +11,9 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/terrain_lod.hpp"
-#include "core/view3d.hpp"
 #include "detail/ground.hpp"
 #include "detail_maps.hpp"
+#include "detail_shores.hpp"
 
 using Catch::Matchers::WithinAbs;
 
@@ -73,21 +73,6 @@ void for_points(int nx, int ny, double step, Check check) {
     }
 }
 
-// The maps with water that SHORES is checked on.
-std::vector<DetailMap> shore_maps() {
-    std::vector<DetailMap> all;
-    all.push_back(wet_map(24, 24, 100.0));
-    all.push_back(wet_map(65, 70, 12.5));
-    all.push_back(check_map(0.0));
-    all.push_back(check_map(10000.0));
-    all.push_back(two_levels_map());
-    all.push_back(shallow_margin_map());
-    all.push_back(steep_bank_map());
-    all.push_back(delta_front_map(100.0, 55.0));
-    all.push_back(delta_front_map(25.0, 55.0));
-    return all;
-}
-
 // A grid of points over a map of shore_maps, centres and the lines between them included.
 // They are vertices of level -3, where every finer octave is 0.
 template <typename Check>
@@ -96,52 +81,25 @@ void for_shore_points(const DetailMap& map, Check check) {
     for_points(map.ground.nx(), map.ground.ny(), large ? 0.25 : 0.125, check);
 }
 
-lm::DetailGround over_map(const DetailMap& map, int level) {
-    return {map.source(), level, {0, 0}, {map.ground.nx() - 1.0, map.ground.ny() - 1.0}};
+// Requires the ground at a point of a line between two shore cells' centres to be at least the
+// bank behind a shore that is held at level_m. The moved line is up to shore_shift from there.
+void check_bank(const DetailMap& map, const lm::DetailGround& surface, double u, double v,
+                double level_m) {
+    const double moved_side = surface.moved_side(u, v);
+    REQUIRE(moved_side < 0.0);
+    REQUIRE(moved_side > -lm::shore_shift);
+    const double fall = lm::shore_bank_slope * map.ground.dx() * -moved_side / (1.0 + moved_side);
+    REQUIRE(surface.at(u, v).ground_m >= level_m - fall - 1e-9);
 }
 
-// The cells whose centres are the corners of the square that a point is in. `touched` are
-// those that count there: all four inside the square, two on an edge, one at a centre.
-struct Corners {
-    std::array<lm::CellIndex, 4> all;
-    std::vector<lm::CellIndex> touched;
-
-    Corners(const DetailMap& map, double u, double v) {
-        const int i = static_cast<int>(std::floor(u));
-        const int j = static_cast<int>(std::floor(v));
-        const int east = std::min(i + 1, map.ground.nx() - 1);
-        const int north = std::min(j + 1, map.ground.ny() - 1);
-        touched.reserve(4);
-        all = {{{i, j}, {east, j}, {i, north}, {east, north}}};
-        for (std::size_t k = 0; k < 4; ++k) {
-            if ((k % 2 == 0 || u != i) && (k < 2 || v != j)) {
-                touched.push_back(all[k]);
-            }
-        }
-    }
-};
-
-bool is_wet(const DetailMap& map, lm::CellIndex c) { return map.wet_within(c.i, c.j, 0); }
-
-double drawn_level_of(const DetailMap& map, lm::CellIndex c) {
-    return lm::drawn_level(map.ground(c.i, c.j), map.water_at(c.i, c.j));
-}
-
-// L.
-std::optional<double> held_level(const DetailMap& map, lm::CellIndex c) {
-    if (is_wet(map, c)) {
-        return drawn_level_of(map, c);
-    }
-    std::optional<double> highest;
-    for (int j = std::max(c.j - 1, 0); j <= std::min(c.j + 1, map.ground.ny() - 1); ++j) {
-        for (int i = std::max(c.i - 1, 0); i <= std::min(c.i + 1, map.ground.nx() - 1); ++i) {
-            if (is_wet(map, {i, j})) {
-                const double level = drawn_level_of(map, {i, j});
-                highest = std::max(highest.value_or(level), level);
-            }
-        }
-    }
-    return highest;
+// The depth that THE DRAWN SHORE gives a point of the surface beside water at water_m.
+double drawn_depth(const DetailMap& map, const lm::DetailGround& surface, double u, double v,
+                   double water_m) {
+    const double depth = water_m - surface.at(u, v).ground_m;
+    const double moved_side = surface.moved_side(u, v);
+    return moved_side < 1.0
+               ? std::min(depth, lm::shore_edge_slope * map.ground.dx() * moved_side)
+               : depth;
 }
 
 // Whether the ground of cell (i, j) differs from the free ground anywhere on a 17 x 17
@@ -453,7 +411,7 @@ TEST_CASE("a shore is at most half a cell from a wet and from a dry cell", "[det
                 const lm::GroundPoint point = surface.at(u, v);
                 if (wet == 0) {
                     REQUIRE(point.water_depth_m <= 0.0);
-                    // Between shore cells the ground itself holds the water back.
+                    // Between shore cells the ground is the bank or higher.
                     double lowest = std::numeric_limits<double>::infinity();
                     for (const lm::CellIndex c : corners.touched) {
                         if (!map.wet_within(c.i, c.j, 1)) {
@@ -462,7 +420,7 @@ TEST_CASE("a shore is at most half a cell from a wet and from a dry cell", "[det
                         lowest = std::min(lowest, held_level(map, c).value());
                     }
                     ++held_back;
-                    REQUIRE(point.ground_m >= lowest - 1e-9);
+                    check_bank(map, surface, u, v, lowest);
                 } else if (wet == std::ssize(corners.touched)) {
                     REQUIRE(point.water_depth_m > 0.99 * lm::shore_least_depth_m);
                 } else {
@@ -501,7 +459,7 @@ TEST_CASE("water is level", "[detail][shores]") {
                     }
                 }
                 REQUIRE(point.level_m == lowest);
-                REQUIRE(point.water_depth_m == lowest - point.ground_m);
+                REQUIRE(point.water_depth_m == drawn_depth(map, surface, u, v, lowest));
             });
         }
         CHECK(water > 1000);
@@ -647,8 +605,8 @@ TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][sho
         CHECK(wet > 10);
         maps_with_free_shore_cells += dry > 10 ? 1 : 0;
     }
-    // On the other two every shore cell is held: the one of 12.5 m cells is all cliffs, and
-    // on shallow_margin_map they lie below the lake.
+    // On the other three every shore cell is held: the one of 12.5 m cells is all cliffs, and
+    // on shallow_margin_map and low_bench_map the ground dips below the lake.
     CHECK(maps_with_free_shore_cells == 7);
 }
 
@@ -843,21 +801,19 @@ TEST_CASE("waters of two levels are held apart by the dry cells between", "[deta
         CHECK(sea > 1000);
         CHECK(low > 1000);
         CHECK(high > 1000);
-        // The cells between hold back the higher of the two, also where z is below it.
+        // The cells between are the bank of the higher of the two, also where z is below it.
         for (double v = 10.0; v <= 14.0; v += 0.0625) {
-            REQUIRE(surface.at(3.0, v).ground_m >= 40.0);
+            check_bank(map, surface, 3.0, v, 40.0);
         }
         for (double u = 4.0; u <= 7.0; u += 0.0625) {
-            REQUIRE(surface.at(u, 9.0).ground_m >= 40.0);
+            check_bank(map, surface, u, 9.0, 40.0);
         }
         // Their depth is below the lower one, or that water would be drawn up to the crest.
         for (double v = 4.0; v <= 14.0; v += 0.0625) {
-            const lm::GroundPoint point = surface.at(3.0, v);
-            REQUIRE(point.water_depth_m == 0.0 - point.ground_m);
+            REQUIRE(surface.at(3.0, v).water_depth_m == drawn_depth(map, surface, 3.0, v, 0.0));
         }
         for (double u = 4.0; u <= 7.0; u += 0.0625) {
-            const lm::GroundPoint point = surface.at(u, 9.0);
-            REQUIRE(point.water_depth_m == 30.0 - point.ground_m);
+            REQUIRE(surface.at(u, 9.0).water_depth_m == drawn_depth(map, surface, u, 9.0, 30.0));
         }
     }
 }
@@ -887,16 +843,16 @@ TEST_CASE("a lake too shallow to be drawn is dry ground", "[detail][shores]") {
     CHECK(around.roughness(18.0, 5.0) > 0.0);
     CHECK(around.at(18.0, 5.0).water_depth_m <= 0.0);
 
-    // Beside drawn water it holds that water back.
+    // Beside drawn water it holds that water back, though its ground lies below it.
     const DetailMap map = shallow_margin_map();
     for (const int level : {-1, -3, -6}) {
         const lm::DetailGround surface = over_map(map, level);
-        int held = 0;
+        int below = 0;
         const auto check = [&](double u, double v) {
             const lm::GroundPoint point = surface.at(u, v);
             REQUIRE(point.water_depth_m <= 0.0);
-            REQUIRE(point.ground_m >= 30.0);
-            held += point.ground_m > surface.free_ground(u, v) ? 1 : 0;
+            check_bank(map, surface, u, v, 30.0);
+            below += surface.free_ground(u, v) < 30.0 ? 1 : 0;
         };
         for (double along = 4.0; along <= 10.0; along += 0.0625) {
             for (const double side : {4.0, 10.0}) {
@@ -904,7 +860,7 @@ TEST_CASE("a lake too shallow to be drawn is dry ground", "[detail][shores]") {
                 check(side, along);
             }
         }
-        CHECK(held > 100);
+        CHECK(below > 100);
     }
 }
 

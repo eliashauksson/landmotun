@@ -28,7 +28,7 @@ namespace lm {
 struct TileValues {
     double ground_m = 0.0;
     double level_m = 0.0;
-    double water_depth_m = 0.0;
+    double water_depth_m = 0.0;  // its sign says where water is drawn (THE DRAWN SHORE)
     double sand = 0.0;
     double slope_x = 0.0;  // true dz/dx
     double slope_y = 0.0;

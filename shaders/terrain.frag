@@ -5,7 +5,9 @@
 // as flat ground. The shoreline therefore follows the elevation, not whole
 // triangles (vertex_water_depth in src/core/view3d.hpp). (A triangle that
 // crosses a shore has its wet vertices at the water's level and the others on
-// the ground, so the water on it slopes up towards the land.)
+// the ground, so the water on it slopes up towards the land. Below level 0 a held shore
+// can have its dry vertex below the water, and the water there slopes down to the land:
+// THE DRAWN SHORE in src/detail/ground.hpp.)
 //
 // Rivers, if shown, are drawn over the land only and lit like the water, so they do not
 // change the shorelines. They are segments from cells with at least the threshold's

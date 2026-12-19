@@ -165,23 +165,116 @@ void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j,
     }
 }
 
-// The cells from `first` to `last`, both included.
-ShoreFigures shore_figures(const lm::DetailSource& source, int level, lm::CellIndex first,
-                           lm::CellIndex last) {
-    std::vector<ShoreFigures> rows(static_cast<std::size_t>(last.j - first.j + 1));
-    lm::parallel_for(rows.size(), 1, [&](std::size_t begin, std::size_t end) {
+// Calls body(surface, row, j) for each row j of the cells from `first` to `last`, on the thread
+// pool. surface is the level's, on the row and the cells around it.
+template <typename Body>
+void for_rows(const lm::DetailSource& source, int level, lm::CellIndex first,
+              lm::CellIndex last, Body body) {
+    const std::size_t rows = static_cast<std::size_t>(last.j - first.j + 1);
+    lm::parallel_for(rows, 1, [&](std::size_t begin, std::size_t end) {
         for (std::size_t row = begin; row < end; ++row) {
             const int j = first.j + static_cast<int>(row);
             const lm::DetailGround surface(source, level, {first.i - 1.0, j - 1.0},
                                            {last.i + 1.0, j + 1.0});
-            for (int i = first.i; i <= last.i; ++i) {
-                add_cell(surface, 1 << -level, i, j, rows[row]);
-            }
+            body(surface, row, j);
         }
     });
+}
+
+// The cells from `first` to `last`, both included.
+ShoreFigures shore_figures(const lm::DetailSource& source, int level, lm::CellIndex first,
+                           lm::CellIndex last) {
+    std::vector<ShoreFigures> rows(static_cast<std::size_t>(last.j - first.j + 1));
+    for_rows(source, level, first, last,
+             [&](const lm::DetailGround& surface, std::size_t row, int j) {
+                 for (int i = first.i; i <= last.i; ++i) {
+                     add_cell(surface, 1 << -level, i, j, rows[row]);
+                 }
+             });
     ShoreFigures total;
     for (const ShoreFigures& row : rows) {
         total.add(row);
+    }
+    return total;
+}
+
+// The lines between the centres of neighbouring shore cells, and how much of them the drawn
+// water comes up to. Where a shore is held on those lines it is straight and along the grid.
+struct ShoreLines {
+    int lines = 0;
+    int points = 0;       // with the drawn water's edge within shore_line_reach
+    int over_half = 0;    // lines where more than half the points have it
+    int longest_run = 0;  // of such lines, end to end in one row or column
+};
+
+constexpr double shore_line_reach = 1.0 / 64.0;  // cells
+
+// Of the level's vertices on the line from a cell's centre to the next one along x or y, those
+// that the drawn water comes within shore_line_reach of, going straight across the line; -1 if
+// the two are not both shore cells. Water is drawn where the depth, interpolated between the
+// vertices, is above 0 (shaders/terrain.frag).
+int points_beside_water(const lm::DetailGround& surface, int per_cell, lm::CellIndex cell,
+                        lm::CellIndex along) {
+    if (surface.side(cell.i, cell.j) != 0.0 ||
+        surface.side(cell.i + along.i, cell.j + along.j) != 0.0) {
+        return -1;
+    }
+    const double spacing = 1.0 / per_cell;
+    int points = 0;
+    for (int k = 0; k < per_cell; ++k) {
+        const auto depth_m = [&](int across) {
+            return surface.at(cell.i + spacing * (k * along.i + across * along.j),
+                              cell.j + spacing * (k * along.j + across * along.i))
+                .water_depth_m;
+        };
+        const double on_line_m = depth_m(0);
+        const auto comes_near = [&](double beside_m) {
+            return beside_m > 0.0 &&
+                   spacing * -on_line_m / (beside_m - on_line_m) <= shore_line_reach;
+        };
+        points += on_line_m <= 0.0 && (comes_near(depth_m(-1)) || comes_near(depth_m(1))) ? 1 : 0;
+    }
+    return points;
+}
+
+// The lines inside the box of cells from `first` to `last`, both included.
+ShoreLines shore_lines(const lm::DetailSource& source, int level, lm::CellIndex first,
+                       lm::CellIndex last) {
+    const int per_cell = 1 << -level;
+    const std::size_t columns = static_cast<std::size_t>(last.i - first.i + 1);
+    const std::size_t rows = static_cast<std::size_t>(last.j - first.j + 1);
+    // Of the lines from each cell to the next along x and along y.
+    std::vector<std::array<int, 2>> points(columns * rows, {-1, -1});
+    for_rows(source, level, first, last,
+             [&](const lm::DetailGround& surface, std::size_t row, int j) {
+                 for (int i = first.i; i <= last.i; ++i) {
+                     auto& [east, north] =
+                         points[row * columns + static_cast<std::size_t>(i - first.i)];
+                     if (i < last.i) {
+                         east = points_beside_water(surface, per_cell, {i, j}, {1, 0});
+                     }
+                     if (j < last.j) {
+                         north = points_beside_water(surface, per_cell, {i, j}, {0, 1});
+                     }
+                 }
+             });
+    ShoreLines total;
+    const auto add = [&](int line, int& run) {
+        const bool over_half = 2 * line > per_cell;
+        run = over_half ? run + 1 : 0;
+        total.lines += line >= 0 ? 1 : 0;
+        total.points += std::max(line, 0);
+        total.over_half += over_half ? 1 : 0;
+        total.longest_run = std::max(total.longest_run, run);
+    };
+    std::vector<int> runs_north(columns, 0);
+    for (std::size_t row = 0; row < rows; ++row) {
+        int run_east = 0;
+        for (std::size_t column = 0; column < columns; ++column) {
+            const auto& [east, north] = points[row * columns + column];
+            add(east, run_east);
+            add(north, runs_north[column]);
+        }
     }
     return total;
 }
@@ -207,6 +300,14 @@ void print_shore_figures(const ShoreFigures& figures) {
                   << figures.beds.rms_m() << " m rms, " << figures.beds.largest_m
                   << " m at most\n";
     }
+}
+
+void print_shore_lines(const ShoreLines& straight, int per_cell) {
+    std::cout << "shore lines: the drawn water comes within 1/" << 1.0 / shore_line_reach
+              << " cell of " << static_cast<double>(straight.points) / per_cell << " of "
+              << straight.lines << " cell lengths between shore cells' centres; "
+              << straight.over_half << " lines over half, the longest straight run "
+              << straight.longest_run << " cells\n";
 }
 
 }  // namespace
@@ -295,6 +396,7 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
               << " x " << levels.ny() << " points, " << tiles.size() << " tiles\n";
 
     print_shore_figures(shore_figures(source, level, first, last));
+    print_shore_lines(shore_lines(source, level, first, last), per_cell);
 
     // About 400 tiles, for a steady figure whatever the size of the picture.
     const std::span<const lm::PatchId> timed =

@@ -219,6 +219,27 @@ inline DetailMap shallow_margin_map() {
     return map;
 }
 
+// A lake of 8 x 6 cells at 30 m, 2 m deep, in a ring of dry cells 0.1 to 0.4 m above it, with
+// ground 6 to 9 m higher behind. The curved pieces dip below the lake along the ring, so its
+// shores are held: straight for 6 and 8 cells, with four right-angled corners.
+inline DetailMap low_bench_map() {
+    lm::Xoshiro256ss rng(24);
+    lm::Field2D<double> ground(18, 16, 100.0);
+    for (int j = 0; j < 16; ++j) {
+        for (int i = 0; i < 18; ++i) {
+            const bool ring = i >= 4 && i < 14 && j >= 4 && j < 12;
+            ground(i, j) = ring ? 30.1 + 0.3 * rng.uniform01() : 36.0 + 3.0 * rng.uniform01();
+        }
+    }
+    DetailMap map = dry_map(std::move(ground));
+    for (int j = 5; j < 11; ++j) {
+        for (int i = 5; i < 13; ++i) {
+            put_lake(map, i, j, 30.0, 2.0);
+        }
+    }
+    return map;
+}
+
 // Sandy delta land, 1.4 to 1.9 m high, beside sea that is depth_m deep: from south to north a
 // straight front, a cape, a bay and the front again. In the north-east a lake at 40 m, its bed
 // depth_m below that, in flat land 0.4 to 0.9 m above it. That land is so wide, and the lake so
