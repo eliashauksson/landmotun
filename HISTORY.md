@@ -875,3 +875,11 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** `cmd_detail` 71 lines (70). No non-test source file over 600.
   - Models: plan Fable (two sessions), execute Opus 5.5 (two sessions). Review rounds before approval: 1. Fixes needed after merge: (filled in later).
   - By eye: the user looked at the shores in the app and approved them. Not checked: on battery.
+- Faster workflow (between S46f and S47; build settings and documents only): approved 2026-12-19. 631 tests, passing in debug, twice. No code, config or snapshot change.
+  - **Asked** (user): which parts of the workflow take longer than they need to, where not to cut corners, and what to add.
+  - **Found** (session logs since 2026-12-13): the stop hook ran the full debug tests 52 times, 9.4 of about 54 hours of active session time. In about 18 places this file says that changes made after a review were not reviewed. All 17 "Fixes needed after merge" lines were still open.
+  - **Measured** (the whole debug suite): 861 s one test at a time, 334 s with 8 at once (S46f), 77 s with `-O1` as well.
+  - **Changed:** the debug preset's `-O0` to `-O1`, with GCC's false warning inside `<regex>` off for two test files; the order and the limit of `/simplify`; the trial in plan sessions; the early look; the later fixes filled in by buffer steps (`CLAUDE.md`, `IMPLEMENTATION.md`, `model-workflow.md`, `docs/conventions.md`).
+  - **Proposed, not done:** a shorter `STATUS.md`, each result written once, one script for all checks.
+  - **Reviews:** no `/code-review`; `/simplify` skipped (settings and documents).
+  - Not checked: release and tsan tests (their settings are the same); the new rules in use.
