@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (17 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17)
+## M4d: Zoom into detail (18 steps, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c added 2026-12-19)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -804,6 +804,8 @@ A step added and approved 2026-12-16, from what the user saw on a new map: lake 
 Another step added 2026-12-16 at the user's request, from what the user saw at AF3's review: the 3D view draws sand mounds on steep delta fronts that are flat in the simulation (S46g). It comes after AF3 and before speed step 2, and so before S46f, whose shores it changes.
 
 Speed step 2 split 2026-12-17 at its plan session, which took the profile the step asks for and then, at the user's request, looked for everything that can be made faster with the same bits: speed 2a (measuring tools, huge pages, plain loops), 2b (the two floods) and 2c (the river walks, then the app's figures). All three were planned in that session and each is built, reviewed and merged on its own. The profile, the choices and the three steps are under "Speed step 2" below; the plans are `docs/plans/speed2a-plan.md`, `speed2b-plan.md` and `speed2c-plan.md`.
+
+A step added and approved 2026-12-19, at the user's request: flying through the land in a plane (S49c). It comes between S49b and S50, when there are rocks and trees to find, and S50 then measures it too.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1131,8 +1133,35 @@ Added 2026-12-14 after the user tried S46a: up close the detail is plainly noise
 - **Tests:** same seed, same objects; density follows its fields; no seams between tiles; the tint and the objects come from one density.
 - **Done when:** the tests pass and it runs at 30 frames a second or more on this GPU at 4096² (D10).
 
+### S49c: Flying through the land
+Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to discover it. Accurate flight is not wanted. It comes after S49b, so that there are rocks, trees and channels to find, and before S50, which can then measure it. It needs only S46a to S46d and can be moved forward. It changes the app and the 3D camera, not the simulation.
+- **Tasks:**
+  - First measure, with a camera moved by `--frame-times` along a fixed path, how much of the picture is drawn coarser than wanted (S46c's measure) at several speeds and heights above the ground, at 1024² and 4096². 48 tiles a frame were enough for a turn of 1 degree a frame, not of 2 (`docs/plans/s46c-plan.md`); a camera that moves forward without stopping has not been measured.
+  - A free camera: an eye with a heading, a pitch and a roll. Today's looks down at a target on the ground, by 1 degree at least, so it cannot look level along a valley or up at a ridge.
+  - Flying: a key starts it from where the camera is; the plane always moves forward, steers, banks in turns and changes speed. It cannot stall or crash: over rising ground it climbs by itself. The key again, or `Esc`, gives the normal camera back.
+- **Decide at the start:**
+  - Whether the plane is seen (recommended: yes, a small one from behind, its shape made in code and drawn as S49's objects are; it is the first thing to go if time runs out, since flying works without it).
+  - The controls (recommended: the mouse steers and the wheel sets the speed; with the keyboard, `A` and `D` turn, `W` and `S` dive and climb).
+  - The speeds (recommended: from 50 m/s, and faster the higher the plane is, with the limit near the ground taken from the first task; at 300 m/s the default map's 51 km take about 3 minutes), and whether they are true metres or drawn ones, since heights are drawn exaggerated.
+  - The least height above the ground, and how far ahead it looks for rising ground (recommended: the ground only; it may fly through trees).
+  - The map's edge, beyond which there is only sky (recommended: the plane is turned back gently).
+  - A playing run (recommended: starting to fly pauses it, since each of its pictures stops the window for about 90 to 165 ms (S46d) and moves the ground under the plane).
+  - Where the normal camera is afterwards (recommended: looking at the ground ahead of the plane; where it was before, if there is only sky ahead).
+- **Watch out for:**
+  - The orbit camera is in the signatures of the matrices, the choice of patches (`lod_view`), the tiles (`DetailCamera`, `lifted`), `TerrainRenderer::draw` and the shading check. Both cameras should give one common description of the eye, not a second path through the renderer; the orbit camera's pictures stay the same bit for bit.
+  - The near plane and the anchor follow the target and its distance, which a plane does not have: the near plane must come from the height above the ground, the anchor from the eye.
+  - `look_at` throws when looking straight up or down, and an exception ends the app, so the pitch has limits.
+  - `eye_lift` raises the camera at once, which would jerk in flight; the climb has to begin before the ground rises. The lift stays as the last safeguard, by the ground as drawn, which changes when a tile arrives.
+  - Movement goes by the time passed, not by frames, and one long frame must not throw the plane across a valley.
+  - Dear ImGui's keyboard navigation is on (`app_window.cpp`), so keys can also act on the panel. A captured mouse is let go on `Esc`, when the window loses focus and when the settings help opens.
+  - Generate and Load replace the map under the plane.
+  - Seen level, far more ground is in view than from above, with its tiles, rocks and trees; the tiles must still fit in the 4096 of the cache. The haze applies to the plane as to everything drawn in 3D.
+- **Tests:** `ctest` for the free camera (an orbit camera turned into it gives the same matrix; every pitch and roll within the limits works), for the movement (the same path at 30 and at 60 frames a second, within a stated distance; never below the least height over a steep ridge; turned back at the edge) and for returning to the normal camera; a `--check-shading` scene looking level and one looking up, shown to fail when broken; a `--smoke` flight that starts, crosses a ridge, reaches the edge and ends.
+- **Done when:** the tests pass; `--frame-times` has a flight with the share drawn coarser, and it runs at 30 frames a second or more on this GPU at 4096² (D10); README has the controls and a picture; you have flown over a mountain range and down a river valley, and accept how it feels.
+- **Time:** two execute sessions at most (recommended): the camera and the movement, then the plane and the polish.
+
 ### S50: Study and model card
-- **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused and during a run; the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.
+- **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.
 - **Done when:** the tables are written down.
 
 ### S51: Buffer and M4d review
@@ -1195,7 +1224,7 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | M4 | Sediment conserved; fans or filled basins appear; collapse test is not grid-patterned | S29 to S35: ledger. S30 and S32: filled basins and deltas. S35: roundness and symmetry tests. |
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
 | M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. **Not met:** fewer rivers side by side on plains (S43); closed without it (S44). |
-| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | S45b: every cell. S46, S46b, S47 and S47b: the mean (S47 says whether wide rivers are excepted). S46 (S46a and S46c as drawn), S47b, S49 and S49b: same seed, no seams. S45 to S49b: frame rate, measured in each; S50: the table. |
+| M4d | Every cell seen up close at 4096²; refined ground keeps each cell's mean; same seed, same detail, no seams; 30 frames a second or more | S45b: every cell. S46, S46b, S47 and S47b: the mean (S47 says whether wide rivers are excepted). S46 (S46a and S46c as drawn), S47b, S49 and S49b: same seed, no seams. S45 to S49c: frame rate, measured in each; S50: the table. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | Waiting. C1: linear growth test. C4: the comparison. C2: ledger. C3: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.
