@@ -6,7 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "core/rng.hpp"
 #include "core/units.hpp"
@@ -17,6 +19,7 @@
 #include "io/config.hpp"
 #include "sim/commands.hpp"
 #include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
 #include "sim/world.hpp"
 
@@ -24,8 +27,12 @@ struct DetailMap {
     lm::World world;
     lm::Field2D<double> ground;
     lm::DepressionFill fill;
+    std::optional<lm::GroundWater> rivers = {};  // with the fill above, where it has any
 
-    lm::DetailSource source() const { return lm::detail_source(world, ground, fill); }
+    lm::DetailSource source() const {
+        return rivers ? lm::detail_source(world, ground, *rivers)
+                      : lm::detail_source(world, ground, fill);
+    }
     lm::MapExtent extent() const { return lm::map_extent(ground); }
     // The drawn water value of a cell, and of every cell.
     double water_at(int i, int j) const {

@@ -21,7 +21,7 @@
 #include "io/heights.hpp"
 #include "io/preview.hpp"
 #include "run_command.hpp"
-#include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
 #include "sim/hillshade.hpp"
 #include "sim/world.hpp"
 
@@ -36,16 +36,17 @@ constexpr int max_picture_side = 4096;
 struct DetailWorld {
     lm::World world;
     lm::Field2D<double> ground;
-    lm::DepressionFill fill;
+    lm::GroundWater water;
 
     DetailWorld(const fs::path& config_path, const std::optional<fs::path>& from) {
         const lm::Config config = lm::load_config(config_path);
         world = start_world(from, config).world;
         ground = world.elevation();
-        fill = lm::fill_depressions(ground, config.boundary);
+        std::vector<lm::Timing> timings;
+        water = lm::ground_water(ground, config.boundary, world.forcing.rain_m_per_yr, timings);
     }
 
-    lm::DetailSource source() const { return lm::detail_source(world, ground, fill); }
+    lm::DetailSource source() const { return lm::detail_source(world, ground, water); }
 };
 
 // The milliseconds that make_tiles takes per tile, over `passes` times the patches.
@@ -106,14 +107,14 @@ struct ShoreFigures {
     }
 };
 
-// The mean of the free ground over a cell, from the middles of the level's squares: the
+// The mean of height_m(u, v) over a cell, from the middles of the level's squares: the
 // level's own points start on the cell's border, and would lean to its side.
-double free_mean_m(const lm::DetailGround& surface, int per_cell, int i, int j) {
+template <typename Height>
+double mean_over_cell_m(int per_cell, int i, int j, Height height_m) {
     double sum_m = 0.0;
     for (int b = 0; b < per_cell; ++b) {
         for (int a = 0; a < per_cell; ++a) {
-            sum_m += surface.free_ground(i - 0.5 + (a + 0.5) / per_cell,
-                                         j - 0.5 + (b + 0.5) / per_cell);
+            sum_m += height_m(i - 0.5 + (a + 0.5) / per_cell, j - 0.5 + (b + 0.5) / per_cell);
         }
     }
     return sum_m / (per_cell * per_cell);
@@ -144,7 +145,7 @@ void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j,
             const double u = i - 0.5 + static_cast<double>(a) / per_cell;
             const double v = j - 0.5 + static_cast<double>(b) / per_cell;
             const double ground_m = surface.at(u, v).ground_m;
-            const double by = ground_m - surface.free_ground(u, v);
+            const double by = ground_m - surface.channel_ground(u, v);
             held = held || by != 0.0;
             moved_m += by;
             highest_m = std::max(highest_m, ground_m);
@@ -160,8 +161,9 @@ void add_cell(const lm::DetailGround& surface, int per_cell, int i, int j,
         figures.mounds += rise_m > mound_m ? 1 : 0;
         figures.highest_rise_m = std::max(figures.highest_rise_m, rise_m);
     } else if (beside_land) {
-        figures.beds.add(free_mean_m(surface, per_cell, i, j) -
-                         surface.cells_mesh(i, j).ground_m);
+        figures.beds.add(mean_over_cell_m(per_cell, i, j, [&](double u, double v) {
+                             return surface.free_ground(u, v);
+                         }) - surface.cells_mesh(i, j).ground_m);
     }
 }
 
@@ -277,6 +279,107 @@ ShoreLines shore_lines(const lm::DetailSource& source, int level, lm::CellIndex 
         }
     }
     return total;
+}
+
+// The channels of a box of cells (CHANNELS, detail/ground.hpp).
+struct ChannelFigures {
+    std::size_t parts = 0;  // of river lines, with both ends in the box
+    // Steps along those, from point to point, that the ground rises downstream by more than
+    // rise_m, and the most it rises.
+    std::size_t steps = 0;
+    std::size_t rises = 0;
+    double largest_rise_m = 0.0;
+    std::size_t dry_cells = 0;
+    Offsets moved;  // of the dry cells whose mean the channels move by more than moved_m
+    double least_m = 0.0;
+    double most_m = 0.0;
+
+    void add(const ChannelFigures& other) {
+        parts += other.parts;
+        steps += other.steps;
+        rises += other.rises;
+        largest_rise_m = std::max(largest_rise_m, other.largest_rise_m);
+        dry_cells += other.dry_cells;
+        moved.add(other.moved);
+        least_m = std::min(least_m, other.least_m);
+        most_m = std::max(most_m, other.most_m);
+    }
+};
+
+constexpr int steps_per_part = 8;
+constexpr double rise_m = 1e-3;
+constexpr double moved_m = 0.05;
+
+void add_part(const lm::DetailGround& surface, const lm::ChannelPart& part,
+              ChannelFigures& figures) {
+    ++figures.parts;
+    double before_m = surface.at(part.start.x, part.start.y).ground_m;
+    for (int k = 1; k <= steps_per_part; ++k) {
+        const lm::vec2 at =
+            part.start + (static_cast<double>(k) / steps_per_part) * (part.end - part.start);
+        const double ground_m = surface.at(at.x, at.y).ground_m;
+        ++figures.steps;
+        figures.rises += ground_m - before_m > rise_m ? 1 : 0;
+        figures.largest_rise_m = std::max(figures.largest_rise_m, ground_m - before_m);
+        before_m = ground_m;
+    }
+}
+
+// The cells from `first` to `last`, both included.
+ChannelFigures channel_figures(const lm::DetailSource& source, int level, lm::CellIndex first,
+                               lm::CellIndex last) {
+    const std::vector<lm::ChannelPart> parts = lm::channel_parts(source, first, last);
+    const auto inside = [&](lm::vec2 at) {
+        return at.x >= first.i && at.x <= last.i && at.y >= first.j && at.y <= last.j;
+    };
+    std::vector<ChannelFigures> rows(static_cast<std::size_t>(last.j - first.j + 1));
+    for_rows(source, level, first, last,
+             [&](const lm::DetailGround& surface, std::size_t row, int j) {
+                 ChannelFigures& figures = rows[row];
+                 for (const lm::ChannelPart& part : parts) {
+                     if (inside(part.start) && inside(part.end) &&
+                         std::floor(part.start.y + 0.5) == j) {
+                         add_part(surface, part, figures);
+                     }
+                 }
+                 for (int i = first.i; i <= last.i; ++i) {
+                     if (surface.side(i, j) == 1.0) {
+                         continue;
+                     }
+                     ++figures.dry_cells;
+                     const double by_m = mean_over_cell_m(1 << -level, i, j, [&](double u, double v) {
+                         return surface.channel_ground(u, v) - surface.free_ground(u, v);
+                     });
+                     if (std::abs(by_m) > moved_m) {
+                         figures.moved.add(by_m);
+                         figures.least_m = std::min(figures.least_m, by_m);
+                         figures.most_m = std::max(figures.most_m, by_m);
+                     }
+                 }
+             });
+    ChannelFigures total;
+    for (const ChannelFigures& row : rows) {
+        total.add(row);
+    }
+    return total;
+}
+
+void print_channel_figures(const ChannelFigures& figures) {
+    std::cout << "channels: " << figures.parts << " parts of river lines, "
+              << lm::river_line_parts << " to a cell's piece\n";
+    if (figures.parts == 0) {
+        return;
+    }
+    std::cout << "on their lines: the ground rises downstream by over " << rise_m << " m in "
+              << figures.rises << " of " << figures.steps << " steps, by "
+              << figures.largest_rise_m << " m at most\n"
+              << "dry cells: the channels move the means of " << figures.moved.cells << " of "
+              << figures.dry_cells << " by over " << moved_m << " m";
+    if (figures.moved.cells > 0) {
+        std::cout << ", " << figures.moved.rms_m() << " m rms, from " << figures.least_m
+                  << " to " << figures.most_m << " m";
+    }
+    std::cout << '\n';
 }
 
 void print_shore_figures(const ShoreFigures& figures) {
@@ -395,6 +498,7 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
     std::cout << "level " << level << ", " << spacing_m << " m between points, " << levels.nx()
               << " x " << levels.ny() << " points, " << tiles.size() << " tiles\n";
 
+    print_channel_figures(channel_figures(source, level, first, last));
     print_shore_figures(shore_figures(source, level, first, last));
     print_shore_lines(shore_lines(source, level, first, last), per_cell);
 

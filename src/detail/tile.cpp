@@ -203,6 +203,14 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     const HeightRange beside_land = curved_bound(second, ground.dx(), patch.level);
     include(free_ground, beside_land.min_m);
     include(free_ground, beside_land.max_m);
+    // CHANNELS moves the free ground by no more than its largest offsets, and cuts it or fills
+    // it only to the beds.
+    const auto nearest = [&](int k) { return static_cast<int>(std::floor(k * spacing + 0.5)); };
+    const ChannelRange channels =
+        channel_range(source, {nearest(along_x.first), nearest(along_y.first)},
+                      {nearest(along_x.last), nearest(along_y.last)});
+    free_ground.min_m = std::min(free_ground.min_m + channels.least_offset_m, channels.beds.min_m);
+    free_ground.max_m = std::max(free_ground.max_m + channels.most_offset_m, channels.beds.max_m);
     return surface_bound(free_ground, levels);
 }
 
@@ -211,7 +219,13 @@ HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
     // sea level. A second height is between a cell's own and its water's level.
     HeightRange levels = elevations;
     include(levels, sea_level_m);
-    return surface_bound(curved_bound(levels, dx_m, level), levels);
+    HeightRange ground = curved_bound(levels, dx_m, level);
+    // A channel's bed is between the same levels, and its offset at most from there to the far
+    // end of the curved pieces' range.
+    const double height_m = ground.max_m - ground.min_m;
+    ground.min_m -= height_m + channel_middle_depth * channel_most_depth_m;
+    ground.max_m += height_m;
+    return surface_bound(ground, levels);
 }
 
 }  // namespace lm

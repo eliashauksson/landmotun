@@ -9,6 +9,7 @@ add_executable(lm_tests
     test_depressions.cpp
     test_detail.cpp
     test_detail_cache.cpp
+    test_detail_channels.cpp
     test_detail_shores.cpp
     test_detail_tile.cpp
     test_diffusion.cpp

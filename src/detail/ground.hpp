@@ -90,7 +90,48 @@
 // everywhere, under water too. Its mean is z over every dry cell, and over every wet one
 // where G is B.
 //
-// SHORES. The free ground crosses the water level where it will. It is held to the water
+// CHANNELS. Along the rivers the free ground is moved so that the valley's bottom lies on the
+// simulated bed, and the channel is cut into it (channels.hpp). B keeps a cell's mean, and a
+// river cell in a valley holds part of both valley sides, so without this the bottom lies
+// metres below the bed and rises and falls along the river. A source without receivers has no
+// channels, and its ground is as without this section, bit for bit.
+//
+// Per cell, more:
+//   link   river_link_byte (core/view3d.hpp) of its receiver and the drawn water values
+//   bed    the level its river runs at: its drawn level if it is wet, else z + its lake depth
+//          (a lake too shallow to be drawn)
+//   Q      its drainage area times the source's discharge per area
+// A cell c has a CHANNEL PIECE if its link has the source bit, its area is at least
+// channel_least_area_m2 and its receiver r is dry. The piece runs on THE RIVER LINE's of c
+// (core/view3d.hpp), in its river_line_parts parts. Along it, with rr the receiver of r:
+//   h(t) = (1 - t)^2 h_from + 2 t (1 - t) h_bend + t^2 h_to
+//          h_from = (bed c + bed r) / 2,   h_bend = bed r
+//          h_to   = bed r where the piece ends at r's centre; bed rr where rr is wet (the bed
+//                   reaches the water half a cell before its centre); else (bed r + bed rr) / 2
+//   a    = min(river_true_half_width_cells(Q), river_max_half_width_cells), in cells
+//   D    = min(channel_depth_coefficient_m Q^channel_depth_exponent, channel_most_depth_m)
+// h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
+// Along a part, h and the offset o go evenly from the one end to the other, with
+//   o    = h - G at the part's ends.
+// For a point, each part i has its nearest point, t_i along it, the distance d_i to that in
+// cells, and e_i = max(d_i - a_i, 0), the distance beyond the channel's edge.
+//
+// THE MOVE, over the parts with e_i < channel_reach:
+//   w_i    = (channel_reach / max(e_i, channel_least_distance) - 1)^2
+//   moved  = S + (sum of w_i o_i(t_i) / sum of w_i) (1 - x^2)^2,   x = least e_i / channel_reach
+// and moved = S where no part is that near. On a line G is brought to h at the parts' ends, and
+// the valley keeps its shape: its whole cross-section goes up or down with its bottom, less and
+// less out to channel_reach.
+//
+// THE CUT, over the parts with e_i < channel_bank_reach:
+//   bed_i  = h_i(t_i) - channel_middle_depth D_i (1 - (d_i / a_i)^2) where d_i < a_i,
+//            else h_i(t_i)
+//   bank_i = channel_bank_slope dx e_i / (1 - e_i / channel_bank_reach)
+//   C      = min(max(moved, the highest bed_i - bank_i), the lowest bed_i + bank_i)
+// and C = moved where no part is that near. Inside a channel the ground is its bed, a parabola
+// of mean depth D. A lower channel beside it cuts into it, never the other way.
+//
+// SHORES. The free ground crosses the water level where it will. C is held to the water
 // only where water would stand further than half a cell from a wet cell, or dry ground
 // further than that from a dry one. With s = side, bilinear, and L bilinear over those of
 // the four centres that have one, divided by their share of the weight (1 where s >= 0,
@@ -98,13 +139,13 @@
 //   floor  = L - k dx |s'| / (1 - |s'|)      k = shore_bank_slope where s' < 0, shore_slope
 //                                            where s' > 0; none where |s'| = 1
 //   cap    = L - shore_least_depth_m + shore_slope dx (1 - s') / s'      none where s' <= 0
-//   ground = min(max(S, floor), cap)
-// and where s = -1 ground = S. A higher lake further off is not in L, so it raises no
+//   ground = min(max(C, floor), cap)
+// and where s = -1 ground = C. A higher lake further off is not in L, so it raises no
 // ground beside a lower water. On the moved line (s' = 0) the ground is at least L, and
 // between wet centres (s = 1) it is at least shore_least_depth_m under water. In between it
 // is held only where it is far on the wrong side. The ground has no step where a rule ends:
 // the floor has gone down out of reach at s' = -1 and s' = 1, and the cap up at s' = 0. A
-// cell is HELD if its ground differs from S anywhere on it.
+// cell is HELD if its ground differs from C anywhere on it.
 //
 // THE MOVED LINE. A shore that is held would follow the lines between the shore cells'
 // centres (s = 0), straight and along the grid. So the line it is held on is moved towards
@@ -160,21 +201,25 @@
 // below W, as on a free shore it is drawn above it.
 //
 // LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
-// level K + 1's vertices, and holding depends on the place and on S alone. So a vertex has
+// level K + 1's vertices, and the channels and holding depend on the place and on S alone
+// (o is taken from G, which is of no level). So a vertex has
 // the same ground, depth and drawn level on every level below 0 that has it, bit for bit,
 // and a finer level moves the ground and the drawn level by at most detail_octave_bound.
 // Level 0 shows the cells, which are the means of this surface, not points on it.
 //
-// THE MEAN. Over a dry cell that is not HELD the mean of the ground is z, at every level, to
-// rounding, and so it is over a wet one where G is B. Over the other wet cells, those beside
+// THE MEAN. Over a dry cell that is not HELD and has no channel part with e < channel_reach
+// anywhere on it, the mean of the ground is z, at every level, to rounding, and so it is over
+// such a wet one where G is B. Cells near a channel do not keep it: they mostly come out
+// higher, since the bottom of a valley is raised to the bed. Over the other wet cells, those beside
 // land in deep water, it is not: they are mostly drawn shallower. A held dry cell is usually
 // too high and a held wet one too low. A tile's vertices only sample the surface, so their
 // mean comes near z but is not exactly it.
 //
 // REPRODUCIBLE: the same build gives the same bits, on any number of threads and
-// whatever box a point is asked in. Only +, -, *, / and std::floor make the values, but
-// for the slopes, which come from mesh_normal and so from std::hypot: r, and with it
-// the noise, may differ in the last bits between maths libraries. Vertex positions are
+// whatever box a point is asked in. Only +, -, *, /, std::sqrt and std::floor make the values, but
+// for the slopes, which come from mesh_normal and so from std::hypot, and a channel's width
+// and depth, which come from std::pow: r, and with it the noise, and the channels may differ
+// in the last bits between maths libraries. Vertex positions are
 // exact, so an octave is exactly 0 at its lattice points.
 //
 // NOT FROZEN during M4d: no saved file depends on it, and no hash is pinned.
@@ -186,7 +231,9 @@
 #include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/view2d.hpp"
+#include "detail/channels.hpp"
 #include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
 #include "sim/geology.hpp"
 #include "sim/world.hpp"
 
@@ -226,6 +273,10 @@ struct DetailSource {
     const Field2D<double>* bedrock = nullptr;
     const Geology* geology = nullptr;
     std::uint64_t seed = 0;
+    // CHANNELS. None of them: no rivers.
+    const Field2D<std::uint32_t>* receiver = nullptr;  // FlowRouting's
+    const Field2D<double>* area_m2 = nullptr;          // Drainage's
+    double discharge_per_m2 = 0.0;                     // m^3/s per m^2 of drainage area
 };
 
 // ground must be world.elevation() and fill its fill. Throws std::invalid_argument if
@@ -233,6 +284,9 @@ struct DetailSource {
 // loaded: this is asked for in every frame, so it looks at no cell.
 DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const DepressionFill& fill);
+// The same with rivers. water must be ground_water of this ground and the world's rain.
+DetailSource detail_source(const World& world, const Field2D<double>& ground,
+                           const GroundWater& water);
 
 // The first level K with dx 2^K <= detail_finest_spacing_m, but none below
 // detail_deepest_level; 0 if the cells are that fine already.
@@ -246,6 +300,30 @@ struct SourceCell {
     double second_m;
 };
 SourceCell source_cell(const DetailSource& source, std::size_t k);
+
+// The part of the map that a box of cells needs, as fields for the functions of
+// core/view3d.hpp, and the curved surfaces on it. Those functions hold a neighbour at the
+// field's edge, so the box reaches two cells further than what is asked of it, except at the
+// map's own edges.
+struct SourceWindow {
+    CellIndex grid_last;  // of the whole map
+    CellIndex first;      // of the fields
+    Field2D<double> ground;
+    Field2D<double> water;    // the drawn water values, 0 on a dry cell
+    Field2D<double> second;   // z'
+    bool deep_shore = false;  // whether they hold both a dry cell and one with z' != z
+
+    SourceWindow() = default;
+    // The cells from `from` to `to`, both included, that are on the map.
+    SourceWindow(const DetailSource& source, CellIndex from, CellIndex to);
+
+    // The highest drawn level of the wet cells in the 3 x 3 around cell (i, j) of the
+    // fields, or -infinity.
+    double highest_water_around(int i, int j) const;
+    double curved_sum(const Field2D<double>& heights, double u, double v) const;  // B of a field
+    double land_weight(double u, double v) const;                                 // w
+    double smooth_ground(double u, double v) const;                               // G
+};
 
 // The most that octave L <= -2 moves the ground, metres.
 double detail_octave_bound(double dx_m, int octave_level);
@@ -270,10 +348,18 @@ public:
     // What each is at a point of the box.
     GroundPoint at(double u, double v) const;           // THE SURFACE
     GroundPoint cells_mesh(double u, double v) const;   // THE CELLS' MESH
-    double curved_piece(double u, double v) const;      // B of z
-    double land_weight(double u, double v) const;       // w
-    double smooth_ground(double u, double v) const;     // G
+    double curved_piece(double u, double v) const {     // B of z
+        return window_.curved_sum(window_.ground, u, v);
+    }
+    double land_weight(double u, double v) const {      // w
+        return window_.land_weight(u, v);
+    }
+    double smooth_ground(double u, double v) const {    // G
+        return window_.smooth_ground(u, v);
+    }
     double free_ground(double u, double v) const;       // S
+    double moved_ground(double u, double v) const;      // moved
+    double channel_ground(double u, double v) const;    // C
     double side(double u, double v) const;              // s
     double moved_side(double u, double v) const;        // s'
     double roughness(double u, double v) const;         // r
@@ -312,8 +398,6 @@ private:
         std::vector<vec2> gradients;  // scaled, and tied in the ground's, row by row
     };
 
-    // B of heights_ or of second_heights_.
-    double curved_sum(const Field2D<double>& heights, double u, double v) const;
     const Cell& cell(int i, int j) const;
     Square square_at(double u, double v) const;
     double water_level(double u, double v) const;  // W, or infinity without a wet corner
@@ -326,16 +410,11 @@ private:
     double moved(double s, double u, double v) const;  // s' where s is this
 
     double dx_m_;
-    CellIndex grid_last_;   // of the whole map
     CellIndex first_cell_;  // of cells_
     int width_ = 0;
     std::vector<Cell> cells_;
-    // Of the cells and two more on each side, for B and w, all on one grid from first_height_.
-    CellIndex first_height_;
-    Field2D<double> heights_;         // z
-    Field2D<double> second_heights_;  // z'
-    Field2D<double> water_;           // the drawn water values, 0 on a dry cell
-    bool deep_shore_ = false;  // whether those hold both a dry cell and one with z' != z
+    SourceWindow window_;  // the cells and two more on each side
+    Channels channels_;
     std::vector<Octave> octaves_;        // from level -2 on
     std::vector<Octave> shore_octaves_;  // n1, n2 and n4; none without a shore cell in cells_
 };
