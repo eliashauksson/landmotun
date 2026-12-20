@@ -92,4 +92,16 @@ S50's study and model card, the tag `m4d`, freezing the detail definition, any f
 
 ## Execute notes
 
-(Filled in by the execute session only.)
+Execute session: Opus 5.5, 2026-12-20. The plan was followed; small differences:
+
+- **Baseline:** the plan's box of cells (440 500 to 479 539) has no water, so it prints nothing of the shore figures that refactor 1 moves. A second box was added before any change: `out/s47c/shore250k.lmsnap`, cells 370 200 to 409 239, levels -2 and -4 (`out/m4d-checkup/figures.sh`).
+- **What differs before and after:** besides the two lines the plan names, the first line of each `ground.toml`, which carries the program's git version ("-dirty" with changes not committed). Pictures, heights and all other lines are the same.
+- **Refactor 1:** `detail_figures.hpp` has one function, `print_detail_figures`. `DetailWorld` and the tile timing stay in `detail_command.cpp`, since `cmd_tile` and `cmd_detail` use them. It has 163 lines, the new file 493.
+- **Refactor 2:** `source.hpp` holds the declarations only. The functions stay in `ground.cpp`, beside the surface that calls them for every point: there is no link-time optimisation.
+- **Refactor 3:** `drive_world.py` did not need to take a command of several words. The launcher stands in front of Python in `tests/CMakeLists.txt`, and what Python starts inherits it.
+- **The list of what each shading scene catches** went to `shading_scenes.hpp`, beside the scenes, not to `shading_check.hpp` (found by `/simplify`).
+- **Not yet checked** had 18 entries, not 17: 17 go to the user and one is deleted.
+- **Later fixes:** the 1 km cut is not counted as a fix of S47. The wall it hides comes from edge cells that never rise, which is older.
+- **Sitting 1** (user, 2026-12-20, a new 4096² map, paused): items 1 to 9 of the checklist good, answered as one.
+- **Sitting 2** (user, 2026-12-20, the default 512² map, playing to about 100 kyr): items 10 to 14 good, answered as one. S45b's "a run plays as before" was listed for a 4096² map and was looked at on this one, as the plan has it.
+- **Sitting 3** (user, 2026-12-20, 1024² at 501 and 208 kyr): items 15 to 18 good, answered as one. S46e's entries named 512² and 4096²; they were looked at on this map, as the plan has it.

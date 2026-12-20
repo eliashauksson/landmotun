@@ -32,7 +32,7 @@
 
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
-#include "detail/ground.hpp"
+#include "detail/source.hpp"
 #include "detail/tile_cache.hpp"
 #include "render/map_view.hpp"
 #include "render/shader.hpp"

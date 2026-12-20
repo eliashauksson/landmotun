@@ -6,6 +6,26 @@
 //
 // The water (a fill's lake_depth and sea only), areas and receivers are written by hand to put water and rivers
 // where they are wanted; the simulation would not give them.
+//
+// WHAT THE SCENES CATCH, each fault tried on purpose. What "normal, ramp, sun", "drawn level,
+// shoreline", "haze" and "sediment tint" are for is said at their functions.
+// - "depth, near and far": fixed-point depth, or no clip control.
+// - "river paint", "scenic from afar", "scenic lines from afar" and "largest river": any
+//   constant, clamp or mix of PAINT changed in the shader alone; the accurate look drawing the
+//   line, or a river thinner than a pixel covering more than its share; a search that leaves out
+//   the scenic factor or the line; coarse derivatives, since a scenic river's width follows
+//   them; and, as their rivers bend and join, a corner left unrounded or the reach of the
+//   search's skip halved.
+// - "patches and sliding": a value not mixed between levels, the last cell sliding, a patch in
+//   the picture culled.
+// - "finer ground", the levels below 0: the parent's slopes taken as the vertex's own, level
+//   -1's parent taken from the tile, a tile read a texel off or from a wrong slot, a tile's
+//   water depth worked out from its level and ground and not read, a cull range too small.
+// - "tiles missing", frames drawn before all tiles are made: a vertex beside a coarser patch,
+//   or one that touches it with its corner alone, not forced; level -1's forced parent taken
+//   from the tile.
+// - "finer ground, filled", the first frame after a filled cache is adopted: a tile copied to
+//   another's slot.
 #pragma once
 
 #include <cstddef>

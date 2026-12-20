@@ -364,14 +364,18 @@ add_step_check_from("river cells, landslides and creep" "${channel_slide_config}
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
 # `lmcli run --command` refuses. On the variant with the most state to carry: two
-# materials, rock layers, landslides and creep.
+# materials, rock layers, landslides and creep. The script starts lmcli itself, so it
+# gets the launcher that lmcli's own tests are given (the tsan preset; none elsewhere),
+# which what it starts inherits.
 set(test "python: drive_world.py on check-64")
 add_test(NAME "${test}"
-    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
+        "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${slide_creep_config}"
         --out "${lm_py_tmp}/drive")
 set(test "python: drive_world.py on check-64 with river cells")
 add_test(NAME "${test}"
-    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
+        "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_config}"
         --out "${lm_py_tmp}/drive-channels")
