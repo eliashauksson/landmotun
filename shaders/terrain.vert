@@ -52,6 +52,10 @@ uniform ivec2 u_anchor_cell;
 uniform float u_dx;             // cell size, metres
 uniform float u_sea_level;      // metres
 uniform float u_exaggeration;   // drawn height / true height
+// THE CUT (src/core/view3d.hpp): ground is drawn between these corners only, metres
+// from the anchor, as v_position is.
+uniform vec2 u_shown_south_west;
+uniform vec2 u_shown_north_east;
 
 // The levels (src/core/terrain_lod.hpp).
 uniform int u_patch_quads;    // along a patch's side
@@ -64,6 +68,7 @@ uniform float u_slide_end;
 
 // Patches that share a vertex must put it on the same pixel.
 invariant gl_Position;
+out float gl_ClipDistance[4];
 out float v_elevation;  // true elevation of the ground, metres
 out float v_water_depth;  // water where above 0; not a true depth (PatchVertex)
 out vec2 v_slope;       // true (dz/dx, dz/dy)
@@ -258,4 +263,10 @@ void main() {
     v_sand = v.sand;
     v_position = vec3(drawn.offset * u_dx, v.level * u_exaggeration);
     gl_Position = u_mvp * vec4(v_position, 1.0);
+    vec2 from_south_west = v_position.xy - u_shown_south_west;
+    vec2 to_north_east = u_shown_north_east - v_position.xy;
+    gl_ClipDistance[0] = from_south_west.x;
+    gl_ClipDistance[1] = from_south_west.y;
+    gl_ClipDistance[2] = to_north_east.x;
+    gl_ClipDistance[3] = to_north_east.y;
 }

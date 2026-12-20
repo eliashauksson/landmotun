@@ -490,8 +490,8 @@ Smoke::Verdict Smoke::check_home_3d() {
 
 // Right-dragging against the map's edge while a run plays must leave the target
 // where it is, with the height it had: the S25 fix, which no unit test covers.
-// The target is dragged west, to a cell of the closed west edge, which uplift
-// keeps raising, and held there with the pointer still moving.
+// The target is dragged west, to the first cell shown (THE CUT, core/view3d.hpp) by the
+// closed west edge, which uplift keeps raising, and held there with the pointer still moving.
 Smoke::Verdict Smoke::check_edge_drag_during_run() {
     const lm::vec3 target = views().camera.target;
     switch (phase_) {
@@ -540,9 +540,11 @@ Smoke::Verdict Smoke::edge_approach(const lm::vec3& target) {
         return wait("the target to reach the map's edge");
     }
     edge_cell_ = target_cell();
-    if (edge_cell_.i != 0) {
+    const lm::MapExtent& extent = f_->map.extent();
+    const double west = lm::anchor_position(lm::shown_extent(extent), {0, 0}).x;
+    if (edge_cell_.i != lm::anchor_cell(extent, {west, 0.0}).i) {
         return fail("the drag ended at cell (" + std::to_string(edge_cell_.i) + ", " +
-                    std::to_string(edge_cell_.j) + "), not at the west edge");
+                    std::to_string(edge_cell_.j) + "), not at the shown ground's west edge");
     }
     edge_clamped_ = target;
     edge_level_ = views().target_level_m;

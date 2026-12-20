@@ -383,6 +383,17 @@ HeightRange shown_heights(HeightRange elevations, double exaggeration);
 // aspect, here and below, is viewport width / height and must be positive and
 // finite.
 
+// THE CUT: the 3D view leaves out the outermost hidden_edge_m of ground on each side.
+// Dry cells of an outlet edge never rise (RISE, sim/uplift.hpp), so the land beside
+// them ends in a steep wall down to the edge, which no real land has. The cells are
+// simulated, probed, saved and drawn in 2D as before. At most 1/32 of the shorter side
+// is left out, so small maps keep their ground. shaders/terrain.vert clips there.
+inline constexpr double hidden_edge_m = 1000.0;
+
+// The part of the map that is drawn in 3D: from the first of its cells' centres to the
+// last along each axis.
+MapExtent shown_extent(const MapExtent& map);
+
 // The middle of the map.
 WorldPoint map_centre(const MapExtent& map);
 
@@ -446,7 +457,7 @@ double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);
 // forward direction, both at the size a pixel has at the target's distance.
 // (Without a correction for the viewing angle, the ground only keeps up with the
 // mouse when seen from above.) The target stays between the first and last cell
-// centres. target.z is left as it was.
+// centres of map (the app gives shown_extent). target.z is left as it was.
 void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
                double dy_px);
 

@@ -335,6 +335,23 @@ TEST_CASE("panning moves the target along the camera's own directions") {
     CHECK(camera.target.y == 1487.5);
 }
 
+TEST_CASE("the 3D view leaves out the same strip on every side, and less of a small map") {
+    const lm::MapExtent large{.nx = 512, .ny = 600, .dx = 100.0, .origin_x = 50.0, .origin_y = -7.0};
+    const lm::MapExtent shown = lm::shown_extent(large);
+    CHECK(shown.nx == 492);
+    CHECK(shown.ny == 580);
+    CHECK(shown.dx == 100.0);
+    CHECK(shown.origin_x == 1050.0);
+    CHECK(shown.origin_y == 993.0);
+
+    const lm::MapExtent small = lm::shown_extent({.nx = 64, .ny = 200, .dx = 100.0});
+    CHECK(small.nx == 60);
+    CHECK(small.ny == 196);
+    const lm::MapExtent strip = lm::shown_extent({.nx = 1030, .ny = 24, .dx = 1.0});
+    CHECK(strip.nx == 1030);
+    CHECK(strip.ny == 24);
+}
+
 TEST_CASE("the anchor is the centre of the cell under a point") {
     CHECK(lm::anchor_cell(map, {1000.0, -500.0}) == lm::CellIndex{0, 0});
     CHECK(lm::anchor_cell(map, {1030.0, -460.0}) == lm::CellIndex{1, 1});

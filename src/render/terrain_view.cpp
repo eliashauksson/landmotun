@@ -250,6 +250,13 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glProgramUniform2i(program, uniform("u_anchor_cell"), view.anchor_cell.i,
                         view.anchor_cell.j);
     glProgramUniform1f(program, uniform("u_dx"), static_cast<float>(extent.dx));
+    const MapExtent shown = shown_extent(extent);
+    const vec3 south_west = anchor_position(shown, {0, 0}) - anchor;
+    const vec3 north_east = anchor_position(shown, {shown.nx - 1, shown.ny - 1}) - anchor;
+    glProgramUniform2f(program, uniform("u_shown_south_west"),
+                       static_cast<float>(south_west.x), static_cast<float>(south_west.y));
+    glProgramUniform2f(program, uniform("u_shown_north_east"),
+                       static_cast<float>(north_east.x), static_cast<float>(north_east.y));
     glProgramUniform1i(program, uniform("u_top_level"), lod.top_level);
     glProgramUniform2f(program, uniform("u_lod_eye"), static_cast<float>(lod.eye.x - anchor.x),
                        static_cast<float>(lod.eye.y - anchor.y));
@@ -308,6 +315,10 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     const float infinitely_far = 0.0f;
     glClearBufferfv(GL_DEPTH, 0, &infinitely_far);
     glDepthFunc(GL_GREATER);
+    // terrain.vert's four sides of THE CUT. Off again below: nothing else sets them.
+    for (GLenum side = 0; side < 4; ++side) {
+        glEnable(GL_CLIP_DISTANCE0 + side);
+    }
     glUseProgram(program);
     glBindTextureUnit(0, map.elevation_texture());
     glBindTextureUnit(1, map.water_texture());  // 0 unbinds
@@ -322,6 +333,9 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glUseProgram(0);
     // The 2D map and ImGui are drawn after this, without depth and with OpenGL's
     // own clip space.
+    for (GLenum side = 0; side < 4; ++side) {
+        glDisable(GL_CLIP_DISTANCE0 + side);
+    }
     glDisable(GL_DEPTH_TEST);
     glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
     glDepthFunc(GL_LESS);

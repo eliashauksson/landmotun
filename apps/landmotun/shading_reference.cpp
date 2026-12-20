@@ -41,6 +41,9 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     const lm::MapExtent& extent = map.extent();
     const lm::vec3 anchor = lm::anchor_position(extent, anchor_);
     eye_ = lm::eye_position(view.camera) - anchor;
+    const lm::MapExtent shown = lm::shown_extent(extent);
+    shown_south_west_ = lm::anchor_position(shown, {0, 0}) - anchor;
+    shown_north_east_ = lm::anchor_position(shown, {shown.nx - 1, shown.ny - 1}) - anchor;
     if (map.max_elevation_m() > lm::sea_level_m) {
         inverse_land_height_ = 1.0 / (map.max_elevation_m() - lm::sea_level_m);
     }
@@ -206,6 +209,11 @@ std::optional<double> Reference::depth_at(const Triangle& triangle, double px,
     const double w = mix(triangle, *b, [](const Vertex& v) { return v.clip.w; });
     const double z = mix(triangle, *b, [](const Vertex& v) { return v.clip.z; });
     if (!(w > 0.0 && z <= w)) {
+        return std::nullopt;
+    }
+    const lm::vec3 at = position_at(triangle, *b);
+    if (at.x < shown_south_west_.x || at.y < shown_south_west_.y ||
+        at.x > shown_north_east_.x || at.y > shown_north_east_.y) {
         return std::nullopt;
     }
     return z / w;

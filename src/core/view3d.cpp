@@ -288,6 +288,17 @@ HeightRange shown_heights(HeightRange elevations, double exaggeration) {
             shown_height(elevations.max_m, exaggeration)};
 }
 
+MapExtent shown_extent(const MapExtent& map) {
+    const int most = std::min(map.nx, map.ny) / 32;
+    const int hidden = static_cast<int>(
+        std::min(std::round(hidden_edge_m / map.dx), static_cast<double>(most)));
+    return {.nx = map.nx - 2 * hidden,
+            .ny = map.ny - 2 * hidden,
+            .dx = map.dx,
+            .origin_x = map.origin_x + hidden * map.dx,
+            .origin_y = map.origin_y + hidden * map.dx};
+}
+
 WorldPoint map_centre(const MapExtent& map) {
     return {map.origin_x + 0.5 * width_m(map), map.origin_y + 0.5 * height_m(map)};
 }
