@@ -378,3 +378,32 @@ Built: changes 1 to 4. The picture is as planned; **the frame time is not, and b
 - **To rebuild the world:** `build/release/bin/lmcli run configs/default.toml --years 297000 --save out/s47/deep/w512.lmsnap --routing`. The user confirmed the default settings (seed 1). The command was not run to its end here: compare its elevation range with the one above. `out/s47/w1024.lmsnap` is another world.
 - **What the checks missed:** the figures and tests above look along the river's line, where the ground is as planned. Across a valley only one was checked, straight along a row with even sides (`valley_map`). The corrected plan needs a measure of the ground beside the river, in deep and in diagonal valleys of a simulated map: for instance how far it falls below the river within a cell of the line, and how much it varies along the river at a fixed distance from it.
 - **State of the work:** committed unfinished on the step branch. All 647 tests pass in debug (one skipped, as before) and `--smoke` in release; at 1024² the poses read are within 16.7 ms. **Not done:** frame times at 4096², pictures a second of a run close up against S46d's table, `--check-shading` after part 2, the tsan preset, `lmcli`'s help text for the new lines, the documents and pictures of change 12, `/simplify`, `/code-review`.
+
+### Part 2, second round (2026-12-20, Opus 5.5): built, the look is good; a fix at water after it
+
+Built as planned (Changes 1 to 6), figures from `lmcli detail`, release:
+
+| `deep/w512.lmsnap`, level -4, cells 209 209 337 337 | prototype | built |
+|---|---|---|
+| steps that rise downstream | - | 0 of 38 032 |
+| 0.1 cells beside: over 0.5 m below the bed | 0 %, lowest -0.2 m | 0 of 76 893, lowest -0.24 m |
+| 0.3 cells beside: over 0.5 m below | 0.05 %, lowest -1.1 m | 0.04 % (33 of 73 855), lowest -1.04 m |
+| change along a part at 0.1 / 0.3 cells, most | 0.8 / 1.4 m | 0.87 / 1.22 m |
+| cells whose mean moves by over 0.05 m | 20.6 % | 21.2 %, 4.7 m rms, -13.3 to +29.4 m |
+| a tile, one thread | - | 0.39 ms |
+
+- `w1024.lmsnap`: cells 440 500 479 539, 0 of 4976 steps rise, 27.9 % of the cells moved (19 % in the first round); cells 300 300 699 699, 0 of 353 008, 19.2 % (12.7 %); the whole map 43 of 2 142 784, 1.1 m at most, all at water, 18.3 %.
+- **Tests:** the new gorge case failed on the code as committed (1.36 m of change between neighbours; with that condition off, a hollow of -1.99 m). "A river on a plain gets no banks" passed on it too, and was not shown to fail.
+- **The user's look (change 7), 2026-12-20:** "Looks ok. The issue is solved but we definitely need another step to work on the surface near rivers." (`STATUS.md`, Open questions).
+- **`/simplify`,** departing from Changes 2 and 3: `moved_ground` had no caller and is gone, its formula is in `channel_ground`; `beyond_edge` and `nearest_cell` are shared by library, `lmcli` and tests. The cache looks at a patch's channels only where it is out of view without them (first frame after a jump 43 ms, now 12 to 20; 4 to 5 without rivers). Tiles and bounds of two worlds hash the same before and after.
+- **`/code-review`: the rule was wrong at water.** The rise R belongs to the valley's sides, but THE MOVE gave it to every point around a channel's end, the water ahead of it too, and a river beside a lake lifted the lake's bed towards its own. With against without channels, wet shore cells with a channel in reach (level -4, 16 x 16 points a cell):
+
+  | World | such cells | area dried | over a quarter dried | highest above the water |
+  |---|---|---|---|---|
+  | `deep/w512`, before / after | 237 | 3.7 / 0.2 % | 14 / 0 | 2.4 / 0.2 m |
+  | `w1024`, before / after | 590 | 4.0 / 0.2 % | 37 / 0 | 3.4 / 0.7 m |
+  | 4096², 200 kyr, before / after | 41 615 | 5.1 / 0.3 % | 3144 / 0 | 21.0 / 14.3 m |
+
+  Where `s'` of THE MOVED LINE is above 0, what the move raised now fades back to the free ground, wholly from `s' = channel_water_fade = 0.5` on; the cut comes after it, so the lines' figures are the same. The plan said that the rule at water is unchanged; this is the one departure. With 0.25 hardly any is left dry (70 cells over 1 m, 480 with 0.5), but the bank at the shore is twice as steep. `steep_coast_map` and "channels leave the water beside them where it is" are new; the case failed before the fix. The lowest points beside the lines in the figures of whole maps are now ground under water.
+- **Frame times** (on mains, 4096², scenic, median ms): whole 14.3, halfway 20.8, 2 cells low 16.1, diagonal 15.8, closest low 15.3, diagonal 18.2: part 1's within 0.1. At 1024² at most 15.1. Graphics memory is unchanged: a tile has the same size.
+- **A run close up:** a playing run shows fewer new pictures since S47: 1.55 and 1.58 a second against 1.93 and 1.96 on `main` (512², closest low camera, two runs each in turn, on mains, 2026-12-20). A picture's tiles take 284 ms to make, 217 before; the frames between take 16.5 ms, 13 before. Steps a second (7.1 against 7.2) and the view from afar are as before. S46d measured 3.0 pictures a second on mains, so the laptop was slower on this day, `main` too.
