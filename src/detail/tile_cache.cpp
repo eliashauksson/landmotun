@@ -95,12 +95,21 @@ void TileCache::clear() {
     std::ranges::fill(slots_, Slot{});
 }
 
-HeightRange TileCache::bound(const DetailSource& source, PatchId patch) {
+bool TileCache::bound_in_view(const DetailSource& source, PatchId patch, const DetailView& view,
+                              double widening) {
     const auto [found, added] = bounds_.try_emplace(patch);
+    Bound& bound = found->second;
     if (added) {
-        found->second = tile_level_bound(source, patch);
+        bound.levels = level_bound_without_channels(source, patch);
     }
-    return found->second;
+    if (in_view(patch, view, times(bound.levels, view.exaggeration), widening)) {
+        return true;
+    }
+    if (bound.with_channels) {
+        return false;
+    }
+    bound = {.levels = with_channels(bound.levels, source, patch), .with_channels = true};
+    return in_view(patch, view, times(bound.levels, view.exaggeration), widening);
 }
 
 TileCache::Wanted TileCache::want(const DetailSource* source, const DetailView& view,
@@ -110,10 +119,8 @@ TileCache::Wanted TileCache::want(const DetailSource* source, const DetailView& 
     // Most of the map is out of view at any height: no need to go into it.
     for (const PatchId patch :
          choose_patches(view.lod, view.map, any_in_view(view, widening))) {
-        if (!in_view(patch, view,
-                     patch.level >= 0 ? of_cells
-                                      : times(bound(*source, patch), view.exaggeration),
-                     widening)) {
+        if (!(patch.level >= 0 ? in_view(patch, view, of_cells, widening)
+                               : bound_in_view(*source, patch, view, widening))) {
             continue;
         }
         // Up to a square that the patch before lies in too: it has been added. (The patches

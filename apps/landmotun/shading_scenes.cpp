@@ -122,8 +122,8 @@ Scene water_scene() {
 // below the scale of sizes. Seen in both looks from near, where they are the same, from
 // where a pixel is some metres and the scenic factor between 1 and 10, and from beyond
 // the cap on cells per pixel. The joining river turns by 45 degrees where it joins, and
-// the one below the scale turns by 90 and by 135. None is so large that the accurate look has to search as far
-// as the scenic one.
+// the one below the scale turns by 90 and by 135. None is so large that the accurate look has
+// to search as far as the scenic one.
 Scene river_scene() {
     Scene scene = dry_scene("river paint", side, side, 30.0, [](int, int) { return 20.0; });
     for (int j = 22; j < 27; ++j) {

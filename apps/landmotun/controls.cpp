@@ -462,7 +462,7 @@ void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
     renderer.upload(map.elevation, map.water->fill, map.water->drainage.area_m2,
                     map.water->routing.receiver, map.world.uplift_factor, map.world.sediment,
                     lm::rock_k_factor(map.world.bedrock, map.world.geology),
-                    map.water->rain_m_per_yr / lm::seconds_per_year);
+                    map.water->discharge_per_m2());
 }
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {

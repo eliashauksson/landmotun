@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <iterator>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -34,19 +33,11 @@ lm::vec2 along(const lm::ChannelPart& part, double t) {
     return part.start + t * (part.end - part.start);
 }
 
-// The distance in cells from a point to a part's line.
-double distance_to(const lm::ChannelPart& part, lm::vec2 at) {
-    const lm::vec2 line = part.end - part.start;
-    const double t = std::clamp(dot(at - part.start, line) / dot(line, line), 0.0, 1.0);
-    const lm::vec2 away = at - along(part, t);
-    return std::hypot(away.x, away.y);
-}
-
 // How far beyond the edge of the nearest channel a point is.
 double beyond_channels(const std::vector<lm::ChannelPart>& parts, lm::vec2 at) {
     double least = 1e9;
     for (const lm::ChannelPart& part : parts) {
-        least = std::min(least, distance_to(part, at) - part.half_width);
+        least = std::min(least, lm::beyond_edge(part, at));
     }
     return least;
 }
@@ -106,18 +97,15 @@ TEST_CASE("a river's bed never rises downstream", "[detail][channels]") {
             for (const lm::ChannelPart& part : parts) {
                 REQUIRE(part.end_bed_m <= part.start_bed_m + most_m);
                 double before_m = 0.0;
-                bool before_held = false;
                 for (int k = 0; k < points_per_part; ++k) {
                     const lm::vec2 at = along(part, static_cast<double>(k) / (points_per_part - 1));
                     const double bed_m = surface.channel_ground(at.x, at.y);
                     // Where the channel meets water, the shore is held up to the water level.
-                    const bool here_held = surface.at(at.x, at.y).ground_m != bed_m;
+                    held += surface.at(at.x, at.y).ground_m != bed_m ? 1 : 0;
                     if (k > 0) {
                         REQUIRE(bed_m <= before_m + most_m);
                     }
-                    held += here_held || before_held ? 1 : 0;
                     before_m = bed_m;
-                    before_held = here_held;
                 }
             }
         }
@@ -202,7 +190,7 @@ TEST_CASE("a deep valley along the diagonal has neither hollows nor fins", "[det
     int points = 0;
     for (const lm::ChannelPart& part : parts) {
         const lm::vec2 line = part.end - part.start;
-        const lm::vec2 normal = 1.0 / std::hypot(line.x, line.y) * lm::vec2{-line.y, line.x};
+        const lm::vec2 normal = lm::normalize(lm::vec2{-line.y, line.x});
         for (const double beyond : {-0.3, -0.1, 0.1, 0.3}) {
             const double away = beyond + std::copysign(part.half_width, beyond);
             double before_m = 0.0;
@@ -270,8 +258,7 @@ TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
             const lm::ChannelPart& part = parts[n];
             const lm::vec2 line = part.end - part.start;
             const lm::vec2 normal =
-                (rng.uniform01() < 0.5 ? -1.0 : 1.0) / std::hypot(line.x, line.y) *
-                lm::vec2{-line.y, line.x};
+                (rng.uniform01() < 0.5 ? -1.0 : 1.0) * lm::normalize(lm::vec2{-line.y, line.x});
             // Near a part's end, where a piece ends and rivers join too; on the line; at the
             // edge, the banks' reach and the whole reach; and anywhere about it.
             check(part.end);
@@ -328,10 +315,9 @@ TEST_CASE("tiles with channels are the same on any number of threads", "[detail]
 
 TEST_CASE("a cell out of the channels' reach keeps its mean", "[detail][channels]") {
     const DetailMap map = valley_map({river_path({{1, 12}, {22, 12}})});
-    const lm::DetailSource source = map.source();
     const std::vector<lm::ChannelPart> parts = parts_of(map);
     const auto mean = [&](int i, int j) {
-        const lm::DetailGround surface(source, -3, {i - 0.5, j - 0.5}, {i + 0.5, j + 0.5});
+        const lm::DetailGround surface = over_cell(map, -3, i, j);
         return mean_over_cell(i, j, 4 * pieces_of(-3), [&](double u, double v) {
             return surface.at(u, v).ground_m;
         });

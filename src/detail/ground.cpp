@@ -21,6 +21,8 @@ int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 // The last whole number below a value: the first cell of the squares that touch a point.
 int before(double value) { return static_cast<int>(std::ceil(value)) - 1; }
 
+double smooth_step(double x) { return x * x * (3.0 - 2.0 * x); }
+
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
 
@@ -96,7 +98,7 @@ DetailSource detail_source(const World& world, const Field2D<double>& ground,
     }
     source.receiver = &water.routing.receiver;
     source.area_m2 = &water.drainage.area_m2;
-    source.discharge_per_m2 = water.rain_m_per_yr / seconds_per_year;
+    source.discharge_per_m2 = water.discharge_per_m2();
     return source;
 }
 
@@ -152,8 +154,8 @@ double SourceWindow::highest_water_around(int i, int j) const {
 }
 
 double SourceWindow::curved_sum(const Field2D<double>& heights, double u, double v) const {
-    const int i = floor_int(u + 0.5);
-    const int j = floor_int(v + 0.5);
+    const int i = nearest_cell(u);
+    const int j = nearest_cell(v);
     const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
     const std::array<double, 5> along_y = curved_weights(v - j + 0.5);
     // Only at the map's own edges is a cell held.
@@ -175,8 +177,8 @@ double SourceWindow::curved_sum(const Field2D<double>& heights, double u, double
 }
 
 double SourceWindow::land_weight(double u, double v) const {
-    const int i = floor_int(u + 0.5);
-    const int j = floor_int(v + 0.5);
+    const int i = nearest_cell(u);
+    const int j = nearest_cell(v);
     const auto dry = [this](int ci, int cj) {
         return water(std::clamp(ci, 0, grid_last.i) - first.i,
                       std::clamp(cj, 0, grid_last.j) - first.j) == 0.0;
@@ -189,10 +191,9 @@ double SourceWindow::land_weight(double u, double v) const {
         return dry(ci - 1, cj - 1) || dry(ci, cj - 1) || dry(ci - 1, cj) || dry(ci, cj) ? 1.0
                                                                                         : 0.0;
     };
-    const auto smooth = [](double x) { return x * x * (3.0 - 2.0 * x); };
-    const double fx = smooth(u - i + 0.5);
+    const double fx = smooth_step(u - i + 0.5);
     return mix(mix(corner(i, j), corner(i + 1, j), fx),
-               mix(corner(i, j + 1), corner(i + 1, j + 1), fx), smooth(v - j + 0.5));
+               mix(corner(i, j + 1), corner(i + 1, j + 1), fx), smooth_step(v - j + 0.5));
 }
 
 double SourceWindow::smooth_ground(double u, double v) const {
@@ -420,23 +421,18 @@ double DetailGround::free_ground(double u, double v) const {
     return ground;
 }
 
-double DetailGround::moved_by(const ChannelPull& pull, double u, double v) const {
-    const double free_m = free_ground(u, v);
-    if (!pull.near) {
-        return free_m;
-    }
-    const double smooth = pull.x * pull.x * (3.0 - 2.0 * pull.x);
-    const double f = smooth * smooth;
-    return pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (free_m - pull.bed_m) * f;
-}
-
-double DetailGround::moved_ground(double u, double v) const {
-    return moved_by(channels_.at(u, v), u, v);
-}
-
 double DetailGround::channel_ground(double u, double v) const {
     const ChannelPull pull = channels_.at(u, v);
-    return std::min(std::max(moved_by(pull, u, v), pull.floor_m), pull.cap_m);
+    if (pull.floor_m >= pull.cap_m) {
+        return pull.cap_m;  // as everywhere inside a channel: the cut alone
+    }
+    double moved_m = free_ground(u, v);
+    if (pull.near) {
+        const double smooth = smooth_step(pull.x);
+        const double f = smooth * smooth;
+        moved_m = pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (moved_m - pull.bed_m) * f;
+    }
+    return std::min(std::max(moved_m, pull.floor_m), pull.cap_m);
 }
 
 double DetailGround::water_level(double u, double v) const {

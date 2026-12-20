@@ -112,9 +112,9 @@
 //   D    = min(channel_depth_coefficient_m Q^channel_depth_exponent, channel_most_depth_m)
 // h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
 // Along a part, h and the rise of the valley beside it go evenly from the one end to the other:
-//   W    = the lower of G at the two points channel_reach beyond the channel's edge, at right
+//   wall = the lower of G at the two points channel_reach beyond the channel's edge, at right
 //          angles to the part on either side, at each end of the part
-//   rise = max(W - h, 0)
+//   rise = max(wall - h, 0)
 // For a point, each part i has its nearest point, t_i along it, the distance d_i to that in
 // cells, and e_i = max(d_i - a_i, 0), the distance beyond the channel's edge.
 //
@@ -211,25 +211,25 @@
 //
 // LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
 // level K + 1's vertices, and the channels and holding depend on the place and on S alone
-// (W is taken from G, which is of no level). So a vertex has
-// the same ground, depth and drawn level on every level below 0 that has it, bit for bit,
-// and a finer level moves the ground and the drawn level by at most detail_octave_bound.
+// (a channel's wall is taken from G, which is of no level). So a vertex has the same ground,
+// depth and drawn level on every level below 0 that has it, bit for bit, and a finer level
+// moves the ground and the drawn level by at most detail_octave_bound.
 // Level 0 shows the cells, which are the means of this surface, not points on it.
 //
 // THE MEAN. Over a dry cell that is not HELD and has no channel part with e < channel_reach
 // anywhere on it, the mean of the ground is z, at every level, to rounding, and so it is over
 // such a wet one where G is B. Cells near a channel do not keep it: they mostly come out
-// higher, since the bottom of a valley is raised to the bed. Over the other wet cells, those beside
-// land in deep water, it is not: they are mostly drawn shallower. A held dry cell is usually
-// too high and a held wet one too low. A tile's vertices only sample the surface, so their
-// mean comes near z but is not exactly it.
+// higher, since the bottom of a valley is raised to the bed. Over the other wet cells, those
+// beside land in deep water, it is not: they are mostly drawn shallower. A held dry cell is
+// usually too high and a held wet one too low. A tile's vertices only sample the surface, so
+// their mean comes near z but is not exactly it.
 //
 // REPRODUCIBLE: the same build gives the same bits, on any number of threads and
-// whatever box a point is asked in. Only +, -, *, /, std::sqrt and std::floor make the values, but
-// for the slopes, which come from mesh_normal and so from std::hypot, and a channel's width
-// and depth, which come from std::pow: r, and with it the noise, and the channels may differ
-// in the last bits between maths libraries. Vertex positions are
-// exact, so an octave is exactly 0 at its lattice points.
+// whatever box a point is asked in. Only +, -, *, /, std::sqrt and std::floor make the values,
+// but for the slopes, which come from mesh_normal and so from std::hypot, and a channel's width
+// and depth, which come from std::pow: r, and with it the noise, and the channels may differ in
+// the last bits between maths libraries. Vertex positions are exact, so an octave is exactly 0
+// at its lattice points.
 //
 // NOT FROZEN during M4d: no saved file depends on it, and no hash is pinned.
 
@@ -367,7 +367,6 @@ public:
         return window_.smooth_ground(u, v);
     }
     double free_ground(double u, double v) const;       // S
-    double moved_ground(double u, double v) const;      // moved
     double channel_ground(double u, double v) const;    // C
     double side(double u, double v) const;              // s
     double moved_side(double u, double v) const;        // s'
@@ -417,7 +416,6 @@ private:
     void add_octave(int octave_level, std::uint64_t detail_seed, vec2 first, vec2 last);
     void add_shore_octaves(std::uint64_t seed, vec2 first, vec2 last);
     double moved(double s, double u, double v) const;  // s' where s is this
-    double moved_by(const ChannelPull& pull, double u, double v) const;  // moved
 
     double dx_m_;
     CellIndex first_cell_;  // of cells_

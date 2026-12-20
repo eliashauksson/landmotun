@@ -149,6 +149,10 @@ private:
         HeightRange levels;
         std::uint64_t last_used = 0;  // the frame; 0 without a tile
     };
+    struct Bound {
+        HeightRange levels;
+        bool with_channels = false;
+    };
     // What a view asks for (FRAME, 1).
     struct Wanted {
         std::vector<ChosenPatch> patches;  // no COARSER bit is set
@@ -162,8 +166,11 @@ private:
     Wanted want(const DetailSource* source, const DetailView& view, double widening);
     // Step 2: marks those to hold as used in this frame, and returns those to make.
     std::vector<PatchId> hold(std::span<const PatchId> needed);
-    // tile_level_bound, remembered: every frame needs it, and it reads many cells.
-    HeightRange bound(const DetailSource& source, PatchId patch);
+    // Whether a patch below level 0 may be in the picture, by tile_level_bound. That is
+    // remembered: every frame needs it, and it reads many cells. The channels only widen it,
+    // so they are left out until a patch is out of view without them.
+    bool bound_in_view(const DetailSource& source, PatchId patch, const DetailView& view,
+                       double widening);
     // At most `most` slots for new tiles, the unused ones and then those unused longest
     // first, sparing the tiles used in this frame.
     std::vector<int> slots_for(std::size_t most) const;
@@ -178,7 +185,7 @@ private:
     int tiles_per_frame_;
     std::vector<Slot> slots_;
     std::unordered_map<PatchId, int, PatchIdHash> slot_of_;
-    std::unordered_map<PatchId, HeightRange, PatchIdHash> bounds_;
+    std::unordered_map<PatchId, Bound, PatchIdHash> bounds_;
     std::uint64_t frame_ = 0;
 };
 

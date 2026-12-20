@@ -34,6 +34,11 @@ inline lm::DetailGround over_map(const DetailMap& map, int level) {
     return {map.source(), level, {0, 0}, {map.ground.nx() - 1.0, map.ground.ny() - 1.0}};
 }
 
+// The surface of one level over the whole of cell (i, j) and its neighbours' borders.
+inline lm::DetailGround over_cell(const DetailMap& map, int level, int i, int j) {
+    return {map.source(), level, {i - 0.5, j - 0.5}, {i + 0.5, j + 0.5}};
+}
+
 // The cells whose centres are the corners of the square that a point is in. `touched` are
 // those that count there: all four inside the square, two on an edge, one at a centre.
 struct Corners {

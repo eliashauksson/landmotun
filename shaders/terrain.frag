@@ -11,11 +11,11 @@
 //
 // Rivers, if shown, are drawn over the land only and lit like the water, so they do not
 // change the shorelines. Each cell with at least the threshold's drainage area has a
-// piece of a line through the cells' centres with its corners rounded, as wide and as dark as their discharge says: the width
-// law; in the scenic look up to 10 times wider, and at least a line of some pixels. Which
-// cells have a piece, where it runs and how a pixel is painted, is RIVERS in
-// src/core/view3d.hpp (river_link_byte, river_piece and river_paint); change both together. The 2D view (shaders/map.frag)
-// colours whole cells instead.
+// piece of a line through the cells' centres with its corners rounded, as wide and as dark
+// as its discharge says: the width law; in the scenic look up to 10 times wider, and at
+// least a line of some pixels. Which cells have a piece, where it runs and how a pixel is
+// painted, is RIVERS in src/core/view3d.hpp (river_link_byte, river_piece and river_paint);
+// change both together. The 2D view (shaders/map.frag) colours whole cells instead.
 //
 // Land is coloured by true elevation, from sea level to the map's highest
 // point, with steep ground turning to bare rock and ground under sediment to

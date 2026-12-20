@@ -21,11 +21,6 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// The surface of one level over the whole of cell (i, j) and its neighbours' borders.
-lm::DetailGround over_cell(const DetailMap& map, int level, int i, int j) {
-    return {map.source(), level, {i - 0.5, j - 0.5}, {i + 0.5, j + 0.5}};
-}
-
 // Requires the surface to keep the height of cell (i, j), which must not be HELD.
 void check_mean(const DetailMap& map, int level, int i, int j) {
     const lm::DetailGround surface = over_cell(map, level, i, j);

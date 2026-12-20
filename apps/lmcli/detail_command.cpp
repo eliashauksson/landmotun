@@ -6,7 +6,6 @@
 #include <cmath>
 #include <cstddef>
 #include <iostream>
-#include <iterator>
 #include <limits>
 #include <optional>
 #include <span>
@@ -304,9 +303,8 @@ constexpr std::array<double, 2> beside_cells = {0.1, 0.3};
 // The channels of a box of cells (CHANNELS, detail/ground.hpp).
 struct ChannelFigures {
     std::size_t parts = 0;  // of river lines, with both ends in the box
-    // Steps along those, from point to point, that the ground rises downstream by more than
-    // rise_m, and the most it rises.
-    std::size_t steps = 0;
+    // Of the steps_per_part steps along each, those that the ground rises downstream by more
+    // than rise_m, and the most it rises.
     std::size_t rises = 0;
     double largest_rise_m = 0.0;
     std::array<BesideFigures, beside_cells.size()> beside;
@@ -317,7 +315,6 @@ struct ChannelFigures {
 
     void add(const ChannelFigures& other) {
         parts += other.parts;
-        steps += other.steps;
         rises += other.rises;
         largest_rise_m = std::max(largest_rise_m, other.largest_rise_m);
         for (std::size_t k = 0; k < beside.size(); ++k) {
@@ -343,36 +340,27 @@ void add_part(const lm::DetailGround& surface, const lm::ChannelPart& part,
         const lm::vec2 at =
             part.start + (static_cast<double>(k) / steps_per_part) * (part.end - part.start);
         const double ground_m = surface.at(at.x, at.y).ground_m;
-        ++figures.steps;
         figures.rises += ground_m - before_m > rise_m ? 1 : 0;
         figures.largest_rise_m = std::max(figures.largest_rise_m, ground_m - before_m);
         before_m = ground_m;
     }
 }
 
-// The distance in cells from a point to a channel's edge, below 0 inside it.
-double beyond_edge(const lm::ChannelPart& part, lm::vec2 at) {
-    const lm::vec2 along = part.end - part.start;
-    const double t = std::clamp(dot(at - part.start, along) / dot(along, along), 0.0, 1.0);
-    const lm::vec2 away = at - (part.start + t * along);
-    return std::sqrt(dot(away, away)) - part.half_width;
-}
-
-// The ground beside one part. `inside` says which points count; `around` holds at least every
-// part that can be nearer to one of its points.
+// The ground beside one part. `inside` says which points count.
 template <typename Inside>
 void add_beside(const lm::DetailSource& source, int level, const lm::ChannelPart& part,
-                std::span<const lm::ChannelPart> around, Inside inside,
-                ChannelFigures& figures) {
+                Inside inside, ChannelFigures& figures) {
     const lm::vec2 along = part.end - part.start;
-    const double length = std::sqrt(dot(along, along));
-    const lm::vec2 normal{-along.y / length, along.x / length};
+    const lm::vec2 normal = lm::normalize(lm::vec2{-along.y, along.x});
     const double wide = part.half_width + beside_cells.back();
     const lm::vec2 least{std::min(part.start.x, part.end.x) - wide,
                          std::min(part.start.y, part.end.y) - wide};
     const lm::vec2 most{std::max(part.start.x, part.end.x) + wide,
                         std::max(part.start.y, part.end.y) + wide};
     const lm::DetailGround surface(source, level, least, most);
+    const std::vector<lm::ChannelPart> around =
+        lm::channel_parts(source, {lm::nearest_cell(least.x), lm::nearest_cell(least.y)},
+                          {lm::nearest_cell(most.x), lm::nearest_cell(most.y)});
     for (std::size_t n = 0; n < beside_cells.size(); ++n) {
         BesideFigures& beside = figures.beside[n];
         for (const double side : {-1.0, 1.0}) {
@@ -382,7 +370,7 @@ void add_beside(const lm::DetailSource& source, int level, const lm::ChannelPart
                 const lm::vec2 at = part.start + t * along +
                                     (side * (part.half_width + beside_cells[n])) * normal;
                 const bool nearer = std::ranges::any_of(around, [&](const lm::ChannelPart& other) {
-                    return beyond_edge(other, at) < beside_cells[n] - 1e-9;
+                    return lm::beyond_edge(other, at) < beside_cells[n] - 1e-9;
                 });
                 if (nearer || !inside(at)) {
                     before_m.reset();
@@ -411,22 +399,14 @@ ChannelFigures channel_figures(const lm::DetailSource& source, int level, lm::Ce
         return at.x >= first.i && at.x <= last.i && at.y >= first.j && at.y <= last.j;
     };
     std::vector<ChannelFigures> rows(static_cast<std::size_t>(last.j - first.j + 1));
-    // No further in rows is a part that is nearer to a point beside another: both are within
-    // the widest half-width and the last of beside_cells of it, and a part is under a cell long.
-    const double near_rows = 2.0 * (lm::river_max_half_width_cells + beside_cells.back() + 1.0);
     for_rows(source, level, first, last,
              [&](const lm::DetailGround& surface, std::size_t row, int j) {
                  ChannelFigures& figures = rows[row];
-                 std::vector<lm::ChannelPart> around;
-                 std::ranges::copy_if(parts, std::back_inserter(around),
-                                      [&](const lm::ChannelPart& part) {
-                                          return std::abs(part.start.y - j) <= near_rows;
-                                      });
                  for (const lm::ChannelPart& part : parts) {
                      if (inside(part.start) && inside(part.end) &&
-                         std::floor(part.start.y + 0.5) == j) {
+                         lm::nearest_cell(part.start.y) == j) {
                          add_part(surface, part, figures);
-                         add_beside(source, level, part, around, inside, figures);
+                         add_beside(source, level, part, inside, figures);
                      }
                  }
                  for (int i = first.i; i <= last.i; ++i) {
@@ -458,7 +438,7 @@ void print_channel_figures(const ChannelFigures& figures) {
         return;
     }
     std::cout << "on their lines: the ground rises downstream by over " << rise_m << " m in "
-              << figures.rises << " of " << figures.steps << " steps, by "
+              << figures.rises << " of " << figures.parts * steps_per_part << " steps, by "
               << figures.largest_rise_m << " m at most\n";
     for (std::size_t n = 0; n < beside_cells.size(); ++n) {
         const BesideFigures& beside = figures.beside[n];

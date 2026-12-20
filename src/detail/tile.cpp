@@ -170,7 +170,7 @@ std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId
     return tiles;
 }
 
-HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
+HeightRange level_bound_without_channels(const DetailSource& source, PatchId patch) {
     const Field2D<double>& ground = *source.ground;
     const Indices along_x = indices_of(patch.x, ground.nx(), patch.level);
     const Indices along_y = indices_of(patch.y, ground.ny(), patch.level);
@@ -203,14 +203,23 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     const HeightRange beside_land = curved_bound(second, ground.dx(), patch.level);
     include(free_ground, beside_land.min_m);
     include(free_ground, beside_land.max_m);
-    // Where channels move the free ground, it is between that and what they bring it to.
-    const auto nearest = [&](int k) { return static_cast<int>(std::floor(k * spacing + 0.5)); };
-    const HeightRange channels =
-        channel_range(source, {nearest(along_x.first), nearest(along_y.first)},
-                      {nearest(along_x.last), nearest(along_y.last)});
-    free_ground.min_m = std::min(free_ground.min_m, channels.min_m);
-    free_ground.max_m = std::max(free_ground.max_m, channels.max_m);
     return surface_bound(free_ground, levels);
+}
+
+HeightRange with_channels(HeightRange bound, const DetailSource& source, PatchId patch) {
+    const Indices along_x = indices_of(patch.x, source.ground->nx(), patch.level);
+    const Indices along_y = indices_of(patch.y, source.ground->ny(), patch.level);
+    const double spacing = std::ldexp(1.0, patch.level);
+    // Where channels move the free ground, it is between that and what they bring it to.
+    const HeightRange channels = channel_range(
+        source, {nearest_cell(along_x.first * spacing), nearest_cell(along_y.first * spacing)},
+        {nearest_cell(along_x.last * spacing), nearest_cell(along_y.last * spacing)});
+    return {.min_m = std::min(bound.min_m, channels.min_m),
+            .max_m = std::max(bound.max_m, channels.max_m)};
+}
+
+HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
+    return with_channels(level_bound_without_channels(source, patch), source, patch);
 }
 
 HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {

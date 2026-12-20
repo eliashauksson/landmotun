@@ -127,11 +127,9 @@ Nearest nearest_on(const RiverPiece& piece, vec2 at) {
         const vec2 end = river_piece_point(piece, static_cast<double>(part) / river_line_parts);
         const vec2 along = end - start;
         const vec2 from_start = at - start;
-        const double t = std::clamp((from_start.x * along.x + from_start.y * along.y) /
-                                        (along.x * along.x + along.y * along.y),
-                                    0.0, 1.0);
+        const double t = std::clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0);
         const vec2 away = from_start - t * along;
-        const double distance_squared = away.x * away.x + away.y * away.y;
+        const double distance_squared = dot(away, away);
         if (distance_squared < least) {
             least = distance_squared;
             nearest = {away, along};
@@ -145,8 +143,8 @@ Nearest nearest_on(const RiverPiece& piece, vec2 at) {
 PiecePaint piece_paint(const Rivers& rivers, double area_m2, const Nearest& nearest,
                        vec2 across, vec2 up) {
     const auto [away, along] = nearest;
-    const double d = std::hypot(away.x, away.y);
-    const double inverse_length = 1.0 / std::hypot(along.x, along.y);
+    const double d = length(away);
+    const double inverse_length = 1.0 / length(along);
     const vec2 u = d > 1e-6 ? vec2{away.x / d, away.y / d}
                             : vec2{-along.y * inverse_length, along.x * inverse_length};
     const double k = std::max(

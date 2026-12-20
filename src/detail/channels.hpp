@@ -4,6 +4,7 @@
 // of cells, and what they do to the ground there. The rules are CHANNELS of detail/ground.hpp,
 // whose names this uses.
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -44,6 +45,12 @@ struct ChannelPart {
     double half_width;      // a, cells
     double depth_m;         // D
 };
+
+// The distance in cells from a point to the edge of a part's channel, below 0 inside it.
+double beyond_edge(const ChannelPart& part, vec2 at);
+
+// The cell that a point is nearest to, along one axis.
+inline int nearest_cell(double at) { return static_cast<int>(std::floor(at + 0.5)); }
 
 // The parts of every channel piece that can reach a point nearest to one of the cells from
 // `first` to `last`, river_line_parts in a row for each piece, in the order of the pieces'

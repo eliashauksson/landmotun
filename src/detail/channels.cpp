@@ -93,8 +93,8 @@ struct CellBox {
     CellIndex last;
 };
 CellBox nearest_cells(vec2 least, vec2 most) {
-    const auto nearest = [](double at) { return static_cast<int>(std::floor(at + 0.5)); };
-    return {{nearest(least.x), nearest(least.y)}, {nearest(most.x), nearest(most.y)}};
+    return {{nearest_cell(least.x), nearest_cell(least.y)},
+            {nearest_cell(most.x), nearest_cell(most.y)}};
 }
 
 // The box around some points, wider by this on each side.
@@ -124,6 +124,12 @@ double bed_at(const Piece& piece, double t) {
 double channel_depth_m(double discharge_m3_s) {
     return std::min(channel_depth_coefficient_m * std::pow(discharge_m3_s, channel_depth_exponent),
                     channel_most_depth_m);
+}
+
+double beyond_edge(const ChannelPart& part, vec2 at) {
+    const vec2 along = part.end - part.start;
+    const double t = std::clamp(dot(at - part.start, along) / dot(along, along), 0.0, 1.0);
+    return length(at - (part.start + t * along)) - part.half_width;
 }
 
 std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex first,
@@ -168,7 +174,7 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
             const vec2 end = river_piece_point(piece.line, t);
             const double end_bed_m = bed_at(piece, t);
             const vec2 side = to_side * left_of(start, end);
-            // W less the bed at an end of the part, where the valley's sides are above it.
+            // The wall less the bed at an end of the part, where the valley's sides are above it.
             const auto rise_m = [&](vec2 at, double bed_m) {
                 const double wall_m = std::min(window.smooth_ground(at.x + side.x, at.y + side.y),
                                                window.smooth_ground(at.x - side.x, at.y - side.y));
