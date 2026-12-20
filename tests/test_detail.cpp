@@ -255,6 +255,11 @@ TEST_CASE("away from streams the rounding is whole, on them it is next to none",
         between += h > lm::round_least && h < lm::round_most ? 1 : 0;
     }
     CHECK(between > 200);
+    // On large cells no stream is whole before its link cuts its square: a cell's area is here
+    // over stream_full_area_m2.
+    const DetailMap large = valley_map({row}, 800.0, 30.0, 800.0 * 800.0);
+    CHECK(over_map(large, -1).rounding(1.0, 12.0) == lm::round_most);
+    CHECK(over_map(large, -1).rounding(21.0, 12.0) == lm::round_least);
     // A stream reaches its water whole.
     const lm::DetailGround mouth = over_map(mouth_map(), -1);
     CHECK(mouth.rounding(6.0, 13.0) == lm::round_least);

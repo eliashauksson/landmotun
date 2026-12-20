@@ -5,12 +5,12 @@
 // The rules are THE FLOW FACETS and THE ROUNDING of detail/ground.hpp, whose names this uses.
 
 #include <cstddef>
-#include <cstdint>
 #include <vector>
 
 #include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/view2d.hpp"
+#include "detail/near_lists.hpp"
 
 namespace lm {
 
@@ -30,9 +30,8 @@ public:
         const int column = i - first_.i;
         const int row = j - first_.j;
         Diagonals links;
-        if (!diagonals_.empty() && column >= 0 && column < width_ && row >= 0 && row < height_) {
-            links = diagonals_[static_cast<std::size_t>(row) * static_cast<std::size_t>(width_) +
-                               static_cast<std::size_t>(column)];
+        if (diagonals_.in_bounds(column, row)) {
+            links = diagonals_(column, row);
         }
         return twist >= 0.0 ? 1.0 - links.back : links.slash;
     }
@@ -55,15 +54,9 @@ private:
     };
 
     CellIndex first_;
-    int width_ = 0;
-    int height_ = 0;
-    std::vector<Diagonals> diagonals_;  // of the square north-east of each cell, row by row
+    Field2D<Diagonals> diagonals_;  // of the square north-east of each cell
     std::vector<Stream> streams_;
-    // The streams that can round a point nearest to cell n of the box are streams_[near_[k]] for
-    // k from near_start_[n] up to, not including, near_start_[n + 1]. Both are empty without
-    // streams.
-    std::vector<std::uint32_t> near_start_;
-    std::vector<std::uint32_t> near_;
+    NearLists near_;  // of the streams, by the cells of diagonals_. Empty without streams
 };
 
 }  // namespace lm

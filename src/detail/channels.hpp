@@ -6,13 +6,13 @@
 
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <limits>
 #include <vector>
 
 #include "core/math.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "detail/near_lists.hpp"
 
 namespace lm {
 
@@ -63,10 +63,10 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
 // What the parts near a point make of the free ground there (THE MOVE, THE CUT): moved from the
 // first four, and C = min(max(moved, floor_m), cap_m).
 struct ChannelPull {
-    bool near = false;    // whether any part has e < channel_reach; without one moved is S
+    bool near = false;    // whether any part has e_i < channel_reach; without one moved is S
     double bed_m = 0.0;   // H
     double rise_m = 0.0;  // R
-    double x = 1.0;       // least e / channel_reach
+    double beyond = channel_reach;  // e
     double floor_m = -std::numeric_limits<double>::infinity();
     double cap_m = std::numeric_limits<double>::infinity();
 };
@@ -99,11 +99,7 @@ private:
     CellIndex first_;
     CellIndex last_;
     std::vector<Part> parts_;
-    // The parts that can reach cell n of the box, row by row, are parts_[near_[k]] for k from
-    // near_start_[n] up to, not including, near_start_[n + 1], in the order of parts_: so the
-    // sums of a point are the same from every box. Both are empty without parts.
-    std::vector<std::uint32_t> near_start_;
-    std::vector<std::uint32_t> near_;
+    NearLists near_;  // of the parts, by the cells of the box row by row. Empty without parts
 };
 
 // What the channels can bring the ground to at the points nearest to some cells: from the lowest

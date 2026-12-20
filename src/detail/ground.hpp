@@ -31,8 +31,10 @@
 //           cell and on one that is its own receiver; else, with f(x) = x x (3 - 2 x) and x held
 //           to 0..1 here and below, f((area / dx^2 - 1) / (flow_full_cells - 1)): 0 where a cell
 //           drains only itself, 1 from flow_full_cells cells' area on
-//   stream  how much that link is a stream (THE ROUNDING). 0 on a wet cell; else
-//           f(ln(area / stream_least_area_m2) / ln(stream_full_area_m2 / stream_least_area_m2))
+//   stream  how much that link is a stream (THE ROUNDING). 0 on a wet cell; else say or
+//           f(ln(area / stream_least_area_m2) / ln(stream_full_area_m2 / stream_least_area_m2)),
+//           the smaller: ground that is not cut along a link is not creased on it. On cells up
+//           to 100 m say is 1 wherever the other is above 0
 // where area is its drainage area. Its LINK is the straight line from its centre to its
 // receiver's, if it is dry and not its own receiver. A source without receivers has no links.
 //
@@ -63,7 +65,7 @@
 //   c    = min(1, the least of d / stream_reach + 1 - s(t))
 //   h    = max(round_most f(c), round_least)
 //   base = the mean of F over the square from (u - h, v - h) to (u + h, v + h)
-// So on a stream of stream_full_area_m2 the valley's line is a crease, and from stream_reach on,
+// So on a whole stream (stream 1) the valley's line is a crease, and from stream_reach on,
 // and wherever only smaller water runs, the ground is smooth. The mean is worked out exactly: h is
 // below 1, so it reaches into at most 3 x 3 squares, and over each of them, with M(x, y) the
 // integral of min(s, t) over 0..x, 0..y, that of F comes from M at the corners of the part
@@ -73,8 +75,9 @@
 //   on a plane it is the plane;
 //   it is within the heights of the 4 x 4 cells around the point, floor(u) - 1 to floor(u) + 2
 //     and the same for v, since F is within those of its square;
-//   on the link of a stream from stream_full_area_m2 on it is the straight line between the two
-//     cells' heights, and so a cell's height at such a cell's centre, within T round_least;
+//   on the link of a whole stream, one from stream_full_area_m2 and flow_full_cells cells' area
+//     on, it is the straight line between the two cells' heights, and so a cell's height at such
+//     a cell's centre, within T round_least;
 //   it has no step: F has none, and c is the least of functions without one. It has creases
 //     along streams, on purpose, and faint ones where the nearest link changes.
 //
@@ -155,7 +158,7 @@
 //   e      = the least e_i,   x = e / channel_reach,   f = (x^2 (3 - 2 x))^2
 //   even   = H + R x (1 - f) + (G - H) f
 //   N      = S - G                                      the octaves
-//   kept   = N where N >= 0, else mix(max(N, min(H - even, 0)), N, f)
+//   kept   = mix(max(N, min(H - even, 0)), N, f)          N itself where N >= 0
 //   moved  = even + kept smoothstep(min(e / channel_noise_reach, 1))
 // and moved = S where no part is that near. At the channel's edge the ground is the bed. From
 // there it rises evenly towards the valley's lower side, and it is the free ground from
@@ -369,7 +372,8 @@ inline CellIndex cell_of(const DetailSource& source, std::size_t k) {
 // core/view3d.hpp, and the base on it. Those functions hold a neighbour at the field's edge, and
 // the links that round a point start up to two cells from the one it is nearest to and end up to
 // three from it, so the fields reach `margin` cells further than what is asked of them, except
-// at the map's own edges.
+// at the map's own edges. DetailGround asks for the cells its points are nearest to, and the
+// margin also holds the corners of the points' squares and the cells around those.
 struct SourceWindow {
     static constexpr int margin = 3;
 

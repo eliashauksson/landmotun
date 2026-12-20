@@ -8,6 +8,7 @@ add_library(lm_detail STATIC
     flow_base.hpp
     ground.cpp
     ground.hpp
+    near_lists.hpp
     tile.cpp
     tile.hpp
     tile_cache.cpp

@@ -245,7 +245,7 @@ TEST_CASE("the noise goes on beside a river and digs no hollow there", "[detail]
         for (int k = 0; k < 120000; ++k) {
             const lm::vec2 at = random_place(map, rng);
             const lm::ChannelPull pull = channels.at(at.x, at.y);
-            const double beyond = pull.x * lm::channel_reach;
+            const double beyond = pull.beyond;
             if (!pull.near || beyond == 0.0) {
                 continue;
             }

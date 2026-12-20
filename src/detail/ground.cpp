@@ -266,8 +266,12 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
     // lattice point just past the last point can be on the next square's edge, hence 2.
     first_cell_ = inside(before(first.x), before(first.y));
     const CellIndex last_cell = inside(floor_int(last.x) + 2, floor_int(last.y) + 2);
-    window_ = SourceWindow(source, first_cell_, last_cell);
-    channels_ = Channels(source, first_cell_, last_cell);
+    // Only the cells that the points are nearest to: cells_ and the neighbours it reads are
+    // within the window's margin of them.
+    const CellIndex first_nearest = inside(nearest_cell(first.x), nearest_cell(first.y));
+    const CellIndex last_nearest = inside(nearest_cell(last.x), nearest_cell(last.y));
+    window_ = SourceWindow(source, first_nearest, last_nearest);
+    channels_ = Channels(source, first_nearest, last_nearest);
     width_ = last_cell.i - first_cell_.i + 1;
     cells_.reserve(static_cast<std::size_t>(width_) *
                    static_cast<std::size_t>(last_cell.j - first_cell_.j + 1));
@@ -471,16 +475,16 @@ double DetailGround::channel_ground(double u, double v) const {
     const double free_m = with_octaves(smooth_m, u, v);
     double moved_m = free_m;
     if (pull.near) {
-        const double smooth = smooth_step(pull.x);
+        const double x = pull.beyond / channel_reach;
+        const double smooth = smooth_step(x);
         const double f = smooth * smooth;
         const double even_m =
-            pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (smooth_m - pull.bed_m) * f;
-        double noise_m = free_m - smooth_m;
-        if (noise_m < 0.0) {
-            noise_m = mix(std::max(noise_m, std::min(pull.bed_m - even_m, 0.0)), noise_m, f);
-        }
-        const double noise_x = std::min(pull.x * (channel_reach / channel_noise_reach), 1.0);
-        moved_m = even_m + noise_m * smooth_step(noise_x);
+            pull.bed_m + pull.rise_m * x * (1.0 - f) + (smooth_m - pull.bed_m) * f;
+        const double noise_m = free_m - smooth_m;
+        const double kept_m =
+            mix(std::max(noise_m, std::min(pull.bed_m - even_m, 0.0)), noise_m, f);
+        moved_m =
+            even_m + kept_m * smooth_step(std::min(pull.beyond / channel_noise_reach, 1.0));
         if (const double wet = moved_side(u, v); wet > 0.0 && moved_m > free_m) {
             moved_m = mix(moved_m, free_m, smooth_step(std::min(wet / channel_water_fade, 1.0)));
         }

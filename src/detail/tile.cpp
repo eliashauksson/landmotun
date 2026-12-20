@@ -45,7 +45,8 @@ constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(
 
 // Where ground between these heights can be with the octaves of a level on it.
 HeightRange with_octaves(HeightRange heights, double dx_m, int level) {
-    constexpr double rounding_m = 1e-4;  // far above what adding up the surface loses
+    // Far above what adding up the surface loses, which grows as round_least gets smaller.
+    constexpr double rounding_m = 1e-4;
     double margin = rounding_m;
     for (int octave_level = -2; octave_level >= level; --octave_level) {
         margin += detail_octave_bound(dx_m, octave_level);
