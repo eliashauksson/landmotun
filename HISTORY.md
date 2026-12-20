@@ -934,5 +934,5 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Decided** (user, 2026-12-20): M4d pauses after S47c, and the simulation in large steps is worked on in the order Claude proposed: rivers that build valley floors and plains; ground that sinks and a sea level that changes; more kinds of rock, faults and granite bodies; climate, then snow and glaciers (M6, M7, M7b).
   - **Written:** `PLAN.md` (a row of the decision log, a line under §4's Flexibility), `IMPLEMENTATION.md` (M4d paused; the order under Later milestones), `STATUS.md`, `README.md` (the roadmap), on the branch `plan/large-scale-first`.
   - **Reviews:** no `/code-review`; `/simplify` skipped (documents).
-  - Models: Fable, not in plan mode. No execute session. Review rounds before approval: (filled in at approval).
+  - Models: Fable, not in plan mode. No execute session. Review rounds before approval: 1. Approved and merged 2026-12-20.
   - Not settled: whether a buffer step closes the built part of M4d first (S50 and S51 wait with the rest, so the Not-yet-checked entries of S45 to S47c carry over); where M5, G1 and the UI refactor go; the names, checks and steps of the three new pieces of work. The order rests on reading the documents, not on a measurement.

@@ -125,7 +125,7 @@ The accuracy review (between S46e and speed step 2) is done and merged (approved
 - S47c planned (between S47 and S47a, documents only): a base surface that follows the flow directions, in place of S46's curved pieces; the cells' mean is given up between the cells (`PLAN.md`); its choices and what the plan session measured are under S47c in `IMPLEMENTATION.md` (M4d has 20 steps). 652 tests. Approved 2026-12-20.
 - S47c: the ground between the cells is a surface that follows the flow directions, rounded but along streams, in place of S46's curved pieces; the channels reach 0.3 cells and the noise goes on beside them. `lmcli detail` prints how far the ground is off the cells' heights. 654 tests. Approved 2026-12-20.
 - S47a postponed (plan session, documents only): on the default map about 1 % of the river cells from 10 km² are steep enough to braid and have room for a bed, and the steep ones run on bare rock, so braided gravel beds wait until the simulation makes gravel valley floors. M4d has 19 steps to build. `docs/research/s47a-braiding.md` has what the sources say. 654 tests. Approved 2026-12-20.
-- Large scale first (documents only): M4d paused after S47c; the simulation in large steps comes next, in the order valley floors and plains, sinking ground and sea level, rock, then M6, M7 and M7b (`PLAN.md`, decision log). 654 tests (not run again). Decided 2026-12-20.
+- Large scale first (documents only): M4d paused after S47c; the simulation in large steps comes next, in the order valley floors and plains, sinking ground and sea level, rock, then M6, M7 and M7b (`PLAN.md`, decision log). 654 tests (not run again). Approved 2026-12-20.
 
 ## Not yet checked
 
