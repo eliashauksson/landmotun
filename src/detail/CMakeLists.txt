@@ -2,6 +2,8 @@
 # lm_core and lm_sim, never io, SDL or GL. Outside the stable interface
 # (docs/engine-api.md).
 add_library(lm_detail STATIC
+    channels.cpp
+    channels.hpp
     ground.cpp
     ground.hpp
     tile.cpp

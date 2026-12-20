@@ -20,7 +20,7 @@ std::string boundary_text(const BoundaryConfig& boundary) {
 }  // namespace
 
 DetailSource detail_of(const MapData& map) {
-    return detail_source(map.world, map.elevation, map.water->fill);
+    return detail_source(map.world, map.elevation, *map.water);
 }
 
 void show_water(MapData& map, GroundWater water) {

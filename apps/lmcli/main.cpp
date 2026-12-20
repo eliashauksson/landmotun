@@ -104,7 +104,11 @@ void print_usage(std::ostream& out) {
            "                    dry cells around them, how far the beds beside land are\n"
            "                    off their cells, how much of the shores drawn between the\n"
            "                    points runs straight along the cells, and the time a tile\n"
-           "                    takes\n"
+           "                    takes; and of the rivers with a channel how often the\n"
+           "                    ground rises downstream on their lines, how often the\n"
+           "                    ground beside them lies below their bed and how much it\n"
+           "                    changes along them, and how many cells no longer have their\n"
+           "                    height as mean because of them\n"
            "  info <file.lmsnap>\n"
            "                    verify a snapshot's checksums and print its contents\n";
 }

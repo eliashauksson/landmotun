@@ -22,6 +22,7 @@
 #include "detail/ground.hpp"
 #include "detail/tile.hpp"
 #include "detail_maps.hpp"
+#include "detail_rivers.hpp"
 #include "io/heights.hpp"
 #include "io/snapshot.hpp"
 #include "patch_edges.hpp"
@@ -95,6 +96,9 @@ std::vector<DetailMap> maps() {
     all.push_back(rough_map(130, 3, 100.0));
     all.push_back(two_levels_map());
     all.push_back(steep_bank_map());
+    for (RiverMap& one : channel_maps()) {
+        all.push_back(std::move(one.map));
+    }
     return all;
 }
 
@@ -683,7 +687,7 @@ TEST_CASE("the mean of a tile's vertices nears the cell's height", "[detail][til
 }
 
 TEST_CASE("lmcli tile writes the library's bits", "[detail][tile]") {
-    const DetailMap map = check_map(0.0);  // with rock layers, so from a snapshot
+    const DetailMap map = routed_map(0.0);  // with rock layers, so from a snapshot
     const std::filesystem::path dir = LM_TEST_TMP_DIR;
     const std::filesystem::path snapshot = dir / "tile-world.lmsnap";
     const std::filesystem::path out = dir / "tile.f64";

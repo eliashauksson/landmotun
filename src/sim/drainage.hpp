@@ -33,6 +33,7 @@
 
 #include "core/config.hpp"
 #include "core/field2d.hpp"
+#include "core/units.hpp"
 #include "core/ledger.hpp"
 #include "core/snapshot.hpp"
 #include "core/timer.hpp"
@@ -67,6 +68,9 @@ struct GroundWater {
     DepressionFill fill;
     FlowRouting routing;
     Drainage drainage;
+
+    // m^3/s from each m^2 of drainage area (DISCHARGE).
+    double discharge_per_m2() const { return rain_m_per_yr / seconds_per_year; }
 };
 
 // fill_and_route and accumulate_drainage of ground (metres), which throw what

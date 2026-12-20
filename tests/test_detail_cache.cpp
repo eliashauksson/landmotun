@@ -16,6 +16,7 @@
 #include "detail/tile.hpp"
 #include "detail/tile_cache.hpp"
 #include "detail_maps.hpp"
+#include "detail_rivers.hpp"
 #include "patch_edges.hpp"
 
 namespace {
@@ -234,6 +235,31 @@ TEST_CASE("without a source, or a tile made, the cells alone are drawn", "[detai
 
     CHECK_THROWS_AS(lm::TileCache(0, 8), std::invalid_argument);
     CHECK_THROWS_AS(lm::TileCache(8, -1), std::invalid_argument);
+}
+
+TEST_CASE("a patch that only its channel brings into view is wanted", "[detail][cache]") {
+    // A river 15 m deep in the middle of a plain.
+    const DetailMap map = valley_map({river_path({{1, 12}, {22, 12}})}, 100.0, 0.0, 1e12);
+    const lm::DetailSource source = map.source();
+    Drawer drawer{lm::TileCache(4000, 48)};
+    lm::OrbitCamera camera = low_camera(map);
+    camera.target.z = lm::drawn_level_at(source, -7, {camera.target.x, camera.target.y});
+    int by_channel = 0;
+    for (int k = 0; k < 12; ++k) {
+        camera.azimuth_deg = 30.0 * k;
+        const lm::DetailView view = view_of(map, camera);
+        drawer.frame(&source, view);  // compares what is wanted with the rule
+        for (const auto& [level, x, y] : asked_for(source, view, -7).wanted) {
+            const lm::PatchId patch{level, x, y};
+            by_channel += level < 0 && !lm::patch_in_view(
+                                           patch, view.map,
+                                           lm::level_bound_without_channels(source, patch),
+                                           view.view_projection, view.anchor)
+                              ? 1
+                              : 0;
+        }
+    }
+    CHECK(by_channel > 0);
 }
 
 TEST_CASE("tiles are made the coarsest first, within the count", "[detail][cache]") {

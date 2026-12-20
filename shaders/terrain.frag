@@ -10,12 +10,12 @@
 // THE DRAWN SHORE in src/detail/ground.hpp.)
 //
 // Rivers, if shown, are drawn over the land only and lit like the water, so they do not
-// change the shorelines. They are segments from cells with at least the threshold's
-// drainage area to their receivers, as wide and as dark as their discharge says: the width
-// law; in the scenic look up to 10 times wider, and at least a line of some pixels. Which
-// cells have a segment, and how a pixel is painted, is RIVERS in src/core/view3d.hpp
-// (river_link_byte and river_paint); change both together. The 2D view (shaders/map.frag)
-// colours whole cells instead.
+// change the shorelines. Each cell with at least the threshold's drainage area has a
+// piece of a line through the cells' centres with its corners rounded, as wide and as dark
+// as its discharge says: the width law; in the scenic look up to 10 times wider, and at
+// least a line of some pixels. Which cells have a piece, where it runs and how a pixel is
+// painted, is RIVERS in src/core/view3d.hpp (river_link_byte, river_piece and river_paint);
+// change both together. The 2D view (shaders/map.frag) colours whole cells instead.
 //
 // Land is coloured by true elevation, from sea level to the map's highest
 // point, with steep ground turning to bare rock and ground under sediment to
@@ -67,6 +67,7 @@ uniform vec3 u_sand_colour;       // ground under sediment
 // The rivers' constants (RIVERS in src/core/view3d.hpp).
 uniform uint u_river_source_bit;
 uniform uint u_river_direction_mask;
+uniform int u_river_line_parts;             // straight parts a piece is drawn as
 uniform float u_river_width_coefficient;    // metres at 1 m^3/s
 uniform float u_river_width_exponent;
 uniform float u_river_small_discharge;      // m^3/s
@@ -105,12 +106,11 @@ float river_widening(float k) {
     return clamp(sqrt(k * u_dx / u_river_true_width_pixel), 1.0, u_river_widening);
 }
 
-// How much of a pixel one segment covers, and its size. from_start is the pixel's centre
-// relative to the segment's start and along runs from start to end, in cells; across and
-// up are how the position changes from one pixel to the next. area is its cell's, m^2.
-vec2 segment_paint(float area, vec2 from_start, vec2 along, vec2 across, vec2 up) {
-    float t = clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0);
-    vec2 away = from_start - t * along;
+// How much of a pixel one piece covers, and its size. away goes from the piece's nearest
+// point to the pixel's centre and along is the direction of the part that point is on, in
+// cells; across and up are how the position changes from one pixel to the next. area is
+// that of the piece's cell, m^2.
+vec2 piece_paint(float area, vec2 away, vec2 along, vec2 across, vec2 up) {
     float d = length(away);
     vec2 u = d > 1e-6 ? away / d : normalize(vec2(-along.y, along.x));
     // Cells per pixel along u.
@@ -133,17 +133,17 @@ vec2 segment_paint(float area, vec2 from_start, vec2 along, vec2 across, vec2 up
 // How much of this pixel the rivers cover, and their shade. `at` is the pixel's centre in
 // cells from the anchor cell's centre.
 vec2 river_paint(vec2 at, vec2 across, vec2 up) {
-    // How far any segment can reach in this pixel: k above is never more than
+    // How far any piece can reach in this pixel: k above is never more than
     // the length of (across, up), and no river is larger than the map's largest.
     float stretch = sqrt(dot(across, across) + dot(up, up));
     float most = min(stretch, u_river_max_cells_per_pixel);
     float reach = max(min(river_widening(stretch) * u_river_largest_half_width_cells,
                           u_river_max_half_width_cells),
                       u_river_line_share * u_river_largest_line_px * most) + 0.5 * most;
-    // A segment goes at most a cell from its start along each axis. Cell centres
+    // A piece stays within 1.5 cells of its cell's centre along each axis. Cell centres
     // are whole numbers.
-    ivec2 first = max(u_anchor_cell + ivec2(ceil(at - 1.0 - reach)), ivec2(0));
-    ivec2 last = min(u_anchor_cell + ivec2(floor(at + 1.0 + reach)),
+    ivec2 first = max(u_anchor_cell + ivec2(ceil(at - 1.5 - reach)), ivec2(0));
+    ivec2 last = min(u_anchor_cell + ivec2(floor(at + 1.5 + reach)),
                      textureSize(u_flow, 0) - 1);
     float covered = 0.0;
     float darkest = 0.0;  // the largest coverage * size
@@ -158,8 +158,39 @@ vec2 river_paint(vec2 at, vec2 across, vec2 up) {
             if (!(area >= u_river_threshold)) {
                 continue;
             }
-            vec2 along = vec2(river_offsets[link & u_river_direction_mask]);
-            vec2 paint = segment_paint(area, at - vec2(cell - u_anchor_cell), along, across, up);
+            // The piece (river_piece), relative to the anchor cell.
+            ivec2 offset = river_offsets[link & u_river_direction_mask];
+            uint next = texelFetch(u_flow, cell + offset, 0).r;
+            vec2 bend = vec2(cell + offset - u_anchor_cell);
+            vec2 from = bend - 0.5 * vec2(offset);
+            vec2 to = bend;
+            if ((next & u_river_source_bit) != 0u) {
+                to += 0.5 * vec2(river_offsets[next & u_river_direction_mask]);
+            }
+            if (any(lessThan(at, min(min(from, bend), to) - reach)) ||
+                any(greaterThan(at, max(max(from, bend), to) + reach))) {
+                continue;
+            }
+            vec2 nearest = vec2(0.0);  // from the piece's nearest point to the pixel
+            vec2 nearest_along = vec2(0.0);
+            float least = 1e30;  // the square of its length
+            vec2 start = from;
+            for (int part = 1; part <= u_river_line_parts; ++part) {
+                float t = float(part) / float(u_river_line_parts);
+                float s = 1.0 - t;
+                vec2 end = s * s * from + 2.0 * t * s * bend + t * t * to;
+                vec2 along = end - start;
+                vec2 from_start = at - start;
+                vec2 away = from_start -
+                            clamp(dot(from_start, along) / dot(along, along), 0.0, 1.0) * along;
+                if (dot(away, away) < least) {
+                    least = dot(away, away);
+                    nearest = away;
+                    nearest_along = along;
+                }
+                start = end;
+            }
+            vec2 paint = piece_paint(area, nearest, nearest_along, across, up);
             covered = max(covered, paint.x);
             darkest = max(darkest, paint.x * paint.y);
         }

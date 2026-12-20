@@ -114,25 +114,40 @@ static_assert(sea_level_m == 0.0, "shown_height scales about height 0");
 // sea level, and no lakes.
 double shown_height(double z_m, double exaggeration);
 
-// RIVERS. The 3D view draws each river as straight segments, from the centre of
-// a cell to the centre of its receiver (sim/flow.hpp), painted on the ground
-// wherever the surface is not water. (The 2D map colours whole cells instead.)
+// RIVERS. The 3D view draws each river as a line from cell to receiver
+// (sim/flow.hpp), painted on the ground wherever the surface is not water. (The 2D
+// map colours whole cells instead.) A cell that has a piece of that line is said to
+// have a SEGMENT.
 //
 // Positions here are in CELL UNITS: the centre of cell (i, j) is (i, j).
 //
-// LINK BYTE. One byte per cell says where its segment goes and whether it can
-// have one. The low four bits are the direction to the receiver: 0 for a cell
+// THE RIVER LINE runs through the cells' centres with its corners rounded. Each cell c
+// with a segment has one PIECE, with r its receiver:
+//   from  the middle between the centres of c and r
+//   bend  the centre of r
+//   to    the middle between the centres of r and its receiver, if r has a segment too
+//         (its river_source_bit); else the centre of r (water, or an outlet cell)
+//   point(t) = (1 - t)^2 from + 2 t (1 - t) bend + t^2 to,  t in 0 .. 1
+// drawn as river_line_parts straight PARTS between point(k / river_line_parts), k = 0,
+// 1, ... The piece of c ends where the piece of r starts, in the same direction, and
+// the pieces of two cells with one receiver end at one point in one direction: rivers
+// join without a corner. Three centres in line give the straight line. A piece stays in
+// the triangle of its three points, so within 1.5 cells of c's centre along each axis. A
+// river starts half a cell below the centre of its first cell.
+//
+// LINK BYTE. One byte per cell says where its water goes and whether it can have a
+// segment. The low four bits are the direction to the receiver: 0 for a cell
 // that is its own receiver, else 1 to 8 for N, NE, E, SE, S, SW, W, NW, in the
 // order of FlowDirection (sim/flow.hpp). river_source_bit is set if the cell
 // has a segment whenever its drainage area reaches the river threshold: it is
 // not its own receiver and not sea, and it is dry, or it is a lake cell whose
 // receiver is dry. The last case is a river leaving a lake. Other lake cells
 // have no segment, so no lines appear on dry ground along a lake's shore beside
-// the water. A segment from a dry cell into the sea or a lake is drawn like any
-// other; the water drawn over it hides all but the part on dry ground.
+// the water. The piece of a dry cell into the sea or a lake is drawn like any
+// other; the water drawn over it hides all but what is on dry ground.
 //
 // So a cell that is its own receiver is drawn only as the end of its donors'
-// segments: one with enough area but no donor with enough has nothing drawn.
+// pieces: one with enough area but no donor with enough has nothing drawn.
 //
 // WIDTH LAW. A river's width follows its mean discharge Q, m^3/s:
 //   width = river_width_coefficient_m * Q^river_width_exponent, metres
@@ -146,11 +161,11 @@ double shown_height(double z_m, double exaggeration);
 //
 // PAINT: how much of a pixel the rivers cover, and in which blue. across and up are how
 // the position changes from one pixel to the next, to the right and upwards. For one
-// segment, take the point of it nearest the pixel's centre, the distance d to that point
-// and the unit direction u to it (the segment's normal if d is 0). Then
+// piece, take the point of its parts nearest the pixel's centre, the distance d to that
+// point and the unit direction u to it (its part's normal if d is 0). Then
 // k = hypot(dot(across, u), dot(up, u)) is the cells per pixel along u: for a line this
 // makes d / k exactly the distance to it on screen, whatever the viewing angle. With Q
-// the discharge of the segment's own cell:
+// the discharge of the piece's own cell:
 //   size   = log(Q / river_small_discharge_m3_s) /
 //            log(river_large_discharge_m3_s / river_small_discharge_m3_s), in 0 .. 1
 //   true   = half the law's width, in cells
@@ -160,11 +175,12 @@ double shown_height(double z_m, double exaggeration);
 //   line   = in the scenic look k' * (river_small_line_px at size 0 ..
 //            river_large_line_px at size 1); 0 in the accurate one (river_line_share)
 //   w      = max(min(factor * true, river_max_half_width_cells), line)
-// and the segment covers clamp(min((w - d) / k' + 0.5, 2 w / k'), 0, 1): one thinner
+// and the piece covers clamp(min((w - d) / k' + 0.5, 2 w / k'), 0, 1): one thinner
 // than a pixel covers the share of it that its width is. The pixel's coverage is the
-// largest over all segments. Its shade is the largest coverage * size, divided by the
-// pixel's coverage, so a river over a smaller one keeps its colour; 0 is
-// river_small_colour and 1 river_large_colour.
+// largest over all pieces. (Not over all parts: in a slanted view the round ends of the
+// parts would widen the line all along it, by up to 28 % seen from 10 degrees up.) Its
+// shade is the largest coverage * size, divided by the pixel's coverage, so a river over a
+// smaller one keeps its colour; 0 is river_small_colour and 1 river_large_colour.
 //
 // So the accurate look draws a river as wide as the law says, however far: thinner than a
 // pixel it only tints it, and from afar most rivers fade out. The scenic look draws it at
@@ -175,19 +191,22 @@ double shown_height(double z_m, double exaggeration);
 // metres per pixel it would keep one width on screen. Lines have round ends and an edge
 // about one pixel wide.
 //
-// A line's width is its own cell's, so it steps from cell to cell, and most where rivers
-// join. No river is drawn wider than 2 * river_max_half_width_cells: 360 m on cells of
-// 100 m, which the scenic look reaches at 25 m^3/s, and 36 m on cells of 10 m. The width
-// of the largest line at the cap is the same, so both need the same search.
+// A piece's width and shade are its own cell's, so they step from piece to piece, and
+// most where rivers join. No river is drawn wider than 2 * river_max_half_width_cells:
+// 360 m on cells of 100 m, which the scenic look reaches at 25 m^3/s, and 36 m on cells of
+// 10 m. The width of the largest line at the cap is the same, so both need the same
+// search.
 //
 // Up to river_max_cells_per_pixel a line keeps its width on screen. Beyond that the shape
 // stays as it is there, in cells: on screen it narrows as 1 / k, so distant rivers get
 // thinner and fainter instead of covering more and more of the land. Under a pixel wide,
-// they can break up and shimmer. A segment's coverage ends at most river_max_reach_cells
-// from it, which bounds the search. shaders/terrain.frag repeats the rule; the renderer
+// they can break up and shimmer. A piece's coverage ends at most river_max_reach_cells
+// from it, which bounds the search and lets a piece be skipped whose three points' box is
+// further from the pixel. shaders/terrain.frag repeats the rule; the renderer
 // passes it the constants below.
 inline constexpr std::uint8_t river_source_bit = 16;
 inline constexpr std::uint8_t river_direction_mask = 15;
+inline constexpr int river_line_parts = 4;
 inline constexpr double river_width_coefficient_m = 7.2;
 inline constexpr double river_width_exponent = 0.5;
 inline constexpr double river_small_discharge_m3_s = 0.03;
@@ -226,6 +245,20 @@ constexpr double river_line_share(Look look) {
 // of the cell and of its receiver.
 std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water);
 
+// A piece of THE RIVER LINE, in cells.
+struct RiverPiece {
+    vec2 from;
+    vec2 bend;
+    vec2 to;
+};
+
+// The piece of a cell whose link byte has the source bit. receiver_link is its
+// receiver's link byte.
+RiverPiece river_piece(CellIndex cell, std::uint8_t link, std::uint8_t receiver_link);
+
+// point(t) above, t in 0 .. 1.
+vec2 river_piece_point(const RiverPiece& piece, double t);
+
 // The law's width, metres. Throws std::invalid_argument unless the discharge is finite
 // and not negative.
 double river_width_m(double discharge_m3_s);
@@ -239,14 +272,14 @@ double river_size(double discharge_m3_s);
 double river_true_half_width_cells(double discharge_m3_s, double dx_m);
 double river_line_half_width_px(double discharge_m3_s);
 
-// What gave a segment its width: the line, the law, the law times a factor above 1, or
+// What gave a piece its width: the line, the law, the law times a factor above 1, or
 // the widest there is.
 enum class RiverWidthRule { line, law, widened, cap };
 
 struct RiverPaint {
     double coverage = 0.0;  // 0 to 1
     double shade = 0.0;     // 0 to 1; 0 without coverage
-    // Of the segment that covers the pixel most. For tests.
+    // Of the piece that covers the pixel most. For tests.
     RiverWidthRule rule = RiverWidthRule::line;
 };
 

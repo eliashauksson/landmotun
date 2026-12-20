@@ -14,6 +14,7 @@
 #include "core/rng.hpp"
 #include "detail/ground.hpp"
 #include "detail_maps.hpp"
+#include "detail_rivers.hpp"
 #include "detail_shores.hpp"
 
 namespace {
@@ -268,7 +269,10 @@ TEST_CASE("a held shore leaves the grid", "[detail][shores]") {
 
 TEST_CASE("water is held back at its edge", "[detail][shores]") {
     int held = 0;
-    for (const DetailMap& map : shore_maps()) {
+    std::vector<DetailMap> maps = shore_maps();
+    maps.push_back(outlet_map());  // where a river's channel meets the water
+    maps.push_back(mouth_map());
+    for (const DetailMap& map : maps) {
         CAPTURE(map.ground.nx(), map.ground.dx(), map.world.seed);
         for (const int level : {-3, -6}) {
             CAPTURE(level);

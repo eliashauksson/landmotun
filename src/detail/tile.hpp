@@ -63,6 +63,11 @@ std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId
 // faster. Throws as make_tile.
 HeightRange tile_level_bound(const DetailSource& source, PatchId patch);
 
+// Its two steps: the range for a source without channels, and that range widened to hold what
+// the channels bring the ground to. Beside rivers the second takes over ten times as long.
+HeightRange level_bound_without_channels(const DetailSource& source, PatchId patch);
+HeightRange with_channels(HeightRange bound, const DetailSource& source, PatchId patch);
+
 // A range that holds that bound for every patch of this level or a coarser one, on a map
 // of cells dx_m wide whose ground spans elevations.
 HeightRange map_level_bound(HeightRange elevations, double dx_m, int level);

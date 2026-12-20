@@ -51,6 +51,7 @@ void set_look(GLuint program) {
     set("u_sand_full", sand_full_m);
     glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
     glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
+    glProgramUniform1i(program, uniform("u_river_line_parts"), river_line_parts);
     set("u_river_width_coefficient", river_width_coefficient_m);
     set("u_river_width_exponent", river_width_exponent);
     set("u_river_small_discharge", river_small_discharge_m3_s);

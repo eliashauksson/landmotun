@@ -7,9 +7,9 @@
 #include <limits>
 #include <numbers>
 #include <stdexcept>
-#include <utility>
 
 #include "core/rng.hpp"
+#include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "sim/noise.hpp"
 
@@ -20,6 +20,8 @@ int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 
 // The last whole number below a value: the first cell of the squares that touch a point.
 int before(double value) { return static_cast<int>(std::ceil(value)) - 1; }
+
+double smooth_step(double x) { return x * x * (3.0 - 2.0 * x); }
 
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
@@ -47,45 +49,6 @@ std::array<double, 5> curved_weights(double t) {
             (-slope1 - height1) / 12.0};
 }
 
-// The part of the map that a box of cells needs, as fields for the functions of
-// core/view3d.hpp. Those hold a neighbour at the field's edge, so the window reaches
-// two cells further than what is asked of it, except at the map's own edges.
-struct Window {
-    CellIndex first;
-    Field2D<double> ground;
-    Field2D<double> water;
-    Field2D<double> second;  // z' of DEEP WATER
-
-    Window(const DetailSource& source, CellIndex from, CellIndex to)
-        : first(from),
-          ground(to.i - from.i + 1, to.j - from.j + 1, source.ground->dx()),
-          water(ground),
-          second(ground) {
-        for (int j = 0; j < ground.ny(); ++j) {
-            for (int i = 0; i < ground.nx(); ++i) {
-                const std::size_t k = source.ground->index(from.i + i, from.j + j);
-                const SourceCell cell = source_cell(source, k);
-                ground(i, j) = cell.ground_m;
-                water(i, j) = cell.water;
-                second(i, j) = cell.second_m;
-            }
-        }
-    }
-
-    // The highest drawn level of the wet cells in the 3 x 3 around a cell, or -infinity.
-    double highest_water_around(int i, int j) const {
-        double highest = -std::numeric_limits<double>::infinity();
-        for (int nj = std::max(j - 1, 0); nj <= std::min(j + 1, ground.ny() - 1); ++nj) {
-            for (int ni = std::max(i - 1, 0); ni <= std::min(i + 1, ground.nx() - 1); ++ni) {
-                if (water(ni, nj) != 0.0) {
-                    highest = std::max(highest, drawn_level(ground(ni, nj), water(ni, nj)));
-                }
-            }
-        }
-        return highest;
-    }
-};
-
 // r of a dry cell.
 double cell_roughness(const DetailSource& source, std::size_t k, double sand, double slope) {
     const bool hard = !source.geology->uniform() &&
@@ -95,7 +58,7 @@ double cell_roughness(const DetailSource& source, std::size_t k, double sand, do
                                               std::min(slope / rough_steep_slope, 1.0));
 }
 
-// The ground of SHORES from the free ground, L and s'.
+// The ground of SHORES from C, L and s'.
 double held_ground(double ground, double held_to, double moved_side, double dx_m) {
     const double off = std::abs(moved_side);
     if (off < 1.0) {
@@ -127,6 +90,18 @@ DetailSource detail_source(const World& world, const Field2D<double>& ground,
             .seed = world.seed};
 }
 
+DetailSource detail_source(const World& world, const Field2D<double>& ground,
+                           const GroundWater& water) {
+    DetailSource source = detail_source(world, ground, water.fill);
+    if (!(same_grid(ground, water.routing.receiver) && same_grid(ground, water.drainage.area_m2))) {
+        throw std::invalid_argument("detail_source: the rivers are on a different grid");
+    }
+    source.receiver = &water.routing.receiver;
+    source.area_m2 = &water.drainage.area_m2;
+    source.discharge_per_m2 = water.discharge_per_m2();
+    return source;
+}
+
 int detail_finest_level(double dx_m) {
     int level = 0;
     for (double spacing = dx_m; spacing > detail_finest_spacing_m && level > detail_deepest_level;
@@ -146,6 +121,93 @@ SourceCell source_cell(const DetailSource& source, std::size_t k) {
             .second_m = std::max(z, drawn_level(z, water) - shore_drop * source.ground->dx())};
 }
 
+SourceWindow::SourceWindow(const DetailSource& source, CellIndex from, CellIndex to)
+    : grid_last{source.ground->nx() - 1, source.ground->ny() - 1},
+      first{std::max(from.i, 0), std::max(from.j, 0)},
+      ground(std::min(to.i, grid_last.i) - first.i + 1, std::min(to.j, grid_last.j) - first.j + 1,
+             source.ground->dx()),
+      water(ground),
+      second(ground) {
+    for (int j = 0; j < ground.ny(); ++j) {
+        for (int i = 0; i < ground.nx(); ++i) {
+            const SourceCell cell =
+                source_cell(source, source.ground->index(first.i + i, first.j + j));
+            ground(i, j) = cell.ground_m;
+            water(i, j) = cell.water;
+            second(i, j) = cell.second_m;
+        }
+    }
+    deep_shore = std::ranges::find(water.values(), 0.0) != water.values().end() &&
+                 !std::ranges::equal(ground.values(), second.values());
+}
+
+double SourceWindow::highest_water_around(int i, int j) const {
+    double highest = -std::numeric_limits<double>::infinity();
+    for (int nj = std::max(j - 1, 0); nj <= std::min(j + 1, ground.ny() - 1); ++nj) {
+        for (int ni = std::max(i - 1, 0); ni <= std::min(i + 1, ground.nx() - 1); ++ni) {
+            if (water(ni, nj) != 0.0) {
+                highest = std::max(highest, drawn_level(ground(ni, nj), water(ni, nj)));
+            }
+        }
+    }
+    return highest;
+}
+
+double SourceWindow::curved_sum(const Field2D<double>& heights, double u, double v) const {
+    const int i = nearest_cell(u);
+    const int j = nearest_cell(v);
+    const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
+    const std::array<double, 5> along_y = curved_weights(v - j + 0.5);
+    // Only at the map's own edges is a cell held.
+    std::array<int, 5> columns{};
+    for (int p = 0; p < 5; ++p) {
+        columns[static_cast<std::size_t>(p)] =
+            std::clamp(i + p - 2, 0, grid_last.i) - first.i;
+    }
+    double sum = 0.0;
+    for (int q = 0; q < 5; ++q) {
+        const int row = std::clamp(j + q - 2, 0, grid_last.j) - first.j;
+        double in_row = 0.0;
+        for (std::size_t p = 0; p < 5; ++p) {
+            in_row += along_x[p] * heights(columns[p], row);
+        }
+        sum += along_y[static_cast<std::size_t>(q)] * in_row;
+    }
+    return sum;
+}
+
+double SourceWindow::land_weight(double u, double v) const {
+    const int i = nearest_cell(u);
+    const int j = nearest_cell(v);
+    const auto dry = [this](int ci, int cj) {
+        return water(std::clamp(ci, 0, grid_last.i) - first.i,
+                      std::clamp(cj, 0, grid_last.j) - first.j) == 0.0;
+    };
+    if (dry(i, j)) {
+        return 1.0;  // at all four corners, and so all over the cell
+    }
+    // The corner between cells ci - 1 and ci, cj - 1 and cj.
+    const auto corner = [&dry](int ci, int cj) {
+        return dry(ci - 1, cj - 1) || dry(ci, cj - 1) || dry(ci - 1, cj) || dry(ci, cj) ? 1.0
+                                                                                        : 0.0;
+    };
+    const double fx = smooth_step(u - i + 0.5);
+    return mix(mix(corner(i, j), corner(i + 1, j), fx),
+               mix(corner(i, j + 1), corner(i + 1, j + 1), fx), smooth_step(v - j + 0.5));
+}
+
+double SourceWindow::smooth_ground(double u, double v) const {
+    if (!deep_shore) {
+        return curved_sum(ground, u, v);  // w is 0 all over, or both sums are the same
+    }
+    const double w = land_weight(u, v);
+    if (w == 0.0) {
+        return curved_sum(ground, u, v);
+    }
+    const double beside_land = curved_sum(second, u, v);
+    return w == 1.0 ? beside_land : mix(curved_sum(ground, u, v), beside_land, w);
+}
+
 double detail_octave_bound(double dx_m, int octave_level) {
     return std::numbers::sqrt2 / 2.0 * (dx_m / lattice_cells(octave_level)) * rough_hard;
 }
@@ -156,37 +218,38 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
         throw std::invalid_argument("DetailGround: the level must be -14 to -1");
     }
     const Field2D<double>& ground = *source.ground;
-    grid_last_ = {ground.nx() - 1, ground.ny() - 1};
-    const auto inside = [this](int i, int j) {
-        return CellIndex{std::clamp(i, 0, grid_last_.i), std::clamp(j, 0, grid_last_.j)};
+    const CellIndex grid_last{ground.nx() - 1, ground.ny() - 1};
+    const auto inside = [grid_last](int i, int j) {
+        return CellIndex{std::clamp(i, 0, grid_last.i), std::clamp(j, 0, grid_last.j)};
     };
     // The squares that touch the points start at cell before(u) and end at floor(u) + 1. A
     // lattice point just past the last point can be on the next square's edge, hence 2.
     first_cell_ = inside(before(first.x), before(first.y));
     const CellIndex last_cell = inside(floor_int(last.x) + 2, floor_int(last.y) + 2);
     // Each cell's curved piece needs the 5 x 5 around it.
-    Window window(source, inside(first_cell_.i - 2, first_cell_.j - 2),
-                        inside(last_cell.i + 2, last_cell.j + 2));
+    window_ = SourceWindow(source, {first_cell_.i - 2, first_cell_.j - 2},
+                           {last_cell.i + 2, last_cell.j + 2});
+    channels_ = Channels(source, first_cell_, last_cell);
     width_ = last_cell.i - first_cell_.i + 1;
     cells_.reserve(static_cast<std::size_t>(width_) *
                    static_cast<std::size_t>(last_cell.j - first_cell_.j + 1));
     for (int j = first_cell_.j; j <= last_cell.j; ++j) {
         for (int i = first_cell_.i; i <= last_cell.i; ++i) {
             const std::size_t k = ground.index(i, j);
-            const int wi = i - window.first.i;
-            const int wj = j - window.first.j;
-            const double z = window.ground(wi, wj);
+            const int wi = i - window_.first.i;
+            const int wj = j - window_.first.j;
+            const double z = window_.ground(wi, wj);
             const double sand = sand_share(source.sediment->values()[k]);
-            const vec2 slopes = mesh_slopes(window.ground, wi, wj, 1);
-            const bool wet = window.water(wi, wj) != 0.0;
+            const vec2 slopes = mesh_slopes(window_.ground, wi, wj, 1);
+            const bool wet = window_.water(wi, wj) != 0.0;
             const double slope = std::sqrt(slopes.x * slopes.x + slopes.y * slopes.y);
-            const double level_m = drawn_level(z, window.water(wi, wj));
-            const double held_to_m = wet ? level_m : window.highest_water_around(wi, wj);
+            const double level_m = drawn_level(z, window_.water(wi, wj));
+            const double held_to_m = wet ? level_m : window_.highest_water_around(wi, wj);
             const bool has_level = std::isfinite(held_to_m);
             cells_.push_back(
                 {.ground_m = z,
                  .level_m = level_m,
-                 .water_depth_m = vertex_water_depth(window.ground, window.water, wi, wj, 1),
+                 .water_depth_m = vertex_water_depth(window_.ground, window_.water, wi, wj, 1),
                  .sand = sand,
                  .slope_x = slopes.x,
                  .slope_y = slopes.y,
@@ -195,12 +258,6 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
                  .rough = wet ? 0.0 : cell_roughness(source, k, sand, slope)});
         }
     }
-    first_height_ = window.first;
-    deep_shore_ = std::ranges::find(window.water.values(), 0.0) != window.water.values().end() &&
-                  !std::ranges::equal(window.ground.values(), window.second.values());
-    heights_ = std::move(window.ground);
-    second_heights_ = std::move(window.second);
-    water_ = std::move(window.water);
     const std::uint64_t detail_seed =
         splitmix64_mix(source.seed ^ 0x64657461696c5f5fULL);  // "detail__"
     for (int octave_level = -2; octave_level >= level; --octave_level) {
@@ -264,8 +321,8 @@ void DetailGround::add_shore_octaves(std::uint64_t seed, vec2 first, vec2 last) 
 }
 
 const DetailGround::Cell& DetailGround::cell(int i, int j) const {
-    const int column = std::clamp(i, 0, grid_last_.i) - first_cell_.i;
-    const int row = std::clamp(j, 0, grid_last_.j) - first_cell_.j;
+    const int column = std::clamp(i, 0, window_.grid_last.i) - first_cell_.i;
+    const int row = std::clamp(j, 0, window_.grid_last.j) - first_cell_.j;
     assert(column >= 0 && column < width_ && row >= 0);
     const std::size_t k = static_cast<std::size_t>(row) * static_cast<std::size_t>(width_) +
                           static_cast<std::size_t>(column);
@@ -330,66 +387,6 @@ GroundPoint DetailGround::cells_mesh(double u, double v) const {
             .sand = square.mesh(&Cell::sand)};
 }
 
-double DetailGround::curved_sum(const Field2D<double>& heights, double u, double v) const {
-    const int i = floor_int(u + 0.5);
-    const int j = floor_int(v + 0.5);
-    const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
-    const std::array<double, 5> along_y = curved_weights(v - j + 0.5);
-    // Only at the map's own edges is a cell held.
-    std::array<int, 5> columns{};
-    for (int p = 0; p < 5; ++p) {
-        columns[static_cast<std::size_t>(p)] =
-            std::clamp(i + p - 2, 0, grid_last_.i) - first_height_.i;
-    }
-    double sum = 0.0;
-    for (int q = 0; q < 5; ++q) {
-        const int row = std::clamp(j + q - 2, 0, grid_last_.j) - first_height_.j;
-        double in_row = 0.0;
-        for (std::size_t p = 0; p < 5; ++p) {
-            in_row += along_x[p] * heights(columns[p], row);
-        }
-        sum += along_y[static_cast<std::size_t>(q)] * in_row;
-    }
-    return sum;
-}
-
-double DetailGround::curved_piece(double u, double v) const {
-    return curved_sum(heights_, u, v);
-}
-
-double DetailGround::land_weight(double u, double v) const {
-    const int i = floor_int(u + 0.5);
-    const int j = floor_int(v + 0.5);
-    const auto dry = [this](int ci, int cj) {
-        return water_(std::clamp(ci, 0, grid_last_.i) - first_height_.i,
-                      std::clamp(cj, 0, grid_last_.j) - first_height_.j) == 0.0;
-    };
-    if (dry(i, j)) {
-        return 1.0;  // at all four corners, and so all over the cell
-    }
-    // The corner between cells ci - 1 and ci, cj - 1 and cj.
-    const auto corner = [&dry](int ci, int cj) {
-        return dry(ci - 1, cj - 1) || dry(ci, cj - 1) || dry(ci - 1, cj) || dry(ci, cj) ? 1.0
-                                                                                        : 0.0;
-    };
-    const auto smooth = [](double x) { return x * x * (3.0 - 2.0 * x); };
-    const double fx = smooth(u - i + 0.5);
-    return mix(mix(corner(i, j), corner(i + 1, j), fx),
-               mix(corner(i, j + 1), corner(i + 1, j + 1), fx), smooth(v - j + 0.5));
-}
-
-double DetailGround::smooth_ground(double u, double v) const {
-    if (!deep_shore_) {
-        return curved_piece(u, v);  // w is 0 all over, or both sums are the same
-    }
-    const double w = land_weight(u, v);
-    if (w == 0.0) {
-        return curved_piece(u, v);
-    }
-    const double beside_land = curved_sum(second_heights_, u, v);
-    return w == 1.0 ? beside_land : mix(curved_piece(u, v), beside_land, w);
-}
-
 double DetailGround::octave_at(const Octave& octave, double u, double v) {
     const double p = (u + 0.5) * octave.per_cell;
     const double q = (v + 0.5) * octave.per_cell;
@@ -424,6 +421,24 @@ double DetailGround::free_ground(double u, double v) const {
     return ground;
 }
 
+double DetailGround::channel_ground(double u, double v) const {
+    const ChannelPull pull = channels_.at(u, v);
+    if (pull.floor_m >= pull.cap_m) {
+        return pull.cap_m;  // as everywhere inside a channel: the cut alone
+    }
+    const double free_m = free_ground(u, v);
+    double moved_m = free_m;
+    if (pull.near) {
+        const double smooth = smooth_step(pull.x);
+        const double f = smooth * smooth;
+        moved_m = pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (free_m - pull.bed_m) * f;
+        if (const double wet = moved_side(u, v); wet > 0.0 && moved_m > free_m) {
+            moved_m = mix(moved_m, free_m, smooth_step(std::min(wet / channel_water_fade, 1.0)));
+        }
+    }
+    return std::min(std::max(moved_m, pull.floor_m), pull.cap_m);
+}
+
 double DetailGround::water_level(double u, double v) const {
     double lowest = std::numeric_limits<double>::infinity();
     for (int j = before(v); j <= floor_int(v) + 1; ++j) {
@@ -440,7 +455,7 @@ double DetailGround::water_level(double u, double v) const {
 GroundPoint DetailGround::at(double u, double v) const {
     const Square square = square_at(u, v);
     const double s = square.bilinear(&Cell::side);
-    double ground = free_ground(u, v);
+    double ground = channel_ground(u, v);
     double depth = 0.0;
     double level = ground;
     if (s > -1.0) {

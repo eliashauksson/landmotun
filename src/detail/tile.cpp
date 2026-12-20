@@ -170,7 +170,7 @@ std::vector<Tile> make_tiles(const DetailSource& source, std::span<const PatchId
     return tiles;
 }
 
-HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
+HeightRange level_bound_without_channels(const DetailSource& source, PatchId patch) {
     const Field2D<double>& ground = *source.ground;
     const Indices along_x = indices_of(patch.x, ground.nx(), patch.level);
     const Indices along_y = indices_of(patch.y, ground.ny(), patch.level);
@@ -206,12 +206,32 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     return surface_bound(free_ground, levels);
 }
 
+HeightRange with_channels(HeightRange bound, const DetailSource& source, PatchId patch) {
+    const Indices along_x = indices_of(patch.x, source.ground->nx(), patch.level);
+    const Indices along_y = indices_of(patch.y, source.ground->ny(), patch.level);
+    const double spacing = std::ldexp(1.0, patch.level);
+    // Where channels move the free ground, it is between that and what they bring it to.
+    const HeightRange channels = channel_range(
+        source, {nearest_cell(along_x.first * spacing), nearest_cell(along_y.first * spacing)},
+        {nearest_cell(along_x.last * spacing), nearest_cell(along_y.last * spacing)});
+    return {.min_m = std::min(bound.min_m, channels.min_m),
+            .max_m = std::max(bound.max_m, channels.max_m)};
+}
+
+HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
+    return with_channels(level_bound_without_channels(source, patch), source, patch);
+}
+
 HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
     // A lake's surface is between the lowest and the highest ground, and the sea's is at
     // sea level. A second height is between a cell's own and its water's level.
     HeightRange levels = elevations;
     include(levels, sea_level_m);
-    return surface_bound(curved_bound(levels, dx_m, level), levels);
+    HeightRange ground = curved_bound(levels, dx_m, level);
+    // What a channel brings the ground to is a bed, between the same levels, or a curved piece's
+    // height beside it, and the channel is cut below that.
+    ground.min_m -= channel_middle_depth * channel_most_depth_m;
+    return surface_bound(ground, levels);
 }
 
 }  // namespace lm
