@@ -777,7 +777,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (19 steps and one that waits, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c added 2026-12-19; S47 split 2026-12-19; S47c added 2026-12-20; S47a postponed 2026-12-20)
+## M4d: Zoom into detail (19 steps and one that waits, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c added 2026-12-19; S47 split 2026-12-19; S47c added 2026-12-20; S47a postponed 2026-12-20; paused after S47c 2026-12-20)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -812,6 +812,8 @@ Split 2026-12-19 at S47's plan session: the river line, the valley bottom on the
 A step added 2026-12-20 after the user's last look at S47: the surface near rivers needs a step of its own (S47c). It comes between S47 and S47a, since braided beds and gullies both lie on the ground it replaces. Its plan session showed four surfaces at three places; the user chose flow facets with soft rounding and gave up the cells' mean for it (the rule below; `docs/plans/s47c-plan.md`).
 
 S47a postponed 2026-12-20 at its plan session, which measured where a river would get a braided bed before designing one: almost nowhere. On the default map the rivers with room beside them are on plains too flat to braid, and the rivers steep enough run on bare rock in V valleys with a few metres of room; both hold for about 1 % of the river cells (figures under S47a). The user chose to let S47a wait until the simulation makes gravel valley floors (`PLAN.md`, decision log). It keeps its name and its draft, has no place in the order until then, and M4d has 19 steps to build. After S47c the order is S47b, S48, ...
+
+Paused 2026-12-20, the same day, after S47c and S47a's plan session: the user chose to work on the simulation in large steps first (`PLAN.md`, decision log; "Large scale first" under Later milestones). S47b, S48, S49, S49b, S49c, S50 and S51 keep their names and drafts and wait, as S47a does. What is built stays in use: the patches, the finer ground, its shores and the channels. Not settled: whether a short buffer step closes the built part first (`STATUS.md`, Open questions).
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1255,6 +1257,14 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed w
 - Finish any overruns and tidy up. You review the whole milestone, then tag `m4c`.
 
 ## Later milestones (steps written when the milestone before is done)
+
+**Large scale first** (decided by the user, 2026-12-20; `PLAN.md`, decision log). M4d is paused after S47c. The simulation in steps of about 1000 years comes next, in this order. None of the first three has a name, a check or steps yet: each is drafted in a plan session of its own when its turn comes.
+1. **Rivers that build valley floors and plains.** Rivers on plains do not merge, no valley floor is wider than a cell, steep rivers run on bare rock, and `g = 1` deposits next to nothing on land since AF1 (`STATUS.md`, Open questions; S47a's measurements). M4c (meanders) and S47a (braided beds) wait on it. M4b found no method that is shown to work (S38, S41), so it starts with research and measurement on today's program, with rivers and hillsides on separate cells.
+2. **Ground that sinks, and a sea level that changes.** The sea and the lakes fill up and disappear, since nothing makes new room (`STATUS.md`, Open questions, asked at S38; AF3). First idea: an uplift map that can be negative.
+3. **More kinds of rock, faults and granite bodies** (asked 2026-12-19; `STATUS.md`, Open questions, has the four steps proposed then). They were to be M4d steps between S47 and S47b.
+4. **Climate, then snow and glaciers:** M6, M7 and M7b, as `PLAN.md` §4 has them.
+
+M5 (the sandbox), G1 and the UI refactor below are not placed in this order.
 
 PLAN.md §4 covers these:
 - **M5:** sandbox brushes.
