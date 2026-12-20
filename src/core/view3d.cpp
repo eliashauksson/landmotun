@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -106,22 +107,46 @@ namespace {
 constexpr int river_offsets[9][2] = {{0, 0},  {0, 1},   {1, 1},  {1, 0}, {1, -1},
                                      {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}};
 
-struct SegmentPaint {
+struct PiecePaint {
     double coverage;
     double size;
     RiverWidthRule rule;
 };
 
-// One segment's paint on a pixel (PAINT). from_start is the pixel's centre relative to
-// the segment's start, along the segment from start to end, and area_m2 its cell's.
-SegmentPaint segment_paint(const Rivers& rivers, double area_m2, vec2 from_start, vec2 along,
-                           vec2 across, vec2 up) {
-    const double length_squared = along.x * along.x + along.y * along.y;
-    const double t = std::clamp(
-        (from_start.x * along.x + from_start.y * along.y) / length_squared, 0.0, 1.0);
-    const vec2 away{from_start.x - t * along.x, from_start.y - t * along.y};
+// From a piece's nearest point to a pixel's centre, and the direction of the part it is on.
+struct Nearest {
+    vec2 away;
+    vec2 along;
+};
+
+Nearest nearest_on(const RiverPiece& piece, vec2 at) {
+    Nearest nearest;
+    double least = std::numeric_limits<double>::infinity();
+    vec2 start = piece.from;
+    for (int part = 1; part <= river_line_parts; ++part) {
+        const vec2 end = river_piece_point(piece, static_cast<double>(part) / river_line_parts);
+        const vec2 along = end - start;
+        const vec2 from_start = at - start;
+        const double t = std::clamp((from_start.x * along.x + from_start.y * along.y) /
+                                        (along.x * along.x + along.y * along.y),
+                                    0.0, 1.0);
+        const vec2 away = from_start - t * along;
+        const double distance_squared = away.x * away.x + away.y * away.y;
+        if (distance_squared < least) {
+            least = distance_squared;
+            nearest = {away, along};
+        }
+        start = end;
+    }
+    return nearest;
+}
+
+// The paint of one piece on a pixel (PAINT). area_m2 is the area of the piece's cell.
+PiecePaint piece_paint(const Rivers& rivers, double area_m2, const Nearest& nearest,
+                       vec2 across, vec2 up) {
+    const auto [away, along] = nearest;
     const double d = std::hypot(away.x, away.y);
-    const double inverse_length = 1.0 / std::sqrt(length_squared);
+    const double inverse_length = 1.0 / std::hypot(along.x, along.y);
     const vec2 u = d > 1e-6 ? vec2{away.x / d, away.y / d}
                             : vec2{-along.y * inverse_length, along.x * inverse_length};
     const double k = std::max(
@@ -146,6 +171,16 @@ SegmentPaint segment_paint(const Rivers& rivers, double area_m2, vec2 from_start
             .rule = rule};
 }
 
+// Whether the box around a piece's three points is further than reach from a point, along
+// either axis.
+bool out_of_reach(const RiverPiece& piece, vec2 at, double reach) {
+    const auto beyond = [reach](double p, double a, double b, double c) {
+        return p < std::min({a, b, c}) - reach || p > std::max({a, b, c}) + reach;
+    };
+    return beyond(at.x, piece.from.x, piece.bend.x, piece.to.x) ||
+           beyond(at.y, piece.from.y, piece.bend.y, piece.to.y);
+}
+
 }  // namespace
 
 std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water) {
@@ -157,6 +192,21 @@ std::uint8_t river_link_byte(int di, int dj, double water, double receiver_water
         }
     }
     throw std::invalid_argument("river_link_byte: the receiver is not a neighbour");
+}
+
+RiverPiece river_piece(CellIndex cell, std::uint8_t link, std::uint8_t receiver_link) {
+    const int* step = river_offsets[link & river_direction_mask];
+    const int* next = river_offsets[receiver_link & river_direction_mask];
+    const double onward = (receiver_link & river_source_bit) != 0 ? 0.5 : 0.0;
+    const vec2 bend{static_cast<double>(cell.i + step[0]), static_cast<double>(cell.j + step[1])};
+    return {.from = {cell.i + 0.5 * step[0], cell.j + 0.5 * step[1]},
+            .bend = bend,
+            .to = {bend.x + onward * next[0], bend.y + onward * next[1]}};
+}
+
+vec2 river_piece_point(const RiverPiece& piece, double t) {
+    const double s = 1.0 - t;
+    return s * s * piece.from + 2.0 * t * s * piece.bend + t * t * piece.to;
 }
 
 double river_width_m(double discharge_m3_s) {
@@ -185,10 +235,10 @@ RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up) {
     if (links.nx() != rivers.area_m2.nx() || links.ny() != rivers.area_m2.ny()) {
         throw std::invalid_argument("river_paint: the areas are on a different grid");
     }
-    // A segment reaches at most a cell from its start along each axis, so only
-    // starts within 1 + river_max_reach_cells of the pixel can cover it. The
+    // A piece stays within 1.5 cells of its cell's centre along each axis, so only
+    // cells within 1.5 + river_max_reach_cells of the pixel can cover it. The
     // shader searches less far where no river is that wide, with the same result.
-    const double search = 1.0 + river_max_reach_cells;
+    const double search = 1.5 + river_max_reach_cells;
     const auto first = [search](double p, int n) {
         return static_cast<int>(std::clamp(std::ceil(p - search), 0.0, static_cast<double>(n)));
     };
@@ -206,14 +256,18 @@ RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up) {
                 continue;
             }
             const int* offset = river_offsets[link & river_direction_mask];
-            const SegmentPaint segment = segment_paint(
-                rivers, area_m2, {at.x - i, at.y - j},
-                {static_cast<double>(offset[0]), static_cast<double>(offset[1])}, across, up);
-            if (segment.coverage > paint.coverage) {
-                paint.coverage = segment.coverage;
-                paint.rule = segment.rule;
+            const RiverPiece piece =
+                river_piece({i, j}, link, links(i + offset[0], j + offset[1]));
+            if (out_of_reach(piece, at, river_max_reach_cells)) {
+                continue;
             }
-            darkest = std::max(darkest, segment.coverage * segment.size);
+            const PiecePaint p =
+                piece_paint(rivers, area_m2, nearest_on(piece, at), across, up);
+            if (p.coverage > paint.coverage) {
+                paint.coverage = p.coverage;
+                paint.rule = p.rule;
+            }
+            darkest = std::max(darkest, p.coverage * p.size);
         }
     }
     if (paint.coverage > 0.0) {

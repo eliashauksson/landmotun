@@ -1,8 +1,12 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <cstddef>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <numbers>
+#include <random>
 #include <stdexcept>
 #include <utility>
 
@@ -744,26 +748,30 @@ TEST_CASE("a diagonal river is unbroken where its cells meet at corners") {
     RiverGrid g;
     g.add(1, 1, 1, 1);
     g.add(2, 2, 1, 1);
-    CHECK(g.at(1.5, 1.5) == 1.0);
-    CHECK(g.at(2.0, 2.0) == 1.0);
-    CHECK(g.at(2.5, 2.5) == 1.0);
-    // One cell wide across the diagonal: covered just inside, not just outside.
+    for (double p = 1.5; p <= 3.0; p += 0.1) {
+        CAPTURE(p);
+        CHECK(g.at(p, p) == 1.0);
+    }
+    // One cell wide across the diagonal, also where one piece ends and the next starts:
+    // covered just inside, not just outside.
     const double side = 1.0 / std::numbers::sqrt2;
-    CHECK(g.at(1.5 - 0.45 * side, 1.5 + 0.45 * side) == 1.0);
-    CHECK(g.at(1.5 - 0.55 * side, 1.5 + 0.55 * side) == 0.0);
+    for (const double p : {2.0, 2.5}) {
+        CHECK(g.at(p - 0.45 * side, p + 0.45 * side) == 1.0);
+        CHECK(g.at(p - 0.55 * side, p + 0.55 * side) == 0.0);
+    }
 }
 
-TEST_CASE("a river segment runs from centre to centre with round ends") {
+TEST_CASE("a river starts half a cell below its first cell and has round ends") {
     RiverGrid g;
     g.add(2, 2, 1, 0);
-    // The receiver's centre is reached, so the line passes the edge (x = 2.5)
-    // of a receiver under water.
+    // The receiver has no segment: its centre is reached, so the line passes the edge
+    // (x = 2.5) of a receiver under water.
     CHECK(g.at(2.5, 2.0) == 1.0);
     CHECK(g.at(3.0, 2.0) == 1.0);
     CHECK(g.at(3.45, 2.0) == 1.0);
     CHECK(g.at(3.55, 2.0) == 0.0);
-    CHECK(g.at(1.55, 2.0) == 1.0);
-    CHECK(g.at(1.45, 2.0) == 0.0);
+    CHECK(g.at(2.05, 2.0) == 1.0);
+    CHECK(g.at(1.95, 2.0) == 0.0);
     CHECK_THAT(g.at(2.5, 2.5), WithinAbs(0.5, 1e-9));
 }
 
@@ -887,7 +895,7 @@ TEST_CASE("the scenic look widens rivers from afar and not close up") {
     scenic.links(3, 2) = accurate.links(3, 2) = 0;
     const auto half_covered_at = [&](const RiverGrid& g, double metres, double half_m) {
         CAPTURE(metres, half_m);
-        CHECK_THAT(g.at(2.2, 2.0 - half_m / dx, metres / dx), WithinAbs(0.5, 1e-9));
+        CHECK_THAT(g.at(2.7, 2.0 - half_m / dx, metres / dx), WithinAbs(0.5, 1e-9));
     };
     half_covered_at(scenic, 4.0, 2.0 * 18.0);
     half_covered_at(scenic, 25.0, 5.0 * 18.0);
@@ -895,8 +903,8 @@ TEST_CASE("the scenic look widens rivers from afar and not close up") {
     half_covered_at(scenic, 110.0, 10.0 * 18.0);
     half_covered_at(accurate, 5.0, 18.0);
     half_covered_at(accurate, 10.0, 18.0);
-    CHECK(scenic.paint(2.2, 2.0, 0.05).rule == lm::RiverWidthRule::widened);
-    CHECK(accurate.paint(2.2, 2.0, 0.05).rule == lm::RiverWidthRule::law);
+    CHECK(scenic.paint(2.7, 2.0, 0.05).rule == lm::RiverWidthRule::widened);
+    CHECK(accurate.paint(2.7, 2.0, 0.05).rule == lm::RiverWidthRule::law);
 }
 
 TEST_CASE("no river is wider than the cap, nor reaches further than the search") {
@@ -1014,61 +1022,238 @@ TEST_CASE("a river's shade is its size, and over another the larger one's") {
     CHECK_THAT(g.paint(3.5, 4.0 + 3.6 / 30.0, k).coverage, WithinAbs(0.5, 1e-9));
     CHECK_THAT(g.paint(3.5, 4.0 + 3.6 / 30.0, k).shade, WithinAbs(of_small, 1e-12));
     // The small one starts inside the round end of the large one.
-    CHECK_THAT(g.paint(3.1, 2.0, k).shade, WithinAbs(of_large, 1e-12));
-    const lm::RiverPaint edge = g.paint(3.1, 2.0 + 3.6 / 30.0, k);
+    CHECK_THAT(g.paint(3.6, 2.0, k).shade, WithinAbs(of_large, 1e-12));
+    const lm::RiverPaint edge = g.paint(3.6, 2.0 + 3.6 / 30.0, k);
     CHECK(edge.coverage == 1.0);
     CHECK_THAT(edge.shade, WithinAbs(of_large, 1e-12));
     // Where the large one ends, over the small one, the shade goes from one to the other.
-    const double end = 3.0 + 36.0 / 30.0;
+    const double end = 3.5 + 36.0 / 30.0;
     CHECK_THAT(g.paint(end - 2.0 * k, 2.0, k).shade, WithinAbs(of_large, 1e-12));
     const double between = g.paint(end - 0.2 * k, 2.0, k).shade;
     CHECK(between > of_small);
     CHECK(between < of_large);
 }
 
-TEST_CASE("the river search misses no segment") {
-    // Against every segment's distance and width worked out here, without a search: rivers
-    // from the smallest to wider than the cap, in square pixels up to far beyond the cap.
-    RiverGrid all = discharge_grid(100.0);
-    for (int j = 1; j < 5; ++j) {
-        for (int i = 1; i < 5; ++i) {
-            all.add(i, j, (i + j) % 3 - 1, j % 2 == 0 ? 1 : -1, std::pow(10.0, i + j - 4));
+namespace {
+
+// The paint's coverage worked out here over every cell's piece, with no search and no
+// piece skipped. The grid's cells are 100 m.
+double coverage_of_every_piece(const RiverGrid& g, lm::vec2 at, lm::vec2 across, lm::vec2 up) {
+    const auto step_of = [&g](int i, int j) {
+        static constexpr int di[9] = {0, 0, 1, 1, 1, 0, -1, -1, -1};
+        static constexpr int dj[9] = {0, 1, 1, 0, -1, -1, -1, 0, 1};
+        const int code = g.links(i, j) & 15;
+        return std::pair{di[code], dj[code]};
+    };
+    const bool scenic = g.look == lm::Look::scenic;
+    double most = 0.0;
+    for (int j = 0; j < 6; ++j) {
+        for (int i = 0; i < 6; ++i) {
+            if ((g.links(i, j) & 16) == 0) {
+                continue;
+            }
+            const auto [di, dj] = step_of(i, j);
+            const double bx = i + di;
+            const double by = j + dj;
+            double ex = bx;
+            double ey = by;
+            if ((g.links(i + di, j + dj) & 16) != 0) {
+                const auto [ri, rj] = step_of(i + di, j + dj);
+                ex += 0.5 * ri;
+                ey += 0.5 * rj;
+            }
+            const auto point = [&](double t) {
+                // The curve through its control polygon, by de Casteljau's halving.
+                const double fx = i + 0.5 * di;
+                const double fy = j + 0.5 * dj;
+                return lm::vec2{std::lerp(std::lerp(fx, bx, t), std::lerp(bx, ex, t), t),
+                                std::lerp(std::lerp(fy, by, t), std::lerp(by, ey, t), t)};
+            };
+            lm::vec2 nearest{1e9, 1e9};
+            for (int part = 0; part < 4; ++part) {
+                const lm::vec2 a = point(0.25 * part);
+                const lm::vec2 along = point(0.25 * (part + 1)) - a;
+                const lm::vec2 from = at - a;
+                const double t = std::clamp((from.x * along.x + from.y * along.y) /
+                                                (along.x * along.x + along.y * along.y),
+                                            0.0, 1.0);
+                const lm::vec2 away = from - t * along;
+                if (std::hypot(away.x, away.y) < std::hypot(nearest.x, nearest.y)) {
+                    nearest = away;
+                }
+            }
+            const double q = g.area(i, j) * g.discharge_per_m2;
+            const double d = std::hypot(nearest.x, nearest.y);
+            // On the line itself any direction will do: such pixels are square here.
+            const lm::vec2 u = d > 1e-6 ? nearest / d : lm::vec2{1.0, 0.0};
+            const double k = std::hypot(across.x * u.x + across.y * u.y,
+                                        up.x * u.x + up.y * u.y);
+            const double factor = scenic ? std::clamp(std::sqrt(100.0 * k), 1.0, 10.0) : 1.0;
+            const double capped = std::min(k, 1.2);
+            const double line = scenic ? capped * lm::river_line_half_width_px(q) : 0.0;
+            const double half = std::max(
+                std::min(factor * lm::river_true_half_width_cells(q, 100.0), 1.8), line);
+            most = std::max(most, std::clamp(std::min((half - d) / capped + 0.5,
+                                                      2.0 * half / capped),
+                                             0.0, 1.0));
         }
     }
-    const auto expected = [&](double x, double y, double k) {
-        double most = 0.0;
-        for (int j = 1; j < 5; ++j) {
-            for (int i = 1; i < 5; ++i) {
-                const double di = (i + j) % 3 - 1;
-                const double dj = j % 2 == 0 ? 1.0 : -1.0;
-                const double t = std::clamp(
-                    ((x - i) * di + (y - j) * dj) / (di * di + dj * dj), 0.0, 1.0);
-                const double d = std::hypot(x - i - t * di, y - j - t * dj);
-                const double factor = all.look == lm::Look::scenic
-                                          ? std::clamp(std::sqrt(100.0 * k), 1.0, 10.0)
-                                          : 1.0;
-                const double q = all.area(i, j);
-                const double capped = std::min(k, 1.2);
-                const double line = all.look == lm::Look::scenic
-                                        ? capped * lm::river_line_half_width_px(q)
-                                        : 0.0;
-                const double half = std::max(
-                    std::min(factor * lm::river_true_half_width_cells(q, 100.0), 1.8), line);
-                most = std::max(most, std::clamp(std::min((half - d) / capped + 0.5,
-                                                          2.0 * half / capped),
-                                                 0.0, 1.0));
-            }
+    return most;
+}
+
+// Rivers from the smallest to wider than the cap, with bends and junctions.
+RiverGrid winding_rivers() {
+    RiverGrid g = discharge_grid(100.0);
+    for (int j = 1; j < 5; ++j) {
+        for (int i = 1; i < 5; ++i) {
+            g.add(i, j, (i + j) % 3 - 1, j % 2 == 0 ? 1 : -1, std::pow(10.0, i + j - 4));
         }
-        return most;
-    };
+    }
+    return g;
+}
+
+// The eight steps to a neighbour, in order around the cell.
+constexpr std::array<std::array<int, 2>, 8> steps_around = {
+    {{0, 1}, {1, 1}, {1, 0}, {1, -1}, {0, -1}, {-1, -1}, {-1, 0}, {-1, 1}}};
+
+// The piece of cell (2, 2) whose water goes by `step`, then by `next`; on from a dry
+// receiver, or ending at a wet one.
+lm::RiverPiece piece_of(const std::array<int, 2>& step, const std::array<int, 2>& next,
+                        double receiver_water = 0.0) {
+    return lm::river_piece({2, 2}, lm::river_link_byte(step[0], step[1], 0.0, receiver_water),
+                           lm::river_link_byte(next[0], next[1], receiver_water, receiver_water));
+}
+
+}  // namespace
+
+TEST_CASE("the river search misses no piece") {
+    // In square pixels up to far beyond the cap, also from outside the grid.
+    RiverGrid all = winding_rivers();
     for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
         all.look = look;
         for (const double k : {0.005, 0.05, 1.0, 3.0}) {
             for (double y = -4.0; y <= 9.0; y += 0.37) {
                 for (double x = -4.0; x <= 9.0; x += 0.37) {
                     CAPTURE(look == lm::Look::scenic, k, x, y);
-                    CHECK_THAT(all.at(x, y, k), WithinAbs(expected(x, y, k), 1e-9));
+                    const double expected =
+                        coverage_of_every_piece(all, {x, y}, {k, 0.0}, {0.0, k});
+                    CHECK_THAT(all.at(x, y, k), WithinAbs(expected, 1e-9));
                 }
+            }
+        }
+    }
+}
+
+TEST_CASE("skipping a river's piece changes nothing") {
+    // Random pixels, stretched and turned any way, over rivers with bends.
+    RiverGrid all = winding_rivers();
+    std::mt19937 random(47);
+    const auto between = [&random](double low, double high) {
+        return std::uniform_real_distribution<double>(low, high)(random);
+    };
+    int covered = 0;
+    for (int n = 0; n < 2000; ++n) {
+        all.look = n % 2 == 0 ? lm::Look::accurate : lm::Look::scenic;
+        const double size = std::pow(10.0, between(-2.5, 0.7));
+        const lm::vec2 at{between(-2.0, 8.0), between(-2.0, 8.0)};
+        const lm::vec2 across{size * between(-1.0, 1.0), size * between(-1.0, 1.0)};
+        const lm::vec2 up{size * between(-1.0, 1.0), size * between(-1.0, 1.0)};
+        CAPTURE(n, at.x, at.y, across.x, across.y, up.x, up.y);
+        const double expected = coverage_of_every_piece(all, at, across, up);
+        CHECK_THAT(all.paint(at.x, at.y, across, up).coverage, WithinAbs(expected, 1e-9));
+        covered += expected > 0.0 && expected < 1.0 ? 1 : 0;
+    }
+    CHECK(covered > 100);  // pixels on an edge, where a missed piece shows
+}
+
+TEST_CASE("a river's corner is rounded") {
+    int bends = 0;
+    for (std::size_t a = 0; a < 8; ++a) {
+        for (const std::size_t turn : {1u, 2u, 3u, 5u, 6u, 7u}) {  // 45, 90, 135 degrees
+            const std::array<int, 2> step = steps_around[a];
+            const std::array<int, 2> next = steps_around[(a + turn) % 8];
+            CAPTURE(step[0], step[1], next[0], next[1]);
+            const lm::RiverPiece piece = piece_of(step, next);
+            const lm::vec2 bend{2.0 + step[0], 2.0 + step[1]};
+            CHECK(lm::river_piece_point(piece, 0.0) ==
+                  lm::vec2{2.0 + 0.5 * step[0], 2.0 + 0.5 * step[1]});
+            CHECK(lm::river_piece_point(piece, 1.0) ==
+                  lm::vec2{bend.x + 0.5 * next[0], bend.y + 0.5 * next[1]});
+
+            // A tenth of a cell wide, close up: it goes round the bend's centre.
+            RiverGrid g;
+            g.discharge_per_m2 = 0.01 * one_metre_wide / 10.0;
+            g.add(2, 2, step[0], step[1]);
+            g.add(2 + step[0], 2 + step[1], next[0], next[1]);
+            const lm::vec2 middle = lm::river_piece_point(piece, 0.5);
+            CHECK(g.at(middle.x, middle.y) == 1.0);
+            CHECK(g.at(bend.x, bend.y) == 0.0);
+            ++bends;
+        }
+    }
+    CHECK(bends == 48);
+}
+
+TEST_CASE("rivers join at one point in one direction") {
+    // Into (2, 2) from the west and from the south, and on to the north-east.
+    const std::uint8_t onward = lm::river_link_byte(1, 1, 0.0, 0.0);
+    const lm::RiverPiece a = lm::river_piece({1, 2}, lm::river_link_byte(1, 0, 0.0, 0.0), onward);
+    const lm::RiverPiece b = lm::river_piece({2, 1}, lm::river_link_byte(0, 1, 0.0, 0.0), onward);
+    const lm::RiverPiece on =
+        lm::river_piece({2, 2}, onward, lm::river_link_byte(0, 1, 0.0, 0.0));
+    CHECK(a.to == b.to);
+    CHECK(a.to == on.from);
+    // The curves' directions there, which the two share with the piece they go on in.
+    const auto turn_between = [](lm::vec2 p, lm::vec2 q) {
+        return std::abs(p.x * q.y - p.y * q.x);
+    };
+    CHECK(turn_between(a.to - a.bend, b.to - b.bend) < 1e-12);
+    CHECK(turn_between(a.to - a.bend, on.bend - on.from) < 1e-12);
+
+    // Thin, close up: no gap along either, nor where they go on.
+    RiverGrid g;
+    g.discharge_per_m2 = 0.01 * one_metre_wide / 10.0;
+    g.add(1, 2, 1, 0);
+    g.add(2, 1, 0, 1);
+    g.add(2, 2, 1, 1);
+    g.add(3, 3, 0, 1);
+    for (const lm::RiverPiece& piece : {a, b, on}) {
+        for (int k = 0; k <= 40; ++k) {
+            const lm::vec2 p = lm::river_piece_point(piece, k / 40.0);
+            CAPTURE(p.x, p.y);
+            CHECK(g.at(p.x, p.y) == 1.0);
+        }
+    }
+}
+
+TEST_CASE("three centres in line give a straight river line") {
+    for (const std::array<int, 2>& step : steps_around) {
+        const lm::RiverPiece piece = piece_of(step, step);
+        for (int k = 0; k <= lm::river_line_parts; ++k) {
+            const double t = static_cast<double>(k) / lm::river_line_parts;
+            const lm::vec2 p = lm::river_piece_point(piece, t);
+            CAPTURE(step[0], step[1], t);
+            CHECK_THAT(p.x, WithinAbs(2.0 + (0.5 + t) * step[0], 1e-12));
+            CHECK_THAT(p.y, WithinAbs(2.0 + (0.5 + t) * step[1], 1e-12));
+        }
+    }
+}
+
+TEST_CASE("a river ends at the centre of a wet cell or of one that is its own receiver") {
+    const lm::vec2 centre{3.0, 1.0};
+    for (const double water : {lm::water_sea, 2.0}) {
+        CHECK(piece_of({1, -1}, {1, 0}, water).to == centre);
+    }
+    CHECK(piece_of({1, -1}, {0, 0}).to == centre);
+}
+
+TEST_CASE("a river's piece stays within 1.5 cells of its cell") {
+    for (const std::array<int, 2>& step : steps_around) {
+        for (const std::array<int, 2>& next : steps_around) {
+            for (int k = 0; k <= 16; ++k) {
+                const lm::vec2 p = lm::river_piece_point(piece_of(step, next), k / 16.0);
+                CHECK(std::abs(p.x - 2.0) <= 1.5);
+                CHECK(std::abs(p.y - 2.0) <= 1.5);
             }
         }
     }

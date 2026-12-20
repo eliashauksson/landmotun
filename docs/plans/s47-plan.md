@@ -244,4 +244,25 @@ Part 2, `tests/test_detail_channels.cpp`. Maps in `tests/detail_maps.hpp`, each 
 
 ## Execute notes
 
-(Filled in by the execute sessions only.)
+### Part 1 (2026-12-19 and 20, Opus): stopped, two poses over the frame time
+
+Built: changes 1 to 4. The picture is as planned; **the frame time is not, and both remedies under Risks fail.** Needs a decision before Part 2.
+
+- **Frame times, 4096², detail on**, release, 1920 x 1200, on mains, performance profile, median ms, one run each in turn on 2026-12-20 (`main`'s shader in the same program; the runs of the evening before agree within 0.3 ms). "Early return": a piece out of reach is not painted. "Skip": the same, and a cell is dropped on its link byte before its area and its receiver's link are read. "3 parts" is a fixed loop of 3; a fixed loop of 4 gives 19.8 and 17.9 in the two poses.
+
+  | Pose, scenic | `main` | as built | early return | skip | 3 parts |
+  |---|---|---|---|---|---|
+  | whole map | 9.4 | 14.2 | 14.2 | 13.8 | 13.1 |
+  | halfway | 14.8 | **20.8** | **20.8** | **23.2** | **19.7** |
+  | 2 cells, low | 14.2 | 16.2 | 16.1 | **16.9** | 15.8 |
+  | 2 cells, low, diagonal | 14.5 | 15.8 | 15.9 | 16.3 | 15.6 |
+  | closest, low | 13.7 | 15.4 | 15.4 | 16.2 | 15.0 |
+  | closest, low, diagonal | 16.2 | **18.1** | **18.2** | **19.0** | **17.9** |
+
+  The accurate look is within 15.5 ms in every pose, and at 1024² every pose of both looks is (halfway, scenic, 15.1). None of the variants is kept.
+- **Where the time goes, by reasoning, not measured apart:** the search, since fewer parts and no painting save little. At the widest reach (2.4 cells) a pixel looked at about (2 x 3.4)² = 46 cells and now looks at (2 x 3.9)² = 61.
+- **A way out, not tried:** the piece of c lies within half a cell of its RECEIVER's centre, so a search over receivers goes 0.5 cells plus the reach, about 34 cells, fewer than `main`. Each cell then needs to know which of its 8 neighbours flow into it with a segment: a second byte per cell in the flow texture, and the donors' areas read only where a bit is set.
+- **The paint takes one nearest point a piece, not the largest over all parts.** With the largest over all parts the test "river widths are measured along their own direction on screen" failed, and rightly: in a slanted view a part's round end is measured along an oblique direction, so it reaches further across the river than the river's side does, and with four parts a piece such ends lie all along a line. On a straight river running away from the eye (100 m cells, 1 and 30 m³/s, 1, 5 and 20 m a pixel) the scenic look was up to 28 % wider than `main` from 10° up and up to 13 % from 20°, and the same from 45°. That contradicts "a straight run gives the same line as before" (Numerics). Now a piece's nearest point over its parts is found first and painted once, and the widths are `main`'s within 1 %. Both copies and PAINT's text say so; `segment_paint` became `piece_paint`. It is also faster (halfway, scenic: 20.8 against 22.6 ms).
+- **Tests changed, as planned:** "a river segment runs from centre to centre with round ends" is now "a river starts half a cell below its first cell and has round ends"; "a diagonal river is unbroken where its cells meet at corners" also looks where two pieces meet; "the river search misses no segment" is now "the river search misses no piece". **Not planned:** "the scenic look widens rivers from afar and not close up" and "a river's shade is its size, and over another the larger one's" measure half a cell further down, since rivers start there now. "Below a confluence a river is wider than each that joined it" is unchanged.
+- **`--check-shading`** passes. Broken in the shader alone and put back: `to = bend` and the skip's reach halved each fail all four river scenes; the corner left unrounded fails "river paint" and "scenic from afar".
+- **Not done:** the user's look (change 5).

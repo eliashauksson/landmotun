@@ -45,7 +45,8 @@ void make_lake(Scene& scene, int i, int j, double level_m) {
     scene.fill.lake_depth(i, j) = level_m - scene.z(i, j);
 }
 
-// A river of `cells` segments from (i, j), each going (di, dj), with this discharge.
+// A river of `cells` pieces from (i, j), each going (di, dj), with this discharge. One that
+// ends where another starts goes on in it.
 void add_river(Scene& scene, double discharge_m3_s, int i, int j, int di, int dj, int cells) {
     for (int k = 0; k < cells; ++k, i += di, j += dj) {
         scene.area_m2(i, j) = discharge_m3_s / scene_discharge_per_m2;
@@ -120,7 +121,8 @@ Scene water_scene() {
 // the scenic look draws at the width cap, one leaving a lake and under the last, and one
 // below the scale of sizes. Seen in both looks from near, where they are the same, from
 // where a pixel is some metres and the scenic factor between 1 and 10, and from beyond
-// the cap on cells per pixel. None is so large that the accurate look has to search as far
+// the cap on cells per pixel. The joining river turns by 45 degrees where it joins, and
+// the one below the scale turns by 90 and by 135. None is so large that the accurate look has to search as far
 // as the scenic one.
 Scene river_scene() {
     Scene scene = dry_scene("river paint", side, side, 30.0, [](int, int) { return 20.0; });
@@ -134,8 +136,10 @@ Scene river_scene() {
     add_river(scene, 1.05, 24, 12, -1, 0, 18);  // where they have joined
     add_river(scene, 20.0, 42, 42, -1, -1, 22);
     add_river(scene, 0.1, 13, 24, 1, 0, 20);  // out of the lake
-    add_river(scene, 0.1, 9, 24, 1, 0, 4);    // inside it: no segments
-    add_river(scene, 0.01, 10, 5, 1, 0, 25);
+    add_river(scene, 0.1, 9, 24, 1, 0, 4);    // inside it: no pieces
+    add_river(scene, 0.01, 10, 5, 1, 0, 20);
+    add_river(scene, 0.01, 30, 5, 0, -1, 3);
+    add_river(scene, 0.01, 30, 2, 1, 1, 4);
     SceneView steep = view_of(scene, 23.5, 23.5, 20.0, 0.0, 75.0, 1900.0);
     steep.viewport = {200, 150};
     SceneView far = view_of(scene, 23.5, 23.5, 20.0, 0.0, 75.0, 3600.0);
@@ -154,11 +158,16 @@ Scene river_scene() {
 }
 
 // Rivers the scenic look widens by its whole factor, from 120 m a pixel, wider than their
-// line and narrower than the cap.
+// line and narrower than the cap. One turns by 90 degrees twice, the other is joined by
+// one that turns by 45 to do so.
 Scene scenic_far_scene() {
     Scene scene = dry_scene("scenic from afar", side, side, 100.0, [](int, int) { return 20.0; });
-    add_river(scene, 24.0, 42, 14, -1, 0, 36);
-    add_river(scene, 20.0, 42, 34, -1, 0, 36);
+    add_river(scene, 24.0, 42, 14, -1, 0, 18);
+    add_river(scene, 24.0, 24, 14, 0, -1, 6);
+    add_river(scene, 24.0, 24, 8, -1, 0, 18);
+    add_river(scene, 12.0, 42, 34, -1, 0, 12);
+    add_river(scene, 8.0, 42, 22, -1, 1, 12);
+    add_river(scene, 20.0, 30, 34, -1, 0, 24);
     SceneView view = view_of(scene, 23.5, 23.5, 20.0, 0.0, 85.0, 10900.0);
     view.viewport = {100, 75};
     view.look = lm::Look::scenic;

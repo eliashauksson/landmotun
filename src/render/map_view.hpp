@@ -49,7 +49,7 @@
 // hillshaded. It takes another 4 bytes per cell. There is none on uniform rock
 // or if the GPU cannot hold it (has_hardness_overlay).
 //
-// The 3D view draws rivers as segments from cell to receiver (core/view3d.hpp,
+// The 3D view draws rivers as lines from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
 // cell. It is made only if the area texture is; without it the 3D view has no
 // rivers. The 2D map does not read it.
