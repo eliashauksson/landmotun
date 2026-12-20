@@ -1241,6 +1241,8 @@ PLAN.md §4 covers these:
 - **M7b:** glaciers.
 - **M8 and later.**
 
+**UI refactor, a step with no number or place yet** (asked for by the user on 2026-12-20): an app that is easier to use. First ideas: a bar with the time controls (play, pause, step, speed), and the terrain generation settings moved out of the main view to a page of their own, which opens when a new map is made. These are not a specification: the plan session starts by asking the user again what exactly is needed. It overlaps with M5's panels and play/pause/speed, so settle the order of the two when either is planned.
+
 Later sediment work with no step yet: depth-dependent marine diffusion, sea level change, and sinking under a delta's weight. Spreading deposits on delta tops is an option in S41. Waves are M10.
 
 ## Verification: how each milestone is confirmed
