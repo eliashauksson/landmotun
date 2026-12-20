@@ -153,31 +153,95 @@ TEST_CASE("on a river's line the ground is its bed", "[detail][channels]") {
     }
 }
 
-TEST_CASE("a valley keeps its shape beside its river", "[detail][channels]") {
+TEST_CASE("beside its river a valley rises from the bed to the free ground",
+          "[detail][channels]") {
     const DetailMap map = valley_map({river_path({{1, 12}, {22, 12}})});
-    const lm::DetailGround surface = over_map(map, -5);
+    const lm::DetailGround smooth = over_map(map, -1);  // without octaves
+    const lm::DetailGround rough = over_map(map, -5);
     const std::vector<lm::ChannelPart> parts = parts_of(map);
     int outside = 0;
-    for (const double u : {6.1, 9.5, 12.0, 15.3}) {
+    int within = 0;
+    for (const double u : {6.1, 9.4, 12.0, 15.3}) {  // not where pieces meet
+        const auto part = std::ranges::find_if(
+            parts, [u](const lm::ChannelPart& p) { return p.start.x <= u && u <= p.end.x; });
+        REQUIRE(part != parts.end());
+        const double bed_m = lm::mix(part->start_bed_m, part->end_bed_m,
+                                     (u - part->start.x) / (part->end.x - part->start.x));
         for (const double side : {-1.0, 1.0}) {
-            double before_m = 1e9;
-            for (double away = 0.0; away < 1.2; away += 1.0 / 128.0) {
-                const double v = 12.0 + side * away;
-                const double moved_m = surface.moved_ground(u, v) - surface.free_ground(u, v);
+            double before_m = 0.0;
+            for (double beyond = 0.0; beyond < 1.2; beyond += 1.0 / 128.0) {
+                const double v = 12.0 + side * (part->half_width + beyond);
+                CAPTURE(u, v);
                 if (beyond_channels(parts, {u, v}) >= lm::channel_reach) {
                     ++outside;
-                    REQUIRE(surface.channel_ground(u, v) == surface.free_ground(u, v));
+                    REQUIRE(rough.channel_ground(u, v) == rough.free_ground(u, v));
                     continue;
                 }
-                // The valley's bottom was below the bed. Within the channel all of it moves alike.
-                REQUIRE(moved_m > 0.0);
-                REQUIRE(moved_m <= before_m + 1e-9);
-                before_m = moved_m;
+                ++within;
+                const double above_m = smooth.channel_ground(u, v) - bed_m;
+                REQUIRE(above_m >= before_m - 1e-9);
+                before_m = above_m;
+            }
+            CHECK(before_m > 15.0);
+        }
+        // The free ground's bottom was below the bed.
+        CHECK(smooth.free_ground(u, 12.0) < bed_m - 1.0);
+    }
+    CHECK(outside > 150);
+    CHECK(within > 900);
+}
+
+TEST_CASE("a deep valley along the diagonal has neither hollows nor fins", "[detail][channels]") {
+    const DetailMap map = gorge_map();
+    const lm::DetailGround surface = over_map(map, -5);
+    const std::vector<lm::ChannelPart> parts = parts_of(map);
+    // The map does what it is for: its free ground has a pit at every river cell.
+    for (int i = 6; i < 18; ++i) {
+        REQUIRE(surface.free_ground(i, i) < map.ground(i, i) - 20.0);
+    }
+    int points = 0;
+    for (const lm::ChannelPart& part : parts) {
+        const lm::vec2 line = part.end - part.start;
+        const lm::vec2 normal = 1.0 / std::hypot(line.x, line.y) * lm::vec2{-line.y, line.x};
+        for (const double beyond : {-0.3, -0.1, 0.1, 0.3}) {
+            const double away = beyond + std::copysign(part.half_width, beyond);
+            double before_m = 0.0;
+            for (int k = 0; k <= 8; ++k) {
+                const double t = k / 8.0;
+                const lm::vec2 at = along(part, t) + away * normal;
+                const double above_bed_m = surface.channel_ground(at.x, at.y) -
+                                           lm::mix(part.start_bed_m, part.end_bed_m, t);
+                CAPTURE(at.x, at.y, beyond);
+                REQUIRE(above_bed_m >= -0.5);
+                if (k > 0) {
+                    REQUIRE(std::abs(above_bed_m - before_m) < 1.0);
+                }
+                before_m = above_bed_m;
+                ++points;
             }
         }
-        CHECK(surface.moved_ground(u, 12.0) - surface.free_ground(u, 12.0) > 1.0);
     }
-    CHECK(outside > 400);
+    CHECK(points > 2000);
+}
+
+TEST_CASE("a river on a plain gets no banks", "[detail][channels]") {
+    lm::Field2D<double> level(24, 24, 100.0);
+    level.fill(50.0);
+    DetailMap map = dry_map(std::move(level));
+    put_rivers(map, {river_path({{1, 8}, {10, 8}, {22, 20}})}, 4e6);
+    const lm::DetailGround surface = over_map(map, -5);
+    const std::vector<lm::ChannelPart> parts = parts_of(map);
+    lm::Xoshiro256ss rng(34);
+    int near = 0;
+    for (int k = 0; k < 20000; ++k) {
+        const lm::vec2 at = random_place(map, rng);
+        if (beyond_channels(parts, at) < lm::channel_reach) {
+            ++near;
+            REQUIRE(surface.channel_ground(at.x, at.y) <=
+                    std::max(surface.free_ground(at.x, at.y), 50.0) + 1e-9);
+        }
+    }
+    CHECK(near > 1000);
 }
 
 TEST_CASE("the ground has no step beside a river", "[detail][channels]") {

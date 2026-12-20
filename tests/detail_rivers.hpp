@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <span>
 #include <string>
@@ -106,6 +107,24 @@ inline DetailMap valley_map(const std::vector<std::vector<lm::CellIndex>>& paths
     return map;
 }
 
+// A deep valley along the diagonal: the river drops 8 m a cell between walls 60 m above it one
+// cell away. Its river cells touch at corners only, so the free ground has a pit at every one
+// and a saddle between (docs/plans/s47-plan.md, "Part 2, second round").
+inline DetailMap gorge_map() {
+    constexpr int n = 24;
+    lm::Field2D<double> ground(n, n, 100.0);
+    for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < n; ++i) {
+            const int off = std::abs(i - j);
+            const double above_m = off == 0 ? 0.0 : off == 1 ? 60.0 : 85.0 + 10.0 * (off - 2);
+            ground(i, j) = 400.0 - 4.0 * (i + j) + above_m;
+        }
+    }
+    DetailMap map = dry_map(std::move(ground));
+    put_rivers(map, {river_path({{2, 2}, {22, 22}})}, 2e6);
+    return map;
+}
+
 // A lake with a river from it down a valley to the east edge. The lake's spill cell is
 // the river's first dry one, level with the lake, as a fill leaves it.
 inline DetailMap outlet_map() {
@@ -157,6 +176,7 @@ inline std::vector<RiverMap> channel_maps() {
     all.push_back({"along a row", valley_map({river_path({{1, 12}, {22, 12}})})});
     all.push_back({"diagonal", valley_map({river_path({{2, 2}, {22, 22}})})});
     all.push_back({"diagonal, the other way", valley_map({river_path({{2, 21}, {22, 1}})})});
+    all.push_back({"gorge", gorge_map()});
     all.push_back({"bent by 45", valley_map({river_path({{1, 8}, {10, 8}, {22, 20}})})});
     all.push_back({"bent by 90", valley_map({river_path({{1, 8}, {14, 8}, {14, 22}})})});
     all.push_back({"bent by 135", valley_map({river_path({{1, 8}, {14, 8}, {3, 19}})})});

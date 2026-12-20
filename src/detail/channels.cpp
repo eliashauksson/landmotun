@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <limits>
 #include <optional>
 
 #include "detail/ground.hpp"
@@ -79,6 +80,13 @@ std::optional<Piece> channel_piece(const DetailSource& source, std::size_t c) {
                  .depth_m = channel_depth_m(discharge)};
 }
 
+// The unit vector at right angles to a part, to its left.
+vec2 left_of(vec2 start, vec2 end) {
+    const vec2 along = end - start;
+    const double length = std::sqrt(along.x * along.x + along.y * along.y);
+    return {-along.y / length, along.x / length};
+}
+
 // The cells that the points of a box are nearest to.
 struct CellBox {
     CellIndex first;
@@ -126,7 +134,7 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
     }
     const Field2D<double>& ground = *source.ground;
     std::vector<Piece> pieces;
-    CellBox around{first, last};  // the cells nearest to the pieces' points
+    CellBox around{first, last};  // the cells that G is asked in
     for (int j = std::max(first.j - piece_search, 0);
          j <= std::min(last.j + piece_search, ground.ny() - 1); ++j) {
         for (int i = std::max(first.i - piece_search, 0);
@@ -141,7 +149,7 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
             if (reached.first.i <= last.i && reached.last.i >= first.i &&
                 reached.first.j <= last.j && reached.last.j >= first.j) {
                 pieces.push_back(*piece);
-                around = both(around, box_around({line.from, line.bend, line.to}, 0.0));
+                around = both(around, reached);
             }
         }
     }
@@ -154,23 +162,28 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
     for (const Piece& piece : pieces) {
         vec2 start = piece.line.from;
         double start_bed_m = piece.from_m;
-        double start_offset_m = start_bed_m - window.smooth_ground(start.x, start.y);
+        const double to_side = piece.half_width + channel_reach;
         for (int k = 1; k <= river_line_parts; ++k) {
             const double t = static_cast<double>(k) / river_line_parts;
             const vec2 end = river_piece_point(piece.line, t);
             const double end_bed_m = bed_at(piece, t);
-            const double end_offset_m = end_bed_m - window.smooth_ground(end.x, end.y);
+            const vec2 side = to_side * left_of(start, end);
+            // W less the bed at an end of the part, where the valley's sides are above it.
+            const auto rise_m = [&](vec2 at, double bed_m) {
+                const double wall_m = std::min(window.smooth_ground(at.x + side.x, at.y + side.y),
+                                               window.smooth_ground(at.x - side.x, at.y - side.y));
+                return std::max(wall_m - bed_m, 0.0);
+            };
             parts.push_back({.start = start,
                              .end = end,
                              .start_bed_m = start_bed_m,
                              .end_bed_m = end_bed_m,
-                             .start_offset_m = start_offset_m,
-                             .end_offset_m = end_offset_m,
+                             .start_rise_m = rise_m(start, start_bed_m),
+                             .end_rise_m = rise_m(end, end_bed_m),
                              .half_width = piece.half_width,
                              .depth_m = piece.depth_m});
             start = end;
             start_bed_m = end_bed_m;
-            start_offset_m = end_offset_m;
         }
     }
     return parts;
@@ -191,8 +204,8 @@ Channels::Channels(const DetailSource& source, CellIndex first, CellIndex last)
                           .per_length_squared = 1.0 / (along.x * along.x + along.y * along.y),
                           .bed_m = part.start_bed_m,
                           .bed_change_m = part.end_bed_m - part.start_bed_m,
-                          .offset_m = part.start_offset_m,
-                          .offset_change_m = part.end_offset_m - part.start_offset_m,
+                          .rise_m = part.start_rise_m,
+                          .rise_change_m = part.end_rise_m - part.start_rise_m,
                           .half_width = part.half_width,
                           .middle_depth_m = channel_middle_depth * part.depth_m,
                           .reach_squared = reach * reach});
@@ -234,7 +247,8 @@ ChannelPull Channels::at(double u, double v) const {
                                      (last_.i - first_.i + 1) +
                                  std::clamp(cell.i, first_.i, last_.i) - first_.i);
     double weights = 0.0;
-    double offsets = 0.0;
+    double beds = 0.0;
+    double rises = 0.0;
     double nearest = channel_reach;  // the least e
     for (std::uint32_t k = near_start_[n]; k < near_start_[n + 1]; ++k) {
         const Part& part = parts_[near_[k]];
@@ -251,11 +265,12 @@ ChannelPull Channels::at(double u, double v) const {
         const double distance = std::sqrt(distance_squared);
         const double beyond = std::max(distance - part.half_width, 0.0);  // e
         const double w = channel_reach / std::max(beyond, channel_least_distance) - 1.0;
+        double bed_m = part.bed_m + t * part.bed_change_m;
         weights += w * w;
-        offsets += w * w * (part.offset_m + t * part.offset_change_m);
+        beds += w * w * bed_m;
+        rises += w * w * (part.rise_m + t * part.rise_change_m);
         nearest = std::min(nearest, beyond);
         if (beyond < channel_bank_reach) {
-            double bed_m = part.bed_m + t * part.bed_change_m;
             if (distance < part.half_width) {
                 const double across = distance / part.half_width;
                 bed_m -= part.middle_depth_m * (1.0 - across * across);
@@ -267,24 +282,22 @@ ChannelPull Channels::at(double u, double v) const {
         }
     }
     if (weights > 0.0) {
-        const double x = nearest / channel_reach;
-        const double fade = 1.0 - x * x;
-        pull.offset_m = offsets / weights * fade * fade;
+        pull.near = true;
+        pull.bed_m = beds / weights;
+        pull.rise_m = rises / weights;
+        pull.x = nearest / channel_reach;
     }
     return pull;
 }
 
-ChannelRange channel_range(const DetailSource& source, CellIndex first, CellIndex last) {
-    ChannelRange range;
+HeightRange channel_range(const DetailSource& source, CellIndex first, CellIndex last) {
+    HeightRange range{.min_m = std::numeric_limits<double>::infinity(),
+                      .max_m = -std::numeric_limits<double>::infinity()};
     for (const ChannelPart& part : channel_parts(source, first, last)) {
-        range.least_offset_m =
-            std::min({range.least_offset_m, part.start_offset_m, part.end_offset_m});
-        range.most_offset_m =
-            std::max({range.most_offset_m, part.start_offset_m, part.end_offset_m});
-        const auto [low_m, high_m] = std::minmax(part.start_bed_m, part.end_bed_m);
-        range.beds.min_m =
-            std::min(range.beds.min_m, low_m - channel_middle_depth * part.depth_m);
-        range.beds.max_m = std::max(range.beds.max_m, high_m);
+        range.min_m = std::min(range.min_m, std::min(part.start_bed_m, part.end_bed_m) -
+                                                channel_middle_depth * part.depth_m);
+        range.max_m = std::max({range.max_m, part.start_bed_m + part.start_rise_m,
+                                part.end_bed_m + part.end_rise_m});
     }
     return range;
 }

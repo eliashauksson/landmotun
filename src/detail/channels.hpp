@@ -18,7 +18,7 @@ namespace lm {
 struct DetailSource;
 
 inline constexpr double channel_least_area_m2 = 1e6;    // the least river with a channel: a choice
-inline constexpr double channel_reach = 0.6;            // cells beyond the edge. No source
+inline constexpr double channel_reach = 1.0;            // cells beyond the edge. No source
 inline constexpr double channel_bank_reach = 0.1;       // the same, of the banks. No source
 inline constexpr double channel_bank_slope = 0.5;       // No source
 inline constexpr double channel_least_distance = 1e-9;  // cells: keeps the weights finite
@@ -32,15 +32,15 @@ inline constexpr double channel_most_depth_m = 10.0;  // the law's at about 10 0
 // D: the mean depth of a river of this discharge (m^3/s, not negative).
 double channel_depth_m(double discharge_m3_s);
 
-// A straight part of a river line. Places are in cells; h and o go evenly from one end to the
-// other.
+// A straight part of a river line. Places are in cells; h and the rise go evenly from one end to
+// the other.
 struct ChannelPart {
     vec2 start;
     vec2 end;
     double start_bed_m;     // h
     double end_bed_m;
-    double start_offset_m;  // o
-    double end_offset_m;
+    double start_rise_m;    // rise
+    double end_rise_m;
     double half_width;      // a, cells
     double depth_m;         // D
 };
@@ -51,10 +51,13 @@ struct ChannelPart {
 std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex first,
                                        CellIndex last);
 
-// What the parts near a point do to the free ground S there: moved = S + offset_m, and
-// C = min(max(moved, floor_m), cap_m).
+// What the parts near a point make of the free ground there (THE MOVE, THE CUT): moved from the
+// first four, and C = min(max(moved, floor_m), cap_m).
 struct ChannelPull {
-    double offset_m = 0.0;
+    bool near = false;    // whether any part has e < channel_reach; without one moved is S
+    double bed_m = 0.0;   // H
+    double rise_m = 0.0;  // R
+    double x = 1.0;       // least e / channel_reach
     double floor_m = -std::numeric_limits<double>::infinity();
     double cap_m = std::numeric_limits<double>::infinity();
 };
@@ -76,8 +79,8 @@ private:
         double per_length_squared;
         double bed_m;
         double bed_change_m;
-        double offset_m;
-        double offset_change_m;
+        double rise_m;
+        double rise_change_m;
         double half_width;
         double middle_depth_m;
         double reach_squared;  // of half_width + channel_reach
@@ -94,15 +97,8 @@ private:
     std::vector<std::uint32_t> near_;
 };
 
-// How far the channels can take the ground of the points nearest to some cells: the least and
-// the most o there, 0 included, and from the lowest bottom to the highest bed (min_m > max_m
-// without any).
-struct ChannelRange {
-    double least_offset_m = 0.0;
-    double most_offset_m = 0.0;
-    HeightRange beds{.min_m = std::numeric_limits<double>::infinity(),
-                     .max_m = -std::numeric_limits<double>::infinity()};
-};
-ChannelRange channel_range(const DetailSource& source, CellIndex first, CellIndex last);
+// What the channels can bring the ground to at the points nearest to some cells: from the lowest
+// bottom to the highest h + rise (min_m > max_m without any). C is between these and S.
+HeightRange channel_range(const DetailSource& source, CellIndex first, CellIndex last);
 
 }  // namespace lm

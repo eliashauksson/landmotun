@@ -111,17 +111,26 @@
 //   a    = min(river_true_half_width_cells(Q), river_max_half_width_cells), in cells
 //   D    = min(channel_depth_coefficient_m Q^channel_depth_exponent, channel_most_depth_m)
 // h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
-// Along a part, h and the offset o go evenly from the one end to the other, with
-//   o    = h - G at the part's ends.
+// Along a part, h and the rise of the valley beside it go evenly from the one end to the other:
+//   W    = the lower of G at the two points channel_reach beyond the channel's edge, at right
+//          angles to the part on either side, at each end of the part
+//   rise = max(W - h, 0)
 // For a point, each part i has its nearest point, t_i along it, the distance d_i to that in
 // cells, and e_i = max(d_i - a_i, 0), the distance beyond the channel's edge.
 //
 // THE MOVE, over the parts with e_i < channel_reach:
 //   w_i    = (channel_reach / max(e_i, channel_least_distance) - 1)^2
-//   moved  = S + (sum of w_i o_i(t_i) / sum of w_i) (1 - x^2)^2,   x = least e_i / channel_reach
-// and moved = S where no part is that near. On a line G is brought to h at the parts' ends, and
-// the valley keeps its shape: its whole cross-section goes up or down with its bottom, less and
-// less out to channel_reach.
+//   H      = sum of w_i h_i(t_i) / sum of w_i           the bed beside the point
+//   R      = sum of w_i rise_i(t_i) / sum of w_i
+//   x      = least e_i / channel_reach,   f = (x^2 (3 - 2 x))^2
+//   moved  = H + R x (1 - f) + (S - H) f
+// and moved = S where no part is that near. At the channel's edge the ground is the bed. From
+// there it rises evenly towards the valley's lower side, and it is the free ground from
+// channel_reach on, with no step or crease there. S counts for little near the line (f is 0.01
+// at x = 0.2 and 0.25 at 0.5), since in a valley along the diagonal it swings by tens of metres
+// a cell: B has a pit at every river cell, whose four neighbours are all valley side, and a
+// saddle at the corner between two. On a plain R is 0 and the ground is level with the bed,
+// with no banks.
 //
 // THE CUT, over the parts with e_i < channel_bank_reach:
 //   bed_i  = h_i(t_i) - channel_middle_depth D_i (1 - (d_i / a_i)^2) where d_i < a_i,
@@ -202,7 +211,7 @@
 //
 // LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
 // level K + 1's vertices, and the channels and holding depend on the place and on S alone
-// (o is taken from G, which is of no level). So a vertex has
+// (W is taken from G, which is of no level). So a vertex has
 // the same ground, depth and drawn level on every level below 0 that has it, bit for bit,
 // and a finer level moves the ground and the drawn level by at most detail_octave_bound.
 // Level 0 shows the cells, which are the means of this surface, not points on it.
@@ -408,6 +417,7 @@ private:
     void add_octave(int octave_level, std::uint64_t detail_seed, vec2 first, vec2 last);
     void add_shore_octaves(std::uint64_t seed, vec2 first, vec2 last);
     double moved(double s, double u, double v) const;  // s' where s is this
+    double moved_by(const ChannelPull& pull, double u, double v) const;  // moved
 
     double dx_m_;
     CellIndex first_cell_;  // of cells_

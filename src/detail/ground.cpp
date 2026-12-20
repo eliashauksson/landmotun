@@ -420,13 +420,23 @@ double DetailGround::free_ground(double u, double v) const {
     return ground;
 }
 
+double DetailGround::moved_by(const ChannelPull& pull, double u, double v) const {
+    const double free_m = free_ground(u, v);
+    if (!pull.near) {
+        return free_m;
+    }
+    const double smooth = pull.x * pull.x * (3.0 - 2.0 * pull.x);
+    const double f = smooth * smooth;
+    return pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (free_m - pull.bed_m) * f;
+}
+
 double DetailGround::moved_ground(double u, double v) const {
-    return free_ground(u, v) + channels_.at(u, v).offset_m;
+    return moved_by(channels_.at(u, v), u, v);
 }
 
 double DetailGround::channel_ground(double u, double v) const {
     const ChannelPull pull = channels_.at(u, v);
-    return std::min(std::max(free_ground(u, v) + pull.offset_m, pull.floor_m), pull.cap_m);
+    return std::min(std::max(moved_by(pull, u, v), pull.floor_m), pull.cap_m);
 }
 
 double DetailGround::water_level(double u, double v) const {
