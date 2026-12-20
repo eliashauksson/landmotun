@@ -1,7 +1,6 @@
 #include "detail/ground.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -21,8 +20,6 @@ int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 // The last whole number below a value: the first cell of the squares that touch a point.
 int before(double value) { return static_cast<int>(std::ceil(value)) - 1; }
 
-double smooth_step(double x) { return x * x * (3.0 - 2.0 * x); }
-
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
 
@@ -31,22 +28,61 @@ std::uint64_t octave_seed(std::uint64_t noise_seed, int n) {
     return splitmix64_mix(noise_seed + static_cast<std::uint64_t>(n) * SplitMix64::increment);
 }
 
-// W of THE CURVED PIECES, from z-2 to z2.
-std::array<double, 5> curved_weights(double t) {
-    // What each of the quartic's five conditions adds: its heights and slopes at the
-    // two borders, as a cubic has them, less a hump that takes away the mean it brings,
-    // and the mean itself.
-    const double r = 1.0 - t;
-    const double hump = 30.0 * t * t * r * r;  // of mean 1, level 0 at both borders
-    const double height0 = (1.0 + 2.0 * t) * r * r - hump / 2.0;
-    const double height1 = (1.0 + 2.0 * r) * t * t - hump / 2.0;
-    const double slope0 = t * r * r - hump / 12.0;
-    const double slope1 = hump / 12.0 - r * t * t;
-    return {(slope0 - height0) / 12.0,
-            (7.0 * height0 - height1 - 15.0 * slope0 + slope1) / 12.0,
-            (7.0 * (height0 + height1) + 15.0 * (slope0 - slope1)) / 12.0 + hump,
-            (7.0 * height1 - height0 + 15.0 * slope1 - slope0) / 12.0,
-            (-slope1 - height1) / 12.0};
+// The integral of min(s, t) over s from 0 to x and t from 0 to y.
+double integral_of_least(double x, double y) {
+    const double low = std::min(x, y);
+    const double high = std::max(x, y);
+    return low * low * (high / 2.0 - low / 6.0);
+}
+
+// F over one square of centres, with places from 0 to 1 along each side of it.
+struct Facets {
+    double sw_m;
+    double east_m;   // what se is above it
+    double north_m;  // and nw
+    double twist_m;  // T
+    double alpha;
+
+    double at(double x, double y) const {
+        return sw_m + x * east_m + y * north_m +
+               twist_m * (alpha * std::min(x, y) + (1.0 - alpha) * std::max(x + y - 1.0, 0.0));
+    }
+    // Its integral over x from x0 to x1 and y from y0 to y1.
+    double integral(double x0, double x1, double y0, double y1) const {
+        const double plane_m = sw_m + (x0 + x1) / 2.0 * east_m + (y0 + y1) / 2.0 * north_m;
+        double sum = (x1 - x0) * (y1 - y0) * plane_m;
+        if (alpha > 0.0) {
+            sum += twist_m * alpha *
+                   (integral_of_least(x1, y1) - integral_of_least(x0, y1) -
+                    integral_of_least(x1, y0) + integral_of_least(x0, y0));
+        }
+        if (alpha < 1.0) {
+            // max(x + y - 1, 0) = y - min(1 - x, y)
+            sum += twist_m * (1.0 - alpha) *
+                   ((x1 - x0) * (y1 * y1 - y0 * y0) / 2.0 -
+                    (integral_of_least(1.0 - x0, y1) - integral_of_least(1.0 - x1, y1) -
+                     integral_of_least(1.0 - x0, y0) + integral_of_least(1.0 - x1, y0)));
+        }
+        return sum;
+    }
+};
+
+// Of the square whose south-west corner is the centre of cell (i, j). Only at the map's own edges
+// is a corner held.
+Facets facets_of(const SourceWindow& window, const Field2D<double>& heights, int i, int j) {
+    const int west = std::clamp(i, 0, window.grid_last.i) - window.first.i;
+    const int east = std::clamp(i + 1, 0, window.grid_last.i) - window.first.i;
+    const int south = std::clamp(j, 0, window.grid_last.j) - window.first.j;
+    const int north = std::clamp(j + 1, 0, window.grid_last.j) - window.first.j;
+    const double sw_m = heights(west, south);
+    const double se_m = heights(east, south);
+    const double nw_m = heights(west, north);
+    const double twist_m = sw_m + heights(east, north) - se_m - nw_m;
+    return {.sw_m = sw_m,
+            .east_m = se_m - sw_m,
+            .north_m = nw_m - sw_m,
+            .twist_m = twist_m,
+            .alpha = window.links.share(i, j, twist_m)};
 }
 
 // r of a dry cell.
@@ -123,9 +159,9 @@ SourceCell source_cell(const DetailSource& source, std::size_t k) {
 
 SourceWindow::SourceWindow(const DetailSource& source, CellIndex from, CellIndex to)
     : grid_last{source.ground->nx() - 1, source.ground->ny() - 1},
-      first{std::max(from.i, 0), std::max(from.j, 0)},
-      ground(std::min(to.i, grid_last.i) - first.i + 1, std::min(to.j, grid_last.j) - first.j + 1,
-             source.ground->dx()),
+      first{std::max(from.i - margin, 0), std::max(from.j - margin, 0)},
+      ground(std::min(to.i + margin, grid_last.i) - first.i + 1,
+             std::min(to.j + margin, grid_last.j) - first.j + 1, source.ground->dx()),
       water(ground),
       second(ground) {
     for (int j = 0; j < ground.ny(); ++j) {
@@ -139,6 +175,7 @@ SourceWindow::SourceWindow(const DetailSource& source, CellIndex from, CellIndex
     }
     deep_shore = std::ranges::find(water.values(), 0.0) != water.values().end() &&
                  !std::ranges::equal(ground.values(), second.values());
+    links = FlowLinks(source, water, first);
 }
 
 double SourceWindow::highest_water_around(int i, int j) const {
@@ -153,27 +190,30 @@ double SourceWindow::highest_water_around(int i, int j) const {
     return highest;
 }
 
-double SourceWindow::curved_sum(const Field2D<double>& heights, double u, double v) const {
-    const int i = nearest_cell(u);
-    const int j = nearest_cell(v);
-    const std::array<double, 5> along_x = curved_weights(u - i + 0.5);
-    const std::array<double, 5> along_y = curved_weights(v - j + 0.5);
-    // Only at the map's own edges is a cell held.
-    std::array<int, 5> columns{};
-    for (int p = 0; p < 5; ++p) {
-        columns[static_cast<std::size_t>(p)] =
-            std::clamp(i + p - 2, 0, grid_last.i) - first.i;
-    }
+double SourceWindow::flow_facets(const Field2D<double>& heights, double u, double v) const {
+    const int i = floor_int(u);
+    const int j = floor_int(v);
+    return facets_of(*this, heights, i, j).at(u - i, v - j);
+}
+
+double SourceWindow::base(const Field2D<double>& heights, double u, double v) const {
+    const double h = links.rounding(u, v);
+    const int i = floor_int(u);
+    const int j = floor_int(v);
+    const double fx = u - i;
+    const double fy = v - j;
     double sum = 0.0;
-    for (int q = 0; q < 5; ++q) {
-        const int row = std::clamp(j + q - 2, 0, grid_last.j) - first.j;
-        double in_row = 0.0;
-        for (std::size_t p = 0; p < 5; ++p) {
-            in_row += along_x[p] * heights(columns[p], row);
+    // The squares that the mean reaches into.
+    for (int b = fy < h ? -1 : 0; b <= (fy + h > 1.0 ? 1 : 0); ++b) {
+        const double y0 = std::clamp(fy - h - b, 0.0, 1.0);
+        const double y1 = std::clamp(fy + h - b, 0.0, 1.0);
+        for (int a = fx < h ? -1 : 0; a <= (fx + h > 1.0 ? 1 : 0); ++a) {
+            const double x0 = std::clamp(fx - h - a, 0.0, 1.0);
+            const double x1 = std::clamp(fx + h - a, 0.0, 1.0);
+            sum += facets_of(*this, heights, i + a, j + b).integral(x0, x1, y0, y1);
         }
-        sum += along_y[static_cast<std::size_t>(q)] * in_row;
     }
-    return sum;
+    return sum / (4.0 * h * h);
 }
 
 double SourceWindow::land_weight(double u, double v) const {
@@ -198,14 +238,14 @@ double SourceWindow::land_weight(double u, double v) const {
 
 double SourceWindow::smooth_ground(double u, double v) const {
     if (!deep_shore) {
-        return curved_sum(ground, u, v);  // w is 0 all over, or both sums are the same
+        return base(ground, u, v);  // w is 0 all over, or both are the same
     }
     const double w = land_weight(u, v);
     if (w == 0.0) {
-        return curved_sum(ground, u, v);
+        return base(ground, u, v);
     }
-    const double beside_land = curved_sum(second, u, v);
-    return w == 1.0 ? beside_land : mix(curved_sum(ground, u, v), beside_land, w);
+    const double beside_land = base(second, u, v);
+    return w == 1.0 ? beside_land : mix(base(ground, u, v), beside_land, w);
 }
 
 double detail_octave_bound(double dx_m, int octave_level) {
@@ -226,10 +266,12 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
     // lattice point just past the last point can be on the next square's edge, hence 2.
     first_cell_ = inside(before(first.x), before(first.y));
     const CellIndex last_cell = inside(floor_int(last.x) + 2, floor_int(last.y) + 2);
-    // Each cell's curved piece needs the 5 x 5 around it.
-    window_ = SourceWindow(source, {first_cell_.i - 2, first_cell_.j - 2},
-                           {last_cell.i + 2, last_cell.j + 2});
-    channels_ = Channels(source, first_cell_, last_cell);
+    // Only the cells that the points are nearest to: cells_ and the neighbours it reads are
+    // within the window's margin of them.
+    const CellIndex first_nearest = inside(nearest_cell(first.x), nearest_cell(first.y));
+    const CellIndex last_nearest = inside(nearest_cell(last.x), nearest_cell(last.y));
+    window_ = SourceWindow(source, first_nearest, last_nearest);
+    channels_ = Channels(source, first_nearest, last_nearest);
     width_ = last_cell.i - first_cell_.i + 1;
     cells_.reserve(static_cast<std::size_t>(width_) *
                    static_cast<std::size_t>(last_cell.j - first_cell_.j + 1));
@@ -413,12 +455,15 @@ double DetailGround::octave(int octave_level, double u, double v) const {
     return octave_at(octaves_.at(static_cast<std::size_t>(-octave_level - 2)), u, v);
 }
 
-double DetailGround::free_ground(double u, double v) const {
-    double ground = smooth_ground(u, v);
+double DetailGround::with_octaves(double ground_m, double u, double v) const {
     for (const Octave& octave : octaves_) {
-        ground += octave_at(octave, u, v);
+        ground_m += octave_at(octave, u, v);
     }
-    return ground;
+    return ground_m;
+}
+
+double DetailGround::free_ground(double u, double v) const {
+    return with_octaves(smooth_ground(u, v), u, v);
 }
 
 double DetailGround::channel_ground(double u, double v) const {
@@ -426,12 +471,20 @@ double DetailGround::channel_ground(double u, double v) const {
     if (pull.floor_m >= pull.cap_m) {
         return pull.cap_m;  // as everywhere inside a channel: the cut alone
     }
-    const double free_m = free_ground(u, v);
+    const double smooth_m = smooth_ground(u, v);
+    const double free_m = with_octaves(smooth_m, u, v);
     double moved_m = free_m;
     if (pull.near) {
-        const double smooth = smooth_step(pull.x);
+        const double x = pull.beyond / channel_reach;
+        const double smooth = smooth_step(x);
         const double f = smooth * smooth;
-        moved_m = pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (free_m - pull.bed_m) * f;
+        const double even_m =
+            pull.bed_m + pull.rise_m * x * (1.0 - f) + (smooth_m - pull.bed_m) * f;
+        const double noise_m = free_m - smooth_m;
+        const double kept_m =
+            mix(std::max(noise_m, std::min(pull.bed_m - even_m, 0.0)), noise_m, f);
+        moved_m =
+            even_m + kept_m * smooth_step(std::min(pull.beyond / channel_noise_reach, 1.0));
         if (const double wet = moved_side(u, v); wet > 0.0 && moved_m > free_m) {
             moved_m = mix(moved_m, free_m, smooth_step(std::min(wet / channel_water_fade, 1.0)));
         }

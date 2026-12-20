@@ -278,7 +278,9 @@ Scene fine_scene() {
         const double hills = 130.0 + 90.0 * std::sin(0.35 * i) * std::cos(0.3 * j) +
                              12.0 * ((7 * i + 13 * j) % 5 - 2);
         const double coast = 22.0 * (i - 8.0) + 9.0 * std::sin(0.9 * j);
-        return std::min({hills, coast, 40.0 + 14.0 * bowl(i, j)});
+        // The lake is too shallow for DEEP WATER (detail/ground.hpp) to raise its bed, so the
+        // noise moves its shore both ways.
+        return std::min({hills, coast, std::max(40.0 + 14.0 * bowl(i, j), 76.5)});
     });
     lm::World world;
     world.seed = 46;
@@ -306,7 +308,7 @@ Scene fine_scene() {
         for (int i = 0; i < nx; ++i) {
             if (i < 12 && scene.z(i, j) < lm::sea_level_m) {
                 make_sea(scene, i, j);
-            } else if (bowl(i, j) < 4.0 && scene.z(i, j) < 75.0) {
+            } else if (bowl(i, j) < 4.0 && scene.z(i, j) < 78.0) {
                 make_lake(scene, i, j, 78.0);
             }
         }

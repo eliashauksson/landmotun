@@ -60,21 +60,32 @@ double milliseconds_per_tile(const lm::DetailSource& source,
     return 1000.0 * lm::seconds_since(start) / (passes * static_cast<double>(patches.size()));
 }
 
+constexpr double far_off_m = 1.0;
+
 // How far some cells are off, in metres.
 struct Offsets {
     std::size_t cells = 0;
+    std::size_t far = 0;  // by over far_off_m
     double sum_squares_m2 = 0.0;
-    double largest_m = 0.0;
+    double least_m = std::numeric_limits<double>::infinity();
+    double most_m = -std::numeric_limits<double>::infinity();
 
     void add(double by_m) {
-        add({.cells = 1, .sum_squares_m2 = by_m * by_m, .largest_m = std::abs(by_m)});
+        add({.cells = 1,
+             .far = std::abs(by_m) > far_off_m ? std::size_t{1} : std::size_t{0},
+             .sum_squares_m2 = by_m * by_m,
+             .least_m = by_m,
+             .most_m = by_m});
     }
     void add(const Offsets& other) {
         cells += other.cells;
+        far += other.far;
         sum_squares_m2 += other.sum_squares_m2;
-        largest_m = std::max(largest_m, other.largest_m);
+        least_m = std::min(least_m, other.least_m);
+        most_m = std::max(most_m, other.most_m);
     }
     double rms_m() const { return std::sqrt(sum_squares_m2 / static_cast<double>(cells)); }
+    double largest_m() const { return std::max(-least_m, most_m); }
 };
 
 // The cells of one kind, and how far holding the ground at shores (SHORES,
@@ -184,6 +195,15 @@ void for_rows(const lm::DetailSource& source, int level, lm::CellIndex first,
     });
 }
 
+template <typename Figures>
+Figures added_up(const std::vector<Figures>& rows) {
+    Figures total;
+    for (const Figures& row : rows) {
+        total.add(row);
+    }
+    return total;
+}
+
 // The cells from `first` to `last`, both included.
 ShoreFigures shore_figures(const lm::DetailSource& source, int level, lm::CellIndex first,
                            lm::CellIndex last) {
@@ -194,11 +214,7 @@ ShoreFigures shore_figures(const lm::DetailSource& source, int level, lm::CellIn
                      add_cell(surface, 1 << -level, i, j, rows[row]);
                  }
              });
-    ShoreFigures total;
-    for (const ShoreFigures& row : rows) {
-        total.add(row);
-    }
-    return total;
+    return added_up(rows);
 }
 
 // The lines between the centres of neighbouring shore cells, and how much of them the drawn
@@ -308,10 +324,6 @@ struct ChannelFigures {
     std::size_t rises = 0;
     double largest_rise_m = 0.0;
     std::array<BesideFigures, beside_cells.size()> beside;
-    std::size_t dry_cells = 0;
-    Offsets moved;  // of the dry cells whose mean the channels move by more than moved_m
-    double least_m = 0.0;
-    double most_m = 0.0;
 
     void add(const ChannelFigures& other) {
         parts += other.parts;
@@ -320,16 +332,11 @@ struct ChannelFigures {
         for (std::size_t k = 0; k < beside.size(); ++k) {
             beside[k].add(other.beside[k]);
         }
-        dry_cells += other.dry_cells;
-        moved.add(other.moved);
-        least_m = std::min(least_m, other.least_m);
-        most_m = std::max(most_m, other.most_m);
     }
 };
 
 constexpr int steps_per_part = 8;
 constexpr double rise_m = 1e-3;
-constexpr double moved_m = 0.05;
 constexpr double low_m = 0.5;
 
 void add_part(const lm::DetailGround& surface, const lm::ChannelPart& part,
@@ -409,26 +416,58 @@ ChannelFigures channel_figures(const lm::DetailSource& source, int level, lm::Ce
                          add_beside(source, level, part, inside, figures);
                      }
                  }
+             });
+    return added_up(rows);
+}
+
+// The dry cells that are not held, and how far the ground is off their heights.
+struct DryFigures {
+    Offsets means;
+    Offsets centres;
+
+    void add(const DryFigures& other) {
+        means.add(other.means);
+        centres.add(other.centres);
+    }
+};
+
+// The cells from `first` to `last`, both included.
+DryFigures dry_figures(const lm::DetailSource& source, int level, lm::CellIndex first,
+                       lm::CellIndex last) {
+    std::vector<DryFigures> rows(static_cast<std::size_t>(last.j - first.j + 1));
+    for_rows(source, level, first, last,
+             [&](const lm::DetailGround& surface, std::size_t row, int j) {
                  for (int i = first.i; i <= last.i; ++i) {
                      if (surface.side(i, j) == 1.0) {
                          continue;
                      }
-                     ++figures.dry_cells;
-                     const double by_m = mean_over_cell_m(1 << -level, i, j, [&](double u, double v) {
-                         return surface.channel_ground(u, v) - surface.free_ground(u, v);
-                     });
-                     if (std::abs(by_m) > moved_m) {
-                         figures.moved.add(by_m);
-                         figures.least_m = std::min(figures.least_m, by_m);
-                         figures.most_m = std::max(figures.most_m, by_m);
+                     bool held = false;
+                     const double mean_m =
+                         mean_over_cell_m(1 << -level, i, j, [&](double u, double v) {
+                             const double ground_m = surface.at(u, v).ground_m;
+                             held = held || ground_m != surface.channel_ground(u, v);
+                             return ground_m;
+                         });
+                     if (!held) {
+                         const double cell_m = surface.cells_mesh(i, j).ground_m;
+                         rows[row].means.add(mean_m - cell_m);
+                         rows[row].centres.add(surface.at(i, j).ground_m - cell_m);
                      }
                  }
              });
-    ChannelFigures total;
-    for (const ChannelFigures& row : rows) {
-        total.add(row);
+    return added_up(rows);
+}
+
+void print_dry_figures(const DryFigures& figures) {
+    const auto print = [](const char* what, const Offsets& off) {
+        std::cout << "dry cells not held: " << what << " is off their height by " << off.rms_m()
+                  << " m rms, from " << off.least_m << " to " << off.most_m << " m, by over "
+                  << far_off_m << " m in " << off.far << " of " << off.cells << '\n';
+    };
+    if (figures.means.cells > 0) {
+        print("the mean of their ground", figures.means);
+        print("the ground at their centre", figures.centres);
     }
-    return total;
 }
 
 void print_channel_figures(const ChannelFigures& figures) {
@@ -450,13 +489,6 @@ void print_channel_figures(const ChannelFigures& figures) {
                       << " m at most from step to step\n";
         }
     }
-    std::cout << "dry cells: the channels move the means of " << figures.moved.cells << " of "
-              << figures.dry_cells << " by over " << moved_m << " m";
-    if (figures.moved.cells > 0) {
-        std::cout << ", " << figures.moved.rms_m() << " m rms, from " << figures.least_m
-                  << " to " << figures.most_m << " m";
-    }
-    std::cout << '\n';
 }
 
 void print_shore_figures(const ShoreFigures& figures) {
@@ -466,7 +498,7 @@ void print_shore_figures(const ShoreFigures& figures) {
                   << " held at the water level";
         if (held.cells > 0) {
             std::cout << ", their means off by " << held.rms_m() << " m rms, "
-                      << held.largest_m << " m at most";
+                      << held.largest_m() << " m at most";
         }
         std::cout << '\n';
     }
@@ -477,7 +509,7 @@ void print_shore_figures(const ShoreFigures& figures) {
     }
     if (figures.beds.cells > 0) {
         std::cout << "wet cells beside land: their bed's mean is off their height by "
-                  << figures.beds.rms_m() << " m rms, " << figures.beds.largest_m
+                  << figures.beds.rms_m() << " m rms, " << figures.beds.largest_m()
                   << " m at most\n";
     }
 }
@@ -575,6 +607,7 @@ int cmd_detail(const fs::path& config_path, const std::optional<fs::path>& from,
     std::cout << "level " << level << ", " << spacing_m << " m between points, " << levels.nx()
               << " x " << levels.ny() << " points, " << tiles.size() << " tiles\n";
 
+    print_dry_figures(dry_figures(source, level, first, last));
     print_channel_figures(channel_figures(source, level, first, last));
     print_shore_figures(shore_figures(source, level, first, last));
     print_shore_lines(shore_lines(source, level, first, last), per_cell);

@@ -21,14 +21,6 @@ using Catch::Matchers::WithinAbs;
 
 namespace {
 
-// Requires the surface to keep the height of cell (i, j), which must not be HELD.
-void check_mean(const DetailMap& map, int level, int i, int j) {
-    const lm::DetailGround surface = over_cell(map, level, i, j);
-    const double mean = mean_over_cell(
-        i, j, pieces_of(level), [&](double u, double v) { return surface.at(u, v).ground_m; });
-    REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
-}
-
 const std::vector<lm::CellIndex> nine_cells = {{0, 0},  {1, 12}, {5, 5},   {7, 19}, {12, 0},
                                                {12, 12}, {17, 3}, {20, 21}, {23, 23}};
 
@@ -135,99 +127,218 @@ TEST_CASE("the cells' mesh is level 0's vertices with straight triangles between
           surface.cells_mesh(3.25, 4.5).ground_m);
 }
 
-TEST_CASE("a curved piece has its cell's height as mean, and no step or crease at a border",
-          "[detail]") {
-    const DetailMap map = rough_map(24, 24, 100.0);
-    const lm::DetailGround all(map.source(), -1, {-0.5, -0.5}, {23.5, 23.5});
-    // The slope per cell at distance 0 from five heights h apart, exact for a quartic.
-    constexpr double h = 0.125;
-    const auto slope_from = [](auto height) {
-        return (-25.0 * height(0.0) + 48.0 * height(h) - 36.0 * height(2.0 * h) +
-                16.0 * height(3.0 * h) - 3.0 * height(4.0 * h)) /
-               (12.0 * h);
-    };
-    // Along a line across a border at 0: the far side owns the border itself.
-    const auto check_border = [&](auto height) {
-        constexpr double near_side = -1e-13;
-        REQUIRE_THAT(height(near_side), WithinAbs(height(0.0), 1e-9));
-        const double ahead = slope_from(height);
-        const double behind =
-            -slope_from([&](double t) { return height(t == 0.0 ? near_side : -t); });
-        REQUIRE_THAT(ahead, WithinAbs(behind, 1e-8));
-    };
+TEST_CASE("the base is a plane's own heights away from the edge", "[detail]") {
+    const auto plane = [](double u, double v) { return 100.0 + 3.0 * u - 7.0 * v; };
+    lm::Field2D<double> ground(24, 24, 50.0);
     for (int j = 0; j < 24; ++j) {
         for (int i = 0; i < 24; ++i) {
-            const double mean = mean_over_cell(
-                i, j, 1, [&](double u, double v) { return all.curved_piece(u, v); });
-            REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
-            // The map's own far borders have no other side.
-            for (const double along : {-0.5, -0.2, 0.0, 0.37}) {
-                if (i < 23) {
-                    check_border(
-                        [&](double t) { return all.curved_piece(i + 0.5 + t, j + along); });
-                }
-                if (j < 23) {
-                    check_border(
-                        [&](double t) { return all.curved_piece(i + along, j + 0.5 + t); });
-                }
+            ground(i, j) = plane(i, j);
+        }
+    }
+    const DetailMap without = dry_map(ground);
+    DetailMap with = without;
+    put_rivers(with, {river_path({{2, 2}, {12, 12}, {12, 21}}), river_path({{2, 20}, {11, 11}})},
+               6e4);
+    for (const DetailMap& map : {without, with}) {
+        const lm::DetailGround surface = over_map(map, -1);
+        for_points(24, 24, 0.0625, [&](double u, double v) {
+            if (std::min(u, v) >= 1.0 && std::max(u, v) <= 22.0) {
+                REQUIRE_THAT(surface.base(u, v), WithinAbs(plane(u, v), 1e-6));
             }
-        }
+        });
     }
 }
 
-TEST_CASE("curved pieces reproduce a plane away from the edge", "[detail]") {
-    lm::Field2D<double> plane(12, 10, 50.0);
-    for (int j = 0; j < 10; ++j) {
-        for (int i = 0; i < 12; ++i) {
-            plane(i, j) = 100.0 + 3.0 * i - 7.0 * j;
-        }
-    }
-    const DetailMap map = dry_map(plane);
-    const lm::DetailGround surface(map.source(), -1, {2, 2}, {9, 7});
-    for (double v = 2.0; v <= 7.0; v += 0.125) {
-        for (double u = 2.0; u <= 9.0; u += 0.125) {
-            REQUIRE_THAT(surface.curved_piece(u, v), WithinAbs(100.0 + 3.0 * u - 7.0 * v, 1e-10));
-        }
-    }
-}
-
-TEST_CASE("a curved piece stays near the heights around it", "[detail]") {
-    lm::Field2D<double> board(16, 16, 10.0);
-    lm::Field2D<double> spike(16, 16, 10.0);
-    // The signs of the 25 weights at a cell's centre, which reach the bound there.
-    lm::Field2D<double> worst(16, 16, 10.0);
-    const auto sign = [](int d) { return d == 1 || d == -1 ? -1 : 1; };
-    for (int j = 0; j < 16; ++j) {
-        for (int i = 0; i < 16; ++i) {
-            board(i, j) = (i + j) % 2 == 0 ? 40.0 : -40.0;
-            worst(i, j) = sign(i - 8) * sign(j - 8) > 0 ? 40.0 : -40.0;
-        }
-    }
-    spike(8, 8) = 500.0;
-    double widest = 0.0;
-    for (const DetailMap& map : {rough_map(16, 16, 100.0), dry_map(board), dry_map(spike),
-                                 dry_map(worst)}) {
-        const lm::DetailGround surface(map.source(), -1, {0, 0}, {15, 15});
-        for_points(16, 16, 0.125, [&](double u, double v) {
-            const int i = static_cast<int>(std::floor(u + 0.5));
-            const int j = static_cast<int>(std::floor(v + 0.5));
+TEST_CASE("the base stays within the heights of the 4 x 4 cells around", "[detail]") {
+    DetailMap rough = rough_map(24, 24, 100.0);
+    put_rivers(rough, {river_path({{2, 2}, {21, 21}}), river_path({{2, 12}, {12, 12}})}, 1e5);
+    for (const DetailMap& map : {rough_map(16, 16, 100.0), rough, routed_map(10000.0)}) {
+        const lm::DetailGround surface = over_map(map, -1);
+        for_points(map.ground.nx(), map.ground.ny(), 0.125, [&](double u, double v) {
+            const int i = static_cast<int>(std::floor(u));
+            const int j = static_cast<int>(std::floor(v));
             double low = std::numeric_limits<double>::infinity();
             double high = -low;
-            for (int nj = std::max(j - 2, 0); nj <= std::min(j + 2, 15); ++nj) {
-                for (int ni = std::max(i - 2, 0); ni <= std::min(i + 2, 15); ++ni) {
+            for (int nj = std::max(j - 1, 0); nj <= std::min(j + 2, map.ground.ny() - 1); ++nj) {
+                for (int ni = std::max(i - 1, 0); ni <= std::min(i + 2, map.ground.nx() - 1);
+                     ++ni) {
                     low = std::min(low, map.ground(ni, nj));
                     high = std::max(high, map.ground(ni, nj));
                 }
             }
-            const double b = surface.curved_piece(u, v);
-            const double over = std::max(b - high, low - b);
-            REQUIRE(over <= lm::curved_widening * (high - low) + 1e-9);
-            if (high > low) {
-                widest = std::max(widest, over / (high - low));
-            }
+            REQUIRE(surface.base(u, v) >= low - 1e-5);
+            REQUIRE(surface.base(u, v) <= high + 1e-5);
         });
     }
-    CHECK_THAT(widest, WithinAbs(lm::curved_widening, 1e-12));  // and the bound is reached
+}
+
+TEST_CASE("a square without a link is cut along its higher diagonal", "[detail]") {
+    const DetailMap map = rough_map(24, 24, 100.0);
+    const lm::DetailGround without = over_map(map, -1);
+    for (int j = 0; j < 23; ++j) {
+        for (int i = 0; i < 23; ++i) {
+            const double slash_m = (map.ground(i, j) + map.ground(i + 1, j + 1)) / 2.0;
+            const double back_m = (map.ground(i + 1, j) + map.ground(i, j + 1)) / 2.0;
+            REQUIRE_THAT(without.flow_facets(i + 0.5, j + 0.5),
+                         WithinAbs(std::max(slash_m, back_m), 1e-10));
+            if ((i + j) % 5 != 0) {
+                continue;
+            }
+            // A link that counts in full, along the lower one.
+            DetailMap linked = map;
+            const bool slash = slash_m < back_m;
+            put_rivers(linked,
+                       {{slash ? lm::CellIndex{i, j} : lm::CellIndex{i + 1, j},
+                         slash ? lm::CellIndex{i + 1, j + 1} : lm::CellIndex{i, j + 1}}},
+                       lm::flow_full_cells * 100.0 * 100.0);
+            REQUIRE_THAT(over_cell(linked, -1, i, j).flow_facets(i + 0.5, j + 0.5),
+                         WithinAbs(std::min(slash_m, back_m), 1e-10));
+        }
+    }
+}
+
+TEST_CASE("a stream runs straight from cell to cell", "[detail]") {
+    const double area = lm::stream_full_area_m2;
+    const std::vector<lm::CellIndex> up = river_path({{2, 2}, {22, 22}});
+    const std::vector<lm::CellIndex> down = river_path({{2, 21}, {22, 1}});
+    const std::vector<lm::CellIndex> bent = river_path({{1, 8}, {10, 8}, {22, 20}});
+    DetailMap gorge = gorge_map();
+    put_rivers(gorge, {up}, area);
+    for (const auto& [map, path] :
+         {std::pair{gorge, up}, std::pair{valley_map({down}, 100.0, 30.0, area), down},
+          std::pair{valley_map({bent}, 100.0, 30.0, area), bent}}) {
+        const lm::DetailGround surface = over_map(map, -1);
+        for (std::size_t n = 0; n + 1 < path.size(); ++n) {
+            const lm::CellIndex a = path[n];
+            const lm::CellIndex b = path[n + 1];
+            for (double t = 0.0; t <= 1.0; t += 1.0 / 16.0) {
+                const double u = a.i + t * (b.i - a.i);
+                const double v = a.j + t * (b.j - a.j);
+                CAPTURE(u, v);
+                const double line_m = lm::mix(map.ground(a.i, a.j), map.ground(b.i, b.j), t);
+                REQUIRE_THAT(surface.base(u, v), WithinAbs(line_m, 0.01));
+            }
+        }
+    }
+}
+
+TEST_CASE("away from streams the rounding is whole, on them it is next to none", "[detail]") {
+    const std::vector<lm::CellIndex> row = river_path({{1, 12}, {22, 12}});
+    const auto rounding = [&row](double first_area_m2) {
+        return over_map(valley_map({row}, 100.0, 30.0, first_area_m2), -1);
+    };
+    // Nowhere stream_least_area_m2: the last cell drains 12 times the first's.
+    const lm::DetailGround small = rounding(lm::stream_least_area_m2 / 20.0);
+    const lm::DetailGround full = rounding(lm::stream_full_area_m2);
+    for_points(24, 24, 0.0625, [&](double u, double v) {
+        REQUIRE(small.rounding(u, v) == lm::round_most);
+        const double off = std::hypot(u - std::clamp(u, 1.0, 22.0), v - 12.0);
+        const double h = full.rounding(u, v);
+        if (off == 0.0) {
+            REQUIRE(h == lm::round_least);
+        } else if (off > lm::stream_reach) {
+            REQUIRE(h == lm::round_most);
+        } else {
+            REQUIRE_THAT(h, WithinAbs(lm::round_most * lm::smooth_step(off / lm::stream_reach),
+                                      1e-12));
+        }
+    });
+    // Between the two areas it falls downstream, and rises away from the link.
+    const lm::DetailGround growing = rounding(lm::stream_least_area_m2);
+    CHECK(growing.rounding(1.0, 12.0) == lm::round_most);
+    CHECK(growing.rounding(21.9, 12.0) == lm::round_least);
+    int between = 0;
+    for (double u = 1.0; u < 21.9; u += 0.0625) {
+        const double h = growing.rounding(u, 12.0);
+        REQUIRE(growing.rounding(u + 0.0625, 12.0) <= h);
+        REQUIRE(growing.rounding(u, 12.2) >= h);
+        between += h > lm::round_least && h < lm::round_most ? 1 : 0;
+    }
+    CHECK(between > 200);
+    // On large cells no stream is whole before its link cuts its square: a cell's area is here
+    // over stream_full_area_m2.
+    const DetailMap large = valley_map({row}, 800.0, 30.0, 800.0 * 800.0);
+    CHECK(over_map(large, -1).rounding(1.0, 12.0) == lm::round_most);
+    CHECK(over_map(large, -1).rounding(21.0, 12.0) == lm::round_least);
+    // A stream reaches its water whole.
+    const lm::DetailGround mouth = over_map(mouth_map(), -1);
+    CHECK(mouth.rounding(6.0, 13.0) == lm::round_least);
+    CHECK(mouth.rounding(5.25, 13.0) == lm::round_least);
+}
+
+TEST_CASE("the base is the mean of the facets over its rounding", "[detail]") {
+    DetailMap rough = rough_map(24, 24, 100.0);
+    put_rivers(rough, {river_path({{2, 2}, {21, 21}}), river_path({{2, 12}, {12, 12}})}, 6e4);
+    const lm::DetailGround surface = over_map(rough, -1);
+    lm::Xoshiro256ss rng(41);
+    int partly = 0;
+    for (int k = 0; k < 400; ++k) {
+        const double u = 1.0 + 21.0 * rng.uniform01();
+        const double v = 1.0 + 21.0 * rng.uniform01();
+        const double h = surface.rounding(u, v);
+        partly += h < lm::round_most ? 1 : 0;
+        constexpr int n = 80;
+        double sum = 0.0;
+        for (int b = 0; b < n; ++b) {
+            for (int a = 0; a < n; ++a) {
+                sum += surface.flow_facets(u + ((2 * a + 1.0) / n - 1.0) * h,
+                                           v + ((2 * b + 1.0) / n - 1.0) * h);
+            }
+        }
+        REQUIRE_THAT(surface.base(u, v), WithinAbs(sum / (n * n), 0.01));
+    }
+    CHECK(partly > 20);
+}
+
+TEST_CASE("the base has no step", "[detail]") {
+    constexpr double apart = 1e-7;
+    DetailMap rough = rough_map(24, 24, 100.0);
+    put_rivers(rough, {river_path({{2, 2}, {21, 21}}), river_path({{2, 12}, {12, 12}}),
+                       river_path({{21, 3}, {12, 12}})},
+               5e4);
+    for (const DetailMap& map : {rough, gorge_map(), mouth_map(), routed_map(10000.0)}) {
+        const lm::DetailGround surface = over_map(map, -1);
+        const double u_end = map.ground.nx() - 1.0;
+        const double v_end = map.ground.ny() - 1.0;
+        lm::Xoshiro256ss rng(42);
+        const auto check = [&](double u, double v) {
+            const double turn = 6.283185307179586 * rng.uniform01();
+            const double du = apart / 2.0 * std::cos(turn);
+            const double dv = apart / 2.0 * std::sin(turn);
+            if (std::min(u, v) < 0.5 || u > u_end - 0.5 || v > v_end - 0.5) {
+                return;
+            }
+            CAPTURE(u, v, turn);
+            REQUIRE(std::abs(surface.base(u + du, v + dv) - surface.base(u - du, v - dv)) < 1e-4);
+        };
+        for (int k = 0; k < 20000; ++k) {
+            const double u = rng.uniform01() * u_end;
+            const double v = rng.uniform01() * v_end;
+            check(u, v);
+            // The lines between centres, the cells' borders and both diagonals, where the links
+            // lie, and at the middle of two links of one cell the nearest one changes.
+            const double line = std::floor(2.0 * u) / 2.0;
+            check(line, v);
+            check(v, line);
+            const double part = v - std::floor(v);
+            check(std::floor(u) + part, v);
+            check(std::floor(u) + 1.0 - part, v);
+            check(std::floor(u) + part, std::floor(v) + part / 2.0);
+        }
+    }
+}
+
+TEST_CASE("a source without receivers has no links", "[detail]") {
+    DetailMap map = gorge_map();
+    map.rivers.reset();
+    const lm::DetailGround surface = over_map(map, -1);
+    for_points(24, 24, 0.125, [&](double u, double v) {
+        REQUIRE(surface.rounding(u, v) == lm::round_most);
+    });
+    for (int i = 0; i < 23; ++i) {
+        REQUIRE_THAT(surface.flow_facets(i + 0.5, i + 0.5),
+                     WithinAbs((map.ground(i + 1, i) + map.ground(i, i + 1)) / 2.0, 1e-10));
+    }
 }
 
 TEST_CASE("roughness follows the rock, the sediment and the slope", "[detail]") {
@@ -303,42 +414,6 @@ TEST_CASE("every octave has a mean of 0 over every cell", "[detail]") {
         for (int i = 0; i < 24; ++i) {
             check(wet, -4, i, j);
         }
-    }
-}
-
-TEST_CASE("the surface keeps the mean of every cell of a dry map", "[detail]") {
-    const DetailMap fine = rough_map(24, 24, 12.5);
-    for (int level = -1; level >= lm::detail_finest_level(12.5); --level) {
-        for (int j = 0; j < 24; ++j) {
-            for (int i = 0; i < 24; ++i) {
-                check_mean(fine, level, i, j);
-            }
-        }
-    }
-    const DetailMap rough = rough_map(24, 24, 100.0);
-    for (int level = -1; level >= lm::detail_finest_level(100.0); --level) {
-        for (const lm::CellIndex at : nine_cells) {
-            check_mean(rough, level, at.i, at.j);
-        }
-    }
-}
-
-TEST_CASE("the surface keeps the means of a simulated map", "[detail]") {
-    for (const double years : {0.0, 10000.0}) {
-        const DetailMap map = check_map(years);
-        int checked = 0;
-        for (int j = 0; j < 64; j += 5) {
-            for (int i = 0; i < 64; i += 5) {
-                if (map.wet_within(i, j, 2)) {
-                    continue;  // "a shore keeps the mean of every cell that is not held"
-                }
-                ++checked;
-                for (int level = -1; level >= -4; --level) {
-                    check_mean(map, level, i, j);
-                }
-            }
-        }
-        CHECK(checked > 20);
     }
 }
 
@@ -528,60 +603,6 @@ TEST_CASE("the ground has no step beside water", "[detail][shores]") {
     }
 }
 
-TEST_CASE("a shore keeps the mean of every cell that is not held", "[detail][shores]") {
-    int maps_with_free_shore_cells = 0;
-    for (const DetailMap& map : shore_maps()) {
-        CAPTURE(map.ground.nx(), map.ground.dx(), map.world.seed);
-        const bool large = map.ground.nx() > 24;
-        int dry = 0;
-        int wet = 0;
-        for (const int level : {-2, -4, -6}) {
-            // The finest level takes 16 000 points a cell.
-            const int step = (large ? 3 : 1) * (level == -6 ? 3 : 1);
-            for (int j = 0; j < map.ground.ny(); j += step) {
-                for (int i = 0; i < map.ground.nx(); i += step) {
-                    if (!map.wet_within(i, j, 1)) {
-                        continue;
-                    }
-                    const lm::DetailGround surface = over_cell(map, level, i, j);
-                    bool held = is_held(surface, i, j);
-                    if (held) {
-                        continue;
-                    }
-                    const double mean =
-                        mean_over_cell(i, j, pieces_of(level), [&](double u, double v) {
-                            const double ground = surface.at(u, v).ground_m;
-                            held = held || ground != surface.free_ground(u, v);
-                            return ground;
-                        });
-                    // DEEP WATER takes the mean from wet cells beside land, and no others. Where
-                    // these few points miss a change, the mean shows it.
-                    bool changed = false;
-                    for_points(4, 4, 0.5, [&](double a, double b) {
-                        const double u = i - 0.45 + 0.3 * a;
-                        const double v = j - 0.45 + 0.3 * b;
-                        changed = changed ||
-                                  surface.smooth_ground(u, v) != surface.curved_piece(u, v);
-                    });
-                    const bool is_dry = !is_wet(map, {i, j});
-                    if (changed) {
-                        REQUIRE(map.dry_within(i, j, 1));
-                    }
-                    if (!held && (is_dry || !changed)) {
-                        REQUIRE_THAT(mean, WithinAbs(map.ground(i, j), 1e-9));
-                        ++(is_dry ? dry : wet);
-                    }
-                }
-            }
-        }
-        CHECK(wet > 10);
-        maps_with_free_shore_cells += dry > 10 ? 1 : 0;
-    }
-    // On the other three every shore cell is held: the one of 12.5 m cells is all cliffs, and
-    // on shallow_margin_map and low_bench_map the ground dips below the lake.
-    CHECK(maps_with_free_shore_cells == 7);
-}
-
 TEST_CASE("deep water beside land is drawn shallower than its cells", "[detail][shores]") {
     for (const double dx : {100.0, 25.0}) {
         const DetailMap map = delta_front_map(dx, 55.0);
@@ -603,18 +624,7 @@ TEST_CASE("deep water beside land is drawn shallower than its cells", "[detail][
     }
 }
 
-TEST_CASE("deep water beside land makes no step and no crease", "[detail][shores]") {
-    // The slope per cell at distance 0 from eight heights h apart, exact up to degree 7.
-    constexpr double h = 0.0625;
-    const auto slope_from = [](auto height) {
-        constexpr std::array<double, 8> weights = {-363.0 / 140.0, 7.0,  -21.0 / 2.0, 35.0 / 3.0,
-                                                   -35.0 / 4.0, 21.0 / 5.0, -7.0 / 6.0, 1.0 / 7.0};
-        double sum = 0.0;
-        for (std::size_t k = 0; k < weights.size(); ++k) {
-            sum += weights[k] * height(static_cast<double>(k) * h);
-        }
-        return sum / h;
-    };
+TEST_CASE("deep water beside land makes no step", "[detail][shores]") {
     for (const DetailMap& map : {wet_map(24, 24, 100.0), delta_front_map(100.0, 55.0),
                                  delta_front_map(25.0, 55.0)}) {
         const lm::DetailGround surface = over_map(map, -1);
@@ -624,13 +634,7 @@ TEST_CASE("deep water beside land makes no step and no crease", "[detail][shores
             const auto height = [&](double t) {
                 return surface.smooth_ground(u + t * along.x, v + t * along.y);
             };
-            constexpr double near_side = -1e-13;
             REQUIRE_THAT(height(-1e-9), WithinAbs(height(0.0), 1e-4));
-            REQUIRE_THAT(slope_from(height),
-                         WithinAbs(-slope_from([&](double t) {
-                                       return height(t == 0.0 ? near_side : -t);
-                                   }),
-                                   1e-7));
             const double w = surface.land_weight(u, v);
             mixed += w > 0.0 && w < 1.0 ? 1 : 0;
         };
@@ -652,10 +656,10 @@ TEST_CASE("deep water beside land makes no step and no crease", "[detail][shores
 }
 
 TEST_CASE("only deep water beside land changes the ground", "[detail][shores]") {
-    // B and the octaves, as free_ground adds them.
+    // The base and the octaves, as free_ground adds them.
     constexpr int level = -3;
     const auto without = [](const lm::DetailGround& surface, double u, double v) {
-        double ground = surface.curved_piece(u, v);
+        double ground = surface.base(u, v);
         for (int octave = -2; octave >= level; --octave) {
             ground += surface.octave(octave, u, v);
         }
@@ -711,7 +715,7 @@ TEST_CASE("low land beside deep water is not drawn as mounds", "[detail][shores]
     constexpr std::array<const char*, 4> places = {"front", "cape", "bay", "lake"};
     for (const double dx : {100.0, 25.0}) {
         const DetailMap map = delta_front_map(dx, 55.0);
-        // How far the curved pieces of z alone rise: what the map has to show.
+        // How far the base of z alone falls below the land: what the map has to show.
         std::array<double, places.size()> without = {};
         for (const int level : {-1, -3, -5}) {
             CAPTURE(dx, level);
@@ -723,14 +727,16 @@ TEST_CASE("low land beside deep water is not drawn as mounds", "[detail][shores]
                         continue;
                     }
                     double highest = -std::numeric_limits<double>::infinity();
+                    double lowest = -highest;
                     for (int nj = j - 1; nj <= j + 1; ++nj) {
                         for (int ni = i - 1; ni <= i + 1; ++ni) {
                             if (map.dry_within(ni, nj, 0)) {
                                 highest = std::max(highest, map.ground(ni, nj));
+                                lowest = std::min(lowest, map.ground(ni, nj));
                             }
                         }
                     }
-                    double& rise = without[i >= 15             ? 3u
+                    double& fall = without[i >= 15             ? 3u
                                            : j >= 2 && j < 7   ? 1u
                                            : j >= 9 && j < 14 ? 2u
                                                                : 0u];
@@ -740,7 +746,7 @@ TEST_CASE("low land beside deep water is not drawn as mounds", "[detail][shores]
                             const double v = std::max(j - 0.5 + static_cast<double>(b) / per_cell, 0.0);
                             CAPTURE(u, v);
                             REQUIRE(surface.at(u, v).ground_m <= highest + 3.0);
-                            rise = std::max(rise, surface.curved_piece(u, v) - highest);
+                            fall = std::max(fall, lowest - surface.base(u, v));
                         }
                     }
                 }
@@ -795,9 +801,9 @@ TEST_CASE("a higher lake nearby raises no ground beside a lower water", "[detail
     for (const int level : {-1, -3, -6}) {
         const lm::DetailGround surface = over_map(map, level);
         int below = 0;
-        // From the coast's shore cells to the cells between, where only the sea is near.
+        // From the coast to the cells between, where only the sea is near.
         for (double v = 0.0; v <= 15.0; v += 0.0625) {
-            for (double u = 5.0; u <= 6.0; u += 0.0625) {
+            for (double u = 4.0; u <= 6.0; u += 0.0625) {
                 const double free = surface.free_ground(u, v);
                 REQUIRE(surface.at(u, v).ground_m <= std::max(free, 0.0));
                 below += free < 0.0 ? 1 : 0;

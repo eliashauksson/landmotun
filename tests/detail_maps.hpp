@@ -208,7 +208,7 @@ inline DetailMap steep_bank_map() {
     return map;
 }
 
-// A lake at 30 m, 2 m deep, with a ring of cells around it that are 0.2 m deep and so
+// A lake at 30 m, 2 m deep, with a ring two cells wide around it that is 0.2 m deep and so
 // drawn as dry, in ground a few metres higher.
 inline DetailMap shallow_margin_map() {
     lm::Xoshiro256ss rng(22);
@@ -217,25 +217,25 @@ inline DetailMap shallow_margin_map() {
         z = 30.5 + 8.0 * rng.uniform01();
     }
     DetailMap map = dry_map(std::move(ground));
-    for (int j = 4; j < 11; ++j) {
-        for (int i = 4; i < 11; ++i) {
-            const bool ring = i == 4 || i == 10 || j == 4 || j == 10;
+    for (int j = 3; j < 12; ++j) {
+        for (int i = 3; i < 12; ++i) {
+            const bool ring = i <= 4 || i >= 10 || j <= 4 || j >= 10;
             put_lake(map, i, j, 30.0, ring ? 0.2 : 2.0);
         }
     }
     return map;
 }
 
-// A lake of 8 x 6 cells at 30 m, 2 m deep, in a ring of dry cells 0.1 to 0.4 m above it, with
-// ground 6 to 9 m higher behind. The curved pieces dip below the lake along the ring, so its
+// A lake of 8 x 6 cells at 30 m, 2 m deep, in a ring of dry cells, two wide, 1 to 5 cm above
+// it, with ground 6 to 9 m higher behind. The base dips below the lake along the ring, so its
 // shores are held: straight for 6 and 8 cells, with four right-angled corners.
 inline DetailMap low_bench_map() {
     lm::Xoshiro256ss rng(24);
     lm::Field2D<double> ground(18, 16, 100.0);
     for (int j = 0; j < 16; ++j) {
         for (int i = 0; i < 18; ++i) {
-            const bool ring = i >= 4 && i < 14 && j >= 4 && j < 12;
-            ground(i, j) = ring ? 30.1 + 0.3 * rng.uniform01() : 36.0 + 3.0 * rng.uniform01();
+            const bool ring = i >= 3 && i < 15 && j >= 3 && j < 13;
+            ground(i, j) = ring ? 30.01 + 0.04 * rng.uniform01() : 36.0 + 3.0 * rng.uniform01();
         }
     }
     DetailMap map = dry_map(std::move(ground));
@@ -250,7 +250,7 @@ inline DetailMap low_bench_map() {
 // Sandy delta land, 1.4 to 1.9 m high, beside sea that is depth_m deep: from south to north a
 // straight front, a cape, a bay and the front again. In the north-east a lake at 40 m, its bed
 // depth_m below that, in flat land 0.4 to 0.9 m above it. That land is so wide, and the lake so
-// high, that no curved piece beside the one water reads the land or the level of the other.
+// high, that no base beside the one water reads the land or the level of the other.
 inline DetailMap delta_front_map(double dx, double depth_m) {
     constexpr double lake_level_m = 40.0;
     DetailMap map = dry_map(lm::Field2D<double>(24, 24, dx));

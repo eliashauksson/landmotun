@@ -648,44 +648,6 @@ TEST_CASE("a patch with no quads on the map is refused", "[detail][tile]") {
     CHECK(same_values(vertex(last, 5, patch_quads).next, vertex(last, 5, 20).next));
 }
 
-TEST_CASE("the mean of a tile's vertices nears the cell's height", "[detail][tile]") {
-    const DetailMap map = rough_map(24, 24, 100.0);
-    const lm::DetailSource source = map.source();
-    for (int level = -1; level >= -7; --level) {
-        std::map<std::pair<int, int>, lm::Tile> tiles;
-        const auto ground = [&](int kx, int ky) {
-            const std::pair<int, int> at{kx / patch_quads, ky / patch_quads};
-            auto found = tiles.find(at);
-            if (found == tiles.end()) {
-                found = tiles.emplace(at, lm::make_tile(source, {level, at.first, at.second})).first;
-            }
-            return vertex(found->second, kx % patch_quads, ky % patch_quads).own.ground_m;
-        };
-        const int per_cell = 1 << -level;
-        double worst = 0.0;
-        for (const int j : {3, 12, 20}) {
-            for (const int i : {3, 12, 20}) {
-                // The trapezoid rule on the vertices from border to border.
-                double sum = 0.0;
-                for (int b = 0; b <= per_cell; ++b) {
-                    for (int a = 0; a <= per_cell; ++a) {
-                        const double weight = (a == 0 || a == per_cell ? 0.5 : 1.0) *
-                                              (b == 0 || b == per_cell ? 0.5 : 1.0);
-                        sum += weight * ground(i * per_cell - per_cell / 2 + a,
-                                               j * per_cell - per_cell / 2 + b);
-                    }
-                }
-                worst = std::max(worst, std::abs(sum / (per_cell * per_cell) - map.ground(i, j)));
-            }
-        }
-        UNSCOPED_INFO("level " << level << ": a cell's vertex mean is off by up to " << worst
-                               << " m");
-        if (level == -7) {
-            CHECK(worst < 0.05);
-        }
-    }
-}
-
 TEST_CASE("lmcli tile writes the library's bits", "[detail][tile]") {
     const DetailMap map = routed_map(0.0);  // with rock layers, so from a snapshot
     const std::filesystem::path dir = LM_TEST_TMP_DIR;

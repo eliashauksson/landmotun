@@ -4,8 +4,11 @@
 add_library(lm_detail STATIC
     channels.cpp
     channels.hpp
+    flow_base.cpp
+    flow_base.hpp
     ground.cpp
     ground.hpp
+    near_lists.hpp
     tile.cpp
     tile.hpp
     tile_cache.cpp

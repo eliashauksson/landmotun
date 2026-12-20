@@ -108,8 +108,9 @@ inline DetailMap valley_map(const std::vector<std::vector<lm::CellIndex>>& paths
 }
 
 // A deep valley along the diagonal: the river drops 8 m a cell between walls 60 m above it one
-// cell away. Its river cells touch at corners only, so the free ground has a pit at every one
-// and a saddle between (docs/plans/s47-plan.md, "Part 2, second round").
+// cell away. Its river cells touch at corners only, so a base that did not follow the flow
+// would have a pit at every one and a saddle between (docs/plans/s47-plan.md, "Part 2, second
+// round").
 inline DetailMap gorge_map() {
     constexpr int n = 24;
     lm::Field2D<double> ground(n, n, 100.0);

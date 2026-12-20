@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <initializer_list>
 #include <limits>
 #include <optional>
@@ -25,11 +26,6 @@ struct Piece {
     double half_width;
     double depth_m;
 };
-
-CellIndex cell_of(const DetailSource& source, std::size_t k) {
-    const std::size_t nx = static_cast<std::size_t>(source.ground->nx());
-    return {static_cast<int>(k % nx), static_cast<int>(k / nx)};
-}
 
 // The level that the river of a cell runs at.
 double river_bed_m(const DetailSource& source, std::size_t k) {
@@ -162,8 +158,7 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
     if (pieces.empty()) {
         return parts;
     }
-    const SourceWindow window(source, {around.first.i - 2, around.first.j - 2},
-                              {around.last.i + 2, around.last.j + 2});
+    const SourceWindow window(source, around.first, around.last);
     parts.reserve(pieces.size() * river_line_parts);
     for (const Piece& piece : pieces) {
         vec2 start = piece.line.from;
@@ -230,16 +225,7 @@ Channels::Channels(const DetailSource& source, CellIndex first, CellIndex last)
             }
         }
     };
-    near_start_.assign(static_cast<std::size_t>(width * (last.j - first.j + 1)) + 1, 0);
-    for_reached([&](std::size_t n, std::size_t) { ++near_start_[n + 1]; });
-    for (std::size_t n = 1; n < near_start_.size(); ++n) {
-        near_start_[n] += near_start_[n - 1];
-    }
-    near_.resize(near_start_.back());
-    std::vector<std::uint32_t> next(near_start_.begin(), near_start_.end() - 1);
-    for_reached([&](std::size_t n, std::size_t k) {
-        near_[next[n]++] = static_cast<std::uint32_t>(k);
-    });
+    near_ = NearLists(static_cast<std::size_t>(width * (last.j - first.j + 1)), for_reached);
 }
 
 ChannelPull Channels::at(double u, double v) const {
@@ -255,27 +241,21 @@ ChannelPull Channels::at(double u, double v) const {
     double weights = 0.0;
     double beds = 0.0;
     double rises = 0.0;
-    double nearest = channel_reach;  // the least e
-    for (std::uint32_t k = near_start_[n]; k < near_start_[n + 1]; ++k) {
-        const Part& part = parts_[near_[k]];
-        const vec2 from_start{u - part.start.x, v - part.start.y};
-        const double t = std::clamp(
-            (from_start.x * part.along.x + from_start.y * part.along.y) * part.per_length_squared,
-            0.0, 1.0);
-        const double away_x = from_start.x - t * part.along.x;
-        const double away_y = from_start.y - t * part.along.y;
-        const double distance_squared = away_x * away_x + away_y * away_y;
+    for (const std::uint32_t k : near_.of(n)) {
+        const Part& part = parts_[k];
+        const auto [t, distance_squared] = nearest_on(part.along, part.per_length_squared,
+                                                      u - part.start.x, v - part.start.y);
         if (distance_squared >= part.reach_squared) {
             continue;
         }
         const double distance = std::sqrt(distance_squared);
-        const double beyond = std::max(distance - part.half_width, 0.0);  // e
+        const double beyond = std::max(distance - part.half_width, 0.0);  // e_i
         const double w = channel_reach / std::max(beyond, channel_least_distance) - 1.0;
         double bed_m = part.bed_m + t * part.bed_change_m;
         weights += w * w;
         beds += w * w * bed_m;
         rises += w * w * (part.rise_m + t * part.rise_change_m);
-        nearest = std::min(nearest, beyond);
+        pull.beyond = std::min(pull.beyond, beyond);
         if (beyond < channel_bank_reach) {
             if (distance < part.half_width) {
                 const double across = distance / part.half_width;
@@ -291,7 +271,6 @@ ChannelPull Channels::at(double u, double v) const {
         pull.near = true;
         pull.bed_m = beds / weights;
         pull.rise_m = rises / weights;
-        pull.x = nearest / channel_reach;
     }
     return pull;
 }
