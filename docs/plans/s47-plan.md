@@ -2,8 +2,9 @@
 
 Planned by: Fable, 2026-12-19 (the effort was not read in the session, `model-workflow.md` sets high; no advisor)
 Approved by user: 2026-12-19
+Part 2 corrected by: Fable, 2026-12-20 (the effort was not read in the session; no advisor), approved by the user that day: "Part 2, second round" below
 
-Two execute sessions, agreed with the user. **Part 1** (the river line and the paint on it) ends with the user's look and a commit on the step branch. **Part 2** (the ground) ends with the user's look, then checks 1 to 8 once. If Part 2 runs out, THE CUT is dropped before THE MOVE (Approach).
+Three execute sessions: two agreed with the user at first, and a third for Part 2's second round, which holds wherever it and the text above it differ. **Part 1** (the river line and the paint on it) ends with the user's look and a commit on the step branch. **Part 2** (the ground) ends with the user's look, then checks 1 to 8 once. If Part 2 runs out, THE CUT is dropped before THE MOVE (Approach).
 
 ## Goal
 
@@ -103,18 +104,26 @@ in river_line_parts parts. Along it, with rr the receiver of r:
   D      = min(channel_depth_coefficient_m * (Q of c)^channel_depth_exponent,
                channel_most_depth_m)
 h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
-A part's h, between its ends, and its offset o are straight along it:
-  o      = h - G at each end of the part
+A part's h is straight along it, between its ends, and so is its rise:
+  W      = the lower of G at the two points channel_reach beyond the channel's edge, at
+           right angles to the part on either side, at each end of the part
+  rise   = max(W - h, 0)
 
 For a point, each part i has its nearest point, t_i along it, the distance d_i to it in
 cells, and e_i = max(d_i - a_i, 0), the distance beyond the channel's edge.
 
-THE MOVE, over the parts with e_i < channel_reach:
+THE MOVE (second round), over the parts with e_i < channel_reach:
   w_i    = (channel_reach / max(e_i, channel_least_distance) - 1)^2
-  moved  = S + (sum of w_i o_i(t_i) / sum of w_i) (1 - x^2)^2,   x = least e_i / channel_reach
-and moved = S where no part is that near. On a line the ground comes to h at the parts'
-ends, and the valley keeps its shape: the whole cross-section goes up or down with its
-bottom, less and less out to channel_reach.
+  H      = sum of w_i h_i(t_i) / sum of w_i            the bed beside the point
+  R      = sum of w_i rise_i(t_i) / sum of w_i
+  x      = least e_i / channel_reach,    f = (x^2 (3 - 2 x))^2
+  moved  = H + R x (1 - f) + (S - H) f
+and moved = S where no part is that near. At the channel's edge the ground is the bed. From
+there it rises evenly towards the valley's lower side, and it is the free ground from
+channel_reach on, with no step or crease there. S counts for little near the line (f is
+0.01 at x = 0.2 and 0.25 at 0.5): in a valley along the diagonal B has a pit at every river
+cell and a saddle between. On a plain R is 0 and the ground is level with the bed, with no
+banks.
 
 THE CUT, over the parts with e_i < channel_bank_reach:
   bed_i  = h_i(t_i) - channel_middle_depth D_i (1 - (d_i / a_i)^2) where d_i < a_i,
@@ -126,13 +135,15 @@ parabola of mean depth D; a lower channel beside it cuts into it, never the othe
 SHORES then holds C where it held S.
 ```
 
-SHORES, THE SURFACE, LEVELS and THE MEAN are reworded for C in place of S: a cell is HELD if its ground differs from C; a vertex still has the same ground on every level below 0, since the move and the cut are of the place and of S alone; the mean holds on a dry cell that is not HELD and has no part within `channel_reach` of it.
+The first round's THE MOVE (`moved = S + offset`, with `o = h - G` at the parts' ends) is in `git show 6440709:docs/plans/s47-plan.md` and in the code as committed; why it failed is under "Part 2, second round".
+
+SHORES, THE SURFACE, LEVELS and THE MEAN are reworded for C in place of S: a cell is HELD if its ground differs from C; a vertex still has the same ground on every level below 0, since the move and the cut are of the place and of S alone (W is taken from G, which is of no level); the mean holds on a dry cell that is not HELD and has no part within `channel_reach` of it.
 
 Constants in `ground.hpp`, each with its source or "no source":
 
 ```cpp
 inline constexpr double channel_least_area_m2 = 1e6;        // the user's choice
-inline constexpr double channel_reach = 0.6;                // cells beyond the edge; no source
+inline constexpr double channel_reach = 1.0;                // cells beyond the edge; no source (0.6 at first)
 inline constexpr double channel_bank_reach = 0.1;           // cells; no source
 inline constexpr double channel_bank_slope = 0.5;           // no source
 inline constexpr double channel_least_distance = 1e-9;      // cells: keeps w finite
@@ -142,7 +153,7 @@ inline constexpr double channel_middle_depth = 1.5;         // of the mean: a pa
 inline constexpr double channel_most_depth_m = 10.0;        // the law at about 10 000 m^3/s
 ```
 
-Why these shapes: the weights make a point on a line take that line's own offset, and blend lines that come close (junctions, the inside of a bend) without a step; straight parts, not the curve, because the nearest point of a straight part moves without a jump; the banks' reach is short because the move already brings the ground within a median of 0.24 m of the bed between a part's ends (2.7 m at most).
+Why these shapes: the weights make a point on a line take that line's own bed, and blend lines that come close (junctions, the inside of a bend) without a step; straight parts, not the curve, because the nearest point of a straight part moves without a jump; the banks' reach is short because near the line the move has already built the ground from the bed.
 
 ### Alternatives dropped
 
@@ -187,7 +198,7 @@ Not changed: `src/sim`, `src/io`, `shaders/terrain.vert`, `shaders/map.frag`, `s
 - **Bit for bit as before:** every `DetailSource` without receivers (all existing detail tests and shading scenes); with them, every point with no part within `channel_reach`; levels 0 and up but for the paint.
 - **Units:** piece points, `a`, `d`, `e` and the two reaches are in cells; `h`, `o`, `D`, beds and banks in metres; `channel_bank_slope` is metres per metre, hence `dx e_i`.
 - **The paint:** a straight run gives the same line as before between the middles of its steps; what changes is the first half cell of a river and every bend.
-- **Rounding:** `w` is at most `(0.6 / 1e-9)^2`, finite; the sums are of at most some tens of terms. The weights' ratio is an average of the `o_i`, so `moved` stays between `S` plus the least and the most offset, which `channel_range` relies on. `D` uses `std::pow`, and `a` the width law's: the last bits may differ between maths libraries, as the roughness does through `std::hypot`. REPRODUCIBLE's text says so.
+- **Rounding:** `w` is at most `(0.6 / 1e-9)^2`, finite; the sums are of at most some tens of terms. `H` and `R` are averages of the `h_i` and the rises, and `moved` lies between `S` and `H + R x`, so within the free ground's range and the parts' range from `h - 1.5 D` to `h + rise`, which `channel_range` relies on (second round). `D` uses `std::pow`, and `a` the width law's: the last bits may differ between maths libraries, as the roughness does through `std::hypot`. REPRODUCIBLE's text says so.
 - **The bed never rises** by more than the fill leaves: on a line `C` is at most `bed_i`, and at least it unless a lower part's bank cuts in.
 - **Budgets:** a tile at most 1 ms on one thread (0.15 to 0.53 ms now), measured with `lmcli detail` on a box full of rivers and on one without; frame times at 1024² and 4096² at most 16.7 ms in every pose of `--frame-times`, with rivers shown; tile memory unchanged (say so); pictures a second of a run close up, against S46d's table.
 
@@ -241,6 +252,90 @@ Part 2, `tests/test_detail_channels.cpp`. Maps in `tests/detail_maps.hpp`, each 
 - The cells' mesh and its triangles' diagonal (level 0's hump); the 2D map's rivers.
 - Making up for the mean; any feedback into the simulation; config keys.
 - Rivers on plains that run side by side, and channels that jump below a filled lake: both come from the routing.
+
+## Part 2, second round (planned 2026-12-20)
+
+Part 2 was built as planned and stopped at the user's look (Execute notes, Part 2). This section has the cause, the corrected rule's trial and what the third execute session changes. Throwaway files of the plan session are in gitignored `out/s47/deep/`: `dump.cpp` (rasters of G, S, moved, C and the ground of a box, and its parts; a last argument multiplies the areas), `look.py`, `cross.py`, `fine.py` (the cause), `fix.py`, `wide.py`, `vee.py` (the rules tried), `beside.py` (the measure of change 5 below), `render.py` and `all.py` (the pictures).
+
+### The cause (measured)
+
+World: `out/s47/deep/w512.lmsnap`, made with the Execute notes' command; its elevation range is the screenshot's (-782.3 to 845.8 m). The place is cell (273, 273): a river of 2 km² (channel 1.2 to 3.6 m wide, 0.1 to 0.24 m deep) that runs 9 cells along the diagonal, dropping 8 to 13 m a cell, between walls 60 m higher one cell away.
+
+1. **In a diagonal valley the free ground is not a valley.** All four neighbours of a river cell are wall cells, so the curved pieces make a pit at every river cell and a saddle at every corner between two. On the river's line the free ground is 32 m below the bed at each centre and 10 m above it at each corner: it swings 42 m per cell (55 m in the next valley). This was there before the channels (`STATUS.md`, Open questions, "For S47").
+2. **Fins and the raised strip: the first THE MOVE took its offset only at the parts' ends.** Between the ends of a part (a quarter of a step) the free ground is curved by up to 6.5 m, so the moved ground is that far off the bed there. THE CUT hides it within 10 m of the channel; beyond, there is a hump or a hollow per part, four a cell, with a crease where the nearest part changes. 10 m beside the line the ground is 3.5 m below to 7.9 m above the bed (128 x 128 cells: 15.8 % of such points over 0.5 m below, 13.1 m at worst).
+3. **Scallops and ribs: the offset of the line was spread sideways onto ground that swings differently.** 35 m beside the line the ground is 14 m above the bed opposite a centre and 24 m opposite a corner; the pits' rest is the scallops.
+4. **The ribs further out are older.** From 0.6 cells out the ground is the same with and without channels (47 m against 73 m above the bed at 0.7 cells).
+
+A picture from low down made from the dumped ground shows the same fins and scallops as the user's screenshot (`out/s47/deep/render-c.png`, "as built").
+
+### Decided by the user, 2026-12-20: the rule from 1 km², the base surface later
+
+The user asked whether the grid pattern itself should go, so that the river fault goes with it. Tried on the same world (`out/s47/deep/all.png`, from above, 40 cells; the corrected rule with a lower least area):
+
+- **From 0.05 km²** (the simulation's river cells, `channel_area_m2`): the pits and saddles go from most small valleys, but the valleys' heads get round hollows, the walls' ribs stay, and 43.8 % of the cells have their mean moved by over 0.05 m (15.4 % from 1 km² in that box of 56 x 56 cells).
+- **For every cell:** hillsides get a herringbone of flow lines and 99.7 % of the cells lose their mean.
+- **Why the free ground cannot simply be mended:** the pits come from the mean rule (a river cell's height is its bed and its four neighbours are walls), the saddles from the square grid (two river cells on a diagonal touch at a corner, which any surface made along rows and columns averages with the two wall cells; without the mean rule humps of about 30 m stay, as level 0 has them). Only a surface that knows where the valley runs removes both. And with such a surface the ground must still be brought to the bed along the line (a median of 3.2 m below it in all valleys, Goal).
+
+So Part 2 goes on with the corrected rule from 1 km² (decision 4 stands). **A base surface that follows the flow directions**, in place of the curved pieces of S46, is to be drafted as a step after S47 in a plan session of its own, with a prototype first; nothing of it is tried.
+
+### The corrected rule, tried
+
+The rule is THE MOVE (second round) in Approach, with `channel_reach = 1.0`. THE CUT, the pieces, `h`, `a`, `D`, SHORES and the rule at water (Execute notes, Part 2) are unchanged.
+
+Tried in Python on rasters of S and G dumped from the built code, 1.6 m apart in the valley and 6.25 m on 128 x 128 cells (209..337), with THE CUT as built. "Change" is how much ground minus bed differs between neighbouring points, an eighth of a part apart.
+
+| 128 x 128 cells | as built | corrected |
+|---|---|---|
+| 0.1 cells beside a line: over 0.5 m below the bed | 15.8 %, lowest -13.1 m | 0 %, lowest -0.2 m |
+| 0.3 cells beside: over 0.5 m below | 4.5 %, lowest -27.4 m | 0.05 % (34 of 75 458), lowest -1.1 m |
+| change along a part at 0.1 / 0.3 cells, most | 3.8 / 4.3 m | 0.8 / 1.4 m |
+| slope within 0.25 cells: median, 99.9 % | 0.18, 1.17 | 0.22, 1.31 |
+| slope 0.5 to 1 cells: median, 99.9 % | 0.44, 2.06 | 0.41, 1.92 |
+| cells whose mean moves by over 0.05 m / 1 m | 17.0 / 10.4 % | 20.6 / 12.7 % |
+| a cell's mean moves by | -4.4 to +11.1 m | -11.5 to +25.0 m |
+
+In the valley itself: 10 m beside the line the ground is 5.3 to 9.5 m above the bed (as built -3.5 to +7.9), 30 m beside 17.3 to 27.7 m; change along a part at most 0.28 m (3.0). Pictures: `out/s47/deep/render-c.png` (from low down: as built, a level floor, corrected at reach 1.0 and 0.8) and `out/s47/deep/wide-vee.png` (from above, 40 cells).
+
+Dropped:
+
+- **A level floor** (`moved = H + (S - H) f`, no rise): as clean beside the line, but every river from 1 km² gets a flat strip about 80 m wide, which from above looks like a road net (`wide-vee.png`), and walls get steeper (99.9 % slope 2.89). It also departs from decision 1, "keeps its shape".
+- **More offset samples per part, the rest as built:** mends the fins, leaves the scallops (cause 3).
+- **Reach 0.8:** near the same, slightly worse (0.3 % below at 0.3 cells, change 1.9 m); the fallback if tiles are too slow.
+- **f = smoothstep, not squared:** hollows of up to 2.3 m in the pits.
+
+### Changes (third execute session)
+
+All of Part 1 stays. Of Part 2 everything stays but what is listed here; where Changes 6 to 12 above speak of offsets, this holds.
+
+1. **`src/detail/ground.hpp`:** the header text of Approach; CHANNELS' opening sentence, LEVELS and THE MEAN keep their content with the new reach.
+2. **`src/detail/channels.hpp`, `channels.cpp`:**
+   - `channel_reach = 1.0`.
+   - `ChannelPart`: `start_rise_m`, `end_rise_m` in place of the two offsets. `channel_parts` works them out from `SourceWindow::smooth_ground` at the two side points of each end; its window grows by the reach and the widest channel.
+   - `Channels::Part`: the rise and its change in place of the offset's. `ChannelPull` holds `bed_m` (H), `rise_m` (R), `x`, `near` (any part within reach), `floor_m`, `cap_m`.
+   - `ChannelRange` loses its offsets: `channel_range` returns one `HeightRange`, from the lowest `h - 1.5 D` to the highest `h + rise`.
+3. **`src/detail/ground.cpp`:** `moved_ground` applies the formula, and returns `free_ground` itself where `near` is false (the same bits). `channel_ground` clamps it as now.
+4. **`src/detail/tile.cpp`:** `tile_level_bound` includes `channel_range`'s two ends in the free ground's bound. `map_level_bound` only lowers the curved bound by `channel_middle_depth * channel_most_depth_m`: beds and W are within it.
+5. **`apps/lmcli/detail_command.cpp`:** one more line from `channel_figures`: at 9 points of every part, 0.1 and 0.3 cells beyond the channel's edge on each side, skipping points nearer to another part: the points over 0.5 m below the part's bed there (count, lowest), and the largest change of ground minus bed between neighbours along a part. Help text for all channel lines (still owed).
+6. **Tests, `tests/test_detail_channels.cpp` and `tests/detail_rivers.hpp`:**
+   - "a valley keeps its shape beside its river" becomes "beside its river a valley rises from the bed to the free ground": across the straight valley the ground minus `h` is not negative, does not fall with distance, and has `free_ground`'s bits from `channel_reach` on.
+   - **New map `gorge_map`:** a river along the diagonal that drops 8 m a step, cells one step to the side 60 m higher, two steps 85 m. Required: its free ground is over 20 m below the bed at a river cell's centre (the map does what it is for).
+   - **New, "a deep valley along the diagonal has neither hollows nor fins":** on `gorge_map`, at the points of change 5: none over 0.5 m below the bed, and the change between neighbours under 1 m. Written first and seen to fail on the code as committed (`fe18a59`).
+   - **New, "a river on a plain gets no banks":** on a level map with a river, the ground within reach is at most the higher of `free_ground` and the bed.
+   - "The ground has no step", "out of reach keeps its mean" and the tile-bound cases run with the new reach and range; the rest unchanged.
+7. **The user's look,** as soon as these pass: release, `out/s47/deep/w512.lmsnap`, 3D, detail on, exaggeration 2, the valley at x = 27.35 km, y = 27.34 km from azimuth 320, low; then a river from head to sea as change 11 has it. Then checks 1 to 8 for both parts, with all that the Execute notes list as not done.
+8. **Documents,** on top of change 12: `STATUS.md`, Open questions: the base surface that follows the flow directions, with the three findings of "Decided by the user" above; it replaces the entry "For S47, found by the user in 3D". Known limits: the entries under Risks below, "Left as they are".
+
+### Done when (added)
+
+- `build/release/bin/lmcli detail configs/default.toml --from out/s47/deep/w512.lmsnap --level -4 --cells 209 209 337 337`: 0.1 cells beside the lines at most 0.1 % of the points lie over 0.5 m below the bed, 0.3 cells beside at most 1 %; the ground rises downstream at 0 steps on land; the moved cells are near 21 %; a tile takes at most 1 ms. Report the change along a part beside the prototype's 0.8 and 1.4 m.
+- "Done when" 2's box on `out/s47/w1024.lmsnap` again: 0 rises; the share of moved cells reported beside the first round's 12.7 %.
+
+### Risks
+
+- **Not tried in the real code.** The prototype is Python on dumped S and G, W read between raster points; tiles, levels, shores and water were not in it. If the real figures are far off the table, stop and write Execute notes.
+- **Tile time.** A point has 6.7 parts within reach on average, 23 at most (5.5 and 20 at reach 0.8), and each part end costs two more curved sums when a box is made. If a tile is over 1 ms, set the reach to 0.8 first.
+- **Close rivers.** Midway between two lines nearer than two reaches the ground has a crease, as it had.
+- **Left as they are, for Known limits:** the ribs of the walls from half a cell out (cause 4); above a channel's head (under 1 km²) a diagonal valley keeps its pits and saddles, so the V ends there in a round hollow (decision 4); more cells lose their mean, by more (table); the sill at water.
 
 ## Execute notes
 
