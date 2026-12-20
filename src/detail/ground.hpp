@@ -132,6 +132,11 @@
 // saddle at the corner between two. On a plain R is 0 and the ground is level with the bed,
 // with no banks.
 //
+// Over water moved ground may not stand up out of it. The valley's sides are land, and a river
+// beside a lake or the sea may lie above it. So where s' of THE MOVED LINE is above 0 and
+// moved > S, moved goes back to S, by smoothstep(s' / channel_water_fade), all the way from
+// s' = channel_water_fade on. The cut comes after this, so a river's line stays at its bed.
+//
 // THE CUT, over the parts with e_i < channel_bank_reach:
 //   bed_i  = h_i(t_i) - channel_middle_depth D_i (1 - (d_i / a_i)^2) where d_i < a_i,
 //            else h_i(t_i)

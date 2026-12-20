@@ -155,6 +155,26 @@ inline DetailMap mouth_map() {
     return map;
 }
 
+// A river at the sea's level that runs out between coast cells 60 m high, into a sea 30 m deep,
+// and one that runs along the coast 20 m above it.
+inline DetailMap steep_coast_map() {
+    constexpr int n = 24;
+    lm::Field2D<double> ground(n, n, 100.0);
+    for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < n; ++i) {
+            const double river_m = 0.5 + 0.5 * (i - 6);
+            ground(i, j) = i < 6 ? -30.0 : j == 6 ? river_m : 60.0;
+            if (i == 6 && j > 12) {
+                ground(i, j) = 20.0 + 0.5 * (n - 1 - j);
+            }
+        }
+    }
+    DetailMap map = dry_map(std::move(ground));
+    put_sea(map, 6);
+    put_rivers(map, {river_path({{20, 6}, {5, 6}}), river_path({{6, 23}, {6, 13}})}, 4e6);
+    return map;
+}
+
 // Cells of 4 m and a river whose law is 10 cells wide and more.
 inline DetailMap wide_river_map() {
     return valley_map({river_path({{1, 12}, {22, 12}})}, 4.0, 1.0, 1e9);

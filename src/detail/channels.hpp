@@ -22,6 +22,7 @@ inline constexpr double channel_least_area_m2 = 1e6;    // the least river with 
 inline constexpr double channel_reach = 1.0;            // cells beyond the edge. No source
 inline constexpr double channel_bank_reach = 0.1;       // the same, of the banks. No source
 inline constexpr double channel_bank_slope = 0.5;       // No source
+inline constexpr double channel_water_fade = 0.5;       // of s'. No source
 inline constexpr double channel_least_distance = 1e-9;  // cells: keeps the weights finite
 // Moody & Troutman (2002), as docs/research/s46e-river-width.md quotes it; Leopold & Maddock
 // (1953) give an exponent of 0.4.

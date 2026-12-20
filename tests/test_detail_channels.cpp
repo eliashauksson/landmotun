@@ -272,6 +272,37 @@ TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
     }
 }
 
+TEST_CASE("channels leave the water beside them where it is", "[detail][channels]") {
+    for (const auto& [name, map] :
+         {RiverMap{"steep coast", steep_coast_map()}, RiverMap{"outlet", outlet_map()}}) {
+        CAPTURE(name);
+        DetailMap no_receivers = map;
+        no_receivers.rivers.reset();
+        const lm::DetailGround with = over_map(map, -4);
+        const lm::DetailGround without = over_map(no_receivers, -4);
+        const std::vector<lm::ChannelPart> parts = parts_of(map);
+        int near = 0;
+        for (int y = 0; y <= 16 * 23; ++y) {
+            for (int x = 0; x <= 16 * 23; ++x) {
+                const double u = x / 16.0;
+                const double v = y / 16.0;
+                // From channel_water_fade on, the ground is at most as it was.
+                if (with.moved_side(u, v) < lm::channel_water_fade) {
+                    continue;
+                }
+                const double free_m = without.channel_ground(u, v);
+                const double beyond = beyond_channels(parts, {u, v});
+                near += beyond < lm::channel_reach ? 1 : 0;
+                if (beyond >= lm::channel_bank_reach) {
+                    CAPTURE(u, v);
+                    REQUIRE(with.channel_ground(u, v) <= free_m + 1e-9);
+                }
+            }
+        }
+        CHECK(near > 0);
+    }
+}
+
 TEST_CASE("channels are the same on every level and from every box", "[detail][channels]") {
     for (const auto& [name, map] : channel_maps()) {
         CAPTURE(name);

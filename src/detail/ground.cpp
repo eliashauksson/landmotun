@@ -426,11 +426,15 @@ double DetailGround::channel_ground(double u, double v) const {
     if (pull.floor_m >= pull.cap_m) {
         return pull.cap_m;  // as everywhere inside a channel: the cut alone
     }
-    double moved_m = free_ground(u, v);
+    const double free_m = free_ground(u, v);
+    double moved_m = free_m;
     if (pull.near) {
         const double smooth = smooth_step(pull.x);
         const double f = smooth * smooth;
-        moved_m = pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (moved_m - pull.bed_m) * f;
+        moved_m = pull.bed_m + pull.rise_m * pull.x * (1.0 - f) + (free_m - pull.bed_m) * f;
+        if (const double wet = moved_side(u, v); wet > 0.0 && moved_m > free_m) {
+            moved_m = mix(moved_m, free_m, smooth_step(std::min(wet / channel_water_fade, 1.0)));
+        }
     }
     return std::min(std::max(moved_m, pull.floor_m), pull.cap_m);
 }
