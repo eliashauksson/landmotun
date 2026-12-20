@@ -1121,6 +1121,11 @@ Added 2026-12-20 after the user's last look at S47, and planned that day (`docs/
 - **Tests:** a plane stays a plane; the base stays within the 4 x 4 cells around; a square without a link is cut along its higher diagonal; a stream runs straight from cell to cell; the rounding is whole away from streams and next to none on them; the ground has no step; a point has the same bits from every box; the tests of the mean go.
 - **Done when:** the tests pass, `lmcli detail` gives the figures of the lines, the means and the tile time at levels -1, -4 and -7, the frame times are within their target, and you have looked at the deep valley, a hillside, a plain, shores, a river mouth and a lake's outlet.
 
+### M4d check-up (between S47c and the large-scale work)
+A short buffer step without a number, chosen by the user on 2026-12-20 when M4d paused (`docs/plans/m4d-checkup-plan.md`). It closes the built part of M4d, S45 to S47c, and is not S51: no tag, no study, no model card, and the detail's definition stays unfrozen.
+- **Tasks:** the user tries the by-eye entries of "Not yet checked" in three sittings, and decides what becomes a fix and what a known limit; three refactors with the same bits (the figures of `lmcli detail` and the detail's source in files of their own, two small leftovers); Conventions and Open questions tidied; a row in `PLAN.md`'s decision log for what M4d accepted against its rules and budgets; "Fixes needed after merge" filled in for S45 to S47c.
+- **Done when:** `lmcli detail` and `lmcli tile` print and write the same before and after; `ctest --preset tsan` passes without `setarch` around it; "Not yet checked" is empty or each entry left has its reason.
+
 ### S47a: Braided gravel beds (waiting since 2026-12-20)
 Split off S47 at its plan session (2026-12-19); added to S47 on 2026-12-15 at the user's request. Its own plan session (2026-12-20) measured, before any design, where a bed would lie, found next to nothing, and the user postponed the step (`PLAN.md`, decision log). No plan file was written. The draft below is as it stood, for when the step starts; two of its statements no longer hold and are marked.
 

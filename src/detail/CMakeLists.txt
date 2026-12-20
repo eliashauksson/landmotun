@@ -9,6 +9,7 @@ add_library(lm_detail STATIC
     ground.cpp
     ground.hpp
     near_lists.hpp
+    source.hpp
     tile.cpp
     tile.hpp
     tile_cache.cpp

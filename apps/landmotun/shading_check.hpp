@@ -17,9 +17,10 @@
 // (With dFdx and dFdy, which Intel Iris Xe takes as coarse, scenic rivers some 60 pixels
 // wide were off by up to 8 at their edges.)
 //
-// Not compared: the sky (sky.frag); the drawing without a water texture; and
-// the haze's branch for ground within 2 m of the eye's height, which no picture
-// can show to a byte, such ground being near.
+// Not compared: the sky (sky.frag); the drawing without a water or sediment texture; the 2D
+// map's water, river, area, uplift, sediment and rock hardness colours; and the haze's branch
+// for ground within 2 m of the eye's height, which no picture can show to a byte, such ground
+// being near.
 #pragma once
 
 #include "core/field2d.hpp"

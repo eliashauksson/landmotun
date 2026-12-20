@@ -11,7 +11,7 @@
 
 #include "core/config.hpp"
 #include "core/field2d.hpp"
-#include "detail/ground.hpp"
+#include "detail/source.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/world.hpp"

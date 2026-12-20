@@ -272,21 +272,15 @@
 // the noise, the channels and the rounding near streams may differ in the last bits between maths
 // libraries. Vertex positions are exact, so an octave is exactly 0 at its lattice points.
 //
-// NOT FROZEN during M4d: no saved file depends on it, and no hash is pinned.
+// NOT FROZEN while M4d is paused (S51 decides): no saved file depends on it, and no hash is pinned.
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
-#include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/view2d.hpp"
 #include "detail/channels.hpp"
-#include "detail/flow_base.hpp"
-#include "sim/depressions.hpp"
-#include "sim/drainage.hpp"
-#include "sim/geology.hpp"
-#include "sim/world.hpp"
+#include "detail/source.hpp"
 
 namespace lm {
 
@@ -324,80 +318,9 @@ inline constexpr double round_most = 0.6;              // cells, below 1
 inline constexpr double round_least = 1e-4;            // less would lose digits: the mean divides
                                                        // by its square
 
-// What the detail of one map is made from. Views: nothing is copied, and what they
-// point to must outlive it. World state that detail comes to depend on belongs here.
-struct DetailSource {
-    const Field2D<double>* ground = nullptr;      // bedrock + sediment, metres
-    const Field2D<double>* lake_depth = nullptr;  // DepressionFill's
-    const Field2D<std::uint8_t>* sea = nullptr;   // and its sea
-    const Field2D<double>* sediment = nullptr;
-    const Field2D<double>* bedrock = nullptr;
-    const Geology* geology = nullptr;
-    std::uint64_t seed = 0;
-    // CHANNELS. None of them: no rivers.
-    const Field2D<std::uint32_t>* receiver = nullptr;  // FlowRouting's
-    const Field2D<double>* area_m2 = nullptr;          // Drainage's
-    double discharge_per_m2 = 0.0;                     // m^3/s per m^2 of drainage area
-};
-
-// ground must be world.elevation() and fill its fill. Throws std::invalid_argument if
-// the grids differ. The rest of the world was checked when it was made, stepped or
-// loaded: this is asked for in every frame, so it looks at no cell.
-DetailSource detail_source(const World& world, const Field2D<double>& ground,
-                           const DepressionFill& fill);
-// The same with rivers. water must be ground_water of this ground and the world's rain.
-DetailSource detail_source(const World& world, const Field2D<double>& ground,
-                           const GroundWater& water);
-
 // The first level K with dx 2^K <= detail_finest_spacing_m, but none below
 // detail_deepest_level; 0 if the cells are that fine already.
 int detail_finest_level(double dx_m);
-
-// What the surface reads of cell k of the map: z, its drawn water value (core/view3d.hpp),
-// 0 on a dry cell, and z'.
-struct SourceCell {
-    double ground_m;
-    double water;
-    double second_m;
-};
-SourceCell source_cell(const DetailSource& source, std::size_t k);
-
-// The cell with index k of the map.
-inline CellIndex cell_of(const DetailSource& source, std::size_t k) {
-    const std::size_t nx = static_cast<std::size_t>(source.ground->nx());
-    return {static_cast<int>(k % nx), static_cast<int>(k / nx)};
-}
-
-// The part of the map that a box of cells needs, as fields for the functions of
-// core/view3d.hpp, and the base on it. Those functions hold a neighbour at the field's edge, and
-// the links that round a point start up to two cells from the one it is nearest to and end up to
-// three from it, so the fields reach `margin` cells further than what is asked of them, except
-// at the map's own edges. DetailGround asks for the cells its points are nearest to, and the
-// margin also holds the corners of the points' squares and the cells around those.
-struct SourceWindow {
-    static constexpr int margin = 3;
-
-    CellIndex grid_last;  // of the whole map
-    CellIndex first;      // of the fields
-    Field2D<double> ground;
-    Field2D<double> water;    // the drawn water values, 0 on a dry cell
-    Field2D<double> second;   // z'
-    bool deep_shore = false;  // whether they hold both a dry cell and one with z' != z
-    FlowLinks links;
-
-    SourceWindow() = default;
-    // For the points nearest to the cells from `from` to `to`, both included.
-    SourceWindow(const DetailSource& source, CellIndex from, CellIndex to);
-
-    // The highest drawn level of the wet cells in the 3 x 3 around cell (i, j) of the
-    // fields, or -infinity.
-    double highest_water_around(int i, int j) const;
-    // F and the base of one of the two height fields.
-    double flow_facets(const Field2D<double>& heights, double u, double v) const;
-    double base(const Field2D<double>& heights, double u, double v) const;
-    double land_weight(double u, double v) const;    // w
-    double smooth_ground(double u, double v) const;  // G
-};
 
 // The most that octave L <= -2 moves the ground, metres.
 double detail_octave_bound(double dx_m, int octave_level);
