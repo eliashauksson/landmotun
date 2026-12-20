@@ -244,9 +244,9 @@ Part 2, `tests/test_detail_channels.cpp`. Maps in `tests/detail_maps.hpp`, each 
 
 ## Execute notes
 
-### Part 1 (2026-12-19 and 20, Opus): stopped, two poses over the frame time
+### Part 1 (2026-12-19 and 20, Opus): two poses over the frame time, accepted
 
-Built: changes 1 to 4. The picture is as planned; **the frame time is not, and both remedies under Risks fail.** Needs a decision before Part 2.
+Built: changes 1 to 4. The picture is as planned; **the frame time is not, and both remedies under Risks fail.** The user chose to keep it as built (2026-12-20): the two poses become a known limit at approval, and "Done when" 4 excepts them, at the times below. Part 2 is measured against these times.
 
 - **Frame times, 4096², detail on**, release, 1920 x 1200, on mains, performance profile, median ms, one run each in turn on 2026-12-20 (`main`'s shader in the same program; the runs of the evening before agree within 0.3 ms). "Early return": a piece out of reach is not painted. "Skip": the same, and a cell is dropped on its link byte before its area and its receiver's link are read. "3 parts" is a fixed loop of 3; a fixed loop of 4 gives 19.8 and 17.9 in the two poses.
 
