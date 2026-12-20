@@ -93,6 +93,8 @@ private:
     double dx_;
     lm::CellIndex anchor_;
     lm::vec3 eye_;  // relative to the anchor
+    lm::vec3 shown_south_west_;  // THE CUT (core/view3d.hpp), relative to the anchor
+    lm::vec3 shown_north_east_;
     double inverse_land_height_ = 0.0;
     int finest_level_ = 0;
     std::optional<lm::DetailGround> cells_;  // the whole map's, for its cells' mesh

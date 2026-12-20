@@ -72,7 +72,7 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
     }
     if (update_drag(drags.pan, ImGuiMouseButton_Right)) {
         const auto before = views.camera.target;
-        lm::pan_orbit(views.camera, map.extent(), viewport, dx, dy);
+        lm::pan_orbit(views.camera, lm::shown_extent(map.extent()), viewport, dx, dy);
         // Not for a button held still or pushing against the map's edge, where
         // the target would follow a run.
         if (views.camera.target != before) {
