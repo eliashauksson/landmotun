@@ -4,7 +4,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
-**S47 (river channels) is built and checked, and waits for the user's review (2026-12-20; `docs/plans/s47-plan.md`, its second round and the Execute notes; branch `step/s47-river-channels`).** In 3D rivers run on a smoothed line (THE RIVER LINE, `core/view3d.hpp`). In the ground between the cells, from 1 km² of drainage area on, the valley's bottom is brought to the simulated bed, the ground rises from there evenly to the free ground within a cell of the channel's edge, and the channel is cut into it (CHANNELS, `detail/ground.hpp`; code in `detail/channels.hpp`). Cells near a channel no longer keep their mean (`PLAN.md`, decision log). The user's look found the fault in deep valleys solved and asks for another step on the surface near rivers (Open questions, first entry). After that look the code review found dry bars in the water at mouths and outlets; the fix is in and has not been seen by the user.
+S47 (river channels) is done and merged (approved 2026-12-20; `docs/plans/s47-plan.md`, its second round and the Execute notes). In 3D rivers run on a smoothed line (THE RIVER LINE, `core/view3d.hpp`). In the ground between the cells, from 1 km² of drainage area on, the valley's bottom is brought to the simulated bed, the ground rises from there evenly to the free ground within a cell of the channel's edge, and the channel is cut into it (CHANNELS, `detail/ground.hpp`; code in `detail/channels.hpp`). Cells near a channel no longer keep their mean (`PLAN.md`, decision log). The user's look found the fault in deep valleys solved and asks for another step on the surface near rivers (Open questions, first entry). After that look the code review found dry bars in the water at mouths and outlets; they are gone, and the user looked at two river mouths after the fix and found them good.
 
 S46f (shores without straight sills) is done and merged (approved 2026-12-19; `docs/plans/s46f-plan.md`, both rounds and their Execute notes). Where a lake is held back at a shore cell, its shore runs on a line moved by noise, with a gentle bank (THE MOVED LINE), and the water drawn between two vertices ends on that line too (THE DRAWN SHORE, both in `detail/ground.hpp`).
 
@@ -113,7 +113,7 @@ The accuracy review (between S46e and speed step 2) is done and merged (approved
 - S46f: where a lake is held back at a shore cell, its shore runs on a line moved by noise, with a gentle bank (THE MOVED LINE), and the water drawn between vertices ends on that line (THE DRAWN SHORE, both in `detail/ground.hpp`), so no shore runs straight along the cells. `lmcli detail` counts such shores. The test presets run 8 tests at once. 631 tests. Approved 2026-12-19.
 - Faster workflow (between S46f and S47): the debug preset is built with `-O1`, so its tests take 77 s (861 s that morning); `/simplify` comes before `/code-review` and counts program code only; a plan session tries its riskiest claim; the user looks at visible changes before the long checks. 631 tests. Approved 2026-12-19.
 - S47 split and planned (between S46f and S47, documents only): the river line, the valley bottom moved to the simulated bed, the channel and the painted line as its water are S47, in two execute sessions; braided gravel beds are S47a (M4d has 19 steps). S47's "Decide at the start" choices are made and written under it in `IMPLEMENTATION.md`; a river cell's height is its bed, so the mean rule excepts cells near a channel (`PLAN.md`). 631 tests. Approved 2026-12-19.
-- S47 (waits for approval): in 3D rivers run on a smoothed line, and from 1 km² on each has a channel in the ground between the cells, as wide and as deep as its discharge says, on the simulated bed. `lmcli detail` prints figures of the channels. 651 tests.
+- S47: in 3D rivers run on a smoothed line, and from 1 km² on each has a channel in the ground between the cells, as wide and as deep as its discharge says, on the simulated bed. `lmcli detail` prints figures of the channels. 651 tests. Approved 2026-12-20.
 
 ## Not yet checked
 
@@ -147,7 +147,7 @@ By eye in the app (S46g), release, 3D with detail on (approved without word on w
 
 By eye in the app (S47), release, 3D with detail on:
 
-- River mouths and small lakes in steep valleys after the review's fix: no dry bar across the water (the user's look was before it).
+- Small lakes in steep valleys on a 4096² map, where the review's fix changed most: no dry bar across the water (the user has seen two river mouths at 512², both good).
 - Side-by-side rivers on a plain (a dried-up lake), each from 1 km² now with a channel of its own.
 - A run close to a river: its channel jumps where the routing changes.
 
@@ -269,7 +269,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The user's review of S47. Then two plan sessions, in the order the user chooses: S47a (braided gravel beds), and the base surface that follows the flow directions (Open questions, first entry), which starts with a prototype. S47a's beds would lie on the ground that step replaces. S47's worlds, scripts and pictures are in `out/s47/` (not committed; the plan says how to make `w1024.lmsnap` and `deep/w512.lmsnap` again). The evolved worlds that `speed_compare.py times` starts from are in `out/speed2/worlds/`. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+Two plan sessions, in the order the user chooses: S47a (braided gravel beds), and the base surface that follows the flow directions (Open questions, first entry), which starts with a prototype. S47a's beds would lie on the ground that step replaces. S47's worlds, scripts and pictures are in `out/s47/` (not committed; the plan says how to make `w1024.lmsnap` and `deep/w512.lmsnap` again). The evolved worlds that `speed_compare.py times` starts from are in `out/speed2/worlds/`. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
