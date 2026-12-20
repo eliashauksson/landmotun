@@ -26,11 +26,6 @@ struct Piece {
     double depth_m;
 };
 
-CellIndex cell_of(const DetailSource& source, std::size_t k) {
-    const std::size_t nx = static_cast<std::size_t>(source.ground->nx());
-    return {static_cast<int>(k % nx), static_cast<int>(k / nx)};
-}
-
 // The level that the river of a cell runs at.
 double river_bed_m(const DetailSource& source, std::size_t k) {
     const SourceCell cell = source_cell(source, k);
@@ -162,8 +157,7 @@ std::vector<ChannelPart> channel_parts(const DetailSource& source, CellIndex fir
     if (pieces.empty()) {
         return parts;
     }
-    const SourceWindow window(source, {around.first.i - 2, around.first.j - 2},
-                              {around.last.i + 2, around.last.j + 2});
+    const SourceWindow window(source, around.first, around.last);
     parts.reserve(pieces.size() * river_line_parts);
     for (const Piece& piece : pieces) {
         vec2 start = piece.line.from;

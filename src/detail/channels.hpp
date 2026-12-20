@@ -19,7 +19,8 @@ namespace lm {
 struct DetailSource;
 
 inline constexpr double channel_least_area_m2 = 1e6;    // the least river with a channel: a choice
-inline constexpr double channel_reach = 1.0;            // cells beyond the edge. No source
+inline constexpr double channel_reach = 0.3;            // cells beyond the edge. No source
+inline constexpr double channel_noise_reach = 0.15;     // the same, of the octaves. No source
 inline constexpr double channel_bank_reach = 0.1;       // the same, of the banks. No source
 inline constexpr double channel_bank_slope = 0.5;       // No source
 inline constexpr double channel_water_fade = 0.5;       // of s'. No source
@@ -106,7 +107,8 @@ private:
 };
 
 // What the channels can bring the ground to at the points nearest to some cells: from the lowest
-// bottom to the highest h + rise (min_m > max_m without any). C is between these and S.
+// bottom to the highest h + rise (min_m > max_m without any). Without its octaves C is between
+// these and G.
 HeightRange channel_range(const DetailSource& source, CellIndex first, CellIndex last);
 
 }  // namespace lm

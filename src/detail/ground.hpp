@@ -27,38 +27,69 @@
 //   sand    clamp(sediment / sand_full_m, 0, 1)
 //   slope   the length of (dz/dx, dz/dy), the true slopes of mesh_normal at stride 1
 //   hard    is_hard_rock of the rock at its surface; false on uniform rock
+//   say     how much its flow link counts when a square is cut (THE FLOW FACETS). 0 on a wet
+//           cell and on one that is its own receiver; else, with f(x) = x x (3 - 2 x) and x held
+//           to 0..1 here and below, f((area / dx^2 - 1) / (flow_full_cells - 1)): 0 where a cell
+//           drains only itself, 1 from flow_full_cells cells' area on
+//   stream  how much that link is a stream (THE ROUNDING). 0 on a wet cell; else
+//           f(ln(area / stream_least_area_m2) / ln(stream_full_area_m2 / stream_least_area_m2))
+// where area is its drainage area. Its LINK is the straight line from its centre to its
+// receiver's, if it is dry and not its own receiver. A source without receivers has no links.
 //
 // THE CELLS' MESH is what level 0 draws: in the square of the four centres around the
 // point, cut along its north-west to south-east diagonal, the straight interpolation
 // of the corners' values over the point's triangle. It is used for z, the drawn level,
 // the water depth (vertex_water_depth at stride 1), sand and the slopes.
 //
-// THE CURVED PIECES. B(u, v) is quartic along each axis within a cell, has the same
-// height and the same slope on both sides of every border, and has the cell's z as its
-// mean over the cell. With i = floor(u + 0.5), j = floor(v + 0.5):
-//   B = the sum over p, q = -2 .. 2 of W_p(u - i + 0.5) W_q(v - j + 0.5) z(i + p, j + q).
-// W_p(t) are the weights of five cells in a row, z-2 to z2, at t = 0 to 1 across the
-// middle one. They are those of the one quartic with
-//   height (7 (a + b) - (a' + b')) / 12 and slope (15 (b - a) - (b' - a')) / 12
-//   at the border between cells a and b, where a' is the one before a and b' after b
-//   (so at t = 0 from z-2 to z1, and at t = 1 from z-1 to z2), and with mean z0.
-// The two sides of a border work out the same height and slope, hence no steps and no
-// creases. B does not pass through z at the centre. It stays within the range of the
-// 5 x 5 cells around, widened by curved_widening of that range at each end: the W_p add
-// up to 1 and their sizes to at most 41 / 24, at the centre.
+// THE FLOW FACETS of a height field Z (z or z'). In the square of the four centres around a
+// point, with corners sw, se, nw, ne and the point at (fx, fy) in it:
+//   T      = Z_sw + Z_ne - Z_se - Z_nw
+//   slash  = the largest say of the links that run along its south-west to north-east diagonal,
+//            0 without one
+//   back   = the same for the other diagonal
+//   alpha  = 1 - back where T >= 0, slash where T < 0
+//   F      = Z_sw + fx (Z_se - Z_sw) + fy (Z_nw - Z_sw)
+//            + T (alpha min(fx, fy) + (1 - alpha) max(fx + fy - 1, 0))
+// Two flat triangles, cut along the south-west to north-east diagonal where alpha is 1 and along
+// the other where it is 0. Without a link the cut is along the higher diagonal, so a spur stays
+// whole. A link along the lower one moves the cut onto it by its say, so its valley runs straight
+// from centre to centre, with no hump between. On a square's edge F is the straight line between
+// the two corners whatever alpha is, so F has no step.
 //
-// DEEP WATER. A dry cell beside water far deeper than the cell is high would be drawn as a
-// mound: its side by the water falls towards the bed, and the rest of it rises to keep the
-// mean. So land is made as if the water were at most shore_drop dx deep, and the fall to the
-// true bed lies inside the first wet cell:
+// THE ROUNDING. Over the links with a stream above 0 at either end, with d the distance in cells
+// from the point to the link and t, 0 to 1, where its nearest point is along it:
+//   s(t) = stream + t (stream' - stream), with stream its cell's and stream' its receiver's, or
+//          its cell's again where the receiver is wet
+//   c    = min(1, the least of d / stream_reach + 1 - s(t))
+//   h    = max(round_most f(c), round_least)
+//   base = the mean of F over the square from (u - h, v - h) to (u + h, v + h)
+// So on a stream of stream_full_area_m2 the valley's line is a crease, and from stream_reach on,
+// and wherever only smaller water runs, the ground is smooth. The mean is worked out exactly: h is
+// below 1, so it reaches into at most 3 x 3 squares, and over each of them, with M(x, y) the
+// integral of min(s, t) over 0..x, 0..y, that of F comes from M at the corners of the part
+// reached. A corner outside the grid has the height of the nearest cell inside.
+//
+// What the base keeps, in the place of the cells' means, which it does not keep (THE MEAN):
+//   on a plane it is the plane;
+//   it is within the heights of the 4 x 4 cells around the point, floor(u) - 1 to floor(u) + 2
+//     and the same for v, since F is within those of its square;
+//   on the link of a stream from stream_full_area_m2 on it is the straight line between the two
+//     cells' heights, and so a cell's height at such a cell's centre, within T round_least;
+//   it has no step: F has none, and c is the least of functions without one. It has creases
+//     along streams, on purpose, and faint ones where the nearest link changes.
+//
+// DEEP WATER. Land beside water far deeper than it is high would begin to fall towards the bed
+// well before the shore. So land is made as if the water were at most shore_drop dx deep, and
+// the fall to the true bed lies inside the first wet cell:
 //   c   at a corner of four cells: 1 if any of them is dry, else 0
-//   w   in cell (i, j), with t = u - i + 0.5, s = v - j + 0.5 and f(x) = x x (3 - 2 x):
+//   w   in cell (i, j), with t = u - i + 0.5 and s = v - j + 0.5:
 //       mix(mix(c_sw, c_se, f(t)), mix(c_nw, c_ne, f(t)), f(s))
-//   G = B of z where w = 0, B of z' where w = 1, else mix(B of z, B of z', w)
+//   G = the base of z where w = 0, of z' where w = 1, else mix(base of z, base of z', w)
 // w is 1 all over a dry cell and 0 all over a wet one with no dry cell in its 3 x 3. It and
 // its slope are the same on both sides of every border, since f is level at 0 and 1, so G
-// has no step and no crease. Over a dry cell G is B of z', whose mean is z' = z. Where no
-// cell of the 5 x 5 has z' != z, G is B bit for bit.
+// has no step, and no crease that the bases do not have. T and alpha are those of the field in
+// use; the says and the rounding are the same for both. Where no cell of the 4 x 4 around a
+// point has z' != z, G is the base of z bit for bit.
 //
 // ROUGHNESS r, per cell and bilinear between the centres, without unit: 0 on a wet cell,
 // and on a dry one
@@ -80,21 +111,20 @@
 // cell lies on the positive side of the corner. Inside a cell, the four lattice cells
 // around a point cancel. A point on a cell's border has only two of them in the cell,
 // which leaves the part across the border, and a cell's corner only one: TIED makes
-// those parts 0. Without it the surface would not keep the cells' heights.
+// those parts 0. Without it the noise would raise some cells and lower others.
 //
 // An octave is 0 at its lattice points, which are the vertices of level L + 1, and at
 // most (sqrt(2) / 2) (dx / M) rough_hard (detail_octave_bound).
 //
 // THE FREE GROUND of level K < 0 is
 //   S = G + the octaves -2, -3, .. K, added in that order,
-// everywhere, under water too. Its mean is z over every dry cell, and over every wet one
-// where G is B.
+// everywhere, under water too.
 //
 // CHANNELS. Along the rivers the free ground is moved so that the valley's bottom lies on the
-// simulated bed, and the channel is cut into it (channels.hpp). B keeps a cell's mean, and a
-// river cell in a valley holds part of both valley sides, so without this the bottom lies
-// metres below the bed and rises and falls along the river. A source without receivers has no
-// channels, and its ground is as without this section, bit for bit.
+// simulated bed, and the channel is cut into it (channels.hpp). The base has its valley's bottom
+// on the links, from centre to centre, and a river's line is smoothed and leaves them, so without
+// this the river would run up and down the foot of the valley's sides. A source without receivers
+// has no channels, and its ground is as without this section, bit for bit.
 //
 // Per cell, more:
 //   link   river_link_byte (core/view3d.hpp) of its receiver and the drawn water values
@@ -122,15 +152,20 @@
 //   w_i    = (channel_reach / max(e_i, channel_least_distance) - 1)^2
 //   H      = sum of w_i h_i(t_i) / sum of w_i           the bed beside the point
 //   R      = sum of w_i rise_i(t_i) / sum of w_i
-//   x      = least e_i / channel_reach,   f = (x^2 (3 - 2 x))^2
-//   moved  = H + R x (1 - f) + (S - H) f
+//   e      = the least e_i,   x = e / channel_reach,   f = (x^2 (3 - 2 x))^2
+//   even   = H + R x (1 - f) + (G - H) f
+//   N      = S - G                                      the octaves
+//   kept   = N where N >= 0, else mix(max(N, min(H - even, 0)), N, f)
+//   moved  = even + kept smoothstep(min(e / channel_noise_reach, 1))
 // and moved = S where no part is that near. At the channel's edge the ground is the bed. From
 // there it rises evenly towards the valley's lower side, and it is the free ground from
-// channel_reach on, with no step or crease there. S counts for little near the line (f is 0.01
-// at x = 0.2 and 0.25 at 0.5), since in a valley along the diagonal it swings by tens of metres
-// a cell: B has a pit at every river cell, whose four neighbours are all valley side, and a
-// saddle at the corner between two. On a plain R is 0 and the ground is level with the bed,
-// with no banks.
+// channel_reach on, with no step or crease there. G counts for little near the line (f is 0.01
+// at x = 0.2 and 0.25 at 0.5), since its valley's bottom lies beside the line wherever the line
+// leaves the links. On a plain R is 0 and the ground is level with the bed, with no banks but
+// the octaves' own.
+// The octaves are whole again long before G is, or a smooth strip would follow every river.
+// Near the channel they dig no hollow below the bed: what they take off ends at H there, and
+// this limit goes with f, so that none is left where the ground is free.
 //
 // Over water moved ground may not stand up out of it. The valley's sides are land, and a river
 // beside a lake or the sea may lie above it. So where s' of THE MOVED LINE is above 0 and
@@ -219,22 +254,20 @@
 // (a channel's wall is taken from G, which is of no level). So a vertex has the same ground,
 // depth and drawn level on every level below 0 that has it, bit for bit, and a finer level
 // moves the ground and the drawn level by at most detail_octave_bound.
-// Level 0 shows the cells, which are the means of this surface, not points on it.
+// Level 0 shows the cells as points with flat triangles between, all cut along one diagonal.
 //
-// THE MEAN. Over a dry cell that is not HELD and has no channel part with e < channel_reach
-// anywhere on it, the mean of the ground is z, at every level, to rounding, and so it is over
-// such a wet one where G is B. Cells near a channel do not keep it: they mostly come out
-// higher, since the bottom of a valley is raised to the bed. Over the other wet cells, those
-// beside land in deep water, it is not: they are mostly drawn shallower. A held dry cell is
-// usually too high and a held wet one too low. A tile's vertices only sample the surface, so
-// their mean comes near z but is not exactly it.
+// THE MEAN. A cell's height is not the mean of its ground, on any cell: a valley's bottom passes
+// near its cells' heights and not below them, so a river cell's mean, with part of both valley
+// sides in it, comes out higher, and a ridge's lower. Only the octaves have a mean of 0 over
+// every cell. Curved pieces that kept the mean made a pit at every river cell of a valley along
+// the diagonal and a saddle between two (docs/plans/s47c-plan.md has the figures).
 //
 // REPRODUCIBLE: the same build gives the same bits, on any number of threads and
 // whatever box a point is asked in. Only +, -, *, /, std::sqrt and std::floor make the values,
-// but for the slopes, which come from mesh_normal and so from std::hypot, and a channel's width
-// and depth, which come from std::pow: r, and with it the noise, and the channels may differ in
-// the last bits between maths libraries. Vertex positions are exact, so an octave is exactly 0
-// at its lattice points.
+// but for the slopes, which come from mesh_normal and so from std::hypot, a channel's width and
+// depth, which come from std::pow, and a cell's stream, which comes from std::log: r, and with it
+// the noise, the channels and the rounding near streams may differ in the last bits between maths
+// libraries. Vertex positions are exact, so an octave is exactly 0 at its lattice points.
 //
 // NOT FROZEN during M4d: no saved file depends on it, and no hash is pinned.
 
@@ -246,6 +279,7 @@
 #include "core/math.hpp"
 #include "core/view2d.hpp"
 #include "detail/channels.hpp"
+#include "detail/flow_base.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/geology.hpp"
@@ -254,6 +288,8 @@
 namespace lm {
 
 inline double mix(double a, double b, double t) { return a + t * (b - a); }
+// From 0 at 0 to 1 at 1, level at both. x must be in 0..1.
+inline double smooth_step(double x) { return x * x * (3.0 - 2.0 * x); }
 
 inline constexpr double detail_finest_spacing_m = 1.0;
 inline constexpr int detail_deepest_level = -14;
@@ -275,7 +311,15 @@ inline constexpr double shore_shift = 0.5;       // THE MOVED LINE, as a share o
 inline constexpr double shore_least_depth_m = 0.01;
 inline constexpr double shore_edge_slope = 0.03;  // THE DRAWN SHORE: the depth's limit
 
-inline constexpr double curved_widening = (41.0 * 41.0 / (24.0 * 24.0) - 1.0) / 2.0;
+// THE FLOW FACETS and THE ROUNDING. None has a source. The least area is also the default of
+// [erosion] channel_area_m2, which the detail does not read.
+inline constexpr double flow_full_cells = 5.0;         // cells' areas
+inline constexpr double stream_least_area_m2 = 5e4;
+inline constexpr double stream_full_area_m2 = 5e5;
+inline constexpr double stream_reach = 0.7;            // cells
+inline constexpr double round_most = 0.6;              // cells, below 1
+inline constexpr double round_least = 1e-4;            // less would lose digits: the mean divides
+                                                       // by its square
 
 // What the detail of one map is made from. Views: nothing is copied, and what they
 // point to must outlive it. World state that detail comes to depend on belongs here.
@@ -315,28 +359,40 @@ struct SourceCell {
 };
 SourceCell source_cell(const DetailSource& source, std::size_t k);
 
+// The cell with index k of the map.
+inline CellIndex cell_of(const DetailSource& source, std::size_t k) {
+    const std::size_t nx = static_cast<std::size_t>(source.ground->nx());
+    return {static_cast<int>(k % nx), static_cast<int>(k / nx)};
+}
+
 // The part of the map that a box of cells needs, as fields for the functions of
-// core/view3d.hpp, and the curved surfaces on it. Those functions hold a neighbour at the
-// field's edge, so the box reaches two cells further than what is asked of it, except at the
-// map's own edges.
+// core/view3d.hpp, and the base on it. Those functions hold a neighbour at the field's edge, and
+// the links that round a point start up to two cells from the one it is nearest to and end up to
+// three from it, so the fields reach `margin` cells further than what is asked of them, except
+// at the map's own edges.
 struct SourceWindow {
+    static constexpr int margin = 3;
+
     CellIndex grid_last;  // of the whole map
     CellIndex first;      // of the fields
     Field2D<double> ground;
     Field2D<double> water;    // the drawn water values, 0 on a dry cell
     Field2D<double> second;   // z'
     bool deep_shore = false;  // whether they hold both a dry cell and one with z' != z
+    FlowLinks links;
 
     SourceWindow() = default;
-    // The cells from `from` to `to`, both included, that are on the map.
+    // For the points nearest to the cells from `from` to `to`, both included.
     SourceWindow(const DetailSource& source, CellIndex from, CellIndex to);
 
     // The highest drawn level of the wet cells in the 3 x 3 around cell (i, j) of the
     // fields, or -infinity.
     double highest_water_around(int i, int j) const;
-    double curved_sum(const Field2D<double>& heights, double u, double v) const;  // B of a field
-    double land_weight(double u, double v) const;                                 // w
-    double smooth_ground(double u, double v) const;                               // G
+    // F and the base of one of the two height fields.
+    double flow_facets(const Field2D<double>& heights, double u, double v) const;
+    double base(const Field2D<double>& heights, double u, double v) const;
+    double land_weight(double u, double v) const;    // w
+    double smooth_ground(double u, double v) const;  // G
 };
 
 // The most that octave L <= -2 moves the ground, metres.
@@ -362,8 +418,14 @@ public:
     // What each is at a point of the box.
     GroundPoint at(double u, double v) const;           // THE SURFACE
     GroundPoint cells_mesh(double u, double v) const;   // THE CELLS' MESH
-    double curved_piece(double u, double v) const {     // B of z
-        return window_.curved_sum(window_.ground, u, v);
+    double flow_facets(double u, double v) const {      // F of z
+        return window_.flow_facets(window_.ground, u, v);
+    }
+    double rounding(double u, double v) const {         // h
+        return window_.links.rounding(u, v);
+    }
+    double base(double u, double v) const {             // of z
+        return window_.base(window_.ground, u, v);
     }
     double land_weight(double u, double v) const {      // w
         return window_.land_weight(u, v);
@@ -418,6 +480,7 @@ private:
     static Octave make_octave(int per_cell, std::uint64_t seed, vec2 first, vec2 last,
                               Gradient gradient);
     static double octave_at(const Octave& octave, double u, double v);
+    double with_octaves(double ground_m, double u, double v) const;
     void add_octave(int octave_level, std::uint64_t detail_seed, vec2 first, vec2 last);
     void add_shore_octaves(std::uint64_t seed, vec2 first, vec2 last);
     double moved(double s, double u, double v) const;  // s' where s is this
@@ -426,7 +489,7 @@ private:
     CellIndex first_cell_;  // of cells_
     int width_ = 0;
     std::vector<Cell> cells_;
-    SourceWindow window_;  // the cells and two more on each side
+    SourceWindow window_;
     Channels channels_;
     std::vector<Octave> octaves_;        // from level -2 on
     std::vector<Octave> shore_octaves_;  // n1, n2 and n4; none without a shore cell in cells_

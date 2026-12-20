@@ -10,7 +10,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
-#include "cell_means.hpp"
 #include "core/math.hpp"
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
@@ -58,7 +57,7 @@ constexpr int points_per_part = 33;
 
 }  // namespace
 
-TEST_CASE("without a large enough river the ground has the same bits", "[detail][channels]") {
+TEST_CASE("without a large enough river the ground is the free ground", "[detail][channels]") {
     std::vector<DetailMap> maps;
     for (DetailMap map : {rough_map(24, 24, 100.0), wet_map(24, 24, 100.0)}) {
         put_rivers(map, {river_path({{1, 12}, {22, 12}}), river_path({{13, 1}, {13, 12}})}, 4e6);
@@ -66,18 +65,15 @@ TEST_CASE("without a large enough river the ground has the same bits", "[detail]
     }
     maps.push_back(routed_map(10000.0));
     for (const DetailMap& map : maps) {
-        DetailMap no_receivers = map;
-        no_receivers.rivers.reset();
         const DetailMap small = without_channels(map);
         const lm::DetailGround with = over_map(map, -4);
         const lm::DetailGround below = over_map(small, -4);
-        const lm::DetailGround none = over_map(no_receivers, -4);
         lm::Xoshiro256ss rng(31);
         int moved = 0;
         for (int k = 0; k < 4000; ++k) {
             const lm::vec2 at = random_place(map, rng);
-            REQUIRE(same_point(below.at(at.x, at.y), none.at(at.x, at.y)));
-            moved += same_point(with.at(at.x, at.y), none.at(at.x, at.y)) ? 0 : 1;
+            REQUIRE(below.channel_ground(at.x, at.y) == below.free_ground(at.x, at.y));
+            moved += same_point(with.at(at.x, at.y), below.at(at.x, at.y)) ? 0 : 1;
         }
         CHECK(parts_of(small).empty());
         CHECK(moved > 100);
@@ -170,22 +166,20 @@ TEST_CASE("beside its river a valley rises from the bed to the free ground",
                 REQUIRE(above_m >= before_m - 1e-9);
                 before_m = above_m;
             }
-            CHECK(before_m > 15.0);
+            CHECK(before_m > 9.0);  // of 30 m a cell
         }
-        // The free ground's bottom was below the bed.
-        CHECK(smooth.free_ground(u, 12.0) < bed_m - 1.0);
     }
     CHECK(outside > 150);
-    CHECK(within > 900);
+    CHECK(within > 300);
 }
 
 TEST_CASE("a deep valley along the diagonal has neither hollows nor fins", "[detail][channels]") {
     const DetailMap map = gorge_map();
     const lm::DetailGround surface = over_map(map, -5);
     const std::vector<lm::ChannelPart> parts = parts_of(map);
-    // The map does what it is for: its free ground has a pit at every river cell.
+    // The free ground passes through the river's cells, with no pit at them.
     for (int i = 6; i < 18; ++i) {
-        REQUIRE(surface.free_ground(i, i) < map.ground(i, i) - 20.0);
+        REQUIRE_THAT(surface.free_ground(i, i), WithinAbs(map.ground(i, i), 0.05));
     }
     int points = 0;
     for (const lm::ChannelPart& part : parts) {
@@ -221,7 +215,7 @@ TEST_CASE("a river on a plain gets no banks", "[detail][channels]") {
     const std::vector<lm::ChannelPart> parts = parts_of(map);
     lm::Xoshiro256ss rng(34);
     int near = 0;
-    for (int k = 0; k < 20000; ++k) {
+    for (int k = 0; k < 40000; ++k) {
         const lm::vec2 at = random_place(map, rng);
         if (beyond_channels(parts, at) < lm::channel_reach) {
             ++near;
@@ -230,6 +224,49 @@ TEST_CASE("a river on a plain gets no banks", "[detail][channels]") {
         }
     }
     CHECK(near > 1000);
+}
+
+TEST_CASE("the noise goes on beside a river and digs no hollow there", "[detail][channels]") {
+    lm::Field2D<double> level(24, 24, 100.0);
+    level.fill(50.0);
+    DetailMap plain = dry_map(std::move(level));
+    put_rivers(plain, {river_path({{1, 8}, {10, 8}, {22, 20}})}, 4e6);
+    for (const auto& [name, map] :
+         {RiverMap{"plain", plain}, RiverMap{"gorge", gorge_map()},
+          RiverMap{"valley", valley_map({river_path({{1, 12}, {22, 12}})})}}) {
+        CAPTURE(name);
+        const lm::DetailGround smooth = over_map(map, -1);  // without octaves
+        const lm::DetailGround rough = over_map(map, -5);
+        const lm::Channels channels(map.source(), {0, 0},
+                                    {map.ground.nx() - 1, map.ground.ny() - 1});
+        lm::Xoshiro256ss rng(36);
+        int whole = 0;
+        int limited = 0;
+        for (int k = 0; k < 120000; ++k) {
+            const lm::vec2 at = random_place(map, rng);
+            const lm::ChannelPull pull = channels.at(at.x, at.y);
+            const double beyond = pull.x * lm::channel_reach;
+            if (!pull.near || beyond == 0.0) {
+                continue;
+            }
+            CAPTURE(at.x, at.y, beyond);
+            const double noise_m =
+                rough.free_ground(at.x, at.y) - smooth.free_ground(at.x, at.y);
+            const double even_m = smooth.channel_ground(at.x, at.y);
+            const double ground_m = rough.channel_ground(at.x, at.y);
+            if (noise_m > 0.0 && beyond >= lm::channel_noise_reach) {
+                REQUIRE_THAT(ground_m, WithinAbs(even_m + noise_m, 1e-9));
+                ++whole;
+            }
+            if (noise_m < 0.0 && beyond <= lm::channel_bank_reach) {
+                // f is 0.0672 at a third of the reach.
+                REQUIRE(ground_m >= std::min(even_m, pull.bed_m) + 0.068 * noise_m - 1e-9);
+                ++limited;
+            }
+        }
+        CHECK(whole > 300);
+        CHECK(limited > 300);
+    }
 }
 
 TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
@@ -264,7 +301,8 @@ TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
             check(part.end);
             check(along(part, rng.uniform01()));
             for (const double beyond :
-                 {0.0, lm::channel_bank_reach, lm::channel_reach, lm::channel_reach * rng.uniform01()}) {
+                 {0.0, lm::channel_bank_reach, lm::channel_noise_reach, lm::channel_reach,
+                  lm::channel_reach * rng.uniform01()}) {
                 check(along(part, rng.uniform01()) + (part.half_width + beyond) * normal);
                 check(part.end + (part.half_width + beyond) * normal);
             }
@@ -276,10 +314,8 @@ TEST_CASE("channels leave the water beside them where it is", "[detail][channels
     for (const auto& [name, map] :
          {RiverMap{"steep coast", steep_coast_map()}, RiverMap{"outlet", outlet_map()}}) {
         CAPTURE(name);
-        DetailMap no_receivers = map;
-        no_receivers.rivers.reset();
         const lm::DetailGround with = over_map(map, -4);
-        const lm::DetailGround without = over_map(no_receivers, -4);
+        const lm::DetailGround without = over_map(without_channels(map), -4);
         const std::vector<lm::ChannelPart> parts = parts_of(map);
         int near = 0;
         for (int y = 0; y <= 16 * 23; ++y) {
@@ -312,7 +348,7 @@ TEST_CASE("channels are the same on every level and from every box", "[detail][c
         lm::Xoshiro256ss rng(33);
         int near = 0;
         const std::vector<lm::ChannelPart> parts = parts_of(map);
-        for (int k = 0; k < 600; ++k) {
+        for (int k = 0; k < 1500; ++k) {
             // On vertices of level -2, the finer level's octaves are 0.
             const lm::vec2 place = random_place(map, rng);
             const lm::vec2 vertex{std::floor(4.0 * place.x) / 4.0, std::floor(4.0 * place.y) / 4.0};
@@ -344,28 +380,21 @@ TEST_CASE("tiles with channels are the same on any number of threads", "[detail]
     }
 }
 
-TEST_CASE("a cell out of the channels' reach keeps its mean", "[detail][channels]") {
-    const DetailMap map = valley_map({river_path({{1, 12}, {22, 12}})});
-    const std::vector<lm::ChannelPart> parts = parts_of(map);
-    const auto mean = [&](int i, int j) {
-        const lm::DetailGround surface = over_cell(map, -3, i, j);
-        return mean_over_cell(i, j, 4 * pieces_of(-3), [&](double u, double v) {
-            return surface.at(u, v).ground_m;
-        });
-    };
-    int out_of_reach = 0;
-    for (int j = 1; j < 23; ++j) {
-        for (int i = 1; i < 23; ++i) {
-            // A cell's corners are 0.71 cells from its centre.
-            if (beyond_channels(parts, {i + 0.0, j + 0.0}) > lm::channel_reach + 0.71) {
+TEST_CASE("out of the channels' reach the ground is the free ground", "[detail][channels]") {
+    for (const auto& [name, map] : channel_maps()) {
+        CAPTURE(name);
+        const lm::DetailGround surface = over_map(map, -4);
+        const std::vector<lm::ChannelPart> parts = parts_of(map);
+        lm::Xoshiro256ss rng(35);
+        int out_of_reach = 0;
+        for (int k = 0; k < 2000; ++k) {
+            const lm::vec2 at = random_place(map, rng);
+            if (beyond_channels(parts, at) >= lm::channel_reach) {
                 ++out_of_reach;
-                REQUIRE_THAT(mean(i, j), WithinAbs(map.ground(i, j), 1e-9));
+                REQUIRE(surface.channel_ground(at.x, at.y) == surface.free_ground(at.x, at.y));
             }
         }
-    }
-    CHECK(out_of_reach > 300);
-    for (int i = 4; i < 20; ++i) {
-        CHECK(mean(i, 12) > map.ground(i, 12) + 0.5);
+        CHECK(out_of_reach > 500);
     }
 }
 

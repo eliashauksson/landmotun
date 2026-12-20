@@ -4,6 +4,8 @@
 add_library(lm_detail STATIC
     channels.cpp
     channels.hpp
+    flow_base.cpp
+    flow_base.hpp
     ground.cpp
     ground.hpp
     tile.cpp

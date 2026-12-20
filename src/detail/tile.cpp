@@ -43,10 +43,10 @@ void include(HeightRange& range, double level_m) {
 constexpr HeightRange no_heights{.min_m = std::numeric_limits<double>::infinity(),
                                  .max_m = -std::numeric_limits<double>::infinity()};
 
-// Where curved pieces of these heights, with the octaves of a level, can be.
-HeightRange curved_bound(HeightRange heights, double dx_m, int level) {
-    constexpr double rounding_m = 1e-6;  // far above what adding up the surface loses
-    double margin = curved_widening * (heights.max_m - heights.min_m) + rounding_m;
+// Where ground between these heights can be with the octaves of a level on it.
+HeightRange with_octaves(HeightRange heights, double dx_m, int level) {
+    constexpr double rounding_m = 1e-4;  // far above what adding up the surface loses
+    double margin = rounding_m;
     for (int octave_level = -2; octave_level >= level; --octave_level) {
         margin += detail_octave_bound(dx_m, octave_level);
     }
@@ -181,8 +181,8 @@ HeightRange level_bound_without_channels(const DetailSource& source, PatchId pat
     const auto to = [&](int k, int n) {
         return std::min(static_cast<int>(std::ceil(k * spacing)) + 2, n - 1);
     };
-    // The free ground is within the margin of the cells that a curved piece reads, up to two
-    // away, and the levels L of the squares' corners come from the wet cells beside those.
+    // The free ground is within the margin of the 4 x 4 cells around a point, and the levels L of
+    // the squares' corners come from the wet cells beside those.
     HeightRange heights = no_heights;
     HeightRange second = no_heights;
     HeightRange levels = no_heights;
@@ -196,11 +196,11 @@ HeightRange level_bound_without_channels(const DetailSource& source, PatchId pat
             }
         }
     }
-    // The free ground is between the curved pieces of the two heights (DEEP WATER). Each has a
+    // The free ground is between the bases of the two heights (DEEP WATER). Each has a
     // bound of its own: over open sea both ranges are narrow, though the bed is far below the
     // second heights.
-    HeightRange free_ground = curved_bound(heights, ground.dx(), patch.level);
-    const HeightRange beside_land = curved_bound(second, ground.dx(), patch.level);
+    HeightRange free_ground = with_octaves(heights, ground.dx(), patch.level);
+    const HeightRange beside_land = with_octaves(second, ground.dx(), patch.level);
     include(free_ground, beside_land.min_m);
     include(free_ground, beside_land.max_m);
     return surface_bound(free_ground, levels);
@@ -210,10 +210,13 @@ HeightRange with_channels(HeightRange bound, const DetailSource& source, PatchId
     const Indices along_x = indices_of(patch.x, source.ground->nx(), patch.level);
     const Indices along_y = indices_of(patch.y, source.ground->ny(), patch.level);
     const double spacing = std::ldexp(1.0, patch.level);
-    // Where channels move the free ground, it is between that and what they bring it to.
-    const HeightRange channels = channel_range(
-        source, {nearest_cell(along_x.first * spacing), nearest_cell(along_y.first * spacing)},
-        {nearest_cell(along_x.last * spacing), nearest_cell(along_y.last * spacing)});
+    // Where channels move the ground, it is between the base and what they bring it to, and the
+    // octaves are on that.
+    const HeightRange channels = with_octaves(
+        channel_range(
+            source, {nearest_cell(along_x.first * spacing), nearest_cell(along_y.first * spacing)},
+            {nearest_cell(along_x.last * spacing), nearest_cell(along_y.last * spacing)}),
+        source.ground->dx(), patch.level);
     return {.min_m = std::min(bound.min_m, channels.min_m),
             .max_m = std::max(bound.max_m, channels.max_m)};
 }
@@ -227,9 +230,9 @@ HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
     // sea level. A second height is between a cell's own and its water's level.
     HeightRange levels = elevations;
     include(levels, sea_level_m);
-    HeightRange ground = curved_bound(levels, dx_m, level);
-    // What a channel brings the ground to is a bed, between the same levels, or a curved piece's
-    // height beside it, and the channel is cut below that.
+    HeightRange ground = with_octaves(levels, dx_m, level);
+    // What a channel brings the ground to is a bed or the base's height beside it, both between the
+    // same levels, and the channel is cut below that.
     ground.min_m -= channel_middle_depth * channel_most_depth_m;
     return surface_bound(ground, levels);
 }
