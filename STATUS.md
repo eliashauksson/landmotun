@@ -252,7 +252,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-The first execute session of S47 (`docs/plans/s47-plan.md`, Part 1: the river line and the paint), then its second (Part 2: the ground); S47a's plan session follows once the channels have been seen. The plan session's world, scripts and pictures are in `out/s47/` (not committed; the plan's "Done when" uses `out/s47/w1024.lmsnap` and says how to make it again). The evolved worlds that `speed_compare.py times` starts from are in `out/speed2/worlds/`. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
+The second execute session of S47 (`docs/plans/s47-plan.md`, Part 2: the ground, on the step branch; Part 1, the river line and the paint, is built and seen by the user, 2026-12-20); S47a's plan session follows once the channels have been seen. The plan session's world, scripts and pictures are in `out/s47/` (not committed; the plan's "Done when" uses `out/s47/w1024.lmsnap` and says how to make it again). The evolved worlds that `speed_compare.py times` starts from are in `out/speed2/worlds/`. The runs of the review (`out/accuracy/`, 31 GB), AF1 (`out/af1/`), AF2 (`out/af2/`) and AF3 (`out/af3/`) are not committed; the first two can go now that AF2 is merged, if the user agrees; the sources' texts are in `out/accuracy/sources/`. M5 follows M4d. M4c, meanders, waits until rivers on plains merge (`PLAN.md`, decision log, 2026-12-11).
 
 ## Open questions
 
