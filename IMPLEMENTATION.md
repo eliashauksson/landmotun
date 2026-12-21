@@ -1236,7 +1236,7 @@ Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to 
 
 ## M4e: Rivers that build valley floors and plains (8 steps)
 
-Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-21). The user approved the outline and each of the four checks that day. What the draft rests on, with the trials and their pictures, is in `docs/research/valley-floors.md`; "option" below is a number of its section 6.
+Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-21). The user approved each of the four checks, the outline and the draft that day. What the draft rests on, with the trials and their pictures, is in `docs/research/valley-floors.md`; "option" below is a number of its section 6.
 
 **What the user sees today.** Every valley is a V, down to the largest rivers. Rivers cross old delta land and dried lakes in long, dead straight lines. Hardly any river has room for a braided bed, and those steep enough for one run on bare rock.
 
