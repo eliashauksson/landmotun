@@ -31,22 +31,23 @@ Step 0 starts only when you say so.
 
 ## How every session runs
 
-Since S45 a step takes two sessions, each on one model: a plan session, then an execute session. `model-workflow.md` says which model and effort each uses, what the plan file holds, and how the usage limits are handled.
+Since 2026-12-21 one session on Opus takes a step from plan to merge. The main session plans, talks to you, runs the checks and keeps the records; the `executor` subagent builds the approved plan; the `reviewer` subagent reviews the change against it. `model-workflow.md` has the models, the plan file and the usage limits. From S45 to S47c a step had two sessions, planned on Fable and built on Opus. Where the drafts and records below say "plan session" and "execute session", read planning and building.
 
-**Plan session**
-1. Start `claude --model fable`, enter plan mode and tell Claude which step to plan, e.g. "plan S45".
+**Plan**
+1. Start `claude` and say which step to do, e.g. "do S48".
 2. Claude reads `STATUS.md`, the step below, the groups of `docs/conventions.md` it touches and the code it changes, and names those conventions in its first message.
-3. You discuss the plan until you approve it. The step's "Decide at the start" choices are made here. Claude tries the claim the plan depends on most, and is least sure of, with a throwaway script or program on real data before you approve.
-4. Claude leaves plan mode, creates the branch `step/sNN-name` from `main`, writes the plan to `docs/plans/sNN-plan.md` and commits it on that branch. It changes no code.
+3. The step's "Decide at the start" choices are made, one question at a time. Claude tries the claim the plan depends on most, and is least sure of, with a throwaway script or program on real data.
+4. Claude shows you the plan and waits. No code changes before you approve it. Then Claude creates the branch `step/sNN-name` from `main`, writes the plan to `docs/plans/sNN-plan.md` and commits it on that branch.
 
-**Execute session**
-1. Start a fresh `claude` (the project settings choose Opus) and tell Claude which step to do, e.g. "do S45".
-2. Claude reads `STATUS.md` and the plan file. If `main` has moved since the plan was written, it rebases the step branch onto `main` and tells you if a file the plan names has changed. It checks that the branch builds and all tests pass before it changes anything.
-3. Claude implements the plan without planning again:
-   - Writes the code and tests for that step only, with no unrequested extras.
-   - Runs the debug preset (with sanitizers) and the step's "done when" commands, and shows you the output.
-   - Where there is something to look at (window, map, 3D view), you run the app and confirm by eye. Claude can't see the window. Claude asks for this look as soon as the change works and the tests that cover it pass, before the long checks and the documents.
-4. If the plan proves wrong, Claude stops, writes what it found under "Execute notes" in the plan file, commits the work so far on the step branch and tells you. A short plan session reads the notes and `git diff main`, corrects the plan file and says which of that work stays. A fresh execute session continues from there.
+**Build**
+1. Claude checks that the branch builds and all tests pass, then starts the `executor` with the path of the plan and the name of the branch.
+2. The `executor` writes the code and tests for that step only, with no unrequested extras, and runs the tests. It does not commit, and it reports what it did, the test results and every deviation from the plan.
+3. If the plan proves wrong, the `executor` stops and reports. Claude writes what was found under "Execute notes" in the plan file, commits the work so far on the step branch and tells you. It corrects the plan and says which of that work stays; you approve that, and the `executor` goes on from there.
+
+**Look, check and review**
+1. Where there is something to look at (window, map, 3D view), you run the app and confirm by eye. Claude can't see the window. Claude asks for this look as soon as the change works and the tests that cover it pass, before the long checks and the documents.
+2. Claude runs the checks of `CLAUDE.md`, with the debug preset (sanitizers) and the step's "done when" commands, and shows you the output.
+3. After `/simplify`, if it runs, the `reviewer` gets the plan and the full diff and nothing else. Claude shows you its findings, says which hold up and why the others don't, and fixes those that do.
 
 **You review**
 - Claude summarises the change and points out what most deserves close reading: numerics, units, conservation, anything surprising.
@@ -57,7 +58,9 @@ Since S45 a step takes two sessions, each on one model: a plan session, then an 
   3. merges into `main`
   4. pushes `main` to `origin` (the private GitHub repo), plus the new tag if the step ends a milestone. Step branches stay local.
 
-**One session is enough** for work that needs no plan file (`model-workflow.md`, Roles): documents, the README, small fixes and renames in an execute session; a milestone draft or a `PLAN.md` decision in a plan session, which then writes those documents itself. Such a session first checks that `main` builds and all tests pass, works on its own branch (`docs/...`, `chore/...`, `plan/...`) and ends with the same review, commit and merge.
+**Without a plan file, `executor` or `reviewer`:** small fixes, renames, the README and other documents, done directly by the main session. A milestone draft or a `PLAN.md` decision is discussed and approved like a plan, and the main session then writes those documents itself. Such work first checks that `main` builds and all tests pass, runs on its own branch (`docs/...`, `chore/...`, `fix/...`, `plan/...`) and ends with the same review, commit and merge.
+
+**Planning in a session of its own** is for long research or a plan made on Fable. That session ends after committing the approved plan (or, if it pauses, the state and a Next action in `STATUS.md`), and a fresh Opus session starts at "Build". It rebases the step branch onto `main` if `main` has moved, and tells you if a file the plan names has changed.
 
 **If a step doesn't finish:** the step branch stays unmerged, and `STATUS.md` on that branch says where it stopped. `main` always builds and passes.
 

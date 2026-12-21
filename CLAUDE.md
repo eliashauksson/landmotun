@@ -2,18 +2,20 @@
 
 Follow `IMPLEMENTATION.md`, "How every session runs". Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, Open questions) and the groups of `docs/conventions.md` the step touches. `HISTORY.md` is the full record of past steps.
 
-## Two sessions per step
+## How a step runs
 
-A step is planned in one session and built in another. `model-workflow.md` has the models, effort levels, plan file template and usage limits.
+One Opus session plans a step, has the `executor` subagent build it and the `reviewer` subagent review it. `model-workflow.md` has the models, the plan file template, the reviewer's diff command and usage limits. These rules are for the main session: if you are the `executor`, your plan is already approved, so build it and don't plan again, hand it on or commit.
 
-- **Plan session** (Fable, plan mode): also read the code the step changes and agree the plan with the user. Before it is approved, try the claim it depends on most, and is least sure of, with a throwaway script on real data (in gitignored `out/`), measured on what the user will see; the plan gives the result. Then leave plan mode, write only `docs/plans/sNN-plan.md` and commit it on the step branch. No code changes. A milestone draft or `PLAN.md` decision is the exception: write those documents, on their own branch.
-- **Execute session** (Opus): also read `docs/plans/sNN-plan.md`. Follow it and don't plan again. If it proves wrong, stop, write what was found under its "Execute notes" and tell the user.
-- Asked to build a numbered step that has no plan file: say so before writing code.
-- Don't change the model in the middle of a session.
+- **Plan.** Anything that is not a small fix gets a written plan first; wait for the user's approval before changing code. Read the code the step changes, and put open choices to the user one at a time. Before approval, try the claim the plan depends on most, and is least sure of, with a throwaway script on real data (in gitignored `out/`), measured on what the user will see; the plan gives the result. Once approved, commit it as `docs/plans/sNN-plan.md` on the step branch. It must stand on its own: the subagents have not seen the conversation.
+- **Build.** Hand the approved plan to the `executor`. If it stops because the plan doesn't fit, write what was found under the plan's "Execute notes", tell the user and get the changed plan approved. Don't improvise a new design.
+- **Review.** Give the `reviewer` only the plan and the full diff, new files included. Show the user its findings.
+- Don't pass a model or effort when starting the two; their files set both.
+- **Small fixes and documents:** do them directly, on a branch, without this process. Milestone drafts and `PLAN.md` decisions are approved first, then written by the main session.
+- Everything runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision. Don't change the model in the middle of a session.
 
 ## Before writing code
 
-- In the first message, name the Conventions the step touches (in an execute session, from the plan file): frozen definitions, rules that exist twice, config keys, snapshot version, Python second definitions.
+- In the first message, name the Conventions the step touches, and list them in the plan: frozen definitions, rules that exist twice, config keys, snapshot version, Python second definitions.
 - Build only what the step asks for: no options or extension points for later, and no abstraction without a second user now.
 - Out-of-scope findings go into `STATUS.md` Open questions, not the code.
 
@@ -27,7 +29,7 @@ The summary lists every check with its result, "not affected" where it doesn't a
 2. **Second definitions.** `ctest` runs `check_routing.py` and `check_step.py` on `check-64` at n = 1, 2, 0.5 and with several diffusion substeps. If a change to fill, routing, drainage, erosion or diffusion isn't reached by those, also run them by hand on a config that does.
 3. **Rules that exist twice** or three times, as Conventions lists (colour ramp, lighting normal, river coverage, mesh vertices, haze): change every copy and say so.
 4. **Simplify.** `/simplify` only in a buffer step or when `git diff main --shortstat -- src apps shaders tools` shows over 500 changed lines (tests and documents don't count); else report it skipped. Always remove debug output, dead code, unused parameters and duplication the step added.
-5. **Review.** `/code-review medium` on the step's diff, after `/simplify`'s changes are in; `high` in a buffer step or when numerics change (fill, routing, drainage, erosion, diffusion, time stepping, ledger). Fix findings that hold up. Don't read the whole diff by hand first.
+5. **Review.** After `/simplify`'s changes are in: the `reviewer` on the plan and the full diff, and `/code-review medium` on the step's diff; `high` in a buffer step or when numerics change (fill, routing, drainage, erosion, diffusion, time stepping, ledger). Show the findings and fix those that hold up. Don't read the whole diff by hand first.
 6. **Size.** Name, with reasons, each function the step created or lengthened that is over 60 lines, and each non-test source file over 600 lines. List existing long functions for the next buffer step; don't refactor them now.
 7. **Docs.** A new rule later steps rely on goes into `docs/conventions.md`, or a header comment it points to. For a changed rule, update all older statements (`STATUS.md`, `docs/`, comments; not `HISTORY.md`). A new config key goes into every file in `configs/`. Update the model card if a process changed.
 8. **README.** Update `README.md` (Features, usage, limits, Roadmap) for every new feature or user-visible change (command, option, key, control, config section, install requirement, limit). Whenever what a picture in `docs/images/` shows changes, retake it in the same step, before the review (`docs/images/README.md`).
@@ -38,7 +40,7 @@ Then say what most deserves close reading, and what wasn't checked and why.
 
 On top of what `IMPLEMENTATION.md` lists:
 
-- **Sessions.** The plan session does the reading below (complexity, rules that exist twice, Conventions, plan) and sorts the Not-yet-checked entries. The execute session checks those entries, does the approved refactors and runs checks 1 to 8.
+- **Order.** The plan comes from the reading below (complexity, rules that exist twice, Conventions, plan) and sorts the Not-yet-checked entries. After approval the `executor` does the refactors; the main session checks the entries and runs checks 1 to 8.
 - **Not yet checked.** Check every entry (the user tries app items, Claude the rest), move it to Known limits with a reason, or delete it. None carries over unexamined. Report what closed and what remains.
 - **Complexity.** Review the largest files and functions, duplication and dead code; propose refactors and do those the user approves. Open questions lists what was left long on purpose.
 - **Rules that exist twice.** Can a copy go, or a test check that they match?
