@@ -14,7 +14,7 @@ Marks, as in S38: **shows** is a figure, measurement or test in a source. **clai
 - **Sideways cutting gives floors narrower than a 100 m cell on all but the largest rivers** (V10, V14): about 7 to 19 m beyond the channel at 10 km², 40 to 116 m at 100 km², 150 to 470 m at 1000 km². The one grid method that widens valleys depends on the cell size and loses rock as coded (V11, V12). No 2D model was found that keeps a floor width per cell (V13).
 - **Measured the same way, real land has floors of 100 m or more under 30 to 50 % of its rivers from 100 km², and our maps under 1 to 3 %** (section 1.4). This is the number the milestone can be checked with.
 - **The straight rivers on a dried lake lie on a level bed that stays level for over 100 kyr** (section 1.3). This is a different cause from the delta cones of S39 and S41.
-- **On delta ground rivers do not merge because the surface is smooth at the scale of kilometres** (V17 to V19). Waiting does not help, and the grid is not the main cause. A toy with roughness 3 km long and 3 m high takes 17 rivers to 7 within 10 km.
+- **On delta ground rivers do not merge because the surface is smooth at the scale of kilometres** (V17 to V19). Waiting does not help, and the grid is not the main cause. A toy with roughness 3 km long and 3 m high takes 17 rivers to 7 within 10 km. In the program itself it does not work (section 1.5, tried 2026-12-21).
 - **The target differs by kind of plain** (V20, V21): one trunk along the axis on a filled lake; on ground that was delta, one river per feeding catchment, about 1 to 2 crossings per 10 km and not one trunk.
 - **S47a's finding holds on three seeds and at 50, 100 and 200 m cells** (section 1.2).
 - **The valley of the user's reference photo** is in the eastern Brooks Range, a glaciated range (V26). A river of that size exists on our 102 km map with seed 1; what it lacks is the floor.
@@ -96,6 +96,30 @@ Share of the river cells in a valley with a floor of 100 m or more, and the medi
 - **Cell size.** Ours at 50 m: 1.3, 1.5, 1.5 and 2.3 % in the four bins; at 200 m: 1.7, 2.0, 1.5 and 1.8 %. The real squares at 200 m give 17 to 23 % at 10 to 30 km² and 19 to 29 % at 100 to 300 km² (Oregon, San Gabriel, Betics, Ticino). So the measure changes little with the cell size.
 - **Near the bed our valleys are narrower too:** `W(5 m)` has a median of 34 to 39 m at 1 to 30 km² on our maps and 50 to 84 m on the real squares.
 - **Limits.** The real squares are 51 km across, so their bins from 100 km² hold 35 to 475 river cells, and Oregon's largest rivers are tidal (slope 0). The real heights include tree tops (Copernicus GLO-30), which narrows floors measured in forest. A valley whose walls get steeper upwards counts as partly floored. Appalachia's rivers lie in narrow floors at every size.
+
+### 1.5 Trial: roughness of kilometres on delta deposit (2026-12-21)
+
+Option 1 of section 6, tried in the program with a throwaway patch (`out/valley/roughness-trial.patch`: lattice noise added to the offsets of ROUGHNESS, 3 km long and 3 m high). The 102.4 km map to 500 kyr, each run beside the same run without the patch. It was to work if the crossings fell toward 2 per 10 km or below, with pits under a few percent of the plain, at both cell sizes and with other step lengths. **It does not work.**
+
+All low ground, rivers from 10 km²; without the patch, then with it:
+
+| Run | Crossings per 10 km, 300 kyr | Crossings per 10 km, 500 kyr | Low ground under 0.5 m of water or more, 500 kyr |
+|---|---|---|---|
+| Seed 1, 100 m | 3.76, 3.85 | 3.47, 3.37 | 0.4, 0.3 % |
+| Seed 2, 100 m | 4.36, 3.90 | 3.33, 3.17 | 0.1, 18.5 % |
+| Seed 3, 100 m | 4.20, 2.97 | 3.03, 2.89 | 0.2, 47.4 % |
+| Seed 1, 200 m | 3.56, 3.63 | 3.48, 3.41 | 0.0, 0.0 % |
+| Seed 1, 100 m, steps of 500 yr | 4.51, 4.21 | 3.94, 3.54 | 0.6, 2.2 % |
+| Seed 1, 100 m, steps of 5000 yr | 3.76, 3.75 | 3.81, 3.41 | 5.9, 4.6 % |
+
+- **Crossings** fall in all six pairs at 500 kyr, by 0.2 on average, and stay at 2.9 to 3.5.
+- **Water.** In seeds 2 and 3 most of it is one arm of the sea that a delta closed off and that became a lake. In the run of seed 3 without the patch the same strait is nearly closed at 500 kyr too, so part of this is when it closes, not pits on the plain.
+- **By eye** (the user and Claude): the rivers do not look more natural. They are the same long straight lines, in other places (`out/valley/trial/pictures/`).
+- **Larger bumps** (seed 1 at 200 m only, 500 kyr, 3.48 without): 3 km and 10 m give 2.98, 3 km and 30 m 2.74, 10 km and 10 m 3.12. None comes to 2.
+
+Why (measured, `trial_emergence.py`, `trial_surface.py`; new land where the uplift map is 0, within blocks of 6 km, seeds 1 to 3 at 100 m): of each metre of the bumps 0.3 to 0.4 m is in the ground when it first is land, and 0.05 to 0.1 m at 500 kyr. A fan fills only cells that were sea at the start of the step, so a cell gets nothing more once it stands above the sea: new land comes up at a median of 0.2 to 0.3 m. The toy laid its bumps on a plane with a slope of 0.001; the largest plain of seed 1 has a median height of 0.6 to 0.7 m at 500 kyr, and the rivers on it a median slope of 0 to 0.000007.
+
+What follows (inference): the plains lack height and slope before they lack roughness. Rivers would have to go on building a plain after it is land (option 5, or deposits spread over delta tops, which S41 left open), and roughness could then be tried again on ground that keeps it.
 
 ## 2. Gravel on the floor: deposition laws
 
@@ -182,7 +206,7 @@ Sources: Schanz & Montgomery 2016 (Oregon); Clubb et al. 2022 (Appalachian Plate
 Each with what it gives, what it does not, and what it touches. Ranked within its group by the agents; the choice is the user's.
 
 **Plains**
-1. **Roughness with a length of kilometres on delta deposit** (lattice noise in metres in place of S41b's per-cell offsets; about 3 km and 3 m). Gives merging on delta ground in the toy. A made-up surface, though one with a physical scale. Touches SHAPE and ROUGHNESS (`sim/deltas.hpp`), `step_fills.py` and the config; not the ledger or the routing. At cells near a third of its length it turns back into cell-sized noise.
+1. **Roughness with a length of kilometres on delta deposit** (lattice noise in metres in place of S41b's per-cell offsets; about 3 km and 3 m). Gives merging on delta ground in the toy. A made-up surface, though one with a physical scale. Touches SHAPE and ROUGHNESS (`sim/deltas.hpp`), `step_fills.py` and the config; not the ledger or the routing. At cells near a third of its length it turns back into cell-sized noise. **Tried 2026-12-21, does not work on its own** (section 1.5): new land keeps a tenth of the bumps or less.
 2. **Lakes fill from their inlets** (each inflow builds its fan into the lake with the delta rule; only what is left fills level). Gives a lake bed that is not level, with creases toward the outlet. Touches FILLING (`sim/lakes.hpp`) and `step_fills.py`; "a lake never rises above its water surface" no longer holds for fan tops; no new pit may form at the spill. Not the routing.
 3. **Deposits placed in the lows left by earlier ones.** More state and code.
 4. **Converging routing on flats** (S40's draft, Barnes et al. 2014). Acts on exact flats, which the level lake bed is while it holds water. Changes the frozen routing definition and every pinned hash.
