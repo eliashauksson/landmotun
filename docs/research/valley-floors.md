@@ -15,7 +15,7 @@ Marks, as in S38: **shows** is a figure, measurement or test in a source. **clai
 - **Measured the same way, real land has floors of 100 m or more under 30 to 50 % of its rivers from 100 km², and our maps under 1 to 3 %** (section 1.4). This is the number the milestone can be checked with.
 - **The straight rivers on a dried lake lie on a level bed that stays level for over 100 kyr** (section 1.3). This is a different cause from the delta cones of S39 and S41.
 - **On delta ground rivers do not merge because the surface is smooth at the scale of kilometres** (V17 to V19). Waiting does not help, and the grid is not the main cause. A toy with roughness 3 km long and 3 m high takes 17 rivers to 7 within 10 km. In the program itself it does not work (section 1.5, tried 2026-12-21).
-- **A floor width per river gives widths like the published ones** (section 1.6, tried 2026-12-21 on the saved worlds): medians of 60 to 210 m from 100 to 300 km², and 5 to 53 % of the river cells from 10 km² both steep enough to braid and with room for it, against about 1 % now. The floors are more even than real ones, and they lie on bare rock.
+- **A floor width per river gives widths like the published ones** (section 1.6, tried 2026-12-21 on the saved worlds): medians of 60 to 210 m from 100 to 300 km², and 5 to 53 % of the river cells from 10 km² both steep enough to braid and with room for it, against about 1 % now. The floors are more even than real ones, and they lie on bare rock. With wide floors in soft rock and narrow ones in hard rock (section 1.7) the widths come close to the real squares, but are still too even.
 - **The target differs by kind of plain** (V20, V21): one trunk along the axis on a filled lake; on ground that was delta, one river per feeding catchment, about 1 to 2 crossings per 10 km and not one trunk.
 - **S47a's finding holds on three seeds and at 50, 100 and 200 m cells** (section 1.2).
 - **The valley of the user's reference photo** is in the eastern Brooks Range, a glaciated range (V26). A river of that size exists on our 102 km map with seed 1; what it lacks is the floor.
@@ -150,6 +150,29 @@ Grown widths, channel included, of river cells in a valley (section 1.4's rule) 
 - **Not tested:** the step length (the scripts read a snapshot every 10 kyr), a river that wanders within its floor, and what lowering the cells beside a river does to the hillsides.
 
 Pictures at true scale, today's valley beside the narrowest and the widest setting: `out/valley/width/pictures/`. **The user's look (2026-12-21):** the wide floors look "not bad" where the terrain is hillier, as they take away the V shape. The wide end is wider than most of the real squares (table above).
+
+### 1.7 Trial: the rock decides the floor's width (2026-12-21)
+
+The user chose this over wide floors everywhere (section 1.6), and asked for a test on the saved worlds (`trial_rock.py`, `trial_rock_where.py`, `trial_rock_picture.py`). Each river cell takes one of two settings of the width law by the rock at its bed (THE ROCK AT THE SURFACE, `sim/geology.hpp`). That hard rock gets the narrow end is an assumption: Turowski et al. fitted the constants to weak rock only. Three pairs, soft then hard: **A**, `a` = 3.4 e-10 and 1000 m, then 1.2 e-10 and 300 m; **B**, the same `a` with 500 and 321 depths; **C**, only `a` differs, with 1000 m in both.
+
+Grown widths at 500 kyr and 100 m cells, river cells in a valley, seeds 1, 2, 3; medians in m, and the share of floors of 100 m or more:
+
+| Drainage area, km² | Wide everywhere | Pair A | Pair B | Pair C | Real squares |
+|---|---|---|---|---|---|
+| 10 to 30 | 34, 29, 31; 0 % | 21, 20, 20; 0 % | 18, 19, 18; 0 % | 23, 21, 21; 0 % | 4 to 22; 6 to 18 % |
+| 30 to 100 | 90, 81, 84; 32 to 41 % | 52, 51, 46; 9 to 18 % | 46, 48, 40; 6 to 10 % | 61, 57, 53; 10 to 18 % | 12 to 33; 10 to 19 % |
+| 100 to 300 | 213, 178, 203; 97 to 100 % | 95, 114, 101; 45 to 59 % | 80, 103, 85; 35 to 53 % | 125, 135, 126; 74 to 82 % | 14 to 100; 8 to 51 % |
+| 300 and more | 541, 464; 100 % | 280, 452; 100 % | 283, 404; 100 % | 374, 455; 100 % | 69 to 604; 3 to 72 % |
+
+- **The widths come close to the real squares** with pairs A and B, up to 300 km². Rivers from 300 km² still have a floor of 100 m everywhere.
+- **By rock** (pair A, 100 to 300 km²): 145 to 165 m in soft rock and 78 to 88 m in hard rock. Soft rock gives less than the 180 to 210 m of wide floors everywhere, because a floor needs time to widen after the river has cut down into the soft layer. When it cuts into a hard one the script narrows the floor at once.
+- **Still too even along a river.** The 90th over the 10th percentile of the width within 5 km has a median of 1.4 to 1.5 with wide floors everywhere, 1.7 to 2.0 with pair A, 1.9 to 2.1 with B and 1.6 to 1.8 with C, against 5 (Betics), 11 (Ticino) and 15 (San Gabriel). The real figures are too high: the measure gives no floor at all where it is narrower than about a cell. Oregon and Appalachia had too few stretches. The width changes between narrow and wide 0.6 to 0.9 times per 10 km with pair A, 4 to 5 times on the real squares.
+- **Room to braid** (section 1.6's measure): 28 to 34 % of the river cells from 10 km² with pair A, 42 to 50 % with wide floors everywhere, about 1 % now.
+- **Cell size:** as in section 1.6, the grown width depends on it (pair A, seed 1 at 300 kyr, 100 to 300 km²: 99, 91 and 75 m at 200, 100 and 50 m cells).
+
+What else makes real floors uneven, and is not in this test (inference): rock that changes over less than our 100 m layers, landslides and fans that narrow a floor, and fills behind them.
+
+Pictures at true scale: `out/valley/width/pictures/rock-*.png`. **Chosen by the user after looking at them (2026-12-21):** the rock decides, with pair A, over wide floors everywhere and over the wider pair C.
 
 ## 2. Gravel on the floor: deposition laws
 
