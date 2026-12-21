@@ -12,6 +12,8 @@ The plan session for the first large-scale milestone (rivers that build valley f
 - The straight rivers the user saw on a dried lake lie on a bed that stays level for over 100 kyr. On delta ground rivers stay apart because the surface is smooth at the scale of kilometres; a toy with roughness 3 km long and 3 m high merges them.
 - S47a's finding holds on three seeds and at 50, 100 and 200 m cells.
 
+The workflow changed (approved 2026-12-21; documents only): one Opus session plans a step, the `executor` subagent builds the approved plan and the `reviewer` subagent reviews the change against it (`CLAUDE.md`, "How a step runs"; `model-workflow.md`). No step has been built this way yet. Paragraphs below that name a plan session or an execute session are from before.
+
 The M4d check-up (a short buffer step, `docs/plans/m4d-checkup-plan.md`) is done and approved (2026-12-20): three refactors, the documents, and all entries of "Not yet checked" looked at by the user (2026-12-20), all good. No tag; M4d's study and own buffer step (S50, S51) still wait, and the detail is not frozen.
 
 The large scale comes first (decided by the user, 2026-12-20; documents only; `PLAN.md`, decision log). M4d is paused after S47c: S47b, S48, S49, S49b, S49c, S50 and S51 wait, as S47a does. The simulation in steps of about 1000 years is worked on next, in this order: rivers that build valley floors and plains; ground that sinks and a sea level that changes; more kinds of rock, faults and granite bodies; climate, then snow and glaciers (M6, M7, M7b). None of the first three is drafted yet (`IMPLEMENTATION.md`, Later milestones). The paragraphs below are from before this decision: where they name S47b as next, this one holds.
@@ -137,6 +139,7 @@ The accuracy review (between S46e and speed step 2) is done and merged (approved
 - S47a postponed (plan session, documents only): on the default map about 1 % of the river cells from 10 km² are steep enough to braid and have room for a bed, and the steep ones run on bare rock, so braided gravel beds wait until the simulation makes gravel valley floors. M4d has 19 steps to build. `docs/research/s47a-braiding.md` has what the sources say. 654 tests. Approved 2026-12-20.
 - Large scale first (documents only): M4d paused after S47c; the simulation in large steps comes next, in the order valley floors and plains, sinking ground and sea level, rock, then M6, M7 and M7b (`PLAN.md`, decision log). 654 tests (not run again). Approved 2026-12-20.
 - M4d check-up (short buffer step): the figures of `lmcli detail` in `detail_figures.cpp`, `DetailSource` in `detail/source.hpp`, `ctest --preset tsan` passes without `setarch` around it; 17 by-eye entries of S45 to S47c looked at, all good, and one deleted; the later-fix lines from S45 on filled in. No change in what the program does. 654 tests. Approved 2026-12-20.
+- Executor and reviewer (between the M4d check-up and the first large-scale milestone; documents only): a step runs in one Opus session, with subagents that build and review it; Fable only for open-ended planning or a second opinion on architecture. The stop hook waits while the `executor` works. `docs/development-workflow.md` is the whole workflow made general, for new projects. 654 tests (not run again). Approved 2026-12-21.
 
 ## Not yet checked
 
