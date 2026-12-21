@@ -257,7 +257,7 @@ Sources: Schanz & Montgomery 2016 (Oregon); Clubb et al. 2022 (Appalachian Plate
 
 ## 6. Options for the milestone
 
-Each with what it gives, what it does not, and what it touches. Ranked within its group by the agents; the choice is the user's.
+Each with what it gives, what it does not, and what it touches. Ranked within its group by the agents; the choice is the user's. **Chosen 2026-12-21 for M4e:** options 2, 5, 6 and 7 (`IMPLEMENTATION.md`, M4e).
 
 **Plains**
 1. **Roughness with a length of kilometres on delta deposit** (lattice noise in metres in place of S41b's per-cell offsets; about 3 km and 3 m). Gives merging on delta ground in the toy. A made-up surface, though one with a physical scale. Touches SHAPE and ROUGHNESS (`sim/deltas.hpp`), `step_fills.py` and the config; not the ledger or the routing. At cells near a third of its length it turns back into cell-sized noise. **Tried 2026-12-21, does not work on its own** (section 1.5): new land keeps a tenth of the bumps or less.
@@ -267,7 +267,7 @@ Each with what it gives, what it does not, and what it touches. Ranked within it
 
 **The river's load**
 5. **The hillsides' rock counts in the river's flux** (and `g` about 1 to 2). Every depositing model does it; it removes the dependence of `g` on the cell size and lets rivers build the lower plains with a slope of their own. On its own it makes steady rivers steeper by `(1 + g)`, so `k` and the other values are set again; it stores sediment only where things change. S41's experiment (a), run before AF1, was this law at the old values: it bent rivers at 1000 yr, depended on the step and added crossings.
-6. **A sediment cover that rock is cut under** (SPACE's split). Gives rivers on gravel at every size, decimetres thick. Needs a new solve, unpublished in implicit form, and a test at 500 against 5000 yr.
+6. **A sediment cover that rock is cut under** (SPACE's split). Gives rivers on gravel at every size, decimetres thick (with our values and `V/r = 1` 0.41 m in soft rock and 0.22 m in hard rock, from V4's formula). Needs a new solve, unpublished in implicit form, and a test at 500 against 5000 yr.
 
 **Valley floors**
 7. **A floor width per river cell** (Turowski's law, relaxed exactly each step). Moves no rock while narrower than a cell; beyond that it would lower the neighbour and book the volume into the river's load. One value per cell; the detail (M4d) would draw it. Gives floors of tens of metres to a few hundred, most under a cell. **Tried 2026-12-21 on the saved worlds** (section 1.6): widths as published, but too even along a river, and on bare rock.
