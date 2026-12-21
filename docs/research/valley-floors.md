@@ -114,6 +114,7 @@ All low ground, rivers from 10 km²; without the patch, then with it:
 | Seed 1, 100 m, steps of 5000 yr | 3.76, 3.75 | 3.81, 3.41 | 5.9, 4.6 % |
 
 - **Crossings** fall in all six pairs at 500 kyr, by 0.2 on average, and stay at 2.9 to 3.5.
+- **Straight reaches**, S39's cleaner measure (river cells on low ground on a reach of 1 km or more in one of the 8 directions), at 500 kyr without and with the bumps: 10.8 → 14.1, 13.5 → 26.5 and 15.7 → 50.2 % on seeds 1, 2 and 3; 25.1 → 29.2 % at 200 m; 8.7 → 13.8 % with steps of 500 yr and 21.6 → 20.7 % with 5000 yr. So the bumps made the rivers straighter in five of six pairs (in seed 3 the closed-off lake has its share).
 - **Water.** In seeds 2 and 3 most of it is one arm of the sea that a delta closed off and that became a lake. In the run of seed 3 without the patch the same strait is nearly closed at 500 kyr too, so part of this is when it closes, not pits on the plain.
 - **By eye** (the user and Claude): the rivers do not look more natural. They are the same long straight lines, in other places (`out/valley/trial/pictures/`).
 - **Larger bumps** (seed 1 at 200 m only, 500 kyr, 3.48 without): 3 km and 10 m give 2.98, 3 km and 30 m 2.74, 10 km and 10 m 3.12. None comes to 2.
