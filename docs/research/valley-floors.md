@@ -15,6 +15,7 @@ Marks, as in S38: **shows** is a figure, measurement or test in a source. **clai
 - **Measured the same way, real land has floors of 100 m or more under 30 to 50 % of its rivers from 100 km², and our maps under 1 to 3 %** (section 1.4). This is the number the milestone can be checked with.
 - **The straight rivers on a dried lake lie on a level bed that stays level for over 100 kyr** (section 1.3). This is a different cause from the delta cones of S39 and S41.
 - **On delta ground rivers do not merge because the surface is smooth at the scale of kilometres** (V17 to V19). Waiting does not help, and the grid is not the main cause. A toy with roughness 3 km long and 3 m high takes 17 rivers to 7 within 10 km. In the program itself it does not work (section 1.5, tried 2026-12-21).
+- **A floor width per river gives widths like the published ones** (section 1.6, tried 2026-12-21 on the saved worlds): medians of 60 to 210 m from 100 to 300 km², and 5 to 53 % of the river cells from 10 km² both steep enough to braid and with room for it, against about 1 % now. The floors are more even than real ones, and they lie on bare rock.
 - **The target differs by kind of plain** (V20, V21): one trunk along the axis on a filled lake; on ground that was delta, one river per feeding catchment, about 1 to 2 crossings per 10 km and not one trunk.
 - **S47a's finding holds on three seeds and at 50, 100 and 200 m cells** (section 1.2).
 - **The valley of the user's reference photo** is in the eastern Brooks Range, a glaciated range (V26). A river of that size exists on our 102 km map with seed 1; what it lacks is the floor.
@@ -121,6 +122,35 @@ Why (measured, `trial_emergence.py`, `trial_surface.py`; new land where the upli
 
 What follows (inference): the plains lack height and slope before they lack roughness. Rivers would have to go on building a plain after it is land (option 5, or deposits spread over delta tops, which S41 left open), and roughness could then be tried again on ground that keeps it.
 
+### 1.6 Trial: a floor width per river (2026-12-21)
+
+Option 7 of section 6, tried with scripts on the saved worlds (`trial_width.py`, `trial_width_where.py`, `trial_width_bed.py`, `trial_width_picture.py`); the program did not change. For every river cell from 1 km²:
+
+- **The settled width** by Turowski et al. 2024, Eq. 11 (Eq. 15 with `q_H = 0`), with `q_L = a A`. `W_C` is the WIDTH LAW's width. `U` is how fast the bed cuts down relative to the rock beside it, the cell's uplift less its change in height, over the last 10 kyr: a median of 0.4 to 0.8 mm/yr in valleys, and next to nowhere 0 there.
+- **The grown width**, as our worlds are young: from `W_C` towards the settled width by Turowski et al. 2025, Eq. 11, through all snapshots. The wall `H+` is taken as that of a floor cut into a V valley, the slope beside the river times half the floor's width (inference; no source).
+- **Four settings:** `a` = 1.2 or 3.4 e-10 per year, and `W_0 - W_C` = 300 or 1000 m, or `k_0` times a depth: 321 times the depth at mean flow, or 500 times that at four times the mean flow. The depth law is the channels' (`0.27 Q^0.39`); using it at bankfull flow is an inference.
+
+Grown widths, channel included, of river cells in a valley (section 1.4's rule) at 500 kyr and 100 m cells; seeds 1, 2, 3 (seed 3 has too few cells from 300 km²). Medians in m, and the share of floors of 100 m or more:
+
+| Drainage area, km² | `a` low, 321 depths | `a` low, 300 m | `a` high, 500 depths | `a` high, 1000 m | Real squares (section 1.4) |
+|---|---|---|---|---|---|
+| 10 to 30 | 14, 13, 14; 0 % | 17, 15, 16; 0 % | 29, 26, 28; 0 % | 34, 29, 31; 0 to 1 % | 4 to 22; 6 to 18 % |
+| 30 to 100 | 31, 30, 30; 0 % | 38, 36, 37; 0 % | 69, 65, 67; 16 to 21 % | 90, 81, 84; 32 to 41 % | 12 to 33; 10 to 19 % |
+| 100 to 300 | 71, 61, 68; 3 to 13 % | 85, 73, 83; 14 to 27 % | 163, 140, 157; 91 to 98 % | 213, 178, 203; 97 to 100 % | 14 to 100; 8 to 51 % |
+| 300 and more | 192, 175; 100 % | 203, 181; 100 % | 457, 409; 100 % | 541, 464; 100 % | 69 to 604; 3 to 72 % |
+
+- **It works for what it was tried for.** The widths lie among the published ones (section 5): the low settings near the steep ranges at 100 km², the high ones between those and soft rock. The low ones come nearest the real squares.
+- **Room for a bed four water widths wide**, S47a's start condition: 46 to 56 % of all river cells from 10 km² lie over Leopold & Wolman's line at 5 times the mean flow. Steep enough and with room are 0.4 to 1.4 % of all of them now, 5 to 11 % and 15 to 25 % with the two low settings, and 42 to 53 % with the high ones, which is nearly every river steep enough (all runs, 300 and 500 kyr).
+- **That room is on bare rock.** Of those cells 98 to 100 % have under 0.5 m of sediment (69 to 92 % at 50 m cells and 300 kyr). A floor gives the room, not the gravel; for that a cover is needed (option 6).
+- **The law is too even.** Its width follows the drainage area closely, while real floors open and close along a river: under rivers of 10 to 30 km² real land has 6 to 18 % of floors from 100 m and the law next to none, and from 300 km² the law gives every river one. Nothing in it knows of weak and hard rock.
+- **Small rivers stay narrow:** 13 to 34 m at 10 to 30 km², where the fits of section 5 give 20 to 50 m at 10 km² and 40 to 80 m at 100 km² for steep ranges.
+- **Cell size** (seed 1 at 300 kyr, 200, 100 and 50 m, rivers of 100 to 300 km²): the settled width hardly depends on it (91, 90, 92 m with the low `a` and 300 m; 243, 234, 243 m with the high one and 1000 m). The grown width does (84, 79, 65 m; 202, 186, 147 m), because the slope beside the river is steeper on smaller cells. In the program the wall must be found in a way that does not depend on the cell.
+- **Time:** at 500 kyr and 100 m cells the grown widths are 82 to 97 % of the settled ones for rivers from 100 km² (medians).
+- **Floors wider than a cell:** at 100 m cells, 15 to 25 % of the river cells from 10 km² with the low settings and 36 to 49 % with the high ones, plains included. The rock in the way (two wedges under a V valley's sides, all rivers) is 160 to 2240 million m³, 0.3 to 4 % of what the land loses in 10 kyr, and it goes only once.
+- **Not tested:** the step length (the scripts read a snapshot every 10 kyr), a river that wanders within its floor, and what lowering the cells beside a river does to the hillsides.
+
+Pictures at true scale, today's valley beside the narrowest and the widest setting: `out/valley/width/pictures/`. **The user's look (2026-12-21):** the wide floors look "not bad" where the terrain is hillier, as they take away the V shape. The wide end is wider than most of the real squares (table above).
+
 ## 2. Gravel on the floor: deposition laws
 
 **The family has one surface and no store** (V3). Davy & Lague 2009, Yuan et al. 2019 (ours), the three forms of Hergarten 2020b and Braun 2022 each move one height. At a steady state with uplift the bed must cut rock at `U`, so deposition only makes the river steeper: by `(1 + G)^(1/n)` in Yuan's Eq. 24, which follows from our Eq. in two lines (`U = k A^m S^n - (g/N) N U`). The deposit our run counted, 10 of 66 000 million m³, is what they all predict.
@@ -216,7 +246,7 @@ Each with what it gives, what it does not, and what it touches. Ranked within it
 6. **A sediment cover that rock is cut under** (SPACE's split). Gives rivers on gravel at every size, decimetres thick. Needs a new solve, unpublished in implicit form, and a test at 500 against 5000 yr.
 
 **Valley floors**
-7. **A floor width per river cell** (Turowski's law, relaxed exactly each step). Moves no rock while narrower than a cell; beyond that it would lower the neighbour and book the volume into the river's load. One value per cell; the detail (M4d) would draw it. Gives floors of tens of metres to a few hundred, most under a cell.
+7. **A floor width per river cell** (Turowski's law, relaxed exactly each step). Moves no rock while narrower than a cell; beyond that it would lower the neighbour and book the volume into the river's load. One value per cell; the detail (M4d) would draw it. Gives floors of tens of metres to a few hundred, most under a cell. **Tried 2026-12-21 on the saved worlds** (section 1.6): widths as published, but too even along a river, and on bare rock.
 8. **Langston & Tucker's rule alone**, with the bookkeeping mended. Depends on the cell size.
 
 **Not in this milestone's reach:** thick, wide fills. They need a base level that rises or ground that sinks (the next milestone), dams by landslides, or glaciers (M7b).
