@@ -84,6 +84,7 @@ A median of fewer than MIN_SAMPLES is not given.
 
 from __future__ import annotations
 
+import dataclasses
 import math
 from pathlib import Path
 
@@ -129,6 +130,12 @@ def steps_to_receiver(snapshot, receiver, index):
     to = receiver[index]
     diagonal = (to % nx != index % nx) & (to // nx != index // nx)
     return np.where(diagonal, math.sqrt(2.0) * dx, dx)
+
+
+def link_moves(snapshot, receiver):
+    """Each cell's D8 move to its receiver as di + 3 * dj: 0 for a cell that is its own."""
+    nx, every = snapshot.nx, np.arange(receiver.size)
+    return (receiver % nx - every % nx) + 3 * (receiver // nx - every // nx)
 
 
 def sea_of(z, base):
@@ -273,16 +280,25 @@ def by_group(slope, groups: dict[str, np.ndarray]) -> dict[str, tuple[float, flo
     }  # fmt: skip
 
 
+def hard_rock(snapshot, f, index):
+    """Whether the bedrock's top is hard rock at each cell of `index`; None where all
+    rock is of one kind."""
+    layers = read_layers(snapshot)
+    if layers is None:
+        return None
+    # rock_factors pairs bedrock with the offsets by cell.
+    layers = dataclasses.replace(layers, offset=[layers.offset[c] for c in index.tolist()])
+    return np.array(rock_factors(layers, f["bedrock"][index].tolist())) != 1.0
+
+
 def hillslopes_by_surface(path: Path) -> dict[str, tuple[float, float, float]]:
     """The hillslope cells by the surface they have (by_group)."""
     cells = cells_of(path)
     snapshot, f = cells[0], cells[1]
     index, slope = hillslopes(cells, low_ground(cells))
-    # The factor of every cell: rock_factors pairs bedrock with the offsets by cell.
-    layers = read_layers(snapshot)
-    hard = np.array(rock_factors(layers, f["bedrock"].tolist()))[index] != 1.0
+    hard = hard_rock(snapshot, f, index)
     covered = f["sediment"][index] >= COVER_M
-    if layers is None:
+    if hard is None:
         surfaces = {"sediment": covered, "rock": ~covered}
     else:
         surfaces = {"sediment": covered, "soft rock": ~covered & ~hard, "hard rock": ~covered & hard}
@@ -497,10 +513,7 @@ def plain_measures(
     closed, _ = catchments(snapshot, f, receiver)
     lines = list(transect_lines(snapshot, receiver, river, low))
     paths = river_paths(snapshot, f, receiver, river)
-    nx = snapshot.nx
-    move = (receiver % nx - np.arange(receiver.size) % nx) + 3 * (
-        receiver // nx - np.arange(receiver.size) // nx
-    )
+    move = link_moves(snapshot, receiver)
     reach = straight_reaches(snapshot, receiver, river, move)
     off = river & ~low
     results = {}

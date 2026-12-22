@@ -153,27 +153,29 @@ def classify(cells, ever_lake: np.ndarray, ever_sea: np.ndarray) -> np.ndarray:
     return classes
 
 
-def history(folder: Path, segment_yr: int):
-    """For each time of TIMES_KYR: the snapshot's cells and their classes."""
+def history(folder: Path, segment_yr: int, times_kyr=TIMES_KYR):
+    """For each time of `times_kyr`: the snapshot's cells and their classes."""
     ever_lake = ever_sea = None
-    for i in range(END_YR // segment_yr + 1):
+    for i in range(max(times_kyr) * 1000 // segment_yr + 1):
         cells = cells_of(folder / f"t{i}.lmsnap")
         _, f, z, _, base, _ = cells
         if ever_lake is None:
             ever_lake, ever_sea = np.zeros(z.size, bool), np.zeros(z.size, bool)
         kyr, rest = divmod(i * segment_yr, 1000)
-        if rest == 0 and kyr in TIMES_KYR:
+        if rest == 0 and kyr in times_kyr:
             yield kyr, cells, classify(cells, ever_lake, ever_sea)
         ever_lake |= f["lake_depth_m"] >= DRAWN_DEPTH_M
         ever_sea |= sea_of(z, base)
 
 
-def measure_table(columns: dict[str, dict[str, float]]) -> str:
-    rows = [
-        [heading] + [cell(values[key], form) for values in columns.values()]
-        for key, heading, form in MEASURES
-    ]
-    return table(["measure", *columns], rows)
+def measure_rows(columns, measures=MEASURES) -> list[list[str]]:
+    """A row per measure (key, heading, format), with a cell for each of `columns`."""
+    return [[heading] + [cell(values[key], form) for values in columns]
+            for key, heading, form in measures]  # fmt: skip
+
+
+def measure_table(columns: dict[str, dict[str, float]], measures=MEASURES) -> str:
+    return table(["measure", *columns], measure_rows(columns.values(), measures))
 
 
 def percent(part: float, whole: float) -> str:

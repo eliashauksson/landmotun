@@ -379,3 +379,10 @@ add_test(NAME "${test}"
         "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_config}"
         --out "${lm_py_tmp}/drive-channels")
+
+# The measures of valleys (S52), on hand-made ones that lmcli routes.
+set(test "python: check_valleys.py")
+add_test(NAME "${test}"
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
+        "${PROJECT_SOURCE_DIR}/tools/python/check_valleys.py"
+        --lmcli $<TARGET_FILE:lmcli> --out "${lm_py_tmp}/valleys")

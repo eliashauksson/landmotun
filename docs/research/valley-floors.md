@@ -94,9 +94,10 @@ Share of the river cells in a valley with a floor of 100 m or more, and the medi
 | 100 to 300 | 1.3, 1.8, 1.4, 2.8 %; 0 m | 51 %; 100 m | 36 %; 52 m | 8 %; 14 m | 31 %; 72 m | 31 %; 41 m |
 | 300 and more | 2.3, 4.4, 2.3 %, too few; 0 m | 72 %; 604 m | 68 %; 178 m | 3 %; 69 m | 53 %; 123 m | 56 %; 142 m |
 
-- **Cell size.** Ours at 50 m: 1.3, 1.5, 1.5 and 2.3 % in the four bins; at 200 m: 1.7, 2.0, 1.5 and 1.8 %. The real squares at 200 m give 17 to 23 % at 10 to 30 km² and 19 to 29 % at 100 to 300 km² (Oregon, San Gabriel, Betics, Ticino). So the measure changes little with the cell size.
+- **Cell size.** Ours at 50 m: 1.3, 1.5, 1.5 and 2.3 % in the four bins; at 200 m: 1.7, 2.0, 1.5 and 1.8 %. The real squares at 200 m give 17 to 23 % at 10 to 30 km² and 19 to 29 % at 100 to 300 km² (Oregon, San Gabriel, Betics, Ticino). So the measure changes little with the cell size. (Not so, see the last point of this list.)
 - **Near the bed our valleys are narrower too:** `W(5 m)` has a median of 34 to 39 m at 1 to 30 km² on our maps and 50 to 84 m on the real squares.
 - **Limits.** The real squares are 51 km across, so their bins from 100 km² hold 35 to 475 river cells, and Oregon's largest rivers are tidal (slope 0). The real heights include tree tops (Copernicus GLO-30), which narrows floors measured in forest. A valley whose walls get steeper upwards counts as partly floored. Appalachia's rivers lie in narrow floors at every size.
+- **What the measure reads where the floor is known** (added at S52, 2026-12-22). On made-up valleys with a flat floor and straight walls, a true floor of 100 m reads 33 to 70 m at 100 m cells, so "100 m or more" needs a true floor of 150 to 200 m there. At 50 m cells it reads 54 to 94 m. At 200 m cells the measure reads noise, so the figures at 200 m above say nothing. The real squares at 50 m cells have 62, 26, 9, 32 and 35 % of floors from 100 m at 100 to 300 km² (Oregon, San Gabriel, Appalachia, Betics, Ticino). The measure is now in `tools/python/landform_valleys.py`, and all figures are in `docs/studies/s52-valleys.md`.
 
 ### 1.5 Trial: roughness of kilometres on delta deposit (2026-12-21)
 

@@ -67,4 +67,7 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
 TEST_CASE("the Python reader's and studies' constants are the C++ ones") {
     CHECK(python_constant("lmio.py", "_SNAPSHOT_VERSION") == lm::snapshot_format_version);
     CHECK(python_constant("landform.py", "DRAWN_DEPTH_M") == lm::min_drawn_depth_m);
+    const std::string valleys = "landform_valleys.py";
+    CHECK(python_constant(valleys, "RIVER_WIDTH_COEFFICIENT_M") == lm::river_width_coefficient_m);
+    CHECK(python_constant(valleys, "RIVER_WIDTH_EXPONENT") == lm::river_width_exponent);
 }
