@@ -183,3 +183,12 @@ Reviews: `reviewer`, and `/code-review high`, as numerics change.
 Lakes (S54); deposits that spread; bumps; shallow lakes as ground; any change to defaults or `k` in `configs/`; a config key; routing; `pass_down` and the `g = 0` order; speeding up the passes; thinning snapshots.
 
 ## Execute notes
+
+**2026-12-22, steps 1 to 6 built; one planned test does not fit.**
+- **As planned:** `ctest` passes but for the test below (667 tests; the new `check_step.py` cases match bit for bit). `speed_compare.py bits`: only "deposition" differs from `main`, 15 cases are the same, and "refused-passes" is still refused. Seed 1 at 50 kyr is the trial's world bit for bit, in all ten fields.
+- **The test of Eq. 24 misses its limit of 1e-3** in the 2D valley of `tests/test_channels.cpp`: 2.4 to 4.3e-2 in the worst cell, at both cell sizes and both `n`. The river law is not the cause. Eq. 24 needs `Q = U N`, so every hillside cell must give all its uplift to the river cell it drains to. In that valley creep also runs along the valley and into the outlet, and 0.97 to 0.985 of it arrives. With the rock that is really handed over, `K A^m S^n = U + g Q / N` holds to 7e-11 in every cell (`out/s53/check/diagnose/valley.cpp`, run again by the main session). `steady_line.py`, which the plan's figure is from, is one line of cells and has no creep.
+- **Instead, two tests** (approved by the user, 2026-12-22):
+  1. Eq. 24 as planned, `K A^m S^n = (1 + g) U` within 1e-3, on one line of river cells through `erode_and_deposit`, each handed `U` times its cells beside it.
+  2. The 2D valley with whole steps: `K A^m S^n = U + g Q / N` within 1e-6, with `Q` added up from what creep hands to each river cell.
+- **Differences from the plan:** the case "river cells, `g` = 1" also has `--expect-delta`, for the mouth that Numerics asks for. The refused step uses `k` = 1e-5; at 1e-4 its passes settle.
+- `evolution.cpp` has 618 lines, over the 600 that `CLAUDE.md` asks to name.
