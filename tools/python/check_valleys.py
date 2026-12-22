@@ -1,0 +1,198 @@
+"""Checks the measures of landform_valleys.py, and the straight reaches that M4e's
+check counts, on hand-made valleys whose floors, directions and slopes are known.
+Exits 1 and names each case that is off.
+
+usage: check_valleys.py [--lmcli build/release/bin/lmcli]
+           [--config configs/default.toml] [--out out/valleys]
+
+A valley is a height grid that `lmcli route --heights` routes. The limits on what a
+floor reads are around what S52's trial read, so they pin the measure's bias too.
+Only cells more than EDGE cells from the map's edge count.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+from pathlib import Path
+from types import SimpleNamespace
+
+import numpy as np
+
+from landform import RIVER_AREA_M2, cells_of, low_ground, plain_measures, rivers_of
+from landform_valleys import (
+    braiding_shares,
+    floor_widths,
+    room_beside,
+    unevenness,
+    valley_rivers,
+)
+from study_plains import classify
+from study_runs import lmcli, replace_key
+from study_valleys import dried_lakes
+
+N = 160
+SUB = 8  # samples a side of a cell, whose height is their mean
+EDGE = 20
+
+failures = []
+
+
+def expect(case: str, value: float, low: float, high: float) -> None:
+    good = low <= value <= high  # false for NaN
+    print(f"{'ok ' if good else 'OFF'} {case}: {value:.2f}, asked {low:g} to {high:g}")
+    if not good:
+        failures.append(case)
+
+
+def valley(dx: float, degrees: float, along: float, wall: float, floor=0.0, across=0.0,
+           bend=(0.0, 1.0)):  # fmt: skip
+    """The heights of a valley that falls by `along` in a direction, with walls of
+    slope `wall` beside a floor `floor` metres wide (or a function of the distance
+    along it) that itself rises by `across` from its middle. `bend` is the amplitude
+    and wavelength of the middle, metres."""
+    t = math.radians(degrees)
+    c = ((np.arange(N * SUB) + 0.5) / SUB - N / 2) * dx
+    y, x = np.meshgrid(c, c, indexing="ij")
+    s = x * math.cos(t) + y * math.sin(t)
+    # A tenth of a cell off the middle, so that no two cells are level.
+    n = y * math.cos(t) - x * math.sin(t) - 0.1 * dx - bend[0] * np.sin(2 * np.pi * s / bend[1])
+    half = (floor(s) if callable(floor) else floor) / 2.0
+    away = np.abs(n)
+    z = 300.0 - along * s + wall * np.maximum(away - half, 0.0) + across * np.minimum(away, half)
+    return z.reshape(N, SUB, N, SUB).mean(axis=(1, 3))
+
+
+def routed(args, name: str, dx: float, heights: np.ndarray):
+    """The routed cells of a height grid, with a mask of those that count."""
+    text = args.config.read_text()
+    for key, value in (("width_m", N * dx), ("nx", N), ("ny", N)):
+        text = replace_key(text, key, f"{value}")
+    config, grid, snapshot = (args.out / f"{name}.{end}" for end in ("toml", "f64", "lmsnap"))
+    config.write_text(text)
+    heights.astype("<f8").tofile(grid)
+    lmcli(args.lmcli, "route", config, "--heights", grid, "--save", snapshot, "--routing")
+    j, i = np.divmod(np.arange(N * N), N)
+    return cells_of(snapshot), (np.minimum(i, j) > EDGE) & (np.maximum(i, j) < N - 1 - EDGE)
+
+
+def check_floors(args) -> None:
+    # Cell size, true floor, lowest and highest median reading.
+    for dx, floor, low, high in ((50.0, 0, 0, 50), (50.0, 200, 160, 185), (50.0, 300, 260, 285),
+                                 (100.0, 100, 0, 100), (100.0, 300, 190, 265)):  # fmt: skip
+        for degrees in (0, 30, 45, 90):
+            heights = valley(dx, degrees, 0.01, 0.3, floor)
+            cells, inner = routed(args, f"floor-{dx:g}-{floor}-{degrees}", dx, heights)
+            index = valley_rivers(cells, RIVER_AREA_M2)
+            index = index[inner[index]]
+            in_valley, width = floor_widths(cells, index)
+            case = f"floor of {floor} m at {degrees} degrees, {dx:g} m cells"
+            expect(f"{case}: river cells in the valley", in_valley.sum(), 20, N * N)
+            expect(case, np.median(width[in_valley]), low, high)
+
+
+def check_room() -> None:
+    """One river link in the middle of a 9 x 9 map, on a ground that rises from the
+    link's line by a known slope on one side and by twice that on the other."""
+    n, dx, middle = 9, 100.0, 4 * 9 + 4
+    j, i = np.divmod(np.arange(n * n), n)
+    link = {"a row": (1, 0), "a diagonal": (1, 1)}
+    for name, (di, dj) in link.items():
+        # Links off the river's line, which is di * (j - 4) - dj * (i - 4) = 0.
+        steps = (di * (j - 4) - dj * (i - 4)) / (di * di + dj * dj)
+        for rise, links in ((0.8, 1.25), (0.4, 2.5), (0.1, 3.0)):
+            z = 10.0 + np.where(steps > 0, rise / 2, rise) * np.abs(steps)
+            receiver = np.arange(n * n)
+            receiver[middle] = middle + di + n * dj
+            f = {"filled_m": z, "lake_depth_m": np.zeros(n * n)}
+            base = receiver == np.arange(n * n)
+            snapshot = SimpleNamespace(nx=n, ny=n, dx_m=dx)
+            cells = (snapshot, f, z, receiver, base, np.zeros(n * n, bool))
+            want = links * dx * math.hypot(di, dj)
+            got = float(room_beside(cells, np.array([middle]))[0])
+            expect(f"room beside a link along {name}, {rise} m a link", got,
+                   want - 1e-6, want + 1e-6)  # fmt: skip
+        # On level ground, a deep lake on one side whose surface is 2 m above the bed.
+        lake = steps > 0
+        f = {"filled_m": np.where(lake, 12.0, 10.0), "lake_depth_m": np.where(lake, 8.0, 0.0)}
+        cells = (snapshot, f, np.where(lake, 4.0, 10.0), receiver, base, lake)
+        want = 0.5 * dx * math.hypot(di, dj)
+        got = float(room_beside(cells, np.array([middle]))[0])
+        expect(f"room beside a link along {name}, below a lake", got, want - 1e-6, want + 1e-6)
+
+
+def check_straight(args) -> None:
+    cases = [(f"at {d:g} degrees", d, (0.0, 1.0), want)
+             for d, want in ((0, 100), (90, 100), (45, 100), (22.5, 0))]  # fmt: skip
+    cases.append(("that bends", 0, (300.0, 1500.0), 0))
+    for name, degrees, bend, want in cases:
+        heights = valley(100.0, degrees, 0.004, 0.1, bend=bend)
+        cells, inner = routed(args, f"straight-{name.replace(' ', '-')}", 100.0, heights)
+        low = low_ground(cells) & inner
+        result = plain_measures(cells, np.where(low, 0, -1), [])["all"]
+        expect(f"valley {name}: river cells on low ground", result["river_cells"], 50, N * N)
+        expect(f"valley {name}: straight, %", result["straight_1km"], want, want)
+        # The same ground, every cell of it once a lake. A valley between the eight
+        # directions has pits, whose cells are lakes now and so not dried ones.
+        ever = np.ones(N * N, bool)
+        classes = np.where(inner, classify(cells, ever, ~ever), -1)
+        _, count, share = dried_lakes(cells, classes)
+        dry = int((rivers_of(cells, RIVER_AREA_M2) & low & ~cells[5]).sum())
+        expect(f"valley {name}: river cells on dried lakes", count, max(dry, 20), dry)
+        expect(f"valley {name}: straight on dried lakes, %", share, want, want)
+
+
+def check_braiding(args) -> None:
+    # The floor rises from its middle by more than 0.41 times the slope along it, or
+    # D8 rivers would run down its sides instead of its middle. It is wide enough that
+    # no cell beside the river's two rows reaches past the foot of a wall.
+    for name, floor, sediment, want in (("a wide floor, 0.3 m of sediment", 500.0, 0.3, 100),
+                                        ("a wide floor, 0.29 m of sediment", 500.0, 0.29, 0),
+                                        ("a V valley, 0.3 m of sediment", 0.0, 0.3, 0)):  # fmt: skip
+        heights = valley(100.0, 0, 0.02, 0.3, floor, across=0.01)
+        cells, inner = routed(args, f"braiding-{floor:g}-{sediment:g}", 100.0, heights)
+        fields = cells[1]
+        fields["sediment"][:] = sediment
+        fields["drainage_area_m2"][~inner] = 0.0  # no rivers there
+        got = braiding_shares(cells)
+        expect(f"{name}: river cells", got["river_cells"], 50, N * N)
+        expect(f"{name}: over the line, %", got["line"], 100, 100)
+        expect(f"{name}: could braid, %", got["gravel"], want, want)
+
+
+def check_unevenness(args) -> None:
+    def changing(s):
+        return np.where(np.floor(s / 2000.0) % 2 == 0, 200.0, 400.0)
+
+    for name, floor, low, high in (("constant", 300.0, 1.0, 1.1), ("changing", changing, 1.5, 9.0)):
+        cells, inner = routed(args, f"uneven-{name}", 50.0, valley(50.0, 0, 0.01, 0.3, floor))
+        # As if the valley brought its water from far away: the map is too small for
+        # enough stretches that start at UNEVEN_AREA_M2.
+        cells[1]["drainage_area_m2"] *= 10.0
+        index = valley_rivers(cells, RIVER_AREA_M2)
+        index = index[inner[index]]
+        got = unevenness(cells, index, *floor_widths(cells, index))
+        expect(f"{name} floor: 90th over 10th percentile of its width", got["p50"], low, high)
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--lmcli", type=Path, default=root / "build/release/bin/lmcli")
+    parser.add_argument("--config", type=Path, default=root / "configs/default.toml")
+    parser.add_argument("--out", type=Path, default=root / "out/valleys")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    check_floors(args)
+    check_room()
+    check_straight(args)
+    check_braiding(args)
+    check_unevenness(args)
+    if failures:
+        raise SystemExit("off: " + "; ".join(failures))
+    print("all valleys read as expected")
+
+
+if __name__ == "__main__":
+    main()

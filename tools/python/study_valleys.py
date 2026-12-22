@@ -1,0 +1,347 @@
+"""S52: M4e's check on its worlds, with pass or fail, and what is reported beside it.
+
+Usage: tools/.venv/bin/python -I tools/python/study_valleys.py
+           [--lmcli build/release/bin/lmcli] [--config configs/default.toml]
+           [--out out/s52] [--jobs 3] [--spread] [--real]
+
+The check's worlds are the config on a map of WIDTH_M at 1024 cells and steps of
+1000 yr, with the terrain seeds 1, 2 and 3, run for END_KYR in segments of SEGMENT_YR
+into OUT/runs (study_runs.py, run_segments: a segment already there is not run again;
+after a change to lmcli or the simulation, delete OUT/runs). All snapshots are kept,
+as what a cell has been is read from them: 4.3 GB a world.
+
+  1  floors        of the river cells of 100 to 300 km2 in a valley, those with a floor
+                   of 100 m or more, read from the ground
+  2  straight      of the river cells from 10 km2 on low ground, those on a straight
+                   reach of 1 km or more
+  3  dried lakes   the same share on dried lake beds (study_plains.py's class), at each
+                   of TIMES_KYR; the mean over all worlds and times with DRIED_KM2 or
+                   more of them
+  4  braiding      of the river cells from 10 km2, those over the line, with room and
+                   with gravel
+
+Parts 1, 2 and 4 are of the last time and must hold in every world.
+
+--spread adds SPREAD's worlds, for how the figures change with the cell size and the
+step; 17 GB more for the one of 50 m cells. --real adds real land at the map of the
+config itself: the squares of compare_real_land.py at 100 and 50 m cells and the plains
+of study_plains.py at 100 m, whose tiles are downloaded to OUT/dem (never committed).
+
+Writes OUT/tables.md. The measures are defined in landform.py and landform_valleys.py.
+"""
+
+from __future__ import annotations
+
+import argparse
+import math
+import sys
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from pathlib import Path
+
+# -I leaves the script's own folder off the path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from compare_real_land import REGIONS as SQUARES  # noqa: E402
+from compare_real_land import route_region  # noqa: E402
+from landform import (  # noqa: E402
+    RIVER_AREA_M2,
+    STRAIGHT_M,
+    cells_of,
+    link_moves,
+    plain_measures,
+    rivers_of,
+    straight_reaches,
+)
+from landform_valleys import (  # noqa: E402
+    FLOOR_BINS_KM2,
+    braiding_shares,
+    floor_table,
+    floor_widths,
+    unevenness,
+    valley_rivers,
+)
+from study_accuracy import case_config  # noqa: E402
+from study_plains import (  # noqa: E402
+    CLASSES,
+    history,
+    measure_real,
+    measure_rows,
+    measure_table,
+    usgs_tile,
+)
+from study_plains import REGIONS as PLAINS  # noqa: E402
+from study_runs import cell, run_segments, table  # noqa: E402
+
+WIDTH_M = 102_400.0
+SEGMENT_YR = 10_000
+END_KYR = 500
+TIMES_KYR = tuple(range(200, END_KYR + 1, 50))
+DRIED_KM2 = 50.0
+# name: cells a side, terrain seed, step in years
+CHECK = {
+    "n1024-s1": (1024, 1, 1000),
+    "n1024-s2": (1024, 2, 1000),
+    "n1024-s3": (1024, 3, 1000),
+}
+SPREAD = {
+    "n512-s1": (512, 1, 1000),
+    "n2048-s1": (2048, 1, 1000),
+    "n1024-s1-dt500": (1024, 1, 500),
+    "n1024-s1-dt5000": (1024, 1, 5000),
+}
+WORLDS = CHECK | SPREAD
+SQUARE_CELLS = (512, 1024)
+PLAIN_CELLS = 512
+CHECKED_BIN = FLOOR_BINS_KM2.index(100)
+FLOORS_ASKED = (30.0, 60.0)
+STRAIGHT_AT_MOST = 5.0
+BRAIDING_AT_LEAST = 15.0
+READABLE_DX_M = 100.0  # floors on larger cells are noise (landform_valleys.py)
+# Rows of the tables: key, heading, format.
+BESIDE = (
+    ("crossings", "crossings per 10 km on low ground", ".2f"),
+    ("largest_share", "largest river's share of a crossing, %", ".0f"),
+)
+UNEVEN = (
+    ("p25", "floor width along 5 km, 90th / 10th percentile: lower quartile", ".1f"),
+    ("p50", "the same, median", ".1f"),
+    ("p75", "the same, upper quartile", ".1f"),
+    ("turns", "wide to narrow or back, per 10 km", ".1f"),
+    ("stretches", "stretches of 5 km", ".0f"),
+)
+BRAIDING = (
+    ("river_cells", "river cells from 10 km2", ".0f"),
+    ("line", "over the braiding line, %", ".1f"),
+    ("room", "... with room, %", ".2f"),
+)
+GRAVEL = (("gravel", "... and 0.3 m of gravel, %", ".2f"),)
+PLAIN = (
+    ("straight_1km", "straight reaches on low ground, %", ".1f"),
+    ("crossings", "crossings per 10 km", ".2f"),
+)
+
+
+def run_world(args, name: str) -> None:
+    cells, seed, dt_yr = WORLDS[name]
+    changes = {"width_m": f"{WIDTH_M}", "seed": f"{seed}"}
+    text = case_config(args.config.read_text(), changes, cells, dt_yr)
+    run_segments(args.lmcli, args.out / "runs" / name, text, SEGMENT_YR,
+                 END_KYR * 1000 // SEGMENT_YR)  # fmt: skip
+
+
+def dried_lakes(cells, classes) -> tuple[float, int, float]:
+    """The dried lake beds' area in km2, their river cells, and the share in % of those
+    on a straight reach (NaN without any)."""
+    snapshot, receiver = cells[0], cells[3]
+    dried = classes == CLASSES.index("dried lake bed")
+    river = rivers_of(cells, RIVER_AREA_M2)
+    reach = straight_reaches(snapshot, receiver, river, link_moves(snapshot, receiver))
+    here = reach[river & dried]
+    share = 100.0 * float((here >= STRAIGHT_M[0]).mean()) if here.size else math.nan
+    return float(dried.sum()) * snapshot.dx_m**2 / 1e6, here.size, share
+
+
+def valley_measures(cells) -> dict:
+    """What needs no history, so that real land has it too."""
+    index = valley_rivers(cells, RIVER_AREA_M2)
+    in_valley, floor = floor_widths(cells, index)
+    return {
+        "dx_m": cells[0].dx_m,
+        "floors": floor_table(cells, index, in_valley, floor),
+        "uneven": unevenness(cells, index, in_valley, floor),
+        "braiding": braiding_shares(cells),
+    }
+
+
+def measure_world(folder: Path) -> dict:
+    dried = {}
+    for kyr, cells, classes in history(folder, SEGMENT_YR, TIMES_KYR):
+        dried[kyr] = dried_lakes(cells, classes)
+    # The last of TIMES_KYR is END_KYR.
+    plains = plain_measures(cells, classes, [])["all"]
+    result = {**valley_measures(cells), "plains": plains, "dried": dried}
+    print(f"measured {folder.name}", flush=True)
+    return result
+
+
+def measure_square(args, name: str) -> tuple[dict[str, dict], list[str]]:
+    """A real square at each of SQUARE_CELLS, and how it was made."""
+    heading, latitude, longitude, _ = SQUARES[name]
+    notes: list[str] = []
+    found = {}
+    for cells in SQUARE_CELLS:
+        file = route_region(args, name, latitude, longitude, cells, notes)[0]
+        result = valley_measures(cells_of(file))
+        # Its rock layers are the config's, not the land's.
+        result["floors"] = {"all": result["floors"]["all"]}
+        found[f"{heading}, {result['dx_m']:g} m cells"] = result
+    print(f"measured {name}", flush=True)
+    return found, notes
+
+
+def measure_plain(args, name: str) -> tuple[dict[str, dict], list[str]]:
+    heading, latitude, longitude = PLAINS[name]
+    notes: list[str] = []
+    file = route_region(args, name, latitude, longitude, PLAIN_CELLS, notes, usgs_tile)[0]
+    print(f"measured {name}", flush=True)
+    return {heading: measure_real(cells_of(file))}, notes
+
+
+def counted_shares(result: dict) -> list[float]:
+    """The straight shares of a world's times that part 3 counts."""
+    return [share for km2, _, share in result["dried"].values()
+            if km2 >= DRIED_KM2 and not math.isnan(share)]  # fmt: skip
+
+
+def mean_or_nan(values: list[float]) -> float:
+    return sum(values) / len(values) if values else math.nan
+
+
+def verdict(values: list[float], low: float, high: float) -> str:
+    """Whether all of `values` are in low .. high. A missing one leaves it open unless
+    another already fails."""
+    if any(not low <= v <= high for v in values if not math.isnan(v)):
+        return "fail"
+    return "no verdict" if any(math.isnan(v) for v in values) else "pass"
+
+
+def floor_mark(result: dict) -> str:
+    """What follows a floor's figure on a map whose cells are too large for it."""
+    return " (not readable)" if result["dx_m"] > READABLE_DX_M else ""
+
+
+def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]]:
+    """The four parts: name, what is asked, each world's figure, and the verdict."""
+    each = list(results.values())
+    floors = [r["floors"]["all"][CHECKED_BIN][2] for r in each]
+    straight = [r["plains"]["straight_1km"] for r in each]
+    pairs = [counted_shares(r) for r in each]
+    counted = [share for shares in pairs for share in shares]
+    mean = mean_or_nan(counted)
+    dried = (f"{verdict([mean], 0.0, STRAIGHT_AT_MOST)}: {mean:.1f} % over {len(counted)} pairs"
+             if counted else f"no verdict: no world and time with rivers on {DRIED_KM2:g} km2")  # fmt: skip
+    braiding = [r["braiding"]["gravel"] for r in each]
+    low, high = FLOORS_ASKED
+    return [
+        ("1. Floors of 100 m or more, rivers of 100 to 300 km2, %",
+         f"{low:g} to {high:g}, each",
+         [cell(v, ".1f") + floor_mark(r) for v, r in zip(floors, each)],
+         verdict(floors, low, high)),
+        ("2. Straight reaches on low ground, %", f"at most {STRAIGHT_AT_MOST:g}, each",
+         [cell(v, ".1f") for v in straight], verdict(straight, 0.0, STRAIGHT_AT_MOST)),
+        ("3. Straight reaches on dried lakes, mean over times, %",
+         f"at most {STRAIGHT_AT_MOST:g}, mean of all pairs",
+         [cell(mean_or_nan(shares), ".1f") for shares in pairs], dried),
+        ("4. Slope, room and gravel to braid, %", f"at least {BRAIDING_AT_LEAST:g}, each",
+         [cell(v, ".2f") for v in braiding], verdict(braiding, BRAIDING_AT_LEAST, 100.0)),
+    ]  # fmt: skip
+
+
+def check_table(results: dict[str, dict], judged: bool) -> str:
+    head = ["part", "asked", *results] + ["result"] * judged
+    return table(head, [[part, asked, *values] + [result] * judged
+                        for part, asked, values, result in check_rows(results)])  # fmt: skip
+
+
+def floors_table(results: dict[str, dict]) -> str:
+    bins = [f"{low:g} to {high:g}" if high < math.inf else f"from {low:g}"
+            for low, high in zip(FLOOR_BINS_KM2[:-1], FLOOR_BINS_KM2[1:])]  # fmt: skip
+    rows = []
+    for name, result in results.items():
+        for rock, found in result["floors"].items():
+            row = [name + floor_mark(result), rock]
+            for count, median, share in found:
+                row.append(f"{count}, {cell(median, '.0f')} m, {cell(share, '.1f')} %")
+            rows.append(row)
+    head = ["map", "rock at the bed", *(f"{b} km2" for b in bins)]
+    return "River cells in a valley, median floor, share of 100 m or more:\n\n" + table(head, rows)
+
+
+def valley_rows(results: dict[str, dict]) -> list[list[str]]:
+    """The rows on unevenness and on part 4's steps, one column per map."""
+    each = list(results.values())
+    uneven = [[heading] + [value + floor_mark(r) for value, r in zip(values, each)]
+              for heading, *values in measure_rows([r["uneven"] for r in each], UNEVEN)]  # fmt: skip
+    return uneven + measure_rows([r["braiding"] for r in each], BRAIDING)
+
+
+def beside_tables(results: dict[str, dict]) -> str:
+    """What is reported beside the four parts."""
+    each = list(results.values())
+    rows = [
+        *measure_rows([r["plains"] for r in each], BESIDE),
+        *valley_rows(results),
+        *measure_rows([r["braiding"] for r in each], GRAVEL),
+    ]
+    lakes = [
+        [name] + [f"{km2:.0f}, {cell(share, '.0f')} %" for km2, _, share in r["dried"].values()]
+        for name, r in results.items()
+    ]  # fmt: skip
+    return "\n".join((
+        table(["measure", *results], rows),
+        floors_table(results),
+        "Dried lake beds, km2, and straight reaches on them:\n\n"
+        + table(["map", *(f"{kyr} kyr" for kyr in TIMES_KYR)], lakes),
+    ))  # fmt: skip
+
+
+def real_tables(squares: dict[str, dict], plains: dict[str, dict], notes: list[str]) -> str:
+    return "\n".join((
+        "Elevation says nothing of gravel, nor of what the ground has been.\n",
+        table(["measure", *squares], valley_rows(squares)),
+        floors_table(squares),
+        measure_table(plains, PLAIN),
+        "How they were made:\n\n" + "".join(f"- {n}\n" for n in notes),
+    ))  # fmt: skip
+
+
+def report(args) -> str:
+    names = [*CHECK, *(SPREAD if args.spread else ())]
+    # The longest first, so that it does not go on alone at the end.
+    names.sort(key=lambda name: -WORLDS[name][0])
+    with ThreadPoolExecutor(args.jobs) as pool:
+        list(pool.map(lambda name: run_world(args, name), names))
+    squares, plains, notes = {}, {}, []
+    with ProcessPoolExecutor(args.jobs) as pool:
+        worlds = pool.map(measure_world, [args.out / "runs" / name for name in names])
+        # One process per region: its cell sizes share the tiles to download.
+        real = [(squares, pool.submit(measure_square, args, name)) for name in SQUARES if args.real]
+        real += [(plains, pool.submit(measure_plain, args, name)) for name in PLAINS if args.real]
+        results = dict(zip(names, worlds))
+        for into, job in real:
+            found, made = job.result()
+            into |= found
+            notes += made
+    check = {name: results[name] for name in CHECK}
+    text = [
+        f"## The check at {END_KYR} kyr\n\n{check_table(check, judged=True)}",
+        f"## Beside it\n\n{beside_tables(check)}",
+    ]
+    if args.spread:
+        spread = {name: results[name] for name in SPREAD}
+        text.append("## Other cell sizes and steps\n\n"
+                    f"{check_table(spread, judged=False)}\n{beside_tables(spread)}")  # fmt: skip
+    if args.real:
+        text.append(f"## Real land\n\n{real_tables(squares, plains, notes)}")
+    return "\n".join(text)
+
+
+def main() -> None:
+    root = Path(__file__).resolve().parents[2]
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--lmcli", type=Path, default=root / "build/release/bin/lmcli")
+    parser.add_argument("--config", type=Path, default=root / "configs/default.toml")
+    parser.add_argument("--out", type=Path, default=root / "out/s52")
+    parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--spread", action="store_true", help="add other cell sizes and steps")
+    parser.add_argument("--real", action="store_true", help="add real land")
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+
+    text = report(args)
+    (args.out / "tables.md").write_text(text)
+    print(text)
+
+
+if __name__ == "__main__":
+    main()

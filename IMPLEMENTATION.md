@@ -1251,11 +1251,13 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 
 | | Measured on | Asked | Today | Real land |
 |---|---|---|---|---|
-| 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1 to 3 % (seeds 2 and 3 at 300 kyr) | 8 to 51 % |
-| 2. Straight rivers on low ground | river cells from 10 km², 500 kyr | at most 5 % on a dead straight reach of 1 km or more, on each seed | 11, 14, 16 % | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
-| 3. Straight rivers on dried lakes | the same share on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % on average | 17 % (9 to 55 %) | not found |
-| 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | about 1 % have slope and room, next to none gravel | not found |
+| 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1.8, 1.9, 2.0 % | 8 to 51 % |
+| 2. Straight rivers on low ground | river cells from 10 km², 500 kyr | at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
+| 3. Straight rivers on dried lakes | the same share on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % on average | 17.4 % (9 to 55 %, 11 pairs of seed and time) | not found |
+| 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | 0.03, 0, 0 %; slope and room alone 0.8, 0.4, 0.7 % | slope and room alone: 5, 43, 2, 29, 9 % (gravel not known) |
 
+- "Today" is S52's baseline, seeds 1, 2 and 3 at 500 kyr (`docs/studies/s52-valleys.md`). `tools/python/study_valleys.py` prints the table with pass or fail.
+- **The stored width decides from S56 on** (the user, S52): part 1 counts it, and part 4's floor of four water widths is it. The width read from the ground is printed beside it. Until S56 the ground stands in; for part 4 it has to stay within 1 m of the bed for two water widths on the narrower side.
 - The crossings per 10 km are reported beside part 2 and neither pass nor fail: S39 found them the weaker measure.
 - The 15 % of part 4 is a judgement, about half of what got room in the trial (28 to 34 %). The 0.3 m is a little under the 0.4 m of cover that SPACE gives with our values.
 - The ledger closes with every new process, and `check_step.py` matches.
@@ -1278,10 +1280,11 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - `tools/python/study_valleys.py` runs the check's worlds, or reads finished ones, and prints the table above with pass or fail. It also prints what is reported beside it: crossings, the floor's width by drainage area and by rock, and how much it varies along a river.
   - The same figures for the real squares of `compare_real_land.py`, where they can be had.
   - The baseline in `docs/studies/s52-valleys.md`: seeds 1 to 3 at 100 m, seed 1 at 50 and 200 m, and seed 1 with steps of 500 and 5000 yr.
-- **Decide at the start of the step**
-  - What part 1 counts once S56 stores a width. The real squares and today's figure are floors seen in the ground, which miss any floor narrower than about a cell. The trial's 45 to 59 % are widths by the law. Recommended: print both, and pass or fail on the stored width.
-  - What counts as gravel, and over what width, where the floor is narrower than the cell. The program has one kind of sediment, so "gravel" is sediment on a river's bed.
-  - How many snapshots are kept. The classes of low ground need one every 10 kyr (84 MB each at 1024²).
+- **Decided at the start** (2026-12-21; `docs/plans/s52-plan.md`)
+  - Part 1 and part 4's floor count the stored width from S56 on, and the ground's is printed beside it (user). S52 builds no reading of a stored width; S56 adds it with the field.
+  - Gravel is the sediment thickness as the cell stores it, 0.3 m or more, not gathered on the floor (user).
+  - All snapshots are kept, one every 10 kyr. No code thins them.
+  - Only the width law is copied to Python. The depth law, which no part of the check uses, is left to S56.
 - **Watch out for:** the straight share depends on the cell size, so part 2 holds at 100 m only. A reach of 1 km is 5 cells at 200 m.
 - **Tests:** hand-made ground for each measure: a V valley, a valley with a flat floor of known width, a river along a diagonal and one that bends.
 - **Done when:** the command gives the trials' figures again (research document, sections 1.4 to 1.7) and the baseline is written. No change to the simulation.
@@ -1339,6 +1342,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - Where a floor is wider than its cell, the ground beside the river comes down, and that rock joins the river's load in the same step.
   - Config keys for the constants, soft and hard, in every file of `configs/`, the settings panel and its help. The probe shows the width.
   - The width law is used by the simulation now, so it moves out of `core/view3d.hpp` to a header both can use.
+  - `study_valleys.py` reads the stored width for parts 1 and 4, and prints the ground's beside it (decided at S52).
   - The second version in `check_step.py`.
 - **Decide at the start of the step**
   - The height of the wall that the river cuts. The trials took the slope beside the river times half the width, and widths then came out a quarter lower at 50 m cells than at 200 m. It must not depend on the cell size.

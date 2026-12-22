@@ -127,3 +127,13 @@ In `check_valleys.py`; the figures in brackets are the trial's (`tests_try.py`):
 Any change under `src/`, `apps/`, `shaders/` or `configs/`; the width law's move out of `core/view3d.hpp` (S56); a stored width; the depth law; Turowski's law; pictures of the maps; thinning of snapshots; a better floor measure for 100 or 200 m cells.
 
 ## Execute notes
+
+Built 2026-12-21 and 2026-12-22. The laptop stopped without a shutdown near the end of the first evening, while the study ran; the sources were whole, test and study outputs of the last minute were empty and were made again.
+
+- **As planned:** every figure of "Done when" 1 comes out again: trial 1's table, 17.4 % over 11 pairs, the crossings, the real squares at both cell sizes, the unevenness and the plains. `study_plains.py`'s measures on `n1024-s1` at 500 kyr are the same byte for byte before and after.
+- **Five cases of `check_valleys.py` were off at first, all through the made valleys, not the measures.** (1) Unevenness, both cases: the rivers were picked before the drainage area was raised, so under 10 stretches counted. (2) The wide floor of part 4: at 300 m and 100 m cells the neighbour of one of the two rows of river cells reaches past the foot of the wall, so the floor is 500 m now. (3) Dried lakes, two valleys: river cells in pits that hold water today are lakes of today by `classify`, so the count asked is that of the river cells that are not.
+- **Unevenness, not tried before the plan:** 1.00 for a constant floor and 2.16 for the changing one (at most 1.1 and at least 1.5 asked).
+- **Memory and time:** the 2048² world takes 53 s alone and 1.5 GiB at the peak; the whole study with `--spread --real` one minute with three processes, once the worlds are there.
+- **Changed by `/simplify`,** figures the same on 20 maps (the seven worlds and the 13 real maps): `floor_table` and `unevenness` take the floors that `floor_widths` gave, and `unevenness` raises them to the river's width itself; `hard_rock` in `landform.py` serves `hillslopes_by_surface` too; `study_plains.py` has `measure_rows`. Part 1's figure at 200 m cells is marked as not readable as well.
+- **Changed after `/code-review`:** the room beside a river takes the surface of a lake as its height. S47a's rule, which the plan ported, took any water as level with the bed. No figure changes: at most 8 river cells a map read another room, and none changes its verdict.
+- **Steps of 5000 yr give another world** (a third fewer river cells from 10 km², and 22 % of those on low ground on straight reaches, against 11 %): `docs/studies/s52-valleys.md`.
