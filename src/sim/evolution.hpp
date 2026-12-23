@@ -18,9 +18,9 @@
 //      F grows with the area and with 1 / d, so without deposition nothing later
 //      can overflow. For n != 1, the same with G in place of F: G finite and
 //      G * (2 * the largest |ground after uplift|)^n finite, with d = dx.
-//      Also the two delta slopes, the delta roughness, the delta share and the three
-//      landslide slopes within their limits (core/config.hpp), and rock layers that pass check_geology
-//      (sim/geology.hpp).
+//      Also the two delta slopes, the lakes' topset slope, the delta roughness, the delta
+//      share and the three landslide slopes within their limits (core/config.hpp), and
+//      rock layers that pass check_geology (sim/geology.hpp).
 //      Also hillslope.diffusivity_m2_per_yr finite and >= 0, and, when diffusion
 //      runs (d_dt_m2 != 0, step 4), nothing that diffusion_substeps
 //      (sim/diffusion.hpp) rejects, and four times the largest |ground after
@@ -83,7 +83,11 @@
 //   4a. If erosion, diffusion or landslides ran, FILLING (sim/lakes.hpp): what
 //      the lakes took from the rivers' flux (steps 3 and 4t), and what creep (step 4)
 //      and debris (step 4s) gave them, goes into their sediment. What creep and
-//      debris gave beyond the room of a lake leaves.
+//      debris gave beyond the room of a lake leaves. With delta.lake_topset_slope at
+//      min_delta_slope or more, a step that carries THE LOAD builds what a lake took of the
+//      rivers' flux as fans at its inlets (FANS there) and fills only the rest level. In
+//      any other step the lakes fill level whatever the slope: with river cells, what they
+//      take comes in two walks, 3 and 4t, and what reached each cell is gone by 4a.
 //   4b. If erosion, diffusion or landslides ran, DELTAS (sim/deltas.hpp): what
 //      the rivers' flux (step 3), creep (step 4), debris (step 4s) and handed rock
 //      (step 4t) brought to the sea's mouth cells is placed, up to the share that the
@@ -192,7 +196,7 @@ struct StepReport {
     double eroded_m3 = 0.0;     // what the cells that rivers lowered lost, m^3
     double deposited_m3 = 0.0;  // what the cells that rivers raised gained, m^3
     double lake_river_m3 = 0.0;  // what lakes kept of the rivers' flux and of handed
-                                 // rock, m^3 (not an output)
+                                 // rock, in fans or level, m^3 (not an output)
     double lake_creep_m3 = 0.0;  // and of creep and debris, m^3 (not an output)
     double diffusion_in_m3 = 0.0;   // further input: from fixed cells, m^3
     double diffusion_out_m3 = 0.0;  // further output: into fixed cells, and creep
@@ -227,7 +231,7 @@ struct StepReport {
     double lowest_flux_m = 0.0;  // see ErosionReport
     std::size_t eroded_cells = 0;
     std::size_t deposited_cells = 0;
-    std::size_t full_lakes = 0;     // groups of lake cells that ended full
+    std::size_t full_lakes = 0;     // groups of lake cells that ended full: no open water
     std::size_t clamped_cells = 0;  // cells where a clamp changed the result
     std::size_t bisected_cells = 0;     // cells where SLOPE EXPONENT bisected (n != 1)
     std::size_t unconverged_cells = 0;  // cells where it did not converge (n != 1)

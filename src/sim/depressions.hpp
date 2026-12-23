@@ -38,6 +38,8 @@ namespace lm {
 // Whether cell (i, j) of an nx x ny grid is an outlet cell. i, j must be
 // inside the grid.
 bool is_outlet_cell(int nx, int ny, int i, int j, const BoundaryConfig& boundary);
+// The same for the cell of index c.
+bool is_outlet_cell(int nx, int ny, std::uint32_t c, const BoundaryConfig& boundary);
 
 // All four fields are on the grid of the terrain they came from.
 struct DepressionFill {

@@ -1,11 +1,12 @@
 """What check_step.py puts back after the rivers: lakes filling (src/sim/lakes.hpp,
-FILLING) and the deltas' fans (src/sim/deltas.hpp, THE SHARE, SHAPE, ROUGHNESS,
-FILL, DEPOSITS)."""
+FILLING, FANS, LEVEL FILL), the deltas (src/sim/deltas.hpp, THE SHARE, ORDER) and the fans
+of both (src/sim/fan.hpp, SHAPE, ROUGHNESS, FILL, DEPOSITS)."""
 
 from __future__ import annotations
 
 import heapq
 import math
+from dataclasses import dataclass
 
 from check_routing import (
     SEA_LEVEL_M,
@@ -19,6 +20,7 @@ from step_case import (
 
 
 EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps in lakes.hpp
+MIN_DELTA_SLOPE = 1e-6  # min_delta_slope in core/config.hpp
 
 
 def raise_to_top(bedrock: float, start: float, top: float) -> float:
@@ -30,17 +32,98 @@ def raise_to_top(bedrock: float, start: float, top: float) -> float:
     return s
 
 
+@dataclass
+class Basin:
+    """What a fan is built in (fan.hpp), with its slopes and roughness."""
+
+    nx: int
+    dx: float
+    cells: set[int]
+    level: float  # L, of its water
+    outlet: set[int]
+    topset: float
+    foreset: float
+    roughness: float
+
+
+@dataclass
+class Fan:
+    """What fill_fan did: what the fan kept, and what the counts ask."""
+
+    placed: float
+    shut_in: bool  # with a rest that was not laid down
+    switched: bool
+    held_back: bool  # an outlet cell kept it from a cell of the basin
+    at_outlet: bool
+    floor_raised: bool
+    partly: bool  # it has a LAST CELL
+
+
+def lake_fans(
+    case: Case,
+    lakes: Lakes,
+    neighbours,
+    bedrock: list[float],
+    sediment: list[float],
+    river: dict[int, float],
+    inflow: dict[int, float],
+    stats,
+) -> dict[int, float]:
+    """FANS of lakes.hpp: what the fans of each group that has any placed, by its exit."""
+    top = lakes.top
+    cells: dict[int, set[int]] = {}
+    for c, x in lakes.exit.items():
+        cells.setdefault(x, set()).add(c)
+    placed: dict[int, float] = {}
+    under = [c for c in lakes.exit if bedrock[c] + sediment[c] <= top[c]]
+    for x, group in cells.items():
+        sources = sorted((c for c in group if inflow[c] > 0.0), key=lambda c: (-inflow[c], c))
+        if not (river.get(x, 0.0) > 0.0 and sources):
+            continue
+        total = CompensatedSum()
+        for c in sources:
+            total.add(inflow[c])
+        share = river[x] / total.value()
+        basin = Basin(
+            case.nx, case.dx, group, top[sources[0]], set(), case.lake_topset, case.foreset, 0.0
+        )
+        kept = CompensatedSum()
+        rest_left = False
+        for c in sources:
+            fan = fill_fan(basin, neighbours, c, inflow[c] * share, bedrock, sediment)
+            kept.add(fan.placed)
+            rest_left = rest_left or fan.shut_in
+            stats["lake fans"] += 1
+        placed[x] = kept.value()
+        stats["lakes with rock no fan had room for"] += rest_left
+    stats["lake cells raised above their water"] = sum(
+        1 for c in under if bedrock[c] + sediment[c] > top[c]
+    )
+    return placed
+
+
 def fill_lakes(
+    case: Case,
     water: Water,
     lakes: Lakes,
-    rises: list[float],
     bedrock: list[float],
     sediment: list[float],
     river: dict[int, float],
     creep: dict[int, CompensatedSum],
+    inflow: dict[int, float] | None,
     stats,
+    neighbours,
 ) -> None:
-    """FILLING of lakes.hpp."""
+    """FILLING of lakes.hpp; with an inflow by its FANS and LEVEL FILL."""
+    top = lakes.top
+    room = lakes.room
+    placed: dict[int, float] = {}
+    space: dict[int, CompensatedSum] = {}  # the open of LEVEL FILL
+    if inflow is not None:
+        placed = lake_fans(case, lakes, neighbours, bedrock, sediment, river, inflow, stats)
+        room = {c: max(0.0, top[c] - (bedrock[c] + sediment[c])) for c in lakes.exit}
+        for c in sorted(lakes.exit):  # increasing index
+            space.setdefault(lakes.exit[c], CompensatedSum()).add(room[c])
     fraction: dict[int, float] = {}
     for x, capacity in lakes.capacity.items():
         if not capacity > 0.0:
@@ -48,7 +131,13 @@ def fill_lakes(
         took = river.get(x, 0.0)
         remaining = capacity - took
         given = creep[x].value() if x in creep else 0.0
-        if given >= remaining:
+        if inflow is not None:
+            rest = took - placed.get(x, 0.0)
+            level = min(given, remaining) + max(0.0, rest)
+            left = space[x].value()
+            fraction[x] = 1.0 if level >= left else level / left
+            stats["lakes level-filled after fans"] += x in placed and level > 0.0 < left
+        elif given >= remaining:
             fraction[x] = 1.0
         else:
             fraction[x] = min(1.0, (took + given) / capacity)
@@ -60,21 +149,21 @@ def fill_lakes(
     for c in sorted(lakes.exit):  # increasing index
         x = lakes.exit[c]
         f = fraction.get(x, 0.0)
-        if f == 0.0:
+        if f == 0.0 or (inflow is not None and room[c] == 0.0):
             continue
         before = sediment[c]
         if f < 1.0:
-            sediment[c] = before + f * lakes.room[c]
+            sediment[c] = before + f * room[c]
         else:
-            top = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
+            to = top[c]
             exit_ground = bedrock[x] + sediment[x]
             if (
                 not water.base[x]
-                and exit_ground > top
-                and exit_ground - top <= EXIT_NUDGE_ULPS * (math.nextafter(top, math.inf) - top)
+                and exit_ground > to
+                and exit_ground - to <= EXIT_NUDGE_ULPS * (math.nextafter(to, math.inf) - to)
             ):
-                top = exit_ground  # a lake is not left a rounding below its exit
-            sediment[c] = raise_to_top(bedrock[c], before + lakes.room[c], top)
+                to = exit_ground  # a lake is not left a rounding below its exit
+            sediment[c] = raise_to_top(bedrock[c], before + room[c], to)
 
 
 def splitmix64_mix(z: int) -> int:
@@ -86,7 +175,7 @@ def splitmix64_mix(z: int) -> int:
 
 
 def offset(amplitude: float, c: int) -> float:
-    """The o of ROUGHNESS, deltas.hpp, for a = amplitude."""
+    """The o of ROUGHNESS, fan.hpp, for a = amplitude."""
     u = float(splitmix64_mix(c + 1) >> 11) * 2.0**-53
     return amplitude * (2.0 * u - 1.0)
 
@@ -101,40 +190,37 @@ def find_mouths(water: Water, outlet: list[bool], neighbours) -> list[int]:
 
 
 def fill_fan(
-    case: Case,
-    water: Water,
-    outlet: list[bool],
+    basin: Basin,
     neighbours,
-    mouth: int,
+    source: int,
     volume: float,
     bedrock: list[float],
     sediment: list[float],
-    stats,
-) -> None:
-    """SHAPE, FILL and DEPOSITS of deltas.hpp for one source; volume is its K."""
-    nx, dx = case.nx, case.dx
-    topset, foreset = case.topset, case.foreset
+) -> Fan:
+    """SHAPE, ROUGHNESS, FILL and DEPOSITS of fan.hpp for one source; volume is its K."""
+    nx, dx, water_level = basin.nx, basin.dx, basin.level
+    topset, foreset, outlet = basin.topset, basin.foreset, basin.outlet
 
     def dist2(c: int) -> int:
-        return (c % nx - mouth % nx) ** 2 + (c // nx - mouth // nx) ** 2
+        return (c % nx - source % nx) ** 2 + (c // nx - source // nx) ** 2
 
     def distance(c: int) -> float:
         return dx * math.sqrt(float(dist2(c)))
 
-    amplitude = case.roughness * topset * dx
+    amplitude = basin.roughness * topset * dx
 
     def ground(c: int) -> float:
         return (bedrock[c] - offset(amplitude, c)) + sediment[c]
 
     def level(r: float, d: float) -> float:
-        return SEA_LEVEL_M + (topset if r >= d else foreset) * (r - d)
+        return water_level + (topset if r >= d else foreset) * (r - d)
 
     def entry(c: int, z: float) -> float:
-        return distance(c) + (z - SEA_LEVEL_M) / (topset if z > SEA_LEVEL_M else foreset)
+        return distance(c) + (z - water_level) / (topset if z > water_level else foreset)
 
     switch, enter = 0, 1
-    events = [(entry(mouth, ground(mouth)), enter, 0, mouth, ground(mouth))]
-    queued = {mouth}
+    events = [(entry(source, ground(source)), enter, 0, source, ground(source))]
+    queued = {source}
     covered: list[int] = []
     floor: dict[int, float] = {}
     r_now = events[0][0]
@@ -173,15 +259,15 @@ def fill_fan(
             heapq.heappush(events, (d, switch, d2, c, 0.0))
         else:
             top += 1
-        if outlet[c]:
+        if c in outlet:
             held_back = held_back or any(
-                nb not in queued and water.sea[nb] for nb, _ in neighbours[c]
+                nb not in queued and nb in basin.cells for nb, _ in neighbours[c]
             )
             continue
         for nb, _ in neighbours[c]:
-            if nb not in queued and water.sea[nb]:
+            if nb not in queued and nb in basin.cells:
                 queued.add(nb)
-                under = max(ground(nb), ground(c)) if outlet[nb] else ground(nb)
+                under = max(ground(nb), ground(c)) if nb in outlet else ground(nb)
                 heapq.heappush(
                     events, (max(entry(nb, under), r_now), enter, dist2(nb), nb, under)
                 )
@@ -196,24 +282,32 @@ def fill_fan(
         deposit[c] = dep
         total.add(dep)
     rest = volume - total.value()
-    leaves = shut_in and rest > 0.0  # off the map, so no cell takes it
+    leaves = shut_in and rest > 0.0  # not laid down, so no cell takes it
     if not leaves:
         if last is not None and rest >= 0.0:
             target = last
         else:
-            target = min((c for c in covered if not outlet[c]), key=lambda c: (-deposit[c], c))
+            target = min((c for c in covered if c not in outlet), key=lambda c: (-deposit[c], c))
         deposit[target] = max(0.0, deposit[target] + rest)
+    exported = CompensatedSum()
     for c in covered:
-        if deposit[c] != 0.0 and not outlet[c]:
+        if deposit[c] == 0.0:
+            continue
+        if c in outlet:
+            exported.add(deposit[c])
+        else:
             sediment[c] = sediment[c] + deposit[c]
-    stats["delta fans with a switch of slope"] += switched
-    stats["delta fans with an outlet cell"] += any(outlet[c] for c in covered)
-    stats["delta fans held back at an outlet cell"] += held_back
-    stats["delta fans with an edge floor raised"] += any(
-        outlet[c] and floor[c] > before[c] for c in covered
+    if leaves:
+        exported.add(rest)
+    return Fan(
+        placed=volume - exported.value(),
+        shut_in=leaves,
+        switched=switched,
+        held_back=held_back,
+        at_outlet=any(c in outlet for c in covered),
+        floor_raised=any(c in outlet and floor[c] > before[c] for c in covered),
+        partly=last is not None,
     )
-    stats["delta fans with a partly covered last cell"] += last is not None
-    stats["delta fans shut in"] += leaves
 
 
 def fill_deltas(
@@ -229,11 +323,28 @@ def fill_deltas(
     """ORDER of deltas.hpp, then THE SHARE and each source's fan."""
     sources = sorted((c for c in arrival if arrival[c] > 0.0), key=lambda c: (-arrival[c], c))
     stats["delta sources"] = len(sources)
+    basin = Basin(
+        case.nx,
+        case.dx,
+        {c for c, sea in enumerate(water.sea) if sea},
+        SEA_LEVEL_M,
+        {c for c, edge in enumerate(outlet) if edge},
+        case.topset,
+        case.foreset,
+        case.roughness,
+    )
     was_below = [c for c in range(len(bedrock)) if water.sea[c] and bedrock[c] + sediment[c] <= SEA_LEVEL_M]
     for mouth in sources:
         kept = case.kept_share * arrival[mouth]
-        if kept > 0.0:
-            fill_fan(case, water, outlet, neighbours, mouth, kept, bedrock, sediment, stats)
+        if not kept > 0.0:
+            continue
+        fan = fill_fan(basin, neighbours, mouth, kept, bedrock, sediment)
+        stats["delta fans with a switch of slope"] += fan.switched
+        stats["delta fans with an outlet cell"] += fan.at_outlet
+        stats["delta fans held back at an outlet cell"] += fan.held_back
+        stats["delta fans with an edge floor raised"] += fan.floor_raised
+        stats["delta fans with a partly covered last cell"] += fan.partly
+        stats["delta fans shut in"] += fan.shut_in
     stats["sea cells raised above sea level"] = sum(
         1 for c in was_below if bedrock[c] + sediment[c] > SEA_LEVEL_M
     )

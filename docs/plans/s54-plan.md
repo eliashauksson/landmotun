@@ -199,3 +199,19 @@ If the plan doesn't fit, stop, write what was found under Execute notes, and tel
 Roughness on lake fans; a bed that slopes to the exit; fans in steps without THE LOAD; deposits that spread beside a river; a limit on a fan's height; the pools; the bay that closes after 500 kyr; the 0.5 m drawing cutoff and the flat-bed flicker; two lakes with one pool; any default other than the new key at 0; running fans on several threads; making `study_valleys.py` accept older configs; deleting trial worlds (the user is asked at the end).
 
 ## Execute notes
+
+**2026-12-23, steps 1 to 9 built,** in two sessions (the first was stopped by hand after step 1, as the laptop was turned off).
+- **As planned:** 690 tests (668 before). The move of step 1 kept every bit. The built program gives this plan's worlds in every field, on all three seeds.
+- **Different from the plan, same results:**
+  - A `Fan` is made with its basin, by a second constructor, instead of `into_lake`.
+  - `LakeGroups` has no `order`: the sources are sorted in `FanSpace::order`, which the deltas use after the lakes. `make_room_for_fans` (`sim/lakes.hpp`) sizes the space for all lake cells, not for the largest group.
+  - Whether a step carries THE LOAD is `ErosionConfig::carries_load`, used by the step and by `lmcli run`.
+  - `is_outlet_cell` has an overload by cell index, and `MIN_DELTA_SLOPE` is compared with its Python copy.
+- **"Lake-steps ended full"** in the log counts more than in the trial, since a group whose fans leave no open water counts as full, as LEVEL FILL says.
+
+**2026-12-23, the user's look** in the app: the lake that fills on seed 3 from 460 kyr, and the deeper water that stays there, are right.
+
+**2026-12-23 and 24, the reviews.**
+- **LEVEL FILL can leave a lake a rounding short of full** (`reviewer` and `/code-review`). `level` comes from the capacity and `open` from the layers after uplift, which are a rounding apart. On made-up lakes that creep alone over-fills, 63 of 2000 groups ended so. In 14 steps of the three worlds there were 0 to 2 such cells a step (level lakes: up to 214), none for two steps in a row. **Numerics are not changed,** as that would move the worlds that were judged; the header says it, a test with fans holds that no such lake stays, and it is a known limit.
+- `study_coast.py` gave its older program the new key and could not start; repaired.
+- INFLOW must not go by the routing's donors, as one cleanup proposed: the water the app hands to a step has none.

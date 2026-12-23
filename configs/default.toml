@@ -38,8 +38,8 @@ fade_offshore_m = 5000.0
 
 # Stream power erosion, E = k * A^m * S^n with A in m^2: k is in m^(1 - 2m) per
 # year, so 1/yr at m = 0.5, whatever n is. n is 0.5 to 4; n = 1 is the direct
-# solver. g is river deposition (Yuan et al. 2019), no unit, 0 to 10; about 1 and
-# above makes a step several times slower, and a large g with a long step can be
+# solver. g is river deposition (Yuan et al. 2019), no unit, 0 to 10; at about 1 a
+# step takes about 1.1 times as long, and a large g with a long step can be
 # refused. The k, the channel area, creep's D, hard_k_factor and the landslide slopes
 # were set together, against real land at 100 and 200 m cells and so that results
 # change little with the cell size (docs/studies/af2-values.md).
@@ -78,11 +78,16 @@ diffusivity_m2_per_yr = 0.4
 # kept_share (0 to 1) is the share of what reaches a river mouth that stays; the
 # rest leaves the map, as does what a delta has no sea left for. Real coasts keep a
 # quarter to four fifths (docs/studies/accuracy-review.md).
+# lake_topset_slope (0 to 1) is the slope of the top of the fans that rivers build into
+# lakes, whose front takes foreset_slope. 0: off, lakes fill level; below 1e-6 counts as
+# 0. It needs river cells (channel_area_m2) and g or g_sediment above 0: without them
+# lakes fill level at any value.
 [delta]
 topset_slope = 0.001
 foreset_slope = 0.05
 roughness = 3.0
 kept_share = 0.5
+lake_topset_slope = 0.0
 
 # Landslides: ground steeper than its limit (height over distance to any of the 8
 # neighbours) slides, and the debris runs downhill. 0 to 100; sediment_slope = 0:

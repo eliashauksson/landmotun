@@ -111,6 +111,10 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
     if (!(delta.kept_share >= 0.0 && delta.kept_share <= 1.0)) {
         throw std::invalid_argument("advance: the delta kept share must be 0 to 1");
     }
+    if (!(delta.lake_topset_slope >= 0.0 && delta.lake_topset_slope <= max_topset_slope)) {
+        static_assert(max_topset_slope == 1.0, "the message states it");
+        throw std::invalid_argument("advance: the lakes' topset slope must be 0 to 1");
+    }
     const double diffusivity = hillslope.diffusivity_m2_per_yr;
     if (!(std::isfinite(diffusivity) && diffusivity >= 0.0)) {
         throw std::invalid_argument(
@@ -283,7 +287,7 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
         if (erosion.channel_area_m2 > 0.0) {
             step.river_cells = find_river_cells(step.fill(), step.drainage().area_m2,
                                                 erosion.channel_area_m2);
-            step.carries_load = erosion.deposits();
+            step.carries_load = erosion.carries_load();
         }
         if (!step.carries_load) {
             step.after_uplift = step.surface;
@@ -297,6 +301,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     if (moves) {
         step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(), rise);
         step.mouths = find_river_mouths(step.fill(), boundary);
+        if (step.carries_load && delta.lake_fans()) {
+            make_room_for_fans(step.lakes, step.mouths.space);
+        }
     }
     return step;
 }
@@ -459,9 +466,13 @@ void apply_hand_over(PreparedStep& step, const HandOver& hand_over, StepReport& 
     report.rounding_m3 += passed.rounding_m3;
 }
 
-// What the lakes keep of the river's flux, of creep and of debris, into their sediment.
-void apply_lakes(World& world, const PreparedStep& step, StepReport& report) {
-    const LakeFill filled = fill_lakes(step.lakes, world.bedrock, world.sediment);
+// What the lakes keep of the river's flux, of creep and of debris, into their sediment:
+// with fans if prepare_step made room for them.
+void apply_lakes(World& world, PreparedStep& step, const DeltaConfig& delta,
+                 StepReport& report) {
+    const LakeFanLaw fans{delta.lake_topset_slope, delta.foreset_slope, step.mouths.space};
+    const LakeFill filled = fill_lakes(step.lakes, world.bedrock, world.sediment,
+                                       step.lakes.has_fans() ? &fans : nullptr);
     report.lake_river_m3 = filled.river_m3;
     report.lake_creep_m3 = filled.creep_m3;
     report.full_lakes = filled.full_groups;
@@ -595,7 +606,7 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
     }
     if (!step.lakes.empty()) {
         const ScopedTimer timer("lakes", timings);
-        apply_lakes(world, step, report);
+        apply_lakes(world, step, delta, report);
     }
     if (step.amounts.moves()) {
         const ScopedTimer timer("deltas", timings);

@@ -1,7 +1,8 @@
 #pragma once
 
 // Lakes fill (M4, S30): what reaches a lake stays in it, up to the volume that
-// is left, and the rest leaves at the spill. All with the rules of IEEE double
+// is left, and the rest leaves at the spill. It fills level, or, where the caller asks
+// for it, with a fan at each inlet (S54). All with the rules of IEEE double
 // arithmetic (no fused multiply-add). tools/python/check_step.py is the second
 // version.
 //
@@ -53,6 +54,15 @@
 // the report, is both. Creep into other
 // fixed cells leaves, as before.
 //
+// INFLOW, only in a step with fans: one that carries THE LOAD (sim/channels.hpp) with
+// [delta] lake_topset_slope at min_delta_slope or more (sim/evolution.hpp). For each lake
+// cell c, from q_in, h_up, h and handed of the FLUX of the final heights
+// (sim/erosion.hpp), V[c] starts at 0.0 and, for each neighbour d of c that is not a lake
+// cell and has c as its receiver, in increasing cell index, does
+//   V[c] = V[c] + (q_in[d] + ((h_up[d] - h[d]) + handed[d]))
+// So V is what the cell gets from cells that are no lake. Over a group it adds up to what
+// `river` was taken from, before the capacity limited that.
+//
 // FILLING, once, when rivers, diffusion, landslides and PASSING DOWN are done, for each
 // group with capacity > 0:
 //   remaining = capacity - river
@@ -76,8 +86,39 @@
 //             not left a rounding below its exit. When it did change,
 //             the lake follows it, as it does for erosion (a lake's level follows
 //             its spill one step late).
-// Every lake cell of a group rises by the same fraction of its room, so a lake
-// never rises above its water surface (up to rounding).
+// Every lake cell of a group rises by the same fraction of its room, so a lake that fills
+// so, level, never rises above its water surface (up to rounding).
+//
+// In a step with fans, FANS and then LEVEL FILL take the place of what a group's cells do
+// above. What the group keeps and what leaves is as above: kept = creep, or remaining if
+// creep >= remaining, and never more than the room under the water in one step. But fans
+// may stand above the water, so the last of a lake's water takes more steps to fill.
+//
+// FANS. The sources of a group with river > 0 are its cells with V > 0, by decreasing V,
+// then by increasing cell index. With
+//   total = the compensated sum of their V, in that order;  share = river / total
+// each source in turn builds a fan of volume V * share by the rules of sim/fan.hpp, with
+// the lake's topset slope and the foreset slope of the deltas, a kept share of 1 and
+// roughness 0. Its basin is the cells of the group, with L = top (the same in all of
+// them). Each fan sees the ground the earlier ones left. placed is the compensated sum of
+// what each fan kept: a SHUT IN fan leaves its rest over (two pools that spill at one exit
+// are one group, and the fan cannot leave its own). A group without a source, or with
+// river 0, has placed = 0.
+//
+// LEVEL FILL, of the ground after the fans:
+//   rest    = river - placed
+//   level   = kept + max(0, rest)
+//   room[c] = max(0, top[c] - (bedrock[c] + sediment[c])), which takes the place of ROOM's
+//   open    = the compensated sum of these over the group, in increasing cell index
+//   if level >= open: the group is full: its open water is filled to the top. Each cell
+//                     with room > 0 takes what a full group's cells take above, the nudge
+//                     to the exit's ground included, and level - open leaves (rounding
+//                     only: it is taken off the creep that was kept).
+//   else:             each cell with room > 0 does d = (level / open) * room[c],
+//                     sediment = sediment + d.
+// level comes from the capacity and open from the layers as they now are, a rounding
+// apart. So a group that got all it has room for can end a rounding short of full, and is
+// then a lake that deep at the next fill, which fills it.
 //
 // ROUNDING, for the rock ledger (sim/evolution.hpp). What a group takes is
 // river + kept; what its cells gain differs from that by at most
@@ -87,6 +128,10 @@
 //   group also the amount the sediment was raised above sediment + room.
 //   The part of FLUX that adds to pending, takes the rest and adds that to
 //   q_in[x] is in ROUNDING of sim/erosion.hpp.
+// In a step with fans, for each group with capacity > 0, also: ROUNDING of each of its fans
+// (sim/fan.hpp); 4u * river (their volumes and placed); half the spacing at rest and at
+// level; max(0, -rest), what the fans placed beyond river; and 5u * level (open, its
+// quotient and level - open).
 
 #include <cstddef>
 #include <cstdint>
@@ -95,6 +140,7 @@
 #include "core/field2d.hpp"
 #include "core/ledger.hpp"
 #include "sim/depressions.hpp"
+#include "sim/fan.hpp"
 #include "sim/flow.hpp"
 #include "sim/uplift.hpp"
 
@@ -126,8 +172,12 @@ struct LakeGroups {
     std::vector<std::uint32_t> cells;
     std::vector<double> room;
     std::vector<double> top;
+    // The V of INFLOW of each of cells, m, which erode_and_deposit finds. Empty in a step
+    // without fans; make_room_for_fans asks for it.
+    std::vector<double> inflow;
 
     bool empty() const { return exit.empty(); }
+    bool has_fans() const { return !inflow.empty(); }
     bool is_lake(std::size_t c) const { return slot[c] >= 0; }
     bool is_exit(std::size_t c) const { return slot[c] < none; }
     std::size_t group_of_exit(std::size_t c) const { return static_cast<std::size_t>(-2 - slot[c]); }
@@ -139,6 +189,10 @@ struct LakeGroups {
 LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill& fill,
                             const FlowRouting& routing, const CellRise& rise);
 
+// Makes this a step with fans: room for INFLOW, for the sources and for a fan over any of
+// the groups, so that FANS allocates nothing for them. space.is_queued is the caller's.
+void make_room_for_fans(LakeGroups& groups, FanSpace& space);
+
 struct LakeFill {
     double river_m3 = 0.0;    // what rivers brought and the lakes kept, handed rock too
     double creep_m3 = 0.0;    // what creep and debris brought and the lakes kept
@@ -147,9 +201,20 @@ struct LakeFill {
     std::size_t full_groups = 0;  // groups that ended full
 };
 
+// The slopes of FANS, no unit, each at least min_delta_slope, and the working space, which
+// make_room_for_fans has seen.
+struct LakeFanLaw {
+    double topset_slope;
+    double foreset_slope;
+    FanSpace& space;
+};
+
 // FILLING: raises the sediment of the lake cells by what the groups took (river)
-// and were given (creep). bedrock is read only. Changes nothing for no groups.
-LakeFill fill_lakes(const LakeGroups& groups, const Field2D<double>& bedrock,
-                    Field2D<double>& sediment);
+// and were given (creep). bedrock is read only. Changes nothing for no groups. With fans,
+// by FANS and LEVEL FILL from groups.inflow; groups.room is then the room the fans left.
+// Throws std::invalid_argument, before anything changes, for fans without one inflow per
+// lake cell or with space of another grid.
+LakeFill fill_lakes(LakeGroups& groups, const Field2D<double>& bedrock,
+                    Field2D<double>& sediment, const LakeFanLaw* fans = nullptr);
 
 }  // namespace lm

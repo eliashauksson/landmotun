@@ -24,7 +24,9 @@ Parts 1, 2 and 4 are of the last time and must hold in every world.
 
 Beside it, the straight share at each of TIMES_KYR on low ground that was never a lake
 and on lakes and dried lakes (S53). A river cell whose link falls by LEVEL_M or less
-counts with the lakes: level ground is a lake that filled between two snapshots.
+counts with the lakes: level ground is a lake that filled between two snapshots. And of
+the last time, part 2 without the river cells under water, since a lake that is still
+filling can decide it, and the ground under lakes and the dams in it (S54).
 
 --rules runs the worlds with M4e's new rules (RULES) in the config; give it an OUT of
 its own.
@@ -68,6 +70,7 @@ from landform_valleys import (  # noqa: E402
     floor_widths,
     unevenness,
     valley_rivers,
+    water_measures,
 )
 from study_accuracy import case_config  # noqa: E402
 from study_plains import (  # noqa: E402
@@ -88,10 +91,14 @@ TIMES_KYR = tuple(range(200, END_KYR + 1, 50))
 DRIED_KM2 = 50.0
 LEVEL_M = 1e-6
 # study_plains.py's classes, for the table beside the check.
-LAKES = ("lake >= 0.5 m", "lake < 0.5 m", "dried lake bed")
+UNDER_WATER = ("lake >= 0.5 m", "lake < 0.5 m")
+LAKES = (*UNDER_WATER, "dried lake bed")
 NEVER_LAKE = tuple(kind for kind in CLASSES if kind not in LAKES)
-# M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53).
-RULES = {"g": "1.0", "g_sediment": "1.0", "k": "2.5e-05", "k_sediment": "5e-05"}
+NOT_UNDER_WATER = tuple(kind for kind in CLASSES if kind not in UNDER_WATER)
+# M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53) and
+# build fans into lakes (S54).
+RULES = {"g": "1.0", "g_sediment": "1.0", "k": "2.5e-05", "k_sediment": "5e-05",
+         "lake_topset_slope": "0.001"}  # fmt: skip
 # name: cells a side, terrain seed, step in years
 CHECK = {
     "n1024-s1": (1024, 1, 1000),
@@ -116,6 +123,13 @@ READABLE_DX_M = 100.0  # floors on larger cells are noise (landform_valleys.py)
 BESIDE = (
     ("crossings", "crossings per 10 km on low ground", ".2f"),
     ("largest_share", "largest river's share of a crossing, %", ".0f"),
+)
+WATER = (
+    ("dry_straight", "part 2 without the river cells under water, %", ".1f"),
+    ("lake_km2", "ground under lakes, km2", ".0f"),
+    ("shallow_km2", "of it under less than 0.5 m, km2", ".0f"),
+    ("dams", "dams of 1 km or more in lakes", ".0f"),
+    ("dams_km", "their length together, km", ".1f"),
 )
 UNEVEN = (
     ("p25", "floor width along 5 km, 90th / 10th percentile: lower quartile", ".1f"),
@@ -193,7 +207,9 @@ def measure_world(folder: Path) -> dict:
         lakes[kyr] = straight_on(cells, reach, split, LAKES)
     # The last of TIMES_KYR is END_KYR.
     plains = plain_measures(cells, classes, [])["all"]
-    result = {**valley_measures(cells), "plains": plains, "dried": dried,
+    water = {**water_measures(cells),
+             "dry_straight": straight_on(cells, reach, classes, NOT_UNDER_WATER)[2]}  # fmt: skip
+    result = {**valley_measures(cells), "plains": plains, "water": water, "dried": dried,
               "never": never, "lakes": lakes}  # fmt: skip
     print(f"measured {folder.name}", flush=True)
     return result
@@ -304,6 +320,7 @@ def beside_tables(results: dict[str, dict]) -> str:
     """What is reported beside the four parts."""
     each = list(results.values())
     rows = [
+        *measure_rows([r["water"] for r in each], WATER),
         *measure_rows([r["plains"] for r in each], BESIDE),
         *valley_rows(results),
         *measure_rows([r["braiding"] for r in each], GRAVEL),

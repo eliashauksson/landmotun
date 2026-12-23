@@ -33,8 +33,8 @@ constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_
 constexpr std::array<std::string_view, 7> erosion_keys = {
     "k", "m", "n", "g", "k_sediment", "g_sediment", "channel_area_m2"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
-constexpr std::array<std::string_view, 4> delta_keys = {"topset_slope", "foreset_slope",
-                                                       "roughness", "kept_share"};
+constexpr std::array<std::string_view, 5> delta_keys = {
+    "topset_slope", "foreset_slope", "roughness", "kept_share", "lake_topset_slope"};
 constexpr std::array<std::string_view, 3> landslide_keys = {"sediment_slope", "soft_rock_slope",
                                                            "hard_rock_slope"};
 constexpr std::array<std::string_view, 7> geology_keys = {
@@ -307,6 +307,7 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "foreset_slope = " + toml_float(config.delta.foreset_slope) + "\n";
     out += "roughness = " + toml_float(config.delta.roughness) + "\n";
     out += "kept_share = " + toml_float(config.delta.kept_share) + "\n";
+    out += "lake_topset_slope = " + toml_float(config.delta.lake_topset_slope) + "\n";
     out += "\n[landslides]\n";
     out += "sediment_slope = " + toml_float(config.landslides.sediment_slope) + "\n";
     out += "soft_rock_slope = " + toml_float(config.landslides.soft_rock_slope) + "\n";
@@ -330,7 +331,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 32> numbers = {{
+    const std::array<std::pair<const char*, double>, 33> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -353,6 +354,7 @@ void check_config(const Config& config) {
         {"[delta] foreset_slope", config.delta.foreset_slope},
         {"[delta] roughness", config.delta.roughness},
         {"[delta] kept_share", config.delta.kept_share},
+        {"[delta] lake_topset_slope", config.delta.lake_topset_slope},
         {"[landslides] sediment_slope", config.landslides.sediment_slope},
         {"[landslides] soft_rock_slope", config.landslides.soft_rock_slope},
         {"[landslides] hard_rock_slope", config.landslides.hard_rock_slope},
@@ -420,7 +422,9 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     // Before S41b the fans were smooth.
     const std::string smooth = with_keys(sloped, "\n[delta]\n", "roughness = 0.0\n");
     // Before AF3 the sea kept all that its fans could hold.
-    std::string record = with_keys(smooth, "\n[delta]\n", "kept_share = 1.0\n");
+    const std::string kept = with_keys(smooth, "\n[delta]\n", "kept_share = 1.0\n");
+    // Before S54 lakes filled level.
+    std::string record = with_keys(kept, "\n[delta]\n", "lake_topset_slope = 0.0\n");
     // Before S35 there were no landslides.
     if (record.find("\n[landslides]\n") == std::string::npos) {
         record += "\n[landslides]\nsediment_slope = 0.0\nsoft_rock_slope = 0.0\n"
@@ -533,6 +537,7 @@ Config parse_config(std::string_view text, std::string_view source) {
         delta.between("foreset_slope", min_delta_slope, max_foreset_slope);
     config.delta.roughness = delta.between("roughness", 0.0, max_delta_roughness);
     config.delta.kept_share = delta.between("kept_share", 0.0, 1.0);
+    config.delta.lake_topset_slope = delta.between("lake_topset_slope", 0.0, max_topset_slope);
 
     const TableReader landslides(doc, "landslides", source);
     config.landslides.sediment_slope =

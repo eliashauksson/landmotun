@@ -58,6 +58,12 @@ bool is_outlet_cell(int nx, int ny, int i, int j, const BoundaryConfig& boundary
            (j == 0 && outlet(boundary.south)) || (j == ny - 1 && outlet(boundary.north));
 }
 
+bool is_outlet_cell(int nx, int ny, std::uint32_t c, const BoundaryConfig& boundary) {
+    const auto width = static_cast<std::uint32_t>(nx);
+    return is_outlet_cell(nx, ny, static_cast<int>(c % width), static_cast<int>(c / width),
+                          boundary);
+}
+
 namespace detail {
 
 DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary) {

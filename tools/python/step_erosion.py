@@ -90,6 +90,22 @@ def river_flux(
     return flux(water, lakes, source, lakes.capacity)
 
 
+def lake_inflow(
+    water: Water, lakes: Lakes, h_up: list[float], h: list[float], handed: list[float],
+    q_in: list[float],
+) -> dict[int, float]:  # fmt: skip
+    """INFLOW of lakes.hpp: what each lake cell gets from cells that are no lake. q_in is
+    the FLUX of h."""
+    inflow = {}
+    for c in lakes.exit:
+        v = 0.0
+        for d in sorted(water.donors[c]):
+            if d not in lakes.exit:
+                v = v + (q_in[d] + ((h_up[d] - h[d]) + handed[d]))
+        inflow[c] = v
+    return inflow
+
+
 def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
     """THE COLUMN and THE SPLIT, without deposition: top_s, the part of the step,
     the k_dt and whether it crossed."""

@@ -1318,11 +1318,13 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - Inlets as sources in `sim/lakes.hpp`: for each, what its river and the hand-over bring. FILLING by fans, with a config key for their topset slope (0 is today's level fill).
   - The second version in `step_fills.py`, and `check_step.py` cases with one and with several inlets.
   - Update "a lake never rises above its water surface" wherever it is stated.
-- **Decide at the start of the step**
-  - How far above the lake's surface a fan may build. At the topset slope of 0.001 a fan 10 km long stands 10 m above the water at its inlet. That takes more rock than the lake's room, so the lake would keep more than `capacity` says.
-  - What happens at the exit: no fan may close it or make a new pit behind it.
-  - If the dams stay, whether a river's deposit spreads to the cells beside it on ground that is level. That was left out of S53.
-  - Whether delta roughness (S41b) also goes on lake fans.
+- **Decided** (2026-12-23; `docs/plans/s54-plan.md`, figures in `docs/studies/s54-lakes.md`)
+  - Plain fans, without the deltas' roughness: with it more small pools stay (user).
+  - In one step a lake keeps at most the room under its water, as before. Fans may stand above the water, without a limit on their height.
+  - Nothing special at the exit: fans slope away from the inlets, so small shallow pools stay in far corners (accepted by the user).
+  - No spreading of a river's deposit to level cells beside it: no dam of 1 km or more is left without it.
+  - One key, `[delta] lake_topset_slope`, 0 by default; fans only in a step that carries S53's load.
+  - Part 3 is met (1.7 % over 12 pairs). Part 2 is 2.4, 2.4 and 5.6 % at 500 kyr; seed 3's miss, on a strait that is still filling, is accepted (user). Beside it, on seed 1: parts 2 and 3 are 4.9 and 5.0 % at steps of 500 yr, 5.1 and 2.0 % at 5000 yr, 0.1 and 0.1 % at 50 m cells, 20.2 and 18.4 % at 200 m.
 - **Watch out for:** a lake with two exits is two groups. Small lakes come and go in one step, and fans for each could be slow at 4096². The flat-bed flicker and the 0.5 m drawing cutoff (Known limits) may change.
 - **Tests:** a round lake with one inlet gives a fan that is symmetric about it; two equal inlets give a crease halfway; a full lake drains to its exit with no new pit; what goes in equals what is kept and what leaves, at two cell sizes.
 - **Done when:** part 3 is met, or the user has accepted the figure; no straight dams are left on lake beds, or the user has accepted what is; part 2 is judged, with S53's load on; the ledger closes; the user has looked at a dried lake in the app. The review is `/code-review high`.
