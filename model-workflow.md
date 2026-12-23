@@ -41,6 +41,7 @@ Path: `docs/plans/sNN-plan.md` (e.g. `docs/plans/s45-plan.md`). It is committed 
 # SNN plan: <name>
 
 Planned by: <model>, effort <level>, <date>
+Estimated time: building <time>, checks <time>
 Approved by user: <date>
 
 ## Goal
@@ -91,10 +92,13 @@ Add to each step's `HISTORY.md` entry:
 
 ```
 Models: plan <model>/<effort>, executor <model>/<effort>, reviewer <model>/<effort>
+Time, estimated / actual: building <e> / <a>, checks <e> / <a>
 Review rounds before approval: <n>
 Plan changes while building: <none | what>
 Fixes needed after merge (the next buffer step fills it in): <none | step and what>
 ```
+
+The main session reads its own effort with `echo $CLAUDE_EFFORT` when it writes the plan; the subagents' efforts are in their files. The estimate comes from the plan. Both let effort levels and later estimates be compared step by step.
 
 Two baselines, both in `HISTORY.md`: S29 to S44 (opusplan), and S45 to S47c (planned on Fable, built on Opus in a second session).
 
