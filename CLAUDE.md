@@ -12,6 +12,10 @@ One Opus session plans a step, has the `executor` subagent build it and the `rev
 - Don't pass a model or effort when starting the two; their files set both.
 - **Small fixes and documents:** do them directly, on a branch, without this process. Milestone drafts and `PLAN.md` decisions are approved first, then written by the main session.
 - Everything runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision. Don't change the model in the middle of a session.
+- **Heavy jobs,** for the `executor` too: one at a time where possible, never more than two. `ctest` already uses all 8 cores, and the laptop has stopped under load.
+- **Approval of a finished step** covers its records, commit, merge and push to `origin`. Don't ask again for each.
+- **Reports.** Start with the result and what it means for the user, then what they need to decide. Use plain, full sentences, explain a term or step number the first time, and leave out side details that change nothing for them; those go into the records. Where figures are compared or change over time, show a chart, and keep a table for exact values.
+- **Time.** Give a rough time with every plan (building and checks separately) and when starting a trial or long run. Base it on how long similar steps took. Say so when it turns out much longer, and give the actual time at the end.
 
 ## Before writing code
 
@@ -23,7 +27,9 @@ One Opus session plans a step, has the `executor` subagent build it and the `rev
 
 If the step changes what the app shows, first ask the user for a look, as soon as it works and the tests that cover it pass: name what to open and what to look for. The checks and documents come after that look.
 
-The summary lists every check with its result, "not affected" where it doesn't apply.
+**The look page.** When the user has to judge pictures or choose between versions, make one local page, `out/sNN/look.html`, and give the command that opens it. It has the question at the top, before and after of the same place at the same scale, the spots to look at marked and zoomed in, and the key figures as a small chart. Make it polished and easy to read. The user answers in the terminal. What pictures can't show (movement, controls) is still looked at in the app.
+
+In the summary, checks that passed or don't apply share one line; one that failed, was skipped or surprised gets its own explanation. `HISTORY.md` gets every check with its result.
 
 1. **Build and tests.** Run `echo '{}' | .claude/hooks/test-on-stop.sh` (build and `ctest`) and show the end of `build/debug/claude-stop-hook.log`. Run the step's "done when" commands and show their output. Start everything that opens the app's window (`--smoke`, `--check-shading`, `--frame-times`, screenshots) with `python3 tools/python/run_beside.py <program> ...`, so it opens on the terminal's workspace and not where the user is working.
 2. **Second definitions.** `ctest` runs `check_routing.py` and `check_step.py` on `check-64` at n = 1, 2, 0.5 and with several diffusion substeps. If a change to fill, routing, drainage, erosion or diffusion isn't reached by those, also run them by hand on a config that does.
