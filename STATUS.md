@@ -279,7 +279,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 **S55, gravel on the river bed** (`IMPLEMENTATION.md`): its plan session first tries the law on one river in Python, solved implicitly, against SPACE's steady slope and cover, and then as a throwaway patch on the check's worlds.
 
-S54's worlds are in `out/s54/study/runs/` (37 GB, made by the built program; S55 to S57 compare with them), the trials' in `out/s54/runs/` (61 GB) and its scripts in `out/s54/scripts/` and `out/s54/final/` (not committed). Its new key in `default.toml` makes `study_valleys.py` refuse the folders of S52 and S53, since it compares whole config texts; their figures are in their studies.
+S54's worlds are in `out/s54/study/runs/` (37 GB, made by the built program; S55 to S57 compare with them) and its scripts in `out/s54/scripts/` and `out/s54/final/` (not committed). The trials' worlds were deleted on 2026-12-24 (the user); their figures are in the plan. Its new key in `default.toml` makes `study_valleys.py` refuse the folders of S52 and S53, since it compares whole config texts; their figures are in their studies.
 
 S53's worlds are in `out/s53/runs/` (`plan-*`, with links in `out/s53/check/runs/`, where the ones at 50 m and at 500 and 5000 yr are; not committed), its scripts in `out/s53/scripts/`.
 
