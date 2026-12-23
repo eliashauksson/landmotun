@@ -57,6 +57,7 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
     CHECK(python_constant(erosion, "MAX_LAYER_BINS") == lm::max_layer_bins);
 
     CHECK(python_constant("step_fills.py", "EXIT_NUDGE_ULPS") == lm::exit_nudge_ulps);
+    CHECK(python_constant("step_fills.py", "MIN_DELTA_SLOPE") == lm::min_delta_slope);
 
     const std::string landslides = "step_landslides.py";
     CHECK(python_constant(landslides, "MAX_LANDSLIDE_SWEEPS") == lm::max_landslide_sweeps);

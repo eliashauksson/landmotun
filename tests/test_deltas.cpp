@@ -95,7 +95,7 @@ lm::DeltaFill pour(Sea& sea, const Sources& sources) {
     return pour(sea, sources, lm::fill_depressions(sea.ground(), all_outlet));
 }
 
-// Offsets as ROUGHNESS (sim/deltas.hpp) makes them, uniform in [-a, a); with a
+// Offsets as ROUGHNESS (sim/fan.hpp) makes them, uniform in [-a, a); with a
 // salt, another pattern of the same kind.
 Field2D<double> offsets_of(int cells, double dx, double a, std::uint64_t salt = 0) {
     Field2D<double> o(cells, cells, dx);
@@ -687,6 +687,7 @@ TEST_CASE("offsets do not add up from one fan to the next", "[sim][delta]") {
 
 TEST_CASE("advance refuses delta settings out of range before anything changes", "[sim][delta]") {
     constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    constexpr double infinity = std::numeric_limits<double>::infinity();
     const lm::Config config = terrain_config();
     const lm::World start = lm::generate_world(config);
     for (const lm::DeltaConfig delta : {lm::DeltaConfig{0.0, 0.05}, lm::DeltaConfig{2.0, 0.05},
@@ -696,7 +697,11 @@ TEST_CASE("advance refuses delta settings out of range before anything changes",
                                         lm::DeltaConfig{0.001, 0.05, 11.0},
                                         lm::DeltaConfig{0.001, 0.05, 0.0, -0.1},
                                         lm::DeltaConfig{0.001, 0.05, 0.0, 1.1},
-                                        lm::DeltaConfig{0.001, 0.05, 0.0, nan}}) {
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, nan},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, 1.0, -0.001},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, 1.0, 1.1},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, 1.0, infinity},
+                                        lm::DeltaConfig{0.001, 0.05, 0.0, 1.0, nan}}) {
         lm::World world = start;
         std::vector<lm::Timing> timings;
         CHECK_THROWS_AS(lm::advance(world, config.boundary,

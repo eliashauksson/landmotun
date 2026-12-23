@@ -13,6 +13,8 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-slide-sea]
            [--expect-handover-creep] [--expect-handover-debris] [--expect-handover-lake]
            [--expect-handover-mouth] [--expect-river-above] [--expect-load]
+           [--expect-lake-fan] [--expect-lake-fan-land] [--expect-lake-level]
+           [--expect-lake-fan-rest]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -24,8 +26,9 @@ differences and exits with 1. Pure Python, meant for small grids such as 64 x 64
 
 The code is in five files in this folder: this one (diffusion, the hand-over, the
 step, the comparison, main), step_case.py (what it reads, the water at the start, the
-river cells and lakes it finds), step_erosion.py (the rivers), step_fills.py (lakes filling and the
-deltas' fans) and step_landslides.py.
+river cells and lakes it finds), step_erosion.py (the rivers and what enters each lake
+cell), step_fills.py (lakes filling, the deltas and the fans of both) and
+step_landslides.py.
 
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
@@ -35,9 +38,9 @@ src/sim/geology.hpp
 (THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
 src/sim/channels.hpp (RIVER CELLS, WHAT EACH STAGE DOES, THE HAND-OVER, PASSING DOWN, THE LOAD),
-src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
-src/sim/deltas.hpp (SOURCES, THE SHARE, ORDER, SHAPE, FILL, DEPOSITS), not translated from
-the C++. It reuses the fill, the D8 routing and
+src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, INFLOW, FILLING, FANS, LEVEL FILL),
+src/sim/deltas.hpp (SOURCES, THE SHARE, ORDER) and src/sim/fan.hpp (SHAPE, ROUGHNESS, FILL,
+DEPOSITS), not translated from the C++. It reuses the fill, the D8 routing and
 the drainage of check_routing.py, which is itself a second implementation (see its
 docstring). What it does differently from the headers' wording:
 
@@ -111,9 +114,11 @@ from step_case import (
 from step_erosion import (
     erode,
     flux,
+    lake_inflow,
     river_flux,
 )
 from step_fills import (
+    MIN_DELTA_SLOPE,
     fill_deltas,
     fill_lakes,
     find_mouths,
@@ -242,6 +247,10 @@ STATS = (
     "lakes that took creep",
     "lakes that ended full",
     "lakes with a base-level exit",
+    "lake fans",
+    "lake cells raised above their water",
+    "lakes level-filled after fans",
+    "lakes with rock no fan had room for",
     "sea cells raised by the map",
     "lake cells that rise unlike their exit",
     "delta sources",
@@ -287,10 +296,14 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     slides = case.slide_slopes[0] != 0.0
     # THE LOAD of channels.hpp, which decides the order of the stages.
     carries_load = rivers is not None and (case.g > 0.0 or case.g_sediment > 0.0)
+    inflow: dict[int, float] | None = None  # of a step with fans in lakes
 
     def rivers_act() -> dict[int, float]:
+        nonlocal inflow
         h = erode(case, water, lakes, rivers, start, h_up, handed, stats)
         q_in, river = river_flux(water, lakes, h_up, h, handed)  # of the final heights
+        if carries_load and case.lake_topset >= MIN_DELTA_SLOPE:
+            inflow = lake_inflow(water, lakes, h_up, h, handed, q_in)
         for c in arrival:  # 0 so far, but for creep and slides in a step with THE LOAD
             arrival[c] = arrival[c] + q_in[c]
         for c in range(count):
@@ -336,7 +349,9 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
         if rivers is not None:
             pass_down(water, lakes, handed, river, arrival, stats)
     if erodes or d_dt != 0.0 or slides:
-        fill_lakes(water, lakes, rises, bedrock, sediment, river, creep, stats)
+        fill_lakes(
+            case, water, lakes, bedrock, sediment, river, creep, inflow, stats, neighbours
+        )
         fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
     return bedrock, sediment, stats
 
@@ -411,6 +426,18 @@ EXPECTATIONS = {
     "lake_creep": ("lakes that took creep", 1, "no lake took creep"),
     "full_lake": ("lakes that ended full", 1, "no lake ended full"),
     "base_exit_lake": ("lakes with a base-level exit", 1, "no lake spilled to a base-level cell"),
+    "lake_fan": ("lake fans", 1, "no fan in a lake"),
+    "lake_fan_land": (
+        "lake cells raised above their water",
+        1,
+        "no lake cell raised above its water",
+    ),
+    "lake_level": ("lakes level-filled after fans", 1, "no lake filled level after its fans"),
+    "lake_fan_rest": (
+        "lakes with rock no fan had room for",
+        1,
+        "no lake fan shut in with a rest",
+    ),
     "delta": ("delta sources", 1, "no delta source"),
     "delta_land": ("sea cells raised above sea level", 1, "no sea cell raised above sea level"),
     "delta_floor": ("delta fans with an edge floor raised", 1, "no edge floor was raised"),
@@ -455,7 +482,7 @@ def main() -> int:
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
         f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, D {case.diffusivity!r} m2/yr, delta slopes "
         f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}, "
-        f"kept share {case.kept_share!r}"
+        f"kept share {case.kept_share!r}, topset slope in lakes {case.lake_topset!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
     for label, number in stats.items():

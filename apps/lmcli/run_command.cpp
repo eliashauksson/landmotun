@@ -188,6 +188,14 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
               << ", foreset slope " << lm::toml_float(config.delta.foreset_slope)
               << ", roughness " << lm::toml_float(config.delta.roughness)
               << ", kept share " << lm::toml_float(config.delta.kept_share) << '\n';
+    if (config.delta.lake_fans()) {
+        std::cout << "lakes: rivers build fans of topset slope "
+                  << lm::toml_float(config.delta.lake_topset_slope)
+                  << (config.erosion.carries_load()
+                          ? ""
+                          : "; not in this run, which needs river cells and g above 0")
+                  << '\n';
+    }
     print_landslides(config.landslides, result);
     print_hand_over(config.erosion, result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {

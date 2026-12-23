@@ -311,9 +311,11 @@ struct ErosionReport {
 // another grid or a handed of another size or without river_cells; std::runtime_error,
 // with surface part done, if PASSES fail. lakes (empty for none: lake cells then pass
 // everything on) get pending and river written: river holds what each group took at the
-// final heights. Overflow of F is not checked here: advance does it, with the numbers
-// of this step. river_cells are those of find_river_cells (sim/channels.hpp), or empty
-// in a step without any: the law then acts on every dry cell.
+// final heights. If lakes.inflow is not empty, INFLOW of sim/lakes.hpp is written into it,
+// from the final heights too; it must hold one value per lake cell, or
+// std::invalid_argument is thrown as above. Overflow of F is not checked here: advance
+// does it, with the numbers of this step. river_cells are those of find_river_cells
+// (sim/channels.hpp), or empty in a step without any: the law then acts on every dry cell.
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
                                 const Field2D<double>& sediment, const DepressionFill& fill,
                                 const FlowRouting& routing,

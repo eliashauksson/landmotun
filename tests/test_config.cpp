@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <tuple>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -68,20 +69,21 @@ const std::string base_text =
     "foreset_slope = 0.2\n"        // 45
     "roughness = 4.0\n"            // 46
     "kept_share = 0.75\n"          // 47
-    "\n"                           // 48
-    "[landslides]\n"               // 49
-    "sediment_slope = 0.5\n"       // 50
-    "soft_rock_slope = 0.75\n"     // 51
-    "hard_rock_slope = 1.25\n"     // 52
-    "\n"                           // 53
-    "[geology]\n"                  // 54
-    "layer_thickness_m = 50.0\n"   // 55
-    "hard_fraction = 0.25\n"       // 56
-    "hard_k_factor = 0.2\n"        // 57
-    "dip_deg = 4.0\n"              // 58
-    "dip_direction_deg = 120.0\n"  // 59
-    "fold_amplitude_m = 30.0\n"    // 60
-    "fold_wavelength_m = 900.0\n";  // 61
+    "lake_topset_slope = 0.005\n"  // 48
+    "\n"                           // 49
+    "[landslides]\n"               // 50
+    "sediment_slope = 0.5\n"       // 51
+    "soft_rock_slope = 0.75\n"     // 52
+    "hard_rock_slope = 1.25\n"     // 53
+    "\n"                           // 54
+    "[geology]\n"                  // 55
+    "layer_thickness_m = 50.0\n"   // 56
+    "hard_fraction = 0.25\n"       // 57
+    "hard_k_factor = 0.2\n"        // 58
+    "dip_deg = 4.0\n"              // 59
+    "dip_direction_deg = 120.0\n"  // 60
+    "fold_amplitude_m = 30.0\n"    // 61
+    "fold_wavelength_m = 900.0\n";  // 62
 
 // What a config saved before S34 is read as: the fallback's geology without hard
 // layers.
@@ -140,7 +142,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.uplift.fade_offshore_m == 700.0);
     CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.5, 0.25, 3e-5, 0.75, 60000.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.02});
-    CHECK(c.delta == lm::DeltaConfig{0.002, 0.2, 4.0, 0.75});
+    CHECK(c.delta == lm::DeltaConfig{0.002, 0.2, 4.0, 0.75, 0.005});
     CHECK(c.geology == lm::GeologyConfig{50.0, 0.25, 0.2, 4.0, 120.0, 30.0, 900.0});
 }
 
@@ -165,7 +167,7 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.uplift.fade_offshore_m == 5000.0);
     CHECK(c.erosion == lm::ErosionConfig{1.25e-5, 0.5, 1.0, 0.0, 2.5e-5, 0.0, 50000.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.4});
-    CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0, 0.5});
+    CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0, 0.5, 0.0});
     CHECK(c.landslides == lm::LandslideConfig{0.6, 0.8, 1.5});
     CHECK(c.geology == lm::GeologyConfig{100.0, 0.4, 0.5, 3.0, 135.0, 150.0, 15000.0});
 }
@@ -175,7 +177,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
         "[geology]\nfold_wavelength_m = 6\nfold_amplitude_m = 5\ndip_direction_deg = 4\n"
         "dip_deg = 3\nhard_k_factor = 1\nhard_fraction = 0\nlayer_thickness_m = 2\n"
         "[hillslope]\ndiffusivity_m2_per_yr = 4\n"
-        "[delta]\nkept_share = 1\nroughness = 7\nforeset_slope = 3\ntopset_slope = 1\n"
+        "[delta]\nlake_topset_slope = 0.25\nkept_share = 1\nroughness = 7\nforeset_slope = 3\ntopset_slope = 1\n"
         "[landslides]\nhard_rock_slope = 100\nsediment_slope = 1\nsoft_rock_slope = 0\n"
         "[erosion]\nm = 1\ng = 0.5\nchannel_area_m2 = 5\ng_sediment = 4\nk = 2\nn = 3\nk_sediment = 6\n"
         "[uplift]\nrate_m_per_yr = 3\nfade_offshore_m = 9\nfade_inland_m = 8\n"
@@ -205,7 +207,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.uplift.fade_offshore_m == 9.0);
     CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0, 3.0, 0.5, 6.0, 4.0, 5.0});
     CHECK(c.hillslope == lm::HillslopeConfig{4.0});
-    CHECK(c.delta == lm::DeltaConfig{1.0, 3.0, 7.0, 1.0});
+    CHECK(c.delta == lm::DeltaConfig{1.0, 3.0, 7.0, 1.0, 0.25});
     CHECK(c.landslides == lm::LandslideConfig{1.0, 0.0, 100.0});
     CHECK(c.geology == lm::GeologyConfig{2.0, 0.0, 1.0, 3.0, 4.0, 5.0, 6.0});
 }
@@ -241,6 +243,15 @@ TEST_CASE("config: limits that are accepted", "[config]") {
               .delta.kept_share == 0.0);
     CHECK(lm::parse_config(edited("kept_share = 0.75", "kept_share = 1"), "c.toml")
               .delta.kept_share == 1.0);
+    // A lake's topset slope may be 0, and one below the deltas' least counts as 0.
+    for (const auto& [value, slope, fans] : {std::tuple{"0", 0.0, false}, {"9e-7", 9e-7, false},
+                                             {"1e-6", 1e-6, true}, {"1", 1.0, true}}) {
+        const lm::DeltaConfig delta =
+            lm::parse_config(edited("lake_topset_slope = 0.005",
+                                    std::string("lake_topset_slope = ") + value), "c.toml").delta;
+        CHECK(delta.lake_topset_slope == slope);
+        CHECK(delta.lake_fans() == fans);
+    }
     // 2^53, the largest integer accepted for a double.
     CHECK(lm::parse_config(edited("relief_m = 100.0", "relief_m = 9007199254740992"), "c.toml")
               .terrain.relief_m == 9007199254740992.0);
@@ -252,10 +263,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 62, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 63, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 62, "unknown key 'nx' in [geology]");
+    check_error(base_text + "nx = 5\n", 63, "unknown key 'nx' in [geology]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -267,7 +278,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 61, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 62, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -325,13 +336,19 @@ TEST_CASE("config: missing keys and tables", "[config]") {
                 "[delta] kept_share must be at least 0");
     check_error(edited("kept_share = 0.75", "kept_share = 1.1"), 47,
                 "[delta] kept_share must be at least 0");
+    check_error(edited("lake_topset_slope = 0.005\n", ""), 43,
+                "missing key 'lake_topset_slope' in [delta]");
+    for (const char* bad : {"lake_topset_slope = -0.1", "lake_topset_slope = 1.1"}) {
+        check_error(edited("lake_topset_slope = 0.005", bad), 48,
+                    "[delta] lake_topset_slope must be at least 0");
+    }
     check_error(base_text.substr(0, base_text.find("[landslides]")), 0,
                 "c.toml: missing table [landslides]");
-    check_error(edited("soft_rock_slope = 0.75\n", ""), 49,
+    check_error(edited("soft_rock_slope = 0.75\n", ""), 50,
                 "missing key 'soft_rock_slope' in [landslides]");
     check_error(base_text.substr(0, base_text.find("[geology]")), 0,
                 "c.toml: missing table [geology]");
-    check_error(edited("dip_deg = 4.0\n", ""), 54, "missing key 'dip_deg' in [geology]");
+    check_error(edited("dip_deg = 4.0\n", ""), 55, "missing key 'dip_deg' in [geology]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -573,6 +590,10 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
     rejects([](Config& c) { c.delta.roughness = nan; }, "[delta] roughness must be finite");
     rejects([](Config& c) { c.delta.kept_share = 1.5; }, "[delta] kept_share must be at least 0");
     rejects([](Config& c) { c.delta.kept_share = nan; }, "[delta] kept_share must be finite");
+    rejects([](Config& c) { c.delta.lake_topset_slope = 1.5; },
+            "[delta] lake_topset_slope must be at least 0");
+    rejects([](Config& c) { c.delta.lake_topset_slope = nan; },
+            "[delta] lake_topset_slope must be finite");
     rejects([](Config& c) { c.landslides.sediment_slope = -1.0; },
             "[landslides] sediment_slope must be at least 0");
     rejects([](Config& c) { c.landslides.soft_rock_slope = 101.0; },
@@ -675,15 +696,18 @@ TEST_CASE("settings_from_snapshot: a config saved before S32 takes the fallback'
 }
 
 TEST_CASE("settings_from_snapshot: a [delta] saved before one of its keys came", "[config]") {
-    const Config fallback = lm::parse_config(base_text, "c.toml");  // 4 and 0.75
-    // The value that a text without the key had: smooth before S41b, all kept before AF3.
+    const Config fallback = lm::parse_config(base_text, "c.toml");  // 4, 0.75 and 0.005
+    // The value that a text without the key had: smooth before S41b, all kept before AF3,
+    // lakes filling level before S54.
     struct Added {
         const char* key;
         double lm::DeltaConfig::*member;
         double value;
     };
     const Added added = GENERATE(Added{"roughness = ", &lm::DeltaConfig::roughness, 0.0},
-                                 Added{"kept_share = ", &lm::DeltaConfig::kept_share, 1.0});
+                                 Added{"kept_share = ", &lm::DeltaConfig::kept_share, 1.0},
+                                 Added{"lake_topset_slope = ",
+                                       &lm::DeltaConfig::lake_topset_slope, 0.0});
     CAPTURE(added.key);
     Config stored = fallback;
     stored.map = {1000.0, 20, 10};

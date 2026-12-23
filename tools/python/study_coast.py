@@ -6,7 +6,7 @@ Usage: tools/.venv/bin/python -I tools/python/study_coast.py
            [--only bits heaps towers sea height]
 
 Compares two builds on the default config: BEFORE, the last one without
-`[delta] kept_share` (lmcli of commit 10b8b2c), which gets the config without that key,
+`[delta] kept_share` (lmcli of commit 10b8b2c), which gets the config without that key and later ones,
 and LMCLI, with a share of 1 and of 0.5. Every run is kept in OUT and not run again;
 after a change to lmcli or the simulation, delete OUT's `walks` and `runs`.
 Prints the tables and writes them to OUT/tables.md.
@@ -65,14 +65,16 @@ SEA_SEGMENT_YR = 50_000
 SEA_SEGMENTS = 20
 SEA_SHOWN = (0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20)  # segments
 PARTS = ("bits", "heaps", "towers", "sea", "height")
+ADDED_SINCE = ("kept_share", "lake_topset_slope")  # keys that BEFORE does not know
 
 
-def without_share(config: str) -> str:
-    """A config as the builds before AF3 read it."""
-    text, found = re.subn(r"^kept_share = .*\n", "", config, flags=re.MULTILINE)
-    if found != 1:
-        raise SystemExit("the config needs exactly one line starting 'kept_share = '")
-    return text
+def as_before(config: str) -> str:
+    """A config as BEFORE reads it, without the keys of ADDED_SINCE."""
+    for key in ADDED_SINCE:
+        config, found = re.subn(rf"^{key} = .*\n", "", config, flags=re.MULTILINE)
+        if found != 1:
+            raise SystemExit(f"the config needs exactly one line starting '{key} = '")
+    return config
 
 
 @dataclass(frozen=True)
@@ -88,7 +90,7 @@ class Build:
 
     def config(self, base: str, seed: int, cells: int) -> str:
         if self.share is None:
-            return case_config(without_share(base), {"seed": f"{seed}"}, cells, STEP_YR)
+            return case_config(as_before(base), {"seed": f"{seed}"}, cells, STEP_YR)
         return case_config(base, {"seed": f"{seed}", "kept_share": f"{self.share!r}"}, cells, STEP_YR)
 
 

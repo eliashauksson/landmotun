@@ -32,6 +32,10 @@ size are compared.
                    from under 3/4 of the stretch's median to over 4/3 of it, or back.
                    Only stretches with at least 60 % of their cells in a valley and at
                    most 20 % without a width (ponds, the sea, open ground) count
+  dam              a straight line of DAM_M or more, along a row, a column or a
+                   diagonal, of dry cells that each have lake cells of any depth on
+                   both sides, at right angles to the line; its length is its cells
+                   times their distance (S54)
 
 What F reads where the floor is known (flat floor, straight walls of slope 0.15, 0.3
 and 0.6, medians over several directions, metres; S52). A cell's height is a mean, so
@@ -78,6 +82,7 @@ UNEVEN_M = 5000.0
 UNEVEN_AREA_M2 = 3e7
 MIN_STRETCHES = 10
 WIDE_M = 100.0
+DAM_M = 1000.0
 FLOOR_BINS_KM2 = (10, 30, 100, 300, math.inf)
 MIN_BIN_CELLS = 20
 
@@ -245,3 +250,29 @@ def braiding_shares(cells) -> dict[str, float]:
 
     return {"river_cells": index.size, "line": share(line), "room": share(room),
             "gravel": share(gravel)}  # fmt: skip
+
+
+def water_measures(cells) -> dict[str, float]:
+    """The ground under lakes, that part under less than DRAWN_DEPTH_M, and the dams: how
+    many, and their length together."""
+    snapshot, f, _, _, base, lake = cells
+    shape, km2 = (snapshot.ny, snapshot.nx), snapshot.dx_m**2 / 1e6
+    # With a border, so that nothing goes on at the opposite edge.
+    wet = np.pad(lake.reshape(shape), 1)
+    dry = np.pad((~lake & ~base).reshape(shape), 1)
+    lengths = []
+    for j, i in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        beside = np.roll(wet, (i, -j), (0, 1)) & np.roll(wet, (-i, j), (0, 1))
+        between = dry & beside
+        at = np.argwhere(between & ~np.roll(between, (j, i), (0, 1)))
+        count, going = np.ones(len(at)), np.ones(len(at), bool)
+        while going.any():
+            at = at + (j, i) * going[:, None]
+            going = going & between[at[:, 0], at[:, 1]]
+            count += going
+        lengths.append(count * snapshot.dx_m * math.hypot(j, i))
+    length = np.concatenate(lengths)
+    dams = length[length >= DAM_M]
+    shallow = lake & (f["lake_depth_m"] < DRAWN_DEPTH_M)
+    return {"lake_km2": float(lake.sum()) * km2, "shallow_km2": float(shallow.sum()) * km2,
+            "dams": float(dams.size), "dams_km": float(dams.sum()) / 1000.0}  # fmt: skip

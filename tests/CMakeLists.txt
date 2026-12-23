@@ -124,7 +124,8 @@ add_test(NAME "${test}"
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_before;lm_py_from_heights")
 
 # A copy of check-64 with the line of `key` changed to `value`; its path is put in
-# the variable named by `out`. A further argument names a config to copy instead.
+# the variable named by `out`. A further argument names a config to copy instead. File
+# names hold at most 255 characters, so a long one is a hash of what it would be.
 function(write_check_variant key value out)
     set(base "${check_config}")
     if(ARGC GREATER 3)
@@ -137,13 +138,15 @@ function(write_check_variant key value out)
         message(FATAL_ERROR "${base} needs exactly one line starting '${key} = '")
     endif()
     string(REGEX REPLACE "\n${key} = [^\n]*" "\n${key} = ${value}" text "${base_text}")
-    if(ARGC GREATER 3)
-        get_filename_component(stem "${base}" NAME)
-        string(REPLACE ".toml" "" stem "${stem}")
-        set(config "${lm_py_tmp}/${stem}-${key}-${value}.toml")
-    else()
-        set(config "${lm_py_tmp}/check-64-${key}-${value}.toml")
+    get_filename_component(stem "${base}" NAME)
+    string(REPLACE ".toml" "" stem "${stem}")
+    string(APPEND stem "-${key}-${value}")
+    string(LENGTH "${stem}" stem_length)
+    if(stem_length GREATER 200)
+        string(SHA1 stem_hash "${stem}")
+        set(stem "check-64-${stem_hash}")
     endif()
+    set(config "${lm_py_tmp}/${stem}.toml")
     file(WRITE "${config}" "${text}")
     set(${out} "${config}" PARENT_SCOPE)
 endfunction()
@@ -375,11 +378,44 @@ add_step_check_from("river cells, landslides and creep, g = 0" "${channel_slide_
     --expect-handover-creep --expect-handover-debris --expect-handover-lake
     --expect-handover-mouth)
 
+# Fans in lakes (S54, FANS and LEVEL FILL of sim/lakes.hpp), in steps with THE LOAD: from
+# the ground of the deposition run; with landslides and creep, so that debris fills level
+# what the fans leave; in two pools that spill at one exit, whose fan in the smaller has no
+# room for its rock. Then without THE LOAD, where the same slope fills lakes level.
+set(lake_slope 0.001)
+write_check_variant(lake_topset_slope ${lake_slope} lake_fan_config "${channel_deposit_config}")
+add_step_check_from("river cells, g = 1, lake fans" "${lake_fan_config}" "${deposited}"
+    lm_py_deposited --expect-load --expect-lake-fan --expect-lake-fan-land
+    --expect-lake-level)
+write_check_variant(lake_topset_slope ${lake_slope} lake_fan_slide_config
+    "${channel_slide_config}")
+add_step_check_from("river cells, landslides and creep, lake fans" "${lake_fan_slide_config}"
+    "${layered_before}" lm_py_layered_before --expect-load --expect-lake-fan
+    --expect-slide-lake --expect-lake-level)
+set(two_pools "${lm_py_tmp}/two-pools.f64")
+set(two_pools_before "${lm_py_tmp}/two-pools.lmsnap")
+set(test "python: heights file of two pools with one exit")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/two_pools.py" "${two_pools}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_two_pools_heights)
+set(test "python: routing snapshot of two pools with one exit")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${lake_fan_config}" --heights "${two_pools}"
+        --save "${two_pools_before}" --routing)
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_two_pools_heights FIXTURES_SETUP lm_py_two_pools)
+add_step_check_from("two pools with one exit, lake fans" "${lake_fan_config}"
+    "${two_pools_before}" lm_py_two_pools --expect-load --expect-lake-fan
+    --expect-lake-fan-rest)
+write_check_variant(lake_topset_slope ${lake_slope} lake_level_config "${channel_config}")
+add_step_check_from("river cells, g = 0, lake fans" "${lake_level_config}" "${before}"
+    lm_py_before --expect-handover-lake)
+
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
 # `lmcli run --command` refuses. On the variant with the most state to carry: two
-# materials, rock layers, landslides and creep; with river cells, with THE LOAD and at
-# g = 0 without it. The script starts lmcli itself, so it
+# materials, rock layers, landslides and creep; with river cells, with THE LOAD and fans in
+# lakes and at g = 0 without them. The script starts lmcli itself, so it
 # gets the launcher that lmcli's own tests are given (the tsan preset; none elsewhere),
 # which what it starts inherits.
 set(test "python: drive_world.py on check-64")
@@ -392,7 +428,7 @@ set(test "python: drive_world.py on check-64 with river cells")
 add_test(NAME "${test}"
     COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
         "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
-        --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_config}"
+        --lmcli $<TARGET_FILE:lmcli> --config "${lake_fan_slide_config}"
         --out "${lm_py_tmp}/drive-channels")
 set(test "python: drive_world.py on check-64 with river cells, g = 0")
 add_test(NAME "${test}"

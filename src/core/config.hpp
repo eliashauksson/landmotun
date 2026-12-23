@@ -120,6 +120,10 @@ struct ErosionConfig {
 
     bool operator==(const ErosionConfig&) const = default;
     bool deposits() const { return g > 0.0 || g_sediment > 0.0; }
+    // Whether a step carries THE LOAD (sim/channels.hpp).
+    bool carries_load() const {
+        return (k > 0.0 || k_sediment > 0.0) && channel_area_m2 > 0.0 && deposits();
+    }
 };
 
 // [hillslope]: soil creep as linear diffusion (sim/diffusion.hpp). Like
@@ -131,25 +135,32 @@ struct HillslopeConfig {
     bool operator==(const HillslopeConfig&) const = default;
 };
 
-// [delta]: the shape of what the sea keeps (sim/deltas.hpp). Like [erosion], a
-// run takes it from its config.
+inline constexpr double min_delta_slope = 1e-6;
+inline constexpr double max_topset_slope = 1.0;
+
+// [delta]: the shape of what the sea keeps (sim/deltas.hpp), and of the fans in lakes.
+// Like [erosion], a run takes it from its config.
 struct DeltaConfig {
     // Slopes, no unit, min_delta_slope up to the limits below.
     double topset_slope = 0.0;   // of the top, rising inland from the shoreline
     double foreset_slope = 0.0;  // of the front, falling seaward below sea level
     // How uneven the fans are laid down, no unit, 0..max_delta_roughness: each
     // cell's offset is within roughness * topset_slope * dx (ROUGHNESS,
-    // sim/deltas.hpp). 0 gives smooth cones.
+    // sim/fan.hpp). 0 gives smooth cones.
     double roughness = 0.0;
     // The share of what reaches a river mouth that the sea keeps, no unit, 0..1; the
     // rest leaves the map (THE SHARE, sim/deltas.hpp).
     double kept_share = 1.0;
+    // The topset slope of the fans that rivers build into lakes, no unit,
+    // 0..max_topset_slope; their front takes foreset_slope (FANS, sim/lakes.hpp). Below
+    // min_delta_slope it counts as 0: lakes fill level. Only a step that carries THE LOAD
+    // (sim/channels.hpp) has such fans; in any other lakes fill level at any slope.
+    double lake_topset_slope = 0.0;
 
     bool operator==(const DeltaConfig&) const = default;
+    bool lake_fans() const { return lake_topset_slope >= min_delta_slope; }
 };
 
-inline constexpr double min_delta_slope = 1e-6;
-inline constexpr double max_topset_slope = 1.0;
 inline constexpr double max_foreset_slope = 10.0;
 inline constexpr double max_delta_roughness = 10.0;
 

@@ -167,6 +167,12 @@ constexpr std::array table = {
                 "keep a quarter to four fifths. A lower value makes the sea last longer; 1 "
                 "keeps all that the deltas have room for. Used by Play and Step; locked "
                 "while playing."},
+    SettingHelp{"delta", "lake_topset_slope", "", RealRange{0.0, false, max_topset_slope},
+                "Rivers that enter a lake build fans into it, as deltas in the sea. This is "
+                "the slope of their top; the front takes foreset_slope. 0, and anything below "
+                "1e-6, fills lakes level. Only with river cells (channel_area_m2 above 0) and "
+                "g or g_sediment above 0; without them lakes fill level at any value. Used by "
+                "Play and Step; locked while playing."},
 
     SettingHelp{"landslides", "sediment_slope", "", RealRange{0.0, false, max_landslide_slope},
                 "The steepest slope (height over distance between neighbouring cells) that "

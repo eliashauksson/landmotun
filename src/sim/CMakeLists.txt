@@ -19,6 +19,8 @@ add_library(lm_sim STATIC
     erosion.hpp
     evolution.cpp
     evolution.hpp
+    fan.cpp
+    fan.hpp
     fixed_cells.hpp
     flow.cpp
     flow.hpp

@@ -64,6 +64,12 @@ lm::Processes everything(const lm::ErosionConfig& erosion) {
     return {erosion, {0.5}, test_delta, {0.05, 0.1, 0.2}};
 }
 
+// The same, and fans in lakes of this topset slope.
+lm::Processes with_lake_fans(lm::Processes processes, double slope = 0.001) {
+    processes.delta.lake_topset_slope = slope;
+    return processes;
+}
+
 }  // namespace
 
 TEST_CASE("river cells are the dry cells that drain enough, and lead to no hillside cell",
@@ -769,9 +775,10 @@ TEST_CASE("a step that carries the load and is refused changes nothing", "[sim][
     const double area = 5.0 * world.bedrock.dx() * world.bedrock.dx();
     std::vector<lm::Timing> timings;
     const auto step = [&](double g) {
-        return lm::advance(world, config.boundary,
-                           everything(with_channels(one_material(1e-5, 0.5, 1.0, g), area)),
-                           100'000.0 * year, timings);
+        return lm::advance(
+            world, config.boundary,
+            with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, g), area))),
+            100'000.0 * year, timings);
     };
     CHECK_THROWS_AS(step(10.0), std::runtime_error);
     check_same(world, before);
@@ -779,6 +786,7 @@ TEST_CASE("a step that carries the load and is refused changes nothing", "[sim][
     const lm::StepReport report = step(0.1);
     CHECK(report.handed_creep_m3 > 0.0);
     CHECK(report.handed_debris_m3 > 0.0);
+    CHECK(report.lake_river_m3 > 0.0);  // there was a lake to build fans in
 }
 
 TEST_CASE("a step that carries the load is the same under the 8 symmetries of the grid",
@@ -882,6 +890,65 @@ TEST_CASE("with river cells, a run saved and continued gives the same world as o
         lm::run(second, none, config.boundary, processes, 700.0 * year, 7);
         check_same(second, whole);
     }
+}
+
+TEST_CASE("the rock ledger closes with fans in lakes, at two cell sizes", "[sim][channels]") {
+    for (const double width_m : {12800.0, 3200.0}) {
+        CAPTURE(width_m);
+        lm::Config config = terrain_config();
+        config.map.width_m = width_m;
+        World world = lm::generate_world(config);
+        World level = world;
+        const double dx = world.bedrock.dx();
+        const lm::Processes processes =
+            everything(with_channels(one_material(1e-4, 0.5, 1.0, 1.0), 5.0 * dx * dx));
+        lm::CommandQueue none;
+        lm::run(level, none, config.boundary, processes, 700.0 * year, 40);
+        const lm::RunResult result = lm::run(world, none, config.boundary,
+                                             with_lake_fans(processes), 700.0 * year, 40);
+        CAPTURE(result.rock.residual(), result.rock_limit_m3);
+        CHECK(result.rock_balances());
+        CHECK(result.lake_river_m3.value() > 0.0);
+        CHECK(result.lake_creep_m3.value() > 0.0);
+        CHECK(result.rock_limit_m3 < 1e-9 * result.lake_river_m3.value());
+        CHECK(lm::world_difference(world, level).has_value());
+    }
+}
+
+TEST_CASE("with fans in lakes, a run saved and continued gives the same world as one run",
+          "[sim][channels]") {
+    const lm::Config config = terrain_config();
+    const lm::Processes processes =
+        with_lake_fans(everything(with_channels(one_material(1e-4, 0.5, 1.0, 1.0), 2e5)));
+    World whole = lm::generate_world(config);
+    World first = whole;
+    lm::CommandQueue none;
+    lm::run(whole, none, config.boundary, processes, 700.0 * year, 12);
+    lm::run(first, none, config.boundary, processes, 700.0 * year, 5);
+    World second = save_and_load(first, "lake_fans_split.lmsnap");
+    lm::run(second, none, config.boundary, processes, 700.0 * year, 7);
+    check_same(second, whole);
+}
+
+TEST_CASE("lakes fill level at a slope below the least, and in steps without the load",
+          "[sim][channels]") {
+    const lm::Config config = terrain_config();
+    const World start = lm::generate_world(config);
+    const auto ran = [&](double g, double channel_area_m2, double slope) {
+        World world = start;
+        lm::CommandQueue none;
+        const lm::Processes processes =
+            everything(with_channels(one_material(1e-4, 0.5, 1.0, g), channel_area_m2));
+        const lm::RunResult result = lm::run(world, none, config.boundary,
+                                             with_lake_fans(processes, slope), 700.0 * year, 10);
+        CHECK(result.lake_river_m3.value() > 0.0);
+        return world;
+    };
+    const World level = ran(1.0, 2e5, 0.0);
+    check_same(ran(1.0, 2e5, 9e-7), level);
+    check_same(ran(0.0, 2e5, 0.001), ran(0.0, 2e5, 0.0));  // g = 0
+    check_same(ran(1.0, 0.0, 0.001), ran(1.0, 0.0, 0.0));  // no river cells
+    CHECK(lm::world_difference(ran(1.0, 2e5, 0.001), level).has_value());
 }
 
 TEST_CASE("handed rock that the erosion cannot use is refused before anything changes",

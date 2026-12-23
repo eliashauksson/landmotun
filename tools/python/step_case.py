@@ -134,6 +134,7 @@ class Case:
     foreset: float
     roughness: float
     kept_share: float
+    lake_topset: float  # of the fans in lakes; 0: none
     slide_slopes: tuple[float, float, float]  # sediment, soft rock, hard rock
     uplift: float
     factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
@@ -180,6 +181,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         foreset = float(config["delta"]["foreset_slope"])
         roughness = float(config["delta"]["roughness"])
         kept_share = float(config["delta"]["kept_share"])
+        lake_topset = float(config["delta"].get("lake_topset_slope", 0.0))  # new in S54
         slides = config["landslides"]
         slide_slopes = (
             float(slides["sediment_slope"]),
@@ -228,6 +230,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         foreset=foreset,
         roughness=roughness,
         kept_share=kept_share,
+        lake_topset=lake_topset,
         slide_slopes=slide_slopes,
         uplift=uplift,
         factor=factor,
@@ -281,6 +284,7 @@ class Lakes:
     """GROUPS, ROOM and CAPACITY of lakes.hpp, for the ground at the start."""
 
     exit: dict[int, int]  # lake cell -> the first cell on its way that is not a lake cell
+    top: dict[int, float]  # lake cell -> its water level after uplift
     room: dict[int, float]  # lake cell -> its room
     capacity: dict[int, float]  # exit cell -> the compensated sum of the room of its cells
 
@@ -306,16 +310,17 @@ def find_lakes(water: Water, start: list[float], rises: list[float]) -> Lakes:
             while water.lake_depth[x] > 0.0:
                 x = water.receiver[x]
             exit_of[c] = x
+    top: dict[int, float] = {}
     room: dict[int, float] = {}
     sums: dict[int, CompensatedSum] = {}
     for c in range(len(start)):  # increasing index
         if c not in exit_of:
             continue
         x = exit_of[c]
-        top = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
-        room[c] = max(0.0, top - (start[c] + rises[c]))
+        top[c] = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
+        room[c] = max(0.0, top[c] - (start[c] + rises[c]))
         sums.setdefault(x, CompensatedSum()).add(room[c])
-    return Lakes(exit_of, room, {x: total.value() for x, total in sums.items()})
+    return Lakes(exit_of, top, room, {x: total.value() for x, total in sums.items()})
 
 
 def split_into_layers(bedrock: list, sediment: list, c: int, before: float, after: float) -> str:

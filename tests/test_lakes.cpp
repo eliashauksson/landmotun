@@ -1,6 +1,11 @@
-// Lakes fill (S30): the groups and what FILLING does to them, from sim/lakes.hpp.
+// Lakes fill (S30): the groups and what FILLING does to them, from sim/lakes.hpp, and the
+// fans that rivers build into them (S54).
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <stdexcept>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -9,12 +14,18 @@
 #include "core/hash.hpp"
 
 #include "core/field2d.hpp"
+#include "core/ledger.hpp"
+#include "sim/channels.hpp"
 #include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
+#include "sim/erosion.hpp"
+#include "sim/fan.hpp"
 #include "sim/flow.hpp"
 #include "sim/lakes.hpp"
 #include "test_worlds.hpp"
 
 using Catch::Approx;
+using lm::Field2D;
 using lm::World;
 
 namespace {
@@ -46,6 +57,95 @@ struct Basin {
 };
 
 const std::vector<double> basin_profile{0, 130, 100, 100, 140, 180};
+
+// The slopes of the fans in lakes.
+constexpr double topset = 0.001;
+constexpr double foreset = 0.05;
+
+// Ground with one group of lake cells, and rivers that enter it where a test says.
+struct Pond {
+    Field2D<double> bedrock;
+    Field2D<double> sediment;
+    lm::LakeGroups groups;
+    lm::FanSpace space;
+
+    explicit Pond(const Field2D<double>& ground,
+                  const lm::BoundaryConfig& boundary = west_outlet)
+        : bedrock(ground), sediment(ground.nx(), ground.ny(), ground.dx()) {
+        const lm::DepressionFill fill = lm::fill_depressions(ground, boundary);
+        const lm::FlowRouting routing = lm::route_flow(ground, fill);
+        groups = lm::find_lake_groups(ground, fill, routing, lm::CellRise(0.0, {}, fill));
+        REQUIRE(groups.exit.size() == 1);
+        space.is_queued.assign(ground.size(), 0);
+        lm::make_room_for_fans(groups, space);
+    }
+    std::size_t cell(int i, int j) const { return bedrock.index(i, j); }
+    // What a river brings to a lake cell, m, all of which the lake takes.
+    void enter(std::size_t c, double volume) {
+        const auto found = std::ranges::lower_bound(groups.cells, c);
+        REQUIRE((found != groups.cells.end() && *found == c));
+        groups.inflow[static_cast<std::size_t>(found - groups.cells.begin())] = volume;
+        groups.river[0] += volume;
+    }
+    lm::LakeFill fill_up() {
+        const lm::LakeFanLaw fans{topset, foreset, space};
+        return lm::fill_lakes(groups, bedrock, sediment, &fans);
+    }
+    double ground(std::size_t c) const { return bedrock.values()[c] + sediment.values()[c]; }
+    double gained_m() const {
+        lm::CompensatedSum sum;
+        for (const double s : sediment.values()) {
+            sum.add(s);
+        }
+        return sum.value();
+    }
+};
+
+constexpr double pond_level = 60.0;
+
+// A square lake of this depth, one cell from the map's edge on every side, that spills
+// over the middle of the west edge.
+Field2D<double> square_pond(int cells, double dx, double depth_m) {
+    Field2D<double> ground(cells, cells, dx);
+    ground.fill(pond_level + 20.0);
+    for (int j = 1; j + 1 < cells; ++j) {
+        for (int i = 1; i + 1 < cells; ++i) {
+            ground(i, j) = pond_level - depth_m;
+        }
+    }
+    ground(0, cells / 2) = pond_level;
+    return ground;
+}
+
+// The P(R, d) of SHAPE in sim/fan.hpp, on a lake.
+double cone(double radius_m, double d) {
+    return pond_level + (radius_m >= d ? topset : foreset) * (radius_m - d);
+}
+
+double distance_m(const Pond& pond, std::size_t a, std::size_t b) {
+    const std::size_t width = static_cast<std::size_t>(pond.bedrock.nx());
+    const double di = static_cast<double>(a % width) - static_cast<double>(b % width);
+    const double dj = static_cast<double>(a / width) - static_cast<double>(b / width);
+    return pond.bedrock.dx() * std::hypot(di, dj);
+}
+
+// The R of a fan that covers its own inlet to above the water.
+double radius_at(const Pond& pond, std::size_t inlet) {
+    return (pond.ground(inlet) - pond_level) / topset;
+}
+
+// The volume, m over one cell, of a cone of this radius on a bed depth_m under water.
+double cone_volume(double radius_m, double depth_m, double dx) {
+    const int reach = static_cast<int>((radius_m + depth_m / foreset) / dx) + 1;
+    lm::CompensatedSum volume;
+    for (int j = -reach; j <= reach; ++j) {
+        for (int i = -reach; i <= reach; ++i) {
+            const double p = cone(radius_m, dx * std::hypot(i, j));
+            volume.add(std::max(0.0, p - (pond_level - depth_m)));
+        }
+    }
+    return volume.value();
+}
 
 }  // namespace
 
@@ -219,22 +319,309 @@ TEST_CASE("under uplift no lake stays a rounding deep", "[sim][lakes]") {
     // Uplift adds to the bedrock before the water level is added to: a full lake
     // must still not stand a rounding below its exit at the next fill, or the cell
     // would be a lake cell, which never erodes, for ever. (A lake that a partial
-    // fill leaves a rounding short is full at the next step.)
+    // fill, or a fan, leaves a rounding short is full at the next step.)
     const lm::Config config = terrain_config();
-    World world = lm::generate_world(config);
-    lm::CommandQueue none;
-    std::vector<char> was_shallow(world.bedrock.size(), 0);
-    int stayed = 0;
-    for (int step = 0; step < 40; ++step) {
-        lm::run(world, none, config.boundary,
-                {one_material(1e-4, 0.5, 1.0, 1.0), {0.5}, test_delta, no_slides}, 700.0 * year, 1);
-        const lm::DepressionFill fill = lm::fill_depressions(world.elevation(), config.boundary);
-        const auto depth = fill.lake_depth.values();
-        for (std::size_t c = 0; c < depth.size(); ++c) {
-            const bool shallow = depth[c] > 0.0 && depth[c] < 1e-9;
-            stayed += (shallow && was_shallow[c] != 0) ? 1 : 0;
-            was_shallow[c] = shallow ? 1 : 0;
+    const World start = lm::generate_world(config);
+    for (const bool fans : {false, true}) {
+        CAPTURE(fans);
+        lm::Processes processes{one_material(1e-4, 0.5, 1.0, 1.0), {0.5}, test_delta, no_slides};
+        if (fans) {
+            processes.erosion.channel_area_m2 = 2e5;
+            processes.delta.lake_topset_slope = topset;
+        }
+        World world = start;
+        lm::CommandQueue none;
+        std::vector<char> was_shallow(world.bedrock.size(), 0);
+        int stayed = 0;
+        double river_m3 = 0.0;
+        for (int step = 0; step < 40; ++step) {
+            river_m3 += lm::run(world, none, config.boundary, processes, 700.0 * year, 1)
+                            .lake_river_m3.value();
+            const lm::DepressionFill fill =
+                lm::fill_depressions(world.elevation(), config.boundary);
+            const auto depth = fill.lake_depth.values();
+            for (std::size_t c = 0; c < depth.size(); ++c) {
+                const bool shallow = depth[c] > 0.0 && depth[c] < 1e-9;
+                stayed += (shallow && was_shallow[c] != 0) ? 1 : 0;
+                was_shallow[c] = shallow ? 1 : 0;
+            }
+        }
+        CHECK(stayed == 0);
+        CHECK(river_m3 > 0.0);
+    }
+}
+
+TEST_CASE("a river builds a sloping fan into a lake", "[sim][lakes]") {
+    constexpr int cells = 41;
+    constexpr double depth = 10.0;
+    World empty = flat_world(cells, cells, 0.0);
+    empty.bedrock = square_pond(cells, 100.0, depth);
+    const auto filled = [&](int symmetry) {
+        // Every edge an outlet, since the exit can be on any of them.
+        Pond pond(turned_world(empty, symmetry).bedrock, all_outlet);
+        const std::size_t inlet = turned(22, 17, cells, symmetry);
+        pond.enter(inlet, cone_volume(1000.0, depth, 100.0) + 7.0);
+        pond.fill_up();
+        return std::pair(pond, inlet);
+    };
+    const auto [pond, inlet] = filled(0);
+    const double radius = radius_at(pond, inlet);
+    CHECK(radius > 1000.0);
+    CHECK(radius < 1050.0);
+    int off = 0;
+    int land = 0;
+    for (const std::uint32_t c : pond.groups.cells) {
+        const double expected = std::max(pond.bedrock.values()[c],
+                                         cone(radius, distance_m(pond, c, inlet)));
+        off += std::abs(pond.ground(c) - expected) > 1e-9 ? 1 : 0;  // covered partly
+        land += pond.ground(c) > pond_level ? 1 : 0;
+    }
+    CHECK(off <= 1);
+    CHECK(land > 250);  // above the water, which a level fill never is
+    World done = empty;
+    done.sediment = pond.sediment;
+    for (int symmetry = 1; symmetry < 8; ++symmetry) {
+        CAPTURE(symmetry);
+        CHECK(largest_difference(turned_world(done, symmetry).sediment,
+                                 filled(symmetry).first.sediment) < 1e-9);
+    }
+}
+
+TEST_CASE("two equal rivers facing each other meet halfway", "[sim][lakes]") {
+    constexpr double depth = 10.0;
+    Pond pond(square_pond(41, 100.0, depth));
+    const std::size_t west = pond.cell(12, 20);
+    const std::size_t east = pond.cell(28, 20);
+    const double volume = cone_volume(850.0, depth, 100.0);  // 1600 m apart
+    pond.enter(west, volume);
+    pond.enter(east, volume);
+    pond.fill_up();
+    const double r_west = radius_at(pond, west);
+    const double r_east = radius_at(pond, east);
+    int off = 0;
+    for (const std::uint32_t c : pond.groups.cells) {
+        const double expected = std::max({pond.bedrock.values()[c],
+                                          cone(r_west, distance_m(pond, c, west)),
+                                          cone(r_east, distance_m(pond, c, east))});
+        off += std::abs(pond.ground(c) - expected) > 1e-9 ? 1 : 0;
+    }
+    CHECK(off <= 2);  // one of each fan covered partly
+    int rows = 0;
+    for (int j = 15; j <= 25; ++j) {
+        int lowest = 12;
+        for (int i = 12; i <= 28; ++i) {
+            lowest = pond.ground(pond.cell(i, j)) < pond.ground(pond.cell(lowest, j)) ? i : lowest;
+        }
+        CAPTURE(j, lowest);
+        CHECK(std::abs(lowest - 20) <= 1);
+        // That it lies above the bed: the fans meet there.
+        rows += pond.ground(pond.cell(lowest, j)) > pond_level - depth ? 1 : 0;
+    }
+    CHECK(rows == 11);
+}
+
+TEST_CASE("fans and the level fill hold what the lake took, at two cell sizes", "[sim][lakes]") {
+    for (const double dx : {100.0, 50.0}) {
+        CAPTURE(dx);
+        Pond pond(square_pond(41, dx, 10.0));
+        pond.enter(pond.cell(5, 9), 1234.5);
+        pond.enter(pond.cell(30, 33), 345.75);
+        pond.enter(pond.cell(30, 34), 34.25);
+        pond.groups.creep[0].add(77.125);
+        const double took = 1234.5 + 345.75 + 34.25 + 77.125;
+        const lm::LakeFill result = pond.fill_up();
+        const double dx2 = dx * dx;
+        CHECK(std::abs(pond.gained_m() - took) * dx2 <= result.rounding_m3);
+        CHECK(result.rounding_m3 < 1e-9 * took * dx2);
+        CHECK(result.river_m3 == Approx((took - 77.125) * dx2).epsilon(1e-14));
+        CHECK(result.creep_m3 == Approx(77.125 * dx2).epsilon(1e-14));
+        CHECK(result.excess_m3 == 0.0);
+        CHECK(result.full_groups == 0);
+        int changed_outside = 0;
+        for (std::size_t c = 0; c < pond.sediment.size(); ++c) {
+            changed_outside +=
+                !pond.groups.is_lake(c) && pond.sediment.values()[c] != 0.0 ? 1 : 0;
+        }
+        CHECK(changed_outside == 0);
+    }
+}
+
+TEST_CASE("what a pool has no room for fills the other pool of its exit", "[sim][lakes]") {
+    // Two pools that touch the exit, (0, 10), and not each other: two cells 2 m deep, and
+    // 72 cells 5 m deep.
+    Field2D<double> ground(14, 20, 100.0);
+    ground.fill(pond_level + 20.0);
+    ground(0, 10) = pond_level;
+    ground(1, 11) = ground(2, 12) = pond_level - 2.0;
+    for (int j = 2; j <= 9; ++j) {
+        for (int i = 1; i <= 9; ++i) {
+            ground(i, j) = pond_level - 5.0;
         }
     }
-    CHECK(stayed == 0);
+    Pond pond(ground);
+    REQUIRE(pond.groups.cells.size() == 74);
+    pond.enter(pond.cell(2, 12), 50.0);
+    const lm::LakeFill result = pond.fill_up();
+    // SHUT IN: the fan ends as its last cell is all topset, at R = one diagonal.
+    const double radius = 100.0 * std::sqrt(2.0);
+    CHECK(pond.ground(pond.cell(2, 12)) == Approx(pond_level + topset * radius).epsilon(1e-14));
+    CHECK(pond.ground(pond.cell(1, 11)) == Approx(pond_level).epsilon(1e-14));
+    const double rest = 50.0 - (4.0 + topset * radius);
+    int off = 0;
+    for (int j = 2; j <= 9; ++j) {
+        for (int i = 1; i <= 9; ++i) {
+            off += std::abs(pond.sediment(i, j) - rest / 72.0) > 1e-12 ? 1 : 0;
+        }
+    }
+    CHECK(off == 0);
+    CHECK(result.excess_m3 == 0.0);
+    CHECK(std::abs(pond.gained_m() - 50.0) * 1e4 <= result.rounding_m3);
+}
+
+TEST_CASE("after fans, creep fills what is still under water level", "[sim][lakes]") {
+    const Pond empty(square_pond(41, 100.0, 10.0));
+    const auto filled = [&](double creep) {
+        Pond pond = empty;
+        pond.enter(pond.cell(20, 20), cone_volume(1000.0, 10.0, 100.0));
+        pond.groups.creep[0].add(creep);
+        const lm::LakeFill result = pond.fill_up();
+        CHECK(result.excess_m3 == 0.0);
+        return pond;
+    };
+    const Pond fans = filled(0.0);
+    lm::CompensatedSum open;
+    for (const std::uint32_t c : fans.groups.cells) {
+        open.add(std::max(0.0, pond_level - fans.ground(c)));
+    }
+    const Pond both = filled(0.25 * open.value());
+    int dry = 0;
+    int off = 0;
+    for (const std::uint32_t c : fans.groups.cells) {
+        const double room = pond_level - fans.ground(c);
+        const double rose = both.ground(c) - fans.ground(c);
+        if (room <= 0.0) {
+            ++dry;
+            off += rose != 0.0 ? 1 : 0;
+        } else {
+            off += std::abs(rose - 0.25 * room) > 1e-10 ? 1 : 0;
+        }
+    }
+    CHECK(off == 0);
+    CHECK(dry > 250);
+}
+
+TEST_CASE("a lake that takes all it has room for ends full, or its last water waits",
+          "[sim][lakes]") {
+    // All the room as creep: the lake is full, as without fans.
+    Pond level(square_pond(41, 100.0, 10.0));
+    level.groups.creep[0].add(2.0 * level.groups.capacity[0]);
+    const lm::LakeFill filled = level.fill_up();
+    CHECK(filled.full_groups == 1);
+    CHECK(filled.excess_m3 == Approx(level.groups.capacity[0] * 1e4).epsilon(1e-14));
+    for (const std::uint32_t c : level.groups.cells) {
+        REQUIRE(level.ground(c) >= pond_level);
+    }
+    // All of it from a river: part stands above the water, so water is left elsewhere.
+    Pond fan(square_pond(41, 100.0, 10.0));
+    fan.enter(fan.cell(20, 20), fan.groups.capacity[0]);
+    const lm::LakeFill result = fan.fill_up();
+    CHECK(result.full_groups == 0);
+    CHECK(result.excess_m3 == 0.0);
+    CHECK(fan.ground(fan.cell(20, 20)) > pond_level + 1.0);
+    CHECK(fan.ground(fan.cell(1, 1)) < pond_level);
+    CHECK(std::abs(fan.gained_m() - fan.groups.capacity[0]) * 1e4 <= result.rounding_m3);
+}
+
+TEST_CASE("INFLOW adds up to what each lake took while it has room", "[sim][lakes]") {
+    const World world = lm::generate_world(terrain_config());
+    const Field2D<double> start = world.elevation();
+    const double dx = start.dx();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(start, west_closed, 1.0, timings);
+    const std::vector<std::uint8_t> river =
+        lm::find_river_cells(water.fill, water.drainage.area_m2, 5.0 * dx * dx).river;
+    std::vector<double> handed(start.size(), 0.0);
+    for (std::size_t c = 0; c < river.size(); ++c) {
+        handed[c] = river[c] != 0 ? 0.01 : 0.0;
+    }
+    lm::LakeGroups lakes = lm::find_lake_groups(start, water.fill, water.routing,
+                                                lm::CellRise(0.0, {}, water.fill));
+    const lm::ErosionLaw law{.k_dt = 1e-3, .m = 0.5, .g = 1.0, .k_dt_sediment = 1e-3,
+                             .g_sediment = 1.0, .handed = handed};
+    std::vector<double> q_in;
+    const auto erode = [&] {
+        Field2D<double> surface = start;
+        lm::erode_and_deposit(surface, start, world.sediment, water.fill, water.routing,
+                              water.drainage.area_m2, water.drainage.upstream_cells, law, q_in,
+                              lakes, river);
+    };
+    erode();
+    CHECK(lakes.inflow.empty());  // not asked for
+    lakes.inflow.assign(3, 0.0);
+    CHECK_THROWS_AS(erode(), std::invalid_argument);
+    lakes.inflow.assign(lakes.cells.size(), -1.0);
+    erode();
+    std::vector<lm::CompensatedSum> entered(lakes.exit.size());
+    for (std::size_t k = 0; k < lakes.cells.size(); ++k) {
+        entered[static_cast<std::size_t>(lakes.slot[lakes.cells[k]])].add(lakes.inflow[k]);
+    }
+    int with_room = 0;
+    int without = 0;
+    for (std::size_t g = 0; g < entered.size(); ++g) {
+        CAPTURE(g);
+        if (lakes.river[g] < lakes.capacity[g]) {
+            CHECK(entered[g].value() == Approx(lakes.river[g]).epsilon(1e-12));
+            with_room += lakes.river[g] > 0.0 ? 1 : 0;
+        } else {
+            CHECK(entered[g].value() >= lakes.river[g] * (1.0 - 1e-12));
+            ++without;
+        }
+    }
+    CHECK(with_room > 3);
+    CHECK(without > 0);
+}
+
+TEST_CASE("a lake that spills into another lake brings it its rest", "[sim][lakes]") {
+    // In each row a lake at cell 4 that spills over cell 3 into the lake at cell 2, which
+    // spills over cell 1. The rivers of cell 6 bring 100 m, and nothing erodes.
+    const World world = profile_world({0, 1200, 1000, 1300, 1280, 1400, 1500});
+    const Field2D<double> start = world.elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(start, west_outlet, 1.0, timings);
+    lm::LakeGroups lakes = lm::find_lake_groups(start, water.fill, water.routing,
+                                                lm::CellRise(0.0, {}, water.fill));
+    REQUIRE(lakes.cells.size() == 6);
+    lakes.inflow.assign(lakes.cells.size(), 0.0);
+    std::vector<std::uint8_t> river(start.size(), 1);
+    std::vector<double> handed(start.size(), 0.0);
+    for (const std::size_t c : {6u, 13u, 20u}) {
+        handed[c] = 100.0;
+    }
+    Field2D<double> surface = start;
+    std::vector<double> q_in;
+    lm::erode_and_deposit(surface, start, world.sediment, water.fill, water.routing,
+                          water.drainage.area_m2, water.drainage.upstream_cells,
+                          {.k_dt = 0.0, .m = 0.5, .k_dt_sediment = 0.0, .g_sediment = 0.0,
+                           .handed = handed},
+                          q_in, lakes, river);
+    double lower = 0.0;
+    double upper = 0.0;
+    for (std::size_t k = 0; k < lakes.cells.size(); ++k) {
+        (lakes.cells[k] % 7 == 2 ? lower : upper) += lakes.inflow[k];
+    }
+    CHECK(upper == 300.0);
+    CHECK(lower == 300.0 - 3.0 * 20.0);  // the upper lakes keep their 20 m each
+}
+
+TEST_CASE("fans in lakes need an inflow and their working space", "[sim][lakes]") {
+    Pond pond(square_pond(11, 100.0, 10.0));
+    pond.enter(pond.cell(5, 5), 20.0);
+    Pond no_inflow = pond;
+    no_inflow.groups.inflow.clear();
+    CHECK_THROWS_AS(no_inflow.fill_up(), std::invalid_argument);
+    Pond no_space = pond;
+    no_space.space.is_queued.clear();
+    CHECK_THROWS_AS(no_space.fill_up(), std::invalid_argument);
+    CHECK(no_inflow.gained_m() == 0.0);
+    CHECK(no_space.gained_m() == 0.0);
 }

@@ -369,7 +369,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         lm::FilledAndRouted together;
         lm::Drainage drainage;
         // The world after a run and its report: every cell a river's, then rivers
-        // and hillsides apart; both without deposition, then with it.
+        // and hillsides apart; both without deposition, then with it; then the last
+        // again, which carries THE LOAD, with fans in the lakes.
         std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
     const auto results = [&](unsigned threads) {
@@ -384,16 +385,21 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
         const lm::World start = lm::generate_world(large);
+        const auto run = [&] {
+            lm::CommandQueue commands;
+            auto& [world, report] = made.runs.emplace_back(start, lm::RunResult{});
+            report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
+        };
         for (const double g : {0.0, 0.5}) {
             for (const double channel_area_m2 : {0.0, 50000.0}) {
                 large.erosion.g = g;
                 large.erosion.g_sediment = g;
                 large.erosion.channel_area_m2 = channel_area_m2;
-                lm::CommandQueue commands;
-                auto& [world, report] = made.runs.emplace_back(start, lm::RunResult{});
-                report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
+                run();
             }
         }
+        large.delta.lake_topset_slope = 0.001;
+        run();
         return made;
     };
     const Results one = results(1);
@@ -402,11 +408,12 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));
     REQUIRE(one.together.routing.pieces() >= 2);
-    for (const std::size_t with_channels : {1u, 3u}) {
+    for (const std::size_t with_channels : {1u, 3u, 4u}) {
         CHECK(one.runs[with_channels].second.river_cells > 0);
         CHECK(one.runs[with_channels].second.hillside_cells > 0);
     }
     CHECK(one.runs[3].second.most_passes > 1);
+    CHECK(lm::world_difference(one.runs[4].first, one.runs[3].first).has_value());
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));

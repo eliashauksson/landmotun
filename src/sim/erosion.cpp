@@ -11,6 +11,7 @@
 #include "core/config.hpp"
 #include "core/ledger.hpp"
 #include "sim/flux_walk.hpp"
+#include "sim/neighbours.hpp"
 #include "sim/walk_terms.hpp"
 
 namespace lm {
@@ -83,6 +84,8 @@ struct Problem {
     }
     // ONE EROSION's, 0 in a step that does not carry THE LOAD.
     double handed(std::size_t c) const { return law.handed.empty() ? 0.0 : law.handed[c]; }
+    // What cell c adds to the flux.
+    double source(std::size_t c) const { return (h_up[c] - h[c]) + handed(c); }
 };
 
 // FLUX of the heights h into q_in, with the capture of the lakes, for one piece of the
@@ -92,7 +95,7 @@ void accumulate_flux(const Problem& p, std::span<const std::uint32_t> piece, Eac
     LakeGroups& lakes = p.lakes;
     detail::walk_flux(
         p.routing, piece, lakes, p.q_in,
-        [&p](std::uint32_t c) { return (p.h_up[c] - p.h[c]) + p.handed(c); },
+        [&p](std::uint32_t c) { return p.source(c); },
         [&lakes](std::size_t g) { return lakes.capacity[g]; },
         [&lakes](std::size_t g, double taken) { lakes.river[g] = taken; }, each);
 }
@@ -379,6 +382,25 @@ void account(const Problem& p, ErosionReport& report) {
     report.rounding_m3 = rounding_m * dx2;
 }
 
+// INFLOW of lakes.hpp, from the flux of the final heights, which account left in q_in. Not
+// by the routing's donors: the water the app hands to a step has none (map_data.hpp).
+void find_lake_inflow(const Problem& p) {
+    LakeGroups& lakes = p.lakes;
+    const auto receiver = p.routing.receiver.values();
+    const int nx = static_cast<int>(p.width);
+    const int ny = static_cast<int>(p.h.size() / p.width);
+    for (std::size_t k = 0; k < lakes.inflow.size(); ++k) {
+        const std::uint32_t c = lakes.cells[k];
+        double v = 0.0;
+        detail::for_neighbours(c, nx, ny, [&](std::uint32_t d) {
+            if (receiver[d] == c && !lakes.is_lake(d)) {
+                v += p.q_in[d] + p.source(d);
+            }
+        });
+        lakes.inflow[k] = v;
+    }
+}
+
 }  // namespace
 
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
@@ -430,6 +452,9 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     if (!(lakes.empty() || lakes.slot.size() == surface.size())) {
         throw std::invalid_argument("erosion: the lakes are on a different grid");
     }
+    if (lakes.has_fans() && lakes.inflow.size() != lakes.cells.size()) {
+        throw std::invalid_argument("erosion: the inflow needs one value per lake cell");
+    }
     if (!(river_cells.empty() || river_cells.size() == surface.size())) {
         throw std::invalid_argument("erosion: the river cells are on a different grid");
     }
@@ -466,6 +491,9 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     problem.held = {};
     held = std::vector<double>();  // only the passes read it, and account needs room
     account(problem, report);
+    if (lakes.has_fans()) {
+        find_lake_inflow(problem);
+    }
     return report;
 }
 

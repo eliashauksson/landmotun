@@ -1,6 +1,6 @@
 """Checks the measures of landform_valleys.py, and the straight reaches that M4e's
-check counts, on hand-made valleys whose floors, directions and slopes are known.
-Exits 1 and names each case that is off.
+check counts, on hand-made valleys whose floors, directions and slopes are known, and
+on hand-made lakes with dams. Exits 1 and names each case that is off.
 
 usage: check_valleys.py [--lmcli build/release/bin/lmcli]
            [--config configs/default.toml] [--out out/valleys]
@@ -26,6 +26,7 @@ from landform_valleys import (
     room_beside,
     unevenness,
     valley_rivers,
+    water_measures,
 )
 from study_plains import classify
 from study_runs import lmcli, replace_key
@@ -193,6 +194,33 @@ def check_unevenness(args) -> None:
         expect(f"{name} floor: 90th over 10th percentile of its width", got["p50"], low, high)
 
 
+def check_water() -> None:
+    """A lake on a 40 x 40 map with sea around it, with dry cells in it."""
+    n, dx = 40, 100.0
+    j, i = np.divmod(np.arange(n * n), n)
+    edge = np.minimum(np.minimum(i, j), n - 1 - np.maximum(i, j)) == 0
+    none = np.zeros(n * n, bool)
+    row = (j == 20) & (i >= 10) & (i < 25)  # 1.5 km
+    diagonal = (i - j == 3) & (j >= 10) & (j < 20)  # ten cells
+    wide = (j >= 20) & (j < 22) & (i >= 10) & (i < 25)  # water on one side of each cell
+    specks = (j == 20) & (i % 7 < 5)  # half a km each
+    for name, dry, dams, length in (
+        ("a dam along a row", row, 1, 1.5),
+        ("a dam along a diagonal", diagonal, 1, math.sqrt(2.0)),
+        ("a strip two cells wide", wide, 0, 0.0),
+        ("short specks", specks, 0, 0.0),
+        ("no lake", ~none, 0, 0.0),
+    ):
+        lake = ~edge & ~dry
+        depth = np.where(lake, np.where(i < 20, 0.2, 3.0), 0.0)
+        cells = (SimpleNamespace(nx=n, ny=n, dx_m=dx), {"lake_depth_m": depth}, None, None,
+                 edge, lake)  # fmt: skip
+        got = water_measures(cells)
+        for key, want in (("lake_km2", lake.sum() * 0.01), ("dams", dams), ("dams_km", length),
+                          ("shallow_km2", (lake & (i < 20)).sum() * 0.01)):  # fmt: skip
+            expect(f"{name}: {key}", got[key], want - 1e-9, want + 1e-9)
+
+
 def main() -> None:
     root = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
@@ -204,6 +232,7 @@ def main() -> None:
 
     check_floors(args)
     check_room()
+    check_water()
     check_straight(args)
     check_braiding(args)
     check_unevenness(args)
