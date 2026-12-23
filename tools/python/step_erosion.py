@@ -83,10 +83,11 @@ def flux(
 
 
 def river_flux(
-    water: Water, lakes: Lakes, h_up: list[float], h: list[float]
+    water: Water, lakes: Lakes, h_up: list[float], h: list[float], handed: list[float]
 ) -> tuple[list[float], dict[int, float]]:
     """FLUX of the heights h."""
-    return flux(water, lakes, [up - z for up, z in zip(h_up, h)], lakes.capacity)
+    source = [(up - z) + given for up, z, given in zip(h_up, h, handed)]
+    return flux(water, lakes, source, lakes.capacity)
 
 
 def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
@@ -141,7 +142,9 @@ def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
     return top, time, k_dt, splits > 0
 
 
-def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, held, stats) -> float:
+def cell_height(
+    case: Case, water: Water, c: int, h_up, h, q_in, handed, k_dts, held, stats
+) -> float:
     """ONE PASS for one cell that is not base level, lake or hillside. held is None with
     both g = 0, else the HELD COEFFICIENT of every cell solved so far."""
     nx, dx, n = case.nx, case.dx, case.n
@@ -158,7 +161,7 @@ def cell_height(case: Case, water: Water, c: int, h_up, h, q_in, k_dts, held, st
         stats["solves on soft rock"] += not hard
         stats["solves on hard rock under part cover"] += hard and cover > 0.0
     a = g / float(water.upstream[c])
-    h_dep = h_up[c] + (a * q_in[c]) / (1.0 + a)
+    h_dep = h_up[c] + (a * (q_in[c] + handed[c])) / (1.0 + a)
     if not h_dep > b:
         stats["no erosion because h_dep <= b"] += 1
         return h_dep
@@ -217,9 +220,11 @@ def erode(
     rivers: list[bool] | None,
     start: list[float],
     h_up: list[float],
+    handed: list[float],
     stats,
 ) -> list[float]:
-    """ONE EROSION with its PASSES: the new ground. rivers is that of find_rivers."""
+    """ONE EROSION with its PASSES: the new ground. rivers is that of find_rivers, and
+    handed is 0 in every cell of a step that does not carry THE LOAD."""
     count = len(start)
     stays = water.wet if rivers is None else [not river for river in rivers]
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
@@ -231,12 +236,12 @@ def erode(
     held = {} if deposits else None
     tolerance = 0.0
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
-        q_in = river_flux(water, lakes, h_up, h)[0] if deposits else [0.0] * count
+        q_in = river_flux(water, lakes, h_up, h, handed)[0] if deposits else [0.0] * count
         change = 0.0
         for c in order:
             if stays[c]:
                 continue
-            z = cell_height(case, water, c, h_up, h, q_in, k_dts, held, stats)
+            z = cell_height(case, water, c, h_up, h, q_in, handed, k_dts, held, stats)
             change = max(change, abs(z - h[c]))
             h[c] = z
         stats["passes"] = number

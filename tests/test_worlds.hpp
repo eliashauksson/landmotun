@@ -3,6 +3,7 @@
 // Small worlds and settings that the stepping tests share.
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -39,6 +40,28 @@ inline std::size_t turned(int i, int j, int cells, int symmetry) {
         std::swap(i, j);
     }
     return static_cast<std::size_t>(j * cells + i);
+}
+
+// The world with its two layers turned so, on a square grid.
+inline lm::World turned_world(const lm::World& world, int symmetry) {
+    lm::World out = world;
+    const int cells = world.bedrock.nx();
+    for (int j = 0; j < cells; ++j) {
+        for (int i = 0; i < cells; ++i) {
+            const std::size_t to = turned(i, j, cells, symmetry);
+            out.bedrock.values()[to] = world.bedrock(i, j);
+            out.sediment.values()[to] = world.sediment(i, j);
+        }
+    }
+    return out;
+}
+
+inline double largest_difference(const lm::Field2D<double>& a, const lm::Field2D<double>& b) {
+    double largest = 0.0;
+    for (std::size_t c = 0; c < a.size(); ++c) {
+        largest = std::max(largest, std::abs(a.values()[c] - b.values()[c]));
+    }
+    return largest;
 }
 
 // Sediment eroded as bedrock is: one material. River and hillside cells alike.

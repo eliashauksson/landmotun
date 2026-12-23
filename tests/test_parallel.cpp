@@ -440,10 +440,11 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
         CHECK(same(lm::accumulate_drainage(pieces.routing, pieces.fill, rain),
                    lm::accumulate_drainage(whole.routing, whole.fill, rain)));
 
-        // On the large map one variant only, for the time it takes.
+        // On the large map few variants, for the time it takes: at g = 0 what is handed
+        // over has a walk of its own, above it is in the erosion's.
         using Values = std::vector<double>;
         for (const double n : every_tree ? Values{1.0, 2.0} : Values{1.0}) {
-            for (const double g : every_tree ? Values{0.0, 0.5} : Values{0.5}) {
+            for (const double g : {0.0, 0.5}) {
                 for (const double channel_area_m2 :
                      every_tree ? Values{0.0, 200'000.0} : Values{200'000.0}) {
                     CAPTURE(n, g, channel_area_m2);
@@ -462,7 +463,9 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
                     check_same_report(in_pieces, step(b, whole));
                     check_same(a, b);
                     CHECK(in_pieces.lake_river_m3.value() > 0.0);
-                    CHECK((in_pieces.handed_lake_m3.value() > 0.0) == (channel_area_m2 > 0.0));
+                    CHECK((in_pieces.handed_lake_m3.value() > 0.0) ==
+                          (channel_area_m2 > 0.0 && g == 0.0));
+                    CHECK((in_pieces.handed_creep_m3.value() > 0.0) == (channel_area_m2 > 0.0));
                 }
             }
         }

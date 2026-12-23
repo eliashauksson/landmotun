@@ -29,7 +29,7 @@ from landform_valleys import (
 )
 from study_plains import classify
 from study_runs import lmcli, replace_key
-from study_valleys import dried_lakes
+from study_valleys import LAKES, NEVER_LAKE, level_as_lake, river_reaches, straight_on
 
 N = 160
 SUB = 8  # samples a side of a cell, whose height is their mean
@@ -136,10 +136,28 @@ def check_straight(args) -> None:
         # directions has pits, whose cells are lakes now and so not dried ones.
         ever = np.ones(N * N, bool)
         classes = np.where(inner, classify(cells, ever, ~ever), -1)
-        _, count, share = dried_lakes(cells, classes)
+        reach = river_reaches(cells)
+        _, count, share = straight_on(cells, reach, classes, ("dried lake bed",))
         dry = int((rivers_of(cells, RIVER_AREA_M2) & low & ~cells[5]).sum())
         expect(f"valley {name}: river cells on dried lakes", count, max(dry, 20), dry)
         expect(f"valley {name}: straight on dried lakes, %", share, want, want)
+        # And with none of it ever a lake.
+        classes = level_as_lake(cells, np.where(inner, classify(cells, ~ever, ~ever), -1))
+        _, count, share = straight_on(cells, reach, classes, NEVER_LAKE)
+        expect(f"valley {name}: river cells never a lake", count, max(dry, 20), dry)
+        expect(f"valley {name}: straight never a lake, %", share, want, want)
+
+    # A floor that does not fall: a lake that filled, whatever the snapshots say.
+    cells, inner = routed(args, "straight-level", 100.0, valley(100.0, 0, 0.0, 0.1))
+    never = np.zeros(N * N, bool)
+    classes = level_as_lake(cells, np.where(inner, classify(cells, never, never), -1))
+    rivers = int((rivers_of(cells, RIVER_AREA_M2) & low_ground(cells) & inner).sum())
+    reach = river_reaches(cells)
+    _, count, share = straight_on(cells, reach, classes, LAKES)
+    expect("level valley: river cells with the lakes", count, max(rivers, 20), rivers)
+    expect("level valley: straight with the lakes, %", share, 100, 100)
+    _, count, _ = straight_on(cells, reach, classes, NEVER_LAKE)
+    expect("level valley: river cells never a lake", count, 0, 0)
 
 
 def check_braiding(args) -> None:

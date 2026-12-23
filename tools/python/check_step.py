@@ -12,7 +12,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-slides] [--expect-slide-sweeps] [--expect-slide-hard-rock] [--expect-slide-lake]
            [--expect-slide-sea]
            [--expect-handover-creep] [--expect-handover-debris] [--expect-handover-lake]
-           [--expect-handover-mouth] [--expect-river-above]
+           [--expect-handover-mouth] [--expect-river-above] [--expect-load]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -34,7 +34,7 @@ SLOPE EXPONENT),
 src/sim/geology.hpp
 (THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
-src/sim/channels.hpp (RIVER CELLS, WHAT EACH STAGE DOES, THE HAND-OVER, PASSING DOWN),
+src/sim/channels.hpp (RIVER CELLS, WHAT EACH STAGE DOES, THE HAND-OVER, PASSING DOWN, THE LOAD),
 src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, FILLING) and
 src/sim/deltas.hpp (SOURCES, THE SHARE, ORDER, SHAPE, FILL, DEPOSITS), not translated from
 the C++. It reuses the fill, the D8 routing and
@@ -236,6 +236,7 @@ STATS = (
     "river cells that debris reached",
     "lakes that took handed rock",
     "mouths that handed rock reached",
+    "river cells with handed rock in their load",
     "lakes that took river flux",
     "lakes the river flux over-filled",
     "lakes that took creep",
@@ -280,19 +281,18 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     stats["lake cells that rise unlike their exit"] = sum(
         1 for c, x in lakes.exit.items() if not water.base[x] and rises[c] != rises[x]
     )
-    river: dict[int, float] = {}
-    creep: dict[int, CompensatedSum] = {}
     neighbours = neighbour_lists(case.nx, case.ny)
     outlet = outlet_cells(case.nx, case.ny, case.boundary)
     arrival = dict.fromkeys(find_mouths(water, outlet, neighbours), 0.0)
-    for c in range(count):
-        if rises[c] != 0.0:
-            bedrock[c] += rises[c]
-    if erodes:
-        h = erode(case, water, lakes, rivers, start, h_up, stats)
-        q_in, river = river_flux(water, lakes, h_up, h)  # of the final heights
-        for c in arrival:
-            arrival[c] = q_in[c]
+    slides = case.slide_slopes[0] != 0.0
+    # THE LOAD of channels.hpp, which decides the order of the stages.
+    carries_load = rivers is not None and (case.g > 0.0 or case.g_sediment > 0.0)
+
+    def rivers_act() -> dict[int, float]:
+        h = erode(case, water, lakes, rivers, start, h_up, handed, stats)
+        q_in, river = river_flux(water, lakes, h_up, h, handed)  # of the final heights
+        for c in arrival:  # 0 so far, but for creep and slides in a step with THE LOAD
+            arrival[c] = arrival[c] + q_in[c]
         for c in range(count):
             if h[c] == h_up[c]:
                 continue
@@ -301,25 +301,40 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
             layer = split_into_layers(bedrock, sediment, c, h_up[c], h[c])
             stats["river changes taken by sediment"] += had and layer == "sediment"
             stats["river changes that cut through sediment"] += had and layer == "bedrock"
-    if d_dt != 0.0:
-        old = ground(bedrock, sediment)
-        new = list(old)
-        r_total = d_dt / (case.dx * case.dx)
-        substeps, creep = diffuse(
-            new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit, arrival,
-            rivers, handed, stats,
-        )  # fmt: skip
-        stats["diffusion substeps"] = substeps
-        for c in range(count):
-            if new[c] != old[c]:
-                split_into_layers(bedrock, sediment, c, old[c], new[c])
-    slides = case.slide_slopes[0] != 0.0
-    if slides:
-        Slopes(
-            case, water, bedrock, sediment, lakes.exit, creep, arrival, rivers, handed, stats
-        ).collapse()
-    if rivers is not None:
-        pass_down(water, lakes, handed, river, arrival, stats)
+        return river
+
+    def hillsides_act() -> dict[int, CompensatedSum]:
+        creep: dict[int, CompensatedSum] = {}
+        if d_dt != 0.0:
+            old = ground(bedrock, sediment)
+            new = list(old)
+            r_total = d_dt / (case.dx * case.dx)
+            substeps, creep = diffuse(
+                new, water.wet, water.filled, case.nx, case.ny, r_total, lakes.exit, arrival,
+                rivers, handed, stats,
+            )  # fmt: skip
+            stats["diffusion substeps"] = substeps
+            for c in range(count):
+                if new[c] != old[c]:
+                    split_into_layers(bedrock, sediment, c, old[c], new[c])
+        if slides:
+            Slopes(
+                case, water, bedrock, sediment, lakes.exit, creep, arrival, rivers, handed, stats
+            ).collapse()
+        return creep
+
+    for c in range(count):
+        if rises[c] != 0.0:
+            bedrock[c] += rises[c]
+    if carries_load:
+        creep = hillsides_act()
+        stats["river cells with handed rock in their load"] = sum(v != 0.0 for v in handed)
+        river = rivers_act()
+    else:
+        river = rivers_act() if erodes else {}
+        creep = hillsides_act()
+        if rivers is not None:
+            pass_down(water, lakes, handed, river, arrival, stats)
     if erodes or d_dt != 0.0 or slides:
         fill_lakes(water, lakes, rises, bedrock, sediment, river, creep, stats)
         fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
@@ -376,6 +391,11 @@ EXPECTATIONS = {
     "handover_debris": ("river cells that debris reached", 1, "no debris handed to a river cell"),
     "handover_lake": ("lakes that took handed rock", 1, "no lake took handed rock"),
     "handover_mouth": ("mouths that handed rock reached", 1, "no handed rock at a mouth"),
+    "load": (
+        "river cells with handed rock in their load",
+        1,
+        "no handed rock in a river's load",
+    ),
     "river_above": (
         "contacts with a river cell above",
         1,

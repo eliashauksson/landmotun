@@ -2,7 +2,7 @@
 
 Usage: tools/.venv/bin/python -I tools/python/study_valleys.py
            [--lmcli build/release/bin/lmcli] [--config configs/default.toml]
-           [--out out/s52] [--jobs 3] [--spread] [--real]
+           [--out out/s52] [--jobs 3] [--rules] [--spread] [--real]
 
 The check's worlds are the config on a map of WIDTH_M at 1024 cells and steps of
 1000 yr, with the terrain seeds 1, 2 and 3, run for END_KYR in segments of SEGMENT_YR
@@ -22,6 +22,13 @@ as what a cell has been is read from them: 4.3 GB a world.
 
 Parts 1, 2 and 4 are of the last time and must hold in every world.
 
+Beside it, the straight share at each of TIMES_KYR on low ground that was never a lake
+and on lakes and dried lakes (S53). A river cell whose link falls by LEVEL_M or less
+counts with the lakes: level ground is a lake that filled between two snapshots.
+
+--rules runs the worlds with M4e's new rules (RULES) in the config; give it an OUT of
+its own.
+
 --spread adds SPREAD's worlds, for how the figures change with the cell size and the
 step; 17 GB more for the one of 50 m cells. --real adds real land at the map of the
 config itself: the squares of compare_real_land.py at 100 and 50 m cells and the plains
@@ -37,6 +44,8 @@ import math
 import sys
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
+
+import numpy as np
 
 # -I leaves the script's own folder off the path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -77,6 +86,12 @@ SEGMENT_YR = 10_000
 END_KYR = 500
 TIMES_KYR = tuple(range(200, END_KYR + 1, 50))
 DRIED_KM2 = 50.0
+LEVEL_M = 1e-6
+# study_plains.py's classes, for the table beside the check.
+LAKES = ("lake >= 0.5 m", "lake < 0.5 m", "dried lake bed")
+NEVER_LAKE = tuple(kind for kind in CLASSES if kind not in LAKES)
+# M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53).
+RULES = {"g": "1.0", "g_sediment": "1.0", "k": "2.5e-05", "k_sediment": "5e-05"}
 # name: cells a side, terrain seed, step in years
 CHECK = {
     "n1024-s1": (1024, 1, 1000),
@@ -123,22 +138,37 @@ PLAIN = (
 
 def run_world(args, name: str) -> None:
     cells, seed, dt_yr = WORLDS[name]
-    changes = {"width_m": f"{WIDTH_M}", "seed": f"{seed}"}
+    changes = {"width_m": f"{WIDTH_M}", "seed": f"{seed}"} | (RULES if args.rules else {})
     text = case_config(args.config.read_text(), changes, cells, dt_yr)
     run_segments(args.lmcli, args.out / "runs" / name, text, SEGMENT_YR,
                  END_KYR * 1000 // SEGMENT_YR)  # fmt: skip
 
 
-def dried_lakes(cells, classes) -> tuple[float, int, float]:
-    """The dried lake beds' area in km2, their river cells, and the share in % of those
-    on a straight reach (NaN without any)."""
+def river_reaches(cells) -> np.ndarray:
+    """The length in m of the straight reach each river cell is on; NaN elsewhere."""
     snapshot, receiver = cells[0], cells[3]
-    dried = classes == CLASSES.index("dried lake bed")
     river = rivers_of(cells, RIVER_AREA_M2)
     reach = straight_reaches(snapshot, receiver, river, link_moves(snapshot, receiver))
-    here = reach[river & dried]
+    return np.where(river, reach, math.nan)
+
+
+def straight_on(cells, reach, classes, kinds) -> tuple[float, int, float]:
+    """The area in km2 of the ground whose class is one of `kinds`, its river cells, and
+    the share in % of those on a straight reach (NaN without any). reach is that of
+    river_reaches."""
+    ground = np.isin(classes, [CLASSES.index(kind) for kind in kinds])
+    here = reach[ground & ~np.isnan(reach)]
     share = 100.0 * float((here >= STRAIGHT_M[0]).mean()) if here.size else math.nan
-    return float(dried.sum()) * snapshot.dx_m**2 / 1e6, here.size, share
+    return float(ground.sum()) * cells[0].dx_m ** 2 / 1e6, here.size, share
+
+
+def level_as_lake(cells, classes) -> np.ndarray:
+    """The classes, with low ground whose link falls by LEVEL_M or less and that is in
+    none of LAKES made a dried lake bed."""
+    _, _, z, receiver, _, _ = cells
+    never = np.isin(classes, [CLASSES.index(kind) for kind in NEVER_LAKE])
+    level = z - z[receiver] <= LEVEL_M
+    return np.where(never & level, CLASSES.index("dried lake bed"), classes)
 
 
 def valley_measures(cells) -> dict:
@@ -154,12 +184,17 @@ def valley_measures(cells) -> dict:
 
 
 def measure_world(folder: Path) -> dict:
-    dried = {}
+    dried, never, lakes = {}, {}, {}
     for kyr, cells, classes in history(folder, SEGMENT_YR, TIMES_KYR):
-        dried[kyr] = dried_lakes(cells, classes)
+        reach = river_reaches(cells)
+        dried[kyr] = straight_on(cells, reach, classes, ("dried lake bed",))
+        split = level_as_lake(cells, classes)
+        never[kyr] = straight_on(cells, reach, split, NEVER_LAKE)
+        lakes[kyr] = straight_on(cells, reach, split, LAKES)
     # The last of TIMES_KYR is END_KYR.
     plains = plain_measures(cells, classes, [])["all"]
-    result = {**valley_measures(cells), "plains": plains, "dried": dried}
+    result = {**valley_measures(cells), "plains": plains, "dried": dried,
+              "never": never, "lakes": lakes}  # fmt: skip
     print(f"measured {folder.name}", flush=True)
     return result
 
@@ -277,11 +312,19 @@ def beside_tables(results: dict[str, dict]) -> str:
         [name] + [f"{km2:.0f}, {cell(share, '.0f')} %" for km2, _, share in r["dried"].values()]
         for name, r in results.items()
     ]  # fmt: skip
+    by_ground = [
+        [name, ground]
+        + [f"{cell(share, '.1f')} % of {count}" for _, count, share in r[key].values()]
+        for name, r in results.items()
+        for key, ground in (("never", "never a lake"), ("lakes", "lakes and dried lakes"))
+    ]  # fmt: skip
     return "\n".join((
         table(["measure", *results], rows),
         floors_table(results),
         "Dried lake beds, km2, and straight reaches on them:\n\n"
         + table(["map", *(f"{kyr} kyr" for kyr in TIMES_KYR)], lakes),
+        "Straight reaches, of the river cells on low ground, level ground with the lakes:\n\n"
+        + table(["map", "ground", *(f"{kyr} kyr" for kyr in TIMES_KYR)], by_ground),
     ))  # fmt: skip
 
 
@@ -333,6 +376,7 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=root / "configs/default.toml")
     parser.add_argument("--out", type=Path, default=root / "out/s52")
     parser.add_argument("--jobs", type=int, default=3)
+    parser.add_argument("--rules", action="store_true", help="run with M4e's new rules")
     parser.add_argument("--spread", action="store_true", help="add other cell sizes and steps")
     parser.add_argument("--real", action="store_true", help="add real land")
     args = parser.parse_args()

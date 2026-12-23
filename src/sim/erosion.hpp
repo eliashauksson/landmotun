@@ -22,19 +22,21 @@
 // the one without deposition in every cell, whatever N (their Eq. 24), where
 // the paper's form gives (1 + g * (N - 1) / N)^(1/n), which depends on the cell
 // size. It also keeps the flux from becoming negative for any g.
-//   Not in a step with river cells (sim/channels.hpp): hillside cells count in N, but
-// what they lose is handed over after the passes and is no part of Q. With R the
-// river cells among the N, a steady slope is (1 + g * R / N)^(1/n) times the one
-// without deposition, so there g does less, and less on finer cells.
+//   So too in a step with river cells, where hillside cells count in N: what they hand
+// to the rivers is part of Q (THE LOAD, sim/channels.hpp).
 //
 // ONE EROSION, in metres. h_up is the ground after uplift, h the new ground.
 //   E    = h_up - h, the net erosion of a cell; negative where it was raised.
 //   q_in = what arrives from the cell's donors; the cell passes on q_in + E.
+//   handed = what creep and landslides gave a river cell in this step, >= 0, in a step
+//          that carries THE LOAD (sim/channels.hpp); 0 in every other cell and step.
+//          The cell passes on q_in + (E + handed). (Adding a handed of 0 changes no
+//          bit of the flux, which is never -0.0.)
 //
 // FLUX, from any heights h: q_in = 0 everywhere; then the routing stack is
 // walked backwards (donors before their receivers), and each cell c that is not
 // its own receiver r does
-//   out = q_in[c] + (h_up[c] - h[c]);  q_in[r] = q_in[r] + out.
+//   out = q_in[c] + ((h_up[c] - h[c]) + handed[c]);  q_in[r] = q_in[r] + out.
 // The roots of the stack are the base-level cells. What arrives at them leaves
 // the land: at an outlet cell the map, at a mouth in the sea it goes into a fan
 // (sim/deltas.hpp). PASSING DOWN (sim/channels.hpp) is the same walk of what creep
@@ -67,8 +69,8 @@
 //     its new height already. Slopes are taken from heights and water levels,
 //     never from the routing surface, whose slopes on flats are made by epsilon.
 //   - g below is the cell's own, by THE TWO MATERIALS.
-//   - a = g / double(N[c]), and h_dep = h_up[c] + (a * q_in[c]) / (1.0 + a): the
-//     height the cell would have with deposition but no erosion.
+//   - a = g / double(N[c]), and h_dep = h_up[c] + (a * (q_in[c] + handed[c])) /
+//     (1.0 + a): the height the cell would have with deposition but no erosion.
 //   - If h_dep <= b, there is no erosion: h = h_dep. This happens on a plateau,
 //     on a lake shore at the lake's level, and where receivers were chosen on
 //     the routing surface.
@@ -180,9 +182,9 @@
 // and rock layers among them.
 //
 // NEGATIVE FLUX. With the passes converged exactly, every cell passes on at
-// least 0. Stopped at tol, a cell passes on at least -(N - 1) * tol, up to
-// rounding. A cell that receives a negative flux has h_dep below h_up, by less
-// than (the larger g) * tol, and where h_up is at or just above b it can end that
+// least 0 (handed is not below 0). Stopped at tol, a cell passes on at least
+// -(N - 1) * tol, up to rounding. A cell that receives a negative flux has h_dep below
+// h_up, by less than (the larger g) * tol, and where h_up is at or just above b it can end that
 // much below b.
 //
 // SLOPE EXPONENT. With x = z - b and x_up = h_dep - b > 0, the implicit step is
@@ -222,9 +224,9 @@
 // ROUNDING, for the rock ledger (sim/evolution.hpp). The flux of the final
 // heights gives what leaves. Over all cells it differs from the sum of the true
 // h_up - h by at most half the spacing of doubles at each rounded E = h_up - h
-// that is not 0, and at each of the two sums of FLUX (out and the new q_in[r]),
-// where for a lake's last cell the two sums are the new pending and out, and each
-// exit adds two more: pending - taken, and the new q_in[x].
+// that is not 0, at each E + handed where handed is not 0, and at each of the two sums
+// of FLUX (out and the new q_in[r]), where for a lake's last cell the two sums are the
+// new pending and out, and each exit adds two more: pending - taken, and the new q_in[x].
 
 #include <cstddef>
 #include <cstdint>
@@ -270,6 +272,9 @@ struct ErosionLaw {
     // everywhere, and bedrock is not read.
     const Geology* geology = nullptr;
     std::span<const double> bedrock = {};
+    // The handed of ONE EROSION, m, one value per cell, 0 but on river cells. Empty in
+    // a step that does not carry THE LOAD.
+    std::span<const double> handed = {};
 };
 
 // What one erosion did. Volumes are dx2 times compensated sums.
@@ -302,11 +307,11 @@ struct ErosionReport {
 // k_dt that is not finite or is negative, an m outside 0..2, an n outside
 // 0.5..4, a g outside 0..max_deposition_g (k_dt_sediment and g_sediment are
 // held to the same), layers that check_geology refuses for surface or whose
-// bedrock has another size, a rise that is not finite or is negative or lakes of
-// another grid; std::runtime_error, with surface part done,
-// if PASSES fail. lakes (empty for none: lake cells then pass everything on) get
-// pending and river written: river holds what each group took at the final
-// heights. Overflow of F is not checked here: advance does it, with the numbers
+// bedrock has another size, a rise that is not finite or is negative, lakes of
+// another grid or a handed of another size or without river_cells; std::runtime_error,
+// with surface part done, if PASSES fail. lakes (empty for none: lake cells then pass
+// everything on) get pending and river written: river holds what each group took at the
+// final heights. Overflow of F is not checked here: advance does it, with the numbers
 // of this step. river_cells are those of find_river_cells (sim/channels.hpp), or empty
 // in a step without any: the law then acts on every dry cell.
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,

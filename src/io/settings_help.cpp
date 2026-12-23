@@ -109,11 +109,13 @@ constexpr std::array table = {
                 "How readily rivers drop the sediment they carry, on bare bedrock (g_sediment "
                 "on covered ground): the deposition term "
                 "(g / N) * Q, with Q the net erosion of the N cells upstream, the cell "
-                "included. It makes steady slopes (1 + g)^(1/n) times as steep, less with channel_area_m2 above 0. Deposition is "
-                "off with g and g_sediment both 0. It is solved in passes, which take longer; a step that "
-                "does not settle in 100 passes is refused (likelier with a large g and a "
-                "long step). Lakes keep what reaches them, up to their volume; "
-                "what reaches the sea builds deltas ([delta]); what reaches an outlet is gone. Used by Play and Step; locked while playing."},
+                "included, and what creep and landslides brought to the rivers there. It "
+                "makes steady slopes (1 + g)^(1/n) times as steep. Deposition is off with g "
+                "and g_sediment both 0. It is solved in passes, which take longer; a step "
+                "that does not settle in 100 passes is refused (likelier with a large g and "
+                "a long step). Lakes keep what reaches them, up to their volume; "
+                "what reaches the sea builds deltas ([delta]); what reaches an outlet is "
+                "gone. Used by Play and Step; locked while playing."},
     SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year", non_negative,
                 "Erodibility of sediment, as k is of bedrock. A river cuts a cell's sediment "
                 "at this value until it is gone, then the rock under it at k, within one step "

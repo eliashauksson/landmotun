@@ -3,10 +3,11 @@
 // Rivers and hillsides on separate cells (AF1): with [erosion] channel_area_m2
 // above 0, the river law acts on river cells only, creep and landslides on hillside
 // cells only, and what creep and landslides bring to a river cell goes down the
-// river within the step. The split is TTLEM's (Campforts et al. 2017, Earth Surface
-// Dynamics 5, 47, Eq. 6: rivers "instantaneously excavate all material entering
-// rivers from adjacent hillslopes"). Why: docs/studies/accuracy-review.md, Results 4
-// and 5. All with the rules of IEEE double arithmetic (no fused multiply-add).
+// river within the step, with deposition as part of its load. The split is TTLEM's
+// (Campforts et al. 2017, Earth Surface Dynamics 5, 47, Eq. 6: rivers "instantaneously
+// excavate all material entering rivers from adjacent hillslopes"). Why:
+// docs/studies/accuracy-review.md, Results 4 and 5. All with the rules of IEEE double
+// arithmetic (no fused multiply-add).
 // tools/python/check_step.py is the second version.
 //
 // RIVER CELLS. In a step where erosion runs and channel_area_m2 > 0, a dry cell
@@ -36,10 +37,10 @@
 // then landslides add what reaches the cell, in the runout and then in each sweep.
 // Each is a plain sum: handed[c] = handed[c] + v.
 //
-// PASSING DOWN, once, after the landslides and before the lakes fill: FLUX
-// (sim/erosion.hpp) once more, with handed[c] in place of h_up[c] - h[c]. Where a
-// lake's group g has its exit, it has `river` already (what it took of the rivers'
-// flux), so
+// PASSING DOWN, in a step that does not carry THE LOAD, once, after the landslides and
+// before the lakes fill: FLUX (sim/erosion.hpp) once more, with handed[c] in place of
+// h_up[c] - h[c]. Where a lake's group g has its exit, it has `river` already (what it
+// took of the rivers' flux), so
 //   left     = capacity - river
 //   taken    = min(max(pending, 0.0), left)
 //   river    = min(capacity, river + taken)
@@ -50,14 +51,25 @@
 // (sim/flow.hpp), and ROUNDING and what the lakes took are added in the order of one
 // walk.
 //   So the hand-over is one-way: the river carries all of it, whatever its slope, and
-// no land cell takes any. With deposition (g > 0) that is a shortcut: handed rock is
-// no part of the flux Q that the passes see, so rivers deposit less than g says, and
-// less on finer cells (A DEPARTURE FROM THE PAPER, sim/erosion.hpp).
+// no land cell takes any.
+//
+// THE LOAD (S53). A step that has river cells and either g > 0 carries the load: what
+// the hillsides hand over is part of the flux Q that the rivers can lay down. Its order
+// is uplift, creep, landslides, rivers, lakes, deltas: the rivers' erosion gets the
+// whole of handed[c] (ONE EROSION, sim/erosion.hpp) and FLUX takes it along, so PASSING
+// DOWN is not run, and each lake takes its share once, in FLUX. A step with both g = 0
+// lays nothing down on land and keeps the order of the stages above.
+//   The rivers' erosion starts from the ground of the step's start all the same. Creep
+// and landslides never change a river cell, and the rivers no hillside cell, so the
+// order changes only what the hillsides see: their rivers as uplift left them, before
+// the step's cut. A face beside a river can so end a step above the landslide limits, by
+// up to that cut.
 //
 // ROUNDING, for the rock ledger, times dx * dx: half the spacing of doubles at each
-// sum into handed[c]; at each sum of the walk, as FLUX counts them; and, at each
-// exit, at `left` and at river + taken. The sum into a mouth's V is counted with
-// the mouths' other sums.
+// sum into handed[c]; and, in PASSING DOWN, at each sum of the walk, as FLUX counts
+// them, and, at each exit, at `left` and at river + taken. (In a step that carries THE
+// LOAD the walk is the erosion's, with its own ROUNDING.) The sum into a mouth's V is
+// counted with the mouths' other sums.
 
 #include <cstddef>
 #include <cstdint>
