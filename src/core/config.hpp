@@ -105,7 +105,8 @@ struct ErosionConfig {
     // formula, any other n a Newton iteration (sim/erosion.hpp).
     double n = 0.0;
     // Deposition coefficient where bedrock is eroded, no unit,
-    // 0..max_deposition_g; deposition is off if this and g_sediment are 0.
+    // 0..max_deposition_g; deposition is off if this and g_sediment are 0. With river
+    // cells, what the hillsides hand them is part of the load (sim/channels.hpp).
     double g = 0.0;
     // Sediment's k (>= 0, the unit of k) and g (0..max_deposition_g). They start
     // at -1, which every range check refuses, as n does.
@@ -118,6 +119,7 @@ struct ErosionConfig {
     double channel_area_m2 = -1.0;
 
     bool operator==(const ErosionConfig&) const = default;
+    bool deposits() const { return g > 0.0 || g_sediment > 0.0; }
 };
 
 // [hillslope]: soil creep as linear diffusion (sim/diffusion.hpp). Like

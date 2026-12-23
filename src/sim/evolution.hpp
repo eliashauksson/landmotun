@@ -29,7 +29,9 @@
 //      When erosion, diffusion or landslides run, sediment must also be finite
 //      and >= 0 everywhere. Otherwise it may be anything.
 //      One refusal comes later, from the erosion: with either g > 0, passes that
-//      do not converge (PASSES, sim/erosion.hpp). It also leaves the world as it was.
+//      do not converge (PASSES, sim/erosion.hpp). It also leaves the world as it was:
+//      the erosion comes before anything changes, or, in a step that carries THE LOAD,
+//      all before it is done to a copy of the layers.
 //   1. Base level is found from the ground (bedrock + sediment) at the start of
 //      the step: the base_level cells of fill_depressions(world.elevation(),
 //      boundary) (sim/depressions.hpp), which are the sea cells and the outlet
@@ -41,7 +43,11 @@
 //      that ground are put in groups with their room (LAKES, sim/lakes.hpp).
 //      If erosion runs and erosion.channel_area_m2 > 0, the RIVER CELLS
 //      (sim/channels.hpp) are found from that drainage area; steps 3, 4 and 4s then
-//      treat river and hillside cells as WHAT EACH STAGE DOES there says.
+//      treat river and hillside cells as WHAT EACH STAGE DOES there says. If either
+//      g > 0 too, the step carries THE LOAD (sim/channels.hpp): its order is 2, 4, 4s,
+//      3, 4a, 4b, and 4t is not run. Step 3 is then as below, from the ground, the
+//      sediment, the bedrock and the offsets of the step's start, with what 4 and 4s
+//      handed over, and its changes go into the layers as 4 and 4s left them.
 //   2. rise = forcing.uplift_m_per_yr * (dt_s / seconds_per_year), in that
 //      order, in metres. Each cell's bedrock rises by its RISE of that
 //      (sim/uplift.hpp): rise times its factor of the uplift map, and nothing
@@ -65,15 +71,15 @@
 //      h_up is then split into the layers, from h_up to it (TWO LAYERS).
 //   4. d_dt_m2 = hillslope.diffusivity_m2_per_yr * (dt_s / seconds_per_year), in
 //      that order. If it is 0, there is no diffusion. Otherwise ONE DIFFUSION
-//      (sim/diffusion.hpp) acts on the ground bedrock + sediment as step 3 left
-//      it, with the fill of step 1. Each cell whose height it changed is then
-//      split into the layers.
+//      (sim/diffusion.hpp) acts on the ground bedrock + sediment as step 3 (with THE
+//      LOAD, step 2) left it, with the fill of step 1. Each cell whose height it
+//      changed is then split into the layers.
 //   4s. If [landslides] sediment_slope is not 0 (whatever dt_s is), LANDSLIDES
-//      (sim/landslides.hpp) on the ground as steps 2 to 4 left it, with the
+//      (sim/landslides.hpp) on the ground as the steps before left it, with the
 //      fill of step 1 and the surface rock's factors of the step's start.
-//   4t. If the step has river cells, PASSING DOWN (sim/channels.hpp): what creep
-//      (step 4) and debris (step 4s) handed to them goes down the rivers to the
-//      lakes and to base level.
+//   4t. If the step has river cells and no LOAD, PASSING DOWN (sim/channels.hpp):
+//      what creep (step 4) and debris (step 4s) handed to them goes down the rivers to
+//      the lakes and to base level.
 //   4a. If erosion, diffusion or landslides ran, FILLING (sim/lakes.hpp): what
 //      the lakes took from the rivers' flux (steps 3 and 4t), and what creep (step 4)
 //      and debris (step 4s) gave them, goes into their sediment. What creep and
@@ -118,9 +124,9 @@
 //            worked out from the heights after the step, so a cell that did
 //            not rise by its rise shows up in the residual. Also what diffusion moved from fixed
 //            cells into free ones (sim/diffusion.hpp).
-//   outputs  what rivers deliver to base level: for each step, the flux that
-//            arrives there, summed down the stack from the final heights
-//            (sim/erosion.hpp), so it does not depend on how well the passes
+//   outputs  what rivers deliver to base level (with THE LOAD, what was handed to them
+//            too): for each step, the flux that arrives there, summed down the stack
+//            from the final heights (sim/erosion.hpp), so it does not depend on how well the passes
 //            converged. Also what diffusion moved into fixed cells that are not
 //            lakes' (sim/diffusion.hpp), and what it moved into lakes beyond
 //            their room (debris too). Also what landslides' debris brought to
@@ -201,7 +207,9 @@ struct StepReport {
     double slide_left_over_m = 0.0;   // see LandslideReport
     // Rivers and hillsides on separate cells (sim/channels.hpp), all 0 if
     // channel_area_m2 is 0 or erosion did not run. The first two add up to the next
-    // two, up to rounding.
+    // two, up to rounding, but in a step that carries THE LOAD: one flux holds the
+    // rivers' own rock and the handed, so the next two are 0 and what they would say is
+    // in lake_river_m3 and delivered_m3.
     double handed_creep_m3 = 0.0;   // what creep handed to river cells, m^3
     double handed_debris_m3 = 0.0;  // and landslides
     double handed_lake_m3 = 0.0;    // what lakes took of it, m^3 (not an output)
@@ -232,9 +240,10 @@ struct StepReport {
 // only if erosion runs; "routing" and "order" also if only diffusion or landslides
 // do), "erosion" (only if
 // it runs), "uplift", "layers" (only if erosion runs), "diffusion" and
-// "landslides" (each only if it runs), "handover" (twice, only in a step with river
-// cells), "lakes" and "deltas" (only if one of
-// erosion, diffusion and landslides runs; "lakes" only with a lake) to timings.
+// "landslides" (each only if it runs), "handover" (only in a step with river cells:
+// twice, or once if it carries THE LOAD, with the copy of the layers), "lakes" and
+// "deltas" (only if one of erosion, diffusion and landslides runs; "lakes" only with a
+// lake) to timings.
 // Throws std::invalid_argument, and leaves the world as it was, for what step 0
 // lists: a dt_s that is not finite and positive, a forcing
 // that fails check_forcing, a rise that is not finite, layers on different

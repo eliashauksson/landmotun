@@ -192,3 +192,16 @@ Lakes (S54); deposits that spread; bumps; shallow lakes as ground; any change to
   2. The 2D valley with whole steps: `K A^m S^n = U + g Q / N` within 1e-6, with `Q` added up from what creep hands to each river cell.
 - **Differences from the plan:** the case "river cells, `g` = 1" also has `--expect-delta`, for the mouth that Numerics asks for. The refused step uses `k` = 1e-5; at 1e-4 its passes settle.
 - `evolution.cpp` has 618 lines, over the 600 that `CLAUDE.md` asks to name.
+
+**2026-12-22, step 7 and the user's look.**
+- **The two tests hold:** Eq. 24 on one line to 5.7e-10, the 2D valley to 6.9e-11. All of `ctest` passes (668 tests, 1 skipped: huge pages). S52's tables come out the same, line for line.
+- **The built program gives the trial's worlds** on all three seeds: the last 10 kyr to 500, run again, equal them in every field. So table 1's figures stand.
+- **Not in the plan: dams on level ground.** Rivers lay their rock on their own cells only, and on the level bed of a filled lake they run dead straight. So they build straight dams there, one cell wide, mostly under half a metre high, some over 10 km long, with about 0.2 m of water between them on seed 3. Ground under shallow water grows at 500 kyr from 22 to 90, 107 to 221 and 27 to 323 km² on seeds 1, 2 and 3. The trial dropped the shallow-lake idea for this fault, but its tables did not show that the load alone has it too; the pictures of the finished worlds did.
+- **Decided** (the user, 2026-12-22, after being told and pointed to the four worlds): finish S53, with the dams left to S54.
+- **`configs/default.toml` is not changed.** The study compares whole config texts, so a new comment would make it refuse all worlds of S52 and S53 (about 80 GB). Its "about 1 and above makes a step several times slower" is out of date (18 % at 4096²); S57 sets the defaults anew and can correct it.
+
+**2026-12-23, what was left: the other steps and cells, the `reviewer`, the timing, the study.** The session of 2026-12-22 ended before these, though `STATUS.md` already called the step ready.
+- **Other steps and cells, from the built program** (seed 1, 500 kyr, never a lake, level ground apart), today → with the load: 3.3 → 5.2 % at 500 yr, 9.9 → 1.7 % at 5000 yr, 8.6 → 0.7 % at 50 m cells, 16.7 → 20.4 % at 200 m. The trial's first form gave 4.2 and 2.3 % at 500 and 5000 yr. So with the load the share is 1.7 to 5.2 % over the three steps, and at 500 yr it is higher than without.
+- **The copy is used the other way round:** the hillsides move in a copy of the layers, the river law reads the world, and the copy takes the world's place once nothing can throw any more. Nothing has to be moved back, and `solve_erosion` still takes the world.
+- **The `reviewer`** (plan and diff only) found no bug in the C++ or the Python. Its findings were in the documents: the missing study, the figures above, the model card's "One step", the README's rounding and a placeholder in `STATUS.md`.
+- **Time and memory at 4096², on mains:** a step takes about 11 % longer with the load (5 and 17 % in two rounds; the plan's trial gave 17 % on battery), and the peak is 3.41 GiB against 3.16. This replaces the 18 % named above.

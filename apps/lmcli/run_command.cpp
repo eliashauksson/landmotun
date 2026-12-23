@@ -129,7 +129,7 @@ void print_landslides(const lm::LandslideConfig& slopes, const lm::RunResult& re
 }
 
 // Rivers and hillsides on separate cells (sim/channels.hpp), if the run had any.
-void print_hand_over(const lm::RunResult& result) {
+void print_hand_over(const lm::ErosionConfig& erosion, const lm::RunResult& result) {
     const std::size_t dry = result.river_cells + result.hillside_cells;
     if (dry == 0) {
         return;
@@ -138,10 +138,14 @@ void print_hand_over(const lm::RunResult& result) {
               << 100.0 * static_cast<double>(result.river_cells) / static_cast<double>(dry)
               << " % of the dry cell-steps; handed to them " << std::setprecision(15)
               << result.handed_creep_m3.value() << " m3 by creep and "
-              << result.handed_debris_m3.value() << " m3 by slides; lakes kept "
-              << result.handed_lake_m3.value() << " m3 of it, "
-              << result.handed_out_m3.value() << " m3 reached the sea and edges\n"
-              << std::setprecision(3);
+              << result.handed_debris_m3.value() << " m3 by slides; ";
+    if (erosion.deposits()) {
+        std::cout << "carried in the rivers' load\n";  // THE LOAD, sim/channels.hpp
+    } else {
+        std::cout << "lakes kept " << result.handed_lake_m3.value() << " m3 of it, "
+                  << result.handed_out_m3.value() << " m3 reached the sea and edges\n";
+    }
+    std::cout << std::setprecision(3);
 }
 
 // The forcing the run started with (commands may change it), and the processes
@@ -162,7 +166,7 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
               << lm::toml_float(config.erosion.channel_area_m2) << "; " << result.eroded_cells
               << " cell-steps eroded, " << result.deposited_cells << " raised, "
               << result.clamped_cells << " clamped\n";
-    if ((config.erosion.g > 0.0 || config.erosion.g_sediment > 0.0) && result.passes > 0) {
+    if (config.erosion.deposits() && result.passes > 0) {
         std::cout << "  deposition: " << std::setprecision(15) << "eroded "
                   << result.eroded_m3.value() << " m3, deposited " << result.deposited_m3.value()
                   << " m3; passes per step " << std::setprecision(3)
@@ -185,7 +189,7 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
               << ", roughness " << lm::toml_float(config.delta.roughness)
               << ", kept share " << lm::toml_float(config.delta.kept_share) << '\n';
     print_landslides(config.landslides, result);
-    print_hand_over(result);
+    print_hand_over(config.erosion, result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
         std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()
                   << " m3 of river sediment and " << result.lake_creep_m3.value()

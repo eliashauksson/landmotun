@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <limits>
 #include <optional>
+#include <span>
 #include <stdexcept>
 #include <utility>
 
@@ -185,11 +186,13 @@ struct PreparedStep {
     // Working space, empty unless ground can move. surface is the
     // ground at the start of the step.
     Field2D<double> surface;
-    Field2D<double> after_uplift;  // only if erosion runs; then what is handed over
+    Field2D<double> after_uplift;  // only if erosion runs; then what PASSING DOWN takes
+                                   // (with THE LOAD made only by hillsides_first)
     Field2D<double> k_factor;      // only if landslides run on rock layers
     std::vector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
     RiverCells river_cells;  // empty in a step that does not tell them apart
-    std::optional<PassingSpace> passing;  // only with river cells
+    bool carries_load = false;  // THE LOAD (sim/channels.hpp)
+    std::optional<PassingSpace> passing;  // only for PASSING DOWN
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
     LandslideSpace slides;         // empty unless landslides run
@@ -257,8 +260,8 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     }
 
     // The working space is allocated here, so that running out of memory cannot
-    // stop a step half done. (The erosion's own and the hand-over's are allocated in
-    // apply_step, before anything of the world changes.)
+    // stop a step half done. (Some is allocated later, where it cannot either: see
+    // rivers_first and hillsides_first.)
     if (moves) {
         step.surface = world.elevation();
         step.space.resize(world.bedrock.size());
@@ -277,10 +280,13 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
         check_erosion_overflow(step.drainage().area_m2, erosion,
                                std::max(step.amounts.k_dt, step.amounts.k_dt_sediment),
                                largest_height_m);
-        step.after_uplift = step.surface;
         if (erosion.channel_area_m2 > 0.0) {
             step.river_cells = find_river_cells(step.fill(), step.drainage().area_m2,
                                                 erosion.channel_area_m2);
+            step.carries_load = erosion.deposits();
+        }
+        if (!step.carries_load) {
+            step.after_uplift = step.surface;
         }
     }
     if (step.amounts.slides) {
@@ -296,9 +302,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
 }
 
 // ONE EROSION on the working surface. The world is not touched; its layers are
-// still those of the step's start.
-void solve_erosion(PreparedStep& step, const World& world, const CellRise& rise,
-                   const ErosionConfig& erosion, StepReport& report) {
+// still those of the step's start. handed is empty in a step without THE LOAD.
+void solve_erosion(PreparedStep& step, const World& world, std::span<const double> handed,
+                   const CellRise& rise, const ErosionConfig& erosion, StepReport& report) {
     const double rise_m = step.amounts.rise_m;
     if (rise_m != 0.0) {
         const auto h_up = step.after_uplift.values();
@@ -312,11 +318,17 @@ void solve_erosion(PreparedStep& step, const World& world, const CellRise& rise,
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
          .g_sediment = erosion.g_sediment, .geology = &world.geology,
-         .bedrock = world.bedrock.values()},
+         .bedrock = world.bedrock.values(), .handed = handed},
         step.space, step.lakes, step.river_cells.river);
-    // step.space holds the flux of the final heights, until diffusion reuses it.
+    // step.space holds the flux of the final heights, until it is used again.
     for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
-        step.mouths.volume_m[i] = step.space[step.mouths.cells[i]];
+        const std::uint32_t c = step.mouths.cells[i];
+        const double arrived = step.space[c];
+        if (!step.carries_load) {
+            step.mouths.volume_m[i] = arrived;  // the first, so no sum and no ROUNDING
+        } else if (arrived != 0.0) {
+            step.mouths.add(c, arrived);  // creep and slides are there already
+        }
     }
     report.delivered_m3 = eroded.delivered_m3;
     report.eroded_m3 = eroded.eroded_m3;
@@ -383,13 +395,12 @@ void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
     report.rounding_m3 += rounding_m * (dx * dx);
 }
 
-// THE HAND-OVER of a step with river cells, empty. It takes over step.after_uplift,
-// which nothing reads once the erosion is in the layers.
-HandOver start_hand_over(PreparedStep& step, StepReport& report) {
+// THE HAND-OVER of a step with river cells, into handed, which must be 0 in every cell.
+HandOver start_hand_over(const PreparedStep& step, std::span<double> handed,
+                         StepReport& report) {
     report.river_cells = step.river_cells.rivers;
     report.hillside_cells = step.river_cells.hillsides;
-    step.after_uplift.fill(0.0);
-    return {step.river_cells.river, step.after_uplift.values()};
+    return {step.river_cells.river, handed};
 }
 
 // ONE DIFFUSION of the ground, and its changes into the layers.
@@ -480,19 +491,31 @@ void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& bounda
     }
 }
 
-// Uplift, erosion, diffusion, landslides, the hand-over, lakes and deltas. The
-// erosion is solved first, on working space, since it and the space for the hand-over
-// made after it can still throw: after them, nothing does.
-StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
-                      const ErosionConfig& erosion, const DeltaConfig& delta,
-                      const LandslideConfig& landslides, std::vector<Timing>& timings) {
-    StepReport report;
-    const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
+// Creep, then landslides. hand_over is null in a step without river cells.
+void move_hillsides(World& world, PreparedStep& step, const LandslideConfig& landslides,
+                    HandOver* hand_over, StepReport& report, std::vector<Timing>& timings) {
+    if (step.amounts.diffuses()) {
+        const ScopedTimer timer("diffusion", timings);
+        apply_diffusion(world, step, hand_over, report);
+    }
+    if (step.amounts.slides) {
+        const ScopedTimer timer("landslides", timings);
+        apply_landslides(world, step, landslides, hand_over, report);
+    }
+}
+
+// Uplift, erosion, diffusion, landslides and PASSING DOWN: a step that does not carry
+// THE LOAD. The erosion is solved first, on working space, since it and the space for
+// the hand-over made after it can still throw: after them, nothing does.
+void rivers_first(World& world, PreparedStep& step, const CellRise& rise,
+                  const ErosionConfig& erosion, const LandslideConfig& landslides,
+                  StepReport& report, std::vector<Timing>& timings) {
+    const bool has_rivers = !step.river_cells.river.empty();
     if (step.amounts.erodes()) {
         const ScopedTimer timer("erosion", timings);
         // The layers are still those of the step's start: they change later.
-        solve_erosion(step, world, rise, erosion, report);
-        if (!step.river_cells.river.empty()) {
+        solve_erosion(step, world, {}, rise, erosion, report);
+        if (has_rivers) {
             // Here and not in prepare_step: the erosion has freed as much by now.
             step.passing.emplace(step.routing(), step.lakes);
         }
@@ -506,22 +529,69 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
         layer_erosion(world, step, report);
     }
     std::optional<HandOver> hand_over;
-    if (!step.river_cells.river.empty()) {
+    if (has_rivers) {
         const ScopedTimer timer("handover", timings);
-        hand_over = start_hand_over(step, report);
+        // Nothing reads after_uplift once the erosion is in the layers.
+        step.after_uplift.fill(0.0);
+        hand_over = start_hand_over(step, step.after_uplift.values(), report);
     }
-    HandOver* const to_rivers = hand_over ? &*hand_over : nullptr;
-    if (step.amounts.diffuses()) {
-        const ScopedTimer timer("diffusion", timings);
-        apply_diffusion(world, step, to_rivers, report);
-    }
-    if (step.amounts.slides) {
-        const ScopedTimer timer("landslides", timings);
-        apply_landslides(world, step, landslides, to_rivers, report);
-    }
+    move_hillsides(world, step, landslides, hand_over ? &*hand_over : nullptr, report, timings);
     if (hand_over) {
         const ScopedTimer timer("handover", timings);
         apply_hand_over(step, *hand_over, report);
+    }
+}
+
+// Uplift, diffusion, landslides and erosion: a step that carries THE LOAD. The erosion
+// can throw when the hillsides have moved, so they move in a copy of the layers. Until
+// nothing can throw any more the world is that of the step's start, which the erosion
+// reads.
+void hillsides_first(World& world, PreparedStep& step, const CellRise& rise,
+                     const ErosionConfig& erosion, const LandslideConfig& landslides,
+                     StepReport& report, std::vector<Timing>& timings) {
+    World moved;  // only its layers
+    std::vector<double> handed;
+    {
+        const ScopedTimer timer("handover", timings);
+        moved.bedrock = world.bedrock;
+        moved.sediment = world.sediment;
+        moved.geology = world.geology;
+        handed.resize(world.bedrock.size(), 0.0);
+    }
+    HandOver hand_over = start_hand_over(step, handed, report);
+    {
+        const ScopedTimer timer("uplift", timings);
+        apply_uplift(moved.bedrock, moved.geology, rise, report);
+    }
+    move_hillsides(moved, step, landslides, &hand_over, report, timings);
+    {
+        const ScopedTimer timer("erosion", timings);
+        // The passes need the most memory, so what only landslides use goes first.
+        step.slides = LandslideSpace();
+        step.k_factor = Field2D<double>();
+        step.surface = world.elevation();  // diffusion has used it
+        step.after_uplift = step.surface;
+        solve_erosion(step, world, handed, rise, erosion, report);
+    }
+    const double dx = world.bedrock.dx();
+    report.rounding_m3 += hand_over.rounding_m * (dx * dx);
+    const ScopedTimer timer("layers", timings);
+    layer_erosion(moved, step, report);
+    world.bedrock = std::move(moved.bedrock);
+    world.sediment = std::move(moved.sediment);
+    world.geology = std::move(moved.geology);
+}
+
+// Steps 2 to 4b.
+StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
+                      const ErosionConfig& erosion, const DeltaConfig& delta,
+                      const LandslideConfig& landslides, std::vector<Timing>& timings) {
+    StepReport report;
+    const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
+    if (step.carries_load) {
+        hillsides_first(world, step, rise, erosion, landslides, report, timings);
+    } else {
+        rivers_first(world, step, rise, erosion, landslides, report, timings);
     }
     if (!step.lakes.empty()) {
         const ScopedTimer timer("lakes", timings);
@@ -541,7 +611,7 @@ StepReport advance(World& world, const BoundaryConfig& boundary, const Processes
     PreparedStep step =
         prepare_step(world, boundary, processes.erosion, processes.hillslope, processes.delta,
                      processes.landslides, dt_s, water, timings);
-    // The world is changed whole or not at all: see apply_step.
+    // The world is changed whole or not at all: see rivers_first and hillsides_first.
     const StepReport report = apply_step(world, step, boundary, processes.erosion,
                                          processes.delta, processes.landslides, timings);
     world.time_s += dt_s;

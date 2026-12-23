@@ -81,6 +81,8 @@ struct Problem {
     bool stays(std::size_t c) const {
         return fill.holds_level(c) || (!river_cells.empty() && river_cells[c] == 0);
     }
+    // ONE EROSION's, 0 in a step that does not carry THE LOAD.
+    double handed(std::size_t c) const { return law.handed.empty() ? 0.0 : law.handed[c]; }
 };
 
 // FLUX of the heights h into q_in, with the capture of the lakes, for one piece of the
@@ -89,7 +91,8 @@ template <class Each>
 void accumulate_flux(const Problem& p, std::span<const std::uint32_t> piece, Each each) {
     LakeGroups& lakes = p.lakes;
     detail::walk_flux(
-        p.routing, piece, lakes, p.q_in, [&p](std::uint32_t c) { return p.h_up[c] - p.h[c]; },
+        p.routing, piece, lakes, p.q_in,
+        [&p](std::uint32_t c) { return (p.h_up[c] - p.h[c]) + p.handed(c); },
         [&lakes](std::size_t g) { return lakes.capacity[g]; },
         [&lakes](std::size_t g, double taken) { lakes.river[g] = taken; }, each);
 }
@@ -224,7 +227,8 @@ Pass run_pass(const Problem& p, std::span<const std::uint32_t> piece) {
         // With g = 0, a is 0 and h_dep is h_up, without looking up N or q_in.
         const bool deposits = g_cell > 0.0;
         const double a = deposits ? g_cell / static_cast<double>(p.upstream_cells[c]) : 0.0;
-        const double h_dep = deposits ? p.h_up[c] + (a * p.q_in[c]) / (1.0 + a) : p.h_up[c];
+        const double h_dep =
+            deposits ? p.h_up[c] + (a * (p.q_in[c] + p.handed(c))) / (1.0 + a) : p.h_up[c];
         double z = h_dep;
         if (h_dep > b) {
             CellRoots roots;
@@ -364,6 +368,9 @@ void account(const Problem& p, ErosionReport& report) {
         if (erosion_m != 0.0) {
             rounding_m += half_spacing(erosion_m);
         }
+        if (p.handed(c) != 0.0) {
+            rounding_m += half_spacing(erosion_m + p.handed(c));
+        }
     }
     const double dx2 = p.dx * p.dx;
     report.delivered_m3 = delivered_m.value() * dx2;
@@ -425,6 +432,11 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     }
     if (!(river_cells.empty() || river_cells.size() == surface.size())) {
         throw std::invalid_argument("erosion: the river cells are on a different grid");
+    }
+    if (!law.handed.empty() &&
+        (law.handed.size() != surface.size() || river_cells.empty())) {
+        throw std::invalid_argument(
+            "erosion: handed rock needs river cells and one value per cell");
     }
     q_in.resize(surface.size());
     // Allocated before surface changes. Negative: the cell has not been solved.

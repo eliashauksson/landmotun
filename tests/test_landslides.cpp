@@ -151,20 +151,14 @@ TEST_CASE("a collapse turns and mirrors with its ground, bit for bit", "[sim][la
     CHECK(report.sweeps > 0);
     for (int symmetry = 1; symmetry < 8; ++symmetry) {
         CAPTURE(symmetry);
-        lm::World other = ground;
+        lm::World other = turned_world(ground, symmetry);
         std::vector<double> other_factor = factor;
-        lm::World expected = done;
         for (int j = 0; j < cells; ++j) {
             for (int i = 0; i < cells; ++i) {
-                const auto from = static_cast<std::size_t>(j * cells + i);
-                const std::size_t to = turned(i, j, cells, symmetry);
-                other.bedrock.values()[to] = ground.bedrock.values()[from];
-                other.sediment.values()[to] = ground.sediment.values()[from];
-                other_factor[to] = factor[from];
-                expected.bedrock.values()[to] = done.bedrock.values()[from];
-                expected.sediment.values()[to] = done.sediment.values()[from];
+                other_factor[turned(i, j, cells, symmetry)] = factor[turned(i, j, cells, 0)];
             }
         }
+        const lm::World expected = turned_world(done, symmetry);
         collapse(other, slopes, other_factor);
         CHECK(same(other.bedrock, expected.bedrock));
         CHECK(same(other.sediment, expected.sediment));

@@ -1300,13 +1300,19 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - The rule in `sim/channels.hpp` and `sim/erosion.hpp` (FLUX, PASSES; the exception for river cells under A DEPARTURE FROM THE PAPER goes, since `g` then no longer acts as `g R / N`), and in `sim/deltas.hpp` if deposits spread.
   - The second version in `step_erosion.py` and `step_fills.py`, with a `ctest` case that reaches it.
   - The model cards `stream-power.md` and `sediment.md`.
-- **Decide at the start of the step:** when the handed rock enters the load. Creep and slides run after the rivers, so the step's own is not known when the river law runs. Either the hillsides go first, or the river takes what the last step handed over. The second is new world state, and has to be saved or a split run no longer equals a single one (`drive_world.py`).
+- **Decided** (2026-12-22; `docs/plans/s53-plan.md`, figures in `docs/studies/s53-load.md`)
+  - The load alone, with `g = g_sediment = 1`; the user accepts what it gives. `g` = 2, deposits that spread and bumps were tried and dropped (user).
+  - The hillsides go before the rivers in a step with `g` above 0, so no new state is saved. With `g = 0` the order and every bit stay.
+  - `k` and `k_sediment` are doubled in M4e's runs, which keeps today's steepness at `n = 1` (`RULES` in `study_valleys.py`).
+  - S53 is judged on low ground that was never a lake, level ground left out: 3.6, 2.8 and 3.2 % at 500 kyr on seeds 1, 2 and 3 (3.5, 8.0 and 6.1 without the load). Beside it, on seed 1: 5.2 and 1.7 % at steps of 500 and 5000 yr (3.3 and 9.9 without), 0.7 and 20.4 % at 50 and 200 m cells (8.6 and 16.7 without). Part 2 as a whole is not met (8.3, 11.9 and 19.1 %) and is judged after S54, as most of the rest lies on lake beds (user).
+  - The straight dams that rivers now build on level lake beds are left to S54 (user, after being pointed to the worlds).
 - **Watch out for:** the passes can fail to converge with a large `g` and a long step, and such a step is refused. Steady rivers get steeper by `(1 + g)^(1/n)`, so worlds with it stand higher until S57 sets `k` again. Runs with `g > 0` and river cells give other results than today, pinned ones too if there are any. At 100 m today's `g = 1` acts as 0.2, so old figures with `g > 0` do not carry over.
 - **Tests:** a river that is steady under a known supply from its hillsides has the slope of Yuan's Eq. 24, at two cell sizes; a hand-made plain below a mountain front gains height and slope; the ledger closes; symmetric under rotations and mirrors.
 - **Done when:** part 2 is met, or the user has accepted the figure; the share at 500 and 5000 yr is reported beside it. Numerics change, so the review is `/code-review high`.
 
 ### S54: Lakes fill from their inlets
-- **Goal:** a dried lake has a bed that slopes, with low lines that rivers follow (part 3). Option 2.
+- **Goal:** a dried lake has a bed that slopes, with low lines that rivers follow (part 3). Option 2. And no straight dams on lake beds (next point).
+- **Known from S53: dams.** With the rivers' load on, a river that crosses a level lake bed lays its rock on its own cells, one cell wide and dead straight. That gives straight dams, mostly under half a metre high and some over 10 km long, with shallow water between them: 90, 221 and 323 km² of ground under water at 500 kyr on seeds 1, 2 and 3, against 22, 107 and 27 without the load (`docs/studies/s53-load.md`). S53 was accepted with this left to S54 (the user, 2026-12-22). A bed that slopes should take the dams' cause away; that is not shown. So the trial also counts the strips between water and the area of water less than 0.5 m deep, and draws the worlds, before the plan is written.
 - **Trial:** each river that enters a lake builds its own fan into it by the delta's SHAPE, with the lake's surface in the place of the sea. Only what the fans leave open fills level. No model that was read makes a lowest line for its own sake; the only ones that come free are the creases where two fans meet, so look at those first.
 - **Tasks,** if the trial works
   - Inlets as sources in `sim/lakes.hpp`: for each, what its river and the hand-over bring. FILLING by fans, with a config key for their topset slope (0 is today's level fill).
@@ -1315,10 +1321,11 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - **Decide at the start of the step**
   - How far above the lake's surface a fan may build. At the topset slope of 0.001 a fan 10 km long stands 10 m above the water at its inlet. That takes more rock than the lake's room, so the lake would keep more than `capacity` says.
   - What happens at the exit: no fan may close it or make a new pit behind it.
+  - If the dams stay, whether a river's deposit spreads to the cells beside it on ground that is level. That was left out of S53.
   - Whether delta roughness (S41b) also goes on lake fans.
 - **Watch out for:** a lake with two exits is two groups. Small lakes come and go in one step, and fans for each could be slow at 4096². The flat-bed flicker and the 0.5 m drawing cutoff (Known limits) may change.
 - **Tests:** a round lake with one inlet gives a fan that is symmetric about it; two equal inlets give a crease halfway; a full lake drains to its exit with no new pit; what goes in equals what is kept and what leaves, at two cell sizes.
-- **Done when:** part 3 is met, or the user has accepted the figure; the ledger closes; the user has looked at a dried lake in the app. The review is `/code-review high`.
+- **Done when:** part 3 is met, or the user has accepted the figure; no straight dams are left on lake beds, or the user has accepted what is; part 2 is judged, with S53's load on; the ledger closes; the user has looked at a dried lake in the app. The review is `/code-review high`.
 
 ### S55: Gravel on the river bed
 - **Goal:** a river that cuts down keeps a thin cover of gravel (part 4). Option 6, after SPACE (Shobe et al. 2017): rock is cut under the sediment, by a share `exp(-H / H*)`, instead of only once the sediment is gone.

@@ -20,6 +20,9 @@
 //   (sim/landslides.hpp),
 //   then, once, what creep and slides handed to the rivers that end there, if it is
 //   not 0 (PASSING DOWN, sim/channels.hpp).
+// In a step that carries THE LOAD (sim/channels.hpp) the order is another: V starts at 0,
+// then creep, then landslides, each added as above, then, once and if it is not 0, the
+// flux that arrives, which holds what was handed over.
 // A mouth with V > 0 is a source. With V <= 0 (NEGATIVE FLUX, sim/erosion.hpp)
 // nothing happens there, and V stays part of what left. What rivers, creep or
 // slides bring straight to an outlet cell, sea or dry, leaves the map.

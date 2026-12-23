@@ -40,10 +40,11 @@
 // so the dry donors come first and the rest of the lake's flux last, once. This
 // also holds where x is a root (a lake spilling to an outlet cell), before what
 // reaches the root is read. `river` holds, for each group, the taken of the last
-// FLUX, which for the account is that of the final heights. In a step with river
-// cells, PASSING DOWN (sim/channels.hpp) then brings the lake what creep and slides
-// handed to the rivers above it: the lake takes it up to the capacity that is left,
-// and adds it to `river`.
+// FLUX, which for the account is that of the final heights. In a step that carries THE
+// LOAD (sim/channels.hpp) that flux holds what creep and slides handed to the rivers
+// above the lake. In any other step with river cells, PASSING DOWN (sim/channels.hpp)
+// then brings the lake what creep and slides handed to the rivers above it: the lake
+// takes it up to the capacity that is left, and adds it to `river`.
 //
 // CREEP. diffuse_hillslope (sim/diffusion.hpp), given the groups, adds to
 // `creep` of the group of a lake cell the flux -f of every contact where f < 0,
@@ -52,7 +53,8 @@
 // the report, is both. Creep into other
 // fixed cells leaves, as before.
 //
-// FILLING, once after diffusion, landslides and PASSING DOWN, for each group with capacity > 0:
+// FILLING, once, when rivers, diffusion, landslides and PASSING DOWN are done, for each
+// group with capacity > 0:
 //   remaining = capacity - river
 //   if creep >= remaining:  kept = remaining,  fraction = 1,  the group is full
 //   else:                   kept = creep,

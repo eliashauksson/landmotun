@@ -329,8 +329,9 @@ add_step_check_from("landslides and creep" "${slide_creep_config}" "${layered_be
     --expect-slide-sea)
 
 # Rivers and hillsides on separate cells (AF1, sim/channels.hpp), from 5 cells' area
-# (5 * dx * dx of check-64) up. With creep alone, at two n, at g = 1 and in substeps;
-# then on the rock layers' ground with the two materials, and with landslides and creep.
+# (5 * dx * dx of check-64) up. With creep alone, at two n and in substeps; then at g = 1,
+# where the step carries THE LOAD, at two n; then on the rock layers' ground with the two
+# materials, and with landslides and creep, each with THE LOAD and at g = 0 without it.
 set(channel_area 3204322.3335906854)
 write_check_variant(channel_area_m2 ${channel_area} channel_config)
 add_step_check_from("river cells" "${channel_config}" "${before}" lm_py_before
@@ -344,11 +345,20 @@ add_step_check_from("river cells, many substeps" "${channel_creep_config}" "${be
     lm_py_before --expect-substeps --expect-handover-creep --expect-handover-lake)
 write_check_variant(channel_area_m2 ${channel_area} channel_deposit_config "${deposit_config}")
 add_step_check_from("river cells, g = 1" "${channel_deposit_config}" "${deposited}"
-    lm_py_deposited --expect-deposits --expect-handover-creep --expect-handover-lake)
+    lm_py_deposited --expect-deposits --expect-handover-creep --expect-load
+    --expect-lake-river --expect-delta)
+write_check_variant(n 2.0 channel_deposit_square_config "${channel_deposit_config}")
+add_step_check_from("river cells, g = 1, n = 2" "${channel_deposit_square_config}"
+    "${deposited}" lm_py_deposited --expect-load)
 write_check_variant(channel_area_m2 ${channel_area} channel_layered_config
     "${layered_config}")
 add_step_check_from("river cells, rock layers" "${channel_layered_config}" "${layered}"
     lm_py_layered --expect-hard-rock --expect-soft-rock --expect-cover-split
+    --expect-handover-creep --expect-load)
+write_check_variant(g 0.0 channel_layered_a_config "${channel_layered_config}")
+write_check_variant(g_sediment 0.0 channel_layered_bare_config "${channel_layered_a_config}")
+add_step_check_from("river cells, rock layers, g = 0" "${channel_layered_bare_config}"
+    "${layered}" lm_py_layered --expect-hard-rock --expect-soft-rock --expect-cover-split
     --expect-handover-creep)
 # A lower sediment slope than above, so that the slides still need sweeps where most of
 # the debris goes to a river.
@@ -357,14 +367,19 @@ write_check_variant(channel_area_m2 ${channel_area} channel_slide_config
     "${gentle_slide_config}")
 add_step_check_from("river cells, landslides and creep" "${channel_slide_config}"
     "${layered_before}" lm_py_layered_before --expect-slides --expect-slide-sweeps
+    --expect-handover-creep --expect-handover-debris --expect-load)
+write_check_variant(g 0.0 channel_slide_a_config "${channel_slide_config}")
+write_check_variant(g_sediment 0.0 channel_slide_bare_config "${channel_slide_a_config}")
+add_step_check_from("river cells, landslides and creep, g = 0" "${channel_slide_bare_config}"
+    "${layered_before}" lm_py_layered_before --expect-slides --expect-slide-sweeps
     --expect-handover-creep --expect-handover-debris --expect-handover-lake
     --expect-handover-mouth)
-
 
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
 # `lmcli run --command` refuses. On the variant with the most state to carry: two
-# materials, rock layers, landslides and creep. The script starts lmcli itself, so it
+# materials, rock layers, landslides and creep; with river cells, with THE LOAD and at
+# g = 0 without it. The script starts lmcli itself, so it
 # gets the launcher that lmcli's own tests are given (the tsan preset; none elsewhere),
 # which what it starts inherits.
 set(test "python: drive_world.py on check-64")
@@ -379,6 +394,12 @@ add_test(NAME "${test}"
         "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_config}"
         --out "${lm_py_tmp}/drive-channels")
+set(test "python: drive_world.py on check-64 with river cells, g = 0")
+add_test(NAME "${test}"
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
+        "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+        --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_bare_config}"
+        --out "${lm_py_tmp}/drive-channels-bare")
 
 # The measures of valleys (S52), on hand-made ones that lmcli routes.
 set(test "python: check_valleys.py")
