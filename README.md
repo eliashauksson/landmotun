@@ -1,94 +1,30 @@
 # landmotun
 
-**A terrain sandbox that grows landscapes.** Generate a map, route its water into rivers and lakes, then let hundreds of thousands of years of uplift, river erosion, deposition, soil creep and landslides carve it, and watch it happen in 2D or 3D.
+Start with a smooth landscape dotted with lakes. Give it rain and let the land rise. Over hundreds of thousands of simulated years, rivers cut through the ridges, lakes fill with sediment and new plains grow out into the sea. Watch it happen in 2D or 3D, or run the same simulation from a script.
 
-Written in C++20, with its own simulation code (noise, flow routing, erosion, diffusion, 3D math) and an independent Python check of the numerics.
+![Mountain ridges and branching valleys above sand-coloured plains](docs/images/hero-3d.jpg)
 
-![3D view of an eroded landscape with mountain ridges, river valleys and the lowland plains around them](docs/images/hero-3d.jpg)
-
-*The default map after 500 000 simulated years, in the 3D view (vertical exaggeration 2×). The sand-coloured plains are ground under sediment.*
+*The default map after 500 000 years. Heights are exaggerated 2×. The sand colour marks ground covered by sediment.*
 
 ## Before and after
 
-| Freshly generated terrain | After 500 000 years |
+| At generation | After 500 000 years |
 |---|---|
-| ![Smooth noise terrain dotted with many lakes](docs/images/map-generated.jpg) | ![The same map cut into branching river valleys](docs/images/map-eroded.jpg) |
-| Smooth fractal noise. Water collects in many lakes. | Rivers have cut branching valleys through layers of hard and soft rock, and the many small lakes are gone. |
+| ![Smooth hills with water pooled in depressions](docs/images/map-generated.jpg) | ![A network of blue rivers cutting through the hills](docs/images/map-eroded.jpg) |
+| Fractal noise sets the initial heights. | Rivers have cut valleys through layers of hard and soft rock. The many small lakes have disappeared. |
 
-## Features
-
-**Terrain**
-- Seeded fractal gradient noise: the same config gives the same map.
-- Map width and cell count are yours to choose (square cells; configs accept 2 to 16384 per side, see the memory limits below).
-- Each map edge is either an outlet or closed.
-
-**Water**
-- Depression filling, so every cell drains somewhere and lakes appear where water ponds.
-- D8 flow routing, drainage area and river discharge from uniform rain.
-- A water ledger that checks nothing is lost or created.
-
-**Landscape evolution**
-- Tectonic uplift at a set rate, fading from the coast out to sea by an uplift map (so the shallow sea floor rises and the coast moves out).
-- River incision by the stream power law, solved implicitly (slope exponent `n` from 0.5 to 4).
-- River deposition (Yuan et al. 2019), off by default (`[erosion] g`, `g_sediment`). Rivers lay down their own rock and what creep and landslides bring them.
-- Bedrock and sediment are kept apart: rivers and creep take sediment first, and each has its own erodibility and deposition coefficient (sediment erodes twice as readily by default).
-- Hillslope soil creep (linear diffusion).
-- Rivers and hillsides on separate cells (`[erosion] channel_area_m2`): rivers cut only cells that drain at least that area, creep and landslides shape only the others, and what they bring to a river is carried down it at once.
-- Landslides: ground steeper than its material's limit collapses, the debris runs downhill and settles as sediment, and hard rock stands steeper than soft rock and debris (`[landslides]`).
-- Layers of hard and soft rock, tilted and folded: rivers cut hard rock more slowly, and reach new layers as they cut down (`[geology]`).
-- On request (`gravel_scale_m`, off by default) rivers keep a thin cover of gravel on their bed and cut the rock under it, thicker on soft rock than on hard, instead of running on bare rock wherever they cut down.
-- On request (`[valley_floors]`, off by default) rivers wear back the walls of their valleys: every river of 1 km² and more keeps the width of its valley floor, wide in soft rock and narrow in hard rock or where it cuts down fast. Where a floor is wider than a cell, the ground comes down to the river ([model](docs/models/valley-floors.md)).
-- Lakes fill: the sediment that rivers, creep and landslides bring to a lake stays in it, up to the lake's volume, and the rest leaves at its spill. On request (`lake_topset_slope`, off by default) rivers build sloping fans into lakes, as deltas in the sea, so that a filled lake does not leave a level bed.
-- Deltas: of what rivers, creep and landslides bring to the sea, a share stays around each river mouth (`[delta] kept_share`, half by default), with a gentle top and a steeper front, and the coast moves out. The rest leaves the map, as mud does on real coasts. The new land is laid down slightly uneven (`[delta] roughness`), so rivers on it wind rather than run straight.
-- A rock ledger that accounts for what goes in and out, within a stated rounding limit.
-- Uplift and rain can be changed on a running world (**Apply uplift**, **Apply rain**).
-
-**Viewing and tools**
-- Interactive app: 2D map with pan, zoom (to 256 pixels a cell) and a cell probe; 3D view that shows every cell near the camera and fewer further away, with an orbit camera that comes as close as 50 m and stays above the ground, lighting and haze, heights drawn 2× taller by default (1× is true scale). It leaves out the outermost 1 km on each side.
-- Rivers in 3D are wider and darker the more water they carry, so one is seen to grow where others join it. Two looks: **accurate**, as wide as real rivers of that discharge, so that from afar most fade out, and **scenic**, the same close up, up to 10 times wider from afar and at least a thin line. They run on smoothed lines, and from 1 km² of drainage area on each has its own channel, as wide and as deep as its discharge says, cut into the ground between the cells.
-- River, lake, log drainage area, uplift factor, sediment thickness and rock hardness overlays; the 3D view tints ground under sediment sand-coloured, and the probe splits the elevation into bedrock and sediment.
-- Play, pause and single-step through geological time, with the simulation on its own thread.
-- Built-in help for the settings (hover `(?)`, or press `F1`).
-- Snapshots are picked in the desktop's file dialog, or typed with completion.
-- Headless command-line tool, `lmcli`, for scripted runs.
-- Ground finer than a cell, down to points 1 m apart or less, made up from the simulated cells and the same for the same seed. Lakes and the sea are level on it and their shores follow it. The 3D view draws it near the camera and sharpens each place as its ground is made, also while a run plays, and a switch turns it off; `lmcli` writes it as heights and pictures.
-- A scripted run of the app's main paths in its real window (`landmotun --smoke`).
-- Checksummed snapshots (`.lmsnap`), 16-bit heightmap export and PNG previews.
-- Multithreaded, with results that don't depend on the number of threads.
-
-## Screenshots
-
-![The app in 3D, with its settings panel](docs/images/app-3d.jpg)
-
-*The app: view and river controls, run controls, probe and settings on the left.*
-
-### Overlays
-
-The 2D map's overlays, all of the same world after 500 000 years.
-
-| **rivers** | **log drainage area** |
-|---|---|
-| ![Terrain map with its rivers drawn in blue](docs/images/map-eroded.jpg) | ![Map coloured by the logarithm of drainage area, showing river networks](docs/images/drainage-area.jpg) |
-| Rivers draining at least 1 km², over the ground's colours. | From purple (one cell) to yellow (the largest rivers). |
-| **uplift factor** | **sediment** |
-| ![Map of the uplift factor, high inland and falling to zero at the first coasts](docs/images/overlay-uplift.jpg) | ![Map of sediment thickness, thick in the filled lowlands and along valley floors](docs/images/overlay-sediment.jpg) |
-| Where the land rises: from 0 (purple) at the starting coast to the full rate (yellow) inland. | Thickness on a log scale, from 1 cm or less (purple) to 100 m or more (yellow). |
-| **rock hardness** | |
-| ![Map of hard and soft rock, showing the bands where tilted, folded layers meet the surface](docs/images/overlay-hardness.jpg) | |
-| Hard (yellow) or soft (purple) rock at the surface, also under sediment and water. | |
+[Install](#install) · [Quick start](#quick-start) · [Features](#features) · [App](#using-the-app) · [Command line](#using-the-command-line) · [Python](#driving-a-world-from-python) · [Configuration](#configuration) · [Accuracy and limits](#accuracy-and-limits) · [Development](#development) · [Roadmap](#roadmap)
 
 ## Install
 
-Tested only on Linux (Wayland, Intel Iris Xe, Mesa).
+Testing has been limited to Linux with Wayland, Intel Iris Xe graphics and Mesa. The default world uses seed 1 and has 512 × 512 cells, each 100 m across. For bigger worlds, [check memory and disk use](#memory-and-disk) before choosing a grid.
 
-**You need**
-- GCC 13 or another C++20 compiler (only GCC 13 is tested)
-- CMake 3.28 or newer (only 4.2 is tested), and Ninja
-- For the app: a GPU and driver with OpenGL 4.6
-- For the tests and analysis scripts: Python 3.12 with `venv`
-- An internet connection for the first configure, which downloads SDL3, Dear ImGui and Catch2
+- Build with a C++20 compiler, CMake 3.28 or newer and Ninja. Only GCC 13 and CMake 4.2 have been tested.
+- The interactive app needs a GPU and driver supporting OpenGL 4.6. `lmcli` runs without a window.
+- Tests and analysis scripts use Python 3.12 with `venv`.
+- The first configure needs internet access to fetch SDL3, Dear ImGui and Catch2. Install the development headers first. SDL silently omits backends whose headers it can't find.
 
-**1. System packages** (Ubuntu-style names)
+On Ubuntu-style distributions, install these packages.
 
 ```sh
 sudo apt install git g++ cmake ninja-build pkg-config python3-venv \
@@ -99,77 +35,140 @@ sudo apt install git g++ cmake ninja-build pkg-config python3-venv \
   libibus-1.0-dev
 ```
 
-Install these before the first configure: SDL silently leaves out a backend whose headers are missing.
-
-**2. Get the code and build**
+Clone the private repository with an account that has access, then build both programs.
 
 ```sh
-git clone https://github.com/eliashauksson/landmotun.git   # private repository: needs access
+git clone https://github.com/eliashauksson/landmotun.git
 cd landmotun
 cmake --preset release
 cmake --build --preset release
 ```
 
-The programs end up in `build/release/bin/`. On Linux they ask the system for transparent huge pages for large arrays, which makes a step at 4096² faster where `/sys/kernel/mm/transparent_hugepage/enabled` is `madvise` or `always`; with `never` they run as before, only slower.
-
 ## Quick start
 
-Open the app, then press **Play** and switch to 3D with `V`:
+Run these examples from the project root. For a first look, start the app, press **Play**, then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default.
 
 ```sh
 build/release/bin/landmotun
 ```
 
-Or simulate 500 000 years without a window, then open the result:
+To reach the age shown above in one run, simulate without a window, then start the app and press **Load**. The snapshot is already at the default path.
 
 ```sh
 build/release/bin/lmcli run configs/default.toml --years 500000 --save out/world.lmsnap
-build/release/bin/landmotun      # then press Load; out/world.lmsnap is the default path
+build/release/bin/landmotun
 ```
+
+## Features
+
+**Follow the water.** Choose the map width, cell counts and which edges drain. The same settings and seed give the same terrain. The model fills depressions to their spills and routes water across the filled surface to the sea or an outlet. Each flowing cell sends its water to one of eight neighbours (D8). Its drainage area includes the cell itself and every cell upstream. Multiply that area by the uniform rainfall rate to get discharge, the volume of water passing through per unit time. A water ledger checks the balance.
+
+**Follow the rock.** Uplift raises the land and some shallow seabed. Rivers cut down through tilted, folded layers, more slowly in hard rock. The model solves the stream power law implicitly, using drainage area and slope. On hillsides, soil creeps downhill by linear diffusion. Hillsides above their material's slope limit collapse and debris runs downhill and settles as sediment. Hard rock can stand steeper than soft rock or loose debris.
+
+By default, drainage area separates river cells from hillsides. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material and deltas grow around river mouths. A rock ledger accounts for inputs and losses within a stated rounding limit.
+
+**Try the experimental rules.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **off by default**. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
+
+**Repeat a run.** The multithreaded C++20 engine implements its own noise, routing, erosion, diffusion and 3D maths. Results are independent of thread count. The app runs the simulation on a separate thread. Both programs use checksummed `.lmsnap` files, and independent Python implementations check the numerics.
 
 ## Using the app
 
-```
+```text
 landmotun [--config <file>] [--play] [--check-shading] [--smoke]
           [--frame-times] [--allow-software-renderer] [--help]
 ```
 
-| Option | Does |
+| Option | Effect |
 |---|---|
-| `--config <file>` | Terrain config to show (default: `configs/default.toml`) |
-| `--play` | Start stepping the map at once |
-| `--check-shading` | Compare the map and 3D shaders, drawn offscreen, with the same pictures made on the CPU, and exit (status 1 if they differ) |
-| `--smoke` | Run the app's main paths in its window and exit (see Development) |
-| `--frame-times` | Draw the map in 3D from fixed cameras, print how long a frame takes and how fast the map plays, and exit (see Development) |
-| `--allow-software-renderer` | Run even if OpenGL is drawn on the CPU |
+| `--config <file>` | Start from this terrain config. The default is `configs/default.toml`. |
+| `--play` | Start the simulation immediately. |
+| `--allow-software-renderer` | Allow OpenGL rendering on the CPU. |
+| `--check-shading` | Compare offscreen map and 3D shader images with CPU references, allowing a difference of 1 per colour channel on a 0–255 scale. Exit with status 1 on failure. |
+| `--smoke` | Exercise the app in its window and exit. Incompatible with `--play`, `--check-shading` and `--frame-times`. |
+| `--frame-times` | Measure 3D drawing and playback from fixed cameras and exit. See [Development](#development) for both performance and smoke checks. |
+| `--help` | Print usage and exit. |
 
-| Control | Action |
+### Screenshots
+
+![3D landscape with view, river and run controls, probe and settings in the left panel](docs/images/app-3d.jpg)
+
+### Controls
+
+| Input | Action |
 |---|---|
 | `V` | Switch between 2D and 3D |
 | `Home` | Fit the map to the window |
-| `F12` | Save a screenshot, without the panel, to `out/screenshots/` |
-| `F1` | Open or close the settings help |
-| 2D: drag, wheel, hover | Pan, zoom, probe a cell |
-| 3D: drag, right-drag, wheel | Orbit, pan, zoom |
+| `F12` | Save the view without the panel in `out/screenshots/` |
+| `F1` | Toggle settings help. Hover over `(?)` for individual settings. |
+| 2D drag, wheel, hover | Pan, zoom up to 256 pixels per cell, probe a cell |
+| 3D drag, right-drag, wheel | Orbit, pan, zoom as close as 50 m |
 
-The panel also has **Generate** (make a new map from the settings), **Save**, **Load**, **Browse...** and **Export**. **Browse...** opens the desktop's file dialog and loads the snapshot picked there; it needs an XDG desktop portal, or `zenity`. While typing in the **snapshot** field, a list shows the folders and `.lmsnap` files that fit: `Tab` completes as far as they agree, and a click takes one. Relative paths are from the folder the app was started in, and `~` is not expanded. Changing the uplift or rain field does not affect an existing world until you press **Apply uplift** or **Apply rain**; the two fade settings shape the uplift map of a *new* world only, and Apply uplift changes the rate, not the map. The overlay combo's **uplift factor** shows the map in 2D, and the probe gives the factor and the rate of the cell; **sediment** shows the thickness of the sediment, from 1 cm to 100 m on a log scale; **rock hardness** shows in 2D where the rock at the surface is hard (yellow) or soft (purple), also under sediment and water, and the probe gives the cell's rock and its factor on `k`. The geology settings shape a *new* world only. In 3D, **Detail between cells** chooses between the made-up ground finer than a cell and the simulated cells alone, and the line above it says how fine the ground on screen is. The **look** buttons choose how wide 3D draws rivers: **scenic**, with which the app starts, or **accurate**. The lower right corner says when heights are exaggerated or rivers scenic, and so does a screenshot's file name (`-ve2.0`, `-scenic`); the scenic look's least line that stands for a thin river (Accuracy and limits) is not announced. **Play** and **Step** are refused while any settings section is invalid.
+`V`, `Home` and `F12` are inactive while a text field takes input. `F1` still works.
+
+The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. Set **vertical exaggeration** to 1× for true scale or leave it at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. The line above the switch shows the current spacing. Turn it off to see just the simulation grid.
+
+Under **look**, choose **accurate** for estimated river widths or **scenic** (the default) to see distant streams. Rivers grow wider and darker as tributaries join. The lower right corner flags scenic rivers and exaggerated heights. Screenshot names record them too (`-scenic`, `-ve2.0`). The [minimum scenic line width](#river-widths-and-channels) has no separate warning.
+
+### Overlays
+
+These 2D views show the same world at 500 000 years. Choose a layer under **overlay**. **Show sea and lakes** toggles water in 2D. In 3D, water stays on and only the **rivers** overlay carries over. Hover on the 2D map to read bedrock elevation, sediment thickness, uplift factor and rate, rock type and its multiplier on `k`, and valley floor width.
+
+| Rivers | Log drainage area |
+|---|---|
+| ![Blue rivers over terrain colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
+| Blue lines mark rivers draining at least 1 km². | Purple marks one cell, yellow the largest rivers. |
+| **Uplift factor** | **Sediment** |
+| ![Uplift fading from yellow inland to purple offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
+| Yellow is full uplift, purple zero. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
+| **Rock hardness** | |
+| ![Folded bands of hard and soft rock](docs/images/overlay-hardness.jpg) | |
+| Yellow marks hard rock and purple soft rock at the top of the bedrock, even under sediment or water. | |
+
+### Changing a world
+
+- **Generate** makes a new map from the panel. Geology and the two uplift fade distances only shape a new world.
+- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation.
+- To change an existing world's rates, edit the fields and press **Apply uplift** or **Apply rain**. Each queues a change for the next step, even during playback. The uplift map stays fixed.
+
+### Files
+
+**Save** and **Load** use the **snapshot** field. Relative paths start in the launch directory and `~` stays literal. Type to list matching folders and `.lmsnap` files. `Tab` completes the common prefix, or click a match. Listing a huge directory or a stalled network mount can freeze the app. **Browse...** loads the file you pick in the desktop dialog, which needs an XDG desktop portal or `zenity`.
+
+**Export** writes the same files as `lmcli generate` to the export folder (initially `out/export`). If sediment is present, it also writes its thickness to `sediment.pgm` with `sediment.toml`. The heightmap is now `ground.pgm`. Any older `bedrock.pgm` in the folder stays untouched.
 
 ## Using the command line
 
-| Command | Does |
+The release build puts both programs in `build/release/bin/`. Run `build/release/bin/lmcli --help` for the full command list. Give options in the order shown.
+
+```text
+lmcli generate <config> --out <dir> [--save]
+lmcli route <config> [--heights <file>] [--save <file> [--routing]]
+lmcli run <config> [--from <file>] --years N --save <file> [--command <time_yr> <name> <value>]... [--routing]
+lmcli info <file.lmsnap>
+lmcli tile <config> [--from <file>] --level L --x X --y Y --out <file>
+lmcli detail <config> [--from <file>] --level L --cells I0 J0 I1 J1 --out <dir>
+```
+
+| Command | Result |
 |---|---|
-| `lmcli generate <config> --out <dir> [--save]` | Generate terrain; write a 16-bit heightmap (`ground.pgm`), `hillshade.png`, `colour.png` and the config; `--save` adds a snapshot |
-| `lmcli route <config> [--heights <file>] [--save <file> [--routing]]` | Generate, route the water and print the water ledger and timings; `--heights` routes a ground from a file instead (raw float64 metres, `nx × ny`, south row first) |
-| `lmcli run <config> [--from <file>] --years N --save <file> [--command <time_yr> <name> <value>]... [--routing]` | Step a world `N` years on and print the rock ledger |
-| `lmcli tile <config> [--from <file>] --level L --x X --y Y --out <file>` | Write one tile of 33 × 33 points of the ground between the cells (raw float64 metres, south row first). Level `L` (-1 to -14) has `2^-L` points per cell |
-| `lmcli detail <config> [--from <file>] --level L --cells I0 J0 I1 J1 --out <dir>` | Pictures of that ground between two cells' centres (`ground.pgm`, `hillshade.png`, `colour.png`), how far it is off the cells' heights, figures of its shores and river channels, and the time a tile takes |
-| `lmcli info <file.lmsnap>` | Verify a snapshot and list its contents |
+| `generate` | Initial terrain as a 16-bit `ground.pgm` with `ground.toml`, PNG previews (`hillshade.png` and `colour.png`) and `config.toml`. Add `--save` for `world.lmsnap`. |
+| `route` | Water ledger and stage timings for generated terrain or an `nx × ny` grid supplied with `--heights`. A saved snapshot includes drainage area, discharge and lake depth. |
+| `run` | Snapshot and rock ledger after another `N` years. Choose a whole number of `[time] dt_yr` steps. |
+| `info` | Check the snapshot checksums and list its contents. |
+| `tile` | One raw tile of 33 × 33 ground heights. Tile (0, 0) starts at the southwest cell centre. |
+| `detail` | `ground.pgm`, `ground.toml`, `hillshade.png` and `colour.png` from cell centre (I0, J0) to (I1, J1), with water at its surface level. Reports height deviations, shore and channel measurements and time per tile. |
 
-Give the options in the order shown. `N` must be a whole number of `[time] dt_yr` steps. With `--from`, the ground, time, uplift, rain and the uplift map come from the snapshot, as do the rock layers, and `[terrain]`, `[climate]`, `[uplift]` and `[geology]` in the config do not change them. `--routing` also saves the routing fields.
+`--routing` adds the filled surface, routing surface and receivers. On `run` it also adds the drainage and lake fields for the final terrain.
 
-`--command` changes the uplift rate or the rain during a run (`<name>` is `uplift_m_per_yr` or `rain_m_per_yr`), and may be repeated. `<time_yr>` is the world's own time, which a snapshot carries, not counted from the start of this run. The change acts from the step boundary nearest to that time (the later one if half way), or at once if that time has passed. One that no step of the run reaches is an error, and nothing is saved. Commands are not saved in snapshots.
+Both `tile` and `detail` sample the invented ground between cells. Levels −1 to −14 give `2^(-L)` intervals per cell. For `detail` both indices must increase and the image must fit within 4096 points per side. Raw `tile` output and `route --heights` input use little-endian float64 metres without a header, south row first, west to east.
 
-`lmcli --help` describes every command and option. Examples:
+### Resume or change a run
+
+With `--from`, match `[map]` to the snapshot. The snapshot supplies terrain, time, layers, uplift map, uplift rate and rain. Editing `[terrain]`, `[geology]`, `[uplift]` or `[climate]` won't replace those values. The config supplies the boundaries and, for `run`, time step and process settings. See [Older snapshots](#older-snapshots) for exceptions.
+
+Repeat `--command` for each change. Set `<name>` to `uplift_m_per_yr` or `rain_m_per_yr` and give a nonnegative rate in m/yr. Give the year on the world's clock, including time elapsed before the snapshot. The change takes effect at the nearest step boundary, rounding a halfway time forward. Past changes apply immediately. If the chosen boundary falls at or beyond the end of the run, the run fails without saving. Snapshots store the resulting rates but no commands.
+
+Generate previews, run two successive segments, then inspect a patch and the final snapshot.
 
 ```sh
 build/release/bin/lmcli generate configs/default.toml --out out/export
@@ -181,82 +180,247 @@ build/release/bin/lmcli info out/b.lmsnap
 
 ## Driving a world from Python
 
-There are no Python bindings: a script starts `lmcli` and reads the snapshot files with `tools/python/lmio.py`. `tools/python/drive_world.py` does this from start to end. It makes a world, steps it in three parts of five steps, doubles the uplift rate and then halves the rain, prints the fields and rock ledger after each part, and checks that the result is, byte for byte, that of one `lmcli run` with the same changes. After a release build:
+After a release build, set up the Python environment.
 
 ```sh
-tools/.venv/bin/python tools/python/drive_world.py   # files go to out/drive/
+python3 -m venv tools/.venv
+tools/.venv/bin/pip install -r tools/python/requirements.txt
 ```
 
-Its calls, for a config with `dt_yr = 1000`, uplift of 0.001 m/yr and 1 m/yr of rain:
+Run the example from the project root.
 
 ```sh
-lmcli generate configs/default.toml --out out/drive/t0 --save
-lmcli run configs/default.toml --from out/drive/t0/world.lmsnap --years 5000 --save out/drive/t1.lmsnap
-lmcli run configs/default.toml --from out/drive/t1.lmsnap --years 5000 --save out/drive/t2.lmsnap --command 5000 uplift_m_per_yr 0.002
-lmcli run configs/default.toml --from out/drive/t2.lmsnap --years 5000 --save out/drive/t3.lmsnap --command 10000 rain_m_per_yr 0.5
+tools/.venv/bin/python tools/python/drive_world.py
 ```
+
+There are no Python bindings or ground editing controls. `tools/python/drive_world.py` starts `lmcli` and reads snapshots with `tools/python/lmio.py`. It runs three segments of five steps, doubling uplift for the second and halving rain for the third. It writes files in `out/drive/`. After each segment it summarises the snapshot fields and reports uplift and export from the rock ledger printed by `lmcli run`. It checks the final snapshot byte for byte against a single run with the same commands.
+
+These equivalent commands use the defaults of `dt_yr = 1000`, 0.001 m/yr uplift and 1 m/yr rain.
+
+```sh
+build/release/bin/lmcli generate configs/default.toml --out out/drive/t0 --save
+build/release/bin/lmcli run configs/default.toml --from out/drive/t0/world.lmsnap --years 5000 --save out/drive/t1.lmsnap
+build/release/bin/lmcli run configs/default.toml --from out/drive/t1.lmsnap --years 5000 --save out/drive/t2.lmsnap --command 5000 uplift_m_per_yr 0.002
+build/release/bin/lmcli run configs/default.toml --from out/drive/t2.lmsnap --years 5000 --save out/drive/t3.lmsnap --command 10000 rain_m_per_yr 0.5
+```
+
+Read the last world from the project root with the virtual environment's Python.
 
 ```python
-import lmio  # in tools/python
+import sys
+sys.path.insert(0, "tools/python")
+import lmio
 
 world = lmio.read_snapshot("out/drive/t3.lmsnap")
 ground = world.fields["bedrock"] + world.fields["sediment"]  # [j, i], south row first
 rain = world.scalars["rain_m_per_yr"]
 ```
 
-The ground cannot be edited yet. The rock ledger is read from what `lmcli run` prints.
-
 ## Configuration
 
-A map and its processes are described by a small TOML file. Copy [`configs/default.toml`](configs/default.toml), which has comments explaining the settings, and edit it. Every key is required and unknown keys are errors, so an older config needs what it lacks added from the default: a `[delta]` section if written before deltas, `[erosion] k_sediment` and `g_sediment` if written before sediment had its own, a `[geology]` section if written before rock layers, a `[landslides]` section if written before landslides, `[delta] roughness` if written before rough deltas, `[erosion] channel_area_m2` (0 is off) if written before rivers had their own cells, `[delta] kept_share` (1 keeps all, as before) if written before the sea let a share go, and `[delta] lake_topset_slope` and `[erosion] gravel_scale_m` (0 is off for both) if written before fans in lakes and gravel on river beds, and a `[valley_floors]` section (both rates 0 is off) if written before valley floors. **Export** writes the same files as `lmcli generate`, and `sediment.pgm` (the sediment's thickness) once there is sediment. The height map was `bedrock.pgm` before; an old one left in the export folder is not updated.
+Copy the annotated [default TOML file](configs/default.toml) and edit it. Every key is required. Unknown keys are errors.
 
-| Section | Sets |
+| Section | What to set |
 |---|---|
-| `[map]` | Width and cell counts |
-| `[terrain]` | Seed, wavelength, relief and noise octaves |
-| `[boundary]` | `outlet` or `closed` for each edge; at least one outlet |
-| `[climate]` | Rain |
-| `[time]` | Length of a time step |
-| `[uplift]` | Uplift rate, and the widths of the fade of the uplift map (inland and offshore of the coast) |
-| `[erosion]` | Stream power `m` and `n`; erodibility `k` and deposition `g` of bedrock, `k_sediment` and `g_sediment` of sediment; `channel_area_m2`, the drainage area from which a cell is a river's (0 for no such split); `gravel_scale_m`, how thick the gravel on river beds gets (0 for none; it needs river cells and `g` or `g_sediment` above 0) |
-| `[valley_floors]` | How fast rivers widen their valley floors in soft and in hard rock (both 0 for no floors; they need river cells and `g` or `g_sediment` above 0), and how wide a floor gets on open ground |
-| `[hillslope]` | Soil creep diffusivity |
-| `[delta]` | The slopes of a delta's top and front, how uneven it is laid down (`roughness = 0` for smooth), the share of a river's load that stays at its mouth (`kept_share`), and the slope of the fans that rivers build into lakes (`lake_topset_slope = 0` fills lakes level; it needs river cells and `g` or `g_sediment` above 0) |
-| `[landslides]` | The steepest slope that sediment, soft rock and hard rock stand at (`sediment_slope = 0` for no landslides) |
-| `[geology]` | Layers of hard and soft rock: thickness, share that is hard, its factor on `k`, dip and folds (`hard_fraction = 0` for uniform rock) |
+| `[map]` | `width_m` and cell counts `nx` and `ny`, 2 to 16384 per side. Square cells have side `width_m / nx`. |
+| `[terrain]` | `seed`, `base_wavelength_m`, `relief_m` and `octaves` of fractal gradient noise. `lacunarity` and `gain` control how wavelength and amplitude change between octaves. |
+| `[boundary]` | `outlet` or `closed` for `west`, `east`, `south` and `north`. Leave at least one outlet. |
+| `[climate]` | Uniform `rain_m_per_yr`. All rain runs off. |
+| `[time]` | Years per step (`dt_yr`). |
+| `[uplift]` | `rate_m_per_yr`, `fade_inland_m` and `fade_offshore_m` relative to the initial coast. |
+| `[geology]` | `layer_thickness_m`, the hard rock multiplier on `k` (`hard_k_factor`), `dip_deg`, `dip_direction_deg`, `fold_amplitude_m` and `fold_wavelength_m`. Set the hard share `hard_fraction` to 0 for uniform rock. |
+| `[erosion]` | Area exponent `m` and slope exponent `n` (0.5 to 4), material coefficients, river threshold and gravel scale. |
+| `[hillslope]` | Soil creep diffusivity in `diffusivity_m2_per_yr`. |
+| `[landslides]` | Limiting slopes `sediment_slope`, `soft_rock_slope` and `hard_rock_slope`. `sediment_slope = 0` disables slides. |
+| `[delta]` | `topset_slope` for the gentle top, `foreset_slope` for the steeper front, `roughness` (0 for smooth), `kept_share` at river mouths and `lake_topset_slope` for lake fans. |
+| `[valley_floors]` | Widening rates in soft and hard rock and the open-ground width in full river depths (`belt_depths`). |
+
+### River settings that work together
+
+In `[erosion]`, `k` and `g` control how easily bedrock erodes and how much rivers deposit on land (Yuan et al. 2019). Sediment has its own `k_sediment` and `g_sediment`. Its default erodibility is twice the soft rock value. Both deposition coefficients start at zero.
+
+With erosion active and `channel_area_m2` positive, dry cells outside the outlets become river cells when their drainage area reaches that threshold. Only rivers cut there. Creep and landslides shape the remaining hillsides. Set the threshold to 0 to let all three processes act on the same dry cells. The app's **river threshold** only controls which rivers you see.
+
+For rivers to deposit material from hillsides as well as material they erode themselves, use **a positive river threshold, at least one positive erodibility and at least one positive deposition coefficient**. These are also prerequisites for all three options below.
+
+| Option | When it acts |
+|---|---|
+| Lake fans | `[delta] lake_topset_slope` of at least `1e-6` builds sloping fans from inlets. Smaller values, including 0, leave a level bed on filling. |
+| Gravel | `[erosion] gravel_scale_m` of at least 0.01 m lets a downcutting river retain a thin sediment cover and erode rock beneath it. It requires positive `k_sediment`. Smaller scales count as 0. |
+| [Valley floors](docs/models/valley-floors.md) | Set `soft_rate_per_yr` and `hard_rate_per_yr` both positive to widen floors, both zero to disable widening. Each river cell draining at least 1 km² tracks floor width as the river wears back its valley walls. Fast downcutting limits the width. When the stored width exceeds one cell, the river can lower neighbouring cells in the next step even if they drain less than `channel_area_m2`. Disabling floors preserves existing widths. |
+
+**Upgrading a config.** Copy missing sections from the default, including `[delta]`, `[geology]`, `[landslides]` and `[valley_floors]`. Check older `[erosion]` sections for `k_sediment`, `g_sediment`, `channel_area_m2` and `gravel_scale_m`, and older `[delta]` sections for `roughness`, `kept_share` and `lake_topset_slope`. Use `kept_share = 1` for the former behaviour of sending the entire load to the delta.
+
+## Accuracy and limits
+
+For heights and sediment, read the cell probe or snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. Zooming in adds visual detail without increasing simulation resolution.
+
+### Choosing a cell size and time step
+
+The [calibration study](docs/studies/af2-values.md) set erosion, creep and channel parameters together to approach measured river and hillside slopes at 100 and 200 m while limiting sensitivity to grid size. Channels are near the gentle end of the measured range. Hillsides match at 100 m and are too steep at 200 m. Real terrain has many more closed depressions.
+
+- **Mean height.** Once steady, halving cell size from 200 down to 25 m changes mean height by 1 to 4 % per halving. Changing seed makes about a 10 % difference. The study used seeds 1 to 3 at 200 to 50 m over 5 million years (5 Myr). The 25 m comparison reached 2 Myr on seed 1.
+- **Local slopes.** Small rivers cut progressively less than expected on finer grids, about 10 % too little at 50 m. At 25 m, large rivers develop short steep steps.
+- **Coarse grids.** At 224 m or more, even one cell exceeds the default 50 000 m² channel threshold. Every eligible dry cell becomes a river cell, leaving creep and landslides nothing to do. Raise `channel_area_m2` or set it to 0.
+- **Time.** In 5 Myr runs on seed 1 at 100 and 200 m, steps of 250 to 1000 years gave similar heights. Steps of 2000 and 5000 years gave land 3 to 4 % lower than the 1000-year baseline. With the default step the landscape is nearly steady at 1 Myr. Rock export balances uplift from about 1.5 Myr.
+
+### What controls erosion
+
+The river law uses drainage area. Rain changes discharge without directly changing that law. With valley floors enabled, discharge also sets river width and depth, so rain can change which neighbouring cells rivers erode.
+
+Bedrock and sediment remain separate. Creep and, by default, rivers remove sediment first. A river can cut through several materials in one step at their individual erodibilities. Its deposition coefficient stays fixed for the step, interpolated from the initial cover between bare bedrock and 1 m of sediment, then held at the sediment value. The 1 m transition and the default twofold erodibility ratio have no source.
+
+With deposition and no gravel rule, the solver estimates how far it cuts into successive materials once, ignoring deposition during that estimate. Large `g` with long steps can cause the solver to refuse a run. Before S53, hillside material bypassed river deposition, so `g` had less effect than intended. The calibration above didn't test deposition with the revised load. The [later experiments](#rivers-on-plains-and-valley-floors) changed erodibilities too.
+
+Rock consists of synthetic hard and soft layers without faults. Landslides use the rock exposed at the start of the step. They respond to slopes between neighbours, regardless of face height, with no rainfall or earthquake trigger. The default limits have no source and are much gentler than real rock faces because a 100 m cell hides individual cliffs.
+
+Larger cells make the same limits less effective. Debris runout depends on the number of cells crossed, so the distance varies with grid size. Slides move little rock at 100 m and more on finer grids. Underwater slopes in lakes and seas have no limit. Creep still wears down cliffs. Its strength far exceeds field measurements because it also represents unresolved gullies and slides.
+
+### Lakes, coasts and boundaries
+
+**Lakes.** A lake retains river sediment, creep and landslide debris up to its remaining volume. Excess river load continues through the spill. Excess material delivered directly by creep or slides leaves the system. Creep from shore into a lake fills it, but creep from lake cells onto shore doesn't subtract from the lake. Two spills at exactly the same height can divide a lake into two groups, each filling within its own cells and volume.
+
+Submerged lake cells never erode. With level filling and an unchanged spill, the bed becomes dry and eligible for erosion on the step after it fills. Changes to the spill during the step can delay that transition. Fans can also leave a rounding error's worth of water for another step. Small pits can appear and disappear on the flat bed, diverting the downstream river from step to step. Deltas don't fix this. The views hide lake depths below 0.5 m. Maps with lakes give different heights from milestone 3.
+
+**Deltas.** The model places sediment geometrically, with no waves, currents or compaction. The default front slope has no source. By default half the incoming material bypasses each mouth and leaves the map, as fine mud can on real coasts. Real coasts retain a quarter to four fifths. Material reaching an outlet edge, landing there during delta formation or left over when a delta runs out of sea also leaves.
+
+The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20 % after 100 000 years, 3 % after 500 000 and almost nothing after 600 000. Real coasts can subside. No ground here undergoes tectonic subsidence.
+
+**Uplift.** The initial coastline fixes the uplift map for the entire run. By default uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
+
+**Edges.** Dry outlet cells never rise. A steep wall can develop beside them, and land within a few kilometres of an edge remains somewhat lower and steeper than it would be inland. The 3D view hides the outermost 1 km on each side, capped at 1/32 of the shorter side. The 2D map and files include the full grid.
+
+### Rivers on plains and valley floors
+
+On plains built by deltas, [rivers run side by side](docs/studies/s39-plains.md) much more than on measured plains. Uneven deposits make rivers wind. In the [roughness experiments](docs/studies/s41-experiments.md), `[delta] roughness` broke up most long straight lines. Some remain and the rivers still fail to merge.
+
+The following studies added one rule at a time. Each used 1024² cells of 100 m (102.4 km across), seeds 1, 2 and 3, and 1000-year steps to 500 000 years. Other grids and step lengths below use seed 1. The straightness measure counts river cells draining at least 10 km² on straight runs of 1 km or more.
+
+**[River deposition](docs/studies/s53-load.md).** Rivers can keep building the plains they cross. Without gravel, steady river slopes increase by a factor of `(1 + g)^(1/n)` where the hillsides deliver all their uplift to the rivers. At `g = 1`, `g_sediment = 1` and `n = 1`, the study preserved steepness by doubling `k` and `k_sediment` to `2.5e-5` and `5e-5`.
+
+| River cells on dead straight reaches of low ground that was never a lake, excluding level ground | Seed 1 | Seed 2 | Seed 3 |
+|---|---|---|---|
+| Default | 3.5 % | 8.0 % | 6.1 % |
+| With deposition and doubled erodibilities | 3.6 % | 2.8 % | 3.2 % |
+
+Two worlds improved. The benefit was larger at 50 m and disappeared at 200 m. On level beds of filled lakes the rivers built straight dams one cell wide, mostly under half a metre high, with shallow water between them.
+
+**[Fans at lake inlets](docs/studies/s54-lakes.md).** Adding `lake_topset_slope = 0.001` eliminated straight dams of 1 km or more in these runs. On dried lake beds the share of river cells on straight reaches averaged 0.7 to 1.9 % over time across the three seeds, down from 6.1 to 16.0 % with level filling. At 200 m it was still 18 %. Shallow pools persist between fans. Rivers still cross wide, partly filled lakes in straight lines.
+
+**[Gravel](docs/studies/s55-gravel.md).** The next study added `gravel_scale_m = 1` m and set `k = 1.875e-5` and `k_sediment = 3.75e-5`. Rivers draining at least 10 km² and steep enough to braid had median gravel thicknesses of 0.35 to 0.42 m, about 0.5 m over soft rock and 0.25 to 0.29 m over hard rock. Published model tests supplied the scale. No field measurement was found. One thickness represents the entire cell however narrow the river. Straight reaches became more common on low ground.
+
+**[Valley floors](docs/studies/s56-floors.md).** The S56 study added `soft_rate_per_yr = 3.4e-10`, `hard_rate_per_yr = 1.2e-10` and `belt_depths = 321`. Among river cells in valleys draining 100 to 300 km², 45 to 58 % had a stored floor width of at least 100 m, close to the share on real land. Assigning narrower floors to hard rock is an assumption. Widths vary too little along rivers. Steps of 5000 years narrowed floors by about a quarter. The ground generally shows a floor only beyond about two cells in width. Use the probe for narrower floors.
+
+### Reading the 3D surface
+
+**Distance.** With 100 m cells and a 1200-pixel-high view, the renderer shows every cell within about 50 km. Farther out it samples every second cell, then every fourth and so on to keep the spacing around 2 to 4 pixels. It takes individual heights without averaging, so small islands and peaks can disappear.
+
+**Between cells.** The renderer fits a smooth surface near the cell heights. It follows simulated flow and adds noise whose roughness has no source. As drainage area increases through roughly 0.05 to 0.5 km², valleys increasingly follow straight links between cell centres. That leaves small valleys with just eight directions. Elsewhere the surface rounds off over about a cell.
+
+A cell's mean drawn height needn't equal its simulated height. After 100 000 years on the default map, the root-mean-square discrepancy was 3 m and the maximum 32 m (detail level −4, dry cells without shoreline adjustments). Ridges and deep valleys showed the largest differences. Beside land, water hides an artificially shallow bed that keeps flat land beside deep water looking flat. In the shoreline study, land still appeared up to about 3 m above surrounding dry cells (level −3, six seeds at 25 000, 50 000 and 100 000 years).
+
+**Shores.** Lakes and sea have level surfaces. Their shores follow the finer ground, with water extending at most half a cell beyond wet cells and land at most half a cell beyond dry cells. To enforce this the renderer raises or lowers terrain to water level. At level −4 on the default map it adjusted 8 % of dry shoreline cells at generation and 7 % after 100 000 years, by a few centimetres averaged over a cell.
+
+Flat river mouths can show ragged coasts, small square-cornered islands and even a dry strip across the mouth. Where the renderer holds terrain at water level, noise shapes the shoreline. Lakes can look slightly smaller than their cells there and distant shores angular. On steep banks the water can stop short by less than one interval between drawn points.
+
+### River widths and channels
+
+Estimated width in metres is `7.2 × √Q` for mean discharge `Q` in m³/s. [Real widths](docs/research/s46e-river-width.md) scatter by about a factor of 2 around this law. Below about 1 m³/s, which includes most rivers here, the estimate is an extrapolation.
+
+- **Accurate** tints a pixel in proportion to the fraction covered by a narrow stream. Most streams fade out at a distance.
+- **Scenic** uses the same width factor close up and up to 10× at a distance. It gives thin rivers a symbolic line of 1.5 to 3 pixels until the view exceeds 1.2 cells per pixel. Farther out even that line shrinks and can break up.
+- Both cap width at 3.6 cells (360 m for 100 m cells, reached in scenic at full enlargement from 25 m³/s). Width changes in steps between cells. The renderer paints water directly onto the terrain. The line has no water surface or depth of its own. A broad line can cover valley sides at their foot and obscure smaller rivers.
+
+With detail on, nearby rivers draining at least 1 km² get channels along smoothed lines on dry ground. Width and depth come from discharge. The surface generally follows the simulated bed downhill and blends back into the valley sides within about a third of a cell. The curves, channel cross section and adjacent valley shape are invented. The bed can rise at the low sill where a channel meets a lake or the sea. Distant views and views with detail off omit these channels.
+
+### Older snapshots
+
+- The world retains its original rock layers. Snapshots predating layers have uniform rock. The app restores saved erosion and creep settings from a usable stored config.
+- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes uplift and rain from the panel and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
+- Before the sea began exporting a share, river mouths near the edge could develop towers kilometres high or rows of sand mounds. New steps avoid creating these, but creep and slides need time to lower existing mounds.
+
+### Memory and disk
+
+| Grid | Measured use and estimates |
+|---|---|
+| 4096² | About 6.5 GiB peak playing in 3D (a picture every 3 to 4 s), about 3.2 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
+| 16384² | Generation worked in 4 minutes at 18 GiB peak, with an 8.6 GB snapshot. Estimates for loading and stepping reach about 45 GiB, or about 78 GiB in the app. A machine with 31 GB can't step this map in memory. |
+
+Allow for these costs when comparing settings. The app keeps several copies of a world.
+
+- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their 2D-only overlays each take 4 bytes per cell on the GPU. Each playback picture uploads the uplift map again and recalculates surface hardness.
+- Landslides need another 8 bytes per cell during a step. At 4096², `lmcli` took about 10 % longer and peaked about 0.7 GiB higher with slides. Their effect on app memory hasn't been measured.
+- Deposition needs another 8 bytes per cell during erosion. Starting from a 200 000-year-old 4096² world, the [S53 run](docs/studies/s53-load.md) with both deposition coefficients set to 1 took about 11 % longer per step and `lmcli` peaked at 3.4 GiB instead of 3.2 GiB.
+- At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots (268 MB at 4096²). `lmcli run` then peaked near 3.6 GiB.
+
+On Linux both programs request transparent huge pages for large arrays. At 4096² this speeds up a step when `/sys/kernel/mm/transparent_hugepage/enabled` is set to `madvise` or `always`. With `never` they still run, more slowly.
+
+### Drawing and playback speed
+
+**Moving the camera.** Detail takes 143 MB of graphics memory. After a jump the ground appears coarse first and the last tiles arrive after about a second. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
+
+**Playing close to the ground.** The app rebuilds detail for every new simulation picture. This slows the run, reduces picture frequency and stalls the window longer per picture. If you move during that work, new areas initially look coarser. At a distance detail had no measurable cost. For maximum speed switch it off.
+
+| Intel Iris Xe laptop on mains, low camera | Detail on | Cells only |
+|---|---|---|
+| 512² steps per second | 7 | 12 |
+| 512² pictures per second | 1.2 | 12 |
+| 512² window stall per picture | 0.15 s | 0.02 s |
+| 4096² interval between pictures | 5.5 s | 4.8 s |
+
+At 4096² the step and water calculations dominate. For drawing alone in scenic mode on Intel Iris Xe at 4096² (1920 × 1200 pixels, on mains), two to five of eight measured cameras missed 60 frames per second (17 to 21 ms).
+
+For the process definitions read the model cards on [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md) and [valley floors](docs/models/valley-floors.md).
 
 ## Development
 
-```sh
-python3 -m venv tools/.venv
-tools/.venv/bin/pip install -r tools/python/requirements.txt
+Set up the [Python environment](#driving-a-world-from-python) first. The debug preset enables AddressSanitizer and UBSan and treats warnings as errors. Use `tsan` for ThreadSanitizer. CTest runs C++ tests and Python checks.
 
-cmake --preset debug            # AddressSanitizer and UBSan, warnings are errors
+```sh
+cmake --preset debug
 cmake --build --preset debug
-ctest --preset debug            # C++ tests and the Python checks
+ctest --preset debug
 ```
 
-There is also a `tsan` preset (ThreadSanitizer).
+### Check the app
 
-`landmotun --smoke` is a check of the app itself, which `ctest` does not run because it needs a window and a GPU. It opens the window and drives it with the app's own code: it generates a small map, plays, pauses, steps, saves, loads (and compares the loaded world with the saved one bit for bit), exports, completes the snapshot path with `Tab` and a click in its list, loads a file as if picked in the file dialog (which is not opened), and pushes keys (`V`, `F1`, `F12`, `Home`), the wheel and left and right drags into SDL's event queue, so the app's real input handling runs. It prints a line per check and exits with status 1 and the failing check's name if one fails. Its files go to `out/smoke/`. Run it after changing the app's input, panel or worker thread. It sees only that things run and that the views are what the view functions give, not how anything looks, and it does not click the panel's buttons (their actions are called directly). Keep the real mouse pointer out of the window while it runs; the run fails and says so if the pointer interferes.
+**The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-On KDE Plasma 6, `python3 tools/python/run_beside.py build/release/bin/landmotun --smoke` opens the window on the workspace of the terminal it is started from, whichever workspace is shown, and leaves the keyboard where it was. It works for any program and option; on other desktops the program runs as usual, with a warning.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, wheel events and both left and right drags through SDL's event queue. It calls panel actions directly without clicking the buttons. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
-`landmotun --frame-times` measures how fast the 3D view is drawn, from eight fixed cameras at 1920 × 1200 pixels, whatever the window's size, each with the cells alone and with the ground between them. Use the release build. It times the drawing alone, so a frame of the app takes longer. It also prints how many ground patches each camera draws, how many tiles of finer ground it needs and how long they take to arrive, and, for 16, 32 and 48 tiles a frame, how much of the ground is drawn coarser while the camera turns or zooms. Last it plays the map from two of the cameras, with and without the ground between the cells, for 12 pictures or a minute each, and prints the steps and pictures a second and how long the window stands still for a picture. On an Intel Iris Xe the slowest camera takes about 15 ms at 1024² and 21 ms at 4096², and 2 to 14 ms with the cells alone.
+On KDE Plasma 6 with `gdbus`, launch on the terminal's workspace even when viewing another workspace. When another workspace is visible, the window that had keyboard focus keeps it.
 
-`tools/python/speed_compare.py` compares two builds of `lmcli`: `bits` runs 16 cases with both and requires the same snapshots, reports and errors, and `times` runs both in turn and prints the median time of each stage, the peak memory and the page faults. `times` starts two of its cases from evolved worlds, which `worlds` makes once (about 25 minutes). Keep the older program somewhere first, such as `out/speed2/main/lmcli`:
+```sh
+python3 tools/python/run_beside.py build/release/bin/landmotun --smoke
+```
+
+The wrapper accepts any program and options. On other desktops it warns and runs the command normally.
+
+### Measure performance
+
+Use `build/release/bin/landmotun --frame-times` for eight fixed 3D cameras at 1920 × 1200 regardless of window size, in both river looks, with and without detail. Drawing alone takes less than a full app frame. On Intel Iris Xe the slowest camera took about 15 ms at 1024² and 21 ms at 4096². Cells alone took 2 to 14 ms.
+
+The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
+
+To compare `lmcli` builds, keep the older executable at the path below. Both builds must accept the current config keys.
 
 ```sh
 tools/.venv/bin/python tools/python/speed_compare.py bits --old out/speed2/main/lmcli --new build/release/bin/lmcli
 ```
 
-Plot a snapshot with:
+- `bits` compares 16 cases for matching snapshots, reports, errors and exit codes, ignoring writer version metadata, stage timings and `wrote` lines.
+- `worlds` with `--old` prepares two evolved starting worlds once (about 25 minutes).
+- `times` with `--old` and `--new` alternates builds and reports median stage times, peak memory and minor page faults. Two cases use those evolved worlds.
+
+### Inspect a snapshot and repeat studies
+
+Plot the bedrock from the quick start snapshot.
 
 ```sh
 tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
 ```
 
-The [sediment study, comparison with real land and river measures](docs/studies/s43-study.md) are made by (after a release build):
+These release-build commands run the [sediment, real-land and river comparisons](docs/studies/s43-study.md) with today's defaults. Historical results reflect the settings and code at the time. The first command runs many long simulations. The last two download elevation tiles under `out/`.
 
 ```sh
 tools/.venv/bin/python tools/python/study_sediment.py --out out/s43/sediment   # many long runs
@@ -264,64 +428,44 @@ tools/.venv/bin/python -I tools/python/compare_real_land.py --ours out/s43/sedim
 tools/.venv/bin/python -I tools/python/study_plains.py --out out/s43/plains
 ```
 
-The last two download elevation tiles to `out/`.
+- [Rivers on plains](docs/studies/s39-plains.md) uses `tools/.venv/bin/python -I tools/python/study_plains.py` (USGS elevation tiles, about 12 GB under `out/`).
+- [Valley baseline](docs/studies/s52-valleys.md) uses `tools/.venv/bin/python -I tools/python/study_valleys.py` for M4e's pass/fail check (three worlds, 13 GB under `out/`). Add `--spread` for other grids and time steps (27 GB more) or `--real` for real elevation tiles.
 
-The [study of hillslopes](docs/studies/s42-hillslopes.md) is made by `tools/.venv/bin/python -I tools/python/study_hillslopes.py --config <the default before AF2, from git show 94551e7:configs/default.toml>` (needs the elevation tiles of the comparison; about 8 GB under `out/`).
+For [hillslopes](docs/studies/s42-hillslopes.md) (about 8 GB) and [default calibration](docs/studies/af2-values.md) (about 30 GB), prepare `out/af2/base.toml` from the pre-AF2 default with `git show 94551e7:configs/default.toml`. Add `kept_share = 1.0` and `lake_topset_slope = 0.0` under `[delta]`, `gravel_scale_m = 0.0` under `[erosion]` and the `[valley_floors]` section from `configs/check-64.toml`. Reuse the comparison tiles above.
 
-The [study of today's default values](docs/studies/af2-values.md) is made by `tools/.venv/bin/python -I tools/python/study_values.py` (the same tiles; about 30 GB under `out/`; its text has the commands).
+```sh
+tools/.venv/bin/python -I tools/python/study_hillslopes.py --config out/af2/base.toml --dem out/s43/dem
+tools/.venv/bin/python -I tools/python/study_values.py --stage a --dem out/s43/dem
+```
 
-The [study of rivers on plains](docs/studies/s39-plains.md) is made by `tools/.venv/bin/python -I tools/python/study_plains.py`, which downloads USGS elevation tiles and writes about 12 GB under `out/`.
+Follow the calibration study for subsequent stages. The candidate plot also reads earlier snapshots under `out/accuracy` and `out/af1`.
 
-The [baseline for valley floors](docs/studies/s52-valleys.md), M4e's check with pass or fail, is made by `tools/.venv/bin/python -I tools/python/study_valleys.py` (three worlds, 13 GB under `out/`; `--spread` adds other cell sizes and time steps, 27 GB more, and `--real` the elevation tiles of real land).
+### Source guide
 
-| Path | Holds |
+| Path | Contents |
 |---|---|
-| `src/core`, `src/sim`, `src/io` | Engine libraries, with no window or graphics dependency |
-| `src/detail` | The ground finer than a cell, also with no graphics dependency |
-| `src/session` | The app's map and simulation thread, also with no graphics dependency |
+| `src/core`, `src/sim`, `src/io` | Engine libraries independent of graphics and windowing |
+| `src/detail`, `src/session` | Finer terrain and the app's map and simulation thread, also graphics-independent |
 | `src/render` | OpenGL views |
-| `apps/` | `landmotun` (app) and `lmcli` (command line) |
-| `tests/`, `tools/python/` | Tests, independent checks and analysis scripts |
-| `docs/models/` | One model card per process |
-| `docs/engine-api.md` | How the programs use the library, and what is stable |
-
-## Accuracy and limits
-
-- Results depend a little on cell size and time step ([study](docs/studies/af2-values.md)). Once the land is steady, the mean height changes by 1 to 4 % when the cells are halved, from 200 down to 25 m, where another seed changes it by about 10 %. But the smallest rivers cut less than they should on finer cells, about 10 % less at 50 m, and at 25 m large rivers have short steep steps. Cells of 224 m or more are too large for the split between rivers and hillsides: every cell is then a river's, and creep and landslides do nothing unless `channel_area_m2` is raised or set to 0. Steps of 2000 and 5000 years give land 3 to 4 % lower than 250 to 1000 years. A run of 1 Myr is nearly steady: it balances uplift from about 1.5 Myr. With deposition (`g` above 0) rivers deposit less than `g` says, and that was not studied with these values.
-- A world saved before the sea let a share go can hold towers, up to kilometres high, or rows of sand mounds at river mouths beside the map's edge. New steps make none, but landslides and creep take time to lower the mounds that are there.
-- The default erosion, creep and channel values were set so that river steepness and hillslopes come near real land at 100 and 200 m cells, and so that results change little with the cell size ([study](docs/studies/af2-values.md)). River channels are as steep as the gentlest real ones measured, hillslopes match at 100 m and are too steep at 200 m, and real land has many more closed depressions. Soil creep is far stronger than measured in the field, standing in for gullies and slides the cells cannot hold. A world saved earlier keeps the rock it was made with; loaded in the app it also keeps the erosion and creep values it was saved with.
-- On the plains where deltas filled the sea, rivers run side by side, unlike on the real plains measured ([study](docs/studies/s39-plains.md)). `[delta] roughness` breaks up most of their long straight lines, not all, and does not make them merge ([experiments](docs/studies/s41-experiments.md)).
-- Deposition by rivers (`g`) is on dry land; lakes keep what reaches them up to their volume, and the sea keeps a share of it as deltas. What reaches the map's edge is gone.
-- With `g` above 0 rivers go on building the plains they cross. On low ground that was never a lake, 3.6, 2.8 and 3.2 % of the river cells then lie on dead straight reaches in the three worlds measured at 100 m cells, against 3.5, 8.0 and 6.1 % without, so one of the three does not improve. At 50 m cells it helps more, at 200 m cells it does not help ([study](docs/studies/s53-load.md)). But on the level bed of a filled lake they build straight dams, one cell wide and mostly under half a metre high, with shallow water between them, unless `lake_topset_slope` is above 0. `g` makes rivers steeper, by `(1 + g)^(1/n)`; to keep today's steepness at `g = 1` and `n = 1`, double `k` and `k_sediment`.
-- Deltas are a geometric fill, with no waves, currents or compaction. Half of what reaches a river mouth leaves the map by default (`[delta] kept_share`; real coasts keep a quarter to four fifths), and so does what a delta puts on the cells of the map's edge or has no sea left for. The sea still fills, later: of the default map it is 20 % after 100 000 years, 3 % after 500 000 and nearly gone after 600 000 ([study](docs/studies/af3-coast.md)). Real coasts also sink, and ours do not. The foreset slope's default has no source.
-- The uplift map is made once, from the starting coast, and does not follow a coast that moves; the sea floor rises (by the map) where no river brings sediment, so coasts move out slowly and there is nowhere that sinks. The map is drawn in 2D only. A file saved before the map existed has none: its ground that is not base level rises at the rate and its sea does not. The map takes 8 more bytes a cell in a snapshot and in each copy of the world (the app keeps several), and 4 on the GPU; in the app it is uploaded to the GPU again with every picture of a run.
-- The 3D view does not show the outermost 1 km of the map (less on small maps: at most 1/32 of the shorter side). Dry land on an outlet edge never rises, so the land beside it ends in a steep wall. The 2D map and the files have all of it, and within a few kilometres of an edge the land is still somewhat lower and steeper than it would be without one.
-- The 3D view shows every cell near the camera (at 1200 pixels high and 100 m cells, within about 50 km) and every 2nd, 4th, 8th and so on further away, so that a step is about 2 to 4 pixels. Those are single cells, not averages, so small islands and peaks can be missing from a distance.
-- While a run plays, the ground between the cells is made anew for every picture, so in 3D close to the ground there are fewer pictures, the run is slower and the window stands still a little longer for each picture. On an Intel Iris Xe, low over the ground at 512², a run on a laptop on mains makes 7 steps a second and shows 1.2 pictures, against 12 of each with the cells alone, and stands still for 0.15 s a picture against 0.02 s; at 4096² a step and its water take so long that it matters less (a picture every 5.5 s against 4.8). From far away it costs nothing, and the switch gives the fastest run. If the camera moves while a picture is made, the ground that has come into view is coarser at first.
-- The ground between the cells is otherwise made while you look, in coarse steps first: after a jump the last of it takes about a second to arrive. Close to the ground a turn of up to 1 degree a frame keeps all of it. In faster turns and in a zoom the ground that comes into view is coarser until it is made, and so is some ground beside it: about a fifth of the ground patches at 2 degrees a frame, by one or two levels on average. Frames that make it take about 20 ms close to the ground. It takes 143 MB of graphics memory.
-- The ground between the cells is made up, not simulated: a smooth surface near the cells' heights that follows the simulated flow, with noise on top whose roughness has no source. Where water collects (from about 0.05 to 0.5 km² up) it runs straight from cell to cell, so small valleys run in eight directions only; elsewhere it is rounded over about a cell. No cell keeps its height as the mean of the ground drawn in it: after 100 000 years of the default map the mean is off by 3 m on average and up to 32 m, the most in deep valleys and on ridges. Under water beside land the bed is drawn shallower than it is in the simulation, where the water hides it, so that flat land beside deep water is drawn flat; land there can still be drawn up to about 3 m above the cells around it. A shore runs where that ground meets the water, but water stands at most half a cell outside the wet cells, and dry ground at most half a cell outside the dry ones. Where the ground alone would break that it is raised or lowered to the water: in 8 % of the dry cells beside water on a new default map and 7 % after 100 000 years, by a few centimetres on average over a cell. Where a river reaches the sea over flat land the coast is ragged, with small islands, some of them square-cornered, and a strip of dry land can lie across the mouth. There the shore runs on a line made up with noise, and the lake is drawn slightly smaller than its cells; from afar such a shore is angular. On very steep shores the water can end a little too early, by less than the distance between two points of the ground drawn. A snapshot from before the seed was saved gets the detail of seed 0.
-- The width of a river in 3D is 7.2 m times the square root of its mean discharge in m³/s ([sources](docs/research/s46e-river-width.md)). Real rivers scatter by about a factor of 2 around that, and below about 1 m³/s, where most rivers on these maps are, it is an extrapolation. In the accurate look a river thinner than a pixel only tints it, by the share of the pixel it covers, so from afar most rivers fade out. In the scenic look a river thinner than a line of 1.5 to 3 pixels is drawn as that line, so from afar its width is a symbol. None is drawn wider than 3.6 cells (360 m at 100 m cells, reached in the scenic look from 25 m³/s). The width steps from cell to cell. The river's water is this painted line, not a surface with a depth. Lines are painted on the ground, so a wide one also covers the foot of a valley's sides and narrower rivers beside it.
-- River channels are drawn, not simulated. Along each river of 1 km² and more the ground between the cells is moved to the river bed of the simulation, so that the river falls all the way down, and rises from there to the valley's sides within about a third of a cell. The curves of the line and the shape of the valley beside it are made up. A channel ends at a low sill where it meets a lake or the sea. From afar, and with **detail** off, there are no channels.
-- On the largest maps (4096²) two to five of the eight measured camera positions in the scenic look draw slower than 60 pictures a second on an Intel Iris Xe (17 to 21 ms).
-- Typing in the snapshot field reads that folder, so a very large folder or a hung network mount would stall the app.
-- A lake with two spills of exactly the same height fills as two lakes, each with its own cells and volume.
-- A filled lake leaves a flat bed in which small pits come and go, so the river below a vanished lake can switch course from step to step. Lakes shallower than 0.5 m are not drawn. Deltas do not change this.
-- With `lake_topset_slope` above 0 (0.001 in the study) rivers build sloping fans into lakes, and the straight dams are gone. Of the rivers on dried lakes 0.7 to 1.9 % are then dead straight in the three worlds measured at 100 m cells, against 6.1 to 16.0 % with level lakes; at 200 m cells it is still 18 %. Small shallow pools stay between the fans, and a wide lake that is still filling is crossed in straight lines ([study](docs/studies/s54-lakes.md)).
-- With `gravel_scale_m` above 0 (1 m in the study) rivers steep enough to braid carry a median of 0.35 to 0.42 m of gravel in the three worlds measured, about 0.5 m on soft and 0.25 to 0.29 m on hard rock. The scale is that of published model tests; no measured one was found. It is one thickness for a whole cell, however narrow the river. Dead straight rivers on low ground get more frequent, and a step on a 4096² map takes about 15 % longer ([study](docs/studies/s55-gravel.md)).
-- With `[valley_floors]` on, 45 to 58 % of the rivers of 100 to 300 km² have a floor of 100 m or more in the three worlds measured, near real land's share. That hard rock has the narrow floors is an assumption. The ground shows a floor only where it is wider than about two cells; below that the width is only a number, which the probe shows. Floors are more even along a river than real ones, steps of 5000 years make them about a quarter narrower, and a step on a 4096² map takes about 12 % longer ([study](docs/studies/s56-floors.md)).
-- Creep from a lake's shore down into the lake fills it; creep out of a lake's cells onto its shore is not taken from the lake.
-- A cell's deposition coefficient is fixed for a step by the sediment it starts with (bedrock's when bare, sediment's from 1 m, in proportion between). Its erodibility is not: rivers cut the cover and each rock layer at their own, within one step too. With `g` above 0, how far a step cuts into the next material is reckoned once, as if nothing were deposited meanwhile, and erosion needs 8 more bytes a cell while it runs.
-- With `g` above 0 a step takes longer (at `g = 1` about 11 % on an evolved 4096² map, and `lmcli` then peaks at 3.4 GiB instead of 3.2), and a large `g` with a long time step can be refused.
-- Rain does not affect erosion, which uses drainage area.
-- Rock has two kinds, hard and soft, in layers of our own making, with no faults. Landslides take a cell's rock at the start of the step. The layers take 8 more bytes a cell in a snapshot and in each copy of the world, and a step with landslides needs 8 more while it runs; the rock hardness overlay takes 4 on the GPU, found again with every picture of a run. The overlay is 2D only. A snapshot from before the layers has uniform rock.
-- Landslides are a threshold on the slope between neighbouring cells, with no trigger such as rain or earthquakes, and no dependence on a face's height. The default slopes have no source and are far gentler than real rock faces, since a slope over 100 m cells hides the cliffs within them; the same slopes do less on larger cells, and debris runs a number of cells rather than a distance. Slopes under the sea and under lakes are not limited, and creep still wears cliffs down. Landslides move little of the rock at 100 m cells, and more on finer ones. With landslides a 4096² run in `lmcli` takes about 10 % longer and peaks about 0.7 GiB higher; the app's memory with them has not been measured.
-- Lake cells never erode while they are water; a lake that fills to its spill is dry land at the next step and erodes then. Maps with lakes no longer give the heights of milestone 3.
-- Large maps need a lot of memory and disk. At 4096² the app peaks at about 6.5 GiB while playing in 3D (a picture every 3 to 4 s) and `lmcli run` at about 3.2 GiB; a snapshot from `generate --save` is 537 MB (8.6 GB at 16384²). Valley floors add 16 bytes a cell to the world and its snapshots (268 MB at 4096²), and `lmcli run` then peaks at about 3.6 GiB. `generate` at 16384² works (18 GiB, 4 minutes), but loading and stepping that map would need about 45 GiB and the app about 78 GiB (estimates), more than 31 GB; so 16384² cannot be stepped on a machine of that size.
-
-How each process works: [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md).
+| `apps/` | Interactive `landmotun` and headless `lmcli` |
+| `tests/`, `tools/python/` | Tests, independent checks and analysis |
+| `docs/models/` | Process model cards |
+| [Engine API](docs/engine-api.md) | Library use and stability |
 
 ## Roadmap
 
-Done: the materials and sediment milestone (M4): river deposition, filling lakes, the uplift map, deltas, rock hardness and slope collapse, studied against real land, with the dependence on the time step fixed (later values brought some of it back; see [Accuracy and limits](#accuracy-and-limits)). So is the engine check (E1): the [library interface](docs/engine-api.md) was reviewed, and a Python script drives a world without the app. So is rivers and hillslopes (M4b): the hillslopes were brought close to real ones, but rivers on plains still do not merge into a few large ones. Paused: zooming far into the map (M4d), with ground, rocks, trees and plants finer than a cell, made from the simulated world. The finer ground, its shores and rivers as wide as their discharge are drawn. An [accuracy review](docs/studies/accuracy-review.md) of the whole simulation came next; three fixes from it are done: rivers and hillsides on separate cells, the tuned values set again, and a sea that loses part of what rivers bring. The 3D view no longer draws mounds on delta fronts that are flat in the simulation. A step on a large map takes about half the time it took, with the same results. Lake shores lost their straight edges, and rivers got channels in the finer ground. The ground between the cells now follows the valleys, so that the land near rivers looks right. Braided gravel beds wait: the simulated rivers that are steep enough to braid run on bare rock in narrow valleys, and the plains are too flat. Gullies, surface materials, rocks, trees and plants wait too: the simulation in large steps comes first, since detail made from the world can only be as good as the world. Next, in this order: rivers that build valley floors and plains (M4e, eight steps, of which five are built: the measures, rivers that carry the hillsides' rock, lakes that fill from their inlets, gravel on river beds, and valley floors; the new rules are off by default until the values are set again); ground that sinks and a sea level that changes; more kinds of rock, faults and granite bodies; then climate, snow and glaciers. Large rivers that meander (M4c) wait until rivers merge. Later milestones include editing brushes and flowing water in a local window.
+**In progress — M4e, rivers that build plains and valley floors.** Five of eight steps are complete. S52 established the measures, S53 put hillside material into river loads, S54 added lake fans, S55 added gravel and S56 added valley floors. S57 hasn't started. It will retune defaults with the new rules enabled. Until then they stay off by default.
 
-Current state: [`STATUS.md`](STATUS.md) · Steps: [`IMPLEMENTATION.md`](IMPLEMENTATION.md) · Decisions: [`PLAN.md`](PLAN.md) · Third-party code: [`THIRD_PARTY.md`](THIRD_PARTY.md)
+**Completed work**
+
+- M4 (materials and sediment) added river deposition, lake filling, mapped uplift, deltas, hardness and slope collapse. It compared results with real terrain and corrected time-step sensitivity. Later settings brought some [sensitivity](#choosing-a-cell-size-and-time-step) back.
+- E1 (engine check) reviewed the [library interface](docs/engine-api.md) and demonstrated driving a world from Python without the app.
+- M4b (rivers and hillslopes) brought hillside slopes closer to real ones. Rivers on plains still fail to combine into a few large rivers.
+
+**Paused — M4d, close-up terrain.** The first work added finer ground, shores and discharge-based river widths. A [simulation accuracy review](docs/studies/accuracy-review.md) led to separate river and hillside cells, recalibration and sediment export at sea. Large-map steps now take about half the previous time with identical results. Rendering fixes removed false mounds on flat delta fronts and straight lake edges. The finer ground now follows valleys and includes river channels.
+
+The large time steps need to produce suitable terrain before more detail is built on it. Braided gravel beds were deferred because steep rivers ran on bare rock in narrow valleys and the plains were too flat. Gullies, surface materials, rocks, trees and plants also await further work.
+
+**After M4e**, the planned order is subsidence and changing sea level, then more rock types, faults and granite bodies, then climate, snow and glaciers. Large meandering rivers (M4c) depend on rivers merging. Later plans include editing brushes and flowing water in a local window.
+
+[Current state](STATUS.md) · [Implementation steps](IMPLEMENTATION.md) · [Decisions](PLAN.md) · [Third-party code](THIRD_PARTY.md)
