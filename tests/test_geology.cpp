@@ -25,19 +25,6 @@ using lm::World;
 
 namespace {
 
-// terrain_config with layers thin enough for a short run to cut through several.
-lm::Config layered_config() {
-    lm::Config config = terrain_config();
-    config.geology = {.layer_thickness_m = 20.0,
-                      .hard_fraction = 0.5,
-                      .hard_k_factor = 0.1,
-                      .dip_deg = 3.0,
-                      .dip_direction_deg = 135.0,
-                      .fold_amplitude_m = 50.0,
-                      .fold_wavelength_m = 3000.0};
-    return config;
-}
-
 // Gives a world level layers.
 void add_layers(World& world, double thickness_m, double hard_fraction, double hard_k_factor) {
     const auto& grid = world.bedrock;
@@ -87,7 +74,7 @@ TEST_CASE("uplift raises a cell's bedrock and lowers its offset by the same", "[
     // cells that are not sea: they rise by nothing.
     for (const bool mapped : {true, false}) {
         CAPTURE(mapped);
-        World world = lm::generate_world(layered_config());
+        World world = lm::generate_world(layered_config(20.0, 0.1));
         lift_above_sea(world);
         if (mapped) {
             world.uplift_factor = lm::Field2D<double>(world.bedrock.nx(), world.bedrock.ny(),
@@ -240,8 +227,8 @@ TEST_CASE("harder rock makes a steady slope steeper, by its factor", "[sim][geol
 }
 
 TEST_CASE("layers that are all soft give uniform rock's result bit for bit", "[sim][geology]") {
-    const lm::Config config = layered_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25, 0.0};
+    const lm::Config config = layered_config(20.0, 0.1);
+    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25, 0.0, 0.0};
     World layered = lm::generate_world(config);
     layered.geology.hard_fraction = 0.0;
     World uniform = layered;
@@ -256,8 +243,8 @@ TEST_CASE("layers that are all soft give uniform rock's result bit for bit", "[s
 }
 
 TEST_CASE("with rock layers the ledger closes and a split run matches", "[sim][geology]") {
-    const lm::Config config = layered_config();
-    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25, 0.0};
+    const lm::Config config = layered_config(20.0, 0.1);
+    const lm::ErosionConfig erosion{1e-4, 0.5, 1.0, 0.5, 3e-4, 0.25, 0.0, 0.0};
     const lm::HillslopeConfig creep{0.5};
     World whole = lm::generate_world(config);
     World first = whole;
@@ -282,7 +269,7 @@ TEST_CASE("with rock layers the ledger closes and a split run matches", "[sim][g
 }
 
 TEST_CASE("a snapshot holds all of the rock layers or none", "[sim][geology]") {
-    const World world = lm::generate_world(layered_config());
+    const World world = lm::generate_world(layered_config(20.0, 0.1));
     const lm::Snapshot good = lm::to_snapshot(world, "");
     const auto load = [](const lm::Snapshot& snapshot) {
         return lm::world_from_snapshot(snapshot, {}).world;
@@ -321,7 +308,7 @@ TEST_CASE("a snapshot holds all of the rock layers or none", "[sim][geology]") {
 
 TEST_CASE("advance refuses rock layers on another grid before anything changes",
           "[sim][geology]") {
-    World world = lm::generate_world(layered_config());
+    World world = lm::generate_world(layered_config(20.0, 0.1));
     world.geology.offset_m = lm::Field2D<double>(3, 3, world.bedrock.dx());
     const World before = world;
     CHECK_THROWS_AS(step_once(world, west_closed, no_erosion), std::invalid_argument);

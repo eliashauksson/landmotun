@@ -110,7 +110,8 @@ constexpr std::array table = {
                 "on covered ground): the deposition term "
                 "(g / N) * Q, with Q the net erosion of the N cells upstream, the cell "
                 "included, and what creep and landslides brought to the rivers there. It "
-                "makes steady slopes (1 + g)^(1/n) times as steep. Deposition is off with g "
+                "makes steady slopes (1 + g)^(1/n) times as steep (less with gravel on river "
+                "beds, gravel_scale_m). Deposition is off with g "
                 "and g_sediment both 0. It is solved in passes, which take longer; a step "
                 "that does not settle in 100 passes is refused (likelier with a large g and "
                 "a long step). Lakes keep what reaches them, up to their volume; "
@@ -119,7 +120,7 @@ constexpr std::array table = {
     SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year", non_negative,
                 "Erodibility of sediment, as k is of bedrock. A river cuts a cell's sediment "
                 "at this value until it is gone, then the rock under it at k, within one step "
-                "too. Used by Play and Step; locked while playing."},
+                "too; with gravel_scale_m above 0 it cuts both at once. Used by Play and Step; locked while playing."},
     SettingHelp{"erosion", "g_sediment", "", RealRange{0.0, false, max_deposition_g},
                 "g on sediment: used from 1 m of cover, g on bare rock, in proportion between, "
                 "by the sediment at the start of each step. 0 for both switches deposition off. "
@@ -133,6 +134,15 @@ constexpr std::array table = {
                 "cell. Published values are 10 000 to 5 million. The default erosion, "
                 "hillslope and landslide values were set with it at 50 000. Used by Play and "
                 "Step; locked while playing."},
+    SettingHelp{"erosion", "gravel_scale_m", "m", RealRange{0.0, false, max_gravel_scale_m},
+                "Rivers keep a thin cover of gravel on their bed and cut the rock under it. "
+                "This is the thickness at which 1/e (37 %) of a river's power gets through to "
+                "the rock; published tests use 1 m, and no measured value is known. 0, and "
+                "anything below 0.01, is off: rock is cut only once all sediment is gone. Only "
+                "with river cells (channel_area_m2 above 0) and g or g_sediment above 0; "
+                "without them it does nothing. Needs k_sediment above 0, best at least k: "
+                "with a smaller one a long step can be refused. Used by Play and Step; locked "
+                "while playing."},
 
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "

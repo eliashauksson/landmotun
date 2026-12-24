@@ -129,6 +129,7 @@ class Case:
     k_sediment: float
     g_sediment: float
     channel_area: float  # 0: no river cells
+    gravel_scale: float  # H* of gravel.hpp; below MIN_GRAVEL_SCALE_M: no gravel cover
     diffusivity: float
     topset: float
     foreset: float
@@ -175,6 +176,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         k_sediment = float(erosion["k_sediment"])
         g_sediment = float(erosion["g_sediment"])
         channel_area = float(erosion["channel_area_m2"])
+        gravel_scale = float(erosion.get("gravel_scale_m", 0.0))  # new in S55
         dt_s = float(config["time"]["dt_yr"]) * SECONDS_PER_YEAR
         diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
         topset = float(config["delta"]["topset_slope"])
@@ -225,6 +227,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         k_sediment=k_sediment,
         g_sediment=g_sediment,
         channel_area=channel_area,
+        gravel_scale=gravel_scale,
         diffusivity=diffusivity,
         topset=topset,
         foreset=foreset,

@@ -24,6 +24,8 @@ size are compared.
                    enough to braid (Leopold & Wolman 1957, with 5 times the mean flow
                    for the bankfull one; docs/research/s47a-braiding.md)
   gravel           GRAVEL_M or more of sediment, as the cell stores it
+  gravel depth     the sediment of the river cells from RIVER_AREA_M2 that are over the
+                   line, with room or not, by the rock under it (S55)
   unevenness       along UNEVEN_M downstream (counted in cells, so up to 1.4 times as
                    long on diagonals) from every second river cell of UNEVEN_AREA_M2
                    or more in a valley: the 90th over the 10th percentile of the
@@ -210,19 +212,25 @@ def unevenness(cells, index, in_valley, floor) -> dict[str, float]:
             "turns": turns / count * 10_000.0 / UNEVEN_M}  # fmt: skip
 
 
+def by_rock(snapshot, f, index) -> dict[str, np.ndarray]:
+    """Which cells of `index` belong to each row of a table: all, and by the rock at the
+    bed where the map has layers."""
+    groups = {"all": np.ones(index.size, bool)}
+    hard = hard_rock(snapshot, f, index)
+    if hard is not None:
+        groups |= {"soft rock": ~hard, "hard rock": hard}
+    return groups
+
+
 def floor_table(cells, index, in_valley, floor) -> dict[str, list[tuple[int, float, float]]]:
     """Per bin of FLOOR_BINS_KM2 the river cells of `index` in a valley, their median
     floor in metres and the share in % of WIDE_M or more (NaN under MIN_BIN_CELLS
     cells): of all, and by the rock at the bed where the map has layers."""
     snapshot, f, _, _, _, _ = cells
     index, floor = index[in_valley], floor[in_valley]
-    groups = {"all": np.ones(index.size, bool)}
-    hard = hard_rock(snapshot, f, index)
-    if hard is not None:
-        groups |= {"soft rock": ~hard, "hard rock": hard}
     area_km2 = f["drainage_area_m2"][index] / 1e6
     result = {}
-    for name, group in groups.items():
+    for name, group in by_rock(snapshot, f, index).items():
         result[name] = []
         for low, high in zip(FLOOR_BINS_KM2[:-1], FLOOR_BINS_KM2[1:]):
             mine = floor[group & (area_km2 >= low) & (area_km2 < high)]
@@ -250,6 +258,26 @@ def braiding_shares(cells) -> dict[str, float]:
 
     return {"river_cells": index.size, "line": share(line), "room": share(room),
             "gravel": share(gravel)}  # fmt: skip
+
+
+def gravel_depths(cells) -> dict[str, tuple[int, float, float]]:
+    """The river cells from RIVER_AREA_M2 over the line, their median sediment in metres
+    and the share in % of GRAVEL_M or more (NaN without any): of all, and by the rock
+    under it where the map has layers."""
+    snapshot, f, _, receiver, _, _ = cells
+    index = valley_rivers(cells, RIVER_AREA_M2)
+    slope = slopes(snapshot, f, f["filled_m"], receiver, index)[1]
+    index = index[over_braiding_line(slope, f["discharge_m3_s"][index])]
+    result = {}
+    for name, group in by_rock(snapshot, f, index).items():
+        depth = f["sediment"][index[group]]
+        some = depth.size > 0
+        result[name] = (
+            depth.size,
+            float(np.median(depth)) if some else math.nan,
+            100.0 * float((depth >= GRAVEL_M).mean()) if some else math.nan,
+        )
+    return result
 
 
 def water_measures(cells) -> dict[str, float]:

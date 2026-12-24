@@ -15,6 +15,8 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-handover-mouth] [--expect-river-above] [--expect-load]
            [--expect-lake-fan] [--expect-lake-fan-land] [--expect-lake-level]
            [--expect-lake-fan-rest]
+           [--expect-gravel] [--expect-gravel-hard] [--expect-gravel-layers]
+           [--expect-gravel-log] [--expect-gravel-log-cover]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -33,7 +35,7 @@ step_landslides.py.
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
 (ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, THE COLUMN, THE SPLIT, THE HELD COEFFICIENT, PASSES,
-SLOPE EXPONENT),
+SLOPE EXPONENT), src/sim/gravel.hpp (THE GRAVEL COVER),
 src/sim/geology.hpp
 (THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
@@ -68,6 +70,9 @@ docstring). What it does differently from the headers' wording:
   POWER. math.pow on Python floats, which calls the C library's pow as the C++ does.
   numpy's power may use a different vectorised pow and differ in the last bit. Python
   raises where C returns infinity, so cpow below returns it.
+
+  LAYERS UNDER GRAVEL. The leak is taken down the layers with the last layer's index and
+  thickness at hand, not with their number below the surface.
 
 For n = 1 the direct formula is used; for any other n, SLOPE EXPONENT's bracketed
 Newton iteration, step by step as the header writes it (same operations, same order,
@@ -224,6 +229,13 @@ STATS = (
     "solves split into softer rock",
     "solves split twice or more",
     "split solves with deposition",
+    "solves with a gravel cover",
+    "iterations under gravel",
+    "solves that cut through a layer under gravel",
+    "leaks by logarithm, no cover left",
+    "leaks by logarithm, cover left",
+    "river cells that cut rock under gravel",
+    "hard river cells that cut rock under gravel",
     "cells raised by rivers",
     "river changes taken by sediment",
     "river changes that cut through sediment",
@@ -300,16 +312,26 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
 
     def rivers_act() -> dict[int, float]:
         nonlocal inflow
-        h = erode(case, water, lakes, rivers, start, h_up, handed, stats)
+        h, rock_cut = erode(case, water, lakes, rivers, start, h_up, handed, stats)
         q_in, river = river_flux(water, lakes, h_up, h, handed)  # of the final heights
         if carries_load and case.lake_topset >= MIN_DELTA_SLOPE:
             inflow = lake_inflow(water, lakes, h_up, h, handed, q_in)
         for c in arrival:  # 0 so far, but for creep and slides in a step with THE LOAD
             arrival[c] = arrival[c] + q_in[c]
         for c in range(count):
+            stats["cells raised by rivers"] += h[c] > h_up[c]
+            if rock_cut is not None and rock_cut[c] > 0.0:  # TWO LAYERS, with a cover
+                bedrock[c] = min(bedrock[c] - rock_cut[c], h[c])
+                sediment[c] = h[c] - bedrock[c]
+                # Under thick sediment the cut is above 0 and nothing: not counted.
+                gravel = sediment[c] > 0.0 and rock_cut[c] > 1e-3
+                stats["river cells that cut rock under gravel"] += gravel
+                stats["hard river cells that cut rock under gravel"] += (
+                    gravel and case.rock[c] < 1.0
+                )
+                continue
             if h[c] == h_up[c]:
                 continue
-            stats["cells raised by rivers"] += h[c] > h_up[c]
             had = sediment[c] > 0.0
             layer = split_into_layers(bedrock, sediment, c, h_up[c], h[c])
             stats["river changes taken by sediment"] += had and layer == "sediment"
@@ -438,6 +460,31 @@ EXPECTATIONS = {
         1,
         "no lake fan shut in with a rest",
     ),
+    "gravel": (
+        "river cells that cut rock under gravel",
+        1,
+        "no river cell that cut rock and kept gravel",
+    ),
+    "gravel_hard": (
+        "hard river cells that cut rock under gravel",
+        1,
+        "no river cell on hard rock that cut it and kept gravel",
+    ),
+    "gravel_layers": (
+        "solves that cut through a layer under gravel",
+        1,
+        "no river that cut through a rock layer under gravel",
+    ),
+    "gravel_log": (
+        "leaks by logarithm, no cover left",
+        1,
+        "no y and t above full_exponent in THE GRAVEL COVER",
+    ),
+    "gravel_log_cover": (
+        "leaks by logarithm, cover left",
+        1,
+        "no y above and t up to full_exponent in THE GRAVEL COVER",
+    ),
     "delta": ("delta sources", 1, "no delta source"),
     "delta_land": ("sea cells raised above sea level", 1, "no sea cell raised above sea level"),
     "delta_floor": ("delta fans with an edge floor raised", 1, "no edge floor was raised"),
@@ -480,7 +527,8 @@ def main() -> int:
         f"grid {case.nx} x {case.ny}, dx {case.dx!r} m, one step of {case.dt_s!r} s from "
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
-        f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, D {case.diffusivity!r} m2/yr, delta slopes "
+        f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, "
+        f"gravel scale {case.gravel_scale!r} m, D {case.diffusivity!r} m2/yr, delta slopes "
         f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}, "
         f"kept share {case.kept_share!r}, topset slope in lakes {case.lake_topset!r}"
     )

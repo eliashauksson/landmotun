@@ -60,30 +60,31 @@ const std::string base_text =
     "k_sediment = 3e-5\n"          // 36
     "g_sediment = 0.75\n"          // 37
     "channel_area_m2 = 60000.0\n"  // 38
-    "\n"                           // 39
-    "[hillslope]\n"                // 40
-    "diffusivity_m2_per_yr = 0.02\n"   // 41
-    "\n"                           // 42
-    "[delta]\n"                    // 43
-    "topset_slope = 0.002\n"       // 44
-    "foreset_slope = 0.2\n"        // 45
-    "roughness = 4.0\n"            // 46
-    "kept_share = 0.75\n"          // 47
-    "lake_topset_slope = 0.005\n"  // 48
-    "\n"                           // 49
-    "[landslides]\n"               // 50
-    "sediment_slope = 0.5\n"       // 51
-    "soft_rock_slope = 0.75\n"     // 52
-    "hard_rock_slope = 1.25\n"     // 53
-    "\n"                           // 54
-    "[geology]\n"                  // 55
-    "layer_thickness_m = 50.0\n"   // 56
-    "hard_fraction = 0.25\n"       // 57
-    "hard_k_factor = 0.2\n"        // 58
-    "dip_deg = 4.0\n"              // 59
-    "dip_direction_deg = 120.0\n"  // 60
-    "fold_amplitude_m = 30.0\n"    // 61
-    "fold_wavelength_m = 900.0\n";  // 62
+    "gravel_scale_m = 1.5\n"       // 39
+    "\n"                           // 40
+    "[hillslope]\n"                // 41
+    "diffusivity_m2_per_yr = 0.02\n"   // 42
+    "\n"                           // 43
+    "[delta]\n"                    // 44
+    "topset_slope = 0.002\n"       // 45
+    "foreset_slope = 0.2\n"        // 46
+    "roughness = 4.0\n"            // 47
+    "kept_share = 0.75\n"          // 48
+    "lake_topset_slope = 0.005\n"  // 49
+    "\n"                           // 50
+    "[landslides]\n"               // 51
+    "sediment_slope = 0.5\n"       // 52
+    "soft_rock_slope = 0.75\n"     // 53
+    "hard_rock_slope = 1.25\n"     // 54
+    "\n"                           // 55
+    "[geology]\n"                  // 56
+    "layer_thickness_m = 50.0\n"   // 57
+    "hard_fraction = 0.25\n"       // 58
+    "hard_k_factor = 0.2\n"        // 59
+    "dip_deg = 4.0\n"              // 60
+    "dip_direction_deg = 120.0\n"  // 61
+    "fold_amplitude_m = 30.0\n"    // 62
+    "fold_wavelength_m = 900.0\n";  // 63
 
 // What a config saved before S34 is read as: the fallback's geology without hard
 // layers.
@@ -140,7 +141,7 @@ TEST_CASE("config: all values are read into the right fields", "[config]") {
     CHECK(c.uplift.rate_m_per_yr == 0.002);
     CHECK(c.uplift.fade_inland_m == 300.0);
     CHECK(c.uplift.fade_offshore_m == 700.0);
-    CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.5, 0.25, 3e-5, 0.75, 60000.0});
+    CHECK(c.erosion == lm::ErosionConfig{1e-5, 0.5, 1.5, 0.25, 3e-5, 0.75, 60000.0, 1.5});
     CHECK(c.hillslope == lm::HillslopeConfig{0.02});
     CHECK(c.delta == lm::DeltaConfig{0.002, 0.2, 4.0, 0.75, 0.005});
     CHECK(c.geology == lm::GeologyConfig{50.0, 0.25, 0.2, 4.0, 120.0, 30.0, 900.0});
@@ -165,7 +166,7 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.uplift.rate_m_per_yr == 0.001);
     CHECK(c.uplift.fade_inland_m == 2000.0);
     CHECK(c.uplift.fade_offshore_m == 5000.0);
-    CHECK(c.erosion == lm::ErosionConfig{1.25e-5, 0.5, 1.0, 0.0, 2.5e-5, 0.0, 50000.0});
+    CHECK(c.erosion == lm::ErosionConfig{1.25e-5, 0.5, 1.0, 0.0, 2.5e-5, 0.0, 50000.0, 0.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.4});
     CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0, 0.5, 0.0});
     CHECK(c.landslides == lm::LandslideConfig{0.6, 0.8, 1.5});
@@ -179,7 +180,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
         "[hillslope]\ndiffusivity_m2_per_yr = 4\n"
         "[delta]\nlake_topset_slope = 0.25\nkept_share = 1\nroughness = 7\nforeset_slope = 3\ntopset_slope = 1\n"
         "[landslides]\nhard_rock_slope = 100\nsediment_slope = 1\nsoft_rock_slope = 0\n"
-        "[erosion]\nm = 1\ng = 0.5\nchannel_area_m2 = 5\ng_sediment = 4\nk = 2\nn = 3\nk_sediment = 6\n"
+        "[erosion]\nm = 1\ng = 0.5\ngravel_scale_m = 7\nchannel_area_m2 = 5\ng_sediment = 4\nk = 2\nn = 3\nk_sediment = 6\n"
         "[uplift]\nrate_m_per_yr = 3\nfade_offshore_m = 9\nfade_inland_m = 8\n"
         "[climate]\nrain_m_per_yr = 2\n"
         "[time]\ndt_yr = 7\n"
@@ -205,7 +206,7 @@ TEST_CASE("config: table and key order do not matter", "[config]") {
     CHECK(c.uplift.rate_m_per_yr == 3.0);
     CHECK(c.uplift.fade_inland_m == 8.0);
     CHECK(c.uplift.fade_offshore_m == 9.0);
-    CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0, 3.0, 0.5, 6.0, 4.0, 5.0});
+    CHECK(c.erosion == lm::ErosionConfig{2.0, 1.0, 3.0, 0.5, 6.0, 4.0, 5.0, 7.0});
     CHECK(c.hillslope == lm::HillslopeConfig{4.0});
     CHECK(c.delta == lm::DeltaConfig{1.0, 3.0, 7.0, 1.0, 0.25});
     CHECK(c.landslides == lm::LandslideConfig{1.0, 0.0, 100.0});
@@ -263,10 +264,10 @@ TEST_CASE("config: syntax errors come through", "[config]") {
 
 TEST_CASE("config: unknown keys and tables", "[config]") {
     check_error(edited("ny = 10\n", "ny = 10\nnz = 3\n"), 5, "unknown key 'nz' in [map]");
-    check_error(base_text + "[watr]\n", 63, "unknown table [watr]");
+    check_error(base_text + "[watr]\n", 64, "unknown table [watr]");
     check_error("seed = 1\n" + base_text, 1, "unknown key 'seed' before the first [table]");
     // A key in the wrong table.
-    check_error(base_text + "nx = 5\n", 63, "unknown key 'nx' in [geology]");
+    check_error(base_text + "nx = 5\n", 64, "unknown key 'nx' in [geology]");
     // Key names are case-sensitive.
     check_error(edited("gain =", "Gain ="), 12, "unknown key 'Gain' in [terrain]");
 }
@@ -278,7 +279,7 @@ TEST_CASE("config: the first unknown name in file order is reported", "[config]"
 TEST_CASE("config: a typo is reported as unknown, not as missing", "[config]") {
     check_error(edited("width_m", "widht_m"), 2, "c.toml:2: unknown key 'widht_m' in [map]");
     // Even when an earlier table is missing a key.
-    check_error(edited("nx = 20\n", "") + "oops = 1\n", 62, "unknown key 'oops'");
+    check_error(edited("nx = 20\n", "") + "oops = 1\n", 63, "unknown key 'oops'");
 }
 
 TEST_CASE("config: missing keys and tables", "[config]") {
@@ -321,34 +322,40 @@ TEST_CASE("config: missing keys and tables", "[config]") {
                 "missing key 'channel_area_m2' in [erosion]");
     check_error(edited("channel_area_m2 = 60000.0", "channel_area_m2 = -1"), 38,
                 "[erosion] channel_area_m2 must be at least 0, got -1");
-    check_error(edited("diffusivity_m2_per_yr = 0.02\n", ""), 40,
+    check_error(edited("gravel_scale_m = 1.5\n", ""), 31,
+                "missing key 'gravel_scale_m' in [erosion]");
+    for (const char* bad : {"gravel_scale_m = -0.1", "gravel_scale_m = 100.1"}) {
+        check_error(edited("gravel_scale_m = 1.5", bad), 39,
+                    "[erosion] gravel_scale_m must be at least 0");
+    }
+    check_error(edited("diffusivity_m2_per_yr = 0.02\n", ""), 41,
                 "missing key 'diffusivity_m2_per_yr' in [hillslope]");
     check_error(base_text.substr(0, base_text.find("[delta]")), 0, "c.toml: missing table [delta]");
-    check_error(edited("topset_slope = 0.002\n", ""), 43,
+    check_error(edited("topset_slope = 0.002\n", ""), 44,
                 "missing key 'topset_slope' in [delta]");
-    check_error(edited("roughness = 4.0\n", ""), 43, "missing key 'roughness' in [delta]");
-    check_error(edited("roughness = 4.0", "roughness = -0.1"), 46,
+    check_error(edited("roughness = 4.0\n", ""), 44, "missing key 'roughness' in [delta]");
+    check_error(edited("roughness = 4.0", "roughness = -0.1"), 47,
                 "[delta] roughness must be at least 0");
-    check_error(edited("roughness = 4.0", "roughness = 10.1"), 46,
+    check_error(edited("roughness = 4.0", "roughness = 10.1"), 47,
                 "[delta] roughness must be at least 0");
-    check_error(edited("kept_share = 0.75\n", ""), 43, "missing key 'kept_share' in [delta]");
-    check_error(edited("kept_share = 0.75", "kept_share = -0.1"), 47,
+    check_error(edited("kept_share = 0.75\n", ""), 44, "missing key 'kept_share' in [delta]");
+    check_error(edited("kept_share = 0.75", "kept_share = -0.1"), 48,
                 "[delta] kept_share must be at least 0");
-    check_error(edited("kept_share = 0.75", "kept_share = 1.1"), 47,
+    check_error(edited("kept_share = 0.75", "kept_share = 1.1"), 48,
                 "[delta] kept_share must be at least 0");
-    check_error(edited("lake_topset_slope = 0.005\n", ""), 43,
+    check_error(edited("lake_topset_slope = 0.005\n", ""), 44,
                 "missing key 'lake_topset_slope' in [delta]");
     for (const char* bad : {"lake_topset_slope = -0.1", "lake_topset_slope = 1.1"}) {
-        check_error(edited("lake_topset_slope = 0.005", bad), 48,
+        check_error(edited("lake_topset_slope = 0.005", bad), 49,
                     "[delta] lake_topset_slope must be at least 0");
     }
     check_error(base_text.substr(0, base_text.find("[landslides]")), 0,
                 "c.toml: missing table [landslides]");
-    check_error(edited("soft_rock_slope = 0.75\n", ""), 50,
+    check_error(edited("soft_rock_slope = 0.75\n", ""), 51,
                 "missing key 'soft_rock_slope' in [landslides]");
     check_error(base_text.substr(0, base_text.find("[geology]")), 0,
                 "c.toml: missing table [geology]");
-    check_error(edited("dip_deg = 4.0\n", ""), 55, "missing key 'dip_deg' in [geology]");
+    check_error(edited("dip_deg = 4.0\n", ""), 56, "missing key 'dip_deg' in [geology]");
 }
 
 TEST_CASE("config: missing keys are reported before bad values", "[config]") {
@@ -486,7 +493,8 @@ TEST_CASE("format_config: the written text reads back to an equal config", "[con
     awkward.climate = {0.1 + 0.7};
     awkward.time = {0.1 + 0.2};
     awkward.uplift = {1e-300};
-    awkward.erosion = {1e-300, 0.1 + 0.2, 0.5 + 0.1 + 0.2, 0.1 + 0.2, 1e-299, 0.1 + 0.7, 1e5 + 0.1};
+    awkward.erosion = {1e-300, 0.1 + 0.2, 0.5 + 0.1 + 0.2, 0.1 + 0.2, 1e-299, 0.1 + 0.7, 1e5 + 0.1,
+                       0.1 + 0.2};
     awkward.hillslope = {0.1 + 0.2};
     awkward.delta = {0.1 + 0.2, 0.1 + 0.7, 0.1 + 0.2, 0.1 + 0.7};
     awkward.landslides = {0.1 + 0.2, 0.1 + 0.7, 100.0};
@@ -516,6 +524,25 @@ TEST_CASE("check_config: accepts what a config file may hold", "[config]") {
     CHECK_NOTHROW(lm::check_config(lm::parse_config(base_text, "c.toml")));
     CHECK_NOTHROW(
         lm::check_config(lm::load_config(fs::path(LM_SOURCE_DIR) / "configs" / "default.toml")));
+}
+
+TEST_CASE("config: a gravel cover needs sediment that rivers can take away", "[config]") {
+    const auto with_scale = [](const std::string& scale, const std::string& k_sediment) {
+        std::string text = edited("gravel_scale_m = 1.5", "gravel_scale_m = " + scale);
+        const std::string old = "k_sediment = 3e-5";
+        return text.replace(text.find(old), old.size(), "k_sediment = " + k_sediment);
+    };
+    const auto erosion = [&](const std::string& scale, const std::string& k_sediment) {
+        return lm::parse_config(with_scale(scale, k_sediment), "c.toml").erosion;
+    };
+    // Below 0.01 m counts as none.
+    CHECK_FALSE(erosion("0", "3e-5").keeps_gravel());
+    CHECK_FALSE(erosion("0.005", "3e-5").keeps_gravel());
+    CHECK(erosion("0.01", "3e-5").keeps_gravel());
+    CHECK(erosion("100", "3e-5").gravel_scale_m == 100.0);
+    CHECK(erosion("0", "0").k_sediment == 0.0);
+    CHECK(erosion("0.005", "0").k_sediment == 0.0);
+    check_error(with_scale("0.01", "0"), 39, "[erosion] gravel_scale_m needs k_sediment above 0");
 }
 
 TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
@@ -578,6 +605,12 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
     rejects([](Config& c) { c.erosion.g_sediment = -1.0; },
             "[erosion] g_sediment must be at least 0");
     rejects([](Config& c) { c.erosion.g_sediment = inf; }, "[erosion] g_sediment must be finite");
+    rejects([](Config& c) { c.erosion.gravel_scale_m = -1.0; },
+            "[erosion] gravel_scale_m must be at least 0");
+    rejects([](Config& c) { c.erosion.gravel_scale_m = nan; },
+            "[erosion] gravel_scale_m must be finite");
+    rejects([](Config& c) { c.erosion.k_sediment = 0.0; },
+            "[erosion] gravel_scale_m needs k_sediment above 0");
     rejects([](Config& c) { c.hillslope.diffusivity_m2_per_yr = -1.0; },
             "[hillslope] diffusivity_m2_per_yr must be at least 0");
     rejects([](Config& c) { c.hillslope.diffusivity_m2_per_yr = nan; },
@@ -695,19 +728,26 @@ TEST_CASE("settings_from_snapshot: a config saved before S32 takes the fallback'
     }
 }
 
-TEST_CASE("settings_from_snapshot: a [delta] saved before one of its keys came", "[config]") {
-    const Config fallback = lm::parse_config(base_text, "c.toml");  // 4, 0.75 and 0.005
-    // The value that a text without the key had: smooth before S41b, all kept before AF3,
-    // lakes filling level before S54.
+TEST_CASE("settings_from_snapshot: a config saved before one of its keys came", "[config]") {
+    // base_text has another value for each.
+    const Config fallback = lm::parse_config(base_text, "c.toml");
+    // The value that a text without the key had: smooth fans before S41b, all kept before
+    // AF3, lakes filling level before S54, no river cells before AF1 and no gravel on
+    // river beds before S55.
     struct Added {
         const char* key;
-        double lm::DeltaConfig::*member;
+        double& (*of)(Config&);
         double value;
     };
-    const Added added = GENERATE(Added{"roughness = ", &lm::DeltaConfig::roughness, 0.0},
-                                 Added{"kept_share = ", &lm::DeltaConfig::kept_share, 1.0},
-                                 Added{"lake_topset_slope = ",
-                                       &lm::DeltaConfig::lake_topset_slope, 0.0});
+    const Added added = GENERATE(
+        Added{"roughness = ", [](Config& c) -> double& { return c.delta.roughness; }, 0.0},
+        Added{"kept_share = ", [](Config& c) -> double& { return c.delta.kept_share; }, 1.0},
+        Added{"lake_topset_slope = ",
+              [](Config& c) -> double& { return c.delta.lake_topset_slope; }, 0.0},
+        Added{"channel_area_m2 = ",
+              [](Config& c) -> double& { return c.erosion.channel_area_m2; }, 0.0},
+        Added{"gravel_scale_m = ",
+              [](Config& c) -> double& { return c.erosion.gravel_scale_m; }, 0.0});
     CAPTURE(added.key);
     Config stored = fallback;
     stored.map = {1000.0, 20, 10};
@@ -723,7 +763,8 @@ TEST_CASE("settings_from_snapshot: a [delta] saved before one of its keys came",
     snapshot.config_text = text;
     const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
     CHECK(settings.note.empty());
-    stored.delta.*added.member = added.value;
+    REQUIRE(added.of(stored) != added.value);
+    added.of(stored) = added.value;
     CHECK(settings.config == stored);
 }
 
@@ -735,6 +776,7 @@ TEST_CASE("settings_from_snapshot: a config saved before S33 has one material", 
     stored.erosion.g = 0.5;
     stored.erosion.k_sediment = 4e-6;
     stored.erosion.g_sediment = 0.5;
+    stored.erosion.gravel_scale_m = 0.0;  // which came later
     std::string text = lm::format_config(stored, "");
     // What a file saved before S33 held: no sediment keys.
     for (const char* key : {"k_sediment", "g_sediment"}) {
@@ -749,26 +791,6 @@ TEST_CASE("settings_from_snapshot: a config saved before S33 has one material", 
     snapshot.config_text = text;
     const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
     CHECK(settings.note.empty());
-    CHECK(settings.config == stored);
-}
-
-TEST_CASE("settings_from_snapshot: a config saved before AF1 has no river cells", "[config]") {
-    const Config fallback = lm::parse_config(base_text, "c.toml");  // 60 000 m^2
-    Config stored = fallback;
-    stored.map = {1000.0, 20, 10};
-    stored.erosion.k = 4e-6;
-    std::string text = lm::format_config(stored, "");
-    const auto at = text.find("channel_area_m2");
-    REQUIRE(at != std::string::npos);
-    text.erase(at, text.find('\n', at) + 1 - at);
-    lm::Snapshot snapshot;
-    snapshot.nx = 20;
-    snapshot.ny = 10;
-    snapshot.dx_m = stored.map.dx_m();
-    snapshot.config_text = text;
-    const lm::SnapshotSettings settings = lm::settings_from_snapshot(snapshot, fallback);
-    CHECK(settings.note.empty());
-    stored.erosion.channel_area_m2 = 0.0;
     CHECK(settings.config == stored);
 }
 

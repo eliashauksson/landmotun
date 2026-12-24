@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <random>
 #include <span>
 #include <utility>
 #include <vector>
@@ -66,7 +67,13 @@ inline double largest_difference(const lm::Field2D<double>& a, const lm::Field2D
 
 // Sediment eroded as bedrock is: one material. River and hillside cells alike.
 inline lm::ErosionConfig one_material(double k, double m, double n, double g = 0.0) {
-    return {k, m, n, g, k, g, 0.0};
+    return {k, m, n, g, k, g, 0.0, 0.0};
+}
+
+// `erosion` with river cells from this area up.
+inline lm::ErosionConfig with_channels(lm::ErosionConfig erosion, double channel_area_m2) {
+    erosion.channel_area_m2 = channel_area_m2;
+    return erosion;
 }
 
 inline const lm::BoundaryConfig all_outlet{lm::EdgeKind::outlet, lm::EdgeKind::outlet,
@@ -87,6 +94,23 @@ inline lm::World flat_world(int nx, int ny, double z, double dx = 100.0) {
     return world;
 }
 
+// Rough ground without a lake, partly under sediment, that rises inland from every edge
+// by more than its noise.
+inline lm::World island(int cells) {
+    std::mt19937 random(5);  // the same numbers everywhere
+    const auto unit = [&] { return static_cast<double>(random()) / 4294967296.0; };
+    lm::World ground = flat_world(cells, cells, 0.0);
+    for (int j = 0; j < cells; ++j) {
+        for (int i = 0; i < cells; ++i) {
+            const int inland = std::min({i, j, cells - 1 - i, cells - 1 - j});
+            ground.bedrock(i, j) = 100.0 + 30.0 * inland + 20.0 * unit();
+            ground.sediment(i, j) = unit() < 0.3 ? 5.0 * unit() : 0.0;
+        }
+    }
+    ground.forcing = {0.001, 1.0};
+    return ground;
+}
+
 inline const lm::BoundaryConfig west_closed{lm::EdgeKind::closed, lm::EdgeKind::outlet,
                                             lm::EdgeKind::outlet, lm::EdgeKind::outlet};
 
@@ -103,6 +127,19 @@ inline lm::Config terrain_config() {
     config.boundary = west_closed;
     config.climate.rain_m_per_yr = 1.0;
     config.uplift.rate_m_per_yr = 0.001;
+    return config;
+}
+
+// terrain_config with layers thin enough for a short run to cut through several.
+inline lm::Config layered_config(double thickness_m, double hard_k_factor) {
+    lm::Config config = terrain_config();
+    config.geology = {.layer_thickness_m = thickness_m,
+                      .hard_fraction = 0.5,
+                      .hard_k_factor = hard_k_factor,
+                      .dip_deg = 3.0,
+                      .dip_direction_deg = 135.0,
+                      .fold_amplitude_m = 50.0,
+                      .fold_wavelength_m = 3000.0};
     return config;
 }
 
@@ -190,6 +227,17 @@ inline lm::ErosionReport erode_without_deposition(lm::Field2D<double>& surface,
 inline const lm::HillslopeConfig no_creep{0.0};
 inline const lm::DeltaConfig test_delta{0.001, 0.05};
 inline const lm::LandslideConfig no_slides{};
+
+// The processes of a step with creep and slides, on slopes that fail often.
+inline lm::Processes everything(const lm::ErosionConfig& erosion) {
+    return {erosion, {0.5}, test_delta, {0.05, 0.1, 0.2}};
+}
+
+// The same, and fans in lakes of this topset slope.
+inline lm::Processes with_lake_fans(lm::Processes processes, double slope = 0.001) {
+    processes.delta.lake_topset_slope = slope;
+    return processes;
+}
 
 // One call of advance, of dt_s = 1 year if not said.
 inline lm::StepReport step_once(lm::World& world, const lm::BoundaryConfig& boundary,

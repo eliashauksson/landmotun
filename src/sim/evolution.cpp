@@ -90,10 +90,17 @@ StepAmounts check_step_amounts(const World& world, const ErosionConfig& erosion,
         throw std::invalid_argument(
             "advance: erosion channel_area_m2 must be finite and at least 0");
     }
+    if (!(erosion.gravel_scale_m >= 0.0 && erosion.gravel_scale_m <= max_gravel_scale_m)) {
+        static_assert(max_gravel_scale_m == 100.0, "the message states it");
+        throw std::invalid_argument("advance: erosion gravel_scale_m must be between 0 and 100");
+    }
     amounts.k_dt = erosion.k * (dt_s / seconds_per_year);
     amounts.k_dt_sediment = erosion.k_sediment * (dt_s / seconds_per_year);
     if (!(std::isfinite(amounts.k_dt) && std::isfinite(amounts.k_dt_sediment))) {
         throw std::invalid_argument("advance: erosion in one step is not finite");
+    }
+    if (erosion.keeps_gravel() && erosion.carries_load() && !(amounts.k_dt_sediment > 0.0)) {
+        throw std::invalid_argument("advance: a gravel cover needs k_sediment above 0");
     }
     if (!(delta.topset_slope >= min_delta_slope && delta.topset_slope <= max_topset_slope &&
           delta.foreset_slope >= min_delta_slope && delta.foreset_slope <= max_foreset_slope)) {
@@ -196,6 +203,7 @@ struct PreparedStep {
     std::vector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
     RiverCells river_cells;  // empty in a step that does not tell them apart
     bool carries_load = false;  // THE LOAD (sim/channels.hpp)
+    std::vector<double> rock_cut;  // m; only in A STEP WITH COVER (sim/erosion.hpp)
     std::optional<PassingSpace> passing;  // only for PASSING DOWN
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
@@ -325,7 +333,9 @@ void solve_erosion(PreparedStep& step, const World& world, std::span<const doubl
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
          .g_sediment = erosion.g_sediment, .geology = &world.geology,
-         .bedrock = world.bedrock.values(), .handed = handed},
+         .bedrock = world.bedrock.values(), .handed = handed,
+         .gravel_scale_m = step.rock_cut.empty() ? 0.0 : erosion.gravel_scale_m,
+         .rock_cut = step.rock_cut},
         step.space, step.lakes, step.river_cells.river);
     // step.space holds the flux of the final heights, until it is used again.
     for (std::size_t i = 0; i < step.mouths.cells.size(); ++i) {
@@ -388,7 +398,8 @@ void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
     const double rise_m = step.amounts.rise_m;
     double rounding_m = 0.0;  // a bound, so a plain sum is enough
     for (std::size_t k = 0; k < h.size(); ++k) {
-        if (h[k] == h_up[k]) {
+        const double rock_cut_m = step.rock_cut.empty() ? 0.0 : step.rock_cut[k];
+        if (h[k] == h_up[k] && !(rock_cut_m > 0.0)) {
             continue;
         }
         const double error = sediment[k] == 0.0
@@ -396,7 +407,10 @@ void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
                                  : half_spacing(h_up[k]) +
                                        half_spacing(std::abs(h_up[k]) + rise_m) +
                                        half_spacing(bedrock[k]);
-        rounding_m += detail::split_into_layers(bedrock[k], sediment[k], h_up[k], h[k], error);
+        rounding_m +=
+            rock_cut_m > 0.0
+                ? detail::cut_into_layers(bedrock[k], sediment[k], h[k], rock_cut_m, error)
+                : detail::split_into_layers(bedrock[k], sediment[k], h_up[k], h[k], error);
     }
     const double dx = world.bedrock.dx();
     report.rounding_m3 += rounding_m * (dx * dx);
@@ -582,6 +596,9 @@ void hillsides_first(World& world, PreparedStep& step, const CellRise& rise,
         step.k_factor = Field2D<double>();
         step.surface = world.elevation();  // diffusion has used it
         step.after_uplift = step.surface;
+        if (erosion.keeps_gravel()) {
+            step.rock_cut.resize(step.surface.size(), 0.0);
+        }
         solve_erosion(step, world, handed, rise, erosion, report);
     }
     const double dx = world.bedrock.dx();

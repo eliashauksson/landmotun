@@ -370,7 +370,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         lm::Drainage drainage;
         // The world after a run and its report: every cell a river's, then rivers
         // and hillsides apart; both without deposition, then with it; then the last
-        // again, which carries THE LOAD, with fans in the lakes.
+        // again, which carries THE LOAD, with fans in the lakes; then with gravel on the
+        // river beds too.
         std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
     const auto results = [&](unsigned threads) {
@@ -400,6 +401,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         }
         large.delta.lake_topset_slope = 0.001;
         run();
+        large.erosion.gravel_scale_m = 1.0;
+        run();
         return made;
     };
     const Results one = results(1);
@@ -408,12 +411,13 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));
     REQUIRE(one.together.routing.pieces() >= 2);
-    for (const std::size_t with_channels : {1u, 3u, 4u}) {
+    for (const std::size_t with_channels : {1u, 3u, 4u, 5u}) {
         CHECK(one.runs[with_channels].second.river_cells > 0);
         CHECK(one.runs[with_channels].second.hillside_cells > 0);
     }
     CHECK(one.runs[3].second.most_passes > 1);
     CHECK(lm::world_difference(one.runs[4].first, one.runs[3].first).has_value());
+    CHECK(lm::world_difference(one.runs[5].first, one.runs[4].first).has_value());
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));

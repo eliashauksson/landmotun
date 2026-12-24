@@ -50,7 +50,7 @@ TEST_CASE("a step cuts a cover at sediment's k, then the rock under it at rock's
     // One step, m = 0, dt = 1 year, ground 100, 110: F = k / dx. Bedrock F = 1,
     // sediment F = 3. THE SPLIT takes (110 - z_c) / (3 * (z_c - 100)) of the step to
     // cut a cover down to z_c, and the rest at bedrock's F from there.
-    const lm::ErosionConfig softer{100.0, 0.0, 1.0, 0.0, 300.0, 0.0, 0.0};
+    const lm::ErosionConfig softer{100.0, 0.0, 1.0, 0.0, 300.0, 0.0, 0.0, 0.0};
     const auto after = [&](double cover, const lm::ErosionConfig& erosion) {
         World world = channel({100, 110}, {0, cover}, 100.0);
         step_once(world, west_outlet, erosion);
@@ -74,7 +74,7 @@ TEST_CASE("a step cuts a cover at sediment's k, then the rock under it at rock's
 
     // Sediment the harder: bare rock still has bedrock's k, and a cover of 1 m
     // takes 1/9 of the step.
-    const lm::ErosionConfig harder{300.0, 0.0, 1.0, 0.0, 100.0, 0.0, 0.0};
+    const lm::ErosionConfig harder{300.0, 0.0, 1.0, 0.0, 100.0, 0.0, 0.0, 0.0};
     CHECK(ground_at(after(0.0, harder), 1) == 102.5);
     CHECK(ground_at(after(8.0, harder), 1) == 105.0);
     CHECK(ground_at(after(1.0, harder), 1) == Approx(1127.0 / 11.0).epsilon(1e-14));
@@ -82,7 +82,7 @@ TEST_CASE("a step cuts a cover at sediment's k, then the rock under it at rock's
 
 TEST_CASE("at n = 2 too, a step is split where it cuts through a cover", "[sim][materials]") {
     // x + G x^2 = x_up with G = k / dx^2: bedrock's G = 0.2, sediment's 0.6.
-    const lm::ErosionConfig erosion{2000.0, 0.0, 2.0, 0.0, 6000.0, 0.0, 0.0};
+    const lm::ErosionConfig erosion{2000.0, 0.0, 2.0, 0.0, 6000.0, 0.0, 0.0, 0.0};
     const auto after = [&](double cover) {
         World world = channel({100, 110}, {0, cover}, 100.0);
         step_once(world, west_outlet, erosion);
@@ -104,7 +104,7 @@ TEST_CASE("one step through a cover is close to many short ones", "[sim][materia
         for (const double ratio : {3.0, 1.0 / 3.0}) {
             CAPTURE(n, ratio);
             const double k = (n == 1.0 ? 5.0 : 25.0) * (ratio > 1.0 ? 1.0 : 3.0);  // similar rates
-            const lm::ErosionConfig erosion{k, 0.0, n, 0.0, ratio * k, 0.0, 0.0};
+            const lm::ErosionConfig erosion{k, 0.0, n, 0.0, ratio * k, 0.0, 0.0, 0.0};
             const World start = channel({100, 110}, {0, 0.2}, 100.0);
             World once = start;
             step_once(once, west_outlet, erosion);
@@ -134,7 +134,7 @@ TEST_CASE("each material has its own steady slope", "[sim][materials][analytic]"
                 for (const bool covered : {false, true}) {
                     CAPTURE(n, dx, ratio, covered);
                     const double k = 1e-4;
-                    const lm::ErosionConfig erosion{k, 0.5, n, 0.5, ratio * k, 1.0, 0.0};
+                    const lm::ErosionConfig erosion{k, 0.5, n, 0.5, ratio * k, 1.0, 0.0, 0.0};
                     std::vector<double> ground;
                     for (int i = 0; i < cells; ++i) {
                         ground.push_back(100.0 + i);
@@ -163,8 +163,8 @@ TEST_CASE("each material has its own steady slope", "[sim][materials][analytic]"
 TEST_CASE("with two materials the ledger closes and a split run matches", "[sim][materials]") {
     const lm::Config config = terrain_config();
     // Sediment the softer, then the harder, both with deposition that differs.
-    const lm::ErosionConfig softer{1e-4, 0.5, 1.0, 1.0, 3e-4, 0.25, 0.0};
-    const lm::ErosionConfig harder{1e-4, 0.5, 1.0, 0.5, 3e-5, 1.0, 0.0};
+    const lm::ErosionConfig softer{1e-4, 0.5, 1.0, 1.0, 3e-4, 0.25, 0.0, 0.0};
+    const lm::ErosionConfig harder{1e-4, 0.5, 1.0, 0.5, 3e-5, 1.0, 0.0, 0.0};
     for (const lm::ErosionConfig& erosion : {softer, harder}) {
         CAPTURE(erosion.k_sediment);
         const lm::HillslopeConfig creep{0.5};
@@ -196,7 +196,7 @@ TEST_CASE("with two materials the ledger closes and a split run matches", "[sim]
 }
 
 TEST_CASE("erosion runs on sediment alone when bedrock's k is 0", "[sim][materials]") {
-    const lm::ErosionConfig only_sediment{0.0, 0.0, 1.0, 0.0, 100.0, 0.0, 0.0};
+    const lm::ErosionConfig only_sediment{0.0, 0.0, 1.0, 0.0, 100.0, 0.0, 0.0, 0.0};
     World world = channel({100, 110, 120}, {0, 0, 5}, 100.0);
     step_once(world, west_outlet, only_sediment);
     CHECK(ground_at(world, 1) == 110.0);  // bare rock holds
@@ -220,7 +220,7 @@ TEST_CASE("deposition converges where a step is split", "[sim][materials]") {
                 }
                 for (const bool layered : {false, true}) {
                     CAPTURE(n, k_sediment, g, layered);
-                    const lm::ErosionConfig law{k, 0.5, n, g, k_sediment, g, 0.0};
+                    const lm::ErosionConfig law{k, 0.5, n, g, k_sediment, g, 0.0, 0.0};
                     lm::Config made = config;
                     if (layered) {
                         made.geology = {.layer_thickness_m = 5.0,

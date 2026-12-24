@@ -12,7 +12,8 @@ length. Each run's config is --config with all of these replaced; --config is a 
 of the default config from before AF2 (`git show 94551e7:configs/default.toml`), so
 that the runs stay the same when the default changes. Since AF3 that file needs
 `kept_share = 1.0` added under [delta] (the study's own runs had no such key, and
-fans that are shut in end lower now), and since S54 `lake_topset_slope = 0.0`.
+fans that are shut in end lower now), since S54 `lake_topset_slope = 0.0`, and
+since S55 `gravel_scale_m = 0.0` under [erosion].
 
 Runs are made as study_accuracy.py makes them (`simulate`): in ten segments, and a
 segment already there is not run again; after a change to lmcli or the simulation,

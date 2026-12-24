@@ -19,10 +19,18 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from landform import RIVER_AREA_M2, cells_of, low_ground, plain_measures, rivers_of
+from landform import (
+    RIVER_AREA_M2,
+    cells_of,
+    hard_rock,
+    low_ground,
+    plain_measures,
+    rivers_of,
+)
 from landform_valleys import (
     braiding_shares,
     floor_widths,
+    gravel_depths,
     room_beside,
     unevenness,
     valley_rivers,
@@ -179,6 +187,34 @@ def check_braiding(args) -> None:
         expect(f"{name}: could braid, %", got["gravel"], want, want)
 
 
+def check_gravel(args) -> None:
+    """A river over the braiding line, on ground with rock layers: twice as deep in gravel
+    on soft rock as on hard. Then one too gentle for the line."""
+    heights = valley(100.0, 0, 0.02, 0.3, 500.0, across=0.01)
+    cells, inner = routed(args, "gravel", 100.0, heights)
+    snapshot, fields = cells[:2]
+    hard = hard_rock(snapshot, fields, np.arange(N * N))
+    fields["sediment"][:] = np.where(hard, 0.2, 0.4)
+    fields["drainage_area_m2"][~inner] = 0.0  # no rivers there
+    index = valley_rivers(cells, RIVER_AREA_M2)
+    got = gravel_depths(cells)
+    for rock, mine, depth, share in (("soft rock", ~hard[index], 0.4, 100),
+                                     ("hard rock", hard[index], 0.2, 0)):  # fmt: skip
+        count, median, gravel = got[rock]
+        expect(f"gravel on {rock}: river cells", count, max(int(mine.sum()), 1), mine.sum())
+        expect(f"gravel on {rock}: median, m", median, depth, depth)
+        expect(f"gravel on {rock}: 0.3 m or more, %", gravel, share, share)
+    want = 100.0 * float((~hard[index]).mean())
+    expect("gravel on all rock: river cells", got["all"][0], index.size, index.size)
+    expect("gravel on all rock: 0.3 m or more, %", got["all"][2], want - 1e-9, want + 1e-9)
+
+    cells, inner = routed(args, "gravel-gentle", 100.0, valley(100.0, 0, 0.0005, 0.1))
+    cells[1]["drainage_area_m2"][~inner] = 0.0
+    rivers = valley_rivers(cells, RIVER_AREA_M2).size
+    expect("gravel below the line: river cells", rivers, 20, N * N)
+    expect("gravel below the line: counted", gravel_depths(cells)["all"][0], 0, 0)
+
+
 def check_unevenness(args) -> None:
     def changing(s):
         return np.where(np.floor(s / 2000.0) % 2 == 0, 200.0, 400.0)
@@ -235,6 +271,7 @@ def main() -> None:
     check_water()
     check_straight(args)
     check_braiding(args)
+    check_gravel(args)
     check_unevenness(args)
     if failures:
         raise SystemExit("off: " + "; ".join(failures))

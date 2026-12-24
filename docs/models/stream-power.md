@@ -51,6 +51,23 @@ So with `g = 0` a river cell in balance cuts its uplift and nothing else (measur
 - **Plains and filled lake beds are hillside cells** wherever less than the limit drains through them, so only creep and slides lower them.
 - The area from which a river starts is one number for the whole map. Real channels begin at 0.0001 to 0.01 km², depending on slope, rock and climate.
 
+## Gravel on river beds
+
+With `[erosion] gravel_scale_m` above 0 (S55; 0 by default, 1 m in M4e's runs) a river that cuts down keeps a thin cover of gravel and cuts the rock under it. Without it, step 3 cuts sediment first and rock only once all of it is gone, so a river under net lowering runs on bare rock. The law is SPACE's (Shobe et al. 2017): of the stream power, a share `exp(-H / H*)` gets through a cover of thickness `H` to the rock, and the rest moves sediment:
+
+    dH/dt = D - Ks * A^m * S^n * (1 - exp(-H / H*))        rock cut per time = Kr * A^m * S^n * exp(-H / H*)
+
+with `Ks` and `Kr` the `K` of sediment and of the rock at hand, `D = (g / N) * Q` the deposit, and `H*` the key. SPACE's `V / r` is our `g`. Exact rules: `src/sim/gravel.hpp`.
+
+- **Solved implicitly.** SPACE's own scheme takes the slope of the step's start and needs steps of years. Here the slope is that of the step's end, as everywhere in this model. For that slope the cover's equation has an exact solution over the step, which gives one equation in the cell's new height with exactly one root, found by Newton's method inside a bracket, which only bisects after 20 iterations. What gets through the cover cuts down through the rock layers one after another. The solution scheme is ours.
+- **Only on river cells, and only with `g` or `g_sediment` above 0,** since a cover needs rock that the river can lay down. In any other step the key does nothing, and `lmcli run` says so. Hillside cells never see the river law.
+- **Steady rivers** have the slope and the gravel of the paper (Steady state), at any step length.
+- **`H*` has no measured value.** The published tests take 1 m, and so do M4e's runs. The gravel's thickness is proportional to it.
+- **One thickness for the whole cell.** The cell is 100 m wide and the river a few metres, so this is a mean over ground the river does not touch. S56 gives rivers floors narrower than a cell.
+- **Gravel here is only sediment on a river's bed:** it has no grain size, so nothing sorts it, and no river is too weak for its largest stones.
+
+At 500 kyr rivers over the braiding line have a median of 0.35 to 0.42 m of gravel on three seeds, about 0.5 m on soft rock and 0.25 to 0.29 m on hard rock, against 0.00 m without the rule (`docs/studies/s55-gravel.md`). Where rivers run dead straight, they do so a little more often with it; why is not known.
+
 ## Rock layers
 
 Bedrock is made of level bins `layer_thickness_m` thick, each hard with probability `hard_fraction` (by a hash of its number) and soft otherwise. The bins are tilted `dip_deg` towards the compass bearing `dip_direction_deg` and folded by one octave of gradient noise. On hard rock bedrock's `K` is multiplied by `hard_k_factor`; on soft rock it is `K`. A river that cuts through the foot of a layer goes on at the next layer's factor within the same step (above), while uplift carries rock and layers together. Landslides take the layer at the surface at the start of the step. Rivers' incision is the only process it affects: sediment's `K`, both `g`, creep and deltas are the same everywhere. The layers are made when a world is generated and saved with it.
@@ -104,6 +121,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[erosion] g` | 0 to 10 | 0 | Deposition coefficient on bare bedrock, no unit. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
 | `[erosion] g_sediment` | 0 to 10 | 0 | The same on sediment; deposition is off with both 0 |
 | `[erosion] channel_area_m2` | finite, ≥ 0 | 50000 | Drainage area in m² from which a dry cell is a river cell (above); 0 is off: every process acts on every dry cell. It should be several cells' area: on cells of 224 m or more every dry cell is a river cell at the default, and creep and slides do nothing. 50 000 fitted best of 50 000, 100 000 and 200 000 (AF2) |
+| `[erosion] gravel_scale_m` | 0 to 100 | 0 | `H*`, the thickness of gravel at which 1/e of a river's power gets through to the rock, m. 0, and anything below 0.01: off, rock is cut only once all sediment is gone. Only acts with river cells and `g` or `g_sediment` above 0. Needs `k_sediment` above 0. No measured value (above) |
 | `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
 | `[delta] foreset_slope` | 1e-6 to 10 | 0.05 | Fall of a delta's front beyond its shoreline |
 | `[delta] roughness` | 0 to 10 | 3 | Offsets of the surface a delta is laid to, in units of `topset_slope * dx`; 0 gives smooth cones |
@@ -118,7 +136,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | `[geology] fold_wavelength_m` | finite, > 0 | 15000 | Wavelength of the folds |
 | `[hillslope] diffusivity_m2_per_yr` | finite, ≥ 0 | 0.4 | `D`; 0 switches creep off. About 0.001 to 0.01 on temperate soil-covered slopes (secondary figures, see `diffusion.hpp`). The default is an **effective** value, which also stands for gullies and small slides below the cell size (S42, AF2). It is above every published value the accuracy review found, 25 times the highest measured on soil: 0.0001 to 0.016 measured on soil, 0.01 to 0.1 in other models |
 
-The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, the channel area, `D`, the delta slopes, `roughness`, `kept_share` and `lake_topset_slope` belong to the run's config; uplift, rain, the uplift map and the rock layers belong to the world (`[geology]` only shapes a new one).
+The accepted values are defined in `parse_config` (`src/io/config.cpp`). A step whose numbers would overflow, or whose diffusion needs more than 1000 substeps, is refused whole. `K` and `g` of both materials, `m`, `n`, the channel area, the gravel scale, `D`, the delta slopes, `roughness`, `kept_share` and `lake_topset_slope` belong to the run's config; uplift, rain, the uplift map and the rock layers belong to the world (`[geology]` only shapes a new one).
 
 ## Steady state
 
@@ -127,6 +145,12 @@ Where uplift balances erosion and creep is small, each eroding cell satisfies, f
     S = ((1 + g) * U / K)^(1/n) * A^(-m/n)
 
 so `theta = m/n` is the concavity and `(U / K)^(1/n)` the steepness. With the default `K`, `U`, `m` and `n` and no creep, `theta = 0.5` and `S * sqrt(A) = 80 m`. With `channel_area_m2 = 0` creep makes channels steeper, by an amount that depends on cell size: what creeps into a river's cell is then laid on its bed, and the river must cut that too (Limits). Deposition makes every steady slope `(1 + g)^(1/n)` times as steep. With river cells that holds where the hillsides hand the rivers all of their uplift; in general `K * A^m * S^n = U + g * Q / N`, with `Q` the load. `K` and `g` here are those of what the channel is cut in: bedrock's on bare rock (times its layer's factor, so hard rock stands `factor^(-1/n)` times as steep), sediment's under a cover that is never used up. The same relation holds for the discrete scheme exactly, so it is independent of `dt` and, for `g`, of cell size; it does depend on which receivers and areas the grid gives.
+
+With gravel on river beds a steady river that is handed all of its hillsides' uplift satisfies (Shobe et al. 2017, their Eqs. 18 and 21)
+
+    Ks * A^m * S^n = (g + Ks / Kr) * U        H = H* * ln(1 + g * Kr / Ks)
+
+so its gravel is the same at every drainage area: with `Ks = 2 K`, `g = 1` and `H* = 1 m` it is 0.41 m on soft rock and 0.22 m on hard rock (`Kr = 0.5 K`). Its slope is `(g * K / Ks + K / Kr) * U / K` for `n = 1`: 1.5 `U / K` on soft rock and 2.5 `U / K` on hard, against 2 and 4 without the cover, where the deposit of each step is cut at the rock's `K`. So M4e's runs take three quarters of the `K` they had, which keeps the steepness on soft rock.
 
 ## Valid range
 
@@ -157,6 +181,7 @@ The default config, `g = 0`, from 200 to 50 m on three seeds to 5 Myr, and to 25
 | Steady state with deposition: `K * A^m * ((z - b)/d)^n = (1 + g) * U` at g = 1, n = 1 and 2, cells of 200 and 100 m | `tests/test_evolution.cpp` |
 | River and hillside cells: which cells, each process alone, the steady slope of a river between creeping hillsides and the parabola beside it at two cell sizes, what is handed over, a lake and a mouth on the way, symmetry, ledger, split run, off when 0 | `tests/test_channels.cpp`; `check_step.py` on `check-64` |
 | The hillsides' rock in the load (`g > 0`): `(1 + g) * U` on a line of river cells and `U + g * Q / N` in a valley with creep, at two cell sizes, n = 1 and 2; a plain that builds up below a mountain front to its steady slope; a refused step leaves the world as it was; symmetry, ledger, split run | `tests/test_channels.cpp`; `check_step.py` on `check-64` |
+| Gravel on river beds: one cell against 100 000 short steps of SPACE's equations, through up to three rock layers; the steady slope and gravel on soft and hard rock, at two cell sizes, n = 1 and 2 and steps of 500 and 5000 yr; next to no gravel as `g` goes to 0; thick sediment as without the rule; a step through a layer boundary against 1000 short ones; ledger at two cell sizes, symmetry, split run, threads, refusals, the same bits when off | `tests/test_gravel.cpp`; `check_step.py` on `check-64` |
 | Two layers: rivers and creep take sediment first; at g = 0 the ground with creep agrees with the one-layer step of M3 within rounding | `tests/test_deposition.cpp` |
 | Deltas: area of a fan on a flat floor against volume over depth, and a coast turned 45° (area, shoreline length), at 100 and 50 m cells; volume kept and what leaves at edge cells; the share at two cell sizes; fans shut in on one cell, in a bay and among scattered sea cells, at two cell sizes; order of mouths; with roughness, the cone plus the offsets at two cell sizes, turning with the ground and not adding up; islands and cut-off sea; ledger on a terrain map | `tests/test_deltas.cpp`; `check_step.py` on `check-64` |
 | Fans in lakes: the cone of one inlet under the grid's 8 symmetries; two equal inlets that meet halfway; the volume, at two cell sizes; two pools with one exit; creep that fills level after fans; what enters each lake cell; ledger at two cell sizes, split run, the same bits at slope 0 and without the load; no lake left a rounding deep | `tests/test_lakes.cpp`, `tests/test_channels.cpp`; `check_step.py` on `check-64` |
@@ -186,6 +211,7 @@ The default config, `g = 0`, from 200 to 50 m on three seeds to 5 Myr, and to 25
 - D8 gives a river one cell to arrive in, so each fan is centred on one cell, and the centre jumps when the river changes course.
 - The deltas were not compared at different time steps or cell sizes in whole runs, and not with real deltas.
 - **Deposition builds dams on level ground** (S53). A river lays its rock on its own cells only, one cell wide, and on the bed of a filled lake it runs dead straight. So it builds straight dams there, mostly under half a metre high and some over 10 km long, with shallow water between them (`docs/studies/s53-load.md`). Real rivers leave such a bed and spread over the plain. With fans in lakes (`lake_topset_slope`) the bed is not level, and no dam of 1 km or more is left in the seven worlds measured (`docs/studies/s54-lakes.md`).
+- **Gravel on river beds** (S55) is limited as its section says: one thickness over the whole cell, no grain size, a scale nobody has measured. A step can still be refused where sediment is harder than rock (seen once: five times harder, layers of 0.5 m, 20 000 yr).
 - Deposition departs from the paper in one point: `Q` includes the cell's own erosion (`erosion.hpp` says why).
 - Stopped at the tolerance, the passes can leave a cell passing on a slightly negative flux, and the cell that receives it can end very slightly below its base.
 - Diffusion raises hollows on dry land; that material becomes `sediment`.
@@ -204,9 +230,12 @@ With today's defaults (S43, `lmcli run`, generate included, mains power): 100 st
 
 Since speed 2c (release, mains) erosion, its flux, the hand-over's walk and the drainage counts run on all threads, one piece of the stack per task (PIECES OF THE STACK, `src/sim/flow.hpp`): a piece is made of whole river trees, so the gain is smaller where one tree holds much of the map. With today's defaults, `lmcli run` with its start and one snapshot, medians of three: 100 steps at 1024² take 15 s (17 s at `g = 1`), peak 0.31 GiB; 10 steps at 4096² take 41 s, peak 3.2 GiB. Of a 4096² step of about 3 s on a new map, erosion is 0.33 s, the hand-over 0.14 s and drainage 0.13 s.
 
+Gravel on river beds (S55; M4e's rules, two steps at 4096² from an evolved world, medians of three, the processor held to half its clock): the erosion takes 3.29 s a step with it and 2.14 s without, a whole step 8.05 and 7.00 s, peak 3.34 GiB both.
+
 ## References
 
 - J. Braun and S. D. Willett, *Geomorphology* 180–181, 2013: the implicit solver and the stack.
+- C. M. Shobe, G. E. Tucker and K. R. Barnhart, *Geosci. Model Dev.* 10, 4577–4604, 2017, doi 10.5194/gmd-10-4577-2017: SPACE, gravel over rock (read for S55).
 - X. P. Yuan, J. Braun, L. Guerit, D. Rouby and G. Cordonnier, *J. Geophys. Res. Earth Surface* 124, 2019, doi 10.1029/2018JF004867: deposition and its solver (read for S29).
 - A. D. Howard, *Water Resources Research* 30, 1994, and K. X. Whipple and G. E. Tucker, *J. Geophys. Res.* 104, 1999: the stream power law.
 - W. E. H. Culling, *J. Geology* 68, 1960: hillslope diffusion.

@@ -65,7 +65,8 @@ SEA_SEGMENT_YR = 50_000
 SEA_SEGMENTS = 20
 SEA_SHOWN = (0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20)  # segments
 PARTS = ("bits", "heaps", "towers", "sea", "height")
-ADDED_SINCE = ("kept_share", "lake_topset_slope")  # keys that BEFORE does not know
+# Keys that BEFORE does not know.
+ADDED_SINCE = ("kept_share", "lake_topset_slope", "gravel_scale_m")
 
 
 def as_before(config: str) -> str:

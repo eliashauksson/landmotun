@@ -25,6 +25,12 @@
 //   So too in a step with river cells, where hillside cells count in N: what they hand
 // to the rivers is part of Q (THE LOAD, sim/channels.hpp).
 //
+// A STEP WITH COVER (S55) is one that carries THE LOAD with law.gravel_scale_m at
+// min_gravel_scale_m or more. Its rivers keep a thin cover of gravel and cut the rock
+// under it: THE GRAVEL COVER (sim/gravel.hpp) takes the place of THE COLUMN, THE SPLIT
+// and THE HELD COEFFICIENT, and also gives how much rock each river cell lost. All else
+// here holds for it as for any other step.
+//
 // ONE EROSION, in metres. h_up is the ground after uplift, h the new ground.
 //   E    = h_up - h, the net erosion of a cell; negative where it was raised.
 //   q_in = what arrives from the cell's donors; the cell passes on q_in + E.
@@ -76,6 +82,9 @@
 //     the routing surface.
 //   - d = dx if r is in the same row or column, and std::sqrt(2.0) * dx if not
 //     (the expression of flow.hpp).
+//   - In A STEP WITH COVER, h is now b plus the height that THE GRAVEL COVER gives, with
+//     the clamps below, and the cell's rock_cut its cut (0 where h_dep <= b). The rest is
+//     for any other step.
 //   - The coefficient of a k_dt is
 //       (k_dt * std::pow(area_m2[c], m)) / d              for n = 1 (exactly),
 //       (k_dt * std::pow(area_m2[c], m)) / std::pow(d, n) else,
@@ -133,7 +142,8 @@
 // At most 1 + max_layer_bins boundaries are looked at; the current k_dt then
 // holds to the end.
 //
-// THE HELD COEFFICIENT, with deposition. A cell's f is found once, the first time
+// THE HELD COEFFICIENT, with deposition, but not in A STEP WITH COVER, whose passes settle
+// without one (sim/gravel.hpp). A cell's f is found once, the first time
 // a pass solves it (h_dep > b), with that pass's b, and every later pass keeps it.
 // With f_s = time * (the coefficient of k_dt) it is f_s if the split crossed
 // nothing, else THE EQUIVALENT COEFFICIENT, which ends in one implicit step from
@@ -179,7 +189,8 @@
 // erosion fails. The paper proves convergence for g <= 1 and n = 1, for its own
 // grid form, and only shows it beyond; the proof does not carry over to the form
 // used here as it stands, so convergence rests on the cases tried, two materials
-// and rock layers among them.
+// and rock layers among them. A STEP WITH COVER has the same passes and tolerance; there
+// they are only sure to settle while k is at most k_sediment.
 //
 // NEGATIVE FLUX. With the passes converged exactly, every cell passes on at
 // least 0 (handed is not below 0). Stopped at tol, a cell passes on at least
@@ -275,6 +286,13 @@ struct ErosionLaw {
     // The handed of ONE EROSION, m, one value per cell, 0 but on river cells. Empty in
     // a step that does not carry THE LOAD.
     std::span<const double> handed = {};
+    // H* of A STEP WITH COVER, m, 0..max_gravel_scale_m; below min_gravel_scale_m there is
+    // no cover. Then rock_cut, one value per cell, is written for every river cell: the
+    // rock it lost, m, >= 0.
+    double gravel_scale_m = 0.0;
+    std::span<double> rock_cut = {};
+
+    bool deposits() const { return g > 0.0 || g_sediment > 0.0; }
 };
 
 // What one erosion did. Volumes are dx2 times compensated sums.
@@ -289,7 +307,8 @@ struct ErosionReport {
     std::size_t clamped_cells = 0;
     std::size_t bisected_cells = 0;
     std::size_t unconverged_cells = 0;
-    std::size_t iterations = 0;  // Newton iterations over all cells and passes
+    std::size_t iterations = 0;  // over all cells and passes, of SLOPE EXPONENT or of
+                                 // THE GRAVEL COVER, which does not count as bisected
     int passes = 0;
     double lowest_flux_m = 0.0;  // the least any cell passes on, or 0 if none is below
 };
@@ -308,7 +327,9 @@ struct ErosionReport {
 // 0.5..4, a g outside 0..max_deposition_g (k_dt_sediment and g_sediment are
 // held to the same), layers that check_geology refuses for surface or whose
 // bedrock has another size, a rise that is not finite or is negative, lakes of
-// another grid or a handed of another size or without river_cells; std::runtime_error,
+// another grid or a handed of another size or without river_cells, a gravel scale outside
+// 0..max_gravel_scale_m or, where it gives a cover, without handed, with both g at 0,
+// without a k_dt_sediment above 0 or with a rock_cut of another size; std::runtime_error,
 // with surface part done, if PASSES fail. lakes (empty for none: lake cells then pass
 // everything on) get pending and river written: river holds what each group took at the
 // final heights. If lakes.inflow is not empty, INFLOW of sim/lakes.hpp is written into it,

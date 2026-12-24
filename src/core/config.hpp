@@ -89,6 +89,9 @@ struct UpliftConfig {
 
 // The largest [erosion] g. Convergence is not proven (PASSES, sim/erosion.hpp).
 inline constexpr double max_deposition_g = 10.0;
+// [erosion] gravel_scale_m: the least that is not taken for 0, and the largest.
+inline constexpr double min_gravel_scale_m = 0.01;
+inline constexpr double max_gravel_scale_m = 100.0;
 
 // [erosion]: the stream power law E = k * A^m * S^n with deposition
 // (sim/erosion.hpp), with A the drainage area in m^2 and S the slope. k and g are
@@ -117,6 +120,12 @@ struct ErosionConfig {
     // do (sim/channels.hpp). 0 is off: all act on every dry cell. It starts at -1 as
     // k_sediment does.
     double channel_area_m2 = -1.0;
+    // H* in m, 0..max_gravel_scale_m: the thickness of the gravel on a river's bed at
+    // which 1/e of the stream power gets through to the rock (THE GRAVEL COVER,
+    // sim/gravel.hpp). Below min_gravel_scale_m it counts as 0: rock is cut only once all
+    // sediment is gone. Only a step that carries THE LOAD (sim/channels.hpp) has such a
+    // cover; in any other the scale does nothing. It starts at -1 as k_sediment does.
+    double gravel_scale_m = -1.0;
 
     bool operator==(const ErosionConfig&) const = default;
     bool deposits() const { return g > 0.0 || g_sediment > 0.0; }
@@ -124,6 +133,7 @@ struct ErosionConfig {
     bool carries_load() const {
         return (k > 0.0 || k_sediment > 0.0) && channel_area_m2 > 0.0 && deposits();
     }
+    bool keeps_gravel() const { return gravel_scale_m >= min_gravel_scale_m; }
 };
 
 // [hillslope]: soil creep as linear diffusion (sim/diffusion.hpp). Like
