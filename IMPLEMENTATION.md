@@ -52,7 +52,7 @@ Since 2026-12-21 one session on Opus takes a step from plan to merge. The main s
 **You review**
 - Claude summarises the change and points out what most deserves close reading: numerics, units, conservation, anything surprising.
 - You read the diff (`git diff main`), run the app, ask questions and request changes.
-- When you approve, Claude:
+- When you approve, Claude cleans up `out/` and the top folder by itself (`CLAUDE.md`, "Clean-up"), and then:
   1. updates `STATUS.md` (one line in Done, what is not yet checked, known limits, the next step, open questions) and adds the step's full record to the end of `HISTORY.md`, with the model lines from `model-workflow.md`
   2. commits on the step branch
   3. merges into `main`

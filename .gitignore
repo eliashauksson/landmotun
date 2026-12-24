@@ -4,3 +4,4 @@ out/
 .claude/
 __pycache__/
 imgui.ini
+pictures/
