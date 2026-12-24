@@ -149,15 +149,7 @@ double shown_height(double z_m, double exaggeration);
 // So a cell that is its own receiver is drawn only as the end of its donors'
 // pieces: one with enough area but no donor with enough has nothing drawn.
 //
-// WIDTH LAW. A river's width follows its mean discharge Q, m^3/s:
-//   width = river_width_coefficient_m * Q^river_width_exponent, metres
-// (Moody & Troutman 2002), so 1.2 m at 0.03 m^3/s, 12 m at 3 and 228 m at 1000.
-// Q is the drainage area times the rain, the simulation's own discharge
-// (sim/drainage.hpp). The exponent is Leopold & Maddock's (1953) too; the coefficient
-// was read only as other papers quote it. Real rivers scatter by about a factor of 2
-// around the law, and below about 1 m^3/s, where most of our rivers are, no source that
-// was read fits it. It is the width of the water at mean flow, not of the channel
-// (docs/research/s46e-river-width.md).
+// WIDTH LAW: the width of a river of mean discharge Q, core/river_shape.hpp.
 //
 // PAINT: how much of a pixel the rivers cover, and in which blue. across and up are how
 // the position changes from one pixel to the next, to the right and upwards. For one
@@ -207,8 +199,6 @@ double shown_height(double z_m, double exaggeration);
 inline constexpr std::uint8_t river_source_bit = 16;
 inline constexpr std::uint8_t river_direction_mask = 15;
 inline constexpr int river_line_parts = 4;
-inline constexpr double river_width_coefficient_m = 7.2;
-inline constexpr double river_width_exponent = 0.5;
 inline constexpr double river_small_discharge_m3_s = 0.03;
 inline constexpr double river_large_discharge_m3_s = 1000.0;
 inline constexpr double river_scenic_factor = 10.0;
@@ -258,10 +248,6 @@ RiverPiece river_piece(CellIndex cell, std::uint8_t link, std::uint8_t receiver_
 
 // point(t) above, t in 0 .. 1.
 vec2 river_piece_point(const RiverPiece& piece, double t);
-
-// The law's width, metres. Throws std::invalid_argument unless the discharge is finite
-// and not negative.
-double river_width_m(double discharge_m3_s);
 
 // The place of a discharge (not negative) on the scale of the line widths and colours,
 // 0 to 1: size above.

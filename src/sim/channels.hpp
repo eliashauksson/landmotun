@@ -16,14 +16,18 @@
 // with the drainage area of the step's start, and a hillside cell if not. They are
 // found once a step. In any other step there are neither: every stage then treats
 // all dry cells alike, as it did before AF1.
+//   In a step with VALLEY FLOORS (sim/floors.hpp) the cells that a floor covers are river
+// cells too, whatever their area: "river cell" below and in the other headers means both.
 //   The area grows downstream, so the receiver of a river cell is a river cell, a
 // lake cell or base level, never a hillside cell, and all that drains into a
-// hillside cell is hillside or lake cells.
+// hillside cell is hillside or lake cells. THE CLOSURE keeps both true for the covered cells,
+// but one of them can drain into a small lake that spills to a hillside cell: what such a
+// lake has no room for then crosses the hillside cells below it, down to the next river.
 //
 // WHAT EACH STAGE DOES with them:
 //   - Rivers (sim/erosion.hpp, ONE PASS): a hillside cell is treated as a lake cell
 //     is. It is at h_up before the first pass and in every pass, and passes on what
-//     arrives, which is 0.
+//     arrives, which is 0 but below such a lake.
 //   - Creep (sim/diffusion.hpp): a river cell never changes, and its value in a flux
 //     is its ground. With f the flux of a hillside cell from a river neighbour:
 //     if f < 0, -f is HANDED OVER to the neighbour; if f > 0 (the river cell is the
@@ -100,7 +104,7 @@ RiverCells find_river_cells(const DepressionFill& fill, const Field2D<double>& a
 
 // THE HAND-OVER of a step that has river cells. Both spans hold one value per cell.
 struct HandOver {
-    std::span<const std::uint8_t> river;  // from find_river_cells
+    std::span<const std::uint8_t> river;  // from find_river_cells, then cover_floors
     std::span<double> handed;             // m
     double rounding_m = 0.0;              // of the sums into handed
 

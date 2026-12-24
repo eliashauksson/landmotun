@@ -1358,11 +1358,15 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - The width law is used by the simulation now, so it moves out of `core/view3d.hpp` to a header both can use.
   - `study_valleys.py` reads the stored width for parts 1 and 4, and prints the ground's beside it (decided at S52).
   - The second version in `check_step.py`.
-- **Decide at the start of the step**
-  - The height of the wall that the river cuts. The trials took the slope beside the river times half the width, and widths then came out a quarter lower at 50 m cells than at 200 m. It must not depend on the cell size.
-  - How fast the river cuts down: the trials took the mean over 10 kyr. The step's own cut may jump from step to step, and a mean over time is one more field.
-  - How the ground beside comes down. Recommended: a cell is lowered towards the river's bed by the share of it that the floor covers, so there is no jump of a whole cell.
-  - What happens to the floor when a river cuts into hard rock. The trials narrowed it at once; a real one is left behind as a terrace.
+- **Decided** (2026-12-24; `docs/plans/s56-plan.md`, figures in `docs/studies/s56-floors.md`)
+  - The belt `W_0 - W_C` is 321 depths of each river, in any rock (user, after a comparison page), in place of the trials' 1000 and 300 m: with one fixed belt every brook on a plain got a floor a kilometre wide.
+  - The wall is read 200 m beyond the floor's edge on both sides, so the width no longer depends on the cell size.
+  - How fast the river cuts down is a running mean over 10 kyr, saved as a second field.
+  - The ground beside comes down by whole cells: a cell whose centre lies under the floor is a river cell of the big river for that step. The recommended share of each cell was not taken; the plan has the reasons.
+  - A river that cuts into hard rock narrows its floor at once and leaves the ground beside it as a terrace.
+  - Cells that are given back so that no covered cell drains to a hillside cell keep the floor's width and cut (user).
+  - It acts only in a step that carries S53's load. Section `[valley_floors]`, both rates 0 by default until S57; the belt is at most 5000 depths.
+  - A step at 4096² that takes 12 to 18 % longer (12 % as built) and part 2 missed on seed 3 were accepted with the plan (user).
 - **Watch out for:** creep and slides refill the floor's cells within the next steps, so the river must be able to clear them. Floors of rivers side by side on plains can overlap. A lowered cell can become a pit, or a river cell of its own. Nothing may favour the grid's directions: a floor along a diagonal must be as wide as one along a row.
 - **Tests:** the settled width against Eq. 15, and the approach to it against its exact solution, at any split of the time; the same widths at two cell sizes; a straight valley along a row, a column and a diagonal; a river from soft into hard rock and back; the rock taken out equals what the river gets.
 - **Done when:** parts 1 and 4 are met, or put to the user with what is missing; the ledger closes; the user has looked at a hilly valley in the app. The review is `/code-review high`.

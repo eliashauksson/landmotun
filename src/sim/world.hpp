@@ -39,6 +39,10 @@ inline constexpr const char* rain_scalar_name = "rain_m_per_yr";
 // The name of the uplift map among a snapshot's fields.
 inline constexpr const char* uplift_factor_name = "uplift_factor";
 
+// The names of the valley floors' two fields in a snapshot, which has both or neither.
+inline constexpr const char* floor_width_name = "floor_width_m";
+inline constexpr const char* river_cut_name = "river_cut_m_per_yr";
+
 // The names of the rock layers (sim/geology.hpp) in a snapshot: one field and
 // the scalars. A snapshot has all of them or none.
 inline constexpr const char* geology_offset_name = "geology_offset_m";
@@ -60,6 +64,12 @@ struct World {
     // or empty: the world of a snapshot saved before S31, which rises by M3's
     // rule (every cell that is not base level, at the forcing's rate).
     Field2D<double> uplift_factor;
+    // The width of the valley floor each cell belongs to, metres, >= 0, 0 for none, and how
+    // fast its river cuts down, m per year, a running mean (VALLEY FLOORS, sim/floors.hpp), on
+    // the same grid. Both empty until a step with floors: every river then starts at its own
+    // width.
+    Field2D<double> floor_width_m;
+    Field2D<double> river_cut_m_per_yr;
     // The rock layers (sim/geology.hpp); uniform rock in a world without them,
     // as in a snapshot saved before S34.
     Geology geology;
@@ -78,10 +88,14 @@ struct World {
 };
 
 // Which part of two worlds differs, bit for bit, or nothing if they are the
-// same: "grid", "bedrock", "sediment", "uplift", "geology", "time", "forcing", "seed" or
-// "rng", the first in that order. A field added to World belongs here, and so is compared by every
+// same: "grid", "bedrock", "sediment", "uplift", "floors", "geology", "time", "forcing", "seed"
+// or "rng", the first in that order. A field added to World belongs here, and so is compared by every
 // test and check that asks whether two worlds are equal.
 std::optional<std::string> world_difference(const World& a, const World& b);
+
+// Throws std::invalid_argument unless the valley floors' two fields are both empty, or both
+// on the bedrock's grid with widths finite and at least 0 and cuts finite.
+void check_floor_fields(const World& world);
 
 // The world's random stream at time 0 for a config seed.
 //
@@ -105,9 +119,9 @@ World world_on_ground(const Config& config, Field2D<double> bedrock);
 World generate_world(const Config& config);
 
 // The whole state as a snapshot, with fields "bedrock", "sediment" and, if the
-// world has one, "uplift_factor", the rock layers if it has them (names above),
-// and the forcing and the seed as scalars. config_text is stored as a record (lm::format_config
-// gives suitable text); the program version is this build's. Both layers must
+// world has them, "uplift_factor", the two of the valley floors and the rock layers (names
+// above), and the forcing and the seed as scalars. config_text is stored as a record
+// (lm::format_config gives suitable text); the program version is this build's. Both layers must
 // be on the same grid, the forcing must pass check_forcing and the seed must be
 // below 2^63, else std::invalid_argument.
 Snapshot to_snapshot(const World& world, std::string config_text);
@@ -122,9 +136,10 @@ struct LoadedWorld {
 
 // The state saved in a snapshot. Needs the fields "bedrock" and "sediment", on
 // the snapshot's grid; "uplift_factor" is read if there is one (finite values
-// in [0, 1], else std::invalid_argument) and else left empty; the rock layers
-// are read if all their names are there, are uniform rock if none is, and are
-// std::invalid_argument for only some or for values check_geology refuses (or a
+// in [0, 1], else std::invalid_argument) and else left empty; the valley floors' two fields
+// are read if both are there, are left empty if neither is, and are std::invalid_argument for
+// one alone or for values check_floor_fields refuses; the rock layers are read if all their
+// names are there, are uniform rock if none is, and are std::invalid_argument for only some or for values check_geology refuses (or a
 // salt that is not a 32-bit integer); other fields and scalars are ignored.
 // config_text is not read.
 //

@@ -177,7 +177,7 @@ All of these are **derived state**: they follow from the ground, the boundary an
 - D8 grid bias, above all across lakes and flats. No flow spreading on hillslopes: on an even slope a cell's drainage area is a strip one cell wide, so it changes with the cell size.
 - A river's length is counted along D8 steps, so the same river is longer on finer cells. On maps eroded by the river law alone, the path to a point draining 10 km² is 5.6, 6.5, 7.3 and 7.8 km long at 200, 100, 50 and 25 m cells, and there are 0.70 to 0.94 km of channel per km² (`docs/studies/accuracy-review.md`).
 - Water and the sea pass between two cells that touch only at a corner, so a ridge one cell thick on a diagonal holds nothing back.
-- Rivers are one cell wide in the data, with no width or depth. The 3D view draws them with a width from their discharge (WIDTH LAW in `src/core/view3d.hpp`), for the picture only.
+- Rivers are one cell wide in the routing, with no width or depth. Their width and depth follow from the discharge (WIDTH LAW and DEPTH LAW in `src/core/river_shape.hpp`), for the 3D view and for the valley floors ([`valley-floors.md`](valley-floors.md)); the routing sees neither.
 - Lakes are always full. No evaporation, infiltration, groundwater or storage.
 - Rain is uniform and steady, so there are no floods or seasons, and all of it runs off. Of the world's rain on land 35 to 40 % reaches rivers (from summaries, not checked), so the discharges, and the 3D view's river widths, are those of 2.5 times the mean share. Average rain does not give average erosion (D6 in `PLAN.md`), which matters from M3.
 - Sea level is fixed at 0 m.

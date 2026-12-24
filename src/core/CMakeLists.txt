@@ -8,6 +8,8 @@ add_library(lm_core STATIC
     math.hpp
     parallel.cpp
     parallel.hpp
+    river_shape.cpp
+    river_shape.hpp
     rng.hpp
     snapshot.hpp
     terrain_lod.cpp

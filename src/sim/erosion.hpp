@@ -31,7 +31,9 @@
 // and THE HELD COEFFICIENT, and also gives how much rock each river cell lost. All else
 // here holds for it as for any other step.
 //
-// ONE EROSION, in metres. h_up is the ground after uplift, h the new ground.
+// ONE EROSION, in metres. h_up is the ground after uplift, h the new ground. area_m2[c] and
+// N[c] are the drainage area and cell count of cell c, but on a cell that a valley floor covers
+// those of the river that owns it (FLOOR CELLS, sim/floors.hpp).
 //   E    = h_up - h, the net erosion of a cell; negative where it was raised.
 //   q_in = what arrives from the cell's donors; the cell passes on q_in + E.
 //   handed = what creep and landslides gave a river cell in this step, >= 0, in a step
@@ -67,8 +69,9 @@
 //     (A lake cell is its own water surface, which is local base level, and
 //     rises with uplift and with what the lake keeps.)
 //   - In a step with river cells (sim/channels.hpp), a hillside cell neither erodes
-//     nor takes sediment either: h = h_up. Nothing arrives at one, and no river cell
-//     has one as its receiver.
+//     nor takes sediment either: h = h_up. No river cell has one as its receiver, and
+//     nothing arrives at one but what a small lake under a valley floor spills (RIVER
+//     CELLS there), which it passes on.
 //   - r = receiver[c]. The base of the cell is b = fill.filled[r] if r is a
 //     base-level cell or a lake cell: the water surface at the start of the
 //     step, or, for a dry outlet cell, its ground. Otherwise b = h[r], which has
@@ -318,7 +321,8 @@ struct ErosionReport {
 // thickness at the start of the step (s of THE TWO MATERIALS and THE COLUMN). fill and routing
 // are those of the ground at the start of the step, area_m2 and upstream_cells
 // are on their grid: for each cell the drainage area in m^2 and N, from
-// accumulate_drainage or, in a test, made up. q_in is working space, which is
+// accumulate_drainage, in a step with valley floors with those of its owner for each covered
+// cell (owners_drainage, sim/floors.hpp), or, in a test, made up. q_in is working space, which is
 // resized to one value per cell; with that size already, nothing is allocated.
 // On return it holds the FLUX of the final heights, which a step reads at the
 // mouth cells (sim/deltas.hpp).
@@ -336,7 +340,7 @@ struct ErosionReport {
 // from the final heights too; it must hold one value per lake cell, or
 // std::invalid_argument is thrown as above. Overflow of F is not checked here: advance
 // does it, with the numbers of this step. river_cells are those of find_river_cells
-// (sim/channels.hpp), or empty in a step without any: the law then acts on every dry cell.
+// (sim/channels.hpp), with the covered cells of cover_floors (sim/floors.hpp), or empty in a step without any: the law then acts on every dry cell.
 ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
                                 const Field2D<double>& sediment, const DepressionFill& fill,
                                 const FlowRouting& routing,

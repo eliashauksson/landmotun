@@ -57,7 +57,8 @@ void check_config(const Config& config);
 // uniform rock. A [delta] without roughness (before S41b) is read with 0, one
 // without kept_share (before AF3) with 1 and one without lake_topset_slope (before
 // S54) with 0, and an [erosion] without channel_area_m2 (before AF1) or without
-// gravel_scale_m (before S55) with 0.
+// gravel_scale_m (before S55) with 0. A text without [valley_floors] (before S56) is read
+// with both rates 0, which is no floors, and fallback's belt, unchecked.
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const Config& fallback);
 

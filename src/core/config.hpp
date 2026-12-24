@@ -136,6 +136,28 @@ struct ErosionConfig {
     bool keeps_gravel() const { return gravel_scale_m >= min_gravel_scale_m; }
 };
 
+// The largest [valley_floors] rate and belt.
+inline constexpr double max_floor_rate_per_yr = 1e-6;
+inline constexpr double max_belt_depths = 5000.0;  // ten times theory's 500 (meanders); a step
+                                                   // looks at every cell under every floor
+
+// [valley_floors]: how rivers widen the floors of their valleys (VALLEY FLOORS,
+// sim/floors.hpp). Like [erosion], a run takes it from its config.
+struct ValleyFloorConfig {
+    // The rock that a river can move sideways, m^2 a year for each metre of valley and each m^2
+    // of drainage area, in soft and in hard rock. 0..max_floor_rate_per_yr, both 0 (off) or
+    // both above 0. Only a step that carries THE LOAD (sim/channels.hpp) has floors; in any
+    // other the rates do nothing.
+    double soft_rate_per_yr = 0.0;
+    double hard_rate_per_yr = 0.0;
+    // How wide a floor gets on open ground, in depths of the full river, above 0, at most
+    // max_belt_depths. It starts at 0, which is refused where the rates are above 0.
+    double belt_depths = 0.0;
+
+    bool operator==(const ValleyFloorConfig&) const = default;
+    bool on() const { return soft_rate_per_yr > 0.0; }
+};
+
 // [hillslope]: soil creep as linear diffusion (sim/diffusion.hpp). Like
 // [erosion], it describes the ground, not the forcing, so a run takes it from
 // its config.
@@ -212,6 +234,7 @@ struct Processes {
     HillslopeConfig hillslope;
     DeltaConfig delta;
     LandslideConfig landslides;
+    ValleyFloorConfig floors{};  // off where a list of processes leaves it out
 };
 
 struct Config {
@@ -222,13 +245,14 @@ struct Config {
     TimeConfig time;
     UpliftConfig uplift;
     ErosionConfig erosion;
+    ValleyFloorConfig floors;
     HillslopeConfig hillslope;
     DeltaConfig delta;
     LandslideConfig landslides;
     GeologyConfig geology;
 
     bool operator==(const Config&) const = default;
-    Processes processes() const { return {erosion, hillslope, delta, landslides}; }
+    Processes processes() const { return {erosion, hillslope, delta, landslides, floors}; }
 };
 
 }  // namespace lm

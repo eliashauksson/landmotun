@@ -775,7 +775,7 @@ TEST_CASE("the rock ledger closes with river cells, at two cell sizes, with and 
             }
             for (const lm::Timing& timing : result.timings) {
                 CAPTURE(timing.name);
-                CHECK(timing.seconds > 0.0);
+                CHECK((timing.seconds > 0.0) == (timing.name != "floors"));  // off here
             }
         }
     }

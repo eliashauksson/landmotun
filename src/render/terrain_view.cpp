@@ -12,6 +12,7 @@
 
 #include <glad/gl.h>
 
+#include "core/river_shape.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/timer.hpp"
 #include "render/gl_context.hpp"

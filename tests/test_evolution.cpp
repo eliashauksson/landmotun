@@ -661,16 +661,19 @@ TEST_CASE("the rock ledger closes with all processes on random terrain, across c
     // missing from one step would leave.
     const double dx2 = world.bedrock.dx() * world.bedrock.dx();
     CHECK(result.rock_limit_m3 < 1e-6 * 0.001 * 700.0 * dx2);
-    // Every stage was timed, but the one that only river cells need (test_channels.cpp).
+    // Every stage was timed, but the ones that only river cells (test_channels.cpp) and valley
+    // floors (test_floors.cpp) need.
     std::vector<std::string> stages;
     for (const lm::Timing& timing : result.timings) {
         CAPTURE(timing.name);
-        CHECK((timing.seconds > 0.0) == (timing.name != "handover"));
+        CHECK((timing.seconds > 0.0) ==
+              (timing.name != "handover" && timing.name != "floors"));
         stages.push_back(timing.name);
     }
     CHECK(stages == std::vector<std::string>{"setup", "fill", "routing", "order", "drainage",
                                              "uplift", "erosion", "layers", "diffusion",
-                                             "landslides", "handover", "lakes", "deltas"});
+                                             "landslides", "handover", "floors", "lakes",
+                                             "deltas"});
 }
 
 TEST_CASE("the ledger's limit allows for erosion rounding on flat ground", "[sim][erosion]") {

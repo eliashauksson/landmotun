@@ -57,6 +57,7 @@ void add_step(RunResult& result, const StepReport& step) {
     result.handed_out_m3.add(step.handed_out_m3);
     result.river_cells += step.river_cells;
     result.hillside_cells += step.hillside_cells;
+    result.floor_cells += step.floor_cells;
     result.slide_sweeps += step.slide_sweeps;
     result.most_slide_sweeps = std::max(result.most_slide_sweeps, step.slide_sweeps);
     result.slid_cells += step.slid_cells;
@@ -102,7 +103,8 @@ RunResult run(World& world, CommandQueue& commands, const BoundaryConfig& bounda
     result.timings = {{"setup", 0.0},    {"fill", 0.0},       {"routing", 0.0},
                       {"order", 0.0},    {"drainage", 0.0},   {"uplift", 0.0},
                       {"erosion", 0.0},  {"layers", 0.0},     {"diffusion", 0.0},
-                      {"landslides", 0.0}, {"handover", 0.0}, {"lakes", 0.0}, {"deltas", 0.0}};
+                      {"landslides", 0.0}, {"handover", 0.0}, {"floors", 0.0}, {"lakes", 0.0},
+                      {"deltas", 0.0}};
     const double storage_start = rock_storage_m3(world);
     result.rock.storage_start.add(storage_start);
 

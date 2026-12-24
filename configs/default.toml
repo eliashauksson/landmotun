@@ -69,6 +69,18 @@ channel_area_m2 = 50000.0
 # and k_sediment above 0. Published tests use 1.
 gravel_scale_m = 0.0
 
+# Valley floors (sim/floors.hpp): a river from 1 km^2 on wears back the walls of its valley and
+# so widens its floor, less the faster it cuts down. The rates are the rock it moves
+# sideways, in m^2 a year for each metre of valley, over its drainage area in m^2: in
+# soft rock, and where the bed is hard rock. 0 to 1e-6, both 0 (off) or both above 0;
+# 3.4e-10 and 1.2e-10 fit measured valleys (docs/models/valley-floors.md). belt_depths, above 0
+# to 5000, is how wide a floor gets on open ground, in depths of the full river. Like
+# gravel they need river cells and g or g_sediment above 0.
+[valley_floors]
+soft_rate_per_yr = 0.0
+hard_rate_per_yr = 0.0
+belt_depths = 321.0
+
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
 # 0.001 to 0.01 is common on temperate, soil-covered slopes. 0.4 is an effective
 # value, above every published one: it also stands for the gullies and small slides

@@ -27,6 +27,15 @@ Field2D<double> World::elevation() const {
     return surface;
 }
 
+namespace {
+
+// Whether two fields have another grid or other bits.
+bool differ(const Field2D<double>& a, const Field2D<double>& b) {
+    return !same_grid(a, b) || hash_field(a) != hash_field(b);
+}
+
+}  // namespace
+
 std::optional<std::string> world_difference(const World& a, const World& b) {
     if (!same_grid(a.bedrock, b.bedrock) || !same_grid(a.sediment, b.sediment)) {
         return "grid";
@@ -37,15 +46,16 @@ std::optional<std::string> world_difference(const World& a, const World& b) {
     if (hash_field(a.sediment) != hash_field(b.sediment)) {
         return "sediment";
     }
-    if (!same_grid(a.uplift_factor, b.uplift_factor) ||
-        hash_field(a.uplift_factor) != hash_field(b.uplift_factor)) {
+    if (differ(a.uplift_factor, b.uplift_factor)) {
         return "uplift";
+    }
+    if (differ(a.floor_width_m, b.floor_width_m) ||
+        differ(a.river_cut_m_per_yr, b.river_cut_m_per_yr)) {
+        return "floors";
     }
     const Geology& ga = a.geology;
     const Geology& gb = b.geology;
-    if (!same_grid(ga.offset_m, gb.offset_m) ||
-        hash_field(ga.offset_m) != hash_field(gb.offset_m) ||
-        ga.salt != gb.salt ||
+    if (differ(ga.offset_m, gb.offset_m) || ga.salt != gb.salt ||
         ga.layer_thickness_m != gb.layer_thickness_m || ga.hard_fraction != gb.hard_fraction ||
         ga.hard_k_factor != gb.hard_k_factor) {
         return "geology";
@@ -105,6 +115,16 @@ std::optional<std::uint64_t> read_seed(const Snapshot& snapshot) {
            whole_scalar(seed_low_name, *low, 32);
 }
 
+// The valley floors' two fields of a snapshot, into the world: both, or neither.
+void read_floors(const Snapshot& snapshot, World& world) {
+    if (snapshot.find(floor_width_name) == nullptr && snapshot.find(river_cut_name) == nullptr) {
+        return;
+    }
+    world.floor_width_m = required_field(snapshot, floor_width_name);
+    world.river_cut_m_per_yr = required_field(snapshot, river_cut_name);
+    check_floor_fields(world);
+}
+
 // The rock layers of a snapshot: all their names, or none.
 Geology read_geology(const Snapshot& snapshot) {
     Geology geology;
@@ -133,6 +153,28 @@ Geology read_geology(const Snapshot& snapshot) {
 }
 
 }  // namespace
+
+void check_floor_fields(const World& world) {
+    const Field2D<double>& width = world.floor_width_m;
+    const Field2D<double>& cut = world.river_cut_m_per_yr;
+    if (width.empty() && cut.empty()) {
+        return;
+    }
+    if (!same_grid(width, world.bedrock) || !same_grid(cut, world.bedrock)) {
+        throw std::invalid_argument(
+            "the widths and the cuts of the valley floors must both be on the world's grid");
+    }
+    for (std::size_t k = 0; k < width.size(); ++k) {
+        if (!(std::isfinite(width.values()[k]) && width.values()[k] >= 0.0)) {
+            throw std::invalid_argument(std::string("field '") + floor_width_name +
+                                        "' has a value that is not finite and at least 0");
+        }
+        if (!std::isfinite(cut.values()[k])) {
+            throw std::invalid_argument(std::string("field '") + river_cut_name +
+                                        "' has a value that is not finite");
+        }
+    }
+}
 
 Xoshiro256ss make_world_rng(std::uint64_t seed) {
     constexpr std::uint64_t stream_tag = 0x73696d5f726e6721ULL;  // "sim_rng!"
@@ -185,6 +227,11 @@ Snapshot to_snapshot(const World& world, std::string config_text) {
         }
         snapshot.fields.emplace_back(uplift_factor_name, world.uplift_factor);
     }
+    if (!world.floor_width_m.empty() || !world.river_cut_m_per_yr.empty()) {
+        check_floor_fields(world);
+        snapshot.fields.emplace_back(floor_width_name, world.floor_width_m);
+        snapshot.fields.emplace_back(river_cut_name, world.river_cut_m_per_yr);
+    }
     const Geology& geology = world.geology;
     if (!geology.uniform()) {
         check_geology(geology, grid);
@@ -227,6 +274,7 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
             }
         }
     }
+    read_floors(snapshot, world);
     world.geology = read_geology(snapshot);
     check_geology(world.geology, world.bedrock);
     world.time_s = snapshot.time_s;

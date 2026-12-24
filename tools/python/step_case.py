@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 import tomllib
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from check_routing import (
@@ -76,6 +76,11 @@ def rock_factors(layers: Layers | None, bedrock: list[float]) -> list[float]:
     return [layers.factor(layers.layer(z + o)) for z, o in zip(bedrock, layers.offset)]
 
 
+def moved_layers(layers: Layers, rises: list[float]) -> Layers:
+    """The rock layers after UPLIFT of geology.hpp."""
+    return replace(layers, offset=[o if r == 0.0 else o - r for o, r in zip(layers.offset, rises)])
+
+
 class CompensatedSum:
     """Neumaier's sum, as core/ledger.hpp writes it."""
 
@@ -130,6 +135,8 @@ class Case:
     g_sediment: float
     channel_area: float  # 0: no river cells
     gravel_scale: float  # H* of gravel.hpp; below MIN_GRAVEL_SCALE_M: no gravel cover
+    floor_rates: tuple[float, float]  # of soft and of hard rock; 0: no valley floors
+    belt_depths: float
     diffusivity: float
     topset: float
     foreset: float
@@ -138,9 +145,12 @@ class Case:
     lake_topset: float  # of the fans in lakes; 0: none
     slide_slopes: tuple[float, float, float]  # sediment, soft rock, hard rock
     uplift: float
+    rain: float
     factor: list[float] | None  # the uplift map of BEFORE; None in a file without one
     rock: list[float]  # each cell's factor on bedrock's k, from BEFORE's rock layers
     layers: Layers | None  # those layers of BEFORE; None for uniform rock
+    floor_width: list[float] | None  # the two fields of floors.hpp; None in a file without
+    river_cut: list[float] | None
     start_s: float
     after: Snapshot
 
@@ -177,6 +187,12 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         g_sediment = float(erosion["g_sediment"])
         channel_area = float(erosion["channel_area_m2"])
         gravel_scale = float(erosion.get("gravel_scale_m", 0.0))  # new in S55
+        floors = config.get("valley_floors", {})  # new in S56
+        floor_rates = (
+            float(floors.get("soft_rate_per_yr", 0.0)),
+            float(floors.get("hard_rate_per_yr", 0.0)),
+        )
+        belt_depths = float(floors.get("belt_depths", 0.0))
         dt_s = float(config["time"]["dt_yr"]) * SECONDS_PER_YEAR
         diffusivity = float(config["hillslope"]["diffusivity_m2_per_yr"])
         topset = float(config["delta"]["topset_slope"])
@@ -191,6 +207,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
             float(slides["hard_rock_slope"]),
         )
         uplift = after.scalars["uplift_m_per_yr"]
+        rain = after.scalars["rain_m_per_yr"]
     except (OSError, ValueError, KeyError) as e:
         raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
     if after.time_s != before.time_s + dt_s:
@@ -208,6 +225,12 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         raise Refusal("the uplift map has a value outside 0 to 1")
     if any(s < 0.0 for s in sediment):
         raise Refusal("sediment is negative")
+    floor_fields = [before.fields.get(n) for n in ("floor_width_m", "river_cut_m_per_yr")]
+    floor_width, river_cut = (
+        None if field is None else field.reshape(-1).tolist() for field in floor_fields
+    )
+    if (floor_width is None) != (river_cut is None):
+        raise Refusal("BEFORE has only one of the valley floors' two fields")
     try:
         layers = read_layers(before)
     except KeyError as e:
@@ -228,6 +251,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         g_sediment=g_sediment,
         channel_area=channel_area,
         gravel_scale=gravel_scale,
+        floor_rates=floor_rates,
+        belt_depths=belt_depths,
         diffusivity=diffusivity,
         topset=topset,
         foreset=foreset,
@@ -236,9 +261,12 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         lake_topset=lake_topset,
         slide_slopes=slide_slopes,
         uplift=uplift,
+        rain=rain,
         factor=factor,
         rock=rock_factors(layers, bedrock),
         layers=layers,
+        floor_width=floor_width,
+        river_cut=river_cut,
         start_s=before.time_s,
         after=after,
     )

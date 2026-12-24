@@ -63,7 +63,7 @@ with `Ks` and `Kr` the `K` of sediment and of the rock at hand, `D = (g / N) * Q
 - **Only on river cells, and only with `g` or `g_sediment` above 0,** since a cover needs rock that the river can lay down. In any other step the key does nothing, and `lmcli run` says so. Hillside cells never see the river law.
 - **Steady rivers** have the slope and the gravel of the paper (Steady state), at any step length.
 - **`H*` has no measured value.** The published tests take 1 m, and so do M4e's runs. The gravel's thickness is proportional to it.
-- **One thickness for the whole cell.** The cell is 100 m wide and the river a few metres, so this is a mean over ground the river does not touch. S56 gives rivers floors narrower than a cell.
+- **One thickness for the whole cell.** The cell is 100 m wide and the river a few metres, so this is a mean over ground the river does not touch. Since S56 a river can keep a floor of its own width ([`valley-floors.md`](valley-floors.md)), but its gravel still counts for the whole cell.
 - **Gravel here is only sediment on a river's bed:** it has no grain size, so nothing sorts it, and no river is too weak for its largest stones.
 
 At 500 kyr rivers over the braiding line have a median of 0.35 to 0.42 m of gravel on three seeds, about 0.5 m on soft rock and 0.25 to 0.29 m on hard rock, against 0.00 m without the rule (`docs/studies/s55-gravel.md`). Where rivers run dead straight, they do so a little more often with it; why is not known.

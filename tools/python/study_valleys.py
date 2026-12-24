@@ -8,17 +8,18 @@ The check's worlds are the config on a map of WIDTH_M at 1024 cells and steps of
 1000 yr, with the terrain seeds 1, 2 and 3, run for END_KYR in segments of SEGMENT_YR
 into OUT/runs (study_runs.py, run_segments: a segment already there is not run again;
 after a change to lmcli or the simulation, delete OUT/runs). All snapshots are kept,
-as what a cell has been is read from them: 4.3 GB a world.
+as what a cell has been is read from them: 4.3 GB a world, 5 GB with --rules.
 
   1  floors        of the river cells of 100 to 300 km2 in a valley, those with a floor
-                   of 100 m or more, read from the ground
+                   of 100 m or more: the width that the world stores (S56), or read
+                   from the ground in one that stores none, as on real land
   2  straight      of the river cells from 10 km2 on low ground, those on a straight
                    reach of 1 km or more
   3  dried lakes   the same share on dried lake beds (study_plains.py's class), at each
                    of TIMES_KYR; the mean over all worlds and times with DRIED_KM2 or
                    more of them
   4  braiding      of the river cells from 10 km2, those over the line, with room and
-                   with gravel
+                   with gravel; room is the stored floor's, or the ground's
 
 Parts 1, 2 and 4 are of the last time and must hold in every world.
 
@@ -28,6 +29,8 @@ counts with the lakes: level ground is a lake that filled between two snapshots.
 the last time, part 2 without the river cells under water, since a lake that is still
 filling can decide it, and the ground under lakes and the dams in it (S54);
 and the gravel on the river cells over the braiding line, by the rock under it (S55).
+And parts 1 and 4 read from the ground, the stored floors by drainage area and rock, and
+those on low ground (S56).
 
 --rules runs the worlds with M4e's new rules (RULES) in the config; give it an OUT of
 its own.
@@ -66,10 +69,13 @@ from landform import (  # noqa: E402
 )
 from landform_valleys import (  # noqa: E402
     FLOOR_BINS_KM2,
+    LOW_BINS_KM2,
     braiding_shares,
     floor_table,
     floor_widths,
     gravel_depths,
+    low_floors,
+    stored_floors,
     unevenness,
     valley_rivers,
     water_measures,
@@ -98,9 +104,12 @@ LAKES = (*UNDER_WATER, "dried lake bed")
 NEVER_LAKE = tuple(kind for kind in CLASSES if kind not in LAKES)
 NOT_UNDER_WATER = tuple(kind for kind in CLASSES if kind not in UNDER_WATER)
 # M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53), build
-# fans into lakes (S54) and keep gravel on their beds (S55, which set k and k_sediment).
+# fans into lakes (S54), keep gravel on their beds (S55, which set k and k_sediment) and
+# widen the floors of their valleys (S56).
 RULES = {"g": "1.0", "g_sediment": "1.0", "k": "1.875e-05", "k_sediment": "3.75e-05",
-         "lake_topset_slope": "0.001", "gravel_scale_m": "1.0"}  # fmt: skip
+         "lake_topset_slope": "0.001", "gravel_scale_m": "1.0",
+         "soft_rate_per_yr": "3.4e-10", "hard_rate_per_yr": "1.2e-10",
+         "belt_depths": "321.0"}  # fmt: skip
 # name: cells a side, terrain seed, step in years
 CHECK = {
     "n1024-s1": (1024, 1, 1000),
@@ -146,6 +155,10 @@ BRAIDING = (
     ("room", "... with room, %", ".2f"),
 )
 GRAVEL = (("gravel", "... and 0.3 m of gravel, %", ".2f"),)
+GROUND_ROOM = (
+    ("ground_room", "over the braiding line, with room read from the ground, %", ".2f"),
+    ("ground_gravel", "... and 0.3 m of gravel, %", ".2f"),
+)
 PLAIN = (
     ("straight_1km", "straight reaches on low ground, %", ".1f"),
     ("crossings", "crossings per 10 km", ".2f"),
@@ -191,9 +204,13 @@ def valley_measures(cells) -> dict:
     """What needs no history, so that real land has it too."""
     index = valley_rivers(cells, RIVER_AREA_M2)
     in_valley, floor = floor_widths(cells, index)
+    ground = floor_table(cells, index, in_valley, floor)
+    stored = stored_floors(cells, index)
     return {
         "dx_m": cells[0].dx_m,
-        "floors": floor_table(cells, index, in_valley, floor),
+        "stored_floors": (None if stored is None
+                          else floor_table(cells, index, in_valley, stored)),
+        "ground_floors": ground,
         "uneven": unevenness(cells, index, in_valley, floor),
         "braiding": braiding_shares(cells),
     }
@@ -212,7 +229,8 @@ def measure_world(folder: Path) -> dict:
     water = {**water_measures(cells),
              "dry_straight": straight_on(cells, reach, classes, NOT_UNDER_WATER)[2]}  # fmt: skip
     result = {**valley_measures(cells), "plains": plains, "water": water, "dried": dried,
-              "never": never, "lakes": lakes, "depths": gravel_depths(cells)}  # fmt: skip
+              "never": never, "lakes": lakes, "depths": gravel_depths(cells),
+              "low_floors": low_floors(cells, classes >= 0)}  # fmt: skip
     print(f"measured {folder.name}", flush=True)
     return result
 
@@ -226,7 +244,7 @@ def measure_square(args, name: str) -> tuple[dict[str, dict], list[str]]:
         file = route_region(args, name, latitude, longitude, cells, notes)[0]
         result = valley_measures(cells_of(file))
         # Its rock layers are the config's, not the land's.
-        result["floors"] = {"all": result["floors"]["all"]}
+        result["ground_floors"] = {"all": result["ground_floors"]["all"]}
         found[f"{heading}, {result['dx_m']:g} m cells"] = result
     print(f"measured {name}", flush=True)
     return found, notes
@@ -259,14 +277,14 @@ def verdict(values: list[float], low: float, high: float) -> str:
 
 
 def floor_mark(result: dict) -> str:
-    """What follows a floor's figure on a map whose cells are too large for it."""
+    """What follows the figure of a floor read from the ground where the cells are too large."""
     return " (not readable)" if result["dx_m"] > READABLE_DX_M else ""
 
 
 def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]]:
     """The four parts: name, what is asked, each world's figure, and the verdict."""
     each = list(results.values())
-    floors = [r["floors"]["all"][CHECKED_BIN][2] for r in each]
+    floors = [(r["stored_floors"] or r["ground_floors"])["all"][CHECKED_BIN][2] for r in each]
     straight = [r["plains"]["straight_1km"] for r in each]
     pairs = [counted_shares(r) for r in each]
     counted = [share for shares in pairs for share in shares]
@@ -278,7 +296,7 @@ def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]
     return [
         ("1. Floors of 100 m or more, rivers of 100 to 300 km2, %",
          f"{low:g} to {high:g}, each",
-         [cell(v, ".1f") + floor_mark(r) for v, r in zip(floors, each)],
+         [cell(v, ".1f") + ("" if r["stored_floors"] else floor_mark(r)) for v, r in zip(floors, each)],
          verdict(floors, low, high)),
         ("2. Straight reaches on low ground, %", f"at most {STRAIGHT_AT_MOST:g}, each",
          [cell(v, ".1f") for v in straight], verdict(straight, 0.0, STRAIGHT_AT_MOST)),
@@ -296,18 +314,33 @@ def check_table(results: dict[str, dict], judged: bool) -> str:
                         for part, asked, values, result in check_rows(results)])  # fmt: skip
 
 
-def floors_table(results: dict[str, dict]) -> str:
-    bins = [f"{low:g} to {high:g}" if high < math.inf else f"from {low:g}"
-            for low, high in zip(FLOOR_BINS_KM2[:-1], FLOOR_BINS_KM2[1:])]  # fmt: skip
+def floor_bins(bins) -> list[str]:
+    return [f"{low:g} to {high:g}" if high < math.inf else f"from {low:g}"
+            for low, high in zip(bins[:-1], bins[1:])]  # fmt: skip
+
+
+def floors_table(results: dict[str, dict], read: str) -> str:
+    """The floors read from `read`, "stored" or "ground"."""
     rows = []
     for name, result in results.items():
-        for rock, found in result["floors"].items():
-            row = [name + floor_mark(result), rock]
+        for rock, found in (result[f"{read}_floors"] or {}).items():
+            row = [name + floor_mark(result) * (read == "ground"), rock]
             for count, median, share in found:
                 row.append(f"{count}, {cell(median, '.0f')} m, {cell(share, '.1f')} %")
             rows.append(row)
-    head = ["map", "rock at the bed", *(f"{b} km2" for b in bins)]
-    return "River cells in a valley, median floor, share of 100 m or more:\n\n" + table(head, rows)
+    head = ["map", "rock at the bed", *(f"{b} km2" for b in floor_bins(FLOOR_BINS_KM2))]
+    return (f"River cells in a valley, median floor ({read}), share of 100 m or more:\n\n"
+            + table(head, rows))  # fmt: skip
+
+
+def low_table(results: dict[str, dict]) -> str:
+    rows = [
+        [name, *(f"{count}, {cell(median, '.0f')} m" for count, median in r["low_floors"]["bins"]),
+         cell(r["low_floors"]["share"], ".1f")]
+        for name, r in results.items() if r["low_floors"] is not None
+    ]  # fmt: skip
+    head = ["map", *(f"{b} km2" for b in floor_bins(LOW_BINS_KM2)), "ground that is floor, %"]
+    return "Cells on dry low ground, median stored floor:\n\n" + table(head, rows)
 
 
 def depths_table(results: dict[str, dict]) -> str:
@@ -338,6 +371,14 @@ def beside_tables(results: dict[str, dict]) -> str:
         *valley_rows(results),
         *measure_rows([r["braiding"] for r in each], GRAVEL),
     ]
+    stored = any(r["stored_floors"] for r in each)
+    if stored:
+        rows += [
+            ["part 1 read from the ground, %",
+             *(cell(r["ground_floors"]["all"][CHECKED_BIN][2], ".1f") + floor_mark(r)
+               for r in each)],
+            *measure_rows([r["braiding"] for r in each], GROUND_ROOM),
+        ]  # fmt: skip
     lakes = [
         [name] + [f"{km2:.0f}, {cell(share, '.0f')} %" for km2, _, share in r["dried"].values()]
         for name, r in results.items()
@@ -351,7 +392,8 @@ def beside_tables(results: dict[str, dict]) -> str:
     return "\n".join((
         table(["measure", *results], rows),
         depths_table(results),
-        floors_table(results),
+        *((floors_table(results, "stored"), low_table(results)) if stored else ()),
+        floors_table(results, "ground"),
         "Dried lake beds, km2, and straight reaches on them:\n\n"
         + table(["map", *(f"{kyr} kyr" for kyr in TIMES_KYR)], lakes),
         "Straight reaches, of the river cells on low ground, level ground with the lakes:\n\n"
@@ -363,7 +405,7 @@ def real_tables(squares: dict[str, dict], plains: dict[str, dict], notes: list[s
     return "\n".join((
         "Elevation says nothing of gravel, nor of what the ground has been.\n",
         table(["measure", *squares], valley_rows(squares)),
-        floors_table(squares),
+        floors_table(squares, "ground"),
         measure_table(plains, PLAIN),
         "How they were made:\n\n" + "".join(f"- {n}\n" for n in notes),
     ))  # fmt: skip

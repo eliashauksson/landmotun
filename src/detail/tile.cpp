@@ -8,6 +8,7 @@
 #include <stdexcept>
 
 #include "core/parallel.hpp"
+#include "core/river_shape.hpp"
 
 namespace lm {
 namespace {

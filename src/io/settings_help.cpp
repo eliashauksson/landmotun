@@ -144,6 +144,28 @@ constexpr std::array table = {
                 "with a smaller one a long step can be refused. Used by Play and Step; locked "
                 "while playing."},
 
+    SettingHelp{"valley_floors", "soft_rate_per_yr", "1/yr",
+                RealRange{0.0, false, max_floor_rate_per_yr},
+                "How fast a river wears back the walls of its valley in soft rock and on "
+                "thick sediment, which widens the valley's floor: the rock it moves sideways, "
+                "in m^2 a year for each metre of valley, is this times its drainage area in "
+                "m^2. 3.4e-10 fits measured valleys. The floor narrows where the river cuts "
+                "down fast. The ground shows it from about twice a cell's width on; below "
+                "that the width is only kept as a number, which the probe shows. 0 for both "
+                "rates is off, and one alone at 0 is refused. Only for rivers from 1 km^2, "
+                "with river cells (channel_area_m2 above 0) and g or g_sediment above 0; "
+                "without them it does nothing. Used by Play and Step; locked while playing."},
+    SettingHelp{"valley_floors", "hard_rate_per_yr", "1/yr",
+                RealRange{0.0, false, max_floor_rate_per_yr},
+                "The same where the river's bed is hard rock ([geology]) under little "
+                "sediment. 1.2e-10 is the low end of the measured valleys. Both rates are 0 "
+                "or both above 0. Used by Play and Step; locked while playing."},
+    SettingHelp{"valley_floors", "belt_depths", "", RealRange{0.0, true, max_belt_depths},
+                "How wide a floor gets on open ground, where the river does not cut down: "
+                "this many times the depth of the full river, in any rock. A flume "
+                "experiment gives 321, the theory of meanders about 500. It does nothing "
+                "with the two rates at 0. Used by Play and Step; locked while playing."},
+
     SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
                 "How fast soil creeps downhill: linear diffusion, which rounds hilltops "
                 "and fills hollows. 0 switches it off. On temperate, soil-covered slopes "

@@ -33,6 +33,8 @@ constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_
 constexpr std::array<std::string_view, 8> erosion_keys = {
     "k",          "m",          "n",               "g",
     "k_sediment", "g_sediment", "channel_area_m2", "gravel_scale_m"};
+constexpr std::array<std::string_view, 3> valley_floor_keys = {
+    "soft_rate_per_yr", "hard_rate_per_yr", "belt_depths"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 constexpr std::array<std::string_view, 5> delta_keys = {
     "topset_slope", "foreset_slope", "roughness", "kept_share", "lake_topset_slope"};
@@ -47,7 +49,7 @@ struct TableSchema {
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 11> schema = {{
+constexpr std::array<TableSchema, 12> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
@@ -55,6 +57,7 @@ constexpr std::array<TableSchema, 11> schema = {{
     {"time", time_keys},
     {"uplift", uplift_keys},
     {"erosion", erosion_keys},
+    {"valley_floors", valley_floor_keys},
     {"hillslope", hillslope_keys},
     {"delta", delta_keys},
     {"landslides", landslide_keys},
@@ -197,6 +200,13 @@ public:
         return v;
     }
 
+    double positive_up_to(std::string_view key, double hi) const {
+        const double v = number(key);
+        require(v > 0.0 && v <= hi, key,
+                ("greater than 0 and at most " + toml_float(hi)).c_str(), v);
+        return v;
+    }
+
     EdgeKind edge_kind(std::string_view key) const {
         const toml::Value& v = value(key);
         const std::string* text = std::get_if<std::string>(&v.data);
@@ -302,6 +312,10 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "g_sediment = " + toml_float(config.erosion.g_sediment) + "\n";
     out += "channel_area_m2 = " + toml_float(config.erosion.channel_area_m2) + "\n";
     out += "gravel_scale_m = " + toml_float(config.erosion.gravel_scale_m) + "\n";
+    out += "\n[valley_floors]\n";
+    out += "soft_rate_per_yr = " + toml_float(config.floors.soft_rate_per_yr) + "\n";
+    out += "hard_rate_per_yr = " + toml_float(config.floors.hard_rate_per_yr) + "\n";
+    out += "belt_depths = " + toml_float(config.floors.belt_depths) + "\n";
     out += "\n[hillslope]\n";
     out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
     out += "\n[delta]\n";
@@ -333,7 +347,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 34> numbers = {{
+    const std::array<std::pair<const char*, double>, 37> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -352,6 +366,9 @@ void check_config(const Config& config) {
         {"[erosion] g_sediment", config.erosion.g_sediment},
         {"[erosion] channel_area_m2", config.erosion.channel_area_m2},
         {"[erosion] gravel_scale_m", config.erosion.gravel_scale_m},
+        {"[valley_floors] soft_rate_per_yr", config.floors.soft_rate_per_yr},
+        {"[valley_floors] hard_rate_per_yr", config.floors.hard_rate_per_yr},
+        {"[valley_floors] belt_depths", config.floors.belt_depths},
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
@@ -435,6 +452,13 @@ Config parse_stored_config(const std::string& text, std::string_view source,
         record += "\n[landslides]\nsediment_slope = 0.0\nsoft_rock_slope = 0.0\n"
                   "hard_rock_slope = 0.0\n";
     }
+    // Before S56 valleys had no floors.
+    const bool has_floors = record.find("\n[valley_floors]\n") != std::string::npos;
+    if (!has_floors) {
+        // Any valid belt, as for [delta].
+        record += "\n[valley_floors]\nsoft_rate_per_yr = 0.0\nhard_rate_per_yr = 0.0\n"
+                  "belt_depths = 1.0\n";
+    }
     // Before S34 the rock was uniform.
     const bool has_geology = record.find("\n[geology]\n") != std::string::npos;
     if (!has_geology) {
@@ -447,6 +471,9 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     Config config = parse_config(record, source);
     if (!has_delta) {
         config.delta = fallback.delta;
+    }
+    if (!has_floors) {
+        config.floors.belt_depths = fallback.floors.belt_depths;  // with the rates at 0
     }
     if (!has_geology) {
         // Uniform, but with the rest kept: raising hard_fraction then gives layers.
@@ -477,8 +504,8 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
             "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time, uplift, erosion, hillslope, delta, "
-                        "landslide and geology settings are unchanged"};
+                        "); terrain, boundary, climate, time, uplift, erosion, valley floor, "
+                        "hillslope, delta, landslide and geology settings are unchanged"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {
@@ -536,6 +563,17 @@ Config parse_config(std::string_view text, std::string_view source) {
     if (config.erosion.keeps_gravel() && config.erosion.k_sediment == 0.0) {
         erosion.fail("gravel_scale_m",
                      "needs k_sediment above 0: rivers would never take the gravel away");
+    }
+
+    const TableReader floors(doc, "valley_floors", source);
+    config.floors.soft_rate_per_yr =
+        floors.between("soft_rate_per_yr", 0.0, max_floor_rate_per_yr);
+    config.floors.hard_rate_per_yr =
+        floors.between("hard_rate_per_yr", 0.0, max_floor_rate_per_yr);
+    config.floors.belt_depths = floors.positive_up_to("belt_depths", max_belt_depths);
+    if ((config.floors.soft_rate_per_yr > 0.0) != (config.floors.hard_rate_per_yr > 0.0)) {
+        floors.fail("hard_rate_per_yr",
+                    "and soft_rate_per_yr must both be 0 (no floors) or both be above 0");
     }
 
     const TableReader hillslope(doc, "hillslope", source);

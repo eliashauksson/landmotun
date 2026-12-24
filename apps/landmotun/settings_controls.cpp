@@ -66,7 +66,8 @@ void boundary_rows(lm::BoundaryConfig& boundary) {
     edge_combo("north", boundary.north);
 }
 
-// Play and Step read dt_yr, [erosion], [hillslope], [delta] and [landslides]. A
+// Play and Step read dt_yr, [erosion], [valley_floors], [hillslope], [delta] and
+// [landslides]. A
 // generated world takes the uplift rate and the rain as its forcing; for a world
 // already there, the Run section's Apply buttons queue them. k is in
 // m^(1 - 2m) per year, for any n.
@@ -92,6 +93,13 @@ void process_rows(lm::Config& settings, bool run_locked) {
     number_row("erosion", "g_sediment", settings.erosion.g_sediment);
     number_row("erosion", "channel_area_m2", settings.erosion.channel_area_m2);
     number_row("erosion", "gravel_scale_m", settings.erosion.gravel_scale_m);
+    ImGui::EndDisabled();
+
+    ImGui::SeparatorText("Valley floor settings");
+    ImGui::BeginDisabled(run_locked);
+    number_row("valley_floors", "soft_rate_per_yr", settings.floors.soft_rate_per_yr);
+    number_row("valley_floors", "hard_rate_per_yr", settings.floors.hard_rate_per_yr);
+    number_row("valley_floors", "belt_depths", settings.floors.belt_depths);
     ImGui::EndDisabled();
 
     ImGui::SeparatorText("Hillslope settings");

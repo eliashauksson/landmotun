@@ -331,7 +331,17 @@ void rock_line(const lm::World& world, std::size_t k) {
     ImGui::Text("rock: %s, %.3g of k", lm::is_hard_rock(factor) ? "hard" : "soft", factor);
 }
 
-// Always nine lines, so the panel does not jump as the mouse moves.
+// The width of the valley floor that cell k belongs to, one probe line.
+void floor_line(const lm::World& world, std::size_t k) {
+    const double width = world.floor_width_m.empty() ? 0.0 : world.floor_width_m.values()[k];
+    if (width > 0.0) {
+        ImGui::Text("valley floor: %.0f m wide", width);
+    } else {
+        ImGui::Text("valley floor: none");
+    }
+}
+
+// Always the same lines, so the panel does not jump as the mouse moves.
 void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode mode,
                    std::optional<lm::WorldPoint> pointer) {
     ImGui::SeparatorText("Probe");
@@ -343,7 +353,8 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
         ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
                                                      : "cell: the probe works in 2D only");
         for (const char* label : {"x, y:", "elevation:", "bedrock + sediment:", "lake depth:",
-                                  "area:", "discharge:", "flow:", "uplift:", "rock:"}) {
+                                  "area:", "discharge:", "flow:", "uplift:", "rock:",
+                                  "valley floor:"}) {
             ImGui::TextDisabled("%s", label);
         }
         return;
@@ -392,6 +403,7 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
                     rate(k));
     }
     rock_line(map.world, k);
+    floor_line(map.world, k);
 }
 
 void generate_row(ControlsState& state) {

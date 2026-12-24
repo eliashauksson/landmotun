@@ -7,6 +7,7 @@
 #include <limits>
 #include <optional>
 
+#include "core/river_shape.hpp"
 #include "detail/source.hpp"
 
 namespace lm {
@@ -116,11 +117,6 @@ double bed_at(const Piece& piece, double t) {
 }
 
 }  // namespace
-
-double channel_depth_m(double discharge_m3_s) {
-    return std::min(channel_depth_coefficient_m * std::pow(discharge_m3_s, channel_depth_exponent),
-                    channel_most_depth_m);
-}
 
 double beyond_edge(const ChannelPart& part, vec2 at) {
     const vec2 along = part.end - part.start;
