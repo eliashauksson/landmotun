@@ -1337,7 +1337,12 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - THE COLUMN and THE SPLIT in `sim/erosion.hpp` for a river cell with cover, with layers of rock below; a config key for `H*` (0 is today's rule).
   - The second version in `step_erosion.py`; `check_step.py` cases with cover on soft and on hard rock.
   - The model card, with the steady state it was tested against.
-- **Decide at the start of the step:** `H*`, for which no measured value was found, and with it whether rivers in hard rock should reach 0.3 m or run on thinner gravel. Whether `V/r` is our `g`, as the papers' definitions suggest (to be checked). Whether hillside cells keep today's rule (recommended: only river cells change).
+- **Decided** (2026-12-24; `docs/plans/s55-plan.md`, figures in `docs/studies/s55-gravel.md`)
+  - `H*` is 1 m, the value of the published tests (user). Rivers in hard rock then carry 0.25 to 0.29 m, under part 4's 0.3 m; 1.5 m, which brings most of them over it, was turned down.
+  - `V/r` is our `g`: checked in the paper (their Eqs. 11 and 31).
+  - Only river cells change, and only in a step that carries S53's load. One key, `[erosion] gravel_scale_m`, 0 by default until S57.
+  - M4e's runs take `k` = 1.875e-5 and `k_sediment` = 3.75e-5, three quarters of S54's, which keeps the steepness of rivers in soft rock.
+  - A step at 4096² that takes 15 to 19 % longer, part 3 at its limit and part 2 missed on seed 3 were accepted with the plan (user).
 - **Watch out for:** THE HELD COEFFICIENT keeps passes from being refused where a softer material lies below, and a cover that thins during the step brings that case back. A river may no longer cut a hard layer as fast as a soft one just because both are covered. Results must not depend more on the step than today.
 - **Tests:** the steady slope and cover above, at two cell sizes and at 500 and 5000 yr; no cover on a river that gets no sediment; the ledger closes for each layer.
 - **Done when:** the tests pass, and rivers from 10 km² that are over the line have a median cover of 0.3 m or more on the check's worlds. Part 4 itself needs S56. The review is `/code-review high`.

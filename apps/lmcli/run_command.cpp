@@ -174,7 +174,18 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
                   << " on average, " << result.most_passes << " at most; lowest flux "
                   << result.lowest_flux_m << " m\n";
     }
-    if (config.erosion.n != 1.0) {
+    const bool covered = config.erosion.keeps_gravel() && config.erosion.carries_load();
+    if (config.erosion.keeps_gravel()) {
+        std::cout << "  gravel on river beds: scale "
+                  << lm::toml_float(config.erosion.gravel_scale_m) << " m; ";
+        if (covered) {
+            std::cout << result.iterations << " Newton iterations, " << result.unconverged_cells
+                      << " not converged\n";
+        } else {
+            std::cout << "not in this run, which needs river cells and g above 0\n";
+        }
+    }
+    if (config.erosion.n != 1.0 && !covered) {
         std::cout << "  slope exponent solver: " << result.iterations << " Newton iterations, "
                   << result.bisected_cells << " cell-steps bisected, "
                   << result.unconverged_cells << " not converged\n";

@@ -15,6 +15,7 @@
 #include "io/snapshot.hpp"
 #include "sim/erosion.hpp"
 #include "sim/flow.hpp"
+#include "sim/gravel.hpp"
 #include "sim/lakes.hpp"
 #include "sim/landslides.hpp"
 
@@ -55,6 +56,10 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
     CHECK(python_constant(erosion, "MAX_DEPOSITION_PASSES") == lm::max_deposition_passes);
     CHECK(python_constant(erosion, "FULL_COVER_M") == lm::full_cover_m);
     CHECK(python_constant(erosion, "MAX_LAYER_BINS") == lm::max_layer_bins);
+    CHECK(python_constant(erosion, "MIN_GRAVEL_SCALE_M") == lm::min_gravel_scale_m);
+    CHECK(python_constant(erosion, "GRAVEL_TOLERANCE") == lm::gravel_tolerance);
+    CHECK(python_constant(erosion, "GRAVEL_NEWTON_ITERATIONS") == lm::gravel_newton_iterations);
+    CHECK(python_constant(erosion, "FULL_EXPONENT") == lm::full_exponent);
 
     CHECK(python_constant("step_fills.py", "EXIT_NUDGE_ULPS") == lm::exit_nudge_ulps);
     CHECK(python_constant("step_fills.py", "MIN_DELTA_SLOPE") == lm::min_delta_slope);

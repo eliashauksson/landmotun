@@ -44,8 +44,8 @@ fade_offshore_m = 5000.0
 # were set together, against real land at 100 and 200 m cells and so that results
 # change little with the cell size (docs/studies/af2-values.md).
 # k and g are bedrock's, k_sediment and g_sediment sediment's. Sediment
-# is cut at k_sediment until it is gone, then the rock under it at k. g is taken
-# for a step from the sediment a cell starts it with: sediment's from 1 m of
+# is cut at k_sediment until it is gone, then the rock under it at k (both at once
+# with gravel_scale_m above 0). g is taken for a step from the sediment a cell starts it with: sediment's from 1 m of
 # cover, bedrock's if bare, in between in proportion. Both k at 0 switch erosion
 # off, both g at 0 deposition.
 [erosion]
@@ -62,6 +62,12 @@ g_sediment = 0.0
 # cell, and creep and landslides do nothing. 0: off, all act on every dry cell, and the
 # land then gets higher with every halving of the cells.
 channel_area_m2 = 50000.0
+# Gravel on the river bed (sim/gravel.hpp), m, 0 to 100: rivers keep a thin cover of
+# sediment and cut the rock under it, with the share exp(-cover / gravel_scale_m) of
+# their power. 0: off, rock is cut only once all sediment is gone; below 0.01 counts as
+# 0. It needs river cells and g or g_sediment above 0, without which it does nothing,
+# and k_sediment above 0. Published tests use 1.
+gravel_scale_m = 0.0
 
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
 # 0.001 to 0.01 is common on temperate, soil-covered slopes. 0.4 is an effective

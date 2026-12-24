@@ -26,7 +26,8 @@ Beside it, the straight share at each of TIMES_KYR on low ground that was never 
 and on lakes and dried lakes (S53). A river cell whose link falls by LEVEL_M or less
 counts with the lakes: level ground is a lake that filled between two snapshots. And of
 the last time, part 2 without the river cells under water, since a lake that is still
-filling can decide it, and the ground under lakes and the dams in it (S54).
+filling can decide it, and the ground under lakes and the dams in it (S54);
+and the gravel on the river cells over the braiding line, by the rock under it (S55).
 
 --rules runs the worlds with M4e's new rules (RULES) in the config; give it an OUT of
 its own.
@@ -68,6 +69,7 @@ from landform_valleys import (  # noqa: E402
     braiding_shares,
     floor_table,
     floor_widths,
+    gravel_depths,
     unevenness,
     valley_rivers,
     water_measures,
@@ -95,10 +97,10 @@ UNDER_WATER = ("lake >= 0.5 m", "lake < 0.5 m")
 LAKES = (*UNDER_WATER, "dried lake bed")
 NEVER_LAKE = tuple(kind for kind in CLASSES if kind not in LAKES)
 NOT_UNDER_WATER = tuple(kind for kind in CLASSES if kind not in UNDER_WATER)
-# M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53) and
-# build fans into lakes (S54).
-RULES = {"g": "1.0", "g_sediment": "1.0", "k": "2.5e-05", "k_sediment": "5e-05",
-         "lake_topset_slope": "0.001"}  # fmt: skip
+# M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53), build
+# fans into lakes (S54) and keep gravel on their beds (S55, which set k and k_sediment).
+RULES = {"g": "1.0", "g_sediment": "1.0", "k": "1.875e-05", "k_sediment": "3.75e-05",
+         "lake_topset_slope": "0.001", "gravel_scale_m": "1.0"}  # fmt: skip
 # name: cells a side, terrain seed, step in years
 CHECK = {
     "n1024-s1": (1024, 1, 1000),
@@ -210,7 +212,7 @@ def measure_world(folder: Path) -> dict:
     water = {**water_measures(cells),
              "dry_straight": straight_on(cells, reach, classes, NOT_UNDER_WATER)[2]}  # fmt: skip
     result = {**valley_measures(cells), "plains": plains, "water": water, "dried": dried,
-              "never": never, "lakes": lakes}  # fmt: skip
+              "never": never, "lakes": lakes, "depths": gravel_depths(cells)}  # fmt: skip
     print(f"measured {folder.name}", flush=True)
     return result
 
@@ -308,6 +310,17 @@ def floors_table(results: dict[str, dict]) -> str:
     return "River cells in a valley, median floor, share of 100 m or more:\n\n" + table(head, rows)
 
 
+def depths_table(results: dict[str, dict]) -> str:
+    rocks = list(next(iter(results.values()))["depths"])
+    rows = [
+        [name] + [f"{count}, {cell(median, '.2f')} m, {cell(share, '.0f')} %"
+                  for count, median, share in r["depths"].values()]
+        for name, r in results.items()
+    ]  # fmt: skip
+    return ("River cells from 10 km2 over the braiding line, median gravel, share of 0.3 m or "
+            "more:\n\n" + table(["map", *rocks], rows))  # fmt: skip
+
+
 def valley_rows(results: dict[str, dict]) -> list[list[str]]:
     """The rows on unevenness and on part 4's steps, one column per map."""
     each = list(results.values())
@@ -337,6 +350,7 @@ def beside_tables(results: dict[str, dict]) -> str:
     ]  # fmt: skip
     return "\n".join((
         table(["measure", *results], rows),
+        depths_table(results),
         floors_table(results),
         "Dried lake beds, km2, and straight reaches on them:\n\n"
         + table(["map", *(f"{kyr} kyr" for kyr in TIMES_KYR)], lakes),

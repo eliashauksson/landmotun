@@ -11,7 +11,9 @@
 //      a refused step leaves the world as it was: dt_s, the forcing, the rise
 //      (below), the grids, erosion.k and k_sediment finite and >= 0, erosion.m
 //      in 0..2, erosion.n in 0.5..4, erosion.g and g_sediment in
-//      0..max_deposition_g, erosion.channel_area_m2 finite and >= 0, both k_dt
+//      0..max_deposition_g, erosion.channel_area_m2 finite and >= 0,
+//      erosion.gravel_scale_m in 0..max_gravel_scale_m and, where the step would have a
+//      cover (step 3), k_sediment above 0, both k_dt
 //      (below) finite and, when erosion runs,
 //      F (below, of the larger k_dt) finite and F * (the largest
 //      |ground| after uplift) finite at the largest drainage area, with d = dx.
@@ -69,6 +71,9 @@
 //      (h_up = ground + RISE, which with sediment can differ by rounding from
 //      the layers' sum after step 2). Each cell whose new height differs from
 //      h_up is then split into the layers, from h_up to it (TWO LAYERS).
+//      With erosion.gravel_scale_m at min_gravel_scale_m or more, a step that carries THE
+//      LOAD is A STEP WITH COVER (sim/erosion.hpp): its rivers cut rock under gravel, and
+//      the erosion gives how much (rock_cut). In any other step the scale does nothing.
 //   4. d_dt_m2 = hillslope.diffusivity_m2_per_yr * (dt_s / seconds_per_year), in
 //      that order. If it is 0, there is no diffusion. Otherwise ONE DIFFUSION
 //      (sim/diffusion.hpp) acts on the ground bedrock + sediment as step 3 (with THE
@@ -104,6 +109,11 @@
 // So without sediment, erosion leaves bedrock at its new height exactly, and
 // sediment never becomes negative. The std::min acts only where rounding put
 // `after` above a bedrock it should lower.
+//   A river cell of A STEP WITH COVER that lost rock, rock_cut > 0, does instead
+//   rock = std::min(bedrock - rock_cut, after);  sediment = after - rock;  bedrock = rock
+// since its height alone does not say how much of the change was rock: it can end higher
+// and still have cut some. Its sediment is what is left up to the new height, so no error
+// in the cut makes or loses any rock, and it never becomes negative.
 //
 // Within a step, erosion, diffusion and landslides leave base-level cells alone, and uplift
 // raises each cell by its RISE (sim/uplift.hpp): outlet cells not at all, sea
@@ -155,7 +165,10 @@
 //     change, hs of the new sediment. If the bedrock is cut and the cell had
 //     sediment, h_up differs from the layers' sum after uplift by at most
 //     e = hs(h_up) + hs(|h_up| + rise) + hs(bedrock), and the term is 2 e (the
-//     second e for the std::min). Without sediment both are exact.
+//     second e for the std::min). Without sediment both are exact. If the cell has
+//     rock_cut > 0, the term is e, or 0 without sediment, plus hs of the new sediment:
+//     only that last subtraction is rounded, since rock + (after - rock) is `after`
+//     whatever rock came out as.
 //   - Diffusion: ROUNDING (sim/diffusion.hpp). Its split, for a cell it changed:
 //     hs(d), and then hs of the new sediment, or, if the bedrock is cut and the
 //     cell had sediment, 2 hs(before).
@@ -234,8 +247,8 @@ struct StepReport {
     std::size_t full_lakes = 0;     // groups of lake cells that ended full: no open water
     std::size_t clamped_cells = 0;  // cells where a clamp changed the result
     std::size_t bisected_cells = 0;     // cells where SLOPE EXPONENT bisected (n != 1)
-    std::size_t unconverged_cells = 0;  // cells where it did not converge (n != 1)
-    std::size_t iterations = 0;         // Newton iterations over all cells and passes (n != 1)
+    std::size_t unconverged_cells = 0;  // cells where it did not converge (n != 1, or cover)
+    std::size_t iterations = 0;  // Newton iterations over all cells and passes (the same)
 };
 
 // One step, with the world's forcing as it is: no commands. Appends the times
@@ -279,8 +292,8 @@ struct RunResult {
     std::size_t full_lakes = 0;       // group-steps that ended full
     std::size_t clamped_cells = 0;    // cell-steps where a clamp changed the result
     std::size_t bisected_cells = 0;     // cell-steps that bisected (n != 1)
-    std::size_t unconverged_cells = 0;  // and that did not converge (n != 1)
-    std::size_t iterations = 0;         // Newton iterations over all of them (n != 1)
+    std::size_t unconverged_cells = 0;  // and that did not converge (n != 1, or cover)
+    std::size_t iterations = 0;         // Newton iterations over all of them (the same)
     std::int64_t passes = 0;            // of erosion, over all steps
     int most_passes = 0;                // in one step
     double lowest_flux_m = 0.0;         // the least of any step, see ErosionReport

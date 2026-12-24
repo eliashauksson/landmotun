@@ -19,6 +19,7 @@ add_executable(lm_tests
     test_flow.cpp
     test_landslides.cpp
     test_geology.cpp
+    test_gravel.cpp
     test_hash.cpp
     test_heights.cpp
     test_huge_pages.cpp
@@ -411,11 +412,43 @@ write_check_variant(lake_topset_slope ${lake_slope} lake_level_config "${channel
 add_step_check_from("river cells, g = 0, lake fans" "${lake_level_config}" "${before}"
     lm_py_before --expect-handover-lake)
 
+# Gravel on river beds (S55, sim/gravel.hpp), in steps with THE LOAD: from the ground of
+# the deposition run, which has thick sediment, at two n and with a scale so small that
+# the leak needs its logarithm with and without cover left; on the rock layers' ground with
+# the two materials; through thin layers, at two n, where n = 0.5 takes so much more than
+# lies on the bed that the leak needs its logarithm; with landslides, creep and fans in lakes.
+set(gravel_scale 1.0)
+write_check_variant(gravel_scale_m ${gravel_scale} gravel_config "${channel_deposit_config}")
+add_step_check_from("gravel" "${gravel_config}" "${deposited}" lm_py_deposited
+    --expect-load --expect-gravel)
+write_check_variant(gravel_scale_m 0.02 gravel_small_config "${channel_deposit_config}")
+add_step_check_from("gravel, small scale" "${gravel_small_config}" "${deposited}"
+    lm_py_deposited --expect-gravel --expect-gravel-log --expect-gravel-log-cover)
+write_check_variant(gravel_scale_m ${gravel_scale} gravel_square_config
+    "${channel_deposit_square_config}")
+add_step_check_from("gravel, n = 2" "${gravel_square_config}" "${deposited}" lm_py_deposited
+    --expect-gravel)
+write_check_variant(gravel_scale_m ${gravel_scale} gravel_layered_config
+    "${channel_layered_config}")
+add_step_check_from("gravel, rock layers" "${gravel_layered_config}" "${layered}" lm_py_layered
+    --expect-gravel --expect-gravel-hard --expect-gravel-layers)
+write_check_variant(layer_thickness_m 0.5 gravel_thin_config "${gravel_layered_config}")
+add_step_check_from("gravel, thin rock layers" "${gravel_thin_config}" "${thin}" lm_py_thin
+    --expect-gravel-hard --expect-gravel-layers)
+write_check_variant(n 0.5 gravel_thin_half_config "${gravel_thin_config}")
+add_step_check_from("gravel, thin rock layers, n = 0.5" "${gravel_thin_half_config}"
+    "${thin}" lm_py_thin --expect-gravel-layers --expect-gravel-log)
+write_check_variant(gravel_scale_m ${gravel_scale} gravel_slide_config
+    "${lake_fan_slide_config}")
+add_step_check_from("gravel, landslides and creep, lake fans" "${gravel_slide_config}"
+    "${layered_before}" lm_py_layered_before --expect-gravel-hard --expect-gravel-layers
+    --expect-handover-debris --expect-lake-fan)
+
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
 # `lmcli run --command` refuses. On the variant with the most state to carry: two
 # materials, rock layers, landslides and creep; with river cells, with THE LOAD and fans in
-# lakes and at g = 0 without them. The script starts lmcli itself, so it
+# lakes, at g = 0 without them, and with gravel on river beds too. The script starts lmcli itself, so it
 # gets the launcher that lmcli's own tests are given (the tsan preset; none elsewhere),
 # which what it starts inherits.
 set(test "python: drive_world.py on check-64")
@@ -436,6 +469,12 @@ add_test(NAME "${test}"
         "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${channel_slide_bare_config}"
         --out "${lm_py_tmp}/drive-channels-bare")
+set(test "python: drive_world.py on check-64 with gravel on river beds")
+add_test(NAME "${test}"
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
+        "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+        --lmcli $<TARGET_FILE:lmcli> --config "${gravel_slide_config}"
+        --out "${lm_py_tmp}/drive-gravel")
 
 # The measures of valleys (S52), on hand-made ones that lmcli routes.
 set(test "python: check_valleys.py")

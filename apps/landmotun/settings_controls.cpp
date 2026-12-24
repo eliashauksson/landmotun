@@ -91,6 +91,7 @@ void process_rows(lm::Config& settings, bool run_locked) {
     number_row("erosion", "k_sediment", settings.erosion.k_sediment);
     number_row("erosion", "g_sediment", settings.erosion.g_sediment);
     number_row("erosion", "channel_area_m2", settings.erosion.channel_area_m2);
+    number_row("erosion", "gravel_scale_m", settings.erosion.gravel_scale_m);
     ImGui::EndDisabled();
 
     ImGui::SeparatorText("Hillslope settings");

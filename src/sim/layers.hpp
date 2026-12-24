@@ -25,4 +25,13 @@ inline double split_into_layers(double& bedrock, double& sediment, double before
     return had_sediment ? 2.0 * before_error : 0.0;
 }
 
+// The same for a river cell that lost rock_cut > 0 m of rock under its gravel (THE GRAVEL
+// COVER, sim/gravel.hpp): the sediment is what is left up to after.
+inline double cut_into_layers(double& bedrock, double& sediment, double after, double rock_cut,
+                              double before_error) {
+    bedrock = std::min(bedrock - rock_cut, after);
+    sediment = after - bedrock;
+    return before_error + half_spacing(sediment);
+}
+
 }  // namespace lm::detail

@@ -30,8 +30,9 @@ constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "sout
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_inland_m", "fade_offshore_m"};
-constexpr std::array<std::string_view, 7> erosion_keys = {
-    "k", "m", "n", "g", "k_sediment", "g_sediment", "channel_area_m2"};
+constexpr std::array<std::string_view, 8> erosion_keys = {
+    "k",          "m",          "n",               "g",
+    "k_sediment", "g_sediment", "channel_area_m2", "gravel_scale_m"};
 constexpr std::array<std::string_view, 1> hillslope_keys = {"diffusivity_m2_per_yr"};
 constexpr std::array<std::string_view, 5> delta_keys = {
     "topset_slope", "foreset_slope", "roughness", "kept_share", "lake_topset_slope"};
@@ -210,6 +211,12 @@ public:
         fail(key, "must be \"outlet\" or \"closed\", got " + toml_string(*text));
     }
 
+    // Reports a problem at the key's line.
+    [[noreturn]] void fail(std::string_view key, const std::string& problem) const {
+        throw ConfigError(source_, value(key).line,
+                          "[" + table_.name + "] " + std::string(key) + " " + problem);
+    }
+
     // Reports a problem with the table as a whole, at its header line.
     [[noreturn]] void fail_table(const std::string& problem) const {
         throw ConfigError(source_, table_.line, "[" + table_.name + "] " + problem);
@@ -223,12 +230,6 @@ private:
             throw ConfigError(source_, table_.line, "missing key '" + std::string(key) + "'");
         }
         return *v;
-    }
-
-    // Reports a problem at the key's line.
-    [[noreturn]] void fail(std::string_view key, const std::string& problem) const {
-        throw ConfigError(source_, value(key).line,
-                          "[" + table_.name + "] " + std::string(key) + " " + problem);
     }
 
     void require(bool ok, std::string_view key, const char* range, double got) const {
@@ -300,6 +301,7 @@ std::string format_config(const Config& config, std::string_view header_comment)
     out += "k_sediment = " + toml_float(config.erosion.k_sediment) + "\n";
     out += "g_sediment = " + toml_float(config.erosion.g_sediment) + "\n";
     out += "channel_area_m2 = " + toml_float(config.erosion.channel_area_m2) + "\n";
+    out += "gravel_scale_m = " + toml_float(config.erosion.gravel_scale_m) + "\n";
     out += "\n[hillslope]\n";
     out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
     out += "\n[delta]\n";
@@ -331,7 +333,7 @@ std::string resolved_config_header() {
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
     // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 33> numbers = {{
+    const std::array<std::pair<const char*, double>, 34> numbers = {{
         {"[map] width_m", config.map.width_m},
         {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
         {"[terrain] relief_m", config.terrain.relief_m},
@@ -349,6 +351,7 @@ void check_config(const Config& config) {
         {"[erosion] k_sediment", config.erosion.k_sediment},
         {"[erosion] g_sediment", config.erosion.g_sediment},
         {"[erosion] channel_area_m2", config.erosion.channel_area_m2},
+        {"[erosion] gravel_scale_m", config.erosion.gravel_scale_m},
         {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
         {"[delta] topset_slope", config.delta.topset_slope},
         {"[delta] foreset_slope", config.delta.foreset_slope},
@@ -415,10 +418,12 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     const bool one_material = layered != faded;
     // Before AF1 creep, slides and the river law acted on every dry cell.
     const std::string together = with_keys(layered, "\n[erosion]\n", "channel_area_m2 = 0.0\n");
+    // Before S55 rivers cut rock only once all sediment was gone.
+    const std::string bare = with_keys(together, "\n[erosion]\n", "gravel_scale_m = 0.0\n");
     // Before S32 there were no deltas: any valid values, so that the rest is read.
-    const bool has_delta = together.find("\n[delta]\n") != std::string::npos;
+    const bool has_delta = bare.find("\n[delta]\n") != std::string::npos;
     const std::string sloped =
-        has_delta ? together : together + "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
+        has_delta ? bare : bare + "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
     // Before S41b the fans were smooth.
     const std::string smooth = with_keys(sloped, "\n[delta]\n", "roughness = 0.0\n");
     // Before AF3 the sea kept all that its fans could hold.
@@ -527,6 +532,11 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.erosion.k_sediment = erosion.non_negative("k_sediment");
     config.erosion.g_sediment = erosion.between("g_sediment", 0.0, max_deposition_g);
     config.erosion.channel_area_m2 = erosion.non_negative("channel_area_m2");
+    config.erosion.gravel_scale_m = erosion.between("gravel_scale_m", 0.0, max_gravel_scale_m);
+    if (config.erosion.keeps_gravel() && config.erosion.k_sediment == 0.0) {
+        erosion.fail("gravel_scale_m",
+                     "needs k_sediment above 0: rivers would never take the gravel away");
+    }
 
     const TableReader hillslope(doc, "hillslope", source);
     config.hillslope.diffusivity_m2_per_yr = hillslope.non_negative("diffusivity_m2_per_yr");

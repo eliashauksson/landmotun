@@ -182,3 +182,13 @@ Reviews: `reviewer`, and `/code-review high`, as numerics change.
 Valley floors and part 4 as a whole (S56). Spreading the gravel over the floor's width instead of the cell. Grain sizes, porosity. The default values (S57). Any look of gravel in 3D (S58). Seed 3's closing bay and part 2's way of counting rivers under water (Open questions).
 
 ## Execute notes
+
+**2026-12-24, the build.** Built within 37 minutes, and nothing in the plan had to change. What differs from its text:
+- The key's limits are in `src/core/config.hpp`, since the config and `keeps_gravel()` need them.
+- ITS LIMIT gets `hs(h_up) + hs(|h_up| + rise) + hs(bedrock) + hs(new sediment)`: how the rock itself was rounded does not matter, as sediment is what is left above it.
+- `--expect-gravel-thick` became `--expect-gravel-log` and `--expect-gravel-log-cover`, one for each path of the logarithm. The planned flag passed on thick sediment alone, and one path had never been compared (`/simplify`, `reviewer`).
+- `speed_compare.py bits` cannot give `main`'s program the new key. A wrapper took the line out for it, so the stored config text differs in every case and nothing else does.
+
+**2026-12-24, the reviews. The solve could fail (`/code-review`).** "A bracketed Newton iteration" does not always end: the equation has one root, but it bends both ways where the rock is far harder than the sediment, and Newton's steps can then jump between two heights inside the bracket. The cell kept a wrong height, counted as not converged, and the step was not refused. In 3 million extreme made-up cells it happened in 30; in no world of the trial. **Changed:** after 20 iterations the solve only bisects, and a step without end no longer counts as the last one. Of 940 000 made-up cells with possible values all then settle, within 0.03 % of the root found by bisection in higher precision. Of the 3 million extreme ones 8 still do not: `n` = 4 with more than 100 km of rock to lay down in one cell and step. A cell that does not settle is counted in `lmcli run`'s output, as at other `n`, and the step is not refused. THE GRAVEL COVER above holds with that addition.
+
+**2026-12-24, the study.** All seven worlds equal the trial's in every field, and so do the tables. **One statement above is too mild:** on seed 3 the bay does not close shortly before 500 kyr but at about 410 kyr, some 95 kyr sooner than with S54's rules, and the strait near (43, 24) km at 350 instead of 460 kyr. The 22.2 % of part 2 is right.

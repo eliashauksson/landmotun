@@ -56,7 +56,8 @@ void check_config(const Config& config);
 // [geology] (before S34) it has fallback's, unchecked, with hard_fraction 0:
 // uniform rock. A [delta] without roughness (before S41b) is read with 0, one
 // without kept_share (before AF3) with 1 and one without lake_topset_slope (before
-// S54) with 0, and an [erosion] without channel_area_m2 (before AF1) with 0.
+// S54) with 0, and an [erosion] without channel_area_m2 (before AF1) or without
+// gravel_scale_m (before S55) with 0.
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const Config& fallback);
 

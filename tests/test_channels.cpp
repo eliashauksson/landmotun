@@ -17,6 +17,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/rng.hpp"
+#include "river_line.hpp"
 #include "same_world.hpp"
 #include "sim/channels.hpp"
 #include "sim/diffusion.hpp"
@@ -28,12 +29,6 @@ using Catch::Approx;
 using lm::World;
 
 namespace {
-
-// `erosion` with river cells from this area up.
-lm::ErosionConfig with_channels(lm::ErosionConfig erosion, double channel_area_m2) {
-    erosion.channel_area_m2 = channel_area_m2;
-    return erosion;
-}
 
 // The water a step starts from, and its river cells.
 struct Start {
@@ -58,17 +53,6 @@ struct Hands {
         : river(std::move(river_cells)), handed(river.size(), 0.0), over{river, handed} {}
     double total() const { return ::total(handed); }
 };
-
-// The processes of a step with creep and slides, on slopes that fail often.
-lm::Processes everything(const lm::ErosionConfig& erosion) {
-    return {erosion, {0.5}, test_delta, {0.05, 0.1, 0.2}};
-}
-
-// The same, and fans in lakes of this topset slope.
-lm::Processes with_lake_fans(lm::Processes processes, double slope = 0.001) {
-    processes.delta.lake_topset_slope = slope;
-    return processes;
-}
 
 }  // namespace
 
@@ -262,72 +246,6 @@ TEST_CASE("with deposition, a channel also cuts its share of what creeping hills
     }
 }
 
-namespace {
-
-// A line of river cells, 3200 m long, that falls west to an outlet and starts flat, with
-// 1200 m of further cells beside each that count into its N and area. Run until it is
-// steady, under this uplift and with what the hillsides hand to each cell, both in m/yr.
-// Index 0 is the outlet, 1 the river cell above it.
-struct Line {
-    double dx;
-    double n;
-    double k = n == 1.0 ? 1e-4 : 3e-3;
-    std::size_t cells = static_cast<std::size_t>(3200.0 / dx);
-    std::uint32_t beside = static_cast<std::uint32_t>(1200.0 / dx);
-    std::vector<double> height = {};  // over the outlet, m
-    bool steady = false;
-
-    double drained(std::size_t i) const {
-        return static_cast<double>((cells + 1 - std::max<std::size_t>(i, 1)) * (1 + beside));
-    }
-    // K A^m S^n of river cell i.
-    double cut(std::size_t i) const {
-        return k * std::sqrt(drained(i) * dx * dx) *
-               std::pow((height[i] - height[i - 1]) / dx, n);
-    }
-    void run(double g, double uplift, const std::vector<double>& handed_m_per_yr);
-};
-
-void Line::run(double g, double uplift, const std::vector<double>& handed_m_per_yr) {
-    constexpr double dt_yr = 1000.0;
-    constexpr double base = 100.0;  // so that nothing is sea
-    lm::Field2D<double> z(static_cast<int>(cells) + 1, 1, dx);
-    z.fill(base);
-    const lm::DepressionFill fill = lm::fill_depressions(z, west_outlet);
-    const lm::FlowRouting routing = lm::route_flow(z, fill);
-    lm::Field2D<std::uint32_t> upstream(z.nx(), 1, dx);
-    lm::Field2D<double> area(z.nx(), 1, dx);
-    std::vector<std::uint8_t> river(z.size(), 1);
-    river[0] = 0;
-    std::vector<double> handed;
-    for (std::size_t i = 0; i <= cells; ++i) {
-        upstream.values()[i] = static_cast<std::uint32_t>(drained(i));
-        area.values()[i] = drained(i) * dx * dx;
-        handed.push_back(handed_m_per_yr[i] * dt_yr);
-    }
-    const lm::Field2D<double> no_sediment(z.nx(), 1, dx);
-    std::vector<double> q_in;
-    lm::LakeGroups no_lakes;
-    for (int step = 0; step < 20'000 && !steady; ++step) {
-        const lm::Field2D<double> before = z;
-        lm::Field2D<double> after_uplift = z;
-        for (std::size_t i = 1; i <= cells; ++i) {
-            after_uplift.values()[i] += uplift * dt_yr;
-        }
-        lm::erode_and_deposit(z, after_uplift, no_sediment, fill, routing, area, upstream,
-                              {.k_dt = k * dt_yr, .m = 0.5, .n = n, .g = g,
-                               .rise_m = uplift * dt_yr, .k_dt_sediment = k * dt_yr,
-                               .g_sediment = g, .handed = handed},
-                              q_in, no_lakes, river);
-        steady = largest_difference(z, before) < 1e-9;
-    }
-    for (const double value : z.values()) {
-        height.push_back(value - base);
-    }
-}
-
-}  // namespace
-
 TEST_CASE("with deposition, a channel that is handed all its hillsides' uplift is (1 + g) as steep",
           "[sim][channels][analytic]") {
     // Yuan et al. 2019, Eq. 24.
@@ -337,7 +255,7 @@ TEST_CASE("with deposition, a channel that is handed all its hillsides' uplift i
         for (const double n : {1.0, 2.0}) {
             CAPTURE(dx, n);
             Line line{dx, n};
-            line.run(g, uplift, std::vector<double>(line.cells + 1, uplift * line.beside));
+            line.run(g, uplift, line.hillsides(uplift));
             REQUIRE(line.steady);
             double worst = 0.0;
             for (std::size_t i = 1; i <= line.cells; ++i) {
@@ -792,18 +710,7 @@ TEST_CASE("a step that carries the load and is refused changes nothing", "[sim][
 TEST_CASE("a step that carries the load is the same under the 8 symmetries of the grid",
           "[sim][channels]") {
     constexpr int cells = 32;
-    std::mt19937 random(5);  // the same numbers everywhere
-    const auto unit = [&] { return static_cast<double>(random()) / 4294967296.0; };
-    // Rises inland from every edge by more than the noise, so that there is no lake.
-    World ground = flat_world(cells, cells, 0.0);
-    for (int j = 0; j < cells; ++j) {
-        for (int i = 0; i < cells; ++i) {
-            const int inland = std::min({i, j, cells - 1 - i, cells - 1 - j});
-            ground.bedrock(i, j) = 100.0 + 30.0 * inland + 20.0 * unit();
-            ground.sediment(i, j) = unit() < 0.3 ? 5.0 * unit() : 0.0;
-        }
-    }
-    ground.forcing = {0.001, 1.0};
+    const World ground = island(cells);
     constexpr double area = 30'000.0;
     const Start start(ground, all_outlet, area);
     REQUIRE(std::ranges::max(start.water.fill.lake_depth.values()) == 0.0);

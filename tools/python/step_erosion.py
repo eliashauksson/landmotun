@@ -1,6 +1,7 @@
 """The river erosion of check_step.py: the flux, the split at material boundaries,
-one cell's solve, and the passes. Written from the headers of src/sim/erosion.hpp
-(ONE EROSION and what it names)."""
+one cell's solve, with a gravel cover too, and the passes. Written from the headers of
+src/sim/erosion.hpp (ONE EROSION and what it names) and src/sim/gravel.hpp (THE GRAVEL
+COVER)."""
 
 from __future__ import annotations
 
@@ -25,6 +26,10 @@ DEPOSITION_FLOOR_SPACINGS = 16.0  # deposition_floor_spacings in erosion.hpp
 MAX_DEPOSITION_PASSES = 100  # max_deposition_passes in erosion.hpp
 FULL_COVER_M = 1.0  # full_cover_m in erosion.hpp
 MAX_LAYER_BINS = 1000  # max_layer_bins in erosion.hpp
+MIN_GRAVEL_SCALE_M = 0.01  # min_gravel_scale_m in core/config.hpp
+GRAVEL_TOLERANCE = 1e-3  # gravel_tolerance in gravel.hpp
+GRAVEL_NEWTON_ITERATIONS = 20  # gravel_newton_iterations in gravel.hpp
+FULL_EXPONENT = 40.0  # full_exponent in gravel.hpp
 
 
 def solve_slope_exponent(g: float, n: float, x_up: float) -> tuple[float, int, bool, bool]:
@@ -158,11 +163,102 @@ def split_step(case: Case, c: int, h_up, b: float, coefficient, k_dts, stats):
     return top, time, k_dt, splits > 0
 
 
+def leak_through(scale, s, big_f, n, a, load, u0, x, stats) -> tuple[float, ...]:
+    """THE GRAVEL COVER at a height x over b: D, e, leak, dleak and de."""
+    e = big_f * (x if n == 1.0 else cpow(x, n))
+    de = big_f if n == 1.0 else big_f * n * cpow(x, n - 1.0)
+    deposit = a * (load + (u0 - x))
+    if not e > 0.0:
+        return deposit, e, 0.0, 0.0, de
+    y = (e - deposit) / scale
+    if y <= FULL_EXPONENT:
+        m1 = math.expm1(y)
+        p = 1.0 if y == 0.0 else m1 / y
+        dp = 0.5 + y / 12.0 if abs(y) < 1e-4 else (m1 + 1.0) / m1 - 1.0 / y
+        t = ((e / scale) * p) * math.exp(-s / scale)
+        leak = scale * math.log1p(t)
+        part = t / (1.0 + t)
+    else:
+        dp = 1.0 - 1.0 / y
+        t = (math.log(e / scale) + (y - math.log(y))) - s / scale
+        stats["leaks by logarithm, no cover left"] += t > FULL_EXPONENT
+        stats["leaks by logarithm, cover left"] += t <= FULL_EXPONENT
+        if t > FULL_EXPONENT:
+            leak, part = scale * t, 1.0
+        else:
+            leak = scale * math.log1p(math.exp(t))
+            part = math.exp(t) / (1.0 + math.exp(t))
+    return deposit, e, leak, scale * part * (de / e + dp * (de + a) / scale), de
+
+
+def cut_rock(case: Case, c: int, soft: float, leak: float) -> tuple[float, float, int]:
+    """THE GRAVEL COVER's cut through THE COLUMN's layers: cut, the r of the last layer
+    reached, and how many layers the leak went through."""
+    layers = case.layers
+    if layers is None:
+        return 0.0 + soft * leak, soft, 0
+    zr = case.bedrock[c] + layers.offset[c]
+    layer = layers.layer(zr)
+    w = zr - float(layer) * layers.thickness
+    cut, left, r, crossed = 0.0, leak, soft * layers.factor(layer), 0
+    while crossed < MAX_LAYER_BINS and r * left > w:
+        cut, left = cut + w, left - w / r
+        layer, w, crossed = layer - 1, layers.thickness, crossed + 1
+        r = soft * layers.factor(layer)
+    return cut + r * left, r, crossed
+
+
+def covered_height(
+    case: Case, c: int, big_f: float, a: float, load: float, b: float, up: float,
+    h_dep: float, start: float, k_dts, stats,
+) -> tuple[float, float]:  # fmt: skip
+    """THE GRAVEL COVER of gravel.hpp for a river cell with h_dep > b: x and cut. up is the
+    cell's h_up, and start the height that the last pass left."""
+    scale, s = case.gravel_scale, case.sediment[c]
+    u0, top = up - b, h_dep - b
+    lo, hi = 0.0, top
+    x = start - b
+    if not 0.0 < x < top:
+        x = top
+    cut, crossed, converged = 0.0, 0, False
+    for iteration in range(1, NEWTON_MAX_ITERATIONS + 1):
+        stats["iterations under gravel"] += 1
+        deposit, e, leak, dleak, de = leak_through(scale, s, big_f, case.n, a, load, u0, x, stats)
+        cut, r, crossed = cut_rock(case, c, k_dts[0] / k_dts[1], leak)
+        f = ((x - u0) - deposit) + ((e - leak) + cut)
+        if f == 0.0:
+            converged = True
+            break
+        if f > 0.0:
+            hi = x
+        else:
+            lo = x
+        slope = 1.0 + a + de - (1.0 - r) * dleak
+        nxt = x - f / slope
+        converged = (math.isfinite(slope) and math.isfinite(nxt)
+                     and abs(nxt - x) <= GRAVEL_TOLERANCE * nxt)  # fmt: skip
+        if not converged and (
+            iteration > GRAVEL_NEWTON_ITERATIONS or not math.isfinite(slope)
+            or not lo < nxt < hi
+        ):  # fmt: skip
+            nxt = 0.5 * (lo + hi)
+        if converged:
+            cut = max(cut + (r * dleak) * (nxt - x), 0.0)
+        x = nxt
+        if converged:
+            break
+    stats["solves with a gravel cover"] += 1
+    stats["solves that cut through a layer under gravel"] += crossed > 0
+    stats["solves that did not converge"] += not converged
+    return x, cut
+
+
 def cell_height(
-    case: Case, water: Water, c: int, h_up, h, q_in, handed, k_dts, held, stats
+    case: Case, water: Water, c: int, h_up, h, q_in, handed, k_dts, held, rock_cut, stats
 ) -> float:
     """ONE PASS for one cell that is not base level, lake or hillside. held is None with
-    both g = 0, else the HELD COEFFICIENT of every cell solved so far."""
+    both g = 0, else the HELD COEFFICIENT of every cell solved so far. rock_cut is None but
+    in A STEP WITH COVER, where the cell's is written into it."""
     nx, dx, n = case.nx, case.dx, case.n
     r = water.receiver[c]
     b = water.filled[r] if water.wet[r] else h[r]
@@ -180,6 +276,8 @@ def cell_height(
     h_dep = h_up[c] + (a * (q_in[c] + handed[c])) / (1.0 + a)
     if not h_dep > b:
         stats["no erosion because h_dep <= b"] += 1
+        if rock_cut is not None:
+            rock_cut[c] = 0.0
         return h_dep
     diagonal = c % nx != r % nx and c // nx != r // nx
     d = math.sqrt(2.0) * dx if diagonal else dx
@@ -189,6 +287,12 @@ def cell_height(
     def coefficient(k_dt: float) -> float:  # F, or G if n != 1, without deposition
         return (k_dt * area_term) / length_term
 
+    if rock_cut is not None:  # A STEP WITH COVER
+        f = coefficient(k_dts[1])
+        x, rock_cut[c] = covered_height(
+            case, c, f, a, q_in[c] + handed[c], b, h_up[c], h_dep, h[c], k_dts, stats
+        )
+        return finish_cell(water, r, b, h_dep, b + x, diagonal, f, stats)
     if held is None:  # both g = 0
         top, time, k_dt, _ = split_step(case, c, h_up, b, coefficient, k_dts, stats)
         f = time * coefficient(k_dt)
@@ -218,6 +322,13 @@ def cell_height(
         stats["Newton iterations"] += iterations
         stats["solves that bisected"] += bisected
         stats["solves that did not converge"] += not converged
+    return finish_cell(water, r, b, h_dep, z, diagonal, f, stats)
+
+
+def finish_cell(
+    water: Water, r: int, b: float, h_dep: float, z: float, diagonal, f, stats
+) -> float:  # fmt: skip
+    """The clamps of ONE PASS, and what the solve is counted under."""
     clamped = z < b or z > h_dep
     z = min(max(z, b), h_dep)
     stats["clamped solves"] += clamped
@@ -238,9 +349,10 @@ def erode(
     h_up: list[float],
     handed: list[float],
     stats,
-) -> list[float]:
-    """ONE EROSION with its PASSES: the new ground. rivers is that of find_rivers, and
-    handed is 0 in every cell of a step that does not carry THE LOAD."""
+) -> tuple[list[float], list[float] | None]:
+    """ONE EROSION with its PASSES: the new ground, and in A STEP WITH COVER the rock that
+    each river cell lost (0 elsewhere), else None. rivers is that of find_rivers, and handed
+    is 0 in every cell of a step that does not carry THE LOAD."""
     count = len(start)
     stays = water.wet if rivers is None else [not river for river in rivers]
     rise = case.uplift * (case.dt_s / SECONDS_PER_YEAR)
@@ -250,6 +362,8 @@ def erode(
     k_dts = case.k * years, case.k_sediment * years  # bedrock's, sediment's
     order = water.order
     held = {} if deposits else None
+    covered = rivers is not None and deposits and case.gravel_scale >= MIN_GRAVEL_SCALE_M
+    rock_cut = [0.0] * count if covered else None
     tolerance = 0.0
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
         q_in = river_flux(water, lakes, h_up, h, handed)[0] if deposits else [0.0] * count
@@ -257,17 +371,17 @@ def erode(
         for c in order:
             if stays[c]:
                 continue
-            z = cell_height(case, water, c, h_up, h, q_in, handed, k_dts, held, stats)
+            z = cell_height(case, water, c, h_up, h, q_in, handed, k_dts, held, rock_cut, stats)
             change = max(change, abs(z - h[c]))
             h[c] = z
         stats["passes"] = number
         if not deposits:
-            return h
+            return h, None
         if number == 1:
             largest = max(abs(z) for z in h_up)
             spacing = math.nextafter(largest, math.inf) - largest
             reference = max(rise, change)
             tolerance = max(DEPOSITION_TOLERANCE * reference, DEPOSITION_FLOOR_SPACINGS * spacing)
         if change <= tolerance:
-            return h
+            return h, rock_cut
     raise Refusal(f"the passes did not converge in {MAX_DEPOSITION_PASSES}")
