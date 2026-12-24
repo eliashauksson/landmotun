@@ -1,6 +1,7 @@
 """Checks the measures of landform_valleys.py, and the straight reaches that M4e's
-check counts, on hand-made valleys whose floors, directions and slopes are known, and
-on hand-made lakes with dams. Exits 1 and names each case that is off.
+check counts, on hand-made valleys whose floors, directions and slopes are known, with
+and without floors that a world stores, and on hand-made lakes with dams. Exits 1 and
+names each case that is off.
 
 usage: check_valleys.py [--lmcli build/release/bin/lmcli]
            [--config configs/default.toml] [--out out/valleys]
@@ -28,17 +29,30 @@ from landform import (
     rivers_of,
 )
 from landform_valleys import (
+    LOW_BINS_KM2,
     braiding_shares,
+    floor_table,
     floor_widths,
     gravel_depths,
+    low_floors,
+    river_width_m,
     room_beside,
+    stored_floors,
     unevenness,
     valley_rivers,
     water_measures,
 )
 from study_plains import classify
 from study_runs import lmcli, replace_key
-from study_valleys import LAKES, NEVER_LAKE, level_as_lake, river_reaches, straight_on
+from study_valleys import (
+    LAKES,
+    NEVER_LAKE,
+    check_rows,
+    level_as_lake,
+    river_reaches,
+    straight_on,
+    valley_measures,
+)
 
 N = 160
 SUB = 8  # samples a side of a cell, whose height is their mean
@@ -215,6 +229,71 @@ def check_gravel(args) -> None:
     expect("gravel below the line: counted", gravel_depths(cells)["all"][0], 0, 0)
 
 
+def check_stored(args) -> None:
+    """Floors that a world stores (S56), made up on a V valley whose ground shows none: 150 m
+    on soft rock and 50 m on hard, or exactly room to braid, or just less than that."""
+    cells, inner = routed(args, "stored", 100.0, valley(100.0, 0, 0.02, 0.3))
+    snapshot, fields = cells[:2]
+    fields["drainage_area_m2"][~inner] = 0.0  # no rivers there
+    # As if the river were one of part 1's.
+    river = fields["drainage_area_m2"] >= RIVER_AREA_M2
+    fields["drainage_area_m2"][river] = 2e8
+    fields["discharge_m3_s"][river] = 0.5
+    fields["sediment"][:] = 0.3
+    index = valley_rivers(cells, RIVER_AREA_M2)
+    expect("stored floors: river cells", index.size, 50, N * N)
+    none = stored_floors(cells, index) is None and low_floors(cells, inner) is None
+    expect("no stored floors in an older world", none, 1, 1)
+    before = valley_measures(cells)
+    expect("an older world: the ground's floors only", before["stored_floors"] is None, 1, 1)
+
+    hard = hard_rock(snapshot, fields, np.arange(N * N))
+    fields["floor_width_m"] = np.where(river, np.where(hard, 50.0, 150.0), 0.0)
+    got = valley_measures(cells)
+    wide = 100.0 * float((~hard[index]).mean())
+    expect("stored floors: soft rock's median, m", got["stored_floors"]["soft rock"][2][1], 150, 150)
+    expect("stored floors: hard rock's median, m", got["stored_floors"]["hard rock"][2][1], 50, 50)
+    expect("stored floors: 100 m or more, %",
+           got["stored_floors"]["all"][2][2], wide - 1e-9, wide + 1e-9)  # fmt: skip
+    expect("stored floors: the ground's beside them, 100 m or more, %",
+           got["ground_floors"]["all"][2][2], 0, 0)  # fmt: skip
+    expect("stored floors: the ground's stay as they were",
+           got["ground_floors"] == before["ground_floors"], 1, 1)  # fmt: skip
+    part = {"plains": {"straight_1km": 0.0}, "dried": {}}
+    figure = float(check_rows({"made up": got | part})[0][2][0])
+    expect("part 1 counts the stored floors, %", figure, wide - 0.05, wide + 0.05)
+
+    # A floor never reads narrower than its river.
+    fields["floor_width_m"][:] = 1.0
+    water = river_width_m(0.5)
+    expect("a floor narrower than its river, m", stored_floors(cells, index).max(), water, water)
+    for name, width, want in (("4 water widths", 4.0 * water, 100),
+                              ("just under 4 water widths", 3.99 * water, 0)):  # fmt: skip
+        fields["floor_width_m"][river] = width
+        shares = braiding_shares(cells)
+        expect(f"a stored floor of {name}: could braid, %", shares["gravel"], want, want)
+        expect(f"a stored floor of {name}: by the ground, %", shares["ground_gravel"],
+               before["braiding"]["gravel"], before["braiding"]["gravel"])  # fmt: skip
+
+    # Low ground is the inner half here, with a tenth of its cells beside the river under
+    # the floor.
+    low = inner & (np.arange(N * N) % N < N // 2)
+    fields["floor_width_m"][:] = np.where(river, 150.0, 0.0)
+    fields["floor_width_m"][np.flatnonzero(river)[::7]] = 0.0  # rivers since the last step
+    beside = np.flatnonzero(low & ~river)[::10]
+    fields["floor_width_m"][beside] = 150.0
+    fields["drainage_area_m2"][~river] = 0.0
+    got = low_floors(cells, low)
+    dry = low & ~cells[4] & ~cells[5]
+    rivers = int((river & dry).sum())
+    share = 100.0 * (rivers + np.isin(beside, np.flatnonzero(dry)).sum()) / dry.sum()
+    at = LOW_BINS_KM2.index(100)
+    expect("stored floors on low ground: river cells", got["bins"][at][0], rivers, rivers)
+    expect("stored floors on low ground: median, m", got["bins"][at][1], 150, 150)
+    expect("stored floors on low ground: ground that is floor, %",
+           got["share"], share - 1e-9, share + 1e-9)  # fmt: skip
+
+
 def check_unevenness(args) -> None:
     def changing(s):
         return np.where(np.floor(s / 2000.0) % 2 == 0, 200.0, 400.0)
@@ -272,6 +351,7 @@ def main() -> None:
     check_straight(args)
     check_braiding(args)
     check_gravel(args)
+    check_stored(args)
     check_unevenness(args)
     if failures:
         raise SystemExit("off: " + "; ".join(failures))

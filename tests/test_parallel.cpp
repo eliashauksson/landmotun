@@ -177,6 +177,7 @@ void check_same_report(const lm::RunResult& a, const lm::RunResult& b) {
     CHECK(a.clamped_cells == b.clamped_cells);
     CHECK(a.river_cells == b.river_cells);
     CHECK(a.hillside_cells == b.hillside_cells);
+    CHECK(a.floor_cells == b.floor_cells);
     CHECK(a.slid_cells == b.slid_cells);
     CHECK(a.slide_sweeps == b.slide_sweeps);
     CHECK(a.full_lakes == b.full_lakes);
@@ -371,7 +372,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         // The world after a run and its report: every cell a river's, then rivers
         // and hillsides apart; both without deposition, then with it; then the last
         // again, which carries THE LOAD, with fans in the lakes; then with gravel on the
-        // river beds too.
+        // river beds too, and with valley floors.
         std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
     const auto results = [&](unsigned threads) {
@@ -403,6 +404,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         run();
         large.erosion.gravel_scale_m = 1.0;
         run();
+        large.floors = {1e-6, 3e-7, 5000.0};
+        run();
         return made;
     };
     const Results one = results(1);
@@ -411,13 +414,14 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));
     REQUIRE(one.together.routing.pieces() >= 2);
-    for (const std::size_t with_channels : {1u, 3u, 4u, 5u}) {
+    for (const std::size_t with_channels : {1u, 3u, 4u, 5u, 6u}) {
         CHECK(one.runs[with_channels].second.river_cells > 0);
         CHECK(one.runs[with_channels].second.hillside_cells > 0);
     }
     CHECK(one.runs[3].second.most_passes > 1);
     CHECK(lm::world_difference(one.runs[4].first, one.runs[3].first).has_value());
     CHECK(lm::world_difference(one.runs[5].first, one.runs[4].first).has_value());
+    CHECK(one.runs[6].second.floor_cells > 0);
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));

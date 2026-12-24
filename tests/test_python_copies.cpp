@@ -9,11 +9,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/river_shape.hpp"
 #include "core/sea_level.hpp"
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "io/snapshot.hpp"
 #include "sim/erosion.hpp"
+#include "sim/floors.hpp"
 #include "sim/flow.hpp"
 #include "sim/gravel.hpp"
 #include "sim/lakes.hpp"
@@ -63,6 +65,19 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
 
     CHECK(python_constant("step_fills.py", "EXIT_NUDGE_ULPS") == lm::exit_nudge_ulps);
     CHECK(python_constant("step_fills.py", "MIN_DELTA_SLOPE") == lm::min_delta_slope);
+
+    const std::string floors = "step_floors.py";
+    CHECK(python_constant(floors, "RIVER_WIDTH_COEFFICIENT_M") == lm::river_width_coefficient_m);
+    CHECK(python_constant(floors, "RIVER_WIDTH_EXPONENT") == lm::river_width_exponent);
+    CHECK(python_constant(floors, "CHANNEL_DEPTH_COEFFICIENT_M") ==
+          lm::channel_depth_coefficient_m);
+    CHECK(python_constant(floors, "CHANNEL_DEPTH_EXPONENT") == lm::channel_depth_exponent);
+    CHECK(python_constant(floors, "CHANNEL_MOST_DEPTH_M") == lm::channel_most_depth_m);
+    CHECK(python_constant(floors, "FLOOR_LEAST_AREA_M2") == lm::floor_least_area_m2);
+    CHECK(python_constant(floors, "FLOOR_BANKFULL_FACTOR") == lm::floor_bankfull_factor);
+    CHECK(python_constant(floors, "FLOOR_WALL_DISTANCE_M") == lm::floor_wall_distance_m);
+    CHECK(python_constant(floors, "FLOOR_MEAN_YR") == lm::floor_mean_yr);
+    CHECK(python_constant(floors, "FLOOR_LEAST_CUT_M_PER_YR") == lm::floor_least_cut_m_per_yr);
 
     const std::string landslides = "step_landslides.py";
     CHECK(python_constant(landslides, "MAX_LANDSLIDE_SWEEPS") == lm::max_landslide_sweeps);

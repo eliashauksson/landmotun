@@ -17,25 +17,29 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-lake-fan-rest]
            [--expect-gravel] [--expect-gravel-hard] [--expect-gravel-layers]
            [--expect-gravel-log] [--expect-gravel-log-cover]
+           [--expect-floors] [--expect-floor-owners] [--expect-floor-closure]
+           [--expect-floor-hard] [--expect-floor-narrowing]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
 `lmcli route <config> --save BEFORE` or from a run. AFTER must come from
 `lmcli run <config> --from BEFORE --years <one step> --save AFTER`, so that it is
 exactly one step later and no command changed the forcing. Prints OK and exits with
-0 if bedrock and sediment after the step match bit for bit, else prints the first
+0 if bedrock, sediment and the valley floors' two fields after the step match bit for
+bit, else prints the first
 differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
-The code is in five files in this folder: this one (diffusion, the hand-over, the
+The code is in six files in this folder: this one (diffusion, the hand-over, the
 step, the comparison, main), step_case.py (what it reads, the water at the start, the
 river cells and lakes it finds), step_erosion.py (the rivers and what enters each lake
-cell), step_fills.py (lakes filling, the deltas and the fans of both) and
-step_landslides.py.
+cell), step_fills.py (lakes filling, the deltas and the fans of both),
+step_landslides.py and step_floors.py.
 
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
 (ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, THE COLUMN, THE SPLIT, THE HELD COEFFICIENT, PASSES,
 SLOPE EXPONENT), src/sim/gravel.hpp (THE GRAVEL COVER),
+src/sim/floors.hpp (VALLEY FLOORS),
 src/sim/geology.hpp
 (THE ROCK AT THE SURFACE, UPLIFT), src/sim/diffusion.hpp (ONE
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
@@ -71,6 +75,10 @@ docstring). What it does differently from the headers' wording:
   numpy's power may use a different vectorised pow and differ in the last bit. Python
   raises where C returns infinity, so cpow below returns it.
 
+  VALLEY FLOORS. Each cell looks for the rivers whose floors it is under (the header
+  goes from river to river), and THE CLOSURE takes the cells in ascending order of the
+  routing surface.
+
   LAYERS UNDER GRAVEL. The leak is taken down the layers with the last layer's index and
   thickness at hand, not with their number below the surface.
 
@@ -85,8 +93,9 @@ one-step run); the uplift map from BEFORE's field "uplift_factor" (it is not mad
 again here: only the step has a second version; a file without it rises by M3's
 rule); the rock layers from BEFORE's field "geology_offset_m" and geology_*
 scalars (not from [geology], which only Generate reads; a file without them has
-uniform rock), with the offsets that uplift moved also checked in AFTER; the edges,
-[erosion], [hillslope], [delta] and [landslides] from AFTER's config text.
+uniform rock), with the offsets that uplift moved also checked in AFTER; the widths and
+the cuts of the valley floors from BEFORE's fields, if it has them; the edges,
+[erosion], [valley_floors], [hillslope], [delta] and [landslides] from AFTER's config text.
 """
 
 from __future__ import annotations
@@ -94,6 +103,7 @@ from __future__ import annotations
 import argparse
 import math
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
 from check_routing import (
@@ -112,6 +122,7 @@ from step_case import (
     find_lakes,
     find_rivers,
     ground,
+    moved_layers,
     read_case,
     split_into_layers,
     water_at_start,
@@ -127,6 +138,12 @@ from step_fills import (
     fill_deltas,
     fill_lakes,
     find_mouths,
+)
+from step_floors import (
+    Floors,
+    find_floors,
+    new_widths,
+    owners_water,
 )
 from step_landslides import (
     Slopes,
@@ -248,6 +265,12 @@ STATS = (
     "sea cells that debris reached",
     "river cells",
     "hillside cells",
+    "cells that a floor covers",
+    "cells that a floor covers and the river cuts",
+    "cells under two floors",
+    "cells that the closure gave back",
+    "rivers that widen in hard rock",
+    "floors that narrow",
     "contacts that creep into a river cell",
     "contacts with a river cell above",
     "river cells that debris reached",
@@ -276,8 +299,19 @@ STATS = (
 )
 
 
-def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
-    """Steps 2 to 4b: the new bedrock and sediment, and counts of what was tried."""
+@dataclass
+class Result:
+    """What one step makes, and counts of what was tried."""
+
+    bedrock: list[float]
+    sediment: list[float]
+    floor_width: list[float] | None
+    river_cut: list[float] | None
+    stats: dict
+
+
+def one_step(case: Case, water: Water) -> Result:
+    """FLOOR CELLS of step 1, and steps 2 to 4b."""
     bedrock = list(case.bedrock)
     sediment = list(case.sediment)
     count = len(bedrock)
@@ -293,6 +327,12 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     lakes = find_lakes(water, start, rises)
     rivers = find_rivers(case, water)
     handed = [0.0] * count
+    floors: Floors | None = None
+    floor_width, river_cut = case.floor_width, case.river_cut
+    # THE LOAD of channels.hpp, which decides the order of the stages.
+    carries_load = rivers is not None and (case.g > 0.0 or case.g_sediment > 0.0)
+    if carries_load and case.floor_rates[0] > 0.0:
+        floors = find_floors(case, water, rivers, stats)
     if rivers is not None:
         stats["river cells"] = sum(rivers)
         stats["hillside cells"] = water.wet.count(False) - sum(rivers)
@@ -306,13 +346,12 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
     outlet = outlet_cells(case.nx, case.ny, case.boundary)
     arrival = dict.fromkeys(find_mouths(water, outlet, neighbours), 0.0)
     slides = case.slide_slopes[0] != 0.0
-    # THE LOAD of channels.hpp, which decides the order of the stages.
-    carries_load = rivers is not None and (case.g > 0.0 or case.g_sediment > 0.0)
     inflow: dict[int, float] | None = None  # of a step with fans in lakes
 
     def rivers_act() -> dict[int, float]:
-        nonlocal inflow
-        h, rock_cut = erode(case, water, lakes, rivers, start, h_up, handed, stats)
+        nonlocal inflow, floor_width, river_cut
+        cutting = water if floors is None else owners_water(water, floors)
+        h, rock_cut = erode(case, cutting, lakes, rivers, start, h_up, handed, stats)
         q_in, river = river_flux(water, lakes, h_up, h, handed)  # of the final heights
         if carries_load and case.lake_topset >= MIN_DELTA_SLOPE:
             inflow = lake_inflow(water, lakes, h_up, h, handed, q_in)
@@ -336,6 +375,13 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
             layer = split_into_layers(bedrock, sediment, c, h_up[c], h[c])
             stats["river changes taken by sediment"] += had and layer == "sediment"
             stats["river changes that cut through sediment"] += had and layer == "bedrock"
+        if floors is not None:
+            stats["cells that a floor covers and the river cuts"] = sum(
+                h[c] < h_up[c] for c in floors.covered
+            )
+            floor_width, river_cut = new_widths(
+                case, water, rivers, floors, rises, h_up, h, bedrock, sediment, stats
+            )
         return river
 
     def hillsides_act() -> dict[int, CompensatedSum]:
@@ -375,21 +421,31 @@ def one_step(case: Case, water: Water) -> tuple[list[float], list[float], dict]:
             case, water, lakes, bedrock, sediment, river, creep, inflow, stats, neighbours
         )
         fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
-    return bedrock, sediment, stats
+    return Result(bedrock, sediment, floor_width, river_cut, stats)
 
 
-def differences(case: Case, water: Water, bedrock: list[float], sediment: list[float]) -> int:
+def differences(case: Case, water: Water, result: Result) -> int:
     """Prints where the C++ result differs from this one; returns how many checks failed."""
-    wrong = compare("bedrock", bedrock, case.after.fields["bedrock"], case.nx)
-    wrong += compare("sediment", sediment, case.after.fields["sediment"], case.nx)
+    wrong = compare("bedrock", result.bedrock, case.after.fields["bedrock"], case.nx)
+    wrong += compare("sediment", result.sediment, case.after.fields["sediment"], case.nx)
+    for name, mine in (
+        ("floor_width_m", result.floor_width),
+        ("river_cut_m_per_yr", result.river_cut),
+    ):
+        theirs = case.after.fields.get(name)
+        if (theirs is None) != (mine is None):
+            print(f"only one of the C++ step and this one has {name}")
+            wrong += 1
+        elif mine is not None:
+            wrong += compare(name, mine, theirs, case.nx)
     got = case.after.fields.get("geology_offset_m")  # UPLIFT of geology.hpp
     if (got is None) != (case.layers is None):
         print("only one of BEFORE and AFTER has geology_offset_m")
         wrong += 1
     elif got is not None:
-            rises = cell_rises(case, water, case.uplift * (case.dt_s / SECONDS_PER_YEAR))
-            offsets = [o if r == 0.0 else o - r for o, r in zip(case.layers.offset, rises)]
-            wrong += compare("geology_offset_m", offsets, got, case.nx)
+        rises = cell_rises(case, water, case.uplift * (case.dt_s / SECONDS_PER_YEAR))
+        offsets = moved_layers(case.layers, rises).offset
+        wrong += compare("geology_offset_m", offsets, got, case.nx)
     return wrong
 
 
@@ -485,6 +541,19 @@ EXPECTATIONS = {
         1,
         "no y above and t up to full_exponent in THE GRAVEL COVER",
     ),
+    "floors": (
+        "cells that a floor covers and the river cuts",
+        1,
+        "no cell under a valley floor that the river cut",
+    ),
+    "floor_owners": ("cells under two floors", 1, "no cell under two valley floors"),
+    "floor_closure": (
+        "cells that the closure gave back",
+        1,
+        "no cell under a valley floor that THE CLOSURE gave back",
+    ),
+    "floor_hard": ("rivers that widen in hard rock", 1, "no valley floor in hard rock"),
+    "floor_narrowing": ("floors that narrow", 1, "no valley floor that got narrower"),
     "delta": ("delta sources", 1, "no delta source"),
     "delta_land": ("sea cells raised above sea level", 1, "no sea cell raised above sea level"),
     "delta_floor": ("delta fans with an edge floor raised", 1, "no edge floor was raised"),
@@ -518,7 +587,7 @@ def main() -> int:
     try:
         case = read_case(args.before, args.after)
         water = water_at_start(case)
-        bedrock, sediment, stats = one_step(case, water)
+        result = one_step(case, water)
     except Refusal as e:
         print(f"FAIL: {e}", file=sys.stderr)
         return 1
@@ -528,22 +597,23 @@ def main() -> int:
         f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
         f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, "
-        f"gravel scale {case.gravel_scale!r} m, D {case.diffusivity!r} m2/yr, delta slopes "
+        f"gravel scale {case.gravel_scale!r} m, floor rates "
+        f"{case.floor_rates!r} per yr, belt {case.belt_depths!r} depths, D {case.diffusivity!r} m2/yr, delta slopes "
         f"{case.topset!r} and {case.foreset!r}, roughness {case.roughness!r}, "
         f"kept share {case.kept_share!r}, topset slope in lakes {case.lake_topset!r}"
     )
     # What this step puts to the test. A check of something at 0 proves nothing.
-    for label, number in stats.items():
+    for label, number in result.stats.items():
         print(f"  {label:<42} {number}")
 
-    if differences(case, water, bedrock, sediment):
+    if differences(case, water, result):
         print("FAIL: the step differs")
         return 1
     for name, (label, least, missing) in EXPECTATIONS.items():
-        if getattr(args, f"expect_{name}") and stats[label] < least:
+        if getattr(args, f"expect_{name}") and result.stats[label] < least:
             print(f"FAIL: the step matches, but with {missing}, so that was not checked")
             return 1
-    print("OK: bedrock and sediment match bit for bit")
+    print("OK: bedrock, sediment and any valley floors match bit for bit")
     return 0
 
 

@@ -148,6 +148,27 @@ void print_hand_over(const lm::ErosionConfig& erosion, const lm::RunResult& resu
     std::cout << std::setprecision(3);
 }
 
+// The valley floors (sim/floors.hpp), if the config has them.
+void print_floors(const lm::Config& config, const lm::RunResult& result) {
+    const lm::ValleyFloorConfig& floors = config.floors;
+    if (!floors.on()) {
+        return;
+    }
+    std::cout << "valley floors: rates " << lm::toml_float(floors.soft_rate_per_yr)
+              << " soft and " << lm::toml_float(floors.hard_rate_per_yr)
+              << " hard rock per year, belt " << lm::toml_float(floors.belt_depths)
+              << " depths; ";
+    if (config.erosion.carries_load()) {
+        const double rivers = static_cast<double>(result.river_cells);
+        std::cout << std::setprecision(3)
+                  << (rivers > 0.0 ? 100.0 * static_cast<double>(result.floor_cells) / rivers
+                                   : 0.0)
+                  << " % of the river cell-steps are a floor's\n";
+    } else {
+        std::cout << "not in this run, which needs river cells and g above 0\n";
+    }
+}
+
 // The forcing the run started with (commands may change it), and the processes
 // of the config.
 void print_processes(const lm::Forcing& forcing, const lm::Config& config,
@@ -209,6 +230,7 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
     }
     print_landslides(config.landslides, result);
     print_hand_over(config.erosion, result);
+    print_floors(config, result);
     if (result.lake_river_m3.value() > 0.0 || result.lake_creep_m3.value() > 0.0) {
         std::cout << "lakes: kept " << std::setprecision(15) << result.lake_river_m3.value()
                   << " m3 of river sediment and " << result.lake_creep_m3.value()

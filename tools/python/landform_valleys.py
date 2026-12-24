@@ -17,9 +17,14 @@ size are compared.
                    width between the first points on both sides that are h above the
                    bed. Straight walls add as much from the bed to FLOOR_RISE_M as
                    from there to twice that, so a V valley has F = 0
+  stored floor     the width that the simulation keeps for a river's floor (S56,
+                   src/sim/floors.hpp), or the river's own where that is wider. The
+                   ground shows it from about twice a cell's width on. Real land and
+                   worlds without floors have none
   room             how far the ground stays within ROOM_RISE_M of the bed at right
                    angles to the link, on the side where that is less, up to
-                   ROOM_LINKS lengths of the link
+                   ROOM_LINKS lengths of the link. Where floors are stored, a river
+                   has room if its floor is 2 * ROOM_WIDTHS water widths wide or more
   over the line    slope > 0.0125 (5 Q)^-0.44, Q the mean discharge in m3/s: steep
                    enough to braid (Leopold & Wolman 1957, with 5 times the mean flow
                    for the bankfull one; docs/research/s47a-braiding.md)
@@ -68,8 +73,9 @@ from landform import (
     slopes,
     steps_to_receiver,
 )
+from step_floors import FLOOR_LEAST_AREA_M2
 
-# The WIDTH LAW of core/view3d.hpp.
+# The WIDTH LAW of core/river_shape.hpp.
 RIVER_WIDTH_COEFFICIENT_M = 7.2
 RIVER_WIDTH_EXPONENT = 0.5
 AHEAD = 3
@@ -86,6 +92,7 @@ MIN_STRETCHES = 10
 WIDE_M = 100.0
 DAM_M = 1000.0
 FLOOR_BINS_KM2 = (10, 30, 100, 300, math.inf)
+LOW_BINS_KM2 = (1, *FLOOR_BINS_KM2)
 MIN_BIN_CELLS = 20
 
 
@@ -144,6 +151,34 @@ def floor_widths(cells, index) -> tuple[np.ndarray, np.ndarray]:
             reach[side, height] = first_reach(rise, distance, height)
     width, doubled, wall = (reach[1.0, h] + reach[-1.0, h] for h in heights)
     return ~np.isnan(wall), np.maximum(0.0, 2.0 * width - doubled)
+
+
+def stored_floors(cells, index) -> np.ndarray | None:
+    """The stored floor of each river cell of `index`, metres; None on a map without."""
+    f = cells[1]
+    if "floor_width_m" not in f:
+        return None
+    return np.maximum(f["floor_width_m"][index], river_width_m(f["discharge_m3_s"][index]))
+
+
+def low_floors(cells, low) -> dict[str, list | float] | None:
+    """The stored floors on the dry part of the ground `low`: per bin of LOW_BINS_KM2 the
+    cells and their median floor in metres (NaN under MIN_BIN_CELLS cells), and the share
+    in % of that ground that is floor, which rivers of FLOOR_LEAST_AREA_M2 count as too: one
+    that got there in the last step has no width yet. None on a map without."""
+    _, f, _, _, base, lake = cells
+    if "floor_width_m" not in f:
+        return None
+    dry = low & ~base & ~lake
+    width, area_km2 = f["floor_width_m"], f["drainage_area_m2"] / 1e6
+    bins = []
+    for least, most in zip(LOW_BINS_KM2[:-1], LOW_BINS_KM2[1:]):
+        mine = width[dry & (area_km2 >= least) & (area_km2 < most)]
+        enough = mine.size >= MIN_BIN_CELLS
+        bins.append((mine.size, float(np.median(mine)) if enough else math.nan))
+    floor = (width > 0.0) | (f["drainage_area_m2"] >= FLOOR_LEAST_AREA_M2)
+    share = 100.0 * float(floor[dry].mean()) if dry.any() else math.nan
+    return {"bins": bins, "share": share}
 
 
 def room_beside(cells, index) -> np.ndarray:
@@ -245,19 +280,25 @@ def floor_table(cells, index, in_valley, floor) -> dict[str, list[tuple[int, flo
 
 def braiding_shares(cells) -> dict[str, float]:
     """The river cells from RIVER_AREA_M2, and the shares of them in % that are over the
-    line; that also have room for ROOM_WIDTHS water widths; and that also have gravel."""
+    line; that also have room for ROOM_WIDTHS water widths on both sides; and that also have
+    gravel. Room is that of the stored floor, if the map has them, else the ground's; the
+    shares by the ground's are also given on their own."""
     snapshot, f, _, receiver, _, _ = cells
     index = valley_rivers(cells, RIVER_AREA_M2)
     discharge = f["discharge_m3_s"][index]
     line = over_braiding_line(slopes(snapshot, f, f["filled_m"], receiver, index)[1], discharge)
-    room = line & (room_beside(cells, index) >= ROOM_WIDTHS * river_width_m(discharge))
-    gravel = room & (f["sediment"][index] >= GRAVEL_M)
+    water = river_width_m(discharge)
+    ground_room = line & (room_beside(cells, index) >= ROOM_WIDTHS * water)
+    stored = stored_floors(cells, index)
+    room = ground_room if stored is None else line & (stored >= 2.0 * ROOM_WIDTHS * water)
+    gravel = f["sediment"][index] >= GRAVEL_M
 
     def share(which) -> float:
         return 100.0 * float(which.mean()) if index.size else math.nan
 
     return {"river_cells": index.size, "line": share(line), "room": share(room),
-            "gravel": share(gravel)}  # fmt: skip
+            "gravel": share(room & gravel), "ground_room": share(ground_room),
+            "ground_gravel": share(ground_room & gravel)}  # fmt: skip
 
 
 def gravel_depths(cells) -> dict[str, tuple[int, float, float]]:

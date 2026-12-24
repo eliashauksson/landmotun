@@ -16,6 +16,7 @@ add_executable(lm_tests
     test_drainage.cpp
     test_evolution.cpp
     test_field2d.cpp
+    test_floors.cpp
     test_flow.cpp
     test_landslides.cpp
     test_geology.cpp
@@ -444,11 +445,64 @@ add_step_check_from("gravel, landslides and creep, lake fans" "${gravel_slide_co
     "${layered_before}" lm_py_layered_before --expect-gravel-hard --expect-gravel-layers
     --expect-handover-debris --expect-lake-fan)
 
+# Valley floors (S56, sim/floors.hpp), in steps with THE LOAD. A floor shows on the ground
+# only where it is wider than a cell, 800 m here, so the rates and the belt are far above
+# real ones, and the widths come from a run of 20 steps with them. From the ground of the
+# deposition run, with gravel, at two n; on the rock layers' ground with the two materials, at
+# two n; with landslides, creep and fans in lakes; and with slower rates than the run had, so
+# that floors narrow. Then a run in long steps, which only has to close its ledger.
+function(write_floors_variant soft hard out base)
+    write_check_variant(soft_rate_per_yr ${soft} soft_floor_config "${base}")
+    write_check_variant(hard_rate_per_yr ${hard} both_floor_config "${soft_floor_config}")
+    write_check_variant(belt_depths 5000.0 belt_config "${both_floor_config}")
+    set(${out} "${belt_config}" PARENT_SCOPE)
+endfunction()
+# A run of `config` from `start`, which start_fixture makes, for the steps with floors.
+function(add_floors_run name config start start_fixture)
+    set(test "python: a run of check-64 with ${name}")
+    add_test(NAME "${test}"
+        COMMAND lmcli run "${config}" --from "${start}" --years 20000
+            --save "${lm_py_tmp}/${name}.lmsnap")
+    set_tests_properties("${test}" PROPERTIES
+        FIXTURES_REQUIRED ${start_fixture} FIXTURES_SETUP "lm_py_${name}")
+endfunction()
+write_floors_variant(1.0e-6 3.0e-7 floor_config "${gravel_config}")
+add_floors_run(floors "${floor_config}" "${deposited}" lm_py_deposited)
+add_step_check_from("valley floors" "${floor_config}" "${lm_py_tmp}/floors.lmsnap"
+    lm_py_floors --expect-floors --expect-floor-owners --expect-floor-closure --expect-gravel)
+write_check_variant(n 2.0 floor_square_config "${floor_config}")
+add_step_check_from("valley floors, n = 2" "${floor_square_config}"
+    "${lm_py_tmp}/floors.lmsnap" lm_py_floors --expect-floors --expect-floor-closure)
+write_floors_variant(1.0e-7 3.0e-8 slow_floor_config "${gravel_config}")
+add_step_check_from("valley floors, slower rates" "${slow_floor_config}"
+    "${lm_py_tmp}/floors.lmsnap" lm_py_floors --expect-floors --expect-floor-narrowing)
+write_floors_variant(1.0e-6 3.0e-7 floor_layered_config "${gravel_layered_config}")
+add_floors_run(floors-layered "${floor_layered_config}" "${layered}" lm_py_layered)
+add_step_check_from("valley floors, rock layers" "${floor_layered_config}"
+    "${lm_py_tmp}/floors-layered.lmsnap" lm_py_floors-layered --expect-floors
+    --expect-floor-hard --expect-gravel-hard)
+write_check_variant(n 2.0 floor_layered_square_config "${floor_layered_config}")
+add_step_check_from("valley floors, rock layers, n = 2" "${floor_layered_square_config}"
+    "${lm_py_tmp}/floors-layered.lmsnap" lm_py_floors-layered --expect-floors
+    --expect-floor-hard)
+write_floors_variant(1.0e-6 3.0e-7 floor_slide_config "${gravel_slide_config}")
+add_floors_run(floors-slides "${floor_slide_config}" "${layered_before}" lm_py_layered_before)
+add_step_check_from("valley floors, landslides and creep, lake fans" "${floor_slide_config}"
+    "${lm_py_tmp}/floors-slides.lmsnap" lm_py_floors-slides --expect-floors
+    --expect-floor-closure --expect-floor-hard --expect-handover-creep
+    --expect-handover-debris --expect-lake-fan)
+write_check_variant(dt_yr 20000.0 floor_long_config "${floor_slide_config}")
+set(test "a run of check-64 with valley floors in steps of 20 000 yr")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${floor_long_config}" --from "${layered_before}" --years 400000
+        --save "${lm_py_tmp}/floors-long.lmsnap")
+set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_layered_before)
+
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
 # `lmcli run --command` refuses. On the variant with the most state to carry: two
 # materials, rock layers, landslides and creep; with river cells, with THE LOAD and fans in
-# lakes, at g = 0 without them, and with gravel on river beds too. The script starts lmcli itself, so it
+# lakes, at g = 0 without them, with gravel on river beds too, and with valley floors. The script starts lmcli itself, so it
 # gets the launcher that lmcli's own tests are given (the tsan preset; none elsewhere),
 # which what it starts inherits.
 set(test "python: drive_world.py on check-64")
@@ -475,6 +529,12 @@ add_test(NAME "${test}"
         "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
         --lmcli $<TARGET_FILE:lmcli> --config "${gravel_slide_config}"
         --out "${lm_py_tmp}/drive-gravel")
+set(test "python: drive_world.py on check-64 with valley floors")
+add_test(NAME "${test}"
+    COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
+        "${PROJECT_SOURCE_DIR}/tools/python/drive_world.py"
+        --lmcli $<TARGET_FILE:lmcli> --config "${floor_slide_config}"
+        --out "${lm_py_tmp}/drive-floors")
 
 # The measures of valleys (S52), on hand-made ones that lmcli routes.
 set(test "python: check_valleys.py")

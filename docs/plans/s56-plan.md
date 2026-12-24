@@ -211,3 +211,26 @@ Reviews: `reviewer`, and `/code-review high`, as numerics change.
 Channels in the ground finer than a cell, or any look of a floor in 3D (S58). Braided beds (S47a). Hillsides that push a river sideways (`q_H`, zero here as on the whole map). The default values (S57). Unevenness of floors along a river, which the law does not give (research, 1.6 and 1.7). Seed 3's closing bay (Open questions).
 
 ## Execute notes
+Written by the executor, 2026-12-24.
+
+**Two places where the text above and the trial's code differed**
+- **The discharge.** The rule says `Q = A * (rain / seconds a year)`; the trial computed `(A * rain) / seconds a year`. In 30 % of a sample of areas `W_C` then differs in its last bit, so "Done when" 3 and the text could not both hold. The text's form stays: it is the frozen drainage definition, and the code reads the drainage's own discharge. With the trial's form put in for the test, `M-n1024-s1` came out bit for bit. The frozen form, also run to 50 kyr from the same start: bedrock, sediment and cuts bit for bit; 9472 of 1 048 576 widths differ, by at most 1.1e-13 m, with a median of 0 (1.8e-15 m among those that differ).
+- **The cells that THE CLOSURE gives back.** The rule gave them 0; the trial let them store their owner's width and cut. The trial's way stays (approved by the user, 2026-12-24; passed on by the coordinator): the width is kept with the ground, and the plan's tables come from it. They are still hillside cells for the step. The rule's last sentence becomes: a cell under a floor stores its owner's `W'` and `U'`, also when THE CLOSURE gave it back; a cell that lay under a lake at the step's start keeps what it had; every other cell stores 0. A test in `tests/test_floors.cpp` and `check_step.py --expect-floor-closure` hold it.
+
+**"Done when" 3.** The five segments from `t0` to 50 kyr, and also the one from 490 to 500 kyr, where 4.9 % of the river cell-steps are a floor's (0.07 % at 50 kyr), equal the trial's in bedrock, sediment, widths and cuts.
+
+**Measured**
+- Whole steps on one straight valley, 200 kyr: a median floor of 239 m on 100 m cells and 274 m on 50 m cells, 14 % apart (asked: within 15 %).
+- The five flags are all reached on `check-64`, with rates of 1e-6 and 3e-7, a belt of 5000 depths and widths from 20 steps with them; no second config was needed.
+
+**Different from the text above**
+- Two existing tests list or time the stages of a step (`test_evolution.cpp`, `test_channels.cpp`); the new stage "floors" had to go into them. `test_settings_help.cpp` tries a floor rate together with the other one, as one alone at 0 is refused. `test_config.cpp`'s sample text has the new section, so its line numbers moved.
+- The probe always has its line, with "none" where a cell has no width, because its panel must not jump.
+- `speed_compare.py bits` cannot give `main`'s program the new section. As in S55, a wrapper took it out for that program, so the stored config text differs in every case that saves, by that section only.
+
+**Changed after the build, by the main session** (`/simplify` and the two reviews)
+- **The owners' areas and counts** (step 5) are made in `solve_erosion`, only when a cell is covered, and not in `prepare_step`: they then need no memory outside the passes. Nothing in the world has changed by then, so running out of memory still leaves it whole. Their time counts as "erosion", not as "floors".
+- **`belt_depths` goes to 5000,** not to 1e5. With the rates at their limits, steps on a 1024² map took 0.1 s for floors at 1000 depths and 1.4 s at 5000; at 10 000 depths 20 steps did not finish in 100 s.
+- **A lake below a covered cell.** THE CLOSURE accepts any lake as a receiver, also one that spills to a hillside cell, so the headers' "nothing arrives at a hillside cell" no longer held. In 16 snapshots of the study's worlds 0 to 34 covered cells (at most 0.3 %, and 0.06 % at 500 kyr) lie above such a lake, and the way over hillside cells is 1 to 4 cells. The rule stays as approved; the headers now say so.
+- `study_coast.py` takes the new section out for its older program.
+- None of this changed a bit: the last 10 kyr of three study worlds (seeds 1 and 3, and steps of 5000 yr) come out as the same files.

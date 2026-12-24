@@ -142,7 +142,7 @@
 //          h_to   = bed r where the piece ends at r's centre; bed rr where rr is wet (the bed
 //                   reaches the water half a cell before its centre); else (bed r + bed rr) / 2
 //   a    = min(river_true_half_width_cells(Q), river_max_half_width_cells), in cells
-//   D    = min(channel_depth_coefficient_m Q^channel_depth_exponent, channel_most_depth_m)
+//   D    = channel_depth_m(Q), the DEPTH LAW of core/river_shape.hpp
 // h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
 // Along a part, h and the rise of the valley beside it go evenly from the one end to the other:
 //   wall = the lower of G at the two points channel_reach beyond the channel's edge, at right

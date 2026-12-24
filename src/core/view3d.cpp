@@ -6,6 +6,8 @@
 #include <numbers>
 #include <stdexcept>
 
+#include "core/river_shape.hpp"
+
 namespace lm {
 namespace {
 
@@ -205,13 +207,6 @@ RiverPiece river_piece(CellIndex cell, std::uint8_t link, std::uint8_t receiver_
 vec2 river_piece_point(const RiverPiece& piece, double t) {
     const double s = 1.0 - t;
     return s * s * piece.from + 2.0 * t * s * piece.bend + t * t * piece.to;
-}
-
-double river_width_m(double discharge_m3_s) {
-    if (!(std::isfinite(discharge_m3_s) && discharge_m3_s >= 0.0)) {
-        throw std::invalid_argument("river_width_m: the discharge must be finite and >= 0");
-    }
-    return river_width_coefficient_m * std::pow(discharge_m3_s, river_width_exponent);
 }
 
 double river_size(double discharge_m3_s) {

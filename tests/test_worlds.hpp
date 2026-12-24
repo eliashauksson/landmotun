@@ -43,7 +43,7 @@ inline std::size_t turned(int i, int j, int cells, int symmetry) {
     return static_cast<std::size_t>(j * cells + i);
 }
 
-// The world with its two layers turned so, on a square grid.
+// The world with its two layers and any valley floors turned so, on a square grid.
 inline lm::World turned_world(const lm::World& world, int symmetry) {
     lm::World out = world;
     const int cells = world.bedrock.nx();
@@ -52,6 +52,10 @@ inline lm::World turned_world(const lm::World& world, int symmetry) {
             const std::size_t to = turned(i, j, cells, symmetry);
             out.bedrock.values()[to] = world.bedrock(i, j);
             out.sediment.values()[to] = world.sediment(i, j);
+            if (!world.floor_width_m.empty()) {
+                out.floor_width_m.values()[to] = world.floor_width_m(i, j);
+                out.river_cut_m_per_yr.values()[to] = world.river_cut_m_per_yr(i, j);
+            }
         }
     }
     return out;

@@ -176,6 +176,8 @@ What else makes real floors uneven, and is not in this test (inference): rock th
 
 Pictures at true scale: `out/valley/width/pictures/rock-*.png`. **Chosen by the user after looking at them (2026-12-21):** the rock decides, with pair A, over wide floors everywhere and over the wider pair C.
 
+**Built in S56** (`src/sim/floors.hpp`, [model card](../models/valley-floors.md)), with two changes that the user chose or approved with its plan (2026-12-24): the belt is 321 depths of each river, in any rock, in place of 1000 and 300 m, since a fixed belt gave every brook on a plain a floor a kilometre wide; and the wall is read 200 m beyond the floor's edge, so that the widths no longer depend on the cell size.
+
 ## 2. Gravel on the floor: deposition laws
 
 **The family has one surface and no store** (V3). Davy & Lague 2009, Yuan et al. 2019 (ours), the three forms of Hergarten 2020b and Braun 2022 each move one height. At a steady state with uplift the bed must cut rock at `U`, so deposition only makes the river steeper: by `(1 + G)^(1/n)` in Yuan's Eq. 24, which follows from our Eq. in two lines (`U = k A^m S^n - (g/N) N U`). The deposit our run counted, 10 of 66 000 million m³, is what they all predict.

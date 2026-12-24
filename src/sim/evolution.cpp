@@ -15,6 +15,7 @@
 #include "sim/depressions.hpp"
 #include "sim/diffusion.hpp"
 #include "sim/drainage.hpp"
+#include "sim/floors.hpp"
 #include "sim/flow.hpp"
 #include "sim/geology.hpp"
 #include "sim/lakes.hpp"
@@ -46,6 +47,24 @@ void check_landslides(const LandslideConfig& landslides) {
             static_assert(max_landslide_slope == 100.0, "the message states it");
             throw std::invalid_argument("advance: the landslide slopes must be between 0 and 100");
         }
+    }
+}
+
+void check_floor_law(const ValleyFloorConfig& floors) {
+    for (const double rate : {floors.soft_rate_per_yr, floors.hard_rate_per_yr}) {
+        if (!(rate >= 0.0 && rate <= max_floor_rate_per_yr)) {
+            static_assert(max_floor_rate_per_yr == 1e-6, "the message states it");
+            throw std::invalid_argument("advance: the valley floors' rates must be 0 to 1e-6");
+        }
+    }
+    if ((floors.soft_rate_per_yr > 0.0) != (floors.hard_rate_per_yr > 0.0)) {
+        throw std::invalid_argument(
+            "advance: the valley floors' rates must both be 0 or both be above 0");
+    }
+    if (floors.on() && !(floors.belt_depths > 0.0 && floors.belt_depths <= max_belt_depths)) {
+        static_assert(max_belt_depths == 5000.0, "the message states it");
+        throw std::invalid_argument(
+            "advance: the valley floors' belt_depths must be above 0, at most 5000");
     }
 }
 
@@ -203,6 +222,8 @@ struct PreparedStep {
     std::vector<double> space;  // the erosion's q_in, then the diffusion's, then pass_down's
     RiverCells river_cells;  // empty in a step that does not tell them apart
     bool carries_load = false;  // THE LOAD (sim/channels.hpp)
+    std::optional<FloorLaw> floor_law;  // only in a step with VALLEY FLOORS (sim/floors.hpp)
+    FloorCells floors;  // of that step; the covered ones are river cells in river_cells too
     std::vector<double> rock_cut;  // m; only in A STEP WITH COVER (sim/erosion.hpp)
     std::optional<PassingSpace> passing;  // only for PASSING DOWN
     LakeGroups lakes;              // empty unless ground can move, or no lake
@@ -249,15 +270,17 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
 
 // Step 0, with every refusal but those of apply_step. Changes nothing in the world.
 PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
-                          const ErosionConfig& erosion, const HillslopeConfig& hillslope,
-                          const DeltaConfig& delta, const LandslideConfig& landslides,
-                          double dt_s, const GroundWater* water, std::vector<Timing>& timings) {
+                          const Processes& processes, double dt_s, const GroundWater* water,
+                          std::vector<Timing>& timings) {
+    const ErosionConfig& erosion = processes.erosion;
     // All but the water, which has stages of its own, so in two parts.
     std::optional<ScopedTimer> timer(std::in_place, "setup", timings);
     PreparedStep step;
-    step.amounts = check_step_amounts(world, erosion, hillslope, delta, dt_s);
-    check_landslides(landslides);
-    step.amounts.slides = landslides.on();
+    step.amounts =
+        check_step_amounts(world, erosion, processes.hillslope, processes.delta, dt_s);
+    check_landslides(processes.landslides);
+    check_floor_law(processes.floors);
+    step.amounts.slides = processes.landslides.on();
     const bool erodes = step.amounts.erodes();
     const bool diffuses = step.amounts.diffuses();
     const bool moves = step.amounts.moves();
@@ -297,6 +320,14 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
                                                 erosion.channel_area_m2);
             step.carries_load = erosion.carries_load();
         }
+        if (step.carries_load && processes.floors.on()) {
+            timer.emplace("floors", timings);
+            check_floor_fields(world);
+            step.floor_law = {processes.floors, dt_s / seconds_per_year};
+            step.floors = cover_floors(world.floor_width_m, step.fill(), step.routing(),
+                                       step.drainage(), step.river_cells);
+            timer.emplace("setup", timings);
+        }
         if (!step.carries_load) {
             step.after_uplift = step.surface;
         }
@@ -309,7 +340,7 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     if (moves) {
         step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(), rise);
         step.mouths = find_river_mouths(step.fill(), boundary);
-        if (step.carries_load && delta.lake_fans()) {
+        if (step.carries_load && processes.delta.lake_fans()) {
             make_room_for_fans(step.lakes, step.mouths.space);
         }
     }
@@ -327,9 +358,15 @@ void solve_erosion(PreparedStep& step, const World& world, std::span<const doubl
             h_up[k] += rise(k);  // 0 on a cell that does not rise
         }
     }
+    const bool covered = step.floors.covered > 0;
+    FloorDrainage owners;  // only here, as the passes are short of memory
+    if (covered) {
+        owners = owners_drainage(step.drainage(), step.floors, step.river_cells.river);
+    }
     const ErosionReport eroded = erode_and_deposit(
         step.surface, step.after_uplift, world.sediment, step.fill(), step.routing(),
-        step.drainage().area_m2, step.drainage().upstream_cells,
+        covered ? owners.area_m2 : step.drainage().area_m2,
+        covered ? owners.upstream_cells : step.drainage().upstream_cells,
         {.k_dt = step.amounts.k_dt, .m = erosion.m, .n = erosion.n, .g = erosion.g,
          .rise_m = rise_m, .k_dt_sediment = step.amounts.k_dt_sediment,
          .g_sediment = erosion.g_sediment, .geology = &world.geology,
@@ -421,6 +458,7 @@ HandOver start_hand_over(const PreparedStep& step, std::span<double> handed,
                          StepReport& report) {
     report.river_cells = step.river_cells.rivers;
     report.hillside_cells = step.river_cells.hillsides;
+    report.floor_cells = step.floors.covered;
     return {step.river_cells.river, handed};
 }
 
@@ -603,8 +641,19 @@ void hillsides_first(World& world, PreparedStep& step, const CellRise& rise,
     }
     const double dx = world.bedrock.dx();
     report.rounding_m3 += hand_over.rounding_m * (dx * dx);
-    const ScopedTimer timer("layers", timings);
-    layer_erosion(moved, step, report);
+    {
+        const ScopedTimer timer("layers", timings);
+        layer_erosion(moved, step, report);
+    }
+    if (step.floor_law) {
+        const ScopedTimer timer("floors", timings);
+        FloorWidths grown = grow_floors(
+            *step.floor_law, world.floor_width_m, world.river_cut_m_per_yr,
+            {step.surface, step.after_uplift, moved.bedrock, moved.sediment, moved.geology},
+            step.fill(), step.routing(), step.drainage(), step.river_cells.river, step.floors);
+        world.floor_width_m = std::move(grown.width_m);
+        world.river_cut_m_per_yr = std::move(grown.cut_m_per_yr);
+    }
     world.bedrock = std::move(moved.bedrock);
     world.sediment = std::move(moved.sediment);
     world.geology = std::move(moved.geology);
@@ -636,9 +685,7 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
 
 StepReport advance(World& world, const BoundaryConfig& boundary, const Processes& processes,
                    double dt_s, std::vector<Timing>& timings, const GroundWater* water) {
-    PreparedStep step =
-        prepare_step(world, boundary, processes.erosion, processes.hillslope, processes.delta,
-                     processes.landslides, dt_s, water, timings);
+    PreparedStep step = prepare_step(world, boundary, processes, dt_s, water, timings);
     // The world is changed whole or not at all: see rivers_first and hillsides_first.
     const StepReport report = apply_step(world, step, boundary, processes.erosion,
                                          processes.delta, processes.landslides, timings);

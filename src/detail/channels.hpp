@@ -25,15 +25,7 @@ inline constexpr double channel_bank_reach = 0.1;       // the same, of the bank
 inline constexpr double channel_bank_slope = 0.5;       // No source
 inline constexpr double channel_water_fade = 0.5;       // of s'. No source
 inline constexpr double channel_least_distance = 1e-9;  // cells: keeps the weights finite
-// Moody & Troutman (2002), as docs/research/s46e-river-width.md quotes it; Leopold & Maddock
-// (1953) give an exponent of 0.4.
-inline constexpr double channel_depth_coefficient_m = 0.27;
-inline constexpr double channel_depth_exponent = 0.39;
-inline constexpr double channel_middle_depth = 1.5;   // of the mean depth: a parabola
-inline constexpr double channel_most_depth_m = 10.0;  // the law's at about 10 000 m^3/s
-
-// D: the mean depth of a river of this discharge (m^3/s, not negative).
-double channel_depth_m(double discharge_m3_s);
+inline constexpr double channel_middle_depth = 1.5;     // of the mean depth: a parabola
 
 // A straight part of a river line. Places are in cells; h and the rise go evenly from one end to
 // the other.

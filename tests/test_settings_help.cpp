@@ -37,6 +37,19 @@ std::string with_value(std::string text, const lm::SettingHelp& entry, const std
     return text.replace(from, text.find('\n', from) - from, value);
 }
 
+// The same, and for a rate of the valley floors the other one too: one alone at 0 is refused.
+std::string probed(const std::string& text, const lm::SettingHelp& entry,
+                   const std::string& value) {
+    if (entry.section != "valley_floors" || !entry.key.ends_with("rate_per_yr")) {
+        return with_value(text, entry, value);
+    }
+    std::string changed = text;
+    for (const char* rate : {"soft_rate_per_yr", "hard_rate_per_yr"}) {
+        changed = with_value(changed, *lm::find_setting_help(entry.section, rate), value);
+    }
+    return changed;
+}
+
 // Checks what parse_config does with one value of an entry's key.
 struct Probe {
     const std::string& text;
@@ -44,13 +57,12 @@ struct Probe {
 
     void accepts(const std::string& value) const {
         INFO("[" << entry.section << "] " << entry.key << " = " << value);
-        CHECK_NOTHROW(lm::parse_config(with_value(text, entry, value), "test"));
+        CHECK_NOTHROW(lm::parse_config(probed(text, entry, value), "test"));
     }
 
     void rejects(const std::string& value) const {
         INFO("[" << entry.section << "] " << entry.key << " = " << value);
-        CHECK_THROWS_AS(lm::parse_config(with_value(text, entry, value), "test"),
-                        lm::ConfigError);
+        CHECK_THROWS_AS(lm::parse_config(probed(text, entry, value), "test"), lm::ConfigError);
     }
 
     void operator()(std::monostate) const {}

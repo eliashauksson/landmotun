@@ -46,7 +46,7 @@ struct RunState {
     PictureStats stats;
 };
 
-// Starts the run with the panel's [time], [erosion], [hillslope] and [delta]
+// Starts the run with the panel's [time], [erosion], [valley_floors], [hillslope] and [delta]
 // (lm::run_config), or says in the panel why not.
 void start_run(ControlsState& state);
 

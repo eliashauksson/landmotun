@@ -2,7 +2,8 @@
 
 // Stepping a world through time: uplift, river erosion and deposition
 // (sim/erosion.hpp), hillslope diffusion (sim/diffusion.hpp), landslides
-// (sim/landslides.hpp), rivers and hillsides on separate cells (sim/channels.hpp),
+// (sim/landslides.hpp), rivers and hillsides on separate cells (sim/channels.hpp), the floors
+// of valleys (sim/floors.hpp),
 // the filling of lakes (sim/lakes.hpp) and deltas in the sea (sim/deltas.hpp).
 //
 // ONE STEP of length dt_s seconds, with the rules of IEEE double arithmetic
@@ -21,8 +22,10 @@
 //      can overflow. For n != 1, the same with G in place of F: G finite and
 //      G * (2 * the largest |ground after uplift|)^n finite, with d = dx.
 //      Also the two delta slopes, the lakes' topset slope, the delta roughness, the delta
-//      share and the three landslide slopes within their limits (core/config.hpp), and
-//      rock layers that pass check_geology (sim/geology.hpp).
+//      share, the three landslide slopes and the valley floors' rates and belt within their
+//      limits (core/config.hpp), and rock layers that pass check_geology (sim/geology.hpp).
+//      In a step with floors (step 1) also a world's floor fields that pass
+//      check_floor_fields (sim/world.hpp).
 //      Also hillslope.diffusivity_m2_per_yr finite and >= 0, and, when diffusion
 //      runs (d_dt_m2 != 0, step 4), nothing that diffusion_substeps
 //      (sim/diffusion.hpp) rejects, and four times the largest |ground after
@@ -50,6 +53,9 @@
 //      3, 4a, 4b, and 4t is not run. Step 3 is then as below, from the ground, the
 //      sediment, the bedrock and the offsets of the step's start, with what 4 and 4s
 //      handed over, and its changes go into the layers as 4 and 4s left them.
+//      Such a step with [valley_floors] rates above 0 is one with VALLEY FLOORS
+//      (sim/floors.hpp): the FLOOR CELLS are found here from the widths that the world
+//      holds, and are river cells for all of the step.
 //   2. rise = forcing.uplift_m_per_yr * (dt_s / seconds_per_year), in that
 //      order, in metres. Each cell's bedrock rises by its RISE of that
 //      (sim/uplift.hpp): rise times its factor of the uplift map, and nothing
@@ -74,6 +80,9 @@
 //      With erosion.gravel_scale_m at min_gravel_scale_m or more, a step that carries THE
 //      LOAD is A STEP WITH COVER (sim/erosion.hpp): its rivers cut rock under gravel, and
 //      the erosion gives how much (rock_cut). In any other step the scale does nothing.
+//      In a step with VALLEY FLOORS the covered cells have the area and the count of their
+//      owner here, and once the layers have the erosion's changes THE NEW WIDTHS are found.
+//      In any other step the widths stay as they are.
 //   4. d_dt_m2 = hillslope.diffusivity_m2_per_yr * (dt_s / seconds_per_year), in
 //      that order. If it is 0, there is no diffusion. Otherwise ONE DIFFUSION
 //      (sim/diffusion.hpp) acts on the ground bedrock + sediment as step 3 (with THE
@@ -233,6 +242,7 @@ struct StepReport {
     double handed_out_m3 = 0.0;     // further output: what reached base level
     std::size_t river_cells = 0;
     std::size_t hillside_cells = 0;
+    std::size_t floor_cells = 0;    // of the river cells, those that a valley floor covers
     double delta_m3 = 0.0;         // what deltas kept, m^3 (taken off the outputs)
     double delta_export_m3 = 0.0;  // what fans put on outlet cells or had no sea left
                                    // for, m^3 (an output)
@@ -258,7 +268,8 @@ struct StepReport {
 // do), "erosion" (only if
 // it runs), "uplift", "layers" (only if erosion runs), "diffusion" and
 // "landslides" (each only if it runs), "handover" (only in a step with river cells:
-// twice, or once if it carries THE LOAD, with the copy of the layers), "lakes" and
+// twice, or once if it carries THE LOAD, with the copy of the layers), "floors" (twice, only
+// in a step with VALLEY FLOORS), "lakes" and
 // "deltas" (only if one of erosion, diffusion and landslides runs; "lakes" only with a
 // lake) to timings.
 // Throws std::invalid_argument, and leaves the world as it was, for what step 0
@@ -321,6 +332,7 @@ struct RunResult {
     CompensatedSum handed_out_m3;         // part of the ledger's outputs
     std::size_t river_cells = 0;          // cell-steps
     std::size_t hillside_cells = 0;       // cell-steps
+    std::size_t floor_cells = 0;          // cell-steps, of the river cells, a floor's
     std::int64_t slide_sweeps = 0;        // over all steps
     std::int64_t most_slide_sweeps = 0;   // in one step
     std::size_t slid_cells = 0;           // cells lowered by cuts and by sweeps
@@ -328,7 +340,7 @@ struct RunResult {
     std::int64_t substeps = 0;  // of diffusion in the last step; the same in every step
     // The time of each stage, added up over the steps: "setup", "fill", "routing",
     // "order", "drainage", "uplift", "erosion", "layers", "diffusion", "landslides", "handover",
-    // "lakes", "deltas".
+    // "floors", "lakes", "deltas".
     // Stages that did not run are 0.
     std::vector<Timing> timings;
 

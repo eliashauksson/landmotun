@@ -14,6 +14,7 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/field2d.hpp"
+#include "core/river_shape.hpp"
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "sim/flow.hpp"
