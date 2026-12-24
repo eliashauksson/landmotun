@@ -92,7 +92,7 @@ A new project with no code yet starts with a session that writes `PLAN.md` (the 
 | `README.md` | What the project does and how to use it, for a reader who knows nothing of the steps: features, usage, limits, roadmap | Check 8 |
 | `executor.md`, `reviewer.md` in `~/.claude/agents/` or `.claude/agents/` | The two subagents, with their model and effort (section 13) | Rarely |
 | `.claude/settings.json`, `.claude/hooks/test-on-stop.sh` | The default model and effort, and the hook that builds and tests before Claude stops | Rarely |
-| `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s47a/`, `out/valley/`) | Any session; the user decides when it goes |
+| `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s47a/`, `out/valley/`) | Any session; Claude cleans it up at the end of every step |
 
 ## 4. Milestones and steps
 
@@ -176,7 +176,7 @@ The plan must stand on its own. The `executor` and the `reviewer` have not seen 
 **The user reviews**
 - Claude summarises the change and says what most deserves close reading, and what was not checked and why.
 - The user reads the diff (`git diff main`), runs the program, asks questions and requests changes. Each round of changes is one more "review round" in the record.
-- When the user approves, Claude does all of this without asking again:
+- When the user approves, Claude cleans up `out/` and the top folder by itself (`CLAUDE.md`, "Clean-up"), and then does all of this without asking again:
   1. updates `STATUS.md` and adds the step's full record to the end of `HISTORY.md` (section 10)
   2. commits on the step branch
   3. merges into `main` with a merge commit (`git merge --no-ff`, message "Merge <step>: <what it did>")
@@ -401,6 +401,7 @@ These rules are for the main session. The `executor` and `reviewer` subagents fo
 - Everything runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision. Don't change the model in the middle of a session.
 - **Heavy jobs,** for the `executor` too: one at a time where possible, never more than <what the machine holds>.
 - **Approval of a finished step** covers its records, commit, merge and push to `<the remote>`. Don't ask again for each.
+- **Clean-up, automatic after every step.** Once a step is approved and before its commit, go through `out/` and the top folder, decide what can go and delete it without asking (the user's choice, 2026-12-24). **Delete:** trials' worlds, worlds a later step replaced, copies of the source and worktrees whose work is merged. **Keep:** the worlds of the last finished step, of the milestone's start and behind today's default values; what a document, a script in use or a coming step names; and always scripts, tables, logs, look pages, patches, elevation tiles and source texts. First check that the figures are in a study or plan, that no other session or program uses the files, and that the worktree has no unsaved work. Ask only about what can't be made again. Move pasted screenshots to `pictures/screenshots/`. List what went in `out/deleted/<date>.txt`, say in `STATUS.md` what is left and where, and give the user the sizes before and after.
 - **Reports.** Start with the result and what it means for the user, then what they need to decide. Use plain, full sentences, explain a term or step number the first time, and leave out side details that change nothing for them; those go into the records. Where figures are compared or change over time, show a chart, and keep a table for exact values.
 - **Time.** Give a rough time with every plan (building and checks separately) and when starting a trial or long run. Base it on how long similar steps took. Say so when it turns out much longer, and give the actual time at the end.
 - Commit as done, merge and push only after the user approves the step.

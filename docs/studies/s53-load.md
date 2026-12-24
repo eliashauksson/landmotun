@@ -9,7 +9,7 @@ What changes when the rock that creep and landslides bring to a river is part of
     cmake --build --preset release
     tools/.venv/bin/python -I tools/python/study_valleys.py --rules --spread --out out/s53/check
 
-Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr. They are under `out/s53/` and not committed, nor are the scripts for heights, lakes and times (`out/s53/scripts/`: `m4b.py`, `ribs.py`, `time4096b.py`). The three worlds of the check were made by the plan's trial copy of the program. The built program, run again over the last 10 kyr, gives the same worlds in every field.
+Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr. They were under `out/s53/`, not committed, and were deleted on 2026-12-24, after S54's replaced them. Not committed either are the scripts for heights, lakes and times (`out/s53/scripts/`: `m4b.py`, `ribs.py`, `time4096b.py`). The three worlds of the check were made by the plan's trial copy of the program. The built program, run again over the last 10 kyr, gives the same worlds in every field.
 
 ## Finding
 
