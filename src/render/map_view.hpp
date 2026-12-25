@@ -18,36 +18,31 @@
 // (has_water_overlay). A lake shallower than min_drawn_depth_m is drawn as dry
 // ground (SHALLOW LAKES in core/view3d.hpp): pits in a filled lake bed come and go.
 //
-// DRAINAGE. One of two overlays can show the drainage area, never on sea:
-// rivers (cells with at least the threshold area in a flat river blue, darker
-// the larger) or the log of the area on every cell, on its own colour scale from
-// one cell to the map's largest area, hillshaded. Where water is shown it hides
-// the overlay on lake cells; where water is hidden, the overlay runs on across
-// lake beds. The area takes another 4 bytes per cell. If the GPU cannot hold it,
-// or the water texture (which says where the sea is), there is no drainage
-// overlay (has_drainage_overlay). Zoomed out, a river one cell wide is averaged
-// with its surroundings and fades.
+// What is drawn over what is said at the top of shaders/map.frag: water, then rivers, then the
+// ground's colour. So shown water hides what colours the ground under it, and whoever wants to
+// see that switches water off.
 //
-// UPLIFT. The overlay `uplift` shows the world's uplift map (sim/uplift.hpp) on
-// every cell, sea included, on the log area overlay's colour scale from 0
-// (purple) to 1 (yellow), half hillshaded, and over water: the map matters most
-// at the coast. It takes another 4 bytes per cell. There is none if the world
-// has no map (a file saved before S31) or the GPU cannot hold it
-// (has_uplift_overlay).
+// DRAINAGE. The drainage area is shown as rivers (cells with at least the threshold's area, in
+// one flat colour) or as the ground's colour, by its logarithm from one cell to the map's
+// largest area; never on sea. Rivers are not drawn over the area's colour: they are the top end
+// of its scale. Over natural ground they are blue, darker the larger; over the other colours
+// they are THE RIVER'S COLOUR (core/colour_scales.hpp). Where water is hidden, both run on
+// across lake beds. The area takes another 4 bytes per cell. If the GPU cannot hold it, or the
+// water texture (which says where the sea is), there is neither (has_drainage_overlay). Zoomed
+// out, a river one cell wide is averaged with its surroundings and fades.
 //
-// SEDIMENT. The overlay `sediment` shows the thickness of the sediment on every
-// cell, sea and lakes included, where much of it lies: the same colour scale, on
-// the log of the thickness from sediment_scale_low_m (purple, and anything
-// thinner) to sediment_scale_high_m (yellow, and anything thicker), half
-// hillshaded. The 3D view reads the same texture for its tint (core/view3d.hpp).
-// It takes another 4 bytes per cell. If the GPU cannot hold it, there is no such
-// overlay (has_sediment_overlay) and no tint.
-//
-// HARDNESS. The overlay `hardness` shows the rock under every cell, sediment or
-// water on it or not: the scale's yellow where the rock at the bedrock's surface
-// is hard (a k factor below 1, sim/geology.hpp), purple where not, half
-// hillshaded. It takes another 4 bytes per cell. There is none on uniform rock
-// or if the GPU cannot hold it (has_hardness_overlay).
+// THE OTHER GROUND COLOURS lie on every cell, sea included, on the drainage area's colour scale
+// from purple to yellow (area_ramp), and take 4 bytes per cell each. All of them, the area too,
+// take only a share of the hillshade (ground_light_share). The 3D view reads the same textures
+// (THE GROUND'S COLOUR, core/view3d.hpp).
+// UPLIFT: the world's uplift map (sim/uplift.hpp) from 0 to 1. There is none if the world has no
+// map (a file saved before S31) or the GPU cannot hold it (has_uplift_overlay).
+// SEDIMENT: the logarithm of the sediment's thickness from sediment_scale_low_m, and anything
+// thinner, to sediment_scale_high_m, and anything thicker. If the GPU cannot hold it, there is
+// no such colour (has_sediment_overlay) and no tint in 3D.
+// HARDNESS: the rock under every cell, sediment on it or not: yellow where the rock at the
+// bedrock's surface is hard (a k factor below 1, sim/geology.hpp), purple where not. There is
+// none on uniform rock or if the GPU cannot hold it (has_hardness_overlay).
 //
 // The 3D view draws rivers as lines from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
@@ -65,6 +60,7 @@
 #include <filesystem>
 #include <vector>
 
+#include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "render/shader.hpp"
@@ -72,15 +68,17 @@
 
 namespace lm {
 
-// What the 2D map can show over the ground: the drainage (rivers, or the log of
-// the area), the uplift map (S31), the sediment (S33) or the rock's hardness (S34). Of these the 3D view
-// draws only the rivers. shaders/map.frag reads these as numbers (u_overlay), in
-// this order from 0.
-enum class Overlay { off, rivers, log_area, uplift, sediment, hardness };
+// What the 2D map draws over natural ground.
+struct Layers {
+    bool water = false;
+    bool rivers = false;
+    GroundColour ground = GroundColour::natural;
+};
 
-// The ends of the sediment overlay's scale (SEDIMENT above), metres.
-inline constexpr double sediment_scale_low_m = 0.01;
-inline constexpr double sediment_scale_high_m = 100.0;
+// Sets what both views' shaders know of the colour scales (core/colour_scales.hpp): their
+// ends, with the drainage area's from one cell to the map's largest, the light's share and
+// the rivers' colours.
+void set_colour_scales(unsigned program, double cell_area_m2, double largest_area_m2);
 
 // Must be destroyed while its GL context is still current.
 class MapRenderer {
@@ -123,16 +121,20 @@ public:
     bool has_sediment_overlay() const { return sediment_texture_ != 0; }
     bool has_hardness_overlay() const { return hardness_texture_ != 0; }
 
-    // What draw() shows: at first water, and rivers from 1 km^2. All three are
-    // kept across uploads. A change that alters the picture rebuilds the
+    // What draw() shows: at first natural ground with water, and rivers from 1 km^2. All four
+    // are kept across uploads. The 3D view takes the ground's colour, the rivers and their
+    // threshold from here too. A ground colour whose texture is missing is drawn as natural,
+    // and rivers without the area are not. A change that alters the picture rebuilds the
     // coloured copy. If that fails, the map is drawn with one cell per pixel at
     // every zoom, so it never shows the old setting. These leave the default
     // framebuffer bound. The threshold must be above 0, else
     // std::invalid_argument.
     void set_show_water(bool show);
     bool show_water() const { return show_water_; }
-    void set_overlay(Overlay overlay);
-    Overlay overlay() const { return overlay_; }
+    void set_ground_colour(GroundColour ground);
+    GroundColour ground_colour() const { return ground_; }
+    void set_show_rivers(bool show);
+    bool show_rivers() const { return show_rivers_; }
     void set_river_threshold_m2(double area_m2);
     double river_threshold_m2() const { return river_threshold_m2_; }
 
@@ -164,6 +166,10 @@ public:
     unsigned flow_texture() const { return flow_texture_; }
     // The sediment thickness in metres, R32F, same layout; 0 if there is none.
     unsigned sediment_texture() const { return sediment_texture_; }
+    // The uplift map, 0 to 1, R32F, same layout; 0 if there is none.
+    unsigned uplift_texture() const { return uplift_texture_; }
+    // 1 on hard rock, else 0, R32F, same layout; 0 if there is none.
+    unsigned hardness_texture() const { return hardness_texture_; }
     // The share of the gravel tint, R8, same layout, all 0 on a map without gravel; 0 if
     // the GPU could not hold it.
     unsigned gravel_texture() const { return gravel_texture_; }
@@ -176,11 +182,11 @@ public:
 
     // For checking the shader: draws into an offscreen RGBA8 buffer with one
     // pixel per cell, always computing each cell's colour from the elevation
-    // (never from the coloured copy), showing neither water nor drainage, and returns RGB
+    // (never from the coloured copy), with these layers whatever draw() shows, and returns RGB
     // bytes, north-up, laid out like colour_pixels(). Binds the default
     // framebuffer afterwards. Throws
     // std::runtime_error before upload() or if the buffer cannot be made.
-    std::vector<std::uint8_t> render_one_pixel_per_cell() const;
+    std::vector<std::uint8_t> render_one_pixel_per_cell(Layers layers = {}) const;
 
 private:
     // What a drawing pass reads. Passed explicitly so that upload() can colour
@@ -199,12 +205,6 @@ private:
         double area_max = 0.0;  // largest drainage area, m^2
     };
 
-    // What is drawn over the ground.
-    struct Layers {
-        bool water = false;
-        Overlay overlay = Overlay::off;
-    };
-
     // Draws into the bound framebuffer. With use_colour_texture false the
     // shader computes each cell's colour and source.colour is not used; only
     // then do layers matter, as the coloured copy has them built in.
@@ -213,7 +213,7 @@ private:
                    float background_g, float background_b) const;
 
     Source current() const;
-    Layers layers() const { return {show_water_, overlay_}; }
+    Layers layers() const { return {show_water_, show_rivers_, ground_}; }
 
     // The coloured copy of source's map with the chosen layers, or 0 if the GPU
     // cannot make it. source.colour is not used. Leaves the default framebuffer
@@ -234,7 +234,8 @@ private:
     unsigned hardness_texture_ = 0;  // 0 on uniform rock or if the GPU could not make it
     unsigned gravel_texture_ = 0;    // 0 if the GPU could not make it
     bool show_water_ = true;
-    Overlay overlay_ = Overlay::rivers;
+    bool show_rivers_ = true;
+    GroundColour ground_ = GroundColour::natural;
     double river_threshold_m2_ = 1e6;
     MapExtent extent_;
     double z_min_ = 0.0;

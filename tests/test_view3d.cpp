@@ -1349,3 +1349,35 @@ TEST_CASE("the river paint rejects grids of different sizes") {
                                     {1.0, 0.0}, {0.0, 1.0}),
                     std::invalid_argument);
 }
+
+TEST_CASE("the ground's value lies between those of the cells around it") {
+    const std::array<double, 4> corners = {0.0, 1.0, 0.2, 0.6};  // sw, se, nw, ne
+    for (const lm::GroundColour colour : {lm::GroundColour::uplift, lm::GroundColour::sediment,
+                                          lm::GroundColour::hardness}) {
+        // 0.25 in the south, 0.3 in the north, 0.4 of the way.
+        CHECK_THAT(lm::ground_value(colour, corners, {0.25, 0.4}), WithinAbs(0.27, 1e-12));
+    }
+    // The nearest cell's.
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.25, 0.4}) == 0.0);
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.75, 0.6}) == 0.6);
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.75, 0.4}) == 1.0);
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.25, 0.6}) == 0.2);
+}
+
+TEST_CASE("hard rock ends in an edge one pixel wide") {
+    CHECK_THAT(lm::hard_share(0.5, 0.1), WithinAbs(0.5, 1e-12));
+    CHECK_THAT(lm::hard_share(0.45, 0.1), WithinAbs(0.0, 1e-12));
+    CHECK_THAT(lm::hard_share(0.48, 0.1), WithinAbs(0.3, 1e-12));
+    CHECK(lm::hard_share(0.7, 0.1) == 1.0);
+    // The same value all over the pixel.
+    CHECK(lm::hard_share(0.0, 0.0) == 0.0);
+    CHECK(lm::hard_share(1.0, 0.0) == 1.0);
+
+    // The slope east is 0.6 * 1 + 0.4 * 0.4 = 0.76 and north 0.75 * 0.2 - 0.25 * 0.4 = 0.05.
+    const std::array<double, 4> corners = {0.0, 1.0, 0.2, 0.6};
+    CHECK_THAT(lm::value_change(corners, {0.25, 0.4}, {0.1, 0.0}, {0.0, 0.2}),
+               WithinAbs(0.086, 1e-12));
+    // Each step's own size counts, whichever way it goes.
+    CHECK_THAT(lm::value_change(corners, {0.25, 0.4}, {-0.1, 0.0}, {0.0, 0.2}),
+               WithinAbs(0.086, 1e-12));
+}

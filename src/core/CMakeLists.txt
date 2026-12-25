@@ -1,4 +1,5 @@
 add_library(lm_core STATIC
+    colour_scales.hpp
     config.hpp
     field2d.hpp
     hash.cpp

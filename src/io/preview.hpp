@@ -35,8 +35,8 @@ void write_height_pgm(const std::filesystem::path& pgm_path, const Field2D<doubl
 // [0, 1] are clamped.
 std::vector<std::uint8_t> grey_pixels(const Field2D<double>& values);
 
-// The colour ramp from low (t = 0) to high ground (t = 1), RGB each in [0, 1];
-// t is clamped. The shaders repeat it.
+// The colour of low (t = 0) to high ground (t = 1) on height_ramp (core/colour_scales.hpp),
+// RGB each in [0, 1]; t is clamped. The shaders repeat it.
 std::array<double, 3> ramp_colour(double t);
 
 // Three bytes (RGB) per pixel, north-up: a colour ramp from the field's lowest

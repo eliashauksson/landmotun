@@ -23,6 +23,25 @@
 inline constexpr std::size_t branch_count = static_cast<std::size_t>(Branch::count);
 using Shows = std::bitset<branch_count>;  // what one pixel shows
 
+// The value of a cell on the scale of a ground colour other than natural, from its drainage
+// area, uplift factor, sediment thickness or k factor.
+double scale_value(lm::GroundColour ground, double of_cell, double cell_area_m2,
+                   double largest_area_m2);
+// The same of every cell of a scene whose ground has this colour.
+lm::Field2D<double> scale_values(const Scene& scene, lm::GroundColour ground);
+
+// What the 2D map should show with these layers at one pixel per cell: what is drawn over what
+// (shaders/map.frag; change both together).
+struct FlatPicture {
+    std::vector<std::uint8_t> rgb;  // north-up, as MapRenderer::render_one_pixel_per_cell
+    // The cells that show each of the four cases.
+    std::size_t water = 0;
+    std::size_t rivers = 0;
+    std::size_t scale = 0;
+    std::size_t natural = 0;
+};
+FlatPicture flat_picture(const Scene& scene, lm::Layers layers);
+
 // What the vertex shader gives one mesh vertex, and where it lands.
 struct Vertex {
     lm::vec4 clip{};
@@ -43,6 +62,10 @@ public:
         bool covered = false;  // by the mesh; else sky
         bool on_shore = false;  // too close to a shoreline to compare
         bool on_edge = false;   // too close to a triangle's edge to compare
+        // Too close to where the ground's colour jumps to compare: between two cells of the
+        // drainage area, or where a river turns from light to dark.
+        bool on_jump = false;
+        bool on_hard_edge = false;  // where hard rock ends: a wider limit
         std::array<std::uint8_t, 3> rgb{};
         Shows shows;
     };
@@ -86,6 +109,20 @@ private:
     // The position in cells from the anchor cell's centre.
     lm::vec2 cells_at(const Triangle& triangle, double px, double py) const;
     Pixel shade(const Triangle& triangle, int x, int y) const;
+    // How that changes from pixel (x, y) to the next.
+    struct Steps {
+        lm::vec2 across;
+        lm::vec2 up;
+    };
+    Steps steps_at(const Triangle& triangle, int x, int y) const;
+    // The scale's values of the cells around a point in cells from the anchor's centre, and
+    // its place between them (THE GROUND'S COLOUR, core/view3d.hpp).
+    struct Around {
+        std::array<double, 4> corners;
+        lm::vec2 within;
+    };
+    Around around(lm::vec2 at) const;
+    lm::CellIndex nearest_cell(lm::vec2 at) const;
     lm::RiverPaint river_share(const Triangle& triangle, int x, int y, Shows& shows) const;
 
     const Scene& scene_;
@@ -99,6 +136,7 @@ private:
     int finest_level_ = 0;
     std::optional<lm::DetailGround> cells_;  // the whole map's, for its cells' mesh
     lm::Field2D<double> water_;       // water values
+    lm::Field2D<double> scale_;       // the cells' values on the ground's scale, if coloured
     lm::Field2D<std::uint8_t> links_;  // river link bytes
     std::vector<Vertex> vertices_;
     std::vector<Triangle> triangles_;

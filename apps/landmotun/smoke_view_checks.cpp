@@ -1,13 +1,17 @@
 #include "smoke.hpp"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <utility>
 
 #include "run_controls.hpp"
 
-// The smoke run's checks of the view group, of what a switch between 2D and 3D keeps, and of
-// the corner button with the 3D look behind it.
+// The smoke run's checks of the view group, of what a switch between 2D and 3D keeps, of the
+// corner button with the 3D look behind it, and of the ground's colours in 3D.
 
 namespace {
 
@@ -224,8 +228,8 @@ Smoke::Verdict Smoke::check_corner_button() {
     };
     switch (phase_) {
         case 0:
-            previous_overlay_ = f_->map.overlay();
-            f_->map.set_overlay(lm::Overlay::rivers);
+            previous_rivers_ = f_->map.show_rivers();
+            f_->map.set_show_rivers(true);
             view.look = lm::Look::scenic;
             view.exaggeration = 2.0;
             queue_frame();
@@ -257,13 +261,13 @@ Smoke::Verdict Smoke::check_corner_button() {
             phase_ = 1;
             return wait("the clicks");
         case 1:
-            f_->map.set_overlay(lm::Overlay::off);  // and with it the rivers
+            f_->map.set_show_rivers(false);
             queue_frame();
             queue_frame(says("true to scale"));
             phase_ = 2;
             return wait("frames without rivers");
         case 2:
-            f_->map.set_overlay(previous_overlay_);
+            f_->map.set_show_rivers(previous_rivers_);
             view.exaggeration = 2.0;
             press(SDLK_H, SDL_SCANCODE_H, expect([this, &state] {
                       return drawn("notice") && !drawn("notice/look") && !drawn("look") &&
@@ -282,6 +286,61 @@ Smoke::Verdict Smoke::check_corner_button() {
             phase_ = 3;
             return wait("the events");
         default:
-            return pass("its text followed the heights, the rivers and the overlay");
+            return pass("its text followed the heights and the rivers");
     }
+}
+
+// Over the whole map, so that the pictures hold more than one value of each scale. Without
+// rivers, whose colour changes with the ground's.
+Smoke::Verdict Smoke::check_ground_colours_3d() {
+    using lm::GroundColour;
+    constexpr std::array colours = {GroundColour::natural, GroundColour::area,
+                                    GroundColour::uplift, GroundColour::sediment,
+                                    GroundColour::hardness};
+    lm::MapRenderer& map = f_->map;
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        previous_ground_ = map.ground_colour();
+        previous_rivers_ = map.show_rivers();
+        map.set_show_rivers(false);
+        screenshots_.clear();
+        phase_ = 1;
+        return wait("a frame without rivers");
+    }
+    if (views().mode != ViewMode::terrain_3d) {
+        return fail("the view is not 3D");
+    }
+    if (phase_ == 1) {
+        const lm::SimStatus& run = state.run.status;
+        if (run.playing || !run.idle || !views().drawn.detail.settled()) {
+            return wait("the run to stand still and the tiles to settle");
+        }
+        map.set_ground_colour(colours[screenshots_.size()]);
+        state.screenshot_requested = true;  // as F12 does
+        phase_ = 2;
+        return wait("the screenshot");
+    }
+    const std::string said = "screenshot ";
+    if (!state.status.starts_with(said)) {
+        return fail("the screenshot left the status \"" + state.status + "\"");
+    }
+    std::ifstream in(state.status.substr(said.size()), std::ios::binary);
+    std::string picture{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (picture.empty()) {
+        return fail("cannot read " + state.status);
+    }
+    const auto same = std::ranges::find(screenshots_, picture);
+    if (same != screenshots_.end()) {
+        return fail("ground colours " + std::to_string(same - screenshots_.begin()) + " and " +
+                    std::to_string(screenshots_.size()) + " give the same picture");
+    }
+    screenshots_.push_back(std::move(picture));
+    if (screenshots_.size() < colours.size()) {
+        phase_ = 1;
+        return wait("the next colour");
+    }
+    map.set_ground_colour(previous_ground_);
+    map.set_show_rivers(previous_rivers_);
+    screenshots_.clear();
+    return pass("5 colours, 5 different pictures");
 }

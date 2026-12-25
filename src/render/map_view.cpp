@@ -3,6 +3,7 @@
 #include <glad/gl.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
@@ -168,6 +169,34 @@ GLsizei mip_levels(int nx, int ny) {
 
 }  // namespace
 
+void set_colour_scales(unsigned program, double cell_area_m2, double largest_area_m2) {
+    static_assert(static_cast<int>(GroundColour::natural) == 0 &&
+                  static_cast<int>(GroundColour::area) == 1 &&
+                  static_cast<int>(GroundColour::uplift) == 2 &&
+                  static_cast<int>(GroundColour::sediment) == 3 &&
+                  static_cast<int>(GroundColour::hardness) == 4);  // as the shaders have them
+    const auto set = [program](const char* name, double v) {
+        glProgramUniform1f(program, glGetUniformLocation(program, name), static_cast<float>(v));
+    };
+    const auto set_colour = [program](const char* name, const std::array<double, 3>& rgb) {
+        glProgramUniform3f(program, glGetUniformLocation(program, name),
+                           static_cast<float>(rgb[0]), static_cast<float>(rgb[1]),
+                           static_cast<float>(rgb[2]));
+    };
+    const double log_span =
+        largest_area_m2 > cell_area_m2 ? std::log(largest_area_m2 / cell_area_m2) : 0.0;
+    set("u_cell_area", cell_area_m2);
+    set("u_inverse_log_area_span", log_span > 0.0 ? 1.0 / log_span : 0.0);
+    set("u_sediment_low", sediment_scale_low_m);
+    set("u_inverse_log_sediment_span",
+        1.0 / std::log(sediment_scale_high_m / sediment_scale_low_m));
+    set("u_ground_light_share", ground_light_share);
+    set_colour("u_river_on_dark_colour", river_on_dark_colour);
+    set_colour("u_river_on_light_colour", river_on_light_colour);
+    set_colour("u_river_on_rock_colour", river_on_rock_colour);
+    set("u_river_colour_cut", river_colour_cut);
+}
+
 MapRenderer::MapRenderer(const std::filesystem::path& shader_dir)
     : program_(shader_dir / "map.vert", shader_dir / "map.frag") {
     glCreateVertexArrays(1, &vao_);
@@ -235,7 +264,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     // memory.)
     std::vector<float>().swap(texels);
 
-    // Any may be 0: the map is then shown without that overlay. Without the
+    // Any may be 0: the map is then shown without what it is for. Without the
     // water texture the shader could not tell sea from land, so drainage is
     // then left out too. Each temporary copy is freed before the next is made.
     GLuint water = 0;
@@ -323,12 +352,22 @@ void MapRenderer::set_show_water(bool show) {
     }
 }
 
-void MapRenderer::set_overlay(Overlay overlay) {
-    if (overlay == overlay_) {
+void MapRenderer::set_ground_colour(GroundColour ground) {
+    if (ground == ground_) {
         return;
     }
-    overlay_ = overlay;
+    ground_ = ground;
     if (texture_ != 0) {
+        remake_colour_texture();
+    }
+}
+
+void MapRenderer::set_show_rivers(bool show) {
+    if (show == show_rivers_) {
+        return;
+    }
+    show_rivers_ = show;
+    if (area_texture_ != 0 && ground_ != GroundColour::area) {
         remake_colour_texture();
     }
 }
@@ -341,7 +380,7 @@ void MapRenderer::set_river_threshold_m2(double area_m2) {
         return;
     }
     river_threshold_m2_ = area_m2;
-    if (area_texture_ != 0 && overlay_ == Overlay::rivers) {
+    if (area_texture_ != 0 && show_rivers_ && ground_ != GroundColour::area) {
         remake_colour_texture();
     }
 }
@@ -473,43 +512,26 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     glProgramUniform3f(program, uniform("u_background"), background_r, background_g,
                        background_b);
     glProgramUniform1i(program, uniform("u_use_colour_texture"), use_colour_texture ? 1 : 0);
-    // An overlay whose texture is missing is off.
-    const GLuint needed = layers.overlay == Overlay::uplift     ? source.uplift
-                          : layers.overlay == Overlay::sediment ? source.sediment
-                          : layers.overlay == Overlay::hardness ? source.hardness
-                                                                : source.area;
-    const bool has_overlay = needed != 0;
-    const Overlay overlay = has_overlay ? layers.overlay : Overlay::off;
-    const bool drainage = overlay == Overlay::rivers || overlay == Overlay::log_area;
-    // The drainage overlays read the water too, to leave out the sea.
-    const bool read_water = !use_colour_texture && (show_water || drainage);
-    const bool read_area = !use_colour_texture && drainage;
-    const bool read_uplift = !use_colour_texture && overlay == Overlay::uplift;
-    const bool read_sediment = !use_colour_texture && overlay == Overlay::sediment;
-    const bool read_hardness = !use_colour_texture && overlay == Overlay::hardness;
+    // A ground colour whose texture is missing is natural.
+    const GroundColour wanted = use_colour_texture ? GroundColour::natural : layers.ground;
+    const GLuint layer = wanted == GroundColour::area       ? source.area
+                         : wanted == GroundColour::uplift   ? source.uplift
+                         : wanted == GroundColour::sediment ? source.sediment
+                         : wanted == GroundColour::hardness ? source.hardness
+                                                            : 0;
+    const GroundColour ground = layer != 0 ? wanted : GroundColour::natural;
+    // The drainage area shows the rivers itself.
+    const bool show_rivers = !use_colour_texture && layers.rivers && source.area != 0 &&
+                             ground != GroundColour::area;
+    const bool read_area = show_rivers || ground == GroundColour::area;
+    // The drainage reads the water too, to leave out the sea.
+    const bool read_water = !use_colour_texture && (show_water || read_area);
     glProgramUniform1i(program, uniform("u_show_water"), read_water && show_water ? 1 : 0);
-    static_assert(static_cast<int>(Overlay::off) == 0 && static_cast<int>(Overlay::rivers) == 1 &&
-                  static_cast<int>(Overlay::log_area) == 2 &&
-                  static_cast<int>(Overlay::uplift) == 3 &&
-                  static_cast<int>(Overlay::sediment) == 4 &&
-                  static_cast<int>(Overlay::hardness) == 5);  // as shaders/map.frag has them
-    const int overlay_code = use_colour_texture ? 0 : static_cast<int>(overlay);
-    glProgramUniform1i(program, uniform("u_overlay"), overlay_code);
+    glProgramUniform1i(program, uniform("u_show_rivers"), show_rivers ? 1 : 0);
+    glProgramUniform1i(program, uniform("u_ground"), static_cast<int>(ground));
     glProgramUniform1f(program, uniform("u_river_threshold"),
                        static_cast<float>(river_threshold_m2_));
-    // The log colour scale runs from one cell to the largest area.
-    const double cell_area = extent.dx * extent.dx;
-    const double log_span =
-        source.area_max > cell_area ? std::log(source.area_max / cell_area) : 0.0;
-    glProgramUniform1f(program, uniform("u_cell_area"), static_cast<float>(cell_area));
-    glProgramUniform1f(program, uniform("u_inverse_log_area_span"),
-                       log_span > 0.0 ? static_cast<float>(1.0 / log_span) : 0.0f);
-
-    glProgramUniform1f(program, uniform("u_sediment_low"),
-                       static_cast<float>(sediment_scale_low_m));
-    glProgramUniform1f(
-        program, uniform("u_inverse_log_sediment_span"),
-        static_cast<float>(1.0 / std::log(sediment_scale_high_m / sediment_scale_low_m)));
+    set_colour_scales(program, extent.dx * extent.dx, source.area_max);
 
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_DEPTH_TEST);
@@ -525,15 +547,15 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     glBindTextureUnit(1, use_colour_texture ? source.colour : 0);
     glBindTextureUnit(2, read_water ? source.water : 0);
     glBindTextureUnit(3, read_area ? source.area : 0);
-    glBindTextureUnit(4, read_uplift ? source.uplift : 0);
-    glBindTextureUnit(5, read_sediment ? source.sediment : 0);
-    glBindTextureUnit(6, read_hardness ? source.hardness : 0);
+    glBindTextureUnit(4, ground == GroundColour::uplift ? layer : 0);
+    glBindTextureUnit(5, ground == GroundColour::sediment ? layer : 0);
+    glBindTextureUnit(6, ground == GroundColour::hardness ? layer : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glBindVertexArray(0);
     glUseProgram(0);
 }
 
-std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell() const {
+std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell(Layers layers) const {
     if (texture_ == 0) {
         throw std::runtime_error("MapRenderer: no map uploaded");
     }
@@ -542,11 +564,9 @@ std::vector<std::uint8_t> MapRenderer::render_one_pixel_per_cell() const {
     const ViewportPx viewport{nx, ny};
     const std::size_t row_bytes = 3 * static_cast<std::size_t>(nx);
     // The background is magenta, which no map colour is: a stray one shows.
-    // Without water or drainage: the CPU preview it is compared with has
-    // neither.
     std::vector<std::uint8_t> pixels =
         draw_offscreen(nx, ny, false, [&] {
-            draw_pass(current(), false, Layers{}, fit_view(extent_, viewport), viewport, 1.0f,
+            draw_pass(current(), false, layers, fit_view(extent_, viewport), viewport, 1.0f,
                       0.0f, 1.0f);
         }).rgb;
 

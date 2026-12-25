@@ -82,15 +82,14 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
     return "screenshot " + path.string();
 }
 
-// An overlay's name in the combo.
-const char* overlay_name(lm::Overlay overlay) {
-    switch (overlay) {
-        case lm::Overlay::off: return "off";
-        case lm::Overlay::rivers: return "rivers";
-        case lm::Overlay::log_area: return "log drainage area";
-        case lm::Overlay::uplift: return "uplift factor";
-        case lm::Overlay::sediment: return "sediment";
-        case lm::Overlay::hardness: return "rock hardness";
+// A ground colour's name in the combo.
+const char* ground_name(lm::GroundColour ground) {
+    switch (ground) {
+        case lm::GroundColour::natural: return "natural";
+        case lm::GroundColour::area: return "drainage area";
+        case lm::GroundColour::uplift: return "uplift factor";
+        case lm::GroundColour::sediment: return "sediment";
+        case lm::GroundColour::hardness: return "rock hardness";
     }
     return "?";
 }
@@ -136,76 +135,77 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
     }
 }
 
-// Whether an overlay can be chosen: the drainage ones need the area texture, the
-// uplift map, the sediment and the hardness their own.
-bool overlay_available(const lm::MapRenderer& renderer, lm::Overlay overlay) {
-    switch (overlay) {
-        case lm::Overlay::off: return true;
-        case lm::Overlay::rivers:
-        case lm::Overlay::log_area: return renderer.has_drainage_overlay();
-        case lm::Overlay::uplift: return renderer.has_uplift_overlay();
-        case lm::Overlay::sediment: return renderer.has_sediment_overlay();
-        case lm::Overlay::hardness: return renderer.has_hardness_overlay();
+// Whether the shown world has what a ground colour shows, on the GPU.
+bool ground_available(const lm::MapRenderer& renderer, lm::GroundColour ground) {
+    switch (ground) {
+        case lm::GroundColour::natural: return true;
+        case lm::GroundColour::area: return renderer.has_drainage_overlay();
+        case lm::GroundColour::uplift: return renderer.has_uplift_overlay();
+        case lm::GroundColour::sediment: return renderer.has_sediment_overlay();
+        case lm::GroundColour::hardness: return renderer.has_hardness_overlay();
     }
     return false;
 }
 
-// The overlay and its settings, for both views. The 3D view draws only the
-// rivers.
-void drainage_rows(lm::MapRenderer& renderer, ViewMode mode) {
+// What the colours of the chosen ground stand for.
+void scale_line(const lm::MapRenderer& renderer) {
+    switch (renderer.ground_colour()) {
+        case lm::GroundColour::natural: break;
+        case lm::GroundColour::area:
+            ImGui::Text("colour: %.3g km2 (purple) to %.3g km2 (yellow)",
+                        renderer.extent().dx * renderer.extent().dx / 1e6,
+                        renderer.max_drainage_area_m2() / 1e6);
+            break;
+        case lm::GroundColour::uplift:
+            ImGui::Text("colour: 0 (purple) to 1 (yellow) of the uplift rate");
+            break;
+        case lm::GroundColour::sediment:
+            ImGui::Text("colour: %.3g m or less (purple) to %.3g m or more (yellow)",
+                        lm::sediment_scale_low_m, lm::sediment_scale_high_m);
+            break;
+        case lm::GroundColour::hardness:
+            ImGui::Text("colour: hard rock (yellow), other rock (purple)");
+            break;
+    }
+}
+
+// What colours the ground, and the rivers, for both views.
+void drainage_rows(lm::MapRenderer& renderer) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    if (ImGui::BeginCombo("overlay", overlay_name(renderer.overlay()))) {
-        for (const lm::Overlay choice :
-             {lm::Overlay::off, lm::Overlay::rivers, lm::Overlay::log_area, lm::Overlay::uplift,
-              lm::Overlay::sediment, lm::Overlay::hardness}) {
-            ImGui::BeginDisabled(!overlay_available(renderer, choice));
-            if (ImGui::Selectable(overlay_name(choice), choice == renderer.overlay())) {
-                renderer.set_overlay(choice);
+    if (ImGui::BeginCombo("overlay", ground_name(renderer.ground_colour()))) {
+        for (const lm::GroundColour choice :
+             {lm::GroundColour::natural, lm::GroundColour::area, lm::GroundColour::uplift,
+              lm::GroundColour::sediment, lm::GroundColour::hardness}) {
+            ImGui::BeginDisabled(!ground_available(renderer, choice));
+            if (ImGui::Selectable(ground_name(choice), choice == renderer.ground_colour())) {
+                renderer.set_ground_colour(choice);
             }
             ImGui::EndDisabled();
         }
         ImGui::EndCombo();
     }
     help_marker("view", "overlay");
-    if (renderer.overlay() == lm::Overlay::rivers) {
-        river_threshold_row(renderer);
-    } else if (renderer.overlay() == lm::Overlay::log_area) {
-        if (mode == ViewMode::terrain_3d) {
-            ImGui::TextDisabled("log drainage area is drawn in 2D only");
-        } else {
-            ImGui::Text("colour: %.3g km2 (purple) to %.3g km2 (yellow)",
-                        renderer.extent().dx * renderer.extent().dx / 1e6,
-                        renderer.max_drainage_area_m2() / 1e6);
-        }
-    } else if (renderer.overlay() == lm::Overlay::uplift) {
-        if (mode == ViewMode::terrain_3d) {
-            ImGui::TextDisabled("the uplift factor is drawn in 2D only");
-        } else {
-            ImGui::Text("colour: 0 (purple) to 1 (yellow) of the uplift rate");
-        }
-    } else if (renderer.overlay() == lm::Overlay::sediment) {
-        if (mode == ViewMode::terrain_3d) {
-            ImGui::TextDisabled(
-                "in 3D, sediment tints ground sandy and valley floors in pale gravel patches");
-        } else {
-            ImGui::Text("colour: %.3g m or less (purple) to %.3g m or more (yellow)",
-                        lm::sediment_scale_low_m, lm::sediment_scale_high_m);
-        }
-    } else if (renderer.overlay() == lm::Overlay::hardness) {
-        if (mode == ViewMode::terrain_3d) {
-            ImGui::TextDisabled("the rock's hardness is drawn in 2D only");
-        } else {
-            ImGui::Text("colour: hard rock (yellow), other rock (purple)");
-        }
+    scale_line(renderer);
+    // Over the drainage area no rivers are drawn: they are the top end of its scale.
+    ImGui::BeginDisabled(renderer.ground_colour() == lm::GroundColour::area ||
+                         !renderer.has_drainage_overlay());
+    bool rivers = renderer.show_rivers();
+    if (ImGui::Checkbox("rivers", &rivers)) {
+        renderer.set_show_rivers(rivers);
     }
+    help_marker("view", "rivers");
+    if (renderer.show_rivers()) {
+        river_threshold_row(renderer);
+    }
+    ImGui::EndDisabled();
     if (!renderer.has_drainage_overlay()) {
-        ImGui::TextDisabled("no drainage overlay: the GPU could not hold it");
+        ImGui::TextDisabled("no rivers or drainage area: the GPU could not hold them");
     }
     if (!renderer.has_uplift_overlay()) {
         ImGui::TextDisabled("no uplift map: this world has none, or the GPU could not hold it");
     }
     if (!renderer.has_sediment_overlay()) {
-        ImGui::TextDisabled("no sediment overlay or tint: the GPU could not hold it");
+        ImGui::TextDisabled("no sediment colour or tint: the GPU could not hold it");
     }
     if (!renderer.has_hardness_overlay()) {
         ImGui::TextDisabled("no rock hardness: the rock is uniform, or the GPU could not hold it");
@@ -283,7 +283,7 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, const ViewS
                     camera.elevation_deg, camera.distance_m / 1000.0);
         ground_lines(views, renderer, viewport);
     }
-    drainage_rows(renderer, views.mode);
+    drainage_rows(renderer);
 }
 
 // How long the last step and its picture took.
@@ -462,13 +462,10 @@ void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {
     upload_map(renderer, next);
-    // An uplift, sediment or hardness overlay the new map lacks goes off: a world
-    // without an uplift map or rock layers, or no room on the GPU. A drainage
-    // overlay stays chosen; draw() shows a missing one as off.
-    const lm::Overlay overlay = renderer.overlay();
-    const bool drainage = overlay == lm::Overlay::rivers || overlay == lm::Overlay::log_area;
-    if (!drainage && !overlay_available(renderer, overlay)) {
-        renderer.set_overlay(lm::Overlay::off);
+    // A ground colour the new map lacks goes back to natural: a world without an uplift map or
+    // rock layers, or no room on the GPU.
+    if (!ground_available(renderer, renderer.ground_colour())) {
+        renderer.set_ground_colour(lm::GroundColour::natural);
     }
     state.map = std::move(next);
 }

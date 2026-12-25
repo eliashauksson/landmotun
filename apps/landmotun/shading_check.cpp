@@ -26,6 +26,13 @@ namespace {
 // anything more is a real difference. Every picture measured has stayed within
 // it (the 2D map and the 3D scenes, on Intel Iris Xe).
 constexpr int channel_limit = 1;
+// Where hard rock ends the colours of two pixels are some 200 bytes apart, and the share between
+// them follows a derivative of floats: as measured for the edges of rivers (S46e).
+constexpr int hard_edge_limit = 3;
+// Single pixels go beyond it on this GPU, by up to 5 (2 of 14747 in "finer ground, hardness"):
+// one in so many may, by no more than the second. An edge twice or half as wide fails.
+constexpr std::size_t hard_edge_pixels_per_exception = 1000;
+constexpr int hard_edge_exception_limit = 20;
 
 // A scene with tiles missing: so few are made a frame, and these frames are compared. In
 // the last four a patch touches a coarser one with its corner alone.
@@ -37,7 +44,9 @@ constexpr std::array<const char*, branch_count> branch_names = {
     "widened", "width cap", "last band", "sand", "part sand",
     "gravel", "coarse", "sliding", "fine", "fine gravel", "fine sliding", "finest", "to cells",
     "from cells", "held", "held to cells", "held corner", "fine water beyond",
-    "fine land beyond"};
+    "fine land beyond",
+    "on area", "on uplift", "on sediment", "on hardness", "hard edge", "sea cell's land",
+    "river on dark", "river on light", "river on rock"};
 
 using Branches = std::array<std::size_t, branch_count>;
 
@@ -78,11 +87,90 @@ bool check_map(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
     return passed;
 }
 
+void upload(const Scene& scene, lm::MapRenderer& map) {
+    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, scene.uplift_factor,
+               scene.sediment, scene.k_factor, scene_discharge_per_m2, scene.gravel);
+    map.set_river_threshold_m2(scene_river_threshold_m2);
+}
+
+// Every ground colour, with and without rivers and water, on one small map.
+bool check_layers(lm::MapRenderer& map) {
+    using lm::GroundColour;
+    const Scene scene = layers_scene();
+    upload(scene, map);
+    // Only a lake cell with a river's area shows that water lies over rivers, and only such a
+    // sea cell that rivers stay off the sea where water is hidden.
+    bool lake_river = false;
+    bool sea_river = false;
+    for (std::size_t k = 0; k < scene.z.size(); ++k) {
+        const bool river = scene.area_m2.values()[k] >= scene_river_threshold_m2;
+        const bool sea = scene.fill.sea.values()[k] != 0;
+        sea_river = sea_river || (river && sea);
+        lake_river = lake_river ||
+                     (river && lm::drawn_water(scene.fill.lake_depth.values()[k], sea) > 0.0);
+    }
+    bool passed = lake_river && sea_river;
+    int pictures = 0;
+    int largest = 0;
+    std::size_t water = 0;
+    std::size_t rivers = 0;
+    std::size_t scale = 0;
+    std::size_t natural = 0;
+    std::printf("shading check, 2D layers, %d x %d cells, shader against CPU (bytes, 0..255):\n",
+                scene.z.nx(), scene.z.ny());
+    for (const GroundColour ground : {GroundColour::natural, GroundColour::area,
+                                      GroundColour::uplift, GroundColour::sediment,
+                                      GroundColour::hardness}) {
+        for (const bool with_rivers : {false, true}) {
+            for (const bool with_water : {false, true}) {
+                const lm::Layers layers{
+                    .water = with_water, .rivers = with_rivers, .ground = ground};
+                const FlatPicture cpu = flat_picture(scene, layers);
+                const std::vector<std::uint8_t> gpu = map.render_one_pixel_per_cell(layers);
+                if (cpu.rgb.size() != gpu.size()) {
+                    std::fprintf(stderr, "landmotun: shading check: image sizes differ\n");
+                    return false;
+                }
+                int worst = 0;
+                std::size_t over = 0;
+                for (std::size_t at = 0; at < gpu.size(); at += 3) {
+                    const int difference = channel_difference(&cpu.rgb[at], &gpu[at]);
+                    worst = std::max(worst, difference);
+                    over += difference > channel_limit ? 1u : 0u;
+                }
+                if (over > 0) {
+                    std::printf("  ground %d, rivers %d, water %d: largest %d, over it: %zu\n",
+                                static_cast<int>(ground), with_rivers ? 1 : 0,
+                                with_water ? 1 : 0, worst, over);
+                }
+                ++pictures;
+                largest = std::max(largest, worst);
+                water += cpu.water;
+                rivers += cpu.rivers;
+                scale += cpu.scale;
+                natural += cpu.natural;
+            }
+        }
+    }
+    passed = passed && largest <= channel_limit && water > 0 && rivers > 0 && scale > 0 &&
+             natural > 0;
+    std::printf("  %d pictures, largest channel difference %d (limit %d)\n", pictures, largest,
+                channel_limit);
+    std::printf("  cells: water %zu, rivers %zu, scale %zu, natural %zu; a river's area under the "
+                "lake: %s, under the sea: %s\n%s\n",
+                water, rivers, scale, natural, lake_river ? "yes" : "no",
+                sea_river ? "yes" : "no", passed ? "OK" : "FAILED");
+    return passed;
+}
+
 struct SceneResult {
-    int largest = 0;           // channel difference
+    int largest = 0;           // channel difference, but on hard rock's edge
+    int largest_on_hard_edge = 0;
+    std::size_t over_on_hard_edge = 0;
     std::size_t compared = 0;  // terrain pixels
-    std::size_t over_limit = 0;  // of those, differing by more than channel_limit
-    std::size_t left_out = 0;  // on a shore, an edge or the mesh's outline
+    std::size_t over_limit = 0;  // of those, differing by more than channel_limit, but on hard
+                                 // rock's edge
+    std::size_t left_out = 0;  // on a shore, an edge, a jump of colour or the mesh's outline
     std::size_t stray = 0;     // mesh in one picture only, away from the outline
     bool tiles_as_asked = true;  // in each view, as its scene says (SceneTiles)
     Branches branches{};
@@ -105,7 +193,7 @@ void compare(const std::vector<Reference::Pixel>& cpu, const lm::OffscreenImage&
             ++result.left_out;
         } else if (drawn != cpu[k].covered) {
             ++(on_outline(k) ? result.left_out : result.stray);
-        } else if (drawn && cpu[k].on_shore) {
+        } else if (drawn && (cpu[k].on_shore || cpu[k].on_jump)) {
             ++result.left_out;
         } else if (drawn) {
             const int worst = channel_difference(cpu[k].rgb.data(), &gpu.rgb[3 * k]);
@@ -113,8 +201,14 @@ void compare(const std::vector<Reference::Pixel>& cpu, const lm::OffscreenImage&
             for (std::size_t b = 0; b < branch_count; ++b) {
                 result.branches[b] += cpu[k].shows[b] ? 1u : 0u;
             }
-            result.over_limit += worst > channel_limit ? 1u : 0u;
-            result.largest = std::max(result.largest, worst);
+            const bool on_hard_edge = cpu[k].on_hard_edge;
+            if (on_hard_edge) {
+                result.over_on_hard_edge += worst > hard_edge_limit ? 1u : 0u;
+            } else {
+                result.over_limit += worst > channel_limit ? 1u : 0u;
+            }
+            int& largest = on_hard_edge ? result.largest_on_hard_edge : result.largest;
+            largest = std::max(largest, worst);
         }
     }
 }
@@ -208,10 +302,9 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
 }
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
-    map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment, {},
-               scene_discharge_per_m2, scene.gravel);
-    map.set_river_threshold_m2(scene_river_threshold_m2);
-    map.set_overlay(scene.rivers ? lm::Overlay::rivers : lm::Overlay::off);
+    upload(scene, map);
+    map.set_show_rivers(scene.rivers);
+    map.set_ground_colour(scene.ground);
     std::optional<lm::DetailSource> detail;
     if (scene.world) {
         detail = detail_of(scene);
@@ -239,7 +332,11 @@ SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRend
 }
 
 bool report(const Scene& scene, const SceneResult& result) {
-    bool passed = result.largest <= channel_limit && result.stray == 0 && result.compared > 0 &&
+    const std::size_t edge_pixels =
+        result.branches[static_cast<std::size_t>(Branch::hard_edge)];
+    const std::size_t most_exceptions = edge_pixels / hard_edge_pixels_per_exception;
+    bool passed = result.over_limit == 0 && result.over_on_hard_edge <= most_exceptions &&
+                  result.largest_on_hard_edge <= hard_edge_exception_limit && result.stray == 0 && result.compared > 0 &&
                   result.tiles_as_asked;
     if (!result.tiles_as_asked) {
         std::printf("  %-22s a view %s\n", scene.name,
@@ -250,6 +347,12 @@ bool report(const Scene& scene, const SceneResult& result) {
     std::printf("  %-22s largest %3d (limit %d), over it: %zu of %zu, left out %zu, stray %zu\n",
                 scene.name, result.largest, channel_limit, result.over_limit, result.compared,
                 result.left_out, result.stray);
+    if (scene.ground == lm::GroundColour::hardness) {
+        std::printf("  %-22s hard rock's edge: largest %d (limit %d), over it: %zu of %zu "
+                    "(at most %zu, by no more than %d)\n",
+                    "", result.largest_on_hard_edge, hard_edge_limit, result.over_on_hard_edge,
+                    edge_pixels, most_exceptions, hard_edge_exception_limit);
+    }
     std::printf("  %-22s pixels:", "");
     for (const Branch branch : scene.needs) {
         const auto b = static_cast<std::size_t>(branch);
@@ -265,9 +368,10 @@ bool report(const Scene& scene, const SceneResult& result) {
 int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
                   lm::TerrainRenderer& terrain) {
     bool passed = check_map(map, z);
-    std::printf("shading check, 3D scenes, shader against CPU (bytes, 0..255):\n");
     // Its own, so that the loaded map stays as it is.
     lm::MapRenderer scene_map(LM_SHADER_DIR);
+    passed = check_layers(scene_map) && passed;
+    std::printf("shading check, 3D scenes, shader against CPU (bytes, 0..255):\n");
     for (const Scene& scene : shading_scenes()) {
         passed = report(scene, draw_scene(scene, scene_map, terrain)) && passed;
     }

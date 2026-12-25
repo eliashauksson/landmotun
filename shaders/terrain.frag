@@ -23,10 +23,18 @@
 // src/core/view3d.hpp). The light is the 2D
 // hillshade's sun, as Lambert plus ambient; there are no cast shadows.
 //
+// If chosen, a colour scale of the drainage area, the uplift map, the sediment or the rock's
+// hardness takes the place of all these colours: THE GROUND'S COLOUR in src/core/view3d.hpp
+// (ground_value, hard_share and value_change) and THE RIVER'S COLOUR in src/core/colour_scales.hpp; change
+// both together.
+//
 // Distant ground fades into the sky's horizon colour. The rule is haze_amount in
 // src/core/view3d.hpp; change both together.
 
-// Drainage area in m^2. Texel (i, j) is cell (i, j): i east, j north. This and
+// Water values (src/core/view3d.hpp), below 0 on sea; read for the drainage area only, which
+// is not there without them. Texel (i, j) is cell (i, j): i east, j north.
+layout(binding = 1) uniform sampler2D u_water;
+// Drainage area in m^2, same layout. This and
 // u_flow are bound only when u_show_rivers is true.
 layout(binding = 2) uniform sampler2D u_area;
 // Each cell's link byte, same layout.
@@ -67,6 +75,25 @@ uniform float u_all_rock_cos;     // angles, given as their cosines
 uniform vec3 u_sand_colour;       // ground under sediment
 uniform vec3 u_gravel_colour;     // gravel on valley floors
 
+// What colours the ground (GroundColour in src/core/colour_scales.hpp): 0 natural.
+const int ground_area = 1;
+const int ground_uplift = 2;
+const int ground_sediment = 3;
+const int ground_hardness = 4;
+uniform int u_ground;
+// The drainage area in m^2, the uplift map, the sediment's thickness in metres or 1 on hard
+// rock and else 0, as u_ground says, same layout as u_water. Bound only when u_ground is not 0.
+layout(binding = 9) uniform sampler2D u_ground_layer;
+uniform float u_cell_area;                  // m^2: the bottom of the area's scale
+uniform float u_inverse_log_area_span;      // 1 / ln(largest area / one cell), or 0
+uniform float u_sediment_low;               // m: the bottom of the sediment's scale
+uniform float u_inverse_log_sediment_span;  // 1 / ln(top / bottom)
+uniform float u_ground_light_share;         // of the light's shades that a scale's colour takes
+uniform vec3 u_river_on_dark_colour;        // over a scale below u_river_colour_cut
+uniform vec3 u_river_on_light_colour;       // and from it on
+uniform vec3 u_river_on_rock_colour;        // over the rock's hardness
+uniform float u_river_colour_cut;
+
 // The rivers' constants (RIVERS in src/core/view3d.hpp).
 uniform uint u_river_source_bit;
 uniform uint u_river_direction_mask;
@@ -97,6 +124,34 @@ vec3 ramp_colour(float t) {
     float position = clamp(t, 0.0, 1.0) * 5.0;
     int below = min(int(position), 4);
     return mix(ramp[below], ramp[below + 1], position - float(below));
+}
+
+// The scale of every ground colour but the natural one, as in src/core/colour_scales.hpp and
+// shaders/map.frag. Change all three together.
+const vec3 area_ramp[6] = vec3[6](
+    vec3(0.267, 0.005, 0.329),
+    vec3(0.254, 0.265, 0.530),
+    vec3(0.164, 0.471, 0.558),
+    vec3(0.135, 0.659, 0.518),
+    vec3(0.478, 0.821, 0.318),
+    vec3(0.993, 0.906, 0.144));
+
+vec3 scale_colour(float t) {
+    float position = clamp(t, 0.0, 1.0) * 5.0;
+    int below = min(int(position), 4);
+    return mix(area_ramp[below], area_ramp[below + 1], position - float(below));
+}
+
+// A cell's value from 0 to 1 on the chosen scale; outside the map, the nearest cell's.
+float scale_value(ivec2 cell) {
+    ivec2 last = textureSize(u_ground_layer, 0) - 1;
+    float value = texelFetch(u_ground_layer, clamp(cell, ivec2(0), last), 0).r;
+    if (u_ground == ground_area) {
+        value = log(value / u_cell_area) * u_inverse_log_area_span;
+    } else if (u_ground == ground_sediment) {
+        value = log(max(value, u_sediment_low) / u_sediment_low) * u_inverse_log_sediment_span;
+    }
+    return clamp(value, 0.0, 1.0);
 }
 
 // The rivers' direction codes, as in src/core/view3d.cpp.
@@ -226,17 +281,48 @@ void main() {
     vec2 across = dFdxFine(at);
     vec2 up = dFdyFine(at);
 
+    // The ground's value on the chosen scale; for hardness, hard rock's share of the pixel.
+    float ground = 0.0;
+    bool coloured = u_ground != 0;
+    if (u_ground == ground_area) {
+        ivec2 cell = clamp(u_anchor_cell + ivec2(floor(at + 0.5)), ivec2(0),
+                           textureSize(u_water, 0) - 1);
+        ground = scale_value(cell);
+        coloured = !(texelFetch(u_water, cell, 0).r < 0.0);
+    } else if (u_ground != 0) {
+        vec2 corner = floor(at);
+        vec2 within = at - corner;
+        ivec2 south_west = u_anchor_cell + ivec2(corner);
+        float sw = scale_value(south_west);
+        float se = scale_value(south_west + ivec2(1, 0));
+        float nw = scale_value(south_west + ivec2(0, 1));
+        float ne = scale_value(south_west + ivec2(1, 1));
+        ground = mix(mix(sw, se, within.x), mix(nw, ne, within.x), within.y);
+        if (u_ground == ground_hardness) {
+            vec2 slope = vec2(mix(se - sw, ne - nw, within.y), mix(nw - sw, ne - se, within.x));
+            float change = abs(dot(slope, across)) + abs(dot(slope, up));
+            ground = clamp((ground - 0.5) / max(change, 1e-6) + 0.5, 0.0, 1.0);
+        }
+    }
+
     const vec3 flat_normal = vec3(0.0, 0.0, 1.0);
     vec3 albedo = u_water_colour;
     vec3 normal = flat_normal;
+    float light_share = 1.0;
     vec2 river = vec2(0.0);
     if (!(v_water_depth > 0.0)) {
-        // How steep the ground really is, whatever the exaggeration.
-        float cos_slope = inversesqrt(dot(v_slope, v_slope) + 1.0);
-        float bare = 1.0 - smoothstep(u_all_rock_cos, u_rock_starts_cos, cos_slope);
-        float t = (v_elevation - u_sea_level) * u_inverse_land_height;
-        albedo = mix(mix(ramp_colour(t), ramp[4], bare), u_sand_colour, v_sand);
-        albedo = mix(albedo, u_gravel_colour, v_gravel);
+        if (coloured) {
+            albedo = u_ground == ground_hardness ? mix(area_ramp[0], area_ramp[5], ground)
+                                                 : scale_colour(ground);
+            light_share = u_ground_light_share;
+        } else {
+            // How steep the ground really is, whatever the exaggeration.
+            float cos_slope = inversesqrt(dot(v_slope, v_slope) + 1.0);
+            float bare = 1.0 - smoothstep(u_all_rock_cos, u_rock_starts_cos, cos_slope);
+            float t = (v_elevation - u_sea_level) * u_inverse_land_height;
+            albedo = mix(mix(ramp_colour(t), ramp[4], bare), u_sand_colour, v_sand);
+            albedo = mix(albedo, u_gravel_colour, v_gravel);
+        }
         // The light follows the surface as drawn.
         normal = normalize(vec3(-u_exaggeration * v_slope, 1.0));
         if (u_show_rivers) {
@@ -244,6 +330,16 @@ void main() {
         }
     }
     vec3 river_colour = mix(u_river_small_colour, u_river_large_colour, river.y);
-    vec3 colour = mix(albedo * lit(normal), river_colour * lit(flat_normal), river.x);
+    if (u_ground == ground_hardness) {
+        river_colour = u_river_on_rock_colour;
+    } else if (u_ground == ground_uplift || u_ground == ground_sediment) {
+        river_colour =
+            ground < u_river_colour_cut ? u_river_on_dark_colour : u_river_on_light_colour;
+    }
+    float light = lit(normal);
+    if (light_share < 1.0) {
+        light = 1.0 - light_share + light_share * light;
+    }
+    vec3 colour = mix(albedo * light, river_colour * lit(flat_normal), river.x);
     out_colour = vec4(mix(colour, u_haze_colour, haze_amount()), 1.0);
 }

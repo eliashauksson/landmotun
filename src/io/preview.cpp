@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <string>
 
+#include "core/colour_scales.hpp"
 #include "io/pgm16.hpp"
 #include "io/png.hpp"
 
@@ -43,18 +44,6 @@ std::uint8_t to_byte(double unit) {
 
 using Rgb = std::array<double, 3>;  // each in [0, 1]
 
-// Evenly spaced stops from low to high ground.
-// shaders/map.frag has the same stops and the same mapping from height to
-// colour. Change both together; `landmotun --check-shading` compares them.
-constexpr std::array<Rgb, 6> ramp = {{
-    {0.20, 0.38, 0.24},  // dark green
-    {0.45, 0.60, 0.31},  // green
-    {0.80, 0.76, 0.47},  // sand
-    {0.65, 0.49, 0.31},  // brown
-    {0.62, 0.59, 0.57},  // grey
-    {0.97, 0.97, 0.97},  // near white
-}};
-
 void write_text(const std::filesystem::path& path, std::string_view text) {
     std::ofstream out(path, std::ios::binary | std::ios::trunc);
     out.write(text.data(), static_cast<std::streamsize>(text.size()));
@@ -66,16 +55,7 @@ void write_text(const std::filesystem::path& path, std::string_view text) {
 
 }  // namespace
 
-std::array<double, 3> ramp_colour(double t) {
-    const double position = std::clamp(t, 0.0, 1.0) * static_cast<double>(ramp.size() - 1);
-    const std::size_t below = std::min(static_cast<std::size_t>(position), ramp.size() - 2);
-    const double f = position - static_cast<double>(below);
-    Rgb colour{};
-    for (std::size_t c = 0; c < colour.size(); ++c) {
-        colour[c] = ramp[below][c] + f * (ramp[below + 1][c] - ramp[below][c]);
-    }
-    return colour;
-}
+std::array<double, 3> ramp_colour(double t) { return colour_on(height_ramp, t); }
 
 Quantised16 quantise16(const Field2D<double>& field) {
     const Range range = finite_range(field, "quantise16");

@@ -54,7 +54,7 @@ struct SmokeFrame {
     SDL_Window* window;
     ControlsState& controls;
     ViewState& views;
-    lm::MapRenderer& map;  // a check may pick its overlay
+    lm::MapRenderer& map;  // a check may pick what it shows
     FrameSize size;
 };
 
@@ -186,8 +186,8 @@ private:
     Seen pan_flat_by_seen_motion();
     Seen orbit_by_seen_motion();
 
-    // Shows overlay and, a frame later, the previous one again; true from then.
-    bool drawn_for_one_frame(lm::Overlay overlay);
+    // Colours the ground so and, a frame later, as before again; true from then.
+    bool drawn_for_one_frame(lm::GroundColour ground);
     // Waits until the last frame was drawn at the finest level, then passes with the
     // count of frames. Fails after too many.
     Verdict wait_for_finest();
@@ -249,6 +249,7 @@ private:
     Verdict check_detail_of_new_map();
     Verdict check_right_drag_3d();
     Verdict check_home_3d();
+    Verdict check_ground_colours_3d();
     Verdict check_edge_drag_during_run();
     Verdict edge_approach(const lm::vec3& target);
     Verdict edge_push_on(const lm::vec3& target);
@@ -289,7 +290,9 @@ private:
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;
     int detail_pictures_ = 0;
-    lm::Overlay previous_overlay_ = lm::Overlay::off;  // restored after an overlay's check
+    lm::GroundColour previous_ground_ = lm::GroundColour::natural;  // to put back
+    bool previous_rivers_ = true;
+    std::vector<std::string> screenshots_;  // the files' bytes
     double time_before_s_ = 0.0;
     lm::World saved_world_;
     lm::View2D start_flat_;

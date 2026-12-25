@@ -9,6 +9,7 @@
 #include <array>
 #include <cstdint>
 
+#include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/sea_level.hpp"
@@ -310,6 +311,37 @@ inline double sand_share(double sediment_m) {
 // GRAVEL TINT. Over the sediment's, dry land turns to this pale grey by each mesh vertex's share of
 // gravel, which THE GRAVEL in detail/ground.hpp defines for the tiles and for the cells.
 inline constexpr std::array<double, 3> gravel_colour = {0.80, 0.78, 0.74};
+
+// THE GROUND'S COLOUR. Where the ground is coloured by something other than its height
+// (GroundColour, core/colour_scales.hpp), dry land takes the scale's colour in place of the
+// height's colour and of the tints of bare rock, sand and gravel, and only ground_light_share
+// of the light's shades. Water, haze and the light on rivers stay. The value from 0 to 1 at a
+// point comes from the scale's values of the four cells around it, those outside the map
+// being the nearest inside:
+//   uplift, sediment  interpolated between the cells' centres (sediment after its logarithm)
+//   hardness          1 or 0 of the cells interpolated the same way and cut at one half
+//                     (hard_share), so that hard rock has a sharp edge and there are two
+//                     colours: the scale's last by that share, over its first
+//   area              the nearest cell's own, since a river's area beside a slope's has
+//                     nothing between. Where that cell is sea the ground stays natural: the
+//                     shoreline follows the heights and not the cells, so a strip of land can
+//                     lie in a sea cell, whose area is a river mouth's
+// Rivers over it: THE RIVER'S COLOUR (core/colour_scales.hpp) by the value at the point, and
+// none over the area, whose scale has them at its top. shaders/terrain.frag repeats all this.
+
+// The value at a point from the scale's values of the cells south-west, south-east,
+// north-west and north-east of it; within is its place between their centres, 0 to 1 each.
+// For hardness not yet cut.
+double ground_value(GroundColour colour, const std::array<double, 4>& corners, vec2 within);
+
+// Hard rock's share of a pixel: the value cut at one half, with an edge one pixel wide.
+// change is how much the value changes over the pixel (value_change).
+double hard_share(double value, double change);
+
+// |d/dx| + |d/dy| of the interpolated value on screen: its slope at the point in the cell
+// times the pixel's steps across and up, in cells. Not the difference of two pixels' values:
+// from afar the value can rise and fall again between them.
+double value_change(const std::array<double, 4>& corners, vec2 within, vec2 across, vec2 up);
 
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with

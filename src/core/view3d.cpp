@@ -325,6 +325,26 @@ CameraBasis camera_basis(const OrbitCamera& camera) {
     return {row(2) * -1.0, row(0), row(1)};
 }
 
+double ground_value(GroundColour colour, const std::array<double, 4>& corners, vec2 within) {
+    if (colour == GroundColour::area) {
+        return corners[(within.x < 0.5 ? 0u : 1u) + (within.y < 0.5 ? 0u : 2u)];
+    }
+    return std::lerp(std::lerp(corners[0], corners[1], within.x),
+                     std::lerp(corners[2], corners[3], within.x), within.y);
+}
+
+double hard_share(double value, double change) {
+    // The least change keeps a value that is the same all over the pixel from dividing by 0.
+    return std::clamp((value - 0.5) / std::max(change, 1e-6) + 0.5, 0.0, 1.0);
+}
+
+double value_change(const std::array<double, 4>& corners, vec2 within, vec2 across, vec2 up) {
+    const vec2 slope{std::lerp(corners[1] - corners[0], corners[3] - corners[2], within.y),
+                     std::lerp(corners[2] - corners[0], corners[3] - corners[1], within.x)};
+    return std::abs(slope.x * across.x + slope.y * across.y) +
+           std::abs(slope.x * up.x + slope.y * up.y);
+}
+
 double haze_amount(double distance_m, double height_a_m, double height_b_m) {
     if (!(std::isfinite(distance_m) && distance_m >= 0.0 && std::isfinite(height_a_m) &&
           std::isfinite(height_b_m))) {

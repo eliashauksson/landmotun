@@ -95,8 +95,8 @@ Smoke::Verdict Smoke::check_look_switch() {
     const std::optional<lm::Look>& rivers = views().drawn.rivers;
     switch (phase_++) {
         case 0:
-            previous_overlay_ = map.overlay();
-            map.set_overlay(lm::Overlay::rivers);
+            previous_rivers_ = map.show_rivers();
+            map.set_show_rivers(true);
             views().look = lm::Look::accurate;
             return wait("a frame in the accurate look");
         case 1:
@@ -109,11 +109,11 @@ Smoke::Verdict Smoke::check_look_switch() {
             if (rivers != lm::Look::scenic) {
                 return fail("the scenic look was chosen, but rivers were not drawn in it");
             }
-            map.set_overlay(lm::Overlay::off);
+            map.set_show_rivers(false);
             return wait("a frame without rivers");
         default:
-            map.set_overlay(previous_overlay_);
-            return rivers ? fail("the overlay is off, but rivers were drawn")
+            map.set_show_rivers(previous_rivers_);
+            return rivers ? fail("rivers are off, but some were drawn")
                           : pass("accurate, scenic, then no rivers");
     }
 }

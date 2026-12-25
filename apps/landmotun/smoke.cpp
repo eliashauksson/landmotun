@@ -96,6 +96,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a new map drops the old tiles", &Smoke::check_detail_of_new_map},
         {"3D right-drag pans", &Smoke::check_right_drag_3d},
         {"3D Home fits the map", &Smoke::check_home_3d},
+        {"the ground's colours in 3D", &Smoke::check_ground_colours_3d},
         {"right-drag against the map edge during a run", &Smoke::check_edge_drag_during_run},
         {"the target's height at a switch", &Smoke::check_target_level_at_switch},
         {"north up", &Smoke::check_north_up},

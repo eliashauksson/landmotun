@@ -77,6 +77,18 @@ void set_look(GLuint program) {
     glProgramUniform1i(program, uniform("u_tiles_across"), tiles_across);
 }
 
+// The layer that THE GROUND'S COLOUR reads, or 0 if there is none to read.
+GLuint ground_layer(const MapRenderer& map) {
+    switch (map.ground_colour()) {
+        case GroundColour::natural: return 0;
+        case GroundColour::area: return map.area_texture();
+        case GroundColour::uplift: return map.uplift_texture();
+        case GroundColour::sediment: return map.sediment_texture();
+        case GroundColour::hardness: return map.hardness_texture();
+    }
+    return 0;
+}
+
 constexpr int patch_indices = 6 * patch_quads * patch_quads;
 static_assert((patch_quads + 1) * (patch_quads + 1) <=
                   std::numeric_limits<std::uint16_t>::max() + 1,
@@ -285,9 +297,14 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);
     glProgramUniform1i(program, uniform("u_has_sediment"), map.sediment_texture() != 0 ? 1 : 0);
     glProgramUniform1i(program, uniform("u_has_gravel"), map.gravel_texture() != 0 ? 1 : 0);
-    // Rivers only: the log of the drainage area is drawn in 2D alone.
-    // The flow texture is made only with the area texture.
-    const bool rivers = map.overlay() == Overlay::rivers && map.flow_texture() != 0;
+    // A ground colour whose texture is missing is natural.
+    const GLuint layer = ground_layer(map);
+    const GroundColour ground = layer != 0 ? map.ground_colour() : GroundColour::natural;
+    glProgramUniform1i(program, uniform("u_ground"), static_cast<int>(ground));
+    set_colour_scales(program, extent.dx * extent.dx, map.max_drainage_area_m2());
+    // None over the drainage area. The flow texture is made only with the area texture.
+    const bool rivers = map.show_rivers() && ground != GroundColour::area &&
+                        map.flow_texture() != 0;
     glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
     glProgramUniform1f(program, uniform("u_river_threshold"),
                        static_cast<float>(map.river_threshold_m2()));
@@ -345,6 +362,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glBindTextureUnit(6, tile_textures_[1]);
     glBindTextureUnit(7, tile_textures_[2]);
     glBindTextureUnit(8, map.gravel_texture());
+    glBindTextureUnit(9, layer);
     glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
                             static_cast<GLsizei>(drawn_.size()));
     glBindVertexArray(0);
