@@ -7,7 +7,9 @@ Usage: tools/.venv/bin/python -I tools/python/study_coast.py
 
 Compares two builds on the default config: BEFORE, the last one without
 `[delta] kept_share` (lmcli of commit 10b8b2c), which gets the config without that key and later ones,
-and LMCLI, with a share of 1 and of 0.5. Every run is kept in OUT and not run again;
+and LMCLI, with a share of 1 and of 0.5. BEFORE does not know the rules that the default
+config has on since S57, so --config must be the default from before S57
+(`git show 33a1ba7:configs/default.toml`). Every run is kept in OUT and not run again;
 after a change to lmcli or the simulation, delete OUT's `walks` and `runs`.
 Prints the tables and writes them to OUT/tables.md.
 

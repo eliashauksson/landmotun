@@ -2,28 +2,31 @@
 
 Usage: tools/.venv/bin/python -I tools/python/study_valleys.py
            [--lmcli build/release/bin/lmcli] [--config configs/default.toml]
-           [--out out/s52] [--jobs 3] [--rules] [--spread] [--real]
+           [--out out/s52] [--jobs 3] [--spread] [--real]
 
 The check's worlds are the config on a map of WIDTH_M at 1024 cells and steps of
 1000 yr, with the terrain seeds 1, 2 and 3, run for END_KYR in segments of SEGMENT_YR
 into OUT/runs (study_runs.py, run_segments: a segment already there is not run again;
 after a change to lmcli or the simulation, delete OUT/runs). All snapshots are kept,
-as what a cell has been is read from them: 4.3 GB a world, 5 GB with --rules.
+as what a cell has been is read from them: 5 GB a world.
 
   1  floors        of the river cells of 100 to 300 km2 in a valley, those with a floor
                    of 100 m or more: the width that the world stores (S56), or read
                    from the ground in one that stores none, as on real land
   2  straight      of the river cells from 10 km2 on low ground, those on a straight
-                   reach of 1 km or more
+                   reach of 1 km or more; the mean over TIMES_KYR, for each world. Cells
+                   under 0.5 m of water or more do not count, as the views draw a lake
+                   there and no river; those under shallower water do (S57)
   3  dried lakes   the same share on dried lake beds (study_plains.py's class), at each
                    of TIMES_KYR; the mean over all worlds and times with DRIED_KM2 or
                    more of them
   4  braiding      of the river cells from 10 km2, those over the line, with room and
                    with gravel; room is the stored floor's, or the ground's
 
-Parts 1, 2 and 4 are of the last time and must hold in every world.
+Parts 1 and 4 are of the last time. Parts 1, 2 and 4 must hold in every world.
 
-Beside it, the straight share at each of TIMES_KYR on low ground that was never a lake
+Beside it, part 2 of the last time alone, and with all river cells, as it was judged
+until S56. The straight share at each of TIMES_KYR on low ground that was never a lake
 and on lakes and dried lakes (S53). A river cell whose link falls by LEVEL_M or less
 counts with the lakes: level ground is a lake that filled between two snapshots. And of
 the last time, part 2 without the river cells under water, since a lake that is still
@@ -32,11 +35,12 @@ and the gravel on the river cells over the braiding line, by the rock under it (
 And parts 1 and 4 read from the ground, the stored floors by drainage area and rock, and
 those on low ground (S56).
 
---rules runs the worlds with M4e's new rules (RULES) in the config; give it an OUT of
-its own.
+The default config has M4e's rules on since S57. To repeat an older study, give --config
+the default of its time (`git show <commit>:configs/default.toml`), edited as that
+study's text says, and an OUT of its own.
 
 --spread adds SPREAD's worlds, for how the figures change with the cell size and the
-step; 17 GB more for the one of 50 m cells. --real adds real land at the map of the
+step; 20 GB more for the one of 50 m cells. --real adds real land at the map of the
 config itself: the squares of compare_real_land.py at 100 and 50 m cells and the plains
 of study_plains.py at 100 m, whose tiles are downloaded to OUT/dem (never committed).
 
@@ -103,13 +107,8 @@ UNDER_WATER = ("lake >= 0.5 m", "lake < 0.5 m")
 LAKES = (*UNDER_WATER, "dried lake bed")
 NEVER_LAKE = tuple(kind for kind in CLASSES if kind not in LAKES)
 NOT_UNDER_WATER = tuple(kind for kind in CLASSES if kind not in UNDER_WATER)
-# M4e's new rules, as edits of the config: rivers carry the hillsides' rock (S53), build
-# fans into lakes (S54), keep gravel on their beds (S55, which set k and k_sediment) and
-# widen the floors of their valleys (S56).
-RULES = {"g": "1.0", "g_sediment": "1.0", "k": "1.875e-05", "k_sediment": "3.75e-05",
-         "lake_topset_slope": "0.001", "gravel_scale_m": "1.0",
-         "soft_rate_per_yr": "3.4e-10", "hard_rate_per_yr": "1.2e-10",
-         "belt_depths": "321.0"}  # fmt: skip
+# What part 2 counts: all but the water that the views draw as a lake.
+NOT_DRAWN = tuple(kind for kind in CLASSES if kind != "lake >= 0.5 m")
 # name: cells a side, terrain seed, step in years
 CHECK = {
     "n1024-s1": (1024, 1, 1000),
@@ -132,11 +131,12 @@ BRAIDING_AT_LEAST = 15.0
 READABLE_DX_M = 100.0  # floors on larger cells are noise (landform_valleys.py)
 # Rows of the tables: key, heading, format.
 BESIDE = (
+    ("straight_1km", f"part 2 at {END_KYR} kyr with all river cells, as until S56, %", ".1f"),
     ("crossings", "crossings per 10 km on low ground", ".2f"),
     ("largest_share", "largest river's share of a crossing, %", ".0f"),
 )
 WATER = (
-    ("dry_straight", "part 2 without the river cells under water, %", ".1f"),
+    ("dry_straight", f"part 2 at {END_KYR} kyr without the river cells under water, %", ".1f"),
     ("lake_km2", "ground under lakes, km2", ".0f"),
     ("shallow_km2", "of it under less than 0.5 m, km2", ".0f"),
     ("dams", "dams of 1 km or more in lakes", ".0f"),
@@ -167,7 +167,7 @@ PLAIN = (
 
 def run_world(args, name: str) -> None:
     cells, seed, dt_yr = WORLDS[name]
-    changes = {"width_m": f"{WIDTH_M}", "seed": f"{seed}"} | (RULES if args.rules else {})
+    changes = {"width_m": f"{WIDTH_M}", "seed": f"{seed}"}
     text = case_config(args.config.read_text(), changes, cells, dt_yr)
     run_segments(args.lmcli, args.out / "runs" / name, text, SEGMENT_YR,
                  END_KYR * 1000 // SEGMENT_YR)  # fmt: skip
@@ -217,9 +217,10 @@ def valley_measures(cells) -> dict:
 
 
 def measure_world(folder: Path) -> dict:
-    dried, never, lakes = {}, {}, {}
+    straight, dried, never, lakes = {}, {}, {}, {}
     for kyr, cells, classes in history(folder, SEGMENT_YR, TIMES_KYR):
         reach = river_reaches(cells)
+        straight[kyr] = straight_on(cells, reach, classes, NOT_DRAWN)
         dried[kyr] = straight_on(cells, reach, classes, ("dried lake bed",))
         split = level_as_lake(cells, classes)
         never[kyr] = straight_on(cells, reach, split, NEVER_LAKE)
@@ -228,8 +229,8 @@ def measure_world(folder: Path) -> dict:
     plains = plain_measures(cells, classes, [])["all"]
     water = {**water_measures(cells),
              "dry_straight": straight_on(cells, reach, classes, NOT_UNDER_WATER)[2]}  # fmt: skip
-    result = {**valley_measures(cells), "plains": plains, "water": water, "dried": dried,
-              "never": never, "lakes": lakes, "depths": gravel_depths(cells),
+    result = {**valley_measures(cells), "plains": plains, "water": water, "straight": straight,
+              "dried": dried, "never": never, "lakes": lakes, "depths": gravel_depths(cells),
               "low_floors": low_floors(cells, classes >= 0)}  # fmt: skip
     print(f"measured {folder.name}", flush=True)
     return result
@@ -264,6 +265,13 @@ def counted_shares(result: dict) -> list[float]:
             if km2 >= DRIED_KM2 and not math.isnan(share)]  # fmt: skip
 
 
+def mean_straight(result: dict) -> float:
+    """Part 2's figure of a world: the mean over its times with river cells; NaN if it has
+    none at any."""
+    return mean_or_nan([share for _, _, share in result["straight"].values()
+                        if not math.isnan(share)])  # fmt: skip
+
+
 def mean_or_nan(values: list[float]) -> float:
     return sum(values) / len(values) if values else math.nan
 
@@ -285,7 +293,7 @@ def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]
     """The four parts: name, what is asked, each world's figure, and the verdict."""
     each = list(results.values())
     floors = [(r["stored_floors"] or r["ground_floors"])["all"][CHECKED_BIN][2] for r in each]
-    straight = [r["plains"]["straight_1km"] for r in each]
+    straight = [mean_straight(r) for r in each]
     pairs = [counted_shares(r) for r in each]
     counted = [share for shares in pairs for share in shares]
     mean = mean_or_nan(counted)
@@ -298,7 +306,8 @@ def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]
          f"{low:g} to {high:g}, each",
          [cell(v, ".1f") + ("" if r["stored_floors"] else floor_mark(r)) for v, r in zip(floors, each)],
          verdict(floors, low, high)),
-        ("2. Straight reaches on low ground, %", f"at most {STRAIGHT_AT_MOST:g}, each",
+        ("2. Straight reaches on low ground, mean over times, %",
+         f"at most {STRAIGHT_AT_MOST:g}, each",
          [cell(v, ".1f") for v in straight], verdict(straight, 0.0, STRAIGHT_AT_MOST)),
         ("3. Straight reaches on dried lakes, mean over times, %",
          f"at most {STRAIGHT_AT_MOST:g}, mean of all pairs",
@@ -366,11 +375,13 @@ def beside_tables(results: dict[str, dict]) -> str:
     """What is reported beside the four parts."""
     each = list(results.values())
     rows = [
-        *measure_rows([r["water"] for r in each], WATER),
+        [f"part 2 at {END_KYR} kyr alone, %",
+         *(cell(r["straight"][END_KYR][2], ".1f") for r in each)],
         *measure_rows([r["plains"] for r in each], BESIDE),
+        *measure_rows([r["water"] for r in each], WATER),
         *valley_rows(results),
         *measure_rows([r["braiding"] for r in each], GRAVEL),
-    ]
+    ]  # fmt: skip
     stored = any(r["stored_floors"] for r in each)
     if stored:
         rows += [
@@ -449,7 +460,6 @@ def main() -> None:
     parser.add_argument("--config", type=Path, default=root / "configs/default.toml")
     parser.add_argument("--out", type=Path, default=root / "out/s52")
     parser.add_argument("--jobs", type=int, default=3)
-    parser.add_argument("--rules", action="store_true", help="run with M4e's new rules")
     parser.add_argument("--spread", action="store_true", help="add other cell sizes and steps")
     parser.add_argument("--real", action="store_true", help="add real land")
     args = parser.parse_args()

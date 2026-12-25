@@ -652,7 +652,7 @@ Drafted 2026-12-10 at the user's request, after E1, for the user's approval. It 
 
 **What the user sees.** After a run, once lakes have dried out and large sediment plains have formed, many rivers run side by side instead of merging into a few large ones, and they are too straight with odd angles. On real plains they merge into one large river (which then winds; that is M4c, which waits). Separately, S36 found hillslopes 1.2 to 2.6 times too steep at the median (`docs/studies/s36-sediment-real-land.md`).
 
-**Likely cause of the rivers, not yet shown.** By default `g = 0`, so rivers never deposit on land. The plains are made by two geometric rules: a filled lake is a flat bed at the spill level (S30), and a delta is a cone around its mouth rising inland at `topset_slope` (S32). Water crosses a flat along ε paths, straight and in D8's directions (`docs/models/flow-routing.md`, "Paths across lakes are much more biased"), and runs straight down a cone, radially, so rivers fan out and do not merge. Stream power barely changes ground at a slope of 0.001, and nothing moves a river sideways. On real plains, rivers build the plain themselves and are gathered along its lowest line.
+**Likely cause of the rivers, not yet shown.** When M4b began, the default was `g = 0`, so rivers never deposited on land. The plains were made by two geometric rules: a filled lake was a flat bed at the spill level (S30), and a delta was a cone around its mouth rising inland at `topset_slope` (S32). Water crosses a flat along ε paths, straight and in D8's directions (`docs/models/flow-routing.md`, "Paths across lakes are much more biased"), and runs straight down a cone, radially, so rivers fan out and do not merge. Stream power barely changes ground at a slope of 0.001, and nothing moves a river sideways. On real plains, rivers build the plain themselves and are gathered along its lowest line.
 
 **Defaults, for approval with the steps**
 - Read first (S38), then measure (S39); build nothing for the rivers until the cause is shown. If it is not the lake beds and delta cones, stop and report.
@@ -1207,9 +1207,9 @@ Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to 
 
 Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-21). The user approved each of the four checks, the outline and the draft that day. What the draft rests on, with the trials and their pictures, is in `docs/research/valley-floors.md`; "option" below is a number of its section 6.
 
-**What the user sees today.** Every valley is a V, down to the largest rivers. Rivers cross old delta land and dried lakes in long, dead straight lines. Hardly any river has room for a braided bed, and those steep enough for one run on bare rock.
+**What the user saw before M4e.** Every valley is a V, down to the largest rivers. Rivers cross old delta land and dried lakes in long, dead straight lines. Hardly any river has room for a braided bed, and those steep enough for one run on bare rock.
 
-**What causes it** (measured, research document, sections 1.1 to 1.5)
+**Causes under the old defaults** (measured, research document, sections 1.1 to 1.5)
 - The hillsides hand their rock to the rivers after the river law has run, so 77 % of what goes down the rivers is no part of the load that the law sees (PASSING DOWN, `sim/channels.hpp`). Rivers lay down next to nothing on land.
 - A fan fills only cells that were sea at the start of the step (FILL, `sim/deltas.hpp`). New land comes up 0.2 to 0.3 m above the sea and gets nothing more, so the plains have next to no slope.
 - A lake fills level (FILLING, `sim/lakes.hpp`), and its dried bed stays level for over 100 kyr.
@@ -1218,17 +1218,17 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 
 **The check** (`PLAN.md`'s check for M4e). The default config on a 102.4 km map at 1024² (100 m cells), steps of 1000 yr, seeds 1, 2 and 3. Each part was agreed with the user:
 
-| | Measured on | Asked | Today | Real land |
+| | Measured on | Asked | S52 | Real land |
 |---|---|---|---|---|
 | 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1.8, 1.9, 2.0 % | 8 to 51 % |
-| 2. Straight rivers on low ground | river cells from 10 km², 500 kyr | at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
-| 3. Straight rivers on dried lakes | the same share on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % on average | 17.4 % (9 to 55 %, 11 pairs of seed and time) | not found |
+| 2. Straight rivers on low ground | river cells from 10 km², water depth <0.5 m, every 50 kyr from 200 to 500 kyr | mean of at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % (500 kyr alone, all depths) | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
+| 3. Straight rivers on dried lakes | straight reaches ≥1 km among river cells draining ≥10 km² on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % averaged over qualifying seed/time pairs | 17.4 % (9 to 55 %, 11 pairs of seed and time) | not found |
 | 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | 0.03, 0, 0 %; slope and room alone 0.8, 0.4, 0.7 % | slope and room alone: 5, 43, 2, 29, 9 % (gravel not known) |
 
-- "Today" is S52's baseline, seeds 1, 2 and 3 at 500 kyr (`docs/studies/s52-valleys.md`). `tools/python/study_valleys.py` prints the table with pass or fail.
+- S52 gives the baseline for seeds 1, 2 and 3 (`docs/studies/s52-valleys.md`). `tools/python/study_valleys.py` prints the table with pass or fail.
 - **The stored width decides from S56 on** (the user, S52): part 1 counts it, and part 4's floor of four water widths is it. The width read from the ground is printed beside it. Until S56 the ground stands in; for part 4 it has to stay within 1 m of the bed for two water widths on the narrower side.
 - The crossings per 10 km are reported beside part 2 and neither pass nor fail: S39 found them the weaker measure.
-- The 15 % of part 4 is a judgement, about half of what got room in the trial (28 to 34 %). The 0.3 m is a little under the 0.4 m of cover that SPACE gives with our values.
+- The 15 % of part 4 is a judgement, about half of what got room in the trial (28 to 34 %). The 0.3 m is a little under the 0.4 m of cover that SPACE gives with the trial values.
 - The ledger closes with every new process, and `check_step.py` matches.
 
 **Rules for all steps**
@@ -1236,9 +1236,9 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - **The routing definition stays as it is** (`sim/flow.hpp`), with one receiver per cell. Converging routing on flats (option 4, S40's draft) is not part of the milestone.
 - Every new process is tested at two or more cell sizes and at steps of 500 and 5000 yr. Every formula is checked against its paper before it is used. Papers and MIT code only; GPL code (FastScape, goSPL) is read for ideas.
 - Each new rule is written out in a header and has its second version in `check_step.py`. With its keys at 0 it is off and keeps today's bits, so the pinned hashes stay. None of the frozen definitions (noise, terrain, drainage, routing, rock layers) changes. Each plan names the conventions its step touches.
-- **Off by default until S57,** as AF1 was until AF2: S53 to S56 are judged with a config of the study that turns the new rules on, and the user looks at a world made with it. So the default world changes once, in S57, and from then on the same seed gives another world than today. Saved worlds still load: a new `f64` field keeps snapshot version 2.
+- **On by default since S57.** As with AF1 before AF2, S53 to S56 used study configs for judging each rule and showing the user a world. The default changed once. The same seed now produces different terrain, and the old settings reproduce the old worlds bit for bit. Saved worlds still load with snapshot version 2 and the additional `f64` fields.
 - Each step gives its cost for a default step at 4096² (2.95 s at speed 2c's final run). More than a tenth longer is put to the user.
-- The values are set again once, in S57. Until then a step's study reports what it does to M4b's measures (hillslopes, `ksn`, mean height) and does not tune them. If a step cannot be judged at the old values, its plan says so and sets `k` alone.
+- S57 set the values together without changing simulation rules. Earlier steps reported hillslopes, `ksn` and mean height without tuning to them. The original exception allowed changing `k` alone when the old settings prevented assessment, with reasons in the plan.
 
 **Not in this milestone:** thick, wide valley fills like the one on the *Genesis* cover. They need sinking ground, a changing sea level, landslide dams or glaciers (Later milestones). Floors that vary along a river as much as real ones do: the rock gives a part of that (S56), and what is left becomes a known limit.
 
@@ -1272,10 +1272,10 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - **Decided** (2026-12-22; `docs/plans/s53-plan.md`, figures in `docs/studies/s53-load.md`)
   - The load alone, with `g = g_sediment = 1`; the user accepts what it gives. `g` = 2, deposits that spread and bumps were tried and dropped (user).
   - The hillsides go before the rivers in a step with `g` above 0, so no new state is saved. With `g = 0` the order and every bit stay.
-  - `k` and `k_sediment` are doubled in M4e's runs, which keeps today's steepness at `n = 1` (`RULES` in `study_valleys.py`).
+  - S53 and S54 doubled `k` and `k_sediment` to preserve steepness at `n = 1`. See `docs/studies/s53-load.md` and later studies for their settings. S57 removed `--rules` and `RULES` from `study_valleys.py`.
   - S53 is judged on low ground that was never a lake, level ground left out: 3.6, 2.8 and 3.2 % at 500 kyr on seeds 1, 2 and 3 (3.5, 8.0 and 6.1 without the load). Beside it, on seed 1: 5.2 and 1.7 % at steps of 500 and 5000 yr (3.3 and 9.9 without), 0.7 and 20.4 % at 50 and 200 m cells (8.6 and 16.7 without). Part 2 as a whole is not met (8.3, 11.9 and 19.1 %) and is judged after S54, as most of the rest lies on lake beds (user).
   - The straight dams that rivers now build on level lake beds are left to S54 (user, after being pointed to the worlds).
-- **Watch out for:** the passes can fail to converge with a large `g` and a long step, and such a step is refused. Steady rivers get steeper by `(1 + g)^(1/n)`, so worlds with it stand higher until S57 sets `k` again. Runs with `g > 0` and river cells give other results than today, pinned ones too if there are any. At 100 m today's `g = 1` acts as 0.2, so old figures with `g > 0` do not carry over.
+- **Watch out for:** the passes can fail to converge with a large `g` and a long step, and such a step is refused. Without gravel, steady rivers get steeper by `(1 + g)^(1/n)`, raising land at fixed `k`. Runs with `g > 0` and river cells changed results in S53, pinned ones too if there are any. At 100 m pre-S53 `g = 1` acted as 0.2, so old figures with `g > 0` do not carry over.
 - **Tests:** a river that is steady under a known supply from its hillsides has the slope of Yuan's Eq. 24, at two cell sizes; a hand-made plain below a mountain front gains height and slope; the ledger closes; symmetric under rotations and mirrors.
 - **Done when:** part 2 is met, or the user has accepted the figure; the share at 500 and 5000 yr is reported beside it. Numerics change, so the review is `/code-review high`.
 
@@ -1292,7 +1292,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - In one step a lake keeps at most the room under its water, as before. Fans may stand above the water, without a limit on their height.
   - Nothing special at the exit: fans slope away from the inlets, so small shallow pools stay in far corners (accepted by the user).
   - No spreading of a river's deposit to level cells beside it: no dam of 1 km or more is left without it.
-  - One key, `[delta] lake_topset_slope`, 0 by default; fans only in a step that carries S53's load.
+  - One key, `[delta] lake_topset_slope`, formerly 0, now 0.001 by default; fans only in a step that carries S53's load.
   - Part 3 is met (1.7 % over 12 pairs). Part 2 is 2.4, 2.4 and 5.6 % at 500 kyr; seed 3's miss, on a strait that is still filling, is accepted (user). Beside it, on seed 1: parts 2 and 3 are 4.9 and 5.0 % at steps of 500 yr, 5.1 and 2.0 % at 5000 yr, 0.1 and 0.1 % at 50 m cells, 20.2 and 18.4 % at 200 m.
 - **Watch out for:** a lake with two exits is two groups. Small lakes come and go in one step, and fans for each could be slow at 4096². The flat-bed flicker and the 0.5 m drawing cutoff (Known limits) may change.
 - **Tests:** a round lake with one inlet gives a fan that is symmetric about it; two equal inlets give a crease halfway; a full lake drains to its exit with no new pit; what goes in equals what is kept and what leaves, at two cell sizes.
@@ -1309,8 +1309,8 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - **Decided** (2026-12-24; `docs/plans/s55-plan.md`, figures in `docs/studies/s55-gravel.md`)
   - `H*` is 1 m, the value of the published tests (user). Rivers in hard rock then carry 0.25 to 0.29 m, under part 4's 0.3 m; 1.5 m, which brings most of them over it, was turned down.
   - `V/r` is our `g`: checked in the paper (their Eqs. 11 and 31).
-  - Only river cells change, and only in a step that carries S53's load. One key, `[erosion] gravel_scale_m`, 0 by default until S57.
-  - M4e's runs take `k` = 1.875e-5 and `k_sediment` = 3.75e-5, three quarters of S54's, which keeps the steepness of rivers in soft rock.
+  - Only river cells change, and only in a step that carries S53's load. One key, `[erosion] gravel_scale_m`, formerly 0, now 1 m by default.
+  - S55 and S56 used `k` = 1.875e-5 and `k_sediment` = 3.75e-5, three quarters of S54's, which keeps the steepness of rivers in soft rock.
   - A step at 4096² that takes 15 to 19 % longer, part 3 at its limit and part 2 missed on seed 3 were accepted with the plan (user).
 - **Watch out for:** THE HELD COEFFICIENT keeps passes from being refused where a softer material lies below, and a cover that thins during the step brings that case back. A river may no longer cut a hard layer as fast as a soft one just because both are covered. Results must not depend more on the step than today.
 - **Tests:** the steady slope and cover above, at two cell sizes and at 500 and 5000 yr; no cover on a river that gets no sediment; the ledger closes for each layer.
@@ -1334,7 +1334,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - The ground beside comes down by whole cells: a cell whose centre lies under the floor is a river cell of the big river for that step. The recommended share of each cell was not taken; the plan has the reasons.
   - A river that cuts into hard rock narrows its floor at once and leaves the ground beside it as a terrace.
   - Cells that are given back so that no covered cell drains to a hillside cell keep the floor's width and cut (user).
-  - It acts only in a step that carries S53's load. Section `[valley_floors]`, both rates 0 by default until S57; the belt is at most 5000 depths.
+  - It acts only in a step that carries S53's load. Section `[valley_floors]`, formerly both 0, now 3.0e-10/yr soft and 1.2e-10/yr hard by default; the belt is at most 5000 depths.
   - A step at 4096² that takes 12 to 18 % longer (12 % as built) and part 2 missed on seed 3 were accepted with the plan (user).
 - **Watch out for:** creep and slides refill the floor's cells within the next steps, so the river must be able to clear them. Floors of rivers side by side on plains can overlap. A lowered cell can become a pit, or a river cell of its own. Nothing may favour the grid's directions: a floor along a diagonal must be as wide as one along a row.
 - **Tests:** the settled width against Eq. 15, and the approach to it against its exact solution, at any split of the time; the same widths at two cell sizes; a straight valley along a row, a column and a diagonal; a river from soft into hard rock and back; the rock taken out equals what the river gets.
@@ -1343,10 +1343,13 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 ### S57: The values set again
 - **Goal:** all four parts together, with hillslopes and river steepness still near real land.
 - **Tasks**
-  - Search `k`, `k_sediment`, `g`, creep's `D`, `hard_k_factor` and the new constants with `study_values.py`, by AF2's targets (`docs/studies/af2-values.md`) and M4e's four parts.
-  - The chosen set at 50, 100 and 200 m, at steps of 500, 1000 and 5000 yr, on seeds 1, 2 and 3.
+  - Compare erosion and widening rates and `hard_k_factor` against AF2’s targets (`docs/studies/af2-values.md`) and M4e’s four parts. The planned search also listed `g`, creep and other constants. See the study for exclusions.
+  - Run `study_values.py --stage s57` at 50, 100 and 200 m on seeds 1 to 3 with 1000 yr steps. Compare 500 and 5000 yr on seed 1 at 100 and 200 m.
   - `docs/studies/s57-values.md`; `configs/default.toml` with the new rules on (`check-64.toml` keeps them off, with `ctest` cases that turn them on); the model cards; Known limits; the README.
-- **Decide at the start of the step:** which target gives way first if not all can be met. AF2 had none that met every target either.
+- **Decided at the start** (2026-12-24, user, `docs/plans/s57-plan.md`)
+  - AF2 also missed targets. Give up hillslope agreement at 200 m first, then river steepness and mean height. Keep all four M4e targets.
+  - Average part 2 per seed because the share fluctuates. Keep shallow water and exclude depths ≥0.5 m where lakes hide the river. A large bay closes late on seed 3.
+- **Found** ([study](docs/studies/s57-values.md), M4e grids above, real land on 51.2 km maps). With `k = 1.5e-5` and `k_sediment = 3.75e-5`, reducing the soft rate to 3.0e-10/yr brought seed 2’s floor share under 60 %. The user chose the set on 2026-12-24 after comparing the default maps. Slower rock erosion steepened hills without changing sediment plains. Slowing both materials straightened lowland rivers. All four parts pass. On seed 2 watch parts 1 (57.6 %, ceiling 60 %) and 2 (4.0 %, ceiling 5 %). Rivers still fail to merge. At 2 Myr only 200 m hillsides miss AF2’s targets with 1000 yr steps after accounting for gravel in steady incision. At 100 m, 5000 yr steps miss the incision target on seed 1.
 - **Watch out for:** `g` makes rivers steeper, so `k` has to rise with it, and the slide limits and creep act on what that leaves. The new default changes the terrain in the pictures of `docs/images/`, so they are retaken in this step.
 - **Done when:** the study is written, the user has chosen the set, and `study_valleys.py` gives the check's table for it.
 
@@ -1435,7 +1438,7 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | E1 | A script creates, runs, edits and reads a world without the app | E1b: `drive_world.py`, in `ctest`. Edits are to the forcing; the ground is edited from M5. |
 | M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. **Not met:** fewer rivers side by side on plains (S43); closed without it (S44). |
 | M4d | Every cell seen up close at 4096²; refined ground follows the cells and their flow directions (S47c: a plane stays a plane, it stays within the heights around, streams run straight between the cells' heights; the mean is not kept); same seed, same detail, no seams; 30 frames a second or more | S45b: every cell. S47c: the rules of the base, with how far the cells' means are off as a known limit (until S47c: the mean, in S46, S46b and S47). S46 (S46a and S46c as drawn), S47b, S49 and S49b: same seed, no seams. S45 to S49c: frame rate, measured in each; S50: the table. |
-| M4e | On seeds 1, 2 and 3 at 500 kyr: 30 to 60 % of the floors under rivers of 100 to 300 km² are 100 m wide or more; at most 5 % of the river cells on low ground, and on dried lakes, lie on dead straight reaches; at least 15 % of the river cells from 10 km² have the slope, room and gravel to braid; ledger closes | S52: the measures and today's figures. S53: straight rivers. S54: dried lakes. S55 and S56: gravel and floors. S57: all four together. S53 to S56: ledger and `check_step.py`. |
+| M4e | On seeds 1, 2 and 3 at 500 kyr for floors and braiding: 30 to 60 % of the floors under rivers of 100 to 300 km² are 100 m wide or more; straight shares (≥10 km² drainage, ≥1 km reaches, every 50 kyr from 200 to 500 kyr) average ≤5 % per seed on low ground excluding water ≥0.5 m deep and ≤5 % across qualifying dried lake pairs; at least 15 % of the river cells from 10 km² have the slope, room and gravel to braid; ledger closes | S52: the measures and baseline. S53: straight rivers. S54: dried lakes. S55 and S56: gravel and floors. S57: all four passed together, ledger closed. S53 to S56: ledger and `check_step.py`. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | Waiting. C1: linear growth test. C4: the comparison. C2: ledger. C3: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.

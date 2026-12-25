@@ -15,7 +15,8 @@ run, prints tables and writes them to OUT/cells.md.
   hillside length  mean D8 distance to the foot, over the dry cells that are not
                    one
   full uplift      cells whose uplift factor is at least FULL_UPLIFT
-  cut / uplift     k A^m S^n over the cell's uplift, with the k of the cell's rock
+  cut / uplift     k A^m S^n over the cell's uplift and over what a steady river cuts
+                   (steady_cut: 1 without a gravel cover), with the k of the cell's rock
                    (THE ROCK AT THE SURFACE, sim/geology.hpp): 1 where the river law
                    alone holds the ground steady. Over river cells only in a run that
                    has them, as are `expected`, `creep in` and the cells counted
@@ -49,6 +50,7 @@ import numpy as np
 
 from landform import CHANNEL_AREA_M2, cells_of, slopes, steps_to_receiver
 from step_case import read_layers, rock_factors
+from step_erosion import MIN_GRAVEL_SCALE_M
 from study_accuracy import case_name, cases
 from study_runs import SEGMENTS, cell, table
 
@@ -82,6 +84,21 @@ def feet(cells) -> tuple[np.ndarray, np.ndarray]:
             return to, far
         far = far + far[to]
         to = onward
+
+
+def steady_cut(erosion: dict, k_rock: np.ndarray) -> np.ndarray:
+    """What a river cuts in a steady state, K A^m S^n over the uplift, by the `k` of each
+    cell's rock. With a gravel cover it also cuts again what it lays down: THE STEADY STATE
+    of sim/gravel.hpp, times k_r / k_s, is 1 + g k_r / k_s. That holds for one g. Only river
+    cells have a cover (core/config.hpp, gravel_scale_m)."""
+    # Older configs lack the keys: gravel is off there.
+    gravel = erosion.get("gravel_scale_m", 0.0) >= MIN_GRAVEL_SCALE_M
+    if not gravel or erosion.get("channel_area_m2", 0.0) <= 0.0:
+        return np.ones_like(k_rock)
+    g = erosion["g"]
+    if g != erosion["g_sediment"]:
+        raise SystemExit("cut / uplift with gravel needs a config with g = g_sediment")
+    return 1.0 + g * k_rock / erosion["k_sediment"] if g > 0.0 else np.ones_like(k_rock)
 
 
 def median(values) -> float:
@@ -165,7 +182,7 @@ def measure(folder: Path, segment: int = SEGMENTS) -> dict:
     k_rock = erosion["k"] * rock
     cut = np.zeros(z.size)
     cut[full] = (k_rock[full] * area[full] ** erosion["m"] * slope[full] ** erosion["n"]
-                 / uplift[full])  # fmt: skip
+                 / uplift[full] / steady_cut(erosion, k_rock[full]))  # fmt: skip
     softer = k_rock / erosion["k_sediment"]
     expected = 1.0 + np.maximum(creep, 0.0) * softer / np.maximum(uplift, 1e-30)
     result["classes"] = []

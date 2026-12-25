@@ -65,9 +65,9 @@ build/release/bin/landmotun
 
 **Follow the rock.** Uplift raises the land and some shallow seabed. Rivers cut down through tilted, folded layers, more slowly in hard rock. The model solves the stream power law implicitly, using drainage area and slope. On hillsides, soil creeps downhill by linear diffusion. Hillsides above their material's slope limit collapse and debris runs downhill and settles as sediment. Hard rock can stand steeper than soft rock or loose debris.
 
-By default, drainage area separates river cells from hillsides. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material and deltas grow around river mouths. A rock ledger accounts for inputs and losses within a stated rounding limit.
+Drainage area normally separates river cells from hillsides. Wide floors can add neighbouring cells to a river. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material and deltas grow around river mouths. A rock ledger accounts for inputs and losses within a stated rounding limit.
 
-**Try the experimental rules.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **off by default**. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
+**Watch rivers build valley floors.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **on by default**. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
 
 **Repeat a run.** The multithreaded C++20 engine implements its own noise, routing, erosion, diffusion and 3D maths. Results are independent of thread count. The app runs the simulation on a separate thread. Both programs use checksummed `.lmsnap` files, and independent Python implementations check the numerics.
 
@@ -237,7 +237,7 @@ Copy the annotated [default TOML file](configs/default.toml) and edit it. Every 
 
 ### River settings that work together
 
-In `[erosion]`, `k` and `g` control how easily bedrock erodes and how much rivers deposit on land (Yuan et al. 2019). Sediment has its own `k_sediment` and `g_sediment`. Its default erodibility is twice the soft rock value. Both deposition coefficients start at zero.
+In `[erosion]`, `k` and `g` control how easily bedrock erodes and how much rivers deposit on land (Yuan et al. 2019). Sediment has its own `k_sediment` and `g_sediment`. Its default erodibility is 2.5 times the soft rock value. Both deposition coefficients default to 1.
 
 With erosion active and `channel_area_m2` positive, dry cells outside the outlets become river cells when their drainage area reaches that threshold. Only rivers cut there. Creep and landslides shape the remaining hillsides. Set the threshold to 0 to let all three processes act on the same dry cells. The app's **river threshold** only controls which rivers you see.
 
@@ -249,7 +249,7 @@ For rivers to deposit material from hillsides as well as material they erode the
 | Gravel | `[erosion] gravel_scale_m` of at least 0.01 m lets a downcutting river retain a thin sediment cover and erode rock beneath it. It requires positive `k_sediment`. Smaller scales count as 0. |
 | [Valley floors](docs/models/valley-floors.md) | Set `soft_rate_per_yr` and `hard_rate_per_yr` both positive to widen floors, both zero to disable widening. Each river cell draining at least 1 km² tracks floor width as the river wears back its valley walls. Fast downcutting limits the width. When the stored width exceeds one cell, the river can lower neighbouring cells in the next step even if they drain less than `channel_area_m2`. Disabling floors preserves existing widths. |
 
-**Upgrading a config.** Copy missing sections from the default, including `[delta]`, `[geology]`, `[landslides]` and `[valley_floors]`. Check older `[erosion]` sections for `k_sediment`, `g_sediment`, `channel_area_m2` and `gravel_scale_m`, and older `[delta]` sections for `roughness`, `kept_share` and `lake_topset_slope`. Use `kept_share = 1` for the former behaviour of sending the entire load to the delta.
+**Upgrading a config.** To reproduce old worlds bit for bit, keep the old values (`git show 33a1ba7:configs/default.toml`). Copy missing sections from the default, including `[delta]`, `[geology]`, `[landslides]` and `[valley_floors]`. Check older `[erosion]` sections for `k_sediment`, `g_sediment`, `channel_area_m2` and `gravel_scale_m`, and older `[delta]` sections for `roughness`, `kept_share` and `lake_topset_slope`. Use `kept_share = 1` for the former behaviour of sending the entire load to the delta.
 
 ## Accuracy and limits
 
@@ -257,20 +257,22 @@ For heights and sediment, read the cell probe or snapshot. For valley width, che
 
 ### Choosing a cell size and time step
 
-The [calibration study](docs/studies/af2-values.md) set erosion, creep and channel parameters together to approach measured river and hillside slopes at 100 and 200 m while limiting sensitivity to grid size. Channels are near the gentle end of the measured range. Hillsides match at 100 m and are too steep at 200 m. Real terrain has many more closed depressions.
+Start with **100 m cells and 1000-year steps**. [S57](docs/studies/s57-values.md) retained [AF2’s](docs/studies/af2-values.md) creep, channel area and landslide settings. At 2 million years (2 Myr) on 51.2 km maps (seeds 1–3, 1000-year steps), river steepness fell within the measured range at 100 and 200 m. Hillsides matched at 100 m but exceeded the median slope limit by 18 to 25 % at 200 m. Real terrain has many more closed depressions.
 
-- **Mean height.** Once steady, halving cell size from 200 down to 25 m changes mean height by 1 to 4 % per halving. Changing seed makes about a 10 % difference. The study used seeds 1 to 3 at 200 to 50 m over 5 million years (5 Myr). The 25 m comparison reached 2 Myr on seed 1.
-- **Local slopes.** Small rivers cut progressively less than expected on finer grids, about 10 % too little at 50 m. At 25 m, large rivers develop short steep steps.
-- **Coarse grids.** At 224 m or more, even one cell exceeds the default 50 000 m² channel threshold. Every eligible dry cell becomes a river cell, leaving creep and landslides nothing to do. Raise `channel_area_m2` or set it to 0.
-- **Time.** In 5 Myr runs on seed 1 at 100 and 200 m, steps of 250 to 1000 years gave similar heights. Steps of 2000 and 5000 years gave land 3 to 4 % lower than the 1000-year baseline. With the default step the landscape is nearly steady at 1 Myr. Rock export balances uplift from about 1.5 Myr.
+- **Height.** Halving cell size from 200 to 50 m raised average height 1.2 to 3.7 % per halving. Rock export reached 0.99 to 1.02 times uplift.
+- **Local slopes.** At 50 m even rivers draining 0.1–0.3 km² cut within 10 % of the steady rate.
+- **Coarse grids.** At ≥224 m, one cell exceeds the default 50 000 m² channel threshold. All eligible dry cells become river cells, disabling creep and landslides. Raise `channel_area_m2` or set it to 0. Zero disables river deposition of hillside material, lake fans, gravel cover and valley widening, all on by default.
+- **Time.** On seed 1 at 200 and 100 m, 500-year steps kept average heights within 0.4 %. At 5000 years heights changed −0.4 % and +1.3 % respectively, but at 100 m rivers draining 30–100 km² cut 1.26 times the steady rate.
+
+[AF2](docs/models/stream-power.md#valid-range) found roughly 10 % height variation between seeds and near-steady terrain at 1 Myr, balancing uplift around 1.5 Myr. Its smallest rivers lagged at 50 m and large ones developed steep steps at 25 m. S57 didn’t repeat the 25 m or 250- and 2000-year trials.
 
 ### What controls erosion
 
 The river law uses drainage area. Rain changes discharge without directly changing that law. With valley floors enabled, discharge also sets river width and depth, so rain can change which neighbouring cells rivers erode.
 
-Bedrock and sediment remain separate. Creep and, by default, rivers remove sediment first. A river can cut through several materials in one step at their individual erodibilities. Its deposition coefficient stays fixed for the step, interpolated from the initial cover between bare bedrock and 1 m of sediment, then held at the sediment value. The 1 m transition and the default twofold erodibility ratio have no source.
+Bedrock and sediment remain separate. Creep removes sediment first. Rivers cut gravel and rock together by default, sediment first without gravel. A river can cut through several materials in one step at their individual erodibilities. Its deposition coefficient stays fixed for the step, interpolated from the initial cover between bare bedrock and 1 m of sediment, then held at the sediment value. The 1 m transition and the default 2.5:1 erodibility ratio have no source.
 
-With deposition and no gravel rule, the solver estimates how far it cuts into successive materials once, ignoring deposition during that estimate. Large `g` with long steps can cause the solver to refuse a run. Before S53, hillside material bypassed river deposition, so `g` had less effect than intended. The calibration above didn't test deposition with the revised load. The [later experiments](#rivers-on-plains-and-valley-floors) changed erodibilities too.
+With deposition and no gravel rule, the solver estimates how far it cuts into successive materials once, ignoring deposition during that estimate. Large `g` with long steps can cause the solver to refuse a run. Before S53, hillside material bypassed river deposition, so `g` had less effect than intended. AF2 didn't test deposition with the revised load. The [later experiments](#rivers-on-plains-and-valley-floors) changed erodibilities too.
 
 Rock consists of synthetic hard and soft layers without faults. Landslides use the rock exposed at the start of the step. They respond to slopes between neighbours, regardless of face height, with no rainfall or earthquake trigger. The default limits have no source and are much gentler than real rock faces because a 100 m cell hides individual cliffs.
 
@@ -284,13 +286,17 @@ Submerged lake cells never erode. With level filling and an unchanged spill, the
 
 **Deltas.** The model places sediment geometrically, with no waves, currents or compaction. The default front slope has no source. By default half the incoming material bypasses each mouth and leaves the map, as fine mud can on real coasts. Real coasts retain a quarter to four fifths. Material reaching an outlet edge, landing there during delta formation or left over when a delta runs out of sea also leaves.
 
-The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20 % after 100 000 years, 3 % after 500 000 and almost nothing after 600 000. Real coasts can subside. No ground here undergoes tectonic subsidence.
+The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20.1 % after 100 000 years, 3.1 % after 500 000 and 0.2 % (edges only) after 600 000. Real coasts can subside. No ground here undergoes tectonic subsidence.
 
 **Uplift.** The initial coastline fixes the uplift map for the entire run. By default uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
 
 **Edges.** Dry outlet cells never rise. A steep wall can develop beside them, and land within a few kilometres of an edge remains somewhat lower and steeper than it would be inland. The 3D view hides the outermost 1 km on each side, capped at 1/32 of the shorter side. The 2D map and files include the full grid.
 
 ### Rivers on plains and valley floors
+
+**[Today’s defaults](docs/studies/s57-values.md)** pass all four checks, defined for 100 m cells and 1000-year steps. On 102.4 km maps (seeds 1/2/3), 48.8/57.6/46.7 % of river cells draining 100–300 km² have stored valley floors ≥100 m wide (target 30–60 %). Straight reaches include 3.2/4.0/3.7 % of lowland river cells (water <0.5 m) and 3.1 % across qualifying dried lakes (limit 5 % each), averaged every 50 kyr from 200 to 500 kyr. Of river cells draining ≥10 km², 21.4/25.3/19.1 % have the slope, room and gravel to braid.
+
+[Seed 1, one change](docs/studies/s57-values.md#other-cells-and-steps). Shares on straight reaches (low ground/dried lakes) average 18/21 % with 200 m cells and 5.5/9.1 % with 500-year steps. With 5000-year steps, 28 % of floors span ≥100 m and just under 15 % could braid. At 50 m all pass (55.2/0.8/0.3/18.4 %).
 
 On plains built by deltas, [rivers run side by side](docs/studies/s39-plains.md) much more than on measured plains. Uneven deposits make rivers wind. In the [roughness experiments](docs/studies/s41-experiments.md), `[delta] roughness` broke up most long straight lines. Some remain and the rivers still fail to merge.
 
@@ -300,7 +306,7 @@ The following studies added one rule at a time. Each used 1024² cells of 100 m 
 
 | River cells on dead straight reaches of low ground that was never a lake, excluding level ground | Seed 1 | Seed 2 | Seed 3 |
 |---|---|---|---|
-| Default | 3.5 % | 8.0 % | 6.1 % |
+| Pre-S57 default | 3.5 % | 8.0 % | 6.1 % |
 | With deposition and doubled erodibilities | 3.6 % | 2.8 % | 3.2 % |
 
 Two worlds improved. The benefit was larger at 50 m and disappeared at 200 m. On level beds of filled lakes the rivers built straight dams one cell wide, mostly under half a metre high, with shallow water between them.
@@ -316,6 +322,8 @@ Two worlds improved. The benefit was larger at 50 m and disappeared at 200 m. On
 **Distance.** With 100 m cells and a 1200-pixel-high view, the renderer shows every cell within about 50 km. Farther out it samples every second cell, then every fourth and so on to keep the spacing around 2 to 4 pixels. It takes individual heights without averaging, so small islands and peaks can disappear.
 
 **Between cells.** The renderer fits a smooth surface near the cell heights. It follows simulated flow and adds noise whose roughness has no source. As drainage area increases through roughly 0.05 to 0.5 km², valleys increasingly follow straight links between cell centres. That leaves small valleys with just eight directions. Elsewhere the surface rounds off over about a cell.
+
+Drawn heights and shoreline shares below were measured before S57 with the previous default and haven’t been remeasured.
 
 A cell's mean drawn height needn't equal its simulated height. After 100 000 years on the default map, the root-mean-square discrepancy was 3 m and the maximum 32 m (detail level −4, dry cells without shoreline adjustments). Ridges and deep valleys showed the largest differences. Beside land, water hides an artificially shallow bed that keeps flat land beside deep water looking flat. In the shoreline study, land still appeared up to about 3 m above surrounding dry cells (level −3, six seeds at 25 000, 50 000 and 100 000 years).
 
@@ -341,9 +349,11 @@ With detail on, nearby rivers draining at least 1 km² get channels along smooth
 
 ### Memory and disk
 
+App memory and playback figures below use the pre-S57 default and haven’t been remeasured.
+
 | Grid | Measured use and estimates |
 |---|---|
-| 4096² | About 6.5 GiB peak playing in 3D (a picture every 3 to 4 s), about 3.2 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
+| 4096² | About 6.5 GiB peak playing in 3D (a picture every 3 to 4 s), formerly about 3.2 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
 | 16384² | Generation worked in 4 minutes at 18 GiB peak, with an 8.6 GB snapshot. Estimates for loading and stepping reach about 45 GiB, or about 78 GiB in the app. A machine with 31 GB can't step this map in memory. |
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
@@ -351,7 +361,8 @@ Allow for these costs when comparing settings. The app keeps several copies of a
 - Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their 2D-only overlays each take 4 bytes per cell on the GPU. Each playback picture uploads the uplift map again and recalculates surface hardness.
 - Landslides need another 8 bytes per cell during a step. At 4096², `lmcli` took about 10 % longer and peaked about 0.7 GiB higher with slides. Their effect on app memory hasn't been measured.
 - Deposition needs another 8 bytes per cell during erosion. Starting from a 200 000-year-old 4096² world, the [S53 run](docs/studies/s53-load.md) with both deposition coefficients set to 1 took about 11 % longer per step and `lmcli` peaked at 3.4 GiB instead of 3.2 GiB.
-- At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots (268 MB at 4096²). `lmcli run` then peaked near 3.6 GiB.
+- At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots after stepping (268 MB at 4096²). `generate` snapshots omit both floor fields. `lmcli run` then peaked near 3.6 GiB.
+- In [S57](docs/studies/s57-values.md#time-and-memory), the median time per step rose from 6.45 s to 10.27 s (about 59 % longer) and peak memory from 3.25 to 3.59 GiB. We alternated the old and new defaults three times each on mains at half CPU clock speed. Each run took two steps from S56’s evolved world of 4096² cells of 100 m.
 
 On Linux both programs request transparent huge pages for large arrays. At 4096² this speeds up a step when `/sys/kernel/mm/transparent_hugepage/enabled` is set to `madvise` or `always`. With `never` they still run, more slowly.
 
@@ -408,7 +419,7 @@ To compare `lmcli` builds, keep the older executable at the path below. Both bui
 tools/.venv/bin/python tools/python/speed_compare.py bits --old out/speed2/main/lmcli --new build/release/bin/lmcli
 ```
 
-- `bits` compares 16 cases for matching snapshots, reports, errors and exit codes, ignoring writer version metadata, stage timings and `wrote` lines.
+- `bits` compares 17 cases for matching snapshots, reports, errors and exit codes, ignoring writer version metadata, stage timings and `wrote` lines.
 - `worlds` with `--old` prepares two evolved starting worlds once (about 25 minutes).
 - `times` with `--old` and `--new` alternates builds and reports median stage times, peak memory and minor page faults. Two cases use those evolved worlds.
 
@@ -420,7 +431,7 @@ Plot the bedrock from the quick start snapshot.
 tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
 ```
 
-These release-build commands run the [sediment, real-land and river comparisons](docs/studies/s43-study.md) with today's defaults. Historical results reflect the settings and code at the time. The first command runs many long simulations. The last two download elevation tiles under `out/`.
+These release-build commands run the [sediment, real-land and river comparisons](docs/studies/s43-study.md) starting from today’s defaults, with `study_sediment.py` testing `g` and `g_sediment` together at 0 and 1. At 0, today’s `k` and `k_sediment` apply without gravel cover, lake fans or valley floors, matching neither the current nor the previous default. Historical results reflect the settings and code at the time. The first command runs many long simulations. The last two download elevation tiles under `out/`.
 
 ```sh
 tools/.venv/bin/python tools/python/study_sediment.py --out out/s43/sediment   # many long runs
@@ -429,7 +440,7 @@ tools/.venv/bin/python -I tools/python/study_plains.py --out out/s43/plains
 ```
 
 - [Rivers on plains](docs/studies/s39-plains.md) uses `tools/.venv/bin/python -I tools/python/study_plains.py` (USGS elevation tiles, about 12 GB under `out/`).
-- [Valley baseline](docs/studies/s52-valleys.md) uses `tools/.venv/bin/python -I tools/python/study_valleys.py` for M4e's pass/fail check (three worlds, 13 GB under `out/`). Add `--spread` for other grids and time steps (27 GB more) or `--real` for real elevation tiles.
+- [S57 study commands](docs/studies/s57-values.md#how-to-run-it) repeat the updated [valley check](docs/studies/s52-valleys.md) with `study_valleys.py --spread` (45 GB, omit `--spread` for three worlds only, add `--real` for elevation tiles). The old baseline used 13 GB plus 27 GB for other grids and steps. Repeat calibration with `study_values.py --stage s57 --config configs/default.toml` (5.3 GB, pass `--dem out/s43/dem` to reuse tiles). `--config` defaults to `out/af2/base.toml`.
 
 For [hillslopes](docs/studies/s42-hillslopes.md) (about 8 GB) and [default calibration](docs/studies/af2-values.md) (about 30 GB), prepare `out/af2/base.toml` from the pre-AF2 default with `git show 94551e7:configs/default.toml`. Add `kept_share = 1.0` and `lake_topset_slope = 0.0` under `[delta]`, `gravel_scale_m = 0.0` under `[erosion]` and the `[valley_floors]` section from `configs/check-64.toml`. Reuse the comparison tiles above.
 
@@ -454,7 +465,7 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-**In progress — M4e, rivers that build plains and valley floors.** Five of eight steps are complete. S52 established the measures, S53 put hillside material into river loads, S54 added lake fans, S55 added gravel and S56 added valley floors. S57 hasn't started. It will retune defaults with the new rules enabled. Until then they stay off by default.
+**In progress — M4e, rivers that build plains and valley floors.** Six of eight steps are complete. S52 established the measures, S53 put hillside material into river loads, S54 added lake fans, S55 added gravel and S56 added valley floors. S57 enabled them and retuned the defaults. S58 will show floors and gravel in 3D. S59 reviews M4e.
 
 **Completed work**
 

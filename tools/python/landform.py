@@ -13,7 +13,8 @@ lake), except those of RIVERS ON LOW GROUND, which take lake cells too.
   slope-area fit   least squares of log S = log ks - theta * log A over channel
                    cells with z > b (the others are not eroded)
   S*sqrt(A)        median over the same cells; a steady map without diffusion has
-                   U / K, 100 m, for the default config (it assumes m = 0.5, n = 1)
+                   U / K, or with a gravel cover steady_cut (accuracy_cells.py) times
+                   that: 93 m in soft rock for the default config (m = 0.5, n = 1)
   drainage density D8 length of the channel cells / dry area
 
 The comparison with real land (`landform`) adds:

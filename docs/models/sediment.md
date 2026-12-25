@@ -25,13 +25,17 @@ Debris reaching a lake adds to its volume, reaching the sea to what its mouth sh
 
 ## What the whole does
 
-The default config since AF2 (`docs/studies/af2-values.md`), `g = 0`. `stream-power.md`, Valid range, has the figures for cell size, time step and balance, and those of the default before.
+[S57 defaults](../studies/s57-values.md), 51.2 km, 2 Myr, 1000 yr steps. On seeds 1–3 mean height rose 1.2–3.7 % per halving from 200 to 50 m. At 200/100 m on seed 1, 500 yr steps stayed within 0.4 %, 5000 yr gave −0.4/+1.3 %. At 1000 yr steps slides cut 8, 57 and 294 × 10⁹ m³ on seed 1 at 200, 100 and 50 m (0, 2 and 9 % of hillside delivery).
 
-- **Cell size and time step** change the mean height little now: by at most 3.6 % with a halving of the cells, and by 1 % from 250 to 1000 yr.
+On the default map the sea shrank to 20.1 % at 100 kyr, 3.1 % at 500 kyr and 0.2 % at 600 kyr.
+
+AF2 erosion settings until S57 (`docs/studies/af2-values.md`, `g = 0` unless specified). See `stream-power.md`, Valid range, for resolution and balance across defaults.
+
+- **Cell size and time step** change the mean height little: by at most 3.6 % with a halving of the cells, and by 1 % from 250 to 1000 yr.
 - **Where sediment stays:** deltas keep the most, nearly half of what reaches the sea, until the sea is nearly full (600 kyr to 1 Myr; `docs/studies/af3-coast.md`); then plains stand where it was. Of the starting map's 130 to 165 km² of lakes, 1 to 4 km² are left after 200 kyr (200 to 50 m cells); later lakes come and go, mostly small, 30 km² at most. Nothing makes new basins.
 - **Landslides** cut 99, 406 and 1256 x 10^9 m3 in 5 Myr at 200, 100 and 50 m, 1, 4 and 13 % of what the hillsides hand to the rivers. Creep carries the rest. With `D` of 0.1 or less, slopes stand at the limits.
 - **Sediment's `K`** hardly matters: as hard as rock, the mean height is 1 to 2 % lower. Little sediment lies on the rivers' beds.
-- **Deposition `g = 1`** raised the land (mean +26 % at 100 m) by slowing net erosion, with the default before AF2 (`docs/studies/s43-study.md`). With today's, and the hillsides' rock in the load (S53), it was run with `k` doubled, which keeps the rivers' steepness: the land is 2 to 4 % lower at 500 kyr, and sediment is 4 to 5 % thicker on average (`docs/studies/s53-load.md`). Fans in lakes on top of that change the mean height and the mean sediment by at most 1.5 % (`docs/studies/s54-lakes.md`).
+- **Deposition `g = 1`** raised the land (mean +26 % at 100 m) by slowing net erosion, with the default before AF2 (`docs/studies/s43-study.md`). In S53 the rivers carried hillside rock and both erodibilities doubled from pre-S57 defaults, which keeps the rivers' steepness: the land is 2 to 4 % lower at 500 kyr, and sediment is 4 to 5 % thicker on average (`docs/studies/s53-load.md`). Fans in lakes on top of that change the mean height and the mean sediment by at most 1.5 % (`docs/studies/s54-lakes.md`).
 
 ## Against real land
 
