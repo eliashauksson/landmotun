@@ -62,7 +62,7 @@ If a script fails later (expiry, exhausted quota), go on without Codex in the sa
 - **Windows:** start everything that opens one (`--smoke`, `--check-shading`, `--frame-times`, screenshots) with `python3 tools/python/run_beside.py <program> ...`, so it opens behind others.
 - **Clean-up:** worlds count as output of trials, and elevation tiles as downloaded data. Keep the worlds of the last finished step, of the milestone's start and behind today's default values. Pasted screenshots go to `pictures/screenshots/`.
 - **Remote:** `origin` (private); `main` is pushed.
-- **Heavy jobs** (full builds, tests, studies, timings): one at a time across sessions. Start them in the background with `tools/heavy.sh <command>` and read its output: if it waits, tell the user for what and how long.
+- **Heavy jobs** (full builds, tests, studies, timings): one at a time on this computer. Start in the background with `~/.claude/tools/heavy.sh <command>` and read its output: if it waits, tell the user for what and how long.
 - **The trial of the Max plan** and its baselines: `model-workflow.md`.
 
 ## As the project grows
