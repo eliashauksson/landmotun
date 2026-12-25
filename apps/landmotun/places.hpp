@@ -73,6 +73,11 @@ void at_right_end(float width);
 // pressed.
 bool lit_button(const char* label, bool lit, ImVec2 size);
 
+// A list that looks like a button of this width and shows this text. True while it is open;
+// then call ImGui::EndCombo.
+bool begin_list(const char* id, const std::string& shown, float width,
+                ImGuiComboFlags flags = ImGuiComboFlags_None);
+
 // The small x at the right end of the last item's line, recorded as "<name>/close". Returns
 // whether it was pressed.
 bool close_button(Places& places, const char* name);

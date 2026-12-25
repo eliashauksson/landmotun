@@ -1,8 +1,7 @@
-// The app's state, what its buttons do, and the settings panel: the view's numbers, the water,
-// the rivers and what colours the ground, a new map's config, Generate, Save, Load, Browse
-// (path_field.hpp), Export, the screenshot button and the cell probe. Play, step and the clock
-// are in the bar
-// (bar.hpp), outcomes in the message above it (message_box.hpp), and the processes, uplift
+// The app's state, what its buttons do, and the settings panel: the view's numbers, a new
+// map's config, Generate, Save, Load, Browse (path_field.hpp), Export, the screenshot button
+// and the cell probe. What colours the ground, the rivers and the water are chosen at the top
+// left (colours.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes in the message above it (message_box.hpp), and the processes, uplift
 // and rain, the 3D look and the help in panels at the right (panels.hpp), beside the buttons
 // that turn the view (view_group.hpp). The terrain, water and file
 // work is done by the same lm_sim and lm_io functions that lmcli calls, through lm_session
@@ -14,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <imgui.h>
 
@@ -61,6 +61,9 @@ struct ControlsState {
     std::chrono::steady_clock::time_point status_since;  // when it was set
     Places places;
     OtherStepSize other_step;
+    // What colour_group (colours.hpp) drew last: the button's name and the legend's values.
+    std::string colour_shown;
+    std::vector<std::string> legend_shown;
     std::string corner_text;     // what corner_button (look_panel.hpp) drew last
     bool hidden = false;         // H: all controls but the corner's text and a problem's message
     bool list_was_open = false;  // at the end of the last frame, so that Esc closed it
@@ -108,8 +111,8 @@ void export_action(ControlsState& state);
 // and is loaded, once no map is being made; a failure is reported. Every frame.
 void take_picked_file(ControlsState& state);
 
-// Draws the panel, no lower than to the bar, and carries out its buttons. pointer is the
-// world point under the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
-// are handed to the worker; apply_sim_update shows what they make.
-void controls_panel(ControlsState& state, lm::MapRenderer& renderer, const ViewState& views,
+// Draws the panel, below the colour group and no lower than to the bar, and carries out its
+// buttons. pointer is the world point under the mouse, or nothing if the mouse is not over the
+// 2D map. Generate and Load are handed to the worker; apply_sim_update shows what they make.
+void controls_panel(ControlsState& state, const lm::MapRenderer& renderer, const ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer);

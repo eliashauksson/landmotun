@@ -82,51 +82,8 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
     return "screenshot " + path.string();
 }
 
-// A ground colour's name in the combo.
-const char* ground_name(lm::GroundColour ground) {
-    switch (ground) {
-        case lm::GroundColour::natural: return "natural";
-        case lm::GroundColour::area: return "drainage area";
-        case lm::GroundColour::uplift: return "uplift factor";
-        case lm::GroundColour::sediment: return "sediment";
-        case lm::GroundColour::hardness: return "rock hardness";
-    }
-    return "?";
-}
-
-// The smallest area that counts as a river, on a logarithmic slider from one
-// cell to the map's largest area, with the discharge that area has.
-void river_threshold_row(lm::MapRenderer& renderer) {
-    const double cell_km2 = renderer.extent().dx * renderer.extent().dx / 1e6;
-    const double largest_km2 = renderer.max_drainage_area_m2() / 1e6;
-    double threshold_km2 = renderer.river_threshold_m2() / 1e6;
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    // %.6g: ImGui rounds to the shown digits, and with fewer a logarithmic
-    // slider cannot reach areas below 0.001 km2.
-    if (ImGui::SliderScalar("river threshold", ImGuiDataType_Double, &threshold_km2, &cell_km2,
-                            &largest_km2, "%.6g km2",
-                            ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp) &&
-        threshold_km2 > 0.0) {
-        renderer.set_river_threshold_m2(threshold_km2 * 1e6);
-    }
-    help_marker("view", "river threshold");
-    ImGui::Text("rivers carry at least %.3g m3/s",
-                renderer.river_threshold_m2() * renderer.discharge_per_m2());
-}
-
-// Whether the 2D view paints sea and lakes, and a summary of the lakes. The 3D
-// view always draws them.
-void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
-    ImGui::BeginDisabled(!renderer.has_water_overlay());
-    bool show = renderer.show_water();
-    if (ImGui::Checkbox("Show sea and lakes", &show)) {
-        renderer.set_show_water(show);
-    }
-    help_marker("view", "Show sea and lakes");
-    ImGui::EndDisabled();
-    if (!renderer.has_water_overlay()) {
-        ImGui::TextDisabled("no water overlay: the GPU could not hold it");
-    }
+// A summary of the lakes.
+void lakes_line(const lm::MapData& map) {
     if (map.lakes.cells == 0) {
         ImGui::Text("no lakes");
     } else {
@@ -138,69 +95,6 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
 // Whether the shown world has what a ground colour shows, on the GPU.
 bool ground_available(const lm::MapRenderer& renderer, lm::GroundColour ground) {
     return ground == lm::GroundColour::natural || renderer.ground_texture(ground) != 0;
-}
-
-// What the colours of the chosen ground stand for.
-void scale_line(const lm::MapRenderer& renderer) {
-    switch (renderer.ground_colour()) {
-        case lm::GroundColour::natural: break;
-        case lm::GroundColour::area:
-            ImGui::Text("colour: %.3g km2 (purple) to %.3g km2 (yellow)",
-                        renderer.extent().dx * renderer.extent().dx / 1e6,
-                        renderer.max_drainage_area_m2() / 1e6);
-            break;
-        case lm::GroundColour::uplift:
-            ImGui::Text("colour: 0 (purple) to 1 (yellow) of the uplift rate");
-            break;
-        case lm::GroundColour::sediment:
-            ImGui::Text("colour: %.3g m or less (purple) to %.3g m or more (yellow)",
-                        lm::sediment_scale_low_m, lm::sediment_scale_high_m);
-            break;
-        case lm::GroundColour::hardness:
-            ImGui::Text("colour: hard rock (yellow), other rock (purple)");
-            break;
-    }
-}
-
-// What colours the ground, and the rivers, for both views.
-void drainage_rows(lm::MapRenderer& renderer) {
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    if (ImGui::BeginCombo("overlay", ground_name(renderer.ground_colour()))) {
-        for (const lm::GroundColour choice : lm::ground_colours) {
-            ImGui::BeginDisabled(!ground_available(renderer, choice));
-            if (ImGui::Selectable(ground_name(choice), choice == renderer.ground_colour())) {
-                renderer.set_ground_colour(choice);
-            }
-            ImGui::EndDisabled();
-        }
-        ImGui::EndCombo();
-    }
-    help_marker("view", "overlay");
-    scale_line(renderer);
-    // Over the drainage area no rivers are drawn: they are the top end of its scale.
-    ImGui::BeginDisabled(renderer.ground_colour() == lm::GroundColour::area ||
-                         !renderer.has_drainage_overlay());
-    bool rivers = renderer.show_rivers();
-    if (ImGui::Checkbox("rivers", &rivers)) {
-        renderer.set_show_rivers(rivers);
-    }
-    help_marker("view", "rivers");
-    if (renderer.show_rivers()) {
-        river_threshold_row(renderer);
-    }
-    ImGui::EndDisabled();
-    if (!renderer.has_drainage_overlay()) {
-        ImGui::TextDisabled("no rivers or drainage area: the GPU could not hold them");
-    }
-    if (!renderer.has_uplift_overlay()) {
-        ImGui::TextDisabled("no uplift map: this world has none, or the GPU could not hold it");
-    }
-    if (!renderer.has_sediment_overlay()) {
-        ImGui::TextDisabled("no sediment colour or tint: the GPU could not hold it");
-    }
-    if (!renderer.has_hardness_overlay()) {
-        ImGui::TextDisabled("no rock hardness: the rock is uniform, or the GPU could not hold it");
-    }
 }
 
 // What the 3D view draws the ground from: always two lines.
@@ -251,7 +145,7 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer,
                                  : " here, more coming");
 }
 
-void info_section(lm::MapRenderer& renderer, const lm::MapData& map, const ViewState& views,
+void info_section(const lm::MapRenderer& renderer, const lm::MapData& map, const ViewState& views,
                   lm::ViewportPx viewport, bool& screenshot_requested) {
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
@@ -267,14 +161,13 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, const ViewS
 
     if (views.mode == ViewMode::map_2d) {
         ImGui::Text("%.4g m per pixel", views.flat.metres_per_pixel);
-        water_rows(renderer, map);
+        lakes_line(map);
     } else {
         const lm::OrbitCamera& camera = views.camera;
         ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
                     camera.elevation_deg, camera.distance_m / 1000.0);
         ground_lines(views, renderer, viewport);
     }
-    drainage_rows(renderer);
 }
 
 // How long the last step and its picture took.
@@ -532,17 +425,19 @@ void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportP
     run_action(state, "Screenshot", [&] { return screenshot(state, views, viewport); });
 }
 
-void controls_panel(ControlsState& state, lm::MapRenderer& renderer, const ViewState& views,
+void controls_panel(ControlsState& state, const lm::MapRenderer& renderer, const ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer) {
     const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(
-        ImVec2(main_viewport->WorkPos.x + 10.0f, main_viewport->WorkPos.y + 10.0f),
-        ImGuiCond_FirstUseEver);
-    // From its place at the start it ends above the bar; it scrolls instead.
-    const float height = edge_above(state.places, "bar") - main_viewport->WorkPos.y - 10.0f;
+    // Below the button and its legend, wherever that stands.
+    const float top =
+        std::max(edge_below(state.places, "colours"), edge_below(state.places, "legend"));
+    ImGui::SetNextWindowPos(ImVec2(main_viewport->WorkPos.x + place_gap(), top));
+    // It ends above the bar; it scrolls instead.
+    const float height = edge_above(state.places, "bar") - top;
     ImGui::SetNextWindowSizeConstraints(
         ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, std::max(height, 0.0f)));
-    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+    if (ImGui::Begin("Map", nullptr,
+                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
         info_section(renderer, state.map, views, viewport, state.screenshot_requested);

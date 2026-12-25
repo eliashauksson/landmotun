@@ -5,6 +5,8 @@ find_package(Threads REQUIRED)
 
 add_library(lm_session STATIC
     failure.hpp
+    legend.cpp
+    legend.hpp
     map_data.cpp
     map_data.hpp
     messages.cpp

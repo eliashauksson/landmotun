@@ -103,6 +103,9 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"V switches to 2D", &Smoke::check_key_v_to_2d},
         {"whole map", &Smoke::check_whole_map},
         {"the corner button", &Smoke::check_corner_button},
+        {"a ground colour chosen", &Smoke::check_colour_chosen},
+        {"rivers and water", &Smoke::check_rivers_and_water},
+        {"a world without layers", &Smoke::check_world_without_layers},
     };
     return list;
 }

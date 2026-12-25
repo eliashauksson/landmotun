@@ -28,6 +28,7 @@ add_executable(lm_tests
     test_huge_pages.cpp
     test_hillshade.cpp
     test_ledger.cpp
+    test_legend.cpp
     test_math.cpp
     test_messages.cpp
     test_noise.cpp

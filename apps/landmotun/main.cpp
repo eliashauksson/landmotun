@@ -1,11 +1,13 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
-// with an orbit camera, and has a bar (bar.hpp) to step it through time, panels (panels.hpp)
+// with an orbit camera, and has a bar (bar.hpp) to step it through time, a button for
+// what colours the ground with its legend (colours.hpp), panels (panels.hpp)
 // to change how it does, and an old panel (controls.hpp) to generate, probe, save, load,
 // export and take screenshots of it. The stepping
 // runs on a worker thread (session/sim_thread.hpp). Start-up is in
 // app_window.hpp, keys and mouse in view_input.hpp.
 
 #include "app_window.hpp"
+#include "colours.hpp"
 #include "controls.hpp"
 #include "core/view2d.hpp"
 #include "frame_times.hpp"
@@ -148,6 +150,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     const std::optional<lm::WorldPoint> pointer =
         handle_view_input(views, drags, controls, map, frame);
     if (!controls.hidden) {
+        colour_group(controls, map, views);
         controls_panel(controls, map, views, frame.viewport, pointer);
         bar(controls);
         top_buttons(controls);

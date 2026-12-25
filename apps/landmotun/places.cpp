@@ -127,6 +127,16 @@ bool lit_button(const char* label, bool lit, ImVec2 size) {
     return pressed;
 }
 
+bool begin_list(const char* id, const std::string& shown, float width, ImGuiComboFlags flags) {
+    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_Button));
+    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered,
+                          ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
+    ImGui::SetNextItemWidth(width);
+    const bool open = ImGui::BeginCombo(id, shown.c_str(), flags);
+    ImGui::PopStyleColor(2);
+    return open;
+}
+
 bool close_button(Places& places, const char* name) {
     at_right_end(small_button_width("x"));
     const bool pressed = ImGui::SmallButton("x");
@@ -135,9 +145,10 @@ bool close_button(Places& places, const char* name) {
 }
 
 void order_windows() {
-    constexpr std::array back_to_front{"Map",  "processes", "forcing", "help",
-                                       "look", "bar",       "top",     "view",
-                                       "notice", "message", "##path matches"};
+    constexpr std::array back_to_front{"Map",     "processes", "forcing", "help",
+                                       "look",    "bar",       "top",     "view",
+                                       "colours", "legend",    "notice",  "message",
+                                       "##path matches"};
     for (const char* name : back_to_front) {
         if (ImGuiWindow* window = ImGui::FindWindowByName(name)) {
             ImGui::BringWindowToDisplayFront(window);

@@ -90,17 +90,6 @@ void clock(const ControlsState& state) {
     ImGui::SetCursorPosX(left + width + font_sizes(group_space));
 }
 
-// A list that looks like a button. True while it is open; then call ImGui::EndCombo.
-bool begin_list(const char* id, const std::string& shown, float width) {
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_Button));
-    ImGui::PushStyleColor(ImGuiCol_FrameBgHovered,
-                          ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
-    ImGui::SetNextItemWidth(font_sizes(width));
-    const bool open = ImGui::BeginCombo(id, shown.c_str());
-    ImGui::PopStyleColor(2);
-    return open;
-}
-
 void pace_buttons(ControlsState& state) {
     const double pace = state.run.pace_yr_per_s;
     if (ImGui::Button("-##pace")) {
@@ -109,7 +98,7 @@ void pace_buttons(ControlsState& state) {
     mark(state.places, "bar/slower");
     explain("run", "pace", "-");
     ImGui::SameLine(0.0f, 1.0f);
-    if (begin_list("##paces", lm::pace_text(pace), pace_width)) {
+    if (begin_list("##paces", lm::pace_text(pace), font_sizes(pace_width))) {
         for (const double choice : lm::paces_yr_per_s) {
             if (ImGui::Selectable(lm::pace_text(choice).c_str(), choice == pace)) {
                 set_pace(state, choice);
@@ -170,7 +159,8 @@ void step_size_list(ControlsState& state) {
     if (!usual) {
         ImGui::PushStyleColor(ImGuiCol_Text, changed_colour);
     }
-    const bool open = begin_list("##step sizes", lm::years_text(size) + " yr", step_width);
+    const bool open = begin_list("##step sizes", lm::years_text(size) + " yr",
+                                 font_sizes(step_width));
     if (!usual) {
         ImGui::PopStyleColor();
     }

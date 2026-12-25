@@ -297,37 +297,44 @@ constexpr std::array table = {
                 "thinner than a line of 1.5 to 3 pixels is drawn as that line. None is drawn "
                 "wider than 3.6 cells. It changes the picture, not the world.",
                 "river width"},
-    SettingHelp{"view", "Show sea and lakes", "", control,
-                "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
-                "with water hidden it starts at the lowest ground. The 3D view always "
-                "draws sea and lakes."},
-    SettingHelp{"view", "overlay", "", control,
-                "What colours the ground, in 2D and in 3D. natural: its height, in 3D with tints of "
-                "bare rock, sand and gravel. The other colours run from purple to yellow. drainage "
-                "area: the logarithm of each cell's area, from one cell to the map's largest, "
-                "never on sea; no rivers are drawn over it, since they are the top end of its "
-                "scale. uplift factor: what share of the uplift rate each cell rises at, from 0 "
-                "to 1; not there for a file saved before the map existed. sediment: how much "
-                "loose sediment lies on the bedrock, by the logarithm of the thickness from 1 cm "
-                "or less to 100 m or more. rock hardness: which cells have hard rock (yellow) at "
-                "the top of the bedrock, whatever lies on it; not there for uniform rock. It "
-                "changes as erosion cuts into other layers. Sea and lakes hide these colours "
-                "where they are shown: in 2D, switch them off to see the ground under them. "
-                "Natural ground in 3D turns to sand under sediment, fully from 1 m, and shows "
+    SettingHelp{"view", "natural", "", control,
+                "The ground coloured by its height. The 3D view adds tints of bare rock, sand and "
+                "gravel: ground turns to sand under sediment, fully from 1 m, and shows "
                 "pale gravel in patches on sediment-covered valley floors, fully from 0.3 m. From "
                 "afar or with detail off there are no patches, and the tint follows each cell's "
-                "stored floor width, fully from one cell."},
+                "stored floor width, fully from one cell. The colours start at sea level, or in "
+                "2D with sea and lakes hidden at the lowest ground."},
+    SettingHelp{"view", "sediment", "", control,
+                "How much loose sediment lies on the bedrock, by the logarithm of its thickness: "
+                "purple at 1 cm or less, yellow at 100 m or more. Sea and lakes hide the colours "
+                "where they are shown."},
+    SettingHelp{"view", "hardness", "", control,
+                "Which cells have hard rock (yellow) at the top of the bedrock, whatever lies on "
+                "it. It changes as erosion cuts into other layers. Not there for uniform rock. "
+                "Sea and lakes hide the colours where they are shown.",
+                "rock hardness"},
+    SettingHelp{"view", "uplift", "", control,
+                "How fast each cell rises, from 0 (purple) to the world's uplift rate (yellow). "
+                "Not there for a file saved before the map of it existed. Sea and lakes hide the "
+                "colours where they are shown."},
+    SettingHelp{"view", "area", "", control,
+                "How much land drains through each cell, by its logarithm: from one cell (purple) "
+                "to the map's largest area (yellow), never on sea. No rivers are drawn over it, "
+                "since they are the top end of its scale.",
+                "drainage area"},
     SettingHelp{"view", "rivers", "", control,
-                "Draws rivers where the drainage area is at least the river threshold, never on "
+                "Draws rivers where at least the area on the slider drains through a cell, with "
+                "the discharge of that area at the world's rain below it. Never on "
                 "sea and not over the drainage area's colours. 2D colours those cells; 3D draws "
                 "smoothed lines downstream from them on dry ground, a lake's outflow included, "
                 "wider the more water they carry (see river width; widths below about 1 m^3/s "
                 "are an extrapolation). On natural ground they are blue, darker the larger; on "
-                "the other colours white, dark blue or blue, so that they stand out."},
-    SettingHelp{"view", "river threshold", "km^2", control,
-                "The smallest drainage area drawn as a river. The panel shows the "
-                "discharge of that area at the world's rain. It changes the picture, not "
-                "the world."},
+                "the other colours white, dark blue or blue, so that they stand out. It changes "
+                "the picture, not the world."},
+    SettingHelp{"view", "sea and lakes", "", control,
+                "2D view: paint sea and lakes. Switch them off to see the ground under them. The "
+                "heights' colours then start at the lowest ground in place of sea level. The 3D "
+                "view always draws sea and lakes."},
 
     SettingHelp{"run", "play", "", control,
                 "Starts or pauses play. Steps follow one another at the chosen pace. When you "

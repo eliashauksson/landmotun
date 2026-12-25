@@ -1,7 +1,8 @@
 # The sandbox app: SDL3 window and input, Dear ImGui controls, lm_render
 # drawing. The only target that links SDL.
 add_executable(landmotun
-    app_window.cpp app_window.hpp bar.cpp bar.hpp controls.cpp controls.hpp frame_times.cpp frame_times.hpp
+    app_window.cpp app_window.hpp bar.cpp bar.hpp
+    colours.cpp colours.hpp controls.cpp controls.hpp frame_times.cpp frame_times.hpp
     forcing_panel.cpp forcing_panel.hpp
     help.cpp help.hpp main.cpp message_box.cpp message_box.hpp
     look_panel.cpp look_panel.hpp
@@ -12,7 +13,8 @@ add_executable(landmotun
     shading_check.cpp shading_check.hpp
     shading_reference.cpp shading_reference.hpp
     shading_scenes.cpp shading_scenes.hpp
-    smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_detail_checks.cpp smoke_file_checks.cpp
+    smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_colour_checks.cpp
+    smoke_detail_checks.cpp smoke_file_checks.cpp
     smoke_panel_checks.cpp smoke_place_checks.cpp smoke_view_checks.cpp smoke.hpp
     view_camera.cpp view_camera.hpp view_group.cpp view_group.hpp view_input.cpp view_input.hpp)
 target_link_libraries(landmotun PRIVATE

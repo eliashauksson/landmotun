@@ -26,6 +26,7 @@ constexpr const char* long_problem =
 // At the display's scale 1; the last one is narrow.
 constexpr std::array<ImVec2, 3> window_sizes{ImVec2(1280.0f, 800.0f), ImVec2(1600.0f, 900.0f),
                                              ImVec2(900.0f, 800.0f)};
+constexpr std::size_t narrow_size = 2;
 
 ImRect rect(const Box& box) { return {box.min, box.max}; }
 
@@ -302,8 +303,13 @@ Smoke::Verdict Smoke::check_groups_clear() {
         end_expected_error();
         return pass("at 1280 x 800, 1600 x 900 and 900 x 800");
     }
-    if (const auto problem = crowded(std::array{"bar", "top", "view", "message", "notice"})) {
+    if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
+                                                "message", "notice"})) {
         return fail(*problem);
+    }
+    if (window_size_ == narrow_size &&
+        !(controls().places.now.at("legend").min.y > controls().places.now.at("colours").max.y)) {
+        return fail("the legend does not stand below its button in the narrow window");
     }
     ++window_size_;
     return wait("the next size");
@@ -340,8 +346,8 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     if (closes != (state.open_panel == Panel::none)) {
         return fail(std::string("the panel ") + open + (closes ? " stays in 2D" : " closed"));
     }
-    std::vector<const char*> apart{"bar", "top", "view"};
-    std::vector<const char*> with_message{"bar", "top", "view", "message"};
+    std::vector<const char*> apart{"bar", "top", "view", "colours", "legend"};
+    std::vector<const char*> with_message{"bar", "top", "view", "colours", "legend", "message"};
     if (!closes) {
         apart.push_back(open);
     }
@@ -354,7 +360,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
         problem = crowded(with_message);
     }
     if (!problem && !closes) {
-        const bool narrow_help = window_size_ == 2 && state.open_panel == Panel::help;
+        const bool narrow_help = window_size_ == narrow_size && state.open_panel == Panel::help;
         const bool over = rect(state.places.now.at("message"))
                               .Overlaps(rect(state.places.now.at(open)));
         if (over != narrow_help) {

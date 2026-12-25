@@ -11,7 +11,7 @@
 // app's state, not on how anything looks.
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
-// smoke_checks.cpp, smoke_bar_checks.cpp, smoke_detail_checks.cpp,
+// smoke_checks.cpp, smoke_bar_checks.cpp, smoke_colour_checks.cpp, smoke_detail_checks.cpp,
 // smoke_file_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp and
 // smoke_view_checks.cpp; the engine and the events are in smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
@@ -181,6 +181,8 @@ private:
     Step wheel_step(float y, Seen seen);
     // Queues a drag of (dx, dy) on the map.
     void queue_drag(std::uint8_t button, float dx, float dy, Seen after = {});
+    // Opens the list of the ground's colours and clicks this entry; after runs one frame later.
+    void choose_colour(const char* control, Seen after);
     // Whether the view shown is the fitted one.
     bool whole_map_shown(ViewMode mode) const;
     Seen pan_flat_by_seen_motion();
@@ -258,6 +260,9 @@ private:
     Verdict check_key_v_to_2d();
     Verdict check_whole_map();
     Verdict check_corner_button();
+    Verdict check_colour_chosen();
+    Verdict check_rivers_and_water();
+    Verdict check_world_without_layers();
 
     std::filesystem::path folder_;
     const SmokeFrame* f_ = nullptr;  // the frame being handled
