@@ -11,8 +11,8 @@
 // app's state, not on how anything looks.
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
-// smoke_checks.cpp, smoke_bar_checks.cpp, smoke_detail_checks.cpp and
-// smoke_file_checks.cpp; the engine and the events are in
+// smoke_checks.cpp, smoke_bar_checks.cpp, smoke_detail_checks.cpp,
+// smoke_file_checks.cpp and smoke_place_checks.cpp; the engine and the events are in
 // smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`

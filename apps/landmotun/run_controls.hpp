@@ -77,7 +77,7 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
 void forcing_section(ControlsState& state);
 
 // Text in a box at the right of the window with its lower edge at bottom, in front of every
-// window. Recorded as "notice".
+// window, or behind them all while a list is open. Recorded as "notice".
 void corner_notice(const char* text, float bottom, Places& places);
 
 // To stdout; nothing if no run played.

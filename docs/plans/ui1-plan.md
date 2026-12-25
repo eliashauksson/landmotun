@@ -232,7 +232,7 @@ Unit tests (`ctest`). Expected values are worked out by hand from the rules abov
 | 8 | `message_visible`: a problem at 0 and 3600 s; good news at 0, 3.9 and 4.1 s; work at 0, 0.3, 0.5 and 60 s | yes, yes; yes, yes, no; no, no, yes, yes | leaving out the rule for problems |
 | 9 | `test_settings_help.cpp` | its rules hold with the changed entries; it finds "pace" and "step size" | removing an entry |
 
-`landmotun --smoke`, 11 new checks, 44 in all (45 as built, see the Execute notes):
+`landmotun --smoke`, 11 new checks, 44 in all (13 and 46 as built, see the Execute notes):
 
 | Check | Passes when | Broken on purpose by |
 |---|---|---|
@@ -253,7 +253,7 @@ Must not change: every other test, and what the 33 checks of today expect. Of th
 ## Done when
 
 1. `cmake --preset debug && cmake --build --preset debug && ctest --preset debug --output-on-failure`, then the same with `release` and `tsan`: all pass. ThreadSanitizer is needed because the app talks to the worker in a new way.
-2. `python3 tools/python/run_beside.py build/debug/bin/landmotun --smoke` and the same with `release`: "smoke: OK, 44 checks passed".
+2. `python3 tools/python/run_beside.py build/debug/bin/landmotun --smoke` and the same with `release`: "smoke: OK, 46 checks passed".
 3. `python3 tools/python/run_beside.py build/release/bin/landmotun --check-shading`: OK, unchanged.
 4. `--frame-times` in release: steps a second within the scatter of `main`'s.
 5. The user has looked at the app: the bar at the start size and at half the screen, the keys, a message, H and Esc, the font.
@@ -279,8 +279,8 @@ Must not change: every other test, and what the 33 checks of today expect. Of th
 Built 2026-12-25 by the `executor` in one go, before S58 was merged into this branch. Deviations, none of them to a rule:
 
 - The clock keeps room for its longest note, "playing, 10,000 yr a second", so the bar does not change its width while a world plays.
-- A step size that is refused while playing (for example one the creep cannot take) appears as the message "Step size failed: ...", and the run goes on with the old one.
-- "Other..." opens a text field that ignores commas and spaces, and not Dear ImGui's number field, which would not take "2,500". `ControlsState` has one more member for it, `other_step`.
+- Only a step size that is not above 0 is refused at once. One that the creep cannot take (over 6 million years at 100 m cells) is taken, as step 4 asks, and the step it leads to is refused: the run pauses with the message.
+- "Other..." opens a text field that takes commas and spaces as `years_text` writes them, and not Dear ImGui's number field, which would not take "2,500". `ControlsState` has one more member for it, `other_step`.
 - The help window opens at the window's top edge, so that it does not start under the bar.
 - The panel's heading over uplift and rain reads "Uplift settings".
 - Two smoke checks are stronger than planned: Space is also sent while "+" has the focus, and "the pace holds the run" removes the worker's limit before the second Play, so it sees whether Play sets it. "H hides the controls" also checks that a problem's message stays.
@@ -302,5 +302,13 @@ From the reviews (Codex, eight points; five held up):
 
 - A run's settings go to the worker before its rate. The other way round a higher rate could wake the worker for one more step of the old length. The window for this is too short for a test in the app; the worker's test now holds a run between two steps, changes both and asks for exactly one old step.
 - `SimThread::play` does nothing while an error waits for `poll`. A step size chosen in the very frame in which a step was refused would else have started the run again under the message that it is paused. This is the one change to the worker, and it has a test.
-- Typed characters are kept in their order (`note_typed_key`), and "Other..." opens with every digit of the size, so that Enter alone changes nothing. Each has a `--smoke` check, which makes 45.
+- Typed characters are kept in their order (`note_typed_key`), and "Other..." opens with every digit of the size, so that Enter alone changes nothing. Each has a `--smoke` check.
 - Not changed: a message taller than the window, which takes a path of some 3,000 characters (Esc closes it, and good news goes by itself); the full stop's check on a keyboard without a full stop, which fails either way; the pace meter, which a step size changed while paused does not clear, as it is only shown while playing and Play clears it.
+
+From the `reviewer` (seven points, all held up):
+
+- An open list is raised every frame. A message shown for the first time would else have come in front of it, since Dear ImGui puts new windows there. While a list is open, also one of the old panel, the notice is drawn behind all windows, so an open help window can hide it that long; UI 3 makes it a button with a place of its own.
+- "Other..." refuses commas that do not stand in threes, so "0,5" is no longer read as 5. `typed_years` moved to `src/session/pace.*` with a test of its own.
+- A listed step size is never refused, so the message for that went.
+- `--smoke` has two more checks than planned, "a step size typed in" and "an open list lies over the message", and its checks of the message and of what lies over what are in a file of their own, `smoke_place_checks.cpp`. They cannot see the notice, which is no window; that was checked on a picture (`out/ui1/pics/step.png`).
+- Not noted before: `Smoke::button_step` no longer sets the event's place, which Dear ImGui takes from the moves; `path_field.cpp` uses `fixed_window`; `generate_row` uses `config_problem`.

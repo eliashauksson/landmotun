@@ -309,7 +309,7 @@ Smoke::Verdict Smoke::check_step_size_playing() {
     }
 }
 
-// Enter in "Other..." without a change must not round the size.
+// "Other...": Enter without a change must not round the size, and a new one is taken.
 Smoke::Verdict Smoke::check_step_size_typed() {
     constexpr double long_number = 1234.567890123;
     ControlsState& state = controls();
