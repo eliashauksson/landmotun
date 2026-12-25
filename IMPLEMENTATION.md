@@ -1408,7 +1408,7 @@ Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decisio
 3. **The sea level** falls by 120 m over 80 kyr, rises again in 10 kyr, stays high for 10 kyr, and starts over. A run begins at high sea.
 4. **The map's edge** sinks with the ground beside it and still does not rise. Under today's rule it stays behind as a wall, up to 390 m high at 500 kyr. Hills on the edge that no river wears down stay a known limit.
 5. **On by default at the end** (S64), off until then. Saved worlds go on without sinking and with a fixed sea.
-6. **The hills beside the coast do not sink.** Four trials with sinking hills gave 0 or 1 arms of the sea of 5 km or longer (Marlborough has 6 at the same 200 m cells), a sea that grows, and in two of them one more rule.
+6. **The hills beside the coast do not sink.** Four trials with sinking hills gave 0 or 1 arms of the sea of 5 km or longer (Marlborough has 7 at the same 200 m cells), a sea that grows, and in two of them one more rule.
 7. **The coast is reported beside a real place, not asked for** (Marlborough Sounds, New Zealand). Our valleys are too narrow to drown into long bays: 20 m above the river they are 200 m wide in the median at 100 m cells, the least such cells can show, and 1000 m there.
 8. **M4e's check holds for the new default too,** all four parts, with its numbers and times.
 
@@ -1416,7 +1416,7 @@ Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decisio
 
 | | Measured on | Asked | Before M4f | Trial |
 |---|---|---|---|---|
-| 1. The sea lasts | the sea's share of the map at each high sea | from 197 kyr on 80 to 120 % of the share at 97 kyr, on each seed | 18, 25 and 12 % (500 against 100 kyr) | 95, 102 and 102 % at 497 kyr (seed 1 at 200 m cells) |
+| 1. The sea lasts | the sea's share of the map at each high sea | from 197 kyr on 80 to 120 % of the share at 97 kyr, on each seed | 18, 26 and 34 % at 497 kyr, the lowest of each seed (S60) | 95, 102 and 102 % at 497 kyr (seed 1 at 200 m cells) |
 | 2. M4e's check | as in M4e's table | all four parts, as in M4e's table | met | with floors that widen twice as fast, seeds 2 and 3 at 500 kyr: part 1 42 and 44 %, part 4 25 and 20 %. Part 2 about 5.2 and 4.6 % (5 asked), close to the limit; part 3 not measured |
 | 3. The ledger | every run of the check | closes, and `check_step.py` matches | met | not looked at |
 
@@ -1425,8 +1425,8 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
 | At high sea, 100 m cells | Marlborough | Trial, seeds 2 and 3 |
 |---|---|---|
 | Sea, % of the square | 52 | 50 and 55 |
-| Crook: the coast's length in steps of 200 m over that in steps of 6.4 km | 3.0 | 1.39 and 1.36 |
-| Arms of the sea, 5 km or longer | 7 | 0 and 0 |
+| Crook: the coast's length in steps of 200 m over that in steps of 6.4 km | 3.0 | 1.48 and 1.45 |
+| Arms of the sea, 5 km or longer | 7 | 0 and 1 |
 | River cells from 10 km² with slope and room to braid on the ground | 27 % | 0.3 and 0.5 % (5 % halfway down) |
 | Rivers per 10 km of low ground | 3.7 | 4.3 and 3.0 |
 
@@ -1451,7 +1451,7 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
 - **Tasks**
   - Move the trials' throwaway measures (`out/sinking/scripts/`: `measure_worlds.py` with the parts it takes from `q4_coast.py` and `q4_ground.py`, `crossings.py`, `valley_width.py`) into `tools/python`.
   - A study script that runs the check's worlds, or reads finished ones, and prints both tables with pass or fail. M4e's four parts come from `study_valleys.py`, whose part 3 needs a snapshot every 10 kyr.
-  - Marlborough among the squares of `compare_real_land.py`. Its four tiles are in `out/sinking/real/`, and the reader takes tiles south of the equator.
+  - Marlborough as a square of the study script's own, not among those of `compare_real_land.py`: that table's squares are 51.2 km wide and set the "real range" of earlier studies. Its four tiles are in `out/sinking/real/`.
   - The baseline in `docs/studies/s60-sea.md`: seeds 1 to 3 at 100 m, seed 1 at 50 and 200 m, seed 1 at steps of 500 and 5000 yr.
 - **Watch out for:** crook grows as cells get smaller (Marlborough 2.7 at 200 m and 3.0 at 100 m), so it is compared at equal cells only. S57's worlds can serve as the baseline if their snapshots are close enough in time.
 - **Tests:** hand-made ground for each measure: a straight coast, a round bay, an arm of known length, a basin under the sea that land cuts off.

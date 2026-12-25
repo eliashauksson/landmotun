@@ -14,7 +14,7 @@ At 1 mm a year the ground moves 1 km in a million years. A kyr is 1000 years. Hi
 - **Others prescribe both.** Nearly every model takes a map of rates that may be below 0, and one height of the sea for each step (sections 2 and 3). We do the same.
 - **Sinking makes room for sediment.** The chosen pattern lets broad low areas sink by up to 0.5 mm a year. Changing sea level exposes the river plains and floods them again. On seeds 2 and 3 the sea gained about one percentage point between the first and fifth high seas.
 - **The rivers cut faster as the sea falls.** By high sea many wide valley floors have narrowed or drowned. Doubling the widening rates brings the floors back, but puts one of two seeds just outside the limit for straight rivers.
-- **A similar area of water can hide a very different coast.** At 100 m cells we counted seven long sea arms around the Marlborough Sounds and none in either trial world.
+- **A similar area of water can hide a very different coast.** At 100 m cells we counted seven long sea arms around the Marlborough Sounds. Only one trial world had one, 5.4 km long, hanging on a single cell.
 
 ## 1 The problem
 
@@ -145,6 +145,8 @@ Crook divides shore length measured with 200 m boxes by length measured with 6.4
 | Marlborough | 52 | 3.0 | 7 (longest 40 km) | 27 | 3.7 |
 | Chosen, seed 2 | 50 | 1.39 | 0 | 0.3 | 4.3 |
 | Chosen, seed 3 | 55 | 1.36 | 0 | 0.5 | 3.0 |
+
+The trial script joined sea cells over four neighbours (simulation uses eight) and merged arms across one or two land rows. [S60](../studies/s60-sea.md) found crook 1.48 and 1.45 on chosen seeds 2 and 3, with 0 and 1 arms (5.4 km). Marlborough had 7 arms at 200 m. The four sinking-hill trials gave crook 1.60 to 1.79 and still 0 or 1 arms.
 
 Room reached about 5 % halfway through a fall at 440 kyr. Compare Crook only at equal cell sizes. Smaller cells increase it (Marlborough gives 2.7 at 200 m).
 

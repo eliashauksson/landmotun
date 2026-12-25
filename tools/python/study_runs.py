@@ -52,6 +52,20 @@ def refuse_other_case(folder: Path, config_text: str, segment_yr: int) -> str:
     return text
 
 
+def run_on(program: Path, folder: Path, start: str, years: int, name: str, said: str) -> None:
+    """Leaves FOLDER with NAME.lmsnap, YEARS after START.lmsnap there, and with what the run
+    printed in NAME.txt. If both are there it does nothing, else it prints SAID."""
+    snapshot, log = folder / f"{name}.lmsnap", folder / f"{name}.txt"
+    if snapshot.exists() and log.exists():
+        return
+    print(f"{folder.name}: {said}", flush=True)
+    part = folder / f"part-{name}.lmsnap"
+    printed = lmcli(program, "run", folder / "config.toml", "--from", folder / f"{start}.lmsnap",
+                    "--years", years, "--save", part, "--routing")  # fmt: skip
+    log.write_text(printed)
+    part.rename(snapshot)
+
+
 def run_segments(program: Path, folder: Path, config_text: str,
                  segment_yr: int = SEGMENT_YR, segments: int = SEGMENTS) -> None:  # fmt: skip
     """Leaves FOLDER with t0 to t<segments> of this config, and each segment's output.
@@ -73,16 +87,7 @@ def run_segments(program: Path, folder: Path, config_text: str,
         lmcli(program, "route", config, "--save", folder / "part.lmsnap", "--routing")
         (folder / "part.lmsnap").rename(start)
     for i in range(1, segments + 1):
-        snapshot, log = folder / f"t{i}.lmsnap", folder / f"t{i}.txt"
-        if snapshot.exists() and log.exists():
-            continue
-        print(f"{folder.name}: segment {i} of {segments}", flush=True)
-        printed = lmcli(
-            program, "run", config, "--from", folder / f"t{i - 1}.lmsnap",
-            "--years", segment_yr, "--save", folder / "part.lmsnap", "--routing",
-        )  # fmt: skip
-        log.write_text(printed)
-        (folder / "part.lmsnap").rename(snapshot)
+        run_on(program, folder, f"t{i - 1}", segment_yr, f"t{i}", f"segment {i} of {segments}")
 
 
 def printed_number(text: str, pattern: str, where: Path) -> float:

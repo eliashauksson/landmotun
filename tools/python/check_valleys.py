@@ -1,7 +1,7 @@
 """Checks the measures of landform_valleys.py, and the straight reaches that M4e's
 check counts, on hand-made valleys whose floors, directions and slopes are known, with
-and without floors that a world stores, and on hand-made lakes with dams. Also the
-steady river of accuracy_cells.py. Exits 1 and names each case that is off.
+and without floors that a world stores, and on hand-made lakes with dams, and the widths of
+valleys. Also the steady river of accuracy_cells.py. Exits 1 and names each case that is off.
 
 usage: check_valleys.py [--lmcli build/release/bin/lmcli]
            [--config configs/default.toml] [--out out/valleys]
@@ -14,6 +14,7 @@ Only cells more than EDGE cells from the map's edge count.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import math
 from pathlib import Path
 from types import SimpleNamespace
@@ -44,6 +45,7 @@ from landform_valleys import (
     stored_floors,
     unevenness,
     valley_rivers,
+    valley_widths,
     water_measures,
 )
 from study_plains import classify
@@ -94,16 +96,17 @@ def valley(dx: float, degrees: float, along: float, wall: float, floor=0.0, acro
 
 
 def routed(args, name: str, dx: float, heights: np.ndarray):
-    """The routed cells of a height grid, with a mask of those that count."""
+    """The routed cells of a square height grid, with a mask of those that count."""
+    n = heights.shape[0]
     text = args.config.read_text()
-    for key, value in (("width_m", N * dx), ("nx", N), ("ny", N)):
+    for key, value in (("width_m", n * dx), ("nx", n), ("ny", n)):
         text = replace_key(text, key, f"{value}")
     config, grid, snapshot = (args.out / f"{name}.{end}" for end in ("toml", "f64", "lmsnap"))
     config.write_text(text)
     heights.astype("<f8").tofile(grid)
     lmcli(args.lmcli, "route", config, "--heights", grid, "--save", snapshot, "--routing")
-    j, i = np.divmod(np.arange(N * N), N)
-    return cells_of(snapshot), (np.minimum(i, j) > EDGE) & (np.maximum(i, j) < N - 1 - EDGE)
+    j, i = np.divmod(np.arange(n * n), n)
+    return cells_of(snapshot), (np.minimum(i, j) > EDGE) & (np.maximum(i, j) < n - 1 - EDGE)
 
 
 def check_floors(args) -> None:
@@ -391,6 +394,60 @@ def check_unevenness(args) -> None:
         expect(f"{name} floor: 90th over 10th percentile of its width", got["p50"], low, high)
 
 
+def wide_valley(args, name: str, degrees: float, along: float, wall: float):
+    """The cells of a valley without a floor, with no rivers near the map's edge, and its
+    rivers of 20 to 300 km2."""
+    cells, inner = routed(args, name, 100.0, valley(100.0, degrees, along, wall))
+    area = cells[1]["drainage_area_m2"]
+    area[~inner] = 0.0
+    return cells, (area >= 2e7) & (area <= 3e8)
+
+
+def check_widths(args) -> None:
+    # Whole cells, and a river cell's mean height is over the valley's lowest line.
+    def expect_width(case: str, got, up: float, wall: float) -> None:
+        want = 2.0 * up / wall
+        expect(f"{case}: width {up} m up, m", got[up][0], want - 100.0, want + 300.0)
+
+    for degrees in (45, 0):
+        case = f"walls of 0.03 at {degrees} degrees"
+        cells, river = wide_valley(args, f"width-{degrees}", degrees, 0.01, 0.03)
+        expect(f"{case}: river cells", river.sum(), 20, N * N)
+        got = valley_widths(cells)
+        for up in got:
+            expect_width(case, got, up, 0.03)
+
+    # Which river cells count, on the last of these.
+    snapshot, fields, z, receiver, base, lake = cells
+    before, area = got, fields["drainage_area_m2"]
+    for km2, counts in ((19, False), (21, True), (299, True), (301, False)):
+        fields["drainage_area_m2"] = np.where(river, km2 * 1e6, area)
+        got = valley_widths(cells)
+        good = got == before if counts else np.isnan(list(got.values())).all()
+        expect(f"widths: rivers of {km2} km2 {'' if counts else 'do not '}count", good, 1, 1)
+    fields["drainage_area_m2"] = area
+    for name, changed in (
+        ("under a lake", (snapshot, fields, z, receiver, base, lake | river)),
+        ("at 0 m", (snapshot, fields, np.where(river, 0.0, z), receiver, base, lake)),
+    ):
+        got = valley_widths(changed)
+        expect(f"widths: rivers {name} do not count", np.isnan(list(got.values())).all(), 1, 1)
+
+    case = "walls of 0.01"
+    cells, river = wide_valley(args, "width-gentle", 0, 0.003, 0.01)
+    expect(f"{case}: river cells", river.sum(), 20, N * N)
+    got = valley_widths(cells)
+    for up in (20, 40):
+        expect_width(case, got, up, 0.01)
+    expect(f"{case}: open 80 m up, %", got[80][1], 100, 100)
+    expect(f"{case}: no width 80 m up", math.isnan(got[80][0]), 1, 1)
+    # The same cells, so large that the farther side 40 m up is just over 5 km away.
+    farther = math.ceil(got[40][0] / 200.0)
+    large = dataclasses.replace(cells[0], dx_m=5000.0 / (farther - 0.4))
+    got = valley_widths((large, *cells[1:]))
+    expect(f"{case}: open 40 m up if that is over 5 km away, %", got[40][1], 100, 100)
+
+
 def check_water() -> None:
     """A lake on a 40 x 40 map with sea around it, with dry cells in it."""
     n, dx = 40, 100.0
@@ -430,6 +487,7 @@ def main() -> None:
     check_floors(args)
     check_room()
     check_water()
+    check_widths(args)
     check_straight(args)
     check_part_2(args)
     check_steady_cut()
