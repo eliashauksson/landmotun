@@ -1,6 +1,6 @@
 # Conventions (later steps depend on these)
 
-Moved out of `STATUS.md` on 2026-12-06 so that a session reads only the groups its step touches. `CLAUDE.md` says how they are used: name the ones a step touches in the first message, update them in check 7, tidy them in buffer steps. Rules that a test enforces should shrink to a pointer to that test; rules that belong to one piece of code should live in its header.
+Moved out of `STATUS.md` on 2026-12-06 so that a session reads only the groups its step touches. The skills `step` and `buffer-step` say how they are used: name the ones a step touches in the first message, update them in check 7, tidy them in buffer steps. Rules that a test enforces should shrink to a pointer to that test; rules that belong to one piece of code should live in its header.
 
 ## Frozen definitions, water and routing (`src/sim`)
 
