@@ -1,5 +1,6 @@
 #include "session/legend.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <format>
@@ -45,11 +46,12 @@ std::vector<std::string> thicknesses() {
 
 Legend legend_of(GroundColour colour, const LegendInput& input) {
     switch (colour) {
-        case GroundColour::natural:
+        case GroundColour::natural: {
+            const double low = input.from_sea_level ? sea_level_m : input.heights_m.low;
+            // Not below it on a map that lies under the sea.
             return {.height = true,
-                    .labels = {whole_metres(input.from_sea_level ? sea_level_m
-                                                                 : input.heights_m.low),
-                               whole_metres(input.heights_m.high)}};
+                    .labels = {whole_metres(low), whole_metres(std::max(input.heights_m.high, low))}};
+        }
         case GroundColour::area: {
             // Logarithmic as well: the middle is the geometric mean.
             const double middle = std::sqrt(input.areas_m2.low * input.areas_m2.high);
