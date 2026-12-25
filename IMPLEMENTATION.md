@@ -1416,7 +1416,7 @@ Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decisio
 
 | | Measured on | Asked | Before M4f | Trial |
 |---|---|---|---|---|
-| 1. The sea lasts | the sea's share of the map at each high sea | from 197 kyr on 80 to 120 % of the share at 97 kyr, on each seed | 18, 25 and 12 % (500 against 100 kyr) | 95, 102 and 102 % at 497 kyr (seed 1 at 200 m cells) |
+| 1. The sea lasts | the sea's share of the map at each high sea | from 197 kyr on 80 to 120 % of the share at 97 kyr, on each seed | 18, 26 and 34 % at 497 kyr, the lowest of each seed (S60) | 95, 102 and 102 % at 497 kyr (seed 1 at 200 m cells) |
 | 2. M4e's check | as in M4e's table | all four parts, as in M4e's table | met | with floors that widen twice as fast, seeds 2 and 3 at 500 kyr: part 1 42 and 44 %, part 4 25 and 20 %. Part 2 about 5.2 and 4.6 % (5 asked), close to the limit; part 3 not measured |
 | 3. The ledger | every run of the check | closes, and `check_step.py` matches | met | not looked at |
 

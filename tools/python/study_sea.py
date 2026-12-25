@@ -14,7 +14,9 @@ h<kyr>.lmsnap; the world itself goes on from its own snapshot.
   1  the sea lasts  at each later high sea the sea has 80 to 120 % of the share of the map
                     that it has at the first
   2  M4e's check    the four parts of study_valleys.py
-  3  the ledger     every run's residual is within its rounding limit. That check_step.py
+  3  the ledger     every run's residual is within its rounding limit. A run over it fails
+                    in lmcli and stops this command, without tables: that is the part's
+                    "fail", and the row says how close the others came. That check_step.py
                     matches is the other half of this part; ctest runs it
 
 Beside it, neither pass nor fail: the coast, the rivers and the valleys at the last high sea

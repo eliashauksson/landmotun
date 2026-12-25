@@ -216,3 +216,9 @@ Must not change: every test there is now, `check_valleys.py`'s cases included. N
 2. The valley widths look at most 5 km far at every cell size; before, 5040 m at 120 m cells. At 50, 100 and 200 m nothing changes. A new case in test 13.
 3. With `--spread` the tables beside Marlborough hold all worlds of a cell size, the check's too.
 4. Tests 6, 9 and 10 are sharper: one row of land between the arms at 200 m cells, a sea that is lost only at 497 kyr, and a `t` log over the limit beside `h` logs under it.
+
+**After the `reviewer`** (four findings, all held up)
+1. Part 3 cannot print "fail": `lmcli` refuses a run whose ledger does not close, so the command stops there without tables. That stays, as no such world should be measured; the header and the study say so.
+2. The test of the ledger did not have the case that note 4 above names; now it has.
+3. The study said that rivers lie as close together as in the Sounds in all three worlds; seed 1's lie closer. Its side runs take 4.7 GB, not 4.4.
+4. `STATUS.md` and `HISTORY.md` are written once the user has approved the step.

@@ -162,7 +162,7 @@ def check_ledger() -> None:
         folder = Path(made)
         # Each larger than the ones before it.
         for name, ratio, want in (("t1", 0.2, "pass"), ("h97", 0.9, "pass"),
-                                  ("h197", 1.1, "fail"), ("t2", 1.3, "fail")):  # fmt: skip
+                                  ("t2", 1.05, "fail"), ("h197", 1.1, "fail")):  # fmt: skip
             (folder / f"{name}.txt").write_text(
                 f"  rounding limit           0.00462  (OK)\n  |residual| / limit       {ratio}\n"
             )
