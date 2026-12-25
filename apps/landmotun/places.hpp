@@ -45,6 +45,7 @@ struct Places {
 void app_style(float scale);
 
 bool narrow_window();  // less than 75 font sizes wide
+float font_sizes(float count);
 float place_gap();     // 0.8 font sizes: from the window's edge and between groups
 
 // Where this group or control was in the last frame; nothing if it was not drawn.
@@ -67,7 +68,8 @@ void mark(Places& places, const char* name);         // the last item drawn
 void mark_window(Places& places, const char* name);  // the window being drawn
 
 float small_button_width(const char* label);
-// Goes on in the last item's line, for an item of this width at the line's right end.
+// Goes on in the last item's line, for an item of this width at the line's right end, or beside
+// the last one if there is no more room.
 void at_right_end(float width);
 // A button that is lit while it stands for what is chosen or open. Returns whether it was
 // pressed.
@@ -75,8 +77,7 @@ bool lit_button(const char* label, bool lit, ImVec2 size);
 
 // A list that looks like a button of this width and shows this text. True while it is open;
 // then call ImGui::EndCombo.
-bool begin_list(const char* id, const std::string& shown, float width,
-                ImGuiComboFlags flags = ImGuiComboFlags_None);
+bool begin_list(const char* id, const std::string& shown, float width);
 
 // The small x at the right end of the last item's line, recorded as "<name>/close". Returns
 // whether it was pressed.

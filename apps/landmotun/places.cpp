@@ -1,5 +1,6 @@
 #include "places.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cfloat>
 #include <cmath>
@@ -54,6 +55,8 @@ void app_style(float scale) {
     colours[ImGuiCol_Text] = rgb(228, 232, 238);
     colours[ImGuiCol_TextDisabled] = rgb(147, 160, 175);
 }
+
+float font_sizes(float count) { return count * ImGui::GetFontSize(); }
 
 bool narrow_window() {
     return ImGui::GetMainViewport()->WorkSize.x < narrow_below * ImGui::GetFontSize();
@@ -113,7 +116,8 @@ float small_button_width(const char* label) {
 
 void at_right_end(float width) {
     ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width);
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
+                         std::max(ImGui::GetContentRegionAvail().x - width, 0.0f));
 }
 
 bool lit_button(const char* label, bool lit, ImVec2 size) {
@@ -127,12 +131,12 @@ bool lit_button(const char* label, bool lit, ImVec2 size) {
     return pressed;
 }
 
-bool begin_list(const char* id, const std::string& shown, float width, ImGuiComboFlags flags) {
+bool begin_list(const char* id, const std::string& shown, float width) {
     ImGui::PushStyleColor(ImGuiCol_FrameBg, ImGui::GetStyleColorVec4(ImGuiCol_Button));
     ImGui::PushStyleColor(ImGuiCol_FrameBgHovered,
                           ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
     ImGui::SetNextItemWidth(width);
-    const bool open = ImGui::BeginCombo(id, shown.c_str(), flags);
+    const bool open = ImGui::BeginCombo(id, shown.c_str(), ImGuiComboFlags_HeightLargest);
     ImGui::PopStyleColor(2);
     return open;
 }

@@ -347,13 +347,13 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
         return fail(std::string("the panel ") + open + (closes ? " stays in 2D" : " closed"));
     }
     std::vector<const char*> apart{"bar", "top", "view", "colours", "legend"};
-    std::vector<const char*> with_message{"bar", "top", "view", "colours", "legend", "message"};
-    if (!closes) {
-        apart.push_back(open);
-    }
     if (!flat) {
         apart.push_back("notice");
-        with_message.push_back("notice");
+    }
+    std::vector<const char*> with_message = apart;
+    with_message.push_back("message");
+    if (!closes) {
+        apart.push_back(open);
     }
     std::optional<std::string> problem = crowded(apart);
     if (!problem) {

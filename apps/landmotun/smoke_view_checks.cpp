@@ -25,11 +25,6 @@ bool nearly(const lm::View2D& a, const lm::View2D& b) {
            nearly(a.metres_per_pixel, b.metres_per_pixel);
 }
 
-// In the order of lm::ground_colours.
-constexpr std::array colour_entries{"colours/natural", "colours/area", "colours/uplift",
-                                    "colours/sediment", "colours/hardness"};
-static_assert(colour_entries.size() == lm::ground_colours.size());
-
 }  // namespace
 
 void Smoke::queue_drag(std::uint8_t button, float dx, float dy, Seen after) {
@@ -342,8 +337,7 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
         if (run.playing || !run.idle || !views().drawn.detail.settled()) {
             return wait("the run to stand still and the tiles to settle");
         }
-        choose_colour(colour_entries[screenshots_.size()],
-                      expect([this] {
+        choose_colour(lm::ground_colours[screenshots_.size()], expect([this] {
                           return f_->map.ground_colour() ==
                                  lm::ground_colours[screenshots_.size()];
                       }, "the entry did not colour the ground"));

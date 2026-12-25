@@ -16,7 +16,6 @@
 
 #include "core/terrain_lod.hpp"
 #include "core/units.hpp"
-#include "help.hpp"
 #include "io/config.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
@@ -35,7 +34,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// In font sizes, like input_width.
+// In font sizes.
 constexpr float path_width = 24.0f;
 constexpr float text_width = 30.0f;
 
@@ -90,11 +89,6 @@ void lakes_line(const lm::MapData& map) {
         ImGui::Text("lakes: %zu cells, %.4g km2, up to %.1f m deep", map.lakes.cells,
                     map.lakes.area_m2 / 1e6, map.lakes.max_depth_m);
     }
-}
-
-// Whether the shown world has what a ground colour shows, on the GPU.
-bool ground_available(const lm::MapRenderer& renderer, lm::GroundColour ground) {
-    return ground == lm::GroundColour::natural || renderer.ground_texture(ground) != 0;
 }
 
 // What the 3D view draws the ground from: always two lines.
@@ -348,9 +342,7 @@ void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& nex
     upload_map(renderer, next);
     // A ground colour the new map lacks goes back to natural: a world without an uplift map or
     // rock layers, or no room on the GPU.
-    if (!ground_available(renderer, renderer.ground_colour())) {
-        renderer.set_ground_colour(lm::GroundColour::natural);
-    }
+    renderer.set_ground_colour(renderer.drawn_layers().ground);
     state.map = std::move(next);
 }
 
@@ -428,9 +420,8 @@ void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportP
 void controls_panel(ControlsState& state, const lm::MapRenderer& renderer, const ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer) {
     const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-    // Below the button and its legend, wherever that stands.
-    const float top =
-        std::max(edge_below(state.places, "colours"), edge_below(state.places, "legend"));
+    // Below the legend, which is as high as the button beside it or stands below that.
+    const float top = edge_below(state.places, "legend");
     ImGui::SetNextWindowPos(ImVec2(main_viewport->WorkPos.x + place_gap(), top));
     // It ends above the bar; it scrolls instead.
     const float height = edge_above(state.places, "bar") - top;

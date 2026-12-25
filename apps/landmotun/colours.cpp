@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <optional>
 #include <string>
 
 #include <imgui.h>
@@ -24,13 +25,12 @@ namespace {
 constexpr float sample_width = 1.2f;
 constexpr float sample_height = 0.8f;
 constexpr float sample_space = 0.5f;  // beside it
-constexpr float reason_space = 1.0f;
 constexpr float slider_width = 15.0f;
 constexpr float legend_width = 15.0f;
 constexpr float bar_height = 0.5f;
 constexpr float legend_text = 0.85f;  // of the font
 
-constexpr const char* no_room = "no room on the graphics card";
+constexpr const char* no_room = "graphics card memory is full";
 
 struct GroundChoice {
     lm::GroundColour colour;
@@ -47,11 +47,12 @@ constexpr std::array choices{
 };
 static_assert(choices.size() == lm::ground_colours.size());
 
+// Of rock, in the legend's order.
+constexpr std::array hard_and_soft{lm::area_ramp.back(), lm::area_ramp.front()};
+
 const GroundChoice& choice_of(lm::GroundColour colour) {
     return *std::ranges::find(choices, colour, &GroundChoice::colour);
 }
-
-float font_sizes(float count) { return count * ImGui::GetFontSize(); }
 
 // Where a name begins, after its sample.
 float name_at() { return font_sizes(sample_width + sample_space); }
@@ -85,15 +86,15 @@ void edge(ImDrawList& draw, const Box& box) {
     draw.AddRect(box.min, box.max, ImGui::GetColorU32(ImGuiCol_Border));
 }
 
-// A small picture of a ground colour's scale, in the middle of a line of this height.
-void sample(ImDrawList& draw, lm::GroundColour colour, ImVec2 at, float line_height) {
-    const float top = at.y + 0.5f * (line_height - font_sizes(sample_height));
+// A small picture of a ground colour's scale, in the middle of a line of text.
+void sample(ImDrawList& draw, lm::GroundColour colour, ImVec2 at) {
+    const float top = at.y + 0.5f * font_sizes(1.0f - sample_height);
     const Box box{{at.x, top},
                   {at.x + font_sizes(sample_width), top + font_sizes(sample_height)}};
     if (colour == lm::GroundColour::hardness) {
         const float middle = 0.5f * (box.min.x + box.max.x);
-        draw.AddRectFilled(box.min, ImVec2(middle, box.max.y), colour_u32(lm::area_ramp.front()));
-        draw.AddRectFilled(ImVec2(middle, box.min.y), box.max, colour_u32(lm::area_ramp.back()));
+        draw.AddRectFilled(box.min, ImVec2(middle, box.max.y), colour_u32(hard_and_soft[0]));
+        draw.AddRectFilled(ImVec2(middle, box.min.y), box.max, colour_u32(hard_and_soft[1]));
     } else {
         gradient(draw, box,
                  colour == lm::GroundColour::natural ? lm::height_ramp : lm::area_ramp);
@@ -104,23 +105,24 @@ void sample(ImDrawList& draw, lm::GroundColour colour, ImVec2 at, float line_hei
 // Why this colour cannot be shown, or nullptr if it can.
 const char* missing(const lm::MapRenderer& renderer, const lm::World& world,
                     lm::GroundColour colour) {
+    if (colour == lm::GroundColour::natural || renderer.ground_texture(colour) != 0) {
+        return nullptr;
+    }
     if (colour == lm::GroundColour::uplift && world.uplift_factor.empty()) {
         return "this world has none";
     }
     if (colour == lm::GroundColour::hardness && world.geology.uniform()) {
         return "the rock is uniform";
     }
-    return colour == lm::GroundColour::natural || renderer.ground_texture(colour) != 0 ? nullptr
-                                                                                        : no_room;
+    return no_room;
 }
 
-// At the right end of the line of a control that is grey: why. If the list is too narrow for
-// it, beside the control, which widens the list.
-void reason(const char* text) {
-    ImGui::SameLine(0.0f, font_sizes(reason_space));
-    const float left = ImGui::GetContentRegionAvail().x - ImGui::CalcTextSize(text).x;
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + std::max(left, 0.0f));
-    ImGui::TextDisabled("%s", text);
+// At the right end of the line of a control that is grey: why. Nothing for one that is not.
+void reason(const char* why_not) {
+    if (why_not != nullptr) {
+        at_right_end(ImGui::CalcTextSize(why_not).x);
+        ImGui::TextDisabled("%s", why_not);
+    }
 }
 
 void ground_rows(ControlsState& state, lm::MapRenderer& renderer) {
@@ -136,13 +138,11 @@ void ground_rows(ControlsState& state, lm::MapRenderer& renderer) {
         }
         mark(state.places, (std::string("colours/") + choice.key).c_str());
         explain("view", choice.key);
-        sample(*ImGui::GetWindowDrawList(), choice.colour, at, ImGui::GetFontSize());
+        sample(*ImGui::GetWindowDrawList(), choice.colour, at);
         ImGui::SameLine(left + name_at());
         ImGui::TextUnformatted(choice.name);
         ImGui::EndDisabled();
-        if (why_not != nullptr) {
-            reason(why_not);
-        }
+        reason(why_not);
     }
 }
 
@@ -150,17 +150,17 @@ void ground_rows(ControlsState& state, lm::MapRenderer& renderer) {
 // map's largest area, with the discharge that area has. Two digits, so that the text says
 // what is drawn.
 void smallest_river_rows(ControlsState& state, lm::MapRenderer& renderer) {
-    const double cell_km2 = renderer.extent().dx * renderer.extent().dx / 1e6;
-    const double largest_km2 = renderer.max_drainage_area_m2() / 1e6;
-    double smallest_km2 = renderer.river_threshold_m2() / 1e6;
+    // In m^2: Dear ImGui's logarithmic scale does not go below 0.001.
+    const double cell_m2 = renderer.extent().dx * renderer.extent().dx;
+    const double largest_m2 = renderer.max_drainage_area_m2();
+    double smallest_m2 = renderer.river_threshold_m2();
     ImGui::SetNextItemWidth(font_sizes(slider_width));
-    if (ImGui::SliderScalar("##smallest river", ImGuiDataType_Double, &smallest_km2, &cell_km2,
-                            &largest_km2, "",
+    if (ImGui::SliderScalar("##smallest river", ImGuiDataType_Double, &smallest_m2, &cell_m2,
+                            &largest_m2, "",
                             ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp) &&
-        smallest_km2 > 0.0) {
+        smallest_m2 > 0.0) {
         // No more than the largest, or the right end could show no river.
-        renderer.set_river_threshold_m2(
-            std::min(lm::two_digits(smallest_km2), largest_km2) * 1e6);
+        renderer.set_river_threshold_m2(std::min(lm::two_digits(smallest_m2), largest_m2));
     }
     mark(state.places, "colours/smallest river");
     explain("view", "rivers");
@@ -186,9 +186,7 @@ void river_rows(ControlsState& state, lm::MapRenderer& renderer) {
     mark(state.places, "colours/rivers");
     explain("view", "rivers");
     ImGui::EndDisabled();
-    if (why_not != nullptr) {
-        reason(why_not);
-    }
+    reason(why_not);
     ImGui::BeginDisabled(why_not != nullptr);
     if (renderer.show_rivers()) {
         smallest_river_rows(state, renderer);
@@ -208,9 +206,7 @@ void water_row(ControlsState& state, lm::MapRenderer& renderer, bool flat) {
     mark(state.places, "colours/water");
     explain("view", "sea and lakes");
     ImGui::EndDisabled();
-    if (why_not != nullptr) {
-        reason(why_not);
-    }
+    reason(why_not);
 }
 
 void colour_button(ControlsState& state, lm::MapRenderer& renderer, bool flat) {
@@ -218,7 +214,7 @@ void colour_button(ControlsState& state, lm::MapRenderer& renderer, bool flat) {
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
     // As wide as the widest name, so that the legend stays where it is. The arrow is a square.
     const float width = pad.x + name_at() + widest_name() + pad.x + ImGui::GetFrameHeight();
-    if (begin_list("##colours", "", width, ImGuiComboFlags_HeightLargest)) {
+    if (begin_list("##colours", "", width)) {
         ground_rows(state, renderer);
         ImGui::Separator();
         river_rows(state, renderer);
@@ -230,7 +226,7 @@ void colour_button(ControlsState& state, lm::MapRenderer& renderer, bool flat) {
     const GroundChoice& chosen = choice_of(renderer.ground_colour());
     explain("view", chosen.key);
     const ImVec2 at(ImGui::GetItemRectMin().x + pad.x, ImGui::GetItemRectMin().y + pad.y);
-    sample(draw, chosen.colour, at, ImGui::GetFontSize());
+    sample(draw, chosen.colour, at);
     draw.AddText(ImVec2(at.x + name_at(), at.y), ImGui::GetColorU32(ImGuiCol_Text), chosen.name);
     state.colour_shown = chosen.name;
 }
@@ -246,14 +242,13 @@ lm::Legend shown_legend(const ControlsState& state, const lm::MapRenderer& rende
 
 // A square of each colour with its name.
 void two_kinds(ImDrawList& draw, const Box& box, const lm::Legend& legend) {
-    const std::array colours{lm::area_ramp.back(), lm::area_ramp.front()};
     const float side = font_sizes(sample_height);
     const float middle = 0.5f * (box.min.y + box.max.y);
-    for (std::size_t k = 0; k < colours.size(); ++k) {
+    for (std::size_t k = 0; k < hard_and_soft.size(); ++k) {
         const float left =
             box.min.x + 0.5f * static_cast<float>(k) * (box.max.x - box.min.x);
         const Box square{{left, middle - 0.5f * side}, {left + side, middle + 0.5f * side}};
-        draw.AddRectFilled(square.min, square.max, colour_u32(colours[k]));
+        draw.AddRectFilled(square.min, square.max, colour_u32(hard_and_soft[k]));
         edge(draw, square);
         draw.AddText(ImVec2(left + side + font_sizes(sample_space),
                             middle - 0.5f * ImGui::GetFontSize()),
@@ -281,6 +276,8 @@ void bar_with_values(ImDrawList& draw, const Box& box, const lm::Legend& legend)
 }
 
 }  // namespace
+
+const char* colour_key(lm::GroundColour colour) { return choice_of(colour).key; }
 
 void colour_group(ControlsState& state, lm::MapRenderer& renderer, const ViewState& views) {
     const bool flat = views.mode == ViewMode::map_2d;

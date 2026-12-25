@@ -36,13 +36,13 @@
 // take only a share of the hillshade (ground_light_share). The 3D view reads the same textures
 // (THE GROUND'S COLOUR, core/view3d.hpp).
 // UPLIFT: the world's uplift map (sim/uplift.hpp) from 0 to 1. There is none if the world has no
-// map (a file saved before S31) or the GPU cannot hold it (has_uplift_overlay).
+// map (a file saved before S31) or the GPU cannot hold it.
 // SEDIMENT: the logarithm of the sediment's thickness from sediment_scale_low_m, and anything
 // thinner, to sediment_scale_high_m, and anything thicker. If the GPU cannot hold it, there is
-// no such colour (has_sediment_overlay) and no tint in 3D.
+// no such colour and no tint in 3D.
 // HARDNESS: the rock under every cell, sediment on it or not: yellow where the rock at the
 // bedrock's surface is hard (a k factor below 1, sim/geology.hpp), purple where not. There is
-// none on uniform rock or if the GPU cannot hold it (has_hardness_overlay).
+// none on uniform rock or if the GPU cannot hold it.
 //
 // The 3D view draws rivers as lines from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
@@ -119,9 +119,6 @@ public:
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
     bool has_drainage_overlay() const { return area_texture_ != 0; }
-    bool has_uplift_overlay() const { return uplift_texture_ != 0; }
-    bool has_sediment_overlay() const { return sediment_texture_ != 0; }
-    bool has_hardness_overlay() const { return hardness_texture_ != 0; }
 
     // What to show: at first natural ground with water, and rivers from 1 km^2. All four
     // are kept across uploads. A change that alters the picture rebuilds the

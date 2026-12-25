@@ -29,8 +29,6 @@ constexpr float remark_at = 6.2f;
 constexpr float other_width = 7.0f;
 constexpr float clock_size = 1.25f;
 
-float font_sizes(float count) { return count * ImGui::GetFontSize(); }
-
 // Of the entries of lm::step_sizes_yr (docs/studies/s57-values.md; README, "Choosing a cell
 // size and time step").
 constexpr std::array step_remarks{"slower, nearly the same land", "the usual one",

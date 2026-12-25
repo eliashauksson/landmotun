@@ -6,6 +6,8 @@
 #include <utility>
 #include <vector>
 
+#include "colours.hpp"
+
 // The smoke run's checks of the button for the ground's colours, its list and the legend.
 
 namespace {
@@ -15,12 +17,17 @@ const std::vector<std::string> sediment_values{"1 cm", "10 cm", "1 m", "10 m", "
 
 }  // namespace
 
-void Smoke::choose_colour(const char* control, Seen after) {
-    click_control(button);
-    queue_frame(expect([this] { return controls().list_was_open; },
-                       "the button did not open its list"));
-    click_control(control);
-    queue_frame(std::move(after));
+void Smoke::choose_colour(lm::GroundColour colour, Seen after) {
+    click_control(button, expect([this] { return controls().list_was_open; },
+                                 "the button did not open its list"));
+    click_control((std::string("colours/") + colour_key(colour)).c_str(), std::move(after));
+}
+
+Smoke::Seen Smoke::natural_shown(std::string otherwise) {
+    return expect([this] {
+        return f_->map.ground_colour() == lm::GroundColour::natural &&
+               controls().colour_shown == "Natural";
+    }, std::move(otherwise));
 }
 
 // From 2D, and back to it.
@@ -41,7 +48,7 @@ Smoke::Verdict Smoke::check_colour_chosen() {
             return views().mode == mode ? std::nullopt
                                         : std::optional<std::string>("V did not switch the view");
         });
-        choose_colour("colours/sediment", [this, mode, where]() -> std::optional<std::string> {
+        choose_colour(lm::GroundColour::sediment, [this, mode, where]() -> std::optional<std::string> {
             const ControlsState& state = controls();
             const lm::MapRenderer& shown = f_->map;
             if (shown.ground_colour() != lm::GroundColour::sediment) {
@@ -62,10 +69,8 @@ Smoke::Verdict Smoke::check_colour_chosen() {
             }
             return std::nullopt;
         });
-        choose_colour("colours/natural", expect([this] {
-                          return f_->map.ground_colour() == lm::GroundColour::natural &&
-                                 controls().colour_shown == "Natural";
-                      }, "\"Natural\" did not bring the natural ground back" + where));
+        choose_colour(lm::GroundColour::natural,
+                      natural_shown("\"Natural\" did not bring the natural ground back" + where));
         press(SDLK_V, SDL_SCANCODE_V);
     }
     phase_ = 1;
@@ -80,19 +85,18 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
         return pass(counts_);
     }
     kept_value_ = map.river_threshold_m2();
-    const auto click_and_wait = [this](const char* control, Seen after) {
-        click_control(control);
-        queue_frame(std::move(after));
-    };
-    const auto rivers_are = [this](bool on, const char* otherwise) {
-        return expect([this, on] { return f_->map.show_rivers() == on; }, otherwise);
+    if (std::abs(map.min_elevation_m()) < 1.0) {
+        return fail("the lowest ground is at sea level; the script is void");
+    }
+    const auto rivers_shown = [this](const char* otherwise) {
+        return expect([this] { return f_->map.show_rivers(); }, otherwise);
     };
     click_control(button);
-    click_and_wait("colours/rivers", rivers_are(false, "the box did not switch the rivers off"));
-    queue_frame(expect([this] { return !drawn("colours/smallest river"); },
-                       "the slider stays without rivers"));
-    click_and_wait("colours/rivers", rivers_are(true, "the box did not switch the rivers on"));
-    click_and_wait("colours/smallest river", [this]() -> std::optional<std::string> {
+    click_control("colours/rivers", expect([this] {
+                       return !f_->map.show_rivers() && !drawn("colours/smallest river");
+                   }, "the box did not switch the rivers off, or the slider stays without them"));
+    click_control("colours/rivers", rivers_shown("the box did not switch the rivers on"));
+    click_control("colours/smallest river", [this]() -> std::optional<std::string> {
         // The middle of a logarithmic scale is the geometric mean, to the width of a pixel or two.
         const double cell_m2 = f_->map.extent().dx * f_->map.extent().dx;
         const double middle = std::sqrt(cell_m2 * f_->map.max_drainage_area_m2());
@@ -109,25 +113,23 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
             return f_->map.show_water() == on && from_sea == on;
         }, otherwise);
     };
-    queue_frame(expect([this] { return std::abs(f_->map.min_elevation_m()) >= 1.0; },
-                       "the lowest ground is at sea level; the script is void"));
-    click_and_wait("colours/water",
+    click_control("colours/water",
                    water_is(false, "the box did not switch the water and the legend's 0 m off"));
-    click_and_wait("colours/water", water_is(true, "the box did not switch the water on"));
+    click_control("colours/water", water_is(true, "the box did not switch the water on"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
 
-    choose_colour("colours/area", expect([this] {
+    choose_colour(lm::GroundColour::area, expect([this] {
                       return f_->map.ground_colour() == lm::GroundColour::area;
                   }, "\"Drainage area\" did not colour the ground"));
     click_control(button);
-    click_and_wait("colours/rivers",
-                   rivers_are(true, "the rivers' box is not grey over the drainage area"));
+    click_control("colours/rivers",
+                   rivers_shown("the rivers' box is not grey over the drainage area"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
-    choose_colour("colours/natural", {});
+    choose_colour(lm::GroundColour::natural, {});
 
     press(SDLK_V, SDL_SCANCODE_V);
     click_control(button);
-    click_and_wait("colours/water", expect([this] {
+    click_control("colours/water", expect([this] {
                        return views().mode == ViewMode::terrain_3d && f_->map.show_water();
                    }, "the water's box is not grey in 3D"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
@@ -141,7 +143,7 @@ Smoke::Verdict Smoke::check_world_without_layers() {
     ControlsState& state = controls();
     switch (phase_) {
         case 0:
-            choose_colour("colours/hardness", expect([this] {
+            choose_colour(lm::GroundColour::hardness, expect([this] {
                               return f_->map.ground_colour() == lm::GroundColour::hardness &&
                                      controls().legend_shown ==
                                          std::vector<std::string>{"hard", "soft"};
@@ -149,9 +151,6 @@ Smoke::Verdict Smoke::check_world_without_layers() {
             phase_ = 1;
             return wait("the clicks");
         case 1:
-            if (state.map.world.geology.uniform()) {
-                return fail("the rock is uniform already; the script is void");
-            }
             state.settings.geology.hard_fraction = 0.0;
             generate_action(state);
             phase_ = 2;
@@ -160,14 +159,12 @@ Smoke::Verdict Smoke::check_world_without_layers() {
             if (!state.map.world.geology.uniform()) {
                 return wait("the new map");
             }
-            const auto natural = [this](const char* otherwise) {
-                return expect([this] {
-                    return f_->map.ground_colour() == lm::GroundColour::natural &&
-                           controls().colour_shown == "Natural";
-                }, otherwise);
-            };
-            queue_frame(natural("the ground is not natural on a map without rock layers"));
-            choose_colour("colours/hardness", natural("\"Rock hardness\" is not grey"));
+            if (const auto wrong = natural_shown(
+                    "the ground is not natural on a map without rock layers")()) {
+                return fail(*wrong);
+            }
+            choose_colour(lm::GroundColour::hardness,
+                          natural_shown("\"Rock hardness\" is not grey"));
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
             phase_ = 3;
             return wait("the clicks");

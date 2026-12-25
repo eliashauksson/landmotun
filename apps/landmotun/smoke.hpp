@@ -181,8 +181,10 @@ private:
     Step wheel_step(float y, Seen seen);
     // Queues a drag of (dx, dy) on the map.
     void queue_drag(std::uint8_t button, float dx, float dy, Seen after = {});
-    // Opens the list of the ground's colours and clicks this entry; after runs one frame later.
-    void choose_colour(const char* control, Seen after);
+    // Opens the list of the ground's colours and clicks the entry of this one.
+    void choose_colour(lm::GroundColour colour, Seen after);
+    // Fails unless the ground is natural and the button says so.
+    Seen natural_shown(std::string otherwise);
     // Whether the view shown is the fitted one.
     bool whole_map_shown(ViewMode mode) const;
     Seen pan_flat_by_seen_motion();

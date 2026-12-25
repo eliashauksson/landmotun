@@ -8,6 +8,10 @@
 
 namespace {
 
+// In font sizes, so it follows the display scale. It is fixed because the panel sizes itself to
+// its contents.
+constexpr float input_width = 11.0f;
+
 void edge_combo(const char* label, lm::EdgeKind& kind) {
     if (ImGui::BeginCombo(label, lm::edge_kind_name(kind))) {
         for (const lm::EdgeKind choice : {lm::EdgeKind::outlet, lm::EdgeKind::closed}) {

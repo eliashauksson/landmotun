@@ -1,11 +1,11 @@
 // The app's state, what its buttons do, and the settings panel: the view's numbers, a new
 // map's config, Generate, Save, Load, Browse (path_field.hpp), Export, the screenshot button
 // and the cell probe. What colours the ground, the rivers and the water are chosen at the top
-// left (colours.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes in the message above it (message_box.hpp), and the processes, uplift
-// and rain, the 3D look and the help in panels at the right (panels.hpp), beside the buttons
-// that turn the view (view_group.hpp). The terrain, water and file
-// work is done by the same lm_sim and lm_io functions that lmcli calls, through lm_session
-// where it runs on the worker thread.
+// left (colours.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes in the
+// message above it (message_box.hpp), and the processes, uplift and rain, the 3D look and the
+// help in panels at the right (panels.hpp), beside the buttons that turn the view
+// (view_group.hpp). The terrain, water and file work is done by the same lm_sim and lm_io
+// functions that lmcli calls, through lm_session where it runs on the worker thread.
 #pragma once
 
 #include <chrono>

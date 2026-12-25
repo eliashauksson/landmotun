@@ -194,7 +194,7 @@ Smoke::Verdict Smoke::check_uplift_overlay() {
     if (world.uplift_factor.empty()) {
         return fail("the generated world has no uplift map");
     }
-    if (!f_->map.has_uplift_overlay()) {
+    if (f_->map.ground_texture(lm::GroundColour::uplift) == 0) {
         return fail("the renderer holds no uplift map");
     }
     if (!drawn_for_one_frame(lm::GroundColour::uplift)) {
@@ -206,7 +206,7 @@ Smoke::Verdict Smoke::check_uplift_overlay() {
 }
 
 Smoke::Verdict Smoke::check_sediment_overlay() {
-    if (!f_->map.has_sediment_overlay()) {
+    if (f_->map.ground_texture(lm::GroundColour::sediment) == 0) {
         return fail("the renderer holds no sediment");
     }
     if (!drawn_for_one_frame(lm::GroundColour::sediment)) {
@@ -223,7 +223,7 @@ Smoke::Verdict Smoke::check_hardness_overlay() {
     if (factor.empty()) {
         return fail("the generated world has uniform rock");
     }
-    if (!f_->map.has_hardness_overlay()) {
+    if (f_->map.ground_texture(lm::GroundColour::hardness) == 0) {
         return fail("the renderer holds no rock hardness");
     }
     if (!drawn_for_one_frame(lm::GroundColour::hardness)) {
