@@ -169,3 +169,5 @@ From the code reviews (`/code-review medium`: nothing; Codex: 7 points):
 
 - Taken: the check of the slider expects 4.5x in its middle and no longer takes any value; the checks of Home name the view they expect; the help entry "whole map" names the Home key. The first two were seen to fail (a linear slider; Home that goes to 2D).
 - Not taken: a drag that lives on when two switches come one frame apart, which nobody can do by hand; the 3D look that is still open after H, V, V, H, since it opens in the view it belongs to; the corner's text one frame late after the rivers are turned off; the event helpers in older checks, which came from `/simplify`.
+
+From the `reviewer` (3 findings, all fixed, none in the program): the switch's check also compares the place after a click on "2D", with the 3D view moved before it; the corner button's check closes the 3D look by its x and by Esc and exchanges it with Processes; a comment in `smoke.hpp`.

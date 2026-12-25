@@ -179,7 +179,7 @@ private:
     void queue_frame(Seen after = {}) { queue(move_by(1.0f, 0.0f, std::move(after))); }
     Step button_step(std::uint8_t button, bool down, Seen seen = {});
     Step wheel_step(float y, Seen seen);
-    // Queues a drag on the map in two moves of (dx, dy).
+    // Queues a drag of (dx, dy) on the map.
     void queue_drag(std::uint8_t button, float dx, float dy, Seen after = {});
     // Whether the view shown is the fitted one.
     bool whole_map_shown(ViewMode mode) const;
