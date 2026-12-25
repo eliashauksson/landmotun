@@ -1170,3 +1170,18 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Models: Opus 5.6 (effort not recorded), reviewer Opus 5.6/high. Review rounds before approval: 2 (the user's additions).
   - Time, estimated / actual: 35 / about 55 min.
   - Not checked: how the hook's message looks in the app when it runs by itself.
+- UI 5 (the pinned card, zooming to the mouse, the technical numbers; fifth step of the UI refactor): built 2026-12-25 on `step/ui5-probe`, on top of UI 4b, not merged. 822 tests (806 before), passing in `debug`, `release` and `tsan`. No config key, snapshot field, simulation code or shader changed.
+  - **Built:** a click on the land pins a card with what the simulation holds there, in 2D and 3D; it follows a run, copies every value with all its digits, and closes with Esc or its x. In 3D the wheel zooms to the spot under the mouse (THE PICK, THE ZOOM, THE ANCHOR). F3 shows the technical numbers and the last three messages. The probe and the numbers of the old panel are gone.
+  - **Decided** (user, 2026-12-25): with the draft; nothing new.
+  - **Found:** a zoom about a spot leaves the camera's target off the ground, and everything that then moves the camera has to bring it back first; the review found the last place that didn't, the heights. Working out the rivers around a place costs 4 ms, so a height asked of the cells alone must not do it.
+  - **Written:** Codex wrote the README's passages and the interface texts (gpt-6.2-sol, 5,989 tokens); Claude rewrote the card's paragraph and three explanations. Claude wrote the plan, Conventions, `docs/images/README.md`, records and commit messages. `app-3d.jpg` retaken with a pinned card.
+  - **By eye:** Claude looked at the card, the pin and the numbers in both views at three window sizes, and at the README's picture. The user has not looked yet.
+  - **Checks:** `--smoke` with 77 checks (65 before) in `debug` and `release`, `--check-shading`; no warnings, no data races; all of it on the final version, from a clean checkout. These runs also cover UI 4b's last fixes. Since 21:15 the window runs go through an invisible KWin session (`out/hidden.sh`, outside git): the user had seen windows come up in front. Broken on purpose: the rules of the build, 5 in the unit tests after `/simplify`, and 18 after the reviews. Eight of these were not caught at first, or only by chance; their checks were made stronger, and now all are.
+  - **Reviews:** a fresh reader before building. `/simplify` (two readings): 21 points, most of them taken. `/code-review medium`: one important issue, the view's jump at the first drag after a zoom out past the map's edge, fixed. Codex (gpt-6.3-astra, 69,426 tokens): 10 points, the same jump among them, 5 taken; the others are in the plan's Execute notes. `reviewer`: 4 points, all taken. Its fixes were not reviewed again.
+  - **Size:** 2,123 lines of program code added, of them 618 in `smoke_probe_checks.cpp`, now over 600 lines like `shading_reference.cpp` (619).
+  - Models: plan Opus 5.6, executor Opus 5.6/medium, reviewer Opus 5.6/high
+  - Time, estimated / actual: building 50 / 65 min, checks 60 / about 85 min, beside UI 4b's last checks and UI 6's build, without the pause (21:54 to 22:18) and the waits for other sessions
+  - Review rounds before approval:
+  - Plan changes while building: small ones, none to a rule (Execute notes).
+  - Fixes needed after merge (filled in later):
+  - Not checked: a display with a scale other than 1; the card and the numbers side by side without the old panel (UI 7 does).
