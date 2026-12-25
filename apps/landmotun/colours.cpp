@@ -148,19 +148,21 @@ void ground_rows(ControlsState& state, lm::MapRenderer& renderer) {
 
 // The smallest area that counts as a river, on a logarithmic slider from one cell to the
 // map's largest area, with the discharge that area has. Two digits, so that the text says
-// what is drawn.
+// what is drawn, but the ends exactly: rounded up, one cell would leave out the rivers of one
+// cell, and the largest area every river.
 void smallest_river_rows(ControlsState& state, lm::MapRenderer& renderer) {
-    // In m^2: Dear ImGui's logarithmic scale does not go below 0.001.
+    // In m^2, since Dear ImGui's logarithmic scale does not go below 0.001. Without typing: the
+    // text below is in km^2.
     const double cell_m2 = renderer.extent().dx * renderer.extent().dx;
     const double largest_m2 = renderer.max_drainage_area_m2();
     double smallest_m2 = renderer.river_threshold_m2();
     ImGui::SetNextItemWidth(font_sizes(slider_width));
     if (ImGui::SliderScalar("##smallest river", ImGuiDataType_Double, &smallest_m2, &cell_m2,
                             &largest_m2, "",
-                            ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp) &&
+                            ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp |
+                                ImGuiSliderFlags_NoInput) &&
         smallest_m2 > 0.0) {
-        // No more than the largest, or the right end could show no river.
-        renderer.set_river_threshold_m2(std::min(lm::two_digits(smallest_m2), largest_m2));
+        renderer.set_river_threshold_m2(lm::two_digits_within(smallest_m2, cell_m2, largest_m2));
     }
     mark(state.places, "colours/smallest river");
     explain("view", "rivers");

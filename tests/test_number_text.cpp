@@ -19,6 +19,11 @@ TEST_CASE("two digits are the number written with them", "[core][number_text]") 
     // Dividing and rounding gives the double beside it.
     CHECK(lm::two_digits(1.4999e-5) == 1.5e-5);
     CHECK(lm::two_digits(2.9001e-10) == 2.9e-10);
+    CHECK(lm::two_digits_within(3412.0, 15.625, 5000.0) == 3400.0);
+    CHECK(lm::two_digits_within(15.625, 15.625, 5000.0) == 15.625);  // not 16
+    CHECK(lm::two_digits_within(24.42, 24.41, 5000.0) == 24.41);     // not 24
+    CHECK(lm::two_digits_within(4960.0, 15.625, 4960.0) == 4960.0);  // not 5000
+    CHECK(lm::two_digits_within(4955.0, 15.625, 4960.0) == 4960.0);
 }
 
 TEST_CASE("typed numbers", "[core][number_text]") {

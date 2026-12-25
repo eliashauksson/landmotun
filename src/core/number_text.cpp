@@ -49,4 +49,11 @@ double two_digits(double value) {
     return std::strtod(text, nullptr);
 }
 
+double two_digits_within(double value, double low, double high) {
+    if (value <= low) {
+        return low;
+    }
+    return value >= high ? high : std::clamp(two_digits(value), low, high);
+}
+
 }  // namespace lm

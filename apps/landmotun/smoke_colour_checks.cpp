@@ -97,12 +97,13 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
                    }, "the box did not switch the rivers off, or the slider stays without them"));
     click_control("colours/rivers", rivers_shown("the box did not switch the rivers on"));
     click_control("colours/smallest river", [this]() -> std::optional<std::string> {
-        // The middle of a logarithmic scale is the geometric mean, to the width of a pixel or two.
+        // The middle of a logarithmic scale is the geometric mean. Two digits are up to 5 % off,
+        // and a pixel of about 225 is 5 % on a scale of five powers of ten.
         const double cell_m2 = f_->map.extent().dx * f_->map.extent().dx;
         const double middle = std::sqrt(cell_m2 * f_->map.max_drainage_area_m2());
         const double chosen = f_->map.river_threshold_m2();
         counts_ = "rivers from " + num(chosen / 1e6) + " km^2 by the slider's middle";
-        return chosen != kept_value_ && std::abs(std::log(chosen / middle)) < 0.2
+        return chosen != kept_value_ && std::abs(std::log(chosen / middle)) < 0.1
                    ? std::nullopt
                    : std::optional<std::string>("the slider's middle gave " + num(chosen) +
                                                 " m^2, not about " + num(middle));
@@ -127,13 +128,21 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     choose_colour(lm::GroundColour::natural, {});
 
+    // Hidden in 2D, water shows in 3D, whose heights start at sea level.
+    click_control(button);
+    click_control("colours/water", water_is(false, "the water was not hidden for 3D"));
+    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     press(SDLK_V, SDL_SCANCODE_V);
     click_control(button);
     click_control("colours/water", expect([this] {
-                       return views().mode == ViewMode::terrain_3d && f_->map.show_water();
-                   }, "the water's box is not grey in 3D"));
+                      return views().mode == ViewMode::terrain_3d && !f_->map.show_water() &&
+                             controls().legend_shown.front() == "0 m";
+                  }, "the water's box is not grey in 3D, or its legend does not start at 0 m"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     press(SDLK_V, SDL_SCANCODE_V);
+    click_control(button);
+    click_control("colours/water", water_is(true, "the water did not come back in 2D"));
+    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     phase_ = 1;
     return wait("the clicks");
 }

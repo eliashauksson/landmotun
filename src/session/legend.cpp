@@ -1,6 +1,8 @@
 #include "session/legend.hpp"
 
 #include <cmath>
+#include <cstdlib>
+#include <format>
 
 #include "core/number_text.hpp"
 #include "core/sea_level.hpp"
@@ -14,6 +16,11 @@ constexpr int sediment_labels = 5;
 
 std::string whole_metres(double height_m) {
     return years_text(std::round(height_m) + 0.0) + " m";  // + 0.0: no "-0 m"
+}
+
+// Three digits: a rate can be typed with many, and the values must fit side by side.
+std::string rate(double mm_per_yr) {
+    return number_text(std::strtod(std::format("{:.3g}", mm_per_yr).c_str(), nullptr));
 }
 
 std::string km2(double area_m2) { return years_text(two_digits(area_m2 / 1e6)); }
@@ -51,8 +58,7 @@ Legend legend_of(GroundColour colour, const LegendInput& input) {
         }
         case GroundColour::uplift: {
             const double mm_per_yr = 1000.0 * input.uplift_m_per_yr;
-            return {.labels = {"0", number_text(0.5 * mm_per_yr),
-                               number_text(mm_per_yr) + " mm/yr"}};
+            return {.labels = {"0", rate(0.5 * mm_per_yr), rate(mm_per_yr) + " mm/yr"}};
         }
         case GroundColour::sediment: return {.labels = thicknesses()};
         case GroundColour::hardness: return {.two_kinds = true, .labels = {"hard", "soft"}};

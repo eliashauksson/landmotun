@@ -300,8 +300,9 @@ constexpr std::array table = {
     SettingHelp{"view", "natural", "", control,
                 "The ground coloured by its height, from sea level up, or in 2D with sea and "
                 "lakes hidden from the lowest ground. In 3D, bare rock turns to sand under "
-                "sediment, fully from 1 m, and valley floors turn pale with gravel, fully from "
-                "one cell wide."},
+                "sediment, fully from 1 m. Valley floors have patches of pale gravel, fully from "
+                "0.3 m of sediment. From afar or with detail off the whole floor is tinted, the "
+                "more the wider it is, fully from one cell."},
     SettingHelp{"view", "sediment", "", control,
                 "How much loose material lies on the solid rock. Purple means 1 cm or less, "
                 "yellow 100 m or more. Each step on the scale means ten times as much. Sea and "

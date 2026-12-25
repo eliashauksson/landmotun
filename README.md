@@ -90,7 +90,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with the probe, new map settings and files](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with the probe and new map settings](docs/images/app-3d.jpg)
 
 ### Controls
 

@@ -16,5 +16,7 @@ std::optional<double> typed_number(std::string text);
 // The number that is written with two digits: 3412 -> 3400, 1.4999e-5 -> 1.5e-5. An exact tie
 // goes to the even digit.
 double two_digits(double value);
+// The same between two ends, which are kept with all their digits.
+double two_digits_within(double value, double low, double high);
 
 }  // namespace lm

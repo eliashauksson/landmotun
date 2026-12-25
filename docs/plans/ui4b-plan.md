@@ -89,3 +89,9 @@ Must not change: `--check-shading`, and every other test but for the checks of U
 - Other colour scales; the floors' width.
 
 ## Execute notes
+
+- Built as planned, 33 minutes. The smallest river is set to two digits, so that the text says what is drawn. `begin_list` moved from `bar.cpp` to `places.*`, which has `font_sizes` now too. The smoke files got `smoke_colour_checks.cpp`.
+- After two readings (18 points, most taken): the slider works in m², since Dear ImGui's logarithmic scale does not go below 0.001 and a map with cells under about 32 m could not reach its smallest areas; the renderer's `has_uplift_overlay`, `has_sediment_overlay` and `has_hardness_overlay` are gone; `colour_key` names a colour's entry for `--smoke`; hard stands before soft in the list's sample as in the legend.
+- Left out: the three older checks that set a colour without the mouse stay as they were.
+- The pictures of uplift, sediment and hardness now have the rivers over them, as the program shows at the start.
+- After Codex's review (8 points, 6 taken): the slider keeps its two ends exactly (one cell of 125 m was rounded up and left out), takes no typed number, and the uplift's values have three digits at most. The check of the slider allows 10 % in place of 22, and that of the water also goes to 3D with the water hidden. Not taken: the legend is one frame late after a switch between 2D and 3D, and three older checks ask `ground_texture` since the functions they used are gone.
