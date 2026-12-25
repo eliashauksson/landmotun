@@ -46,7 +46,7 @@ cmake --build --preset release
 
 ## Quick start
 
-Run these examples from the project root. For a first look, start the app, press **Play**, then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default.
+Run these examples from the project root. For a first look, start the app, press **Play** in the bar at the bottom (or `Space`), then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default.
 
 ```sh
 build/release/bin/landmotun
@@ -90,7 +90,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with view, river and run controls, probe and settings in the left panel](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace and step size in a bar at the bottom, and view controls, uplift, rain and the probe in the left panel](docs/images/app-3d.jpg)
 
 ### Controls
 
@@ -98,12 +98,23 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 |---|---|
 | `V` | Switch between 2D and 3D |
 | `Home` | Fit the map to the window |
-| `F12` | Save the view without the panel in `out/screenshots/` |
-| `F1` | Toggle settings help. Hover over `(?)` for individual settings. |
+| `Space` | Play or pause, even when a button has the keyboard's focus. `Enter` presses that button. |
+| `.` (full stop) | Take one step. |
+| `+`, `-` | Play faster or slower, by one place in the pace list. |
+| `H` | Hide or restore all controls. Scale warnings and problems stay visible. |
+| `Esc` | Close one thing at a time: an open list, then the message, then the help. |
+| `F12` | Save the view without the controls in `out/screenshots/` |
+| `F1` | Toggle settings help. If the controls are hidden, it brings them back. Hover over a control in the bar, or over `(?)` in the panel, for its explanation. |
 | 2D drag, wheel, hover | Pan, zoom up to 256 pixels per cell, probe a cell |
 | 3D drag, right-drag, wheel | Orbit, pan, zoom as close as 50 m |
 
-`V`, `Home` and `F12` are inactive while a text field takes input. `F1` still works.
+While typing in a field, only `F1` still works as an app shortcut. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
+
+The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”.
+
+Step size sets years per step from the next step. At a given pace, longer steps require fewer calculations so slower computers can get further, but rivers lose accuracy.
+
+Above the bar, success messages disappear after 4 seconds. Problems stay until dismissed with × or Esc. A refused step pauses play and brings advice.
 
 The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. Set **vertical exaggeration** to 1× for true scale or leave it at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. The line above the switch shows the current spacing. Turn it off to see just the simulation grid.
 
@@ -127,7 +138,7 @@ These 2D views show the same world at 500 000 years. Choose a layer under **over
 ### Changing a world
 
 - **Generate** makes a new map from the panel. Geology and the two uplift fade distances only shape a new world.
-- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation.
+- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation. Changing the step size while playing keeps the other settings that the run was started with.
 - To change an existing world's rates, edit the fields and press **Apply uplift** or **Apply rain**. Each queues a change for the next step, even during playback. The uplift map stays fixed.
 
 ### Files
@@ -403,7 +414,7 @@ ctest --preset debug
 
 **The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, wheel events and both left and right drags through SDL's event queue. It calls panel actions directly without clicking the buttons. It checks behaviour and agreement with view functions, leaving visual judgement to you.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the bar’s buttons and lists and calls panel actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
 On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 

@@ -2,20 +2,18 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <format>
-#include <system_error>
 
 #include <imgui.h>
+#include <imgui_internal.h>  // BringWindowToDisplayFront
 #include <imgui_stdlib.h>
 
 #include "controls.hpp"
 #include "core/config.hpp"
 #include "core/units.hpp"
 #include "help.hpp"
-#include "io/config.hpp"
 #include "places.hpp"
 #include "run_controls.hpp"
 #include "session/pace.hpp"
@@ -47,7 +45,7 @@ std::string clock_note(const RunState& run) {
         const std::optional<double> reached = run.meter.yr_per_s();
         if (reached &&
             (run.pace_yr_per_s == 0.0 || lm::falls_short(run.pace_yr_per_s, *reached))) {
-            return "playing, " + lm::pace_text(std::max(1.0, lm::two_digits(*reached)));
+            return "playing, " + lm::years_text(lm::two_digits(*reached)) + " yr a second";
         }
         return "playing";
     }
@@ -99,6 +97,10 @@ bool begin_list(const char* id, const std::string& shown, float width) {
     ImGui::SetNextItemWidth(font_sizes(width));
     const bool open = ImGui::BeginCombo(id, shown.c_str());
     ImGui::PopStyleColor(2);
+    if (open) {
+        // A window shown for the first time, such as the message, comes in front of it.
+        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    }
     return open;
 }
 
@@ -129,23 +131,13 @@ void pace_buttons(ControlsState& state) {
     explain("run", "pace", "+");
 }
 
-// What was typed as years: commas, as years_text writes them, and spaces don't count.
-// Nothing if it is not a number.
-std::optional<double> typed_years(std::string text) {
-    std::erase_if(text, [](char c) { return c == ',' || c == ' '; });
-    double years = 0.0;
-    const char* end = text.data() + text.size();
-    const auto [rest, error] = std::from_chars(text.data(), end, years);
-    return error == std::errc() && rest == end ? std::optional(years) : std::nullopt;
-}
-
 // The list's last entry, which opens a field to type in.
 void other_step_size(ControlsState& state, bool chosen) {
     OtherStepSize& other = state.other_step;
     if (ImGui::Selectable("Other...", chosen, ImGuiSelectableFlags_NoAutoClosePopups)) {
         other = {.shown = true,
                  .focus = true,
-                 .typed = std::format("{:.10g}", state.settings.time.dt_yr),
+                 .typed = std::format("{}", state.settings.time.dt_yr),  // every digit
                  .problem = {}};
     }
     mark(state.places, "bar/step size/other");
@@ -158,9 +150,10 @@ void other_step_size(ControlsState& state, bool chosen) {
     }
     ImGui::SetNextItemWidth(font_sizes(other_width));
     if (ImGui::InputText("yr, then Enter", &other.typed, ImGuiInputTextFlags_EnterReturnsTrue)) {
-        const std::optional<double> years = typed_years(other.typed);
+        const std::optional<double> years = lm::typed_years(other.typed);
         const std::optional<std::string> problem =
-            years ? set_step_size(state, *years) : std::optional<std::string>("not a number");
+            years ? set_step_size(state, *years)
+                  : std::optional<std::string>("not a number, such as 2,500 or 0.5");
         if (problem) {
             other.problem = *problem;
             other.focus = true;
@@ -191,14 +184,14 @@ void step_size_list(ControlsState& state) {
         for (std::size_t k = 0; k < lm::step_sizes_yr.size(); ++k) {
             const double choice = lm::step_sizes_yr[k];
             if (ImGui::Selectable((lm::years_text(choice) + " yr").c_str(), choice == size)) {
-                // Refused only if the run's config is; then it stays, and the list says it.
-                if (const auto problem = set_step_size(state, choice)) {
-                    report_error(state, "Step size failed: " + *problem);
-                }
+                set_step_size(state, choice);  // never refused: the run's config was not
             }
             mark(state.places, std::format("bar/step size/{:.0f}", choice).c_str());
             ImGui::SameLine(font_sizes(remark_at));
-            ImGui::TextDisabled("%s", step_remarks[k]);
+            // The soft text is hard to read on the chosen entry's blue.
+            ImGui::TextColored(ImGui::GetStyleColorVec4(choice == size ? ImGuiCol_Text
+                                                                       : ImGuiCol_TextDisabled),
+                               "%s", step_remarks[k]);
         }
         other_step_size(state, std::ranges::find(lm::step_sizes_yr, size) ==
                                    lm::step_sizes_yr.end());
@@ -222,34 +215,25 @@ void toggle_run(ControlsState& state) {
 }
 
 void set_pace(ControlsState& state, double pace_yr_per_s) {
-    RunState& run = state.run;
-    run.pace_yr_per_s = pace_yr_per_s;
-    run.meter.clear();
-    if (run.started_with) {  // else no run has begun, and start_run does it
-        state.sim.set_max_steps_per_second(
-            lm::steps_per_second(pace_yr_per_s, run.started_with->time.dt_yr));
-    }
+    state.run.pace_yr_per_s = pace_yr_per_s;
+    state.run.meter.clear();
+    state.sim.set_max_steps_per_second(
+        lm::steps_per_second(pace_yr_per_s, state.settings.time.dt_yr));
 }
 
 std::optional<std::string> set_step_size(ControlsState& state, double years) {
     if (!(std::isfinite(years) && years > 0.0)) {
         return "a step must be longer than 0 yr";
     }
-    RunState& run = state.run;
-    if (run.status.playing && run.started_with) {
-        lm::Config config = *run.started_with;
+    if (state.run.status.playing && state.run.started_with) {
+        lm::Config config = *state.run.started_with;
         config.time.dt_yr = years;
-        try {
-            lm::check_config(config);
-        } catch (const lm::ConfigError& error) {
-            return error.message();
+        if (const auto problem = config_problem(config)) {
+            return problem;
         }
-        state.sim.set_max_steps_per_second(lm::steps_per_second(run.pace_yr_per_s, years));
-        state.sim.play(lm::run_settings(config));
-        run.started_with = config;
+        play_with(state, config);
     }
     state.settings.time.dt_yr = years;
-    run.meter.clear();
     return std::nullopt;
 }
 
@@ -277,7 +261,11 @@ void bar(ControlsState& state) {
     ImGui::SetCursorPosY(top);
     clock(state);
     pace_buttons(state);
-    if (!narrow_window()) {
+    if (narrow_window()) {  // a second row, in the middle
+        const float row = ImGui::CalcTextSize("step").x + ImGui::GetStyle().ItemSpacing.x +
+                          font_sizes(step_width);
+        ImGui::SetCursorPosX(0.5f * (ImGui::GetWindowWidth() - row));
+    } else {
         ImGui::SameLine(0.0f, font_sizes(group_space));
     }
     ImGui::AlignTextToFramePadding();

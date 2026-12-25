@@ -10,11 +10,6 @@ constexpr float font_px = 15.0f;
 constexpr float narrow_below = 75.0f;  // font sizes
 constexpr float gap = 0.8f;            // font sizes
 
-ImVec4 rgb(int r, int g, int b, float alpha = 1.0f) {
-    return ImVec4(static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
-                  static_cast<float>(b) / 255.0f, alpha);
-}
-
 }  // namespace
 
 void Places::new_frame() {
@@ -73,15 +68,11 @@ float edge_above(const Places& places, const char* name) {
 }
 
 void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width) {
-    constexpr ImGuiWindowFlags fixed =
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing;
     ImGui::SetNextWindowPos(at, ImGuiCond_Always, pivot);
     if (width > 0.0f) {
         ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, FLT_MAX));
     }
-    ImGui::Begin(name, nullptr, fixed);
+    ImGui::Begin(name, nullptr, fixed_window);
 }
 
 void end_place(Places& places, const char* name) {

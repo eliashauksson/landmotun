@@ -1,10 +1,12 @@
 #include "session/pace.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <stdexcept>
+#include <system_error>
 
 namespace lm {
 
@@ -48,6 +50,28 @@ std::string years_text(double years) {
         text.insert(at, ",");
     }
     return text;
+}
+
+std::optional<double> typed_years(std::string text) {
+    std::erase(text, ' ');
+    if (text.find(',') != std::string::npos) {
+        const std::size_t first = text.starts_with('-') ? 1 : 0;
+        const std::size_t whole =
+            std::min(text.find_first_not_of("0123456789,", first), text.size());
+        bool in_threes = text[first] != '0' && text[first] != ',';
+        for (std::size_t at = first; at < text.size(); ++at) {
+            const bool place = at < whole && (whole - at) % 4 == 0;
+            in_threes = in_threes && (text[at] == ',') == place;
+        }
+        if (!in_threes) {
+            return std::nullopt;
+        }
+        std::erase(text, ',');
+    }
+    double years = 0.0;
+    const char* end = text.data() + text.size();
+    const auto [rest, error] = std::from_chars(text.data(), end, years);
+    return error == std::errc() && rest == end ? std::optional(years) : std::nullopt;
 }
 
 std::string pace_text(double pace_yr_per_s) {

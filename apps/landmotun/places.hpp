@@ -12,9 +12,19 @@
 
 #include <imgui.h>
 
-inline constexpr ImVec4 play_colour{47 / 255.0f, 113 / 255.0f, 70 / 255.0f, 1.0f};
-// Of a value that is not the usual one.
-inline constexpr ImVec4 changed_colour{1.0f, 210 / 255.0f, 100 / 255.0f, 1.0f};
+constexpr ImVec4 rgb(int r, int g, int b, float alpha = 1.0f) {
+    return {static_cast<float>(r) / 255.0f, static_cast<float>(g) / 255.0f,
+            static_cast<float>(b) / 255.0f, alpha};
+}
+
+inline constexpr ImVec4 play_colour = rgb(47, 113, 70);
+inline constexpr ImVec4 changed_colour = rgb(255, 210, 100);  // of a value that is not the usual one
+
+// A window that stays where it is put and sizes itself to its content.
+inline constexpr ImGuiWindowFlags fixed_window =
+    ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
+    ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
+    ImGuiWindowFlags_NoFocusOnAppearing;
 
 struct Box {
     ImVec2 min;

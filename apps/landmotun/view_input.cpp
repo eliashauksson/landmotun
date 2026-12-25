@@ -91,20 +91,18 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
     }
 }
 
-void handle_pace_keys(ControlsState& state, const TypedKeys& typed) {
-    const lm::SimStatus& status = state.run.status;
-    if (status.busy) {
+void handle_typed(ControlsState& state, const std::string& typed) {
+    if (state.run.status.busy) {
         return;
     }
-    for (int k = 0; k < typed.faster; ++k) {
-        set_pace(state, lm::faster_pace(state.run.pace_yr_per_s));
-    }
-    for (int k = 0; k < typed.slower; ++k) {
-        set_pace(state, lm::slower_pace(state.run.pace_yr_per_s));
-    }
-    // Not handed on while playing: it would clear the message.
-    for (int k = 0; k < typed.step && !status.playing; ++k) {
-        step_action(state);
+    for (const char character : typed) {
+        if (character == '+') {
+            set_pace(state, lm::faster_pace(state.run.pace_yr_per_s));
+        } else if (character == '-') {
+            set_pace(state, lm::slower_pace(state.run.pace_yr_per_s));
+        } else {
+            step_action(state);
+        }
     }
 }
 
@@ -120,8 +118,9 @@ void handle_escape(ControlsState& state) {
     }
 }
 
-}  // namespace
-
+// The character that a key press types on the user's keyboard, such as '+', which Dear
+// ImGui's names for keys do not give: it is Shift+1 on a Swiss keyboard. The number pad's +
+// and - count too. 0 for a key without one.
 char typed_character(const SDL_KeyboardEvent& key) {
     const SDL_Keycode typed = SDL_GetKeyFromScancode(key.scancode, key.mod, false);
     if (typed == SDLK_KP_PLUS) {
@@ -133,21 +132,21 @@ char typed_character(const SDL_KeyboardEvent& key) {
     return typed < 128 ? static_cast<char>(typed) : '\0';
 }
 
-void count_typed_key(TypedKeys& typed, const SDL_KeyboardEvent& key) {
+}  // namespace
+
+void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
     if (!key.down || key.repeat || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0 ||
         ImGui::GetIO().WantTextInput) {
         return;
     }
-    switch (typed_character(key)) {
-        case '+': ++typed.faster; break;
-        case '-': ++typed.slower; break;
-        case '.': ++typed.step; break;
-        default: break;
+    const char character = typed_character(key);
+    if (character == '+' || character == '-' || character == '.') {
+        typed += character;
     }
 }
 
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
-                 const TypedKeys& typed) {
+                 const std::string& typed) {
     // A shortcut takes the key from a button that has the keyboard's focus, which Space
     // would press too. In a text field it does not fire.
     if (ImGui::Shortcut(ImGuiKey_Space, ImGuiInputFlags_RouteGlobal)) {
@@ -156,7 +155,7 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
     if (ImGui::Shortcut(ImGuiKey_H, ImGuiInputFlags_RouteGlobal)) {
         state.hidden = !state.hidden;
     }
-    handle_pace_keys(state, typed);
+    handle_typed(state, typed);
     if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         handle_escape(state);
     }

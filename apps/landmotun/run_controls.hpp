@@ -47,17 +47,22 @@ struct RunState {
     lm::SimStatus status;  // as of the last apply_sim_update
     double pace_yr_per_s = lm::start_pace_yr_per_s;  // one of lm::paces_yr_per_s
     lm::PaceMeter meter;                             // of the pictures while playing
-    // What the worker was last given for Play or Step; unset for a map not yet stepped.
+    // What play_with last gave the worker; unset for a map not yet played.
     std::optional<lm::Config> started_with;
     std::optional<LastPicture> last;    // unset for a map not yet stepped
     PictureStats stats;
 };
 
+// Gives the worker config, which must be one that lm::check_config takes, and the pace to
+// play at. A run under way goes on with it from its next step.
+void play_with(ControlsState& state, const lm::Config& config);
+
 // Starts the run at the bar's pace, with its step size and the panel's [erosion],
 // [valley_floors], [hillslope], [delta] and [landslides] (lm::run_config), or says why not.
 void start_run(ControlsState& state);
 
-// One more step, as the Step button does it, or says why not.
+// One more step, as the Step button does it, or says why not. Nothing while playing or while
+// a map is made.
 void step_action(ControlsState& state);
 
 // Takes what the worker has made and puts it on screen: a picture's map goes to renderer

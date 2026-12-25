@@ -2,6 +2,7 @@
 #pragma once
 
 #include <optional>
+#include <string>
 
 #include <SDL3/SDL.h>
 
@@ -27,27 +28,16 @@ struct ViewDrags {
     bool pan = false;    // 3D, right button
 };
 
-// The character that a key press types on the user's keyboard, such as '+', which Dear
-// ImGui's names for keys do not give: it is Shift+1 on a Swiss keyboard. The number pad's +
-// and - count too. 0 for a key without one.
-char typed_character(const SDL_KeyboardEvent& key);
-
-// How often the keys that are known by their character were pressed since the last frame.
-struct TypedKeys {
-    int faster = 0;  // +
-    int slower = 0;  // -
-    int step = 0;    // full stop
-};
-
-// Counts a key press; not a repeat, with Ctrl or Alt held, or while a text field has the
-// keyboard.
-void count_typed_key(TypedKeys& typed, const SDL_KeyboardEvent& key);
+// Adds the character of a key press to typed if it is one that handle_keys knows: '+', '-'
+// or '.'. Not for a repeat, with Ctrl or Alt held, or while a text field has the keyboard.
+void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 
 // The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the
 // controls), Esc (closes one thing), V (2D/3D), F12 (screenshot) and F1 (settings help).
-// Home belongs to handle_view_input.
+// Home belongs to handle_view_input. typed: the characters of note_typed_key since the last
+// frame, in their order.
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
-                 const TypedKeys& typed);
+                 const std::string& typed);
 
 // Mouse and Home on the view shown. Returns the world point under the mouse, or nothing
 // if the mouse is not over the 2D map.

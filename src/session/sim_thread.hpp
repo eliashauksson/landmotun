@@ -144,7 +144,8 @@ public:
     void adopt(World world);
 
     // Steps until pause. While playing, calling it again changes the settings.
-    // Ignored while busy.
+    // Ignored while busy, and while an error waits for poll: the caller then does not
+    // know yet that the run has stopped, and a change would start it again.
     void play(RunSettings settings);
     // Stops after the step in progress, and drops single steps not yet begun.
     void pause();

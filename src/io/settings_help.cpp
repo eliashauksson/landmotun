@@ -70,8 +70,8 @@ constexpr std::array table = {
                 "use Apply rain."},
 
     SettingHelp{"time", "dt_yr", "years", positive,
-                "Length of one time step: the step size in the bar. A change counts from the "
-                "next step, also while playing."},
+                "Sets the starting step size in the bar, in years. Changes in the bar count "
+                "from the next step, even while playing."},
 
     SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
                 "How fast all ground except sea and outlet cells rises. A generated world "
@@ -309,17 +309,18 @@ constexpr std::array table = {
                 "the world."},
 
     SettingHelp{"run", "play", "", control,
-                "Lets time run on: step after step at the chosen pace, until Pause. A step "
-                "under way is finished first."},
+                "Starts or pauses play. Steps follow one another at the chosen pace. When you "
+                "pause, the current step finishes first."},
     SettingHelp{"run", "step", "", control,
-                "Takes one time step, as long as the step size says. Not while playing."},
+                "Takes one time step, as long as the step size says. You can only step while "
+                "paused."},
     SettingHelp{"run", "pace", "yr a second", control,
-                "How many years pass on the map in a second while it plays. Where the "
-                "computer cannot keep up, the pace it reaches is shown below the time."},
+                "How many years pass on the map in a second while it plays. If the computer "
+                "falls behind, the time display shows the pace it reaches."},
     SettingHelp{"run", "step size", "yr", control,
-                "How many years one step of the simulation covers. Short steps are more "
-                "exact, long ones get further in the same time. A change counts from the "
-                "next step, also while playing. Yellow when it is not the usual 1,000 yr."},
+                "How many years one step covers. Short steps are more exact. Long steps get "
+                "further in the same time. Changes count from the next step, even while "
+                "playing. Yellow means a size other than the usual 1,000 yr."},
     SettingHelp{"run", "Apply uplift", "", control,
                 "Queues the uplift rate_m_per_yr shown in the panel for the world on "
                 "screen. It acts from the next step on. A new map drops a change still "

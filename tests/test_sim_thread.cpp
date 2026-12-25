@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -476,33 +475,57 @@ TEST_CASE("sim thread: play again while playing changes the step from the next o
     lm::Config long_steps = short_steps;
     long_steps.time.dt_yr = 2000.0;
     SimThread sim;
+    // After its first step the run waits, as in the test above, and so the change comes
+    // between two steps.
+    sim.set_max_steps_per_second(1e-300);
     sim.adopt(lm::generate_world(short_steps));
     sim.play(lm::run_settings(short_steps));
     Seen seen;
-    poll_until(sim, seen, [&] { return seen.status.steps >= 1; });
+    poll_until(sim, seen, [&] { return seen.status.steps == 1; });
     sim.play(lm::run_settings(long_steps));
-    // Counted after the change: at most one step at the old size is still under way.
-    seen.take(sim);
-    const std::int64_t before = seen.status.steps;
-    poll_until(sim, seen, [&] { return seen.status.steps >= before + 2; });
+    sim.set_max_steps_per_second(0.0);
+    poll_until(sim, seen, [&] { return seen.status.steps >= 4; });
     sim.pause();
     wait_idle(sim, seen);
     REQUIRE(seen.errors.empty());
 
-    const World& world = seen.picture->map.world;
     const std::int64_t steps = seen.status.steps;
     REQUIRE(seen.picture->steps == steps);
-    const std::int64_t thousands =
-        std::llround(world.time_s / lm::seconds_per_year / 1000.0);
-    const std::int64_t first = 2 * steps - thousands;
-    const std::int64_t second = steps - first;
-    REQUIRE(first > 0);
-    REQUIRE(second > 0);
-    World expected = run_alone(short_steps, first);
+    World expected = run_alone(short_steps, 1);
     const lm::RunSettings settings = lm::run_settings(long_steps);
     lm::CommandQueue commands;
-    lm::run(expected, commands, settings.boundary, settings.processes, settings.dt_s, second);
-    check_same(world, expected);
+    lm::run(expected, commands, settings.boundary, settings.processes, settings.dt_s, steps - 1);
+    check_same(seen.picture->map.world, expected);
+}
+
+TEST_CASE("sim thread: a change does not start a run again that an error has just stopped",
+          "[session]") {
+    const lm::Config config = check_config();
+    lm::Config overflowing = config;
+    overflowing.erosion.k = 1e305;
+    // Only poll tells that the step has failed, and here it must not be called before the
+    // change. A worker that was too slow for the wait gets a longer one.
+    for (const int wait_ms : {50, 500, 5000}) {
+        SimThread sim;
+        sim.adopt(lm::generate_world(config));
+        sim.play(lm::run_settings(overflowing));
+        std::this_thread::sleep_for(std::chrono::milliseconds(wait_ms));
+        sim.play(lm::run_settings(config));
+        Seen seen;
+        seen.take(sim);
+        if (seen.errors.empty()) {
+            continue;
+        }
+        REQUIRE_THAT(seen.errors[0], ContainsSubstring("Step failed"));
+        REQUIRE_FALSE(seen.status.playing);
+        REQUIRE(seen.status.steps == 0);
+        // Now that it is known, the run can be started.
+        sim.play(lm::run_settings(config));
+        poll_until(sim, seen, [&] { return seen.status.steps >= 1; });
+        REQUIRE(seen.errors.size() == 1);
+        return;
+    }
+    FAIL("the refused step was not reported within 5 s");
 }
 
 TEST_CASE("sim thread: a new map is stepped only once adopted", "[session]") {

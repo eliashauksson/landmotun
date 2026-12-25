@@ -232,7 +232,7 @@ Unit tests (`ctest`). Expected values are worked out by hand from the rules abov
 | 8 | `message_visible`: a problem at 0 and 3600 s; good news at 0, 3.9 and 4.1 s; work at 0, 0.3, 0.5 and 60 s | yes, yes; yes, yes, no; no, no, yes, yes | leaving out the rule for problems |
 | 9 | `test_settings_help.cpp` | its rules hold with the changed entries; it finds "pace" and "step size" | removing an entry |
 
-`landmotun --smoke`, 11 new checks, 44 in all:
+`landmotun --smoke`, 11 new checks, 44 in all (45 as built, see the Execute notes):
 
 | Check | Passes when | Broken on purpose by |
 |---|---|---|
@@ -275,3 +275,32 @@ Must not change: every other test, and what the 33 checks of today expect. Of th
 - Tidying the old panel beyond what moves out of it.
 
 ## Execute notes
+
+Built 2026-12-25 by the `executor` in one go, before S58 was merged into this branch. Deviations, none of them to a rule:
+
+- The clock keeps room for its longest note, "playing, 10,000 yr a second", so the bar does not change its width while a world plays.
+- A step size that is refused while playing (for example one the creep cannot take) appears as the message "Step size failed: ...", and the run goes on with the old one.
+- "Other..." opens a text field that ignores commas and spaces, and not Dear ImGui's number field, which would not take "2,500". `ControlsState` has one more member for it, `other_step`.
+- The help window opens at the window's top edge, so that it does not start under the bar.
+- The panel's heading over uplift and rain reads "Uplift settings".
+- Two smoke checks are stronger than planned: Space is also sent while "+" has the focus, and "the pace holds the run" removes the worker's limit before the second Play, so it sees whether Play sets it. "H hides the controls" also checks that a problem's message stays.
+
+After the build, by the main session, from the pictures of the bar: the remark on the chosen step size has the normal text colour, since the soft grey was hard to read on the blue; in a narrow window the second row stands in the middle.
+
+S58 was merged into the branch after the build (`72a5bb5`), without conflicts in the app's code.
+
+From `/simplify` (four reviews, 1,745 added lines), nothing that a user sees:
+
+- One function hands a config to a run, `play_with` (`run_controls.hpp`); Play and a step size changed while playing both use it. `started_with` is set there and only there, so no longer by Step, where nothing read it.
+- One function sets the status with its kind and age. `run_action` is told whether an action starts work for the worker.
+- `step_action` refuses by itself while playing or while a map is made.
+- The message stands above the notice wherever the two would overlap, worked out from the notice's place, and no longer from the width that counts as narrow. The result is the same at the three sizes that `--smoke` tries.
+- In `--smoke` a click on a named control is a move whose place is looked up when its turn comes, and two ordinary button steps.
+- Not done: `parse_number` of `lmcli` for the typed step size (this step leaves `lmcli` alone).
+
+From the reviews (Codex, eight points; five held up):
+
+- A run's settings go to the worker before its rate. The other way round a higher rate could wake the worker for one more step of the old length. The window for this is too short for a test in the app; the worker's test now holds a run between two steps, changes both and asks for exactly one old step.
+- `SimThread::play` does nothing while an error waits for `poll`. A step size chosen in the very frame in which a step was refused would else have started the run again under the message that it is paused. This is the one change to the worker, and it has a test.
+- Typed characters are kept in their order (`note_typed_key`), and "Other..." opens with every digit of the size, so that Enter alone changes nothing. Each has a `--smoke` check, which makes 45.
+- Not changed: a message taller than the window, which takes a path of some 3,000 characters (Esc closes it, and good news goes by itself); the full stop's check on a keyboard without a full stop, which fails either way; the pace meter, which a step size changed while paused does not clear, as it is only shown while playing and Play clears it.

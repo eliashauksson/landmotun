@@ -48,6 +48,21 @@ TEST_CASE("years and paces in words", "[session][pace]") {
     CHECK(lm::two_digits(12750.0) == 13000.0);
 }
 
+TEST_CASE("typed years", "[session][pace]") {
+    CHECK(lm::typed_years("2500") == 2500.0);
+    CHECK(lm::typed_years("2,500") == 2500.0);
+    CHECK(lm::typed_years(" 1 234 567.5") == 1234567.5);
+    CHECK(lm::typed_years("1,234,567.5") == 1234567.5);
+    CHECK(lm::typed_years("0.5") == 0.5);
+    CHECK(lm::typed_years("1e3") == 1000.0);
+    CHECK(lm::typed_years("-1,000") == -1000.0);
+    for (const char* text : {"0,5", "2,5", "0,500", "1,2345", "1234,567", ",500", "2,500,",
+                             "1.5,000", "", ",", "abc", "5 yr"}) {
+        INFO(text);
+        CHECK_FALSE(lm::typed_years(text));
+    }
+}
+
 TEST_CASE("the pace meter goes by the last 3 s, or by two pictures", "[session][pace]") {
     lm::PaceMeter meter;
     CHECK_FALSE(meter.yr_per_s());

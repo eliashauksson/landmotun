@@ -111,24 +111,29 @@ void apply_forcing_button(ControlsState& state, const char* label, lm::CommandKi
 
 }  // namespace
 
+void play_with(ControlsState& state, const lm::Config& config) {
+    // The rate last: a higher one could wake the worker for a step of the old length.
+    const double rate = lm::steps_per_second(state.run.pace_yr_per_s, config.time.dt_yr);
+    state.sim.play(lm::run_settings(config));
+    state.sim.set_max_steps_per_second(rate);
+    state.run.started_with = config;
+    state.run.meter.clear();
+}
+
 void start_run(ControlsState& state) {
     run_action(state, "Play", [&] {
-        const lm::Config config = checked_run_config(state);
-        state.sim.set_max_steps_per_second(
-            lm::steps_per_second(state.run.pace_yr_per_s, config.time.dt_yr));
-        state.sim.play(lm::run_settings(config));
-        state.run.started_with = config;
-        state.run.meter.clear();
+        play_with(state, checked_run_config(state));
         state.run.stats.previous = Clock::now();
         return std::string();
     });
 }
 
 void step_action(ControlsState& state) {
+    if (state.run.status.busy || state.run.status.playing) {
+        return;  // it would only clear the message
+    }
     run_action(state, "Step", [&] {
-        const lm::Config config = checked_run_config(state);
-        state.sim.step(lm::run_settings(config));
-        state.run.started_with = config;
+        state.sim.step(lm::run_settings(checked_run_config(state)));
         return std::string();
     });
 }
@@ -186,7 +191,11 @@ void corner_notice(const char* text, float bottom, Places& places) {
     const float pad = 0.4f * ImGui::GetFontSize();
     const ImVec2 high(window->WorkPos.x + window->WorkSize.x - place_gap(), bottom);
     const ImVec2 low(high.x - size.x - 2.0f * pad, high.y - size.y - 2.0f * pad);
-    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    // In front of all windows, but behind them while a list is open, which it could cover.
+    const bool list_open = ImGui::IsPopupOpen(
+        "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    ImDrawList* draw =
+        list_open ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
     draw->AddRectFilled(low, high, IM_COL32(0, 0, 0, 180));
     draw->AddText(ImVec2(low.x + pad, low.y + pad), IM_COL32(255, 220, 90, 255), text);
     places.now["notice"] = {low, high};

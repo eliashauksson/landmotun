@@ -1,33 +1,42 @@
 #include "smoke.hpp"
 
-#include <algorithm>
-#include <array>
 #include <chrono>
 #include <cmath>
+#include <format>
 #include <string>
 #include <utility>
 
-#include <imgui_internal.h>  // HoveredWindow
+#include <imgui.h>
 
 #include "core/timer.hpp"
 #include "core/units.hpp"
-#include "message_box.hpp"
 #include "run_controls.hpp"
 
-// The smoke run's checks of the bar, its keys, the message and where the groups stand.
+// The smoke run's checks of the bar and its keys.
 
 namespace {
 
-constexpr int settle_frames = 4;  // until every group stands by its neighbour's last size
-constexpr double hold_s = 3.0;    // how long steps are counted
+constexpr double hold_s = 3.0;  // how long steps are counted
 constexpr double step_size_hold_s = 4.0;
-constexpr std::chrono::seconds past_good_news{5};
-
-bool overlap(const Box& a, const Box& b) {
-    return a.min.x < b.max.x && b.min.x < a.max.x && a.min.y < b.max.y && b.min.y < a.max.y;
-}
 
 }  // namespace
+
+void Smoke::count_from_now() {
+    counted_from_ = std::chrono::steady_clock::now();
+    baseline_steps_ = shown_steps();
+}
+
+Smoke::Verdict Smoke::count_steps(double seconds, std::int64_t least, std::int64_t most) const {
+    if (lm::seconds_since(counted_from_) < seconds) {
+        return wait(num(seconds) + " s of the run");
+    }
+    const std::int64_t steps = shown_steps() - baseline_steps_;
+    if (steps < least || steps > most) {
+        return fail(std::to_string(steps) + " steps in " + num(seconds) + " s, not " +
+                    std::to_string(least) + " to " + std::to_string(most));
+    }
+    return pass(std::to_string(steps));
+}
 
 Smoke::Verdict Smoke::check_bar_play() {
     switch (phase_) {
@@ -152,6 +161,26 @@ Smoke::Verdict Smoke::check_pace_places() {
         phase_ = 1;
         return wait("the events");
     }
+    if (phase_ == 1) {
+        // Both in one frame, at the slowest pace, where the - does nothing. In the other
+        // order it would undo the +.
+        state.run.pace_yr_per_s = 1000.0;
+        const std::string typed_with = typed_with_;
+        for (const char character : {'-', '+'}) {
+            Step down = typed_step(character, {});
+            Step up = key_step(down.event.key.key, down.event.key.scancode, false,
+                               SDL_KMOD_NONE);
+            SDL_PushEvent(&down.event);
+            SDL_PushEvent(&up.event);
+        }
+        typed_with_ = typed_with;
+        phase_ = 2;
+        return wait("two keys in one frame");
+    }
+    if (state.run.pace_yr_per_s != 2000.0) {
+        return fail("- and then + in one frame made the pace " + num(state.run.pace_yr_per_s) +
+                    ", not 2000");
+    }
     state.run.pace_yr_per_s = 0.0;
     return pass(typed_with_);
 }
@@ -159,10 +188,6 @@ Smoke::Verdict Smoke::check_pace_places() {
 // Steps of 1,000 yr at 2,000 yr a second: 6 in 3 s, and one that may be under way.
 Smoke::Verdict Smoke::check_pace_holds() {
     ControlsState& state = controls();
-    const auto count_from_now = [this] {
-        counted_from_ = std::chrono::steady_clock::now();
-        counted_steps_ = shown_steps();
-    };
     switch (phase_) {
         case 0:
             if (state.settings.time.dt_yr != 1000.0) {
@@ -170,11 +195,11 @@ Smoke::Verdict Smoke::check_pace_holds() {
             }
             state.run.pace_yr_per_s = 0.0;
             start_run(state);
-            counted_steps_ = shown_steps();
+            baseline_steps_ = shown_steps();
             phase_ = 1;
             return wait("the run to play");
         case 1:
-            if (!state.run.status.playing || shown_steps() < counted_steps_ + 3) {
+            if (!state.run.status.playing || shown_steps() < baseline_steps_ + 3) {
                 return wait("3 steps without a limit");
             }
             click_control("bar/pace");
@@ -187,19 +212,18 @@ Smoke::Verdict Smoke::check_pace_holds() {
         case 5:
             count_from_now();
             ++phase_;
-            return wait("3 s of the run");
+            return wait("the count to begin");
         case 3:
         case 6: {
-            if (lm::seconds_since(counted_from_) < hold_s) {
-                return wait("3 s of the run");
+            const Verdict count = count_steps(hold_s, 3, 8);
+            if (count.kind == Verdict::Kind::failed) {
+                return fail((phase_ == 3 ? "after the choice: " : "after Pause and Play: ") +
+                            count.text);
             }
-            const std::int64_t steps = shown_steps() - counted_steps_;
-            if (steps < 3 || steps > 8) {
-                return fail(std::to_string(steps) + " steps in 3 s " +
-                            (phase_ == 3 ? "after the choice" : "after Pause and Play") +
-                            ", not 3 to 8");
+            if (count.kind == Verdict::Kind::waiting) {
+                return count;
             }
-            counts_ = (phase_ == 3 ? "" : counts_ + ", then ") + std::to_string(steps);
+            counts_ = (phase_ == 3 ? "" : counts_ + ", then ") + count.text;
             state.sim.pause();
             ++phase_;
             return wait("the run to stop");
@@ -218,7 +242,7 @@ Smoke::Verdict Smoke::check_pace_holds() {
                 return wait("the run to stop");
             }
             state.run.pace_yr_per_s = 0.0;
-            return pass(counts_ + " steps in 3 s at 2 a second");
+            return pass(counts_ + " steps in " + num(hold_s) + " s at 2 a second");
     }
 }
 
@@ -231,11 +255,11 @@ Smoke::Verdict Smoke::check_step_size_playing() {
         case 0:
             state.run.pace_yr_per_s = 2000.0;
             start_run(state);
-            counted_steps_ = shown_steps();
+            baseline_steps_ = shown_steps();
             phase_ = 1;
             return wait("the run to play");
         case 1:
-            if (!state.run.status.playing || shown_steps() == counted_steps_) {
+            if (!state.run.status.playing || shown_steps() == baseline_steps_) {
                 return wait("a step of the run");
             }
             kept_value_ = std::exchange(state.settings.geology.hard_fraction, 5.0);
@@ -246,15 +270,14 @@ Smoke::Verdict Smoke::check_step_size_playing() {
             phase_ = 2;
             return wait("the clicks");
         case 2:
-            counted_from_ = std::chrono::steady_clock::now();
-            counted_steps_ = shown_steps();
+            count_from_now();
             first_steps_.reset();
             phase_ = 3;
-            return wait("4 s of the run");
+            return wait("the count to begin");
         case 3: {
             const std::int64_t steps = shown_steps();
             // The first may have been under way at the old size.
-            if (!first_steps_ && steps > counted_steps_) {
+            if (!first_steps_ && steps > baseline_steps_) {
                 first_steps_ = steps;
                 first_time_s_ = time_s;
             }
@@ -266,14 +289,11 @@ Smoke::Verdict Smoke::check_step_size_playing() {
                                 num(years) + " yr, not " + num(expected));
                 }
             }
-            if (lm::seconds_since(counted_from_) < step_size_hold_s) {
-                return wait("4 s of the run");
+            const Verdict count = count_steps(step_size_hold_s, 3, 5);
+            if (count.kind != Verdict::Kind::passed) {
+                return count;
             }
-            const std::int64_t made = steps - counted_steps_;
-            if (made < 3 || made > 5) {
-                return fail(std::to_string(made) + " steps in 4 s, not 3 to 5");
-            }
-            counts_ = std::to_string(made);
+            counts_ = count.text;
             state.sim.pause();
             phase_ = 4;
             return wait("the run to stop");
@@ -285,7 +305,58 @@ Smoke::Verdict Smoke::check_step_size_playing() {
             state.settings.geology.hard_fraction = kept_value_;
             state.settings.time.dt_yr = 1000.0;
             state.run.pace_yr_per_s = 0.0;
-            return pass(counts_ + " steps of 2,000 yr in 4 s");
+            return pass(counts_ + " steps of 2,000 yr in " + num(step_size_hold_s) + " s");
+    }
+}
+
+// Enter in "Other..." without a change must not round the size.
+Smoke::Verdict Smoke::check_step_size_typed() {
+    constexpr double long_number = 1234.567890123;
+    ControlsState& state = controls();
+    switch (phase_) {
+        case 0:
+            kept_value_ = std::exchange(state.settings.time.dt_yr, long_number);
+            click_control("bar/step size");
+            click_control("bar/step size/other");
+            phase_ = 1;
+            return wait("the clicks");
+        case 1:
+            if (!ImGui::GetIO().WantTextInput) {
+                return wait("the field to take the keys");
+            }
+            press(SDLK_RETURN, SDL_SCANCODE_RETURN);
+            phase_ = 2;
+            return wait("the key events");
+        case 2:
+            if (state.list_was_open) {
+                return wait("Enter to close the list");
+            }
+            if (state.settings.time.dt_yr != long_number) {
+                return fail("the step size became " +
+                            std::format("{}", state.settings.time.dt_yr));
+            }
+            click_control("bar/step size");
+            click_control("bar/step size/other");
+            phase_ = 3;
+            return wait("the clicks");
+        case 3:
+            if (!ImGui::GetIO().WantTextInput) {
+                return wait("the field to take the keys");
+            }
+            queue(text_step("2,500", {}));
+            press(SDLK_RETURN, SDL_SCANCODE_RETURN);
+            phase_ = 4;
+            return wait("the key events");
+        default: {
+            if (state.list_was_open) {
+                return wait("Enter to close the list");
+            }
+            const double size = std::exchange(state.settings.time.dt_yr, kept_value_);
+            if (size != 2500.0) {
+                return fail("2,500 typed made the step size " + num(size));
+            }
+            return pass("1234.567890123 yr kept, then 2,500 yr taken");
+        }
     }
 }
 
@@ -325,227 +396,4 @@ Smoke::Verdict Smoke::check_step_size_refused() {
             }
             return pass("\"" + counts_ + "\"");
     }
-}
-
-Smoke::Verdict Smoke::check_message() {
-    ControlsState& state = controls();
-    switch (phase_) {
-        case 0:
-            save_action(state);
-            phase_ = 1;
-            return wait("the message");
-        case 1:
-            if (!drawn("message")) {
-                return fail("the good news was not shown");
-            }
-            state.status_since -= past_good_news;
-            phase_ = 2;
-            return wait("a frame 5 s later");
-        case 2:
-            if (drawn("message")) {
-                return fail("the good news still shows after 5 s");
-            }
-            expects_error_ = true;
-            kept_value_ = std::exchange(state.settings.erosion.k, 1e305);
-            step_action(state);
-            phase_ = 3;
-            return wait("the refused step");
-        case 3:
-            if (!state.status_is_error) {
-                return wait("the refused step");
-            }
-            state.settings.erosion.k = kept_value_;
-            if (!state.status.starts_with("Step failed: ")) {
-                return fail("the step was not refused by the engine: " + state.status);
-            }
-            state.status_since -= past_good_news;
-            still_frames_ = 0;
-            phase_ = 4;
-            return wait("frames 5 s later");
-        case 4: {
-            if (++still_frames_ < settle_frames) {
-                return wait("frames 5 s later");
-            }
-            if (!drawn("message")) {
-                return fail("the problem went after 5 s");
-            }
-            const Box panel = state.places.now.at("panel");
-            const Box message = state.places.now.at("message");
-            if (!overlap(panel, message)) {
-                return fail("the message does not lie on the panel; the script is void");
-            }
-            // The panel's title, right of its arrow.
-            click({0.5f * (panel.min.x + panel.max.x),
-                   panel.min.y + 0.5f * ImGui::GetFrameHeight()}, true);
-            const ImVec2 both(0.5f * (std::max(panel.min.x, message.min.x) +
-                                      std::min(panel.max.x, message.max.x)),
-                              0.5f * (std::max(panel.min.y, message.min.y) +
-                                      std::min(panel.max.y, message.max.y)));
-            queue(move_to({std::floor(both.x), std::floor(both.y)}, true));
-            phase_ = 5;
-            return wait("the click in the panel");
-        }
-        case 5: {
-            const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
-            const std::string name = hovered != nullptr ? hovered->Name : "nothing";
-            if (name != "message") {
-                return fail("over the message lies \"" + name + "\"");
-            }
-            click_control("message/close");
-            phase_ = 6;
-            return wait("the click on its x");
-        }
-        default:
-            if (drawn("message") && ++still_frames_ < 2 * settle_frames) {
-                return wait("the message to close");
-            }
-            if (drawn("message") || !state.status.empty() || state.status_is_error) {
-                return fail("its x did not close the message");
-            }
-            end_expected_error();
-            return pass("the news went, the problem stayed in front until closed");
-    }
-}
-
-Smoke::Verdict Smoke::check_escape() {
-    ControlsState& state = controls();
-    if (phase_ == 0) {
-        expects_error_ = true;
-        report_error(state, "Smoke failed: this problem is part of the check");
-        state.help.open = true;
-        click_control("bar/pace");
-        phase_ = 1;
-        return wait("the click on the list");
-    }
-    if (phase_ == 1) {
-        if (!state.list_was_open) {
-            return wait("the list to open");
-        }
-        const auto left = [&state](bool list, bool message, bool help, const char* which) {
-            return expect(
-                [&state, list, message, help] {
-                    return state.list_was_open == list && message_shown(state) == message &&
-                           state.help.open == help;
-                },
-                std::string("the ") + which + " Esc closed too little or too much");
-        };
-        press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, true, true, "first"));
-        press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, false, true, "second"));
-        press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, false, false, "third"));
-        phase_ = 2;
-        return wait("the key events");
-    }
-    end_expected_error();
-    return pass("the list, the message, the help");
-}
-
-Smoke::Verdict Smoke::check_hide() {
-    ControlsState& state = controls();
-    if (phase_ == 0) {
-        if (!drawn("notice") || !drawn("bar") || !drawn("panel")) {
-            return wait("the bar, the panel and the notice");
-        }
-        const auto shown = [this](bool all) {
-            return expect(
-                [this, all] {
-                    return drawn("bar") == all && drawn("panel") == all && drawn("notice");
-                },
-                all ? "the controls did not come back" : "H left controls, or hid the notice");
-        };
-        press(SDLK_H, SDL_SCANCODE_H, shown(false));
-        press(SDLK_H, SDL_SCANCODE_H, shown(true));
-        press(SDLK_H, SDL_SCANCODE_H, shown(false));
-        phase_ = 1;
-        return wait("the key events");
-    }
-    if (phase_ == 1) {
-        expects_error_ = true;
-        report_error(state, "Smoke failed: this problem is part of the check");
-        phase_ = 2;
-        return wait("a frame with a problem");
-    }
-    if (phase_ == 2) {
-        if (!drawn("message")) {
-            return fail("a problem is not shown while the controls are hidden");
-        }
-        end_expected_error();
-        press(SDLK_F1, SDL_SCANCODE_F1, expect(
-                                            [this, &state] {
-                                                return drawn("bar") && drawn("panel") &&
-                                                       state.help.open;
-                                            },
-                                            "F1 did not bring the controls back with the help"));
-        press(SDLK_F1, SDL_SCANCODE_F1,
-              expect([&state] { return !state.help.open; }, "a second F1 left the help"));
-        phase_ = 3;
-        return wait("the key events");
-    }
-    return pass("the notice and a problem stay; F1 brings all back");
-}
-
-Smoke::Verdict Smoke::check_groups_clear() {
-    // At the display's scale 1; the last one is narrow.
-    constexpr std::array<std::array<int, 2>, 3> sizes{{{1280, 800}, {1600, 900}, {900, 800}}};
-    ControlsState& state = controls();
-    int width = 0;
-    int height = 0;
-    SDL_GetWindowSize(f_->window, &width, &height);
-    if (phase_ == 0) {
-        start_window_ = ImVec2(static_cast<float>(width), static_cast<float>(height));
-        window_size_ = 0;
-        expects_error_ = true;
-        report_error(state, "Step failed: erosion with deposition did not converge: this "
-                            "problem is part of the check");
-        phase_ = 1;
-    }
-    const bool back = window_size_ == sizes.size();
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    const auto scaled = [scale](int size) {
-        return static_cast<int>(static_cast<float>(size) * scale);
-    };
-    const int wanted_width = back ? static_cast<int>(start_window_.x)
-                                  : scaled(sizes[window_size_][0]);
-    const int wanted_height = back ? static_cast<int>(start_window_.y)
-                                   : scaled(sizes[window_size_][1]);
-    const std::string size = std::to_string(wanted_width) + " x " + std::to_string(wanted_height);
-    if (phase_ == 1) {
-        if (!SDL_SetWindowSize(f_->window, wanted_width, wanted_height)) {
-            return fail(std::string("SDL_SetWindowSize failed: ") + SDL_GetError());
-        }
-        still_frames_ = 0;
-        phase_ = 2;
-        return wait("the window to be " + size);
-    }
-    if (width != wanted_width || height != wanted_height) {
-        still_frames_ = 0;
-        return wait("the window to be " + size + ", not " + std::to_string(width) + " x " +
-                    std::to_string(height));
-    }
-    if (++still_frames_ <= settle_frames) {
-        return wait("the groups to settle at " + size);
-    }
-    if (back) {
-        end_expected_error();
-        return pass("at 1280 x 800, 1600 x 900 and 900 x 800");
-    }
-    const std::array names{"bar", "message", "notice"};
-    for (std::size_t a = 0; a < names.size(); ++a) {
-        if (!drawn(names[a])) {
-            return fail(std::string("no ") + names[a] + " at " + size);
-        }
-        const Box& box = state.places.now.at(names[a]);
-        if (box.min.x < 0.0f || box.min.y < 0.0f || box.max.x > static_cast<float>(width) ||
-            box.max.y > static_cast<float>(height)) {
-            return fail(std::string("the ") + names[a] + " goes beyond the window at " + size);
-        }
-        for (std::size_t b = 0; b < a; ++b) {
-            if (overlap(box, state.places.now.at(names[b]))) {
-                return fail(std::string("the ") + names[a] + " covers the " + names[b] + " at " +
-                            size);
-            }
-        }
-    }
-    ++window_size_;
-    phase_ = 1;
-    return wait("the next size");
 }

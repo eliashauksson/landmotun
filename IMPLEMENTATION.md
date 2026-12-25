@@ -1416,7 +1416,7 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed w
 3. **More kinds of rock, faults and granite bodies** (asked 2026-12-19; `STATUS.md`, Open questions, has the four steps proposed then). They were to be M4d steps between S47 and S47b.
 4. **Climate, then snow and glaciers:** M6, M7 and M7b, as `PLAN.md` §4 has them.
 
-M5 (the sandbox), G1 and the UI refactor below are not placed in this order.
+M5 (the sandbox) and G1 are not placed in this order. The UI refactor below runs beside it.
 
 PLAN.md §4 covers these:
 - **M5:** sandbox brushes.
@@ -1426,7 +1426,7 @@ PLAN.md §4 covers these:
 - **M7b:** glaciers.
 - **M8 and later.**
 
-**UI refactor, a step with no number or place yet** (asked for by the user on 2026-12-20): an app that is easier to use. First ideas: a bar with the time controls (play, pause, step, speed), and the terrain generation settings moved out of the main view to a page of their own, which opens when a new map is made. These are not a specification: the plan session starts by asking the user again what exactly is needed. It overlaps with M5's panels and play/pause/speed, so settle the order of the two when either is planned.
+**UI refactor, eight steps UI 1 to UI 8** (asked for by the user on 2026-12-20, drafted and approved 2026-12-25): the app's one long panel is taken apart into a bar with the time controls, groups with fixed places over the land, and pages of their own for a new map and the saved worlds. The draft with the 13 decisions behind it is `docs/plans/ui-refactor-draft.md`, its mockups are in `docs/plans/ui/`; each step has a plan of its own (`ui1-plan.md` and so on). It changes neither the simulation nor `lmcli`, and runs beside the large-scale work. M5 comes after UI 8: its play, pause and speed are UI 1, and its brushes need the places.
 
 Later sediment work with no step yet: depth-dependent marine diffusion, sea level change, and sinking under a delta's weight. Rivers that widen their valleys, floor them with gravel and go on building plains are M4e. Waves are M10.
 

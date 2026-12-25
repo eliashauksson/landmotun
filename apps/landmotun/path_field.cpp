@@ -8,6 +8,7 @@
 #include <imgui_stdlib.h>
 
 #include "io/path_complete.hpp"
+#include "places.hpp"
 
 namespace {
 
@@ -54,12 +55,8 @@ void match_list(std::string& path, PathField& field, float left, float top, floa
     ImGui::SetNextWindowPos(ImVec2(left, over ? top : bottom), ImGuiCond_Always,
                             ImVec2(0.0f, over ? 1.0f : 0.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
-    constexpr ImGuiWindowFlags flags =
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing;
     std::optional<std::string> clicked;
-    if (ImGui::Begin("##path matches", nullptr, flags)) {
+    if (ImGui::Begin("##path matches", nullptr, fixed_window)) {
         // Without focus it could stay behind the panel.
         ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         field.list_hovered =

@@ -53,7 +53,7 @@ void SimThread::adopt(World world) {
 void SimThread::play(RunSettings settings) {
     {
         const std::lock_guard lock(mutex_);
-        if (!has_world_ || job_) {
+        if (!has_world_ || job_ || error_) {
             return;
         }
         settings_ = std::move(settings);

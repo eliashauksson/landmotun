@@ -78,7 +78,7 @@ private:
     struct Step {
         SDL_Event event;
         Seen seen;
-        // A click on the control of this name in place of the event (click_control).
+        // Not empty: a move to the middle of the control of this name (click_control).
         std::string control = {};
     };
     struct Entry {
@@ -115,18 +115,27 @@ private:
     // Presses the key, with its modifiers, that types '+', '-' or '.' on this keyboard, or
     // the number pad's + or - if there is none. Notes in typed_with_ which it was.
     void type(char character, Seen after_down);
+    // The key press of type alone.
+    Step typed_step(char character, Seen after_down);
     // over_panel: whether the point is meant to be on a panel or on the map.
     Step move_to(ImVec2 point, bool over_panel = false);
     void click(ImVec2 point, bool over_panel, Seen after_up = {});
     // Queues a click on the middle of the control or group drawn under this name (Places),
     // looked up once it stands still. Fails with the name if it is not drawn.
     void click_control(const char* name, Seen after_up = {});
+    // Gives the next step, a move to a control, its place; until then, what it waits for.
     std::optional<Verdict> aim_at_control();
     bool drawn(const char* name) const;  // in the last frame
     // Fails with otherwise unless holds() is true.
     static Seen expect(std::function<bool()> holds, std::string otherwise);
-    // Ends a check that set expects_error_.
+    // Shows a problem that is part of the check, and closes one that a check expected.
+    void show_expected_error(std::string text = "Smoke failed: this problem is part of the check");
     void end_expected_error();
+    // Counts the steps shown from now on.
+    void count_from_now();
+    // Waits until seconds have gone by since count_from_now, then passes with the number of
+    // steps shown in them, or fails if it is not from least to most.
+    Verdict count_steps(double seconds, std::int64_t least, std::int64_t most) const;
     Step text_step(const char* text, Seen seen);  // text must outlive the run
     // Scrolls the panel with the wheel until the path field is in the window, then
     // puts path in it and queues a click on it; true once that is queued.
@@ -167,9 +176,11 @@ private:
     Verdict check_pace_places();
     Verdict check_pace_holds();
     Verdict check_step_size_playing();
+    Verdict check_step_size_typed();
     Verdict check_step_size_refused();
     Verdict check_message();
     Verdict check_escape();
+    Verdict check_list_in_front();
     Verdict check_hide();
     Verdict check_groups_clear();
     Verdict check_wheel_2d();
@@ -209,14 +220,13 @@ private:
     int aim_frames_ = 0;  // waited for a control to stand still
     int still_frames_ = 0;
     std::chrono::steady_clock::time_point counted_from_;
-    std::int64_t counted_steps_ = 0;
     std::optional<std::int64_t> first_steps_;  // of the first picture after a change
     double first_time_s_ = 0.0;
     double kept_value_ = 0.0;  // a setting to put back
     std::string counts_;       // for the check's line
     std::size_t window_size_ = 0;
     ImVec2 start_window_{0.0f, 0.0f};
-    std::int64_t baseline_steps_ = 0;
+    std::int64_t baseline_steps_ = 0;  // the steps shown where a check began to count
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;
     int detail_pictures_ = 0;

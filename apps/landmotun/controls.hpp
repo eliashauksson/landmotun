@@ -32,7 +32,7 @@
 inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 
 struct ControlsState {
-    lm::Config settings;  // what the panel shows and edits
+    lm::Config settings;  // what the panel shows and edits, and the bar's step size
     lm::MapData map;      // must be the map last uploaded to the renderer
     std::string snapshot_path;
     PathField snapshot_field;
@@ -64,7 +64,7 @@ void switch_detail(ViewState& views, const ControlsState& state, bool on);
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
 // outcome in state.status and clears state.screenshot_requested. Call it after
 // the map or the 3D view is drawn and before ImGui is, so that the picture shows
-// neither the panel nor the notices.
+// none of the controls.
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
 // Uploads all of the map that the renderer draws.
@@ -77,10 +77,13 @@ void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& nex
 // Shows a failure in the message box and prints it to stderr.
 void report_error(ControlsState& state, std::string message);
 
-// Runs a button's action, whose result becomes the status (none: no message). What it
-// throws is reported as "<name> failed: ...".
+// Runs a button's action, whose result becomes the status (none: no message); starts_work
+// if that says what is now under way. What it throws is reported as "<name> failed: ...".
 void run_action(ControlsState& state, const char* name,
-                const std::function<std::string()>& action);
+                const std::function<std::string()>& action, bool starts_work = false);
+
+// What lm::check_config refuses in config.
+std::optional<std::string> config_problem(const lm::Config& config);
 
 // What the panel's buttons do, each but Browse through run_action. Generate and Load are
 // handed to the worker (apply_sim_update shows what they make). The buttons and

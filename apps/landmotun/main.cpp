@@ -83,14 +83,14 @@ constexpr float background_r = 0.10f;
 constexpr float background_g = 0.12f;
 constexpr float background_b = 0.15f;
 
-// Handles pending events and counts typed keys. Returns false when the app should quit.
-bool process_events(SDL_Window* window, TypedKeys& typed) {
+// Handles pending events and notes typed keys. Returns false when the app should quit.
+bool process_events(SDL_Window* window, std::string& typed) {
     bool keep_running = true;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
         if (event.type == SDL_EVENT_KEY_DOWN) {
-            count_typed_key(typed, event.key);
+            note_typed_key(typed, event.key);
         }
         if (event.type == SDL_EVENT_QUIT) {
             keep_running = false;
@@ -150,7 +150,7 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
 // Takes the frame's input and the worker's pictures, and builds the controls and the
 // notice.
 void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
-              ViewState& views, ViewDrags& drags, const TypedKeys& typed,
+              ViewState& views, ViewDrags& drags, const std::string& typed,
               const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -214,7 +214,7 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
               Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
-    TypedKeys typed;
+    std::string typed;
     while (process_events(window, typed)) {
         // Vsync may not block for a minimised window, so don't spin.
         if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0) {
@@ -238,7 +238,7 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
         }
 
         build_ui(controls, map, terrain, views, drags, typed, *frame);
-        typed = {};
+        typed.clear();
         draw_frame(controls, map, terrain, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");

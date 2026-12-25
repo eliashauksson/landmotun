@@ -408,13 +408,8 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
 }
 
 void generate_row(ControlsState& state) {
-    std::string problem;
-    try {
-        lm::check_config(state.settings);
-    } catch (const lm::ConfigError& error) {
-        problem = error.message();
-    }
-    ImGui::BeginDisabled(!problem.empty() || state.run.status.busy);
+    const std::optional<std::string> problem = config_problem(state.settings);
+    ImGui::BeginDisabled(problem || state.run.status.busy);
     if (ImGui::Button("Generate")) {
         generate_action(state);
     }
@@ -423,8 +418,8 @@ void generate_row(ControlsState& state) {
         ImGui::SameLine();
         ImGui::Text("generated in %.3f s", *state.generate_seconds);
     }
-    if (!problem.empty()) {
-        ImGui::TextColored(error_colour, "%s", problem.c_str());
+    if (problem) {
+        ImGui::TextColored(error_colour, "%s", problem->c_str());
     }
 }
 
@@ -451,6 +446,19 @@ void files_section(ControlsState& state) {
         export_action(state);
     }
     ImGui::PopItemWidth();
+}
+
+struct StatusKind {
+    bool is_error = false;
+    bool is_work = false;
+};
+
+// The one place that sets the status, so that its age and kind belong to its text.
+void set_status(ControlsState& state, std::string text, StatusKind kind) {
+    state.status = std::move(text);
+    state.status_is_error = kind.is_error;
+    state.status_is_work = kind.is_work;
+    state.status_since = std::chrono::steady_clock::now();
 }
 
 }  // namespace
@@ -482,31 +490,36 @@ void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& nex
 
 void report_error(ControlsState& state, std::string message) {
     std::fprintf(stderr, "landmotun: %s\n", message.c_str());
-    state.status = std::move(message);
-    state.status_is_error = true;
-    state.status_is_work = false;
-    state.status_since = std::chrono::steady_clock::now();
+    set_status(state, std::move(message), {.is_error = true});
+}
+
+std::optional<std::string> config_problem(const lm::Config& config) {
+    try {
+        lm::check_config(config);
+    } catch (const lm::ConfigError& error) {
+        return error.message();
+    }
+    return std::nullopt;
 }
 
 void run_action(ControlsState& state, const char* name,
-                const std::function<std::string()>& action) {
+                const std::function<std::string()>& action, bool starts_work) {
     std::string outcome;
     if (const auto failure = lm::failure_of(name, [&] { outcome = action(); })) {
         report_error(state, *failure);
         return;
     }
-    state.status = std::move(outcome);
-    state.status_is_error = false;
-    state.status_is_work = false;
-    state.status_since = std::chrono::steady_clock::now();
+    set_status(state, std::move(outcome), {.is_work = starts_work});
 }
 
 void generate_action(ControlsState& state) {
-    run_action(state, "Generate", [&] {
-        state.sim.generate(state.settings);
-        return std::string("generating...");
-    });
-    state.status_is_work = !state.status_is_error;
+    run_action(
+        state, "Generate",
+        [&] {
+            state.sim.generate(state.settings);
+            return std::string("generating...");
+        },
+        true);
 }
 
 void save_action(ControlsState& state) {
@@ -514,11 +527,13 @@ void save_action(ControlsState& state) {
 }
 
 void load_action(ControlsState& state) {
-    run_action(state, "Load", [&] {
-        state.sim.load(state.snapshot_path, state.settings);
-        return "loading " + state.snapshot_path + "...";
-    });
-    state.status_is_work = !state.status_is_error;
+    run_action(
+        state, "Load",
+        [&] {
+            state.sim.load(state.snapshot_path, state.settings);
+            return "loading " + state.snapshot_path + "...";
+        },
+        true);
 }
 
 void browse_action(ControlsState& state) {

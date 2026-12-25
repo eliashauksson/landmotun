@@ -9,7 +9,8 @@ add_executable(landmotun
     shading_check.cpp shading_check.hpp
     shading_reference.cpp shading_reference.hpp
     shading_scenes.cpp shading_scenes.hpp
-    smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_detail_checks.cpp smoke_file_checks.cpp smoke.hpp
+    smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_detail_checks.cpp smoke_file_checks.cpp
+    smoke_place_checks.cpp smoke.hpp
     view_camera.cpp view_camera.hpp view_input.cpp view_input.hpp)
 target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_render lm_imgui lm_huge_pages

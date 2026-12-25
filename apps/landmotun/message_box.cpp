@@ -12,8 +12,8 @@
 namespace {
 
 constexpr float widest = 34.0f;  // font sizes
-constexpr ImVec4 problem_back{42 / 255.0f, 26 / 255.0f, 26 / 255.0f, 0.98f};
-constexpr ImVec4 problem_border{224 / 255.0f, 86 / 255.0f, 75 / 255.0f, 1.0f};
+constexpr ImVec4 problem_back = rgb(42, 26, 26, 0.98f);
+constexpr ImVec4 problem_border = rgb(224, 86, 75);
 
 void wrapped(const std::string& text, float right) {
     ImGui::PushTextWrapPos(right);
@@ -40,15 +40,17 @@ void message_box(ControlsState& state) {
     const ImGuiViewport* window = ImGui::GetMainViewport();
     const float width = std::min(widest * ImGui::GetFontSize(),
                                  window->WorkSize.x - 2.0f * place_gap());
-    // In a narrow window it would cover the notice, so it stands above that.
-    const bool above_notice = narrow_window() && state.places.last.contains("notice");
+    const float middle = window->WorkPos.x + 0.5f * window->WorkSize.x;
+    // Where it would cover the notice at the right, as in a narrow window, it stands above it.
+    const auto notice = state.places.last.find("notice");
+    const bool above_notice = notice != state.places.last.end() &&
+                              notice->second.min.x < middle + 0.5f * width + place_gap();
     const float bottom = edge_above(state.places, above_notice ? "notice" : "bar");
     if (state.status_is_error) {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, problem_back);
         ImGui::PushStyleColor(ImGuiCol_Border, problem_border);
     }
-    begin_place("message", ImVec2(window->WorkPos.x + 0.5f * window->WorkSize.x, bottom),
-                ImVec2(0.5f, 1.0f), width);
+    begin_place("message", ImVec2(middle, bottom), ImVec2(0.5f, 1.0f), width);
     if (state.status_is_error) {
         ImGui::PopStyleColor(2);
     }

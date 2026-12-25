@@ -62,9 +62,11 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"the pace changes one place at a time", &Smoke::check_pace_places},
         {"the pace holds the run", &Smoke::check_pace_holds},
         {"a step size chosen while playing", &Smoke::check_step_size_playing},
+        {"a step size typed in", &Smoke::check_step_size_typed},
         {"a step size that is refused", &Smoke::check_step_size_refused},
         {"a message goes, a problem stays", &Smoke::check_message},
         {"Esc closes one thing at a time", &Smoke::check_escape},
+        {"an open list lies over the message", &Smoke::check_list_in_front},
         {"2D wheel zooms", &Smoke::check_wheel_2d},
         {"2D wheel zooms to the closest scale", &Smoke::check_closest_2d},
         {"2D drag pans", &Smoke::check_drag_2d},
@@ -209,6 +211,13 @@ void Smoke::press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down, SDL_K
 }
 
 void Smoke::type(char character, Seen after_down) {
+    Step down = typed_step(character, std::move(after_down));
+    Step up = key_step(down.event.key.key, down.event.key.scancode, false, SDL_KMOD_NONE);
+    queue(std::move(down));
+    queue(std::move(up));
+}
+
+Smoke::Step Smoke::typed_step(char character, Seen after_down) {
     SDL_Keymod mod = SDL_KMOD_NONE;
     SDL_Scancode scancode =
         SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(character), &mod);
@@ -220,7 +229,8 @@ void Smoke::type(char character, Seen after_down) {
                    ((mod & SDL_KMOD_SHIFT) != 0 ? "Shift and " : "") + "key \"" +
                    SDL_GetScancodeName(scancode) + "\"";
     // The key as SDL's own events name it.
-    press(SDL_GetKeyFromScancode(scancode, mod, true), scancode, std::move(after_down), mod);
+    return key_step(SDL_GetKeyFromScancode(scancode, mod, true), scancode, true, mod,
+                    std::move(after_down));
 }
 
 Smoke::Step Smoke::move_to(ImVec2 point, bool over_panel) {
@@ -274,9 +284,7 @@ Smoke::Step Smoke::button_step(std::uint8_t button, bool down, Seen seen) {
     event.button.which = script_mouse;
     event.button.button = button;
     event.button.down = down;
-    event.button.clicks = 1;
-    event.button.x = pointer_.x;
-    event.button.y = pointer_.y;
+    event.button.clicks = 1;  // no place: Dear ImGui takes that from the moves
     return {event, std::move(seen)};
 }
 
@@ -288,11 +296,13 @@ void Smoke::click(ImVec2 point, bool over_panel, Seen after_up) {
 }
 
 void Smoke::click_control(const char* name, Seen after_up) {
-    queue({SDL_Event{}, std::move(after_up), name});
+    queue({SDL_Event{}, {}, name});
+    queue(button_step(SDL_BUTTON_LEFT, true));
+    queue(button_step(SDL_BUTTON_LEFT, false, std::move(after_up)));
 }
 
 std::optional<Smoke::Verdict> Smoke::aim_at_control() {
-    const std::string name = script_.front().control;
+    const std::string& name = script_.front().control;
     const Places& places = controls().places;
     const auto last = places.last.find(name);
     const auto now = places.now.find(name);
@@ -305,16 +315,9 @@ std::optional<Smoke::Verdict> Smoke::aim_at_control() {
         return wait("\"" + name + "\" to be drawn");
     }
     aim_frames_ = 0;
-    Seen after_up = std::move(script_.front().seen);
-    script_.pop_front();
-    // In place of the click's step, before what was queued after it.
-    std::deque<Step> later = std::exchange(script_, {});
-    const Box& box = last->second;
-    click({0.5f * (box.min.x + box.max.x), 0.5f * (box.min.y + box.max.y)}, true,
-          std::move(after_up));
-    for (Step& step : later) {
-        queue(std::move(step));
-    }
+    const Box& box = now->second;
+    script_.front() = move_to({std::floor(0.5f * (box.min.x + box.max.x)),
+                               std::floor(0.5f * (box.min.y + box.max.y))}, true);
     return std::nullopt;
 }
 
@@ -327,6 +330,11 @@ Smoke::Seen Smoke::expect(std::function<bool()> holds, std::string otherwise) {
             otherwise = std::move(otherwise)]() -> std::optional<std::string> {
         return holds() ? std::nullopt : std::optional<std::string>(otherwise);
     };
+}
+
+void Smoke::show_expected_error(std::string text) {
+    expects_error_ = true;
+    report_error(controls(), std::move(text));
 }
 
 void Smoke::end_expected_error() {
