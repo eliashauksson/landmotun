@@ -171,6 +171,7 @@ TEST_CASE("the map keeps its shape with other cells", "[session][new_map]") {
 TEST_CASE("a slider without 0 has its smallest value at the left end", "[session][new_map]") {
     const lm::SliderRange width = *number("width_m").slider;
     CHECK(lm::slider_value(width, 0.0) == 1.0);
+    CHECK(lm::slider_value(width, 50.0) == 32.0);  // the root of 1000, to 2 digits
     CHECK(lm::slider_value(width, 100.0) == 1000.0);
     CHECK(lm::slider_place(width, 1.0) == 0.0);
     CHECK_THAT(lm::slider_place(width, 10.0), WithinAbs(100.0 / 3.0, 1e-9));

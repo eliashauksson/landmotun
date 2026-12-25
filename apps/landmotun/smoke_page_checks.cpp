@@ -4,6 +4,7 @@
 #include <array>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "message_box.hpp"
 #include "new_map_page.hpp"
@@ -17,7 +18,6 @@ namespace {
 constexpr const char* width_field = "page/map.width_m";
 constexpr const char* width_slider = "page/map.width_m/slider";
 constexpr const char* all_closed = "At least one edge has to let water leave.";
-constexpr float past_the_end_px = -400.0f;
 
 bool same_picture(const lm::MapPreview& a, const lm::MapPreview& b) { return a.rgb == b.rgb; }
 
@@ -207,9 +207,11 @@ Smoke::Verdict Smoke::check_page_refused() {
             queue({SDL_Event{}, {}, width_slider});  // the move below begins where this ends
             phase_ = 2;
             return wait("the events");
-        case 2:
+        case 2: {
+            const Box& slider = state.places.now.at(width_slider);
             queue(button_step(SDL_BUTTON_LEFT, true));
-            queue(move_by(past_the_end_px, 0.0f, expect([this, &page] {
+            // From its middle past its left end.
+            queue(move_by(0.75f * (slider.min.x - slider.max.x), 0.0f, expect([this, &page] {
                               return page.config.map.width_m == 1000.0 &&
                                      !same_picture(*page.shown, kept_preview_);
                           }, "the preview does not follow the slider while it is dragged")));
@@ -223,6 +225,7 @@ Smoke::Verdict Smoke::check_page_refused() {
                 "the slider's left end is not 1 km, or the refusal stayed"));
             phase_ = 3;
             return wait("the drag");
+        }
         default:
             page.open = false;
             return pass("a width of 0 refused, then 1 km from the slider");
@@ -232,7 +235,16 @@ Smoke::Verdict Smoke::check_page_refused() {
 Smoke::Verdict Smoke::check_page_create() {
     ControlsState& state = controls();
     if (phase_ == 0) {
+        state.snapshot_path = (folder_ / "page.lmsnap").string();
+        save_action(state);
+        if (!world_saved(state)) {
+            return fail("the world does not count as saved after Save");
+        }
         kept_value_ = std::exchange(state.settings.erosion.k, 2e-5);
+        phase_ = 1;
+        return wait("the buttons, which move as Processes says \"1 changed\"");
+    }
+    if (phase_ == 1) {
         click_control("top/new map");
         click_control("page/more");
         enter_number("page/terrain.seed", "7", {});
@@ -240,7 +252,7 @@ Smoke::Verdict Smoke::check_page_create() {
         enter_number("page/map.ny", "64", {});
         click_control("page/create", expect([&state] { return !state.new_map.open; },
                                             "Create did not close the page"));
-        phase_ = 1;
+        phase_ = 2;
         return wait("the events");
     }
     if (state.map.elevation.nx() != 64 || !state.generate_seconds) {
@@ -252,6 +264,9 @@ Smoke::Verdict Smoke::check_page_create() {
     }
     if (state.settings.erosion.k != 2e-5 || !run_has("k", 2e-5)) {
         return fail("a changed process value did not stay");
+    }
+    if (world_saved(state)) {
+        return fail("the new map counts as saved, as the one before it was");
     }
     state.settings.erosion.k = kept_value_;
     return pass("64 x 64 cells of seed 7, with the processes as they were");
