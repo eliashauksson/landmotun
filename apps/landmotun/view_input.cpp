@@ -146,7 +146,7 @@ void handle_escape(ControlsState& state) {
     }
     if (message_shown(state)) {
         close_message(state);
-    } else if (last_box(state.places, "card")) {
+    } else if (last_box(state.places, "card") && !state.new_map.open) {  // or just opened over it
         state.pin.reset();
     } else if (state.new_map.open && state.open_panel == Panel::none) {
         state.new_map.open = false;

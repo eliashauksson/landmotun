@@ -4,8 +4,11 @@
 #include <array>
 #include <limits>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
+
+#include <imgui_internal.h>  // ScrollMax
 
 #include "message_box.hpp"
 #include "new_map_page.hpp"
@@ -19,6 +22,8 @@ namespace {
 constexpr const char* width_field = "page/map.width_m";
 constexpr const char* width_slider = "page/map.width_m/slider";
 constexpr const char* all_closed = "At least one edge has to let water leave.";
+
+ImRect rect(const Box& box) { return {box.min, box.max}; }
 
 bool same_picture(const lm::MapPreview& a, const lm::MapPreview& b) { return a.rgb == b.rgb; }
 
@@ -72,7 +77,8 @@ Smoke::Verdict Smoke::check_page_keeps_world() {
                 [this, &state] {
                     return views().mode == ViewMode::map_2d && !state.hidden &&
                            !state.show_numbers && !state.run.status.playing &&
-                           drawn("page") && drawn("help");
+                           !state.status.starts_with("screenshot") && drawn("page") &&
+                           drawn("help");
                 },
                 "a key other than Esc and F1 acted, or F1 did not open the help"));
             phase_ = 3;
@@ -124,15 +130,16 @@ Smoke::Verdict Smoke::check_preview_follows() {
             return wait("the preview");
         }
         kept_preview_ = *state.new_map.shown;
-        enter_number("page/terrain.seed", "4242", expect([this, &state] {
+        // A seed that "new seed" cannot give.
+        enter_number("page/terrain.seed", "4242424", expect([this, &state] {
                          const lm::MapPreview& shown = *state.new_map.shown;
-                         return state.new_map.config.terrain.seed == 4242 &&
+                         return state.new_map.config.terrain.seed == 4242424 &&
                                 !same_picture(shown, kept_preview_) &&
                                 shown.highest_m != kept_preview_.highest_m;
                      }, "another seed typed in did not change the preview"));
         click_control("page/new seed", expect([&state] {
                           const std::uint64_t seed = state.new_map.config.terrain.seed;
-                          return seed != 4242 && seed >= 1 && seed <= 999'999;
+                          return seed >= 1 && seed <= 999'999;
                       }, "\"new seed\" gave none from 1 to 999,999"));
         phase_ = 2;
         return wait("the events");
@@ -233,14 +240,21 @@ Smoke::Verdict Smoke::check_page_refused() {
     }
 }
 
-// Detail, default values, Back and x; then a map so narrow that its cells have no width, which
-// no check of the settings refuses.
+// Esc right after the click that opens the page over a pinned card; detail, default values, Back
+// and x; then a map so narrow that its cells have no width, which no check of the settings
+// refuses, and a process value that the page does not show but Create would use.
 Smoke::Verdict Smoke::check_page_buttons() {
     ControlsState& state = controls();
     NewMapPage& page = state.new_map;
     switch (phase_) {
         case 0:
             kept_settings_ = state.settings;
+            pin_middle();
+            state.show_numbers = false;
+            click_control("top/new map");
+            press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE,
+                  expect([&state] { return !state.new_map.open && state.pin.has_value(); },
+                         "Esc after the click on New map closed the card, not the page"));
             click_control("top/new map");
             for (const int cells : {256, 512, 1024, 2048}) {
                 click_control(("page/cells/" + std::to_string(cells)).c_str(), expect(
@@ -267,16 +281,43 @@ Smoke::Verdict Smoke::check_page_buttons() {
             if (state.settings != kept_settings_) {
                 return fail("a button other than Create changed the settings");
             }
+            state.pin.reset();
             open_new_map(state);
+            phase_ = 2;
+            return wait("the page");
+        case 2: {
+            if (!drawn("page/picture")) {
+                return wait("the preview");
+            }
+            const ImVec2 size = rect(state.places.now.at("page/picture")).GetSize();
             page.config.map.width_m = std::numeric_limits<double>::denorm_min();
+            page.config.map.ny = page.config.map.nx / 4;
             queue_frame(expect(
                 [&page] { return !page.can_create && page.foot.starts_with("Preview failed"); },
                 "a map that cannot be made does not stop Create, or not say why"));
-            phase_ = 2;
+            queue_frame(expect(
+                [&state, size] {
+                    const ImVec2 now = rect(state.places.now.at("page/picture")).GetSize();
+                    return now.x == size.x && now.y == size.y;
+                },
+                "the last good preview has the shape of the map that cannot be made"));
+            phase_ = 3;
+            return wait("the page");
+        }
+        case 3:
+            open_new_map(state);
+            state.settings.erosion.k = -1.0;
+            queue_frame(expect(
+                [&page] {
+                    return !page.can_create && page.foot.find("[erosion] k") != std::string::npos;
+                },
+                "a process value that is not allowed does not stop Create"));
+            phase_ = 4;
             return wait("the page");
         default:
+            state.settings = kept_settings_;
             page.open = false;
-            return pass("four details, default values, Back and x");
+            return pass("Esc at once, four details, default values, Back and x");
     }
 }
 
@@ -338,6 +379,13 @@ Smoke::Verdict Smoke::check_page_not_saved() {
     ControlsState& state = controls();
     const std::string saved = (folder_ / "page.lmsnap").string();
     if (phase_ == 0) {
+        // The worker's first step is done, and its picture is not here yet.
+        const std::int64_t steps = std::exchange(state.run.status.steps, 1);
+        const bool lost = world_would_be_lost(state);
+        state.run.status.steps = steps;
+        if (!lost) {
+            return fail("a first step whose picture is not here yet does not count");
+        }
         open_new_map(state);
         still_frames_ = 0;
         baseline_steps_ = 0;
@@ -407,15 +455,29 @@ Smoke::Verdict Smoke::check_page_fits() {
         state.open_panel = Panel::help;
         phase_ = 1;
     }
-    const ImVec2 size = check_size(window_size_);
+    const bool slim = window_size_ == window_size_count();  // narrower than the settings
+    const ImVec2 size = slim ? ImVec2(400.0f, 800.0f) : check_size(window_size_);
     if (const std::optional<Verdict> waiting = settle_at(size)) {
         return *waiting;
     }
-    if (window_size_ == window_size_count()) {
+    if (slim) {
+        const auto& windows = ImGui::GetCurrentContext()->Windows;
+        const bool scrolls = std::ranges::any_of(windows, [](const ImGuiWindow* window) {
+            return std::string_view(window->Name).starts_with("page/settings") &&
+                   window->ScrollMax.x > 0.0f;
+        });
+        if (!scrolls) {
+            return fail("the numbers cannot be reached at " + size_text(size));
+        }
+        ++window_size_;
+        return wait("the first size");
+    }
+    if (window_size_ > window_size_count()) {
         end_expected_error();
         state.open_panel = Panel::none;
         state.new_map.open = false;
-        return pass("at three sizes, with all settings, the help and a message");
+        return pass("at three sizes, with all settings, the help and a message; it scrolls "
+                    "sideways at 400 x 800");
     }
     if (const auto problem = crowded(std::array{"page/header", "page/settings", "page/preview",
                                                 "page/foot"})) {

@@ -409,6 +409,13 @@ constexpr std::array table = {
                 "How many cells the longer side of the map has. The map keeps its shape. More "
                 "cells show smaller valleys and take more time and memory.",
                 "detail"},
+    SettingHelp{"run", "more settings", "", control,
+                "Shows or hides the other settings of a new map. They count either way."},
+    SettingHelp{"run", "default values", "", control,
+                "Sets everything on this page back to its default, the seed too. The settings "
+                "under Processes stay as they are."},
+    SettingHelp{"run", "back", "", control,
+                "Closes this page and keeps the world on screen."},
     SettingHelp{"run", "create", "", control,
                 "Makes the map with these settings and shows it in place of the world on screen. "
                 "The values under Processes stay as they are."},

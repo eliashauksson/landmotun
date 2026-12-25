@@ -23,8 +23,9 @@ struct NewMapPage {
     lm::Config config;
     std::map<std::string, NumberField> fields;  // by "<section>.<key>"
 
-    std::optional<lm::MapPreview> shown;
-    // What it was made from, or could not be made from.
+    std::optional<lm::MapPreview> shown;  // the last that could be made
+    float shape = 1.0f;                   // the height of its map over the width
+    // What was last asked for.
     lm::MapConfig previewed_map;
     lm::TerrainConfig previewed_terrain;
     std::string preview_problem;  // why the last one could not be made

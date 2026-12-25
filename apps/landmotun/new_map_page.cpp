@@ -232,11 +232,14 @@ void more_button(ControlsState& state) {
     }
     ImGui::EndDisabled();
     mark(state.places, "page/more");
+    explain("run", "more settings");
 }
 
 void settings(ControlsState& state, ImVec2 size) {
     ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, font_sizes(scroll_bar));
-    ImGui::BeginChild("settings", size);
+    // It scrolls sideways too, in a window narrower than the rows.
+    ImGui::BeginChild("settings", size, ImGuiChildFlags_None,
+                      ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar();
     main_rows(state);
     more_button(state);
@@ -268,6 +271,8 @@ void update_preview(NewMapPage& page, Pictures& pictures) {
             lm::MapPreview made = lm::map_preview(page.config);
             pictures.set(picture_name, made.nx, made.ny, made.rgb);
             page.shown = std::move(made);
+            page.shape = static_cast<float>(page.config.map.ny) /
+                         static_cast<float>(page.config.map.nx);
         })) {
         page.preview_problem = *failure;
     }
@@ -307,12 +312,10 @@ void preview(ControlsState& state, const Pictures& pictures, ImVec2 size) {
     const float beside = 2.0f * (button.x + gap);
     const float above = button.y + gap;
     const float below = button.y + 2.0f * gap + 2.0f * line;
-    const float shape =
-        static_cast<float>(page.previewed_map.ny) / static_cast<float>(page.previewed_map.nx);
-    const float width = std::min(size.x - beside, (size.y - above - below) / shape);
+    const float width = std::min(size.x - beside, (size.y - above - below) / page.shape);
     // A long, thin map is still seen.
     const float least = ImGui::GetFontSize();
-    const ImVec2 picture(std::max(width, least), std::max(width * shape, least));
+    const ImVec2 picture(std::max(width, least), std::max(width * page.shape, least));
 
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const float middle_x = start.x + 0.5f * size.x;
@@ -357,11 +360,13 @@ void header(ControlsState& state) {
         page.fields.clear();  // with what was refused
     }
     mark(state.places, "page/defaults");
+    explain("run", "default values");
     ImGui::SameLine();
     if (ImGui::Button("x")) {
         page.open = false;
     }
     mark(state.places, "page/close");
+    explain("run", "back", "Esc");
     ImGui::EndGroup();
     mark(state.places, "page/header");
     ImGui::Separator();
@@ -437,6 +442,7 @@ void foot(ControlsState& state) {
         page.open = false;
     }
     mark(state.places, "page/back");
+    explain("run", "back", "Esc");
     ImGui::SameLine();
     ImGui::BeginDisabled(!page.can_create);
     ImGui::PushStyleColor(ImGuiCol_Button, play_colour);
@@ -465,7 +471,9 @@ void open_new_map(ControlsState& state) {
 }
 
 bool world_would_be_lost(const ControlsState& state) {
-    return !world_saved(state) && state.map.world.time_s > 0.0;
+    // A step can be done before its picture is here.
+    return !world_saved(state) &&
+           (state.map.world.time_s > 0.0 || state.run.status.steps > 0);
 }
 
 void new_map_page(ControlsState& state, Pictures& pictures) {

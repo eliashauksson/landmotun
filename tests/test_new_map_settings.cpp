@@ -18,6 +18,7 @@
 #include "session/new_map_settings.hpp"
 
 using Catch::Matchers::WithinAbs;
+using Catch::Matchers::WithinRel;
 using lm::NumberSetting;
 
 namespace {
@@ -53,6 +54,11 @@ Keys changed_keys(const lm::Config& a, const lm::Config& b) {
     return keys;
 }
 
+// How many of the config's units one on screen is.
+double times_of(std::string_view unit) {
+    return unit == "km" ? 1000.0 : unit == "mm/yr" ? 0.001 : unit == "%" ? 0.01 : 1.0;
+}
+
 const NumberSetting& number(std::string_view key) {
     static const std::vector<NumberSetting> all = numbers();
     return *std::ranges::find(all, key, &NumberSetting::key);
@@ -67,7 +73,9 @@ TEST_CASE("each setting of a new map changes the value of its key", "[session][n
         INFO(name);
         lm::Config config = usual;
         // Another value that every range allows: 0.5 becomes 0.675, 2 becomes 1.8.
-        lm::set_shown_value(setting, config, 0.75 * lm::shown_value(setting, usual) + 0.3);
+        const double shown = 0.75 * lm::shown_value(setting, usual) + 0.3;
+        lm::set_shown_value(setting, config, shown);
+        CHECK_THAT(setting.value(config), WithinRel(shown * times_of(setting.unit), 1e-12));
         CHECK_NOTHROW(lm::check_config(config));
         CHECK(changed_keys(usual, config) == Keys{name});
         CHECK_FALSE(lm::new_map_refusal(setting, config));
