@@ -1,15 +1,16 @@
 """Runs a program so that its windows open on the workspace (virtual desktop) of the
-terminal this was started from, and not on the one being looked at.
+terminal this was started from, behind the other windows there, and not on the workspace
+being looked at.
 
 Usage: python3 tools/python/run_beside.py build/release/bin/landmotun --smoke
 
 For KDE Plasma 6, where a Wayland program cannot choose its workspace but a script
 in the window manager can: for as long as the program runs, KWin holds a script that
 moves each window of the program's process to the workspace of the terminal's window,
-the nearest of this process's ancestors that has one. While another workspace is shown,
-the keyboard stays with the window that had it. Nothing is left behind in KWin's
-settings. Elsewhere the program is run all the same, with a warning. The exit status is
-the program's. Needs only the standard library and gdbus.
+the nearest of this process's ancestors that has one, and keeps it below all other
+windows. The keyboard goes back to the window that had it. Nothing is left behind in
+KWin's settings. Elsewhere the program is run all the same, with a warning. The exit
+status is the program's. Needs only the standard library and gdbus.
 """
 
 from __future__ import annotations
@@ -40,15 +41,17 @@ function remember(w) {
     }
 }
 function place(w) {
-    const beside = w.pid === program ? terminal() : null;
-    if (!beside) {
+    if (w.pid !== program) {
         return;
     }
-    w.desktops = beside.desktops;
+    const beside = terminal();
+    if (beside) {
+        w.desktops = beside.desktops;
+    }
+    w.keepBelow = true;
     // KWin has already given the new window the keyboard, and leaves it there when the
-    // window moves to a workspace that is not shown.
-    const shown = w.desktops.length === 0 || w.desktops.includes(workspace.currentDesktop);
-    if (!shown && before) {
+    // window goes behind the others or to a workspace that is not shown.
+    if (before) {
         workspace.activeWindow = before;
     }
 }
