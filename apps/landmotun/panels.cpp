@@ -8,7 +8,9 @@
 #include "controls.hpp"
 #include "forcing_panel.hpp"
 #include "help.hpp"
+#include "look_panel.hpp"
 #include "process_panel.hpp"
+#include "view_camera.hpp"
 
 namespace {
 
@@ -19,16 +21,25 @@ struct PanelForm {
     float height;  // the same, if there is room; 0: as high as its content
     bool stands;   // on the lower limit; else it hangs below the top buttons
     const char* key;  // that opens it too, or nullptr
-    void (*content)(ControlsState&);
+    void (*content)(ControlsState&, ViewState&);
 };
+
+// Of a panel that needs nothing of the views.
+template <void (*content)(ControlsState&)>
+void without_views(ControlsState& state, ViewState&) {
+    content(state);
+}
 
 // In the order of Panel, without none.
 constexpr std::array forms{
-    PanelForm{"processes", "Processes", 25.0f, 0.0f, false, nullptr, process_panel},
-    PanelForm{"help", "Help", 34.0f, 40.0f, false, "F1", help_panel},
-    PanelForm{"forcing", "Uplift and rain", 22.0f, 0.0f, true, nullptr, forcing_panel},
+    PanelForm{"processes", "Processes", 25.0f, 0.0f, false, nullptr,
+              without_views<process_panel>},
+    PanelForm{"help", "Help", 34.0f, 40.0f, false, "F1", without_views<help_panel>},
+    PanelForm{"forcing", "Uplift and rain", 22.0f, 0.0f, true, nullptr,
+              without_views<forcing_panel>},
+    PanelForm{"look", "3D look", 22.0f, 0.0f, true, nullptr, look_panel},
 };
-static_assert(static_cast<std::size_t>(Panel::forcing) == forms.size());
+static_assert(static_cast<std::size_t>(Panel::look) == forms.size());
 
 const PanelForm& form_of(Panel panel) {
     return forms.at(static_cast<std::size_t>(panel) - 1);
@@ -61,8 +72,10 @@ void begin_panel(ControlsState& state, const PanelForm& form) {
     const float lower =
         edge_above(state.places, last_box(state.places, "notice") ? "notice" : "bar");
     const float room = std::max(lower - upper, least_height * font);
-    const float width = std::min(form.width * font, window->WorkSize.x - 2.0f * place_gap());
-    const float right = window->WorkPos.x + window->WorkSize.x - place_gap();
+    const std::optional<Box> view = last_box(state.places, "view");
+    const float right =
+        (view ? view->min.x : window->WorkPos.x + window->WorkSize.x) - place_gap();
+    const float width = std::min(form.width * font, right - window->WorkPos.x - place_gap());
     ImGui::SetNextWindowPos(ImVec2(right, form.stands ? lower : upper), ImGuiCond_Always,
                             ImVec2(1.0f, form.stands ? 1.0f : 0.0f));
     const float height = std::min(room, form.height * font);
@@ -90,19 +103,12 @@ void toggle_panel(ControlsState& state, Panel panel) {
 
 void panel_button(ControlsState& state, Panel panel, const char* place,
                   std::span<const ColouredLine> lines, float text_size) {
-    const bool open = state.open_panel == panel;
     const float others_height = ImGui::GetFrameHeight();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * text_size);
     const ImVec2 size = button_size(lines);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 0.5f * (size.y - others_height));
-    if (open) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    }
-    if (ImGui::Button((std::string("##") + place).c_str(), size)) {
+    if (lit_button((std::string("##") + place).c_str(), state.open_panel == panel, size)) {
         toggle_panel(state, panel);
-    }
-    if (open) {
-        ImGui::PopStyleColor();
     }
     ImVec2 at = ImGui::GetItemRectMin();
     at.y += ImGui::GetStyle().FramePadding.y;
@@ -139,13 +145,16 @@ void top_buttons(ControlsState& state) {
     end_place(state.places, "top");
 }
 
-void open_panel(ControlsState& state) {
+void open_panel(ControlsState& state, ViewState& views) {
+    if (state.open_panel == Panel::look && views.mode == ViewMode::map_2d) {
+        state.open_panel = Panel::none;
+    }
     if (state.open_panel == Panel::none) {
         return;
     }
     const PanelForm& form = form_of(state.open_panel);  // which the x may close
     begin_panel(state, form);
-    form.content(state);
+    form.content(state, views);
     end_place(state.places, form.name);
 }
 

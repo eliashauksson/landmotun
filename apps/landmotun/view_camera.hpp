@@ -13,8 +13,8 @@
 
 enum class ViewMode { map_2d, terrain_3d };
 
-// What is looked at, and from where. The 2D view and the 3D camera are kept
-// apart, so switching does not move either.
+// What is looked at, and from where. Of the 2D view and the 3D camera only the one shown
+// moves; switch_view gives its place and size to the other.
 struct ViewState {
     ViewMode mode = ViewMode::map_2d;
     lm::View2D flat;
@@ -44,6 +44,19 @@ void seat_target(ViewState& views, const lm::MapData& map);
 // (lm::fit_orbit), with the target on the ground, as seat_target puts it.
 void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
                 lm::ViewportPx viewport);
+
+// Shows the same place at the same size in the other view (THE SWITCH, core/view3d.hpp);
+// nothing if mode is shown already. Fits the camera first if it has not been, and seats the
+// target if its place changed.
+void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
+                 const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+
+// Turns the 3D camera to look north; nothing else moves. Nothing in 2D, where north is up.
+void north_up(ViewState& views);
+
+// The whole map in the view shown.
+void whole_map(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+               lm::ViewportPx viewport);
 
 // How near and far the wheel takes the camera from its target, on this map as drawn
 // with views.exaggeration.

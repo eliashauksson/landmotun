@@ -65,11 +65,16 @@ void mark_window(Places& places, const char* name);  // the window being drawn
 float small_button_width(const char* label);
 // Goes on in the last item's line, for an item of this width at the line's right end.
 void at_right_end(float width);
+// A button that is lit while it stands for what is chosen or open. Returns whether it was
+// pressed.
+bool lit_button(const char* label, bool lit, ImVec2 size);
+
 // The small x at the right end of the last item's line, recorded as "<name>/close". Returns
 // whether it was pressed.
 bool close_button(Places& places, const char* name);
 
 // What lies over what, whichever was shown or clicked last: the old panel at the back, then
-// the panels at the right, the groups, the message, and in front the open lists. A new window
-// gets its line in places.cpp. Call it once all windows of a frame are built.
+// the panels at the right, the groups, the corner button, the message, and in front the open
+// lists. A new window gets its line in places.cpp. Call it once all windows of a frame are
+// built.
 void order_windows();

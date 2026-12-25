@@ -1,8 +1,9 @@
-// The app's state, what its buttons do, and the settings panel: the 2D/3D switch, the water
+// The app's state, what its buttons do, and the settings panel: the view's numbers, the water
 // and drainage overlays, a new map's config, Generate, Save, Load, Browse (path_field.hpp),
 // Export, the screenshot button and the cell probe. Play, step and the clock are in the bar
 // (bar.hpp), outcomes in the message above it (message_box.hpp), and the processes, uplift
-// and rain, and the help in panels at the right (panels.hpp). The terrain, water and file
+// and rain, the 3D look and the help in panels at the right (panels.hpp), beside the buttons
+// that turn the view (view_group.hpp). The terrain, water and file
 // work is done by the same lm_sim and lm_io functions that lmcli calls, through lm_session
 // where it runs on the worker thread.
 #pragma once
@@ -59,7 +60,8 @@ struct ControlsState {
     std::chrono::steady_clock::time_point status_since;  // when it was set
     Places places;
     OtherStepSize other_step;
-    bool hidden = false;         // H: all controls but the notice and a problem's message
+    std::string corner_text;     // what corner_button (look_panel.hpp) drew last
+    bool hidden = false;         // H: all controls but the corner's text and a problem's message
     bool list_was_open = false;  // at the end of the last frame, so that Esc closed it
     RunState run;
     // Steps its own copy of the world: that of map, or one it has stepped on
@@ -67,7 +69,7 @@ struct ControlsState {
     lm::SimThread sim;
 };
 
-// What the panel's switch does: turns detail on or off and seats the target anew.
+// What the switch of the 3D look does: turns detail on or off and seats the target anew.
 void switch_detail(ViewState& views, const ControlsState& state, bool on);
 
 // Saves what is in the back buffer as a PNG in state.screenshot_dir, reports the
@@ -108,5 +110,5 @@ void take_picked_file(ControlsState& state);
 // Draws the panel, no lower than to the bar, and carries out its buttons. pointer is the
 // world point under the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
 // are handed to the worker; apply_sim_update shows what they make.
-void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
+void controls_panel(ControlsState& state, lm::MapRenderer& renderer, const ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer);

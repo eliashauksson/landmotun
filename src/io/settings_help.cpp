@@ -260,9 +260,20 @@ constexpr std::array table = {
     SettingHelp{"geology", "fold_wavelength_m", "m", positive,
                 "The horizontal size of the folds. Used by Generate."},
 
+    SettingHelp{"view", "north up", "", control,
+                "Turns the 3D view so that you look north. Place, height and distance stay. The "
+                "needle's red half points north. The 2D map always has north up."},
+    SettingHelp{"view", "2D and 3D", "", control,
+                "Shows the same place at the same size from above as a map (2D) or as a "
+                "landscape (3D). Drag moves the map in 2D and turns the view in 3D, where the "
+                "right button moves it. The wheel zooms in both."},
+    SettingHelp{"view", "whole map", "", control,
+                "Shows all of the map in the window. In 3D this also turns north up. The Home "
+                "key does the same."},
     SettingHelp{"view", "vertical exaggeration", "times", control,
                 "3D view only: heights are drawn this many times taller. 1 is true scale. "
-                "It changes the picture, not the world."},
+                "It changes the picture, not the world.",
+                "heights"},
     SettingHelp{"view", "detail", "", control,
                 "3D view only: draw made-up ground between the cells, down to about 1 m. The "
                 "simulation knows one height a cell; hills, rivers, lakes and sediment "
@@ -277,14 +288,16 @@ constexpr std::array table = {
                 "half a cell from the simulation's lake and sea cells. A run makes it anew for "
                 "each picture, so close to the ground its pictures come less often. Off "
                 "draws the cells alone, and gives the fastest run. The probe always reads the "
-                "cells."},
+                "cells.",
+                "detail between cells"},
     SettingHelp{"view", "look", "", control,
-                "3D view only: how wide rivers are drawn. accurate: as wide as rivers of "
+                "3D view only: how wide rivers are drawn. true: as wide as rivers of "
                 "their discharge are (7.2 m at 1 m^3/s, growing with its square root; below "
                 "about 1 m^3/s that is an extrapolation), so from afar most fade out. "
-                "scenic: the same close up, up to 10 times wider from afar, and a river "
+                "wider from afar: the same close up, up to 10 times wider from afar, and a river "
                 "thinner than a line of 1.5 to 3 pixels is drawn as that line. None is drawn "
-                "wider than 3.6 cells. It changes the picture, not the world."},
+                "wider than 3.6 cells. It changes the picture, not the world.",
+                "river width"},
     SettingHelp{"view", "Show sea and lakes", "", control,
                 "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
                 "with water hidden it starts at the lowest ground. The 3D view always "
@@ -293,7 +306,7 @@ constexpr std::array table = {
                 "What is drawn over the ground. The drainage overlays never draw on sea. rivers: where "
                 "it is at least the river threshold; 2D colours those cells, 3D draws "
                 "smoothed lines downstream from them on dry ground, a lake's outflow included, "
-                "wider and darker the more water they carry (see look; widths below about "
+                "wider and darker the more water they carry (see river width; widths below about "
                 "1 m^3/s are an extrapolation). log "
                 "drainage area: every cell coloured by the logarithm of its area, from one "
                 "cell to the map's largest; 2D only, 3D then draws no overlay. In 2D, "
@@ -334,6 +347,10 @@ constexpr std::array table = {
                 "Changes count from the next step, even while playing, and are yellow until "
                 "then. Save does not keep a change still waiting, and a new map drops it.",
                 "uplift and rain"},
+    SettingHelp{"run", "look", "", control,
+                "Says what the 3D view does not draw to scale, and opens its settings: how tall "
+                "heights are drawn, how wide rivers are, and the ground between the cells.",
+                "3D look"},
     SettingHelp{"run", "help", "", control,
                 "What every control and setting does, with a search."},
     SettingHelp{"run", "processes", "", control,

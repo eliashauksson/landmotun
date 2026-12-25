@@ -1,5 +1,5 @@
-// Stepping the map from the app: what Play and Step hand to the worker, putting its
-// pictures and new maps on screen, and the notice in the corner. The bar (bar.hpp) has the
+// Stepping the map from the app: what Play and Step hand to the worker, and
+// putting its pictures and new maps on screen. The bar (bar.hpp) has the
 // buttons. The worker itself is
 // session/sim_thread.hpp; it never touches GL, so every upload happens here.
 #pragma once
@@ -12,7 +12,6 @@
 #include <string>
 
 #include "core/config.hpp"
-#include "places.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
 #include "session/pace.hpp"
@@ -85,10 +84,6 @@ void step_action(ControlsState& state);
 // the worker given its world. Returns whether a new map is now on screen.
 bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
                       lm::TerrainRenderer& terrain);
-
-// Text in a box at the right of the window with its lower edge at bottom, in front of every
-// window, or behind them all while a list is open. Recorded as "notice".
-void corner_notice(const char* text, float bottom, Places& places);
 
 // To stdout; nothing if no run played.
 void print_picture_stats(const PictureStats& stats);

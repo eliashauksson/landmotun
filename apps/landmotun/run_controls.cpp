@@ -173,22 +173,6 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     return new_map;
 }
 
-void corner_notice(const char* text, float bottom, Places& places) {
-    const ImVec2 size = ImGui::CalcTextSize(text);
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const float pad = 0.4f * ImGui::GetFontSize();
-    const ImVec2 high(window->WorkPos.x + window->WorkSize.x - place_gap(), bottom);
-    const ImVec2 low(high.x - size.x - 2.0f * pad, high.y - size.y - 2.0f * pad);
-    // In front of all windows, but behind them while a list is open, which it could cover.
-    const bool list_open = ImGui::IsPopupOpen(
-        "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
-    ImDrawList* draw =
-        list_open ? ImGui::GetBackgroundDrawList() : ImGui::GetForegroundDrawList();
-    draw->AddRectFilled(low, high, IM_COL32(0, 0, 0, 180));
-    draw->AddText(ImVec2(low.x + pad, low.y + pad), IM_COL32(255, 220, 90, 255), text);
-    places.now["notice"] = {low, high};
-}
-
 void print_picture_stats(const PictureStats& stats) {
     if (stats.pictures == 0) {
         return;

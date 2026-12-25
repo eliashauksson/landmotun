@@ -1,6 +1,5 @@
 #include "settings_controls.hpp"
 
-#include <cmath>
 #include <initializer_list>
 
 #include <imgui.h>
@@ -86,35 +85,6 @@ void geology_rows(lm::GeologyConfig& geology) {
     number_row("geology", "fold_wavelength_m", geology.fold_wavelength_m);
 }
 
-constexpr double min_exaggeration = 1.0;
-constexpr double max_exaggeration = 20.0;
-
-// AlwaysClamp also limits a value typed in (Ctrl+click on the slider). ImGui
-// rounds a dragged value to the shown decimal but not a typed one, so that is
-// done here: a value shown as 1.0 is exactly 1.
-void exaggeration_row(double& exaggeration) {
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    ImGui::SliderScalar("vertical exaggeration", ImGuiDataType_Double, &exaggeration,
-                        &min_exaggeration, &max_exaggeration, "%.1fx",
-                        ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
-    help_marker("view", "vertical exaggeration");
-    exaggeration = std::round(exaggeration * 10.0) / 10.0;
-    if (ImGui::Button("True scale (1x)")) {
-        exaggeration = 1.0;
-    }
-}
-
-void look_row(lm::Look& look) {
-    for (const lm::Look value : {lm::Look::accurate, lm::Look::scenic}) {
-        if (ImGui::RadioButton(lm::look_name(value), look == value)) {
-            look = value;
-        }
-        ImGui::SameLine();
-    }
-    ImGui::TextUnformatted("look");
-    help_marker("view", "look");
-}
-
 }  // namespace
 
 void settings_section(lm::Config& settings) {
@@ -127,9 +97,4 @@ void settings_section(lm::Config& settings) {
     uplift_rows(settings.uplift);
     geology_rows(settings.geology);
     ImGui::PopItemWidth();
-}
-
-void scale_rows(double& exaggeration, lm::Look& look) {
-    exaggeration_row(exaggeration);
-    look_row(look);
 }

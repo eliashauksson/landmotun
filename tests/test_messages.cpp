@@ -1,5 +1,6 @@
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -95,4 +96,12 @@ TEST_CASE("good news goes, a problem stays, short work is not mentioned",
     CHECK_FALSE(work(0.3));
     CHECK(work(0.5));
     CHECK(work(60.0));
+}
+
+TEST_CASE("the 3D view's corner says what is not to scale", "[session][messages]") {
+    CHECK(lm::scale_text(2.0, lm::Look::scenic) == "heights 2x, rivers wider");
+    CHECK(lm::scale_text(1.5, std::nullopt) == "heights 1.5x");
+    CHECK(lm::scale_text(1.0, lm::Look::scenic) == "rivers wider");
+    CHECK(lm::scale_text(1.0, lm::Look::accurate) == "true to scale");
+    CHECK(lm::scale_text(1.0, std::nullopt) == "true to scale");
 }

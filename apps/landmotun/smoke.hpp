@@ -12,8 +12,8 @@
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
 // smoke_checks.cpp, smoke_bar_checks.cpp, smoke_detail_checks.cpp,
-// smoke_file_checks.cpp, smoke_panel_checks.cpp and smoke_place_checks.cpp; the engine and the events are in
-// smoke.cpp. Each is called
+// smoke_file_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp and
+// smoke_view_checks.cpp; the engine and the events are in smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
 // function runs after the frame that handled it. A check ends passed, or failed
@@ -166,6 +166,10 @@ private:
     Step move_by(float dx, float dy, Seen seen = {});
     Step button_step(std::uint8_t button, bool down, Seen seen = {});
     Step wheel_step(float y, Seen seen);
+    // Queues a drag on the map in two moves of (dx, dy).
+    void queue_drag(std::uint8_t button, float dx, float dy, Seen after = {});
+    // Whether the view shown is the fitted one.
+    bool whole_map_shown() const;
     Seen pan_flat_by_seen_motion();
     Seen orbit_by_seen_motion();
 
@@ -219,6 +223,7 @@ private:
     Verdict check_closest_2d();
     Verdict check_drag_2d();
     Verdict check_home_2d();
+    Verdict check_switch_keeps_place();
     Verdict check_key_v_to_3d();
     Verdict check_drag_3d();
     Verdict check_wheel_3d();
@@ -234,7 +239,11 @@ private:
     Verdict check_edge_drag_during_run();
     Verdict edge_approach(const lm::vec3& target);
     Verdict edge_push_on(const lm::vec3& target);
+    Verdict check_target_level_at_switch();
+    Verdict check_north_up();
     Verdict check_key_v_to_2d();
+    Verdict check_whole_map();
+    Verdict check_corner_button();
 
     std::filesystem::path folder_;
     const SmokeFrame* f_ = nullptr;  // the frame being handled

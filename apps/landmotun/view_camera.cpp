@@ -38,6 +38,43 @@ void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer&
     views.target_level_m = level;
 }
 
+void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
+                 const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
+    if (mode == views.mode) {
+        return;
+    }
+    views.mode = mode;
+    if (!views.camera_fitted) {
+        fit_camera(views, map, renderer, viewport);
+    }
+    if (mode == ViewMode::map_2d) {
+        views.flat = lm::flat_from_orbit(views.camera, viewport);
+        return;
+    }
+    const lm::vec3 before = views.camera.target;
+    views.camera = lm::orbit_from_flat(views.camera, views.flat,
+                                       lm::shown_extent(renderer.extent()), viewport);
+    // Not for a target left where it was, which would then follow a run.
+    if (views.camera.target != before) {
+        seat_target(views, map);
+    }
+}
+
+void north_up(ViewState& views) {
+    if (views.mode == ViewMode::terrain_3d) {
+        views.camera.azimuth_deg = 0.0;
+    }
+}
+
+void whole_map(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+               lm::ViewportPx viewport) {
+    if (views.mode == ViewMode::map_2d) {
+        views.flat = lm::fit_view(renderer.extent(), viewport);
+    } else {
+        fit_camera(views, map, renderer, viewport);
+    }
+}
+
 lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& renderer,
                               lm::ViewportPx viewport) {
     return lm::orbit_limits(

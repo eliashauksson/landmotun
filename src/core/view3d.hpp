@@ -450,6 +450,22 @@ double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);
 void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
                double dy_px);
 
+// THE SWITCH between the 2D and the 3D view keeps the place and the size of a pixel on the
+// ground: view.metres_per_pixel = orbit_metres_per_pixel(camera.distance_m, viewport). No
+// zoom limit is applied, so going there and back changes nothing: zoom_about and zoom_orbit
+// leave a view beyond their limits where it is.
+View2D flat_from_orbit(const OrbitCamera& camera, ViewportPx viewport);
+
+// camera with its target at the view's centre, or at the nearest point between the first and
+// last cell centres of map (the app gives shown_extent), and the distance above. Its angles
+// and target.z stay.
+OrbitCamera orbit_from_flat(OrbitCamera camera, const View2D& view, const MapExtent& map,
+                            ViewportPx viewport);
+
+// Where north points on screen for a camera with this azimuth: a unit vector, x right and
+// y up.
+vec2 north_on_screen(double azimuth_deg);
+
 // The distance of the near plane: camera.distance_m / 1000. There is no far plane
 // (perspective_reversed, core/math.hpp).
 double near_distance(const OrbitCamera& camera);

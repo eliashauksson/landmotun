@@ -38,6 +38,15 @@ double distance_to_show(double radius, double aspect) {
     return radius / std::sin(std::min(half_vertical, half_horizontal));
 }
 
+// Moves the target to this point, or to the nearest one between the first and last cell
+// centres of map. Its height stays.
+void put_target(OrbitCamera& camera, const MapExtent& map, WorldPoint at) {
+    camera.target.x = std::clamp(at.x, map.origin_x + 0.5 * map.dx,
+                                 map.origin_x + width_m(map) - 0.5 * map.dx);
+    camera.target.y = std::clamp(at.y, map.origin_y + 0.5 * map.dx,
+                                 map.origin_y + height_m(map) - 0.5 * map.dx);
+}
+
 }  // namespace
 
 int mesh_vertices(int n, int stride) {
@@ -392,10 +401,26 @@ void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, d
     // mouse, so the target moves the other way.
     const double x = camera.target.x - (c * dx_px + s * dy_px) * metres_per_pixel;
     const double y = camera.target.y - (-s * dx_px + c * dy_px) * metres_per_pixel;
-    camera.target.x =
-        std::clamp(x, map.origin_x + 0.5 * map.dx, map.origin_x + width_m(map) - 0.5 * map.dx);
-    camera.target.y =
-        std::clamp(y, map.origin_y + 0.5 * map.dx, map.origin_y + height_m(map) - 0.5 * map.dx);
+    put_target(camera, map, {x, y});
+}
+
+View2D flat_from_orbit(const OrbitCamera& camera, ViewportPx viewport) {
+    return {.centre_x = camera.target.x,
+            .centre_y = camera.target.y,
+            .metres_per_pixel = orbit_metres_per_pixel(camera.distance_m, viewport)};
+}
+
+OrbitCamera orbit_from_flat(OrbitCamera camera, const View2D& view, const MapExtent& map,
+                            ViewportPx viewport) {
+    put_target(camera, map, {view.centre_x, view.centre_y});
+    // A pixel's size grows in proportion to the distance.
+    camera.distance_m = view.metres_per_pixel / orbit_metres_per_pixel(1.0, viewport);
+    return camera;
+}
+
+vec2 north_on_screen(double azimuth_deg) {
+    const double azimuth = radians(azimuth_deg);
+    return {-std::sin(azimuth), std::cos(azimuth)};
 }
 
 double near_distance(const OrbitCamera& camera) { return camera.distance_m * near_of_distance; }

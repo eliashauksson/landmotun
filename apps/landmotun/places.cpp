@@ -106,6 +106,17 @@ void at_right_end(float width) {
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width);
 }
 
+bool lit_button(const char* label, bool lit, ImVec2 size) {
+    if (lit) {
+        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+    }
+    const bool pressed = ImGui::Button(label, size);
+    if (lit) {
+        ImGui::PopStyleColor();
+    }
+    return pressed;
+}
+
 bool close_button(Places& places, const char* name) {
     at_right_end(small_button_width("x"));
     const bool pressed = ImGui::SmallButton("x");
@@ -115,7 +126,8 @@ bool close_button(Places& places, const char* name) {
 
 void order_windows() {
     constexpr std::array back_to_front{"Map",  "processes", "forcing", "help",
-                                       "bar",  "top",       "message", "##path matches"};
+                                       "look", "bar",       "top",     "view",
+                                       "notice", "message", "##path matches"};
     for (const char* name : back_to_front) {
         if (ImGuiWindow* window = ImGui::FindWindowByName(name)) {
             ImGui::BringWindowToDisplayFront(window);

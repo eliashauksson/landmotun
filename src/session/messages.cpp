@@ -1,6 +1,7 @@
 #include "session/messages.hpp"
 
 #include <cstddef>
+#include <format>
 #include <string_view>
 
 namespace lm {
@@ -37,6 +38,17 @@ bool message_visible(const MessageState& message) {
         return true;
     }
     return message.work ? message.age_s >= work_wait_s : message.age_s < good_news_s;
+}
+
+std::string scale_text(double exaggeration, std::optional<Look> rivers) {
+    std::string text;
+    if (exaggeration != 1.0) {
+        text = std::format("heights {:.3g}x", exaggeration);
+    }
+    if (rivers == Look::scenic) {
+        text += text.empty() ? "rivers wider" : ", rivers wider";
+    }
+    return text.empty() ? "true to scale" : text;
 }
 
 }  // namespace lm

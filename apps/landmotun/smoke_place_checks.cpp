@@ -303,7 +303,7 @@ Smoke::Verdict Smoke::check_groups_clear() {
         end_expected_error();
         return pass("at 1280 x 800, 1600 x 900 and 900 x 800");
     }
-    if (const auto problem = crowded(std::array{"bar", "message", "notice"})) {
+    if (const auto problem = crowded(std::array{"bar", "top", "view", "message", "notice"})) {
         return fail(*problem);
     }
     ++window_size_;
@@ -311,10 +311,10 @@ Smoke::Verdict Smoke::check_groups_clear() {
 }
 
 // UI 1's check with each panel open and all of its values shown, in 3D and in 2D, where there
-// is no notice. Help leaves too little beside it in the narrow window, so there the message
-// lies over it.
+// is no notice and the 3D look closes. Help leaves too little beside it in the narrow window,
+// so there the message lies over it.
 Smoke::Verdict Smoke::check_groups_clear_with_panel() {
-    constexpr std::array panels{Panel::processes, Panel::forcing, Panel::help};
+    constexpr std::array panels{Panel::processes, Panel::forcing, Panel::help, Panel::look};
     ControlsState& state = controls();
     if (phase_ == 0) {
         begin_sizes();
@@ -330,15 +330,22 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     }
     if (window_size_ == window_sizes.size()) {
         end_expected_error();
-        return pass("three panels at three sizes, in 3D and in 2D");
+        return pass("four panels at three sizes, in 3D and in 2D");
     }
     const bool flat = views().mode == ViewMode::map_2d;
     const char* open = panel_name(panels[panel_case_]);
     if (flat && drawn("notice")) {
         return fail("the notice shows in 2D; the script is void");
     }
-    std::vector<const char*> apart{"bar", "top", open};
-    std::vector<const char*> with_message{"bar", "top", "message"};
+    const bool closes = flat && panels[panel_case_] == Panel::look;
+    if (closes != (state.open_panel == Panel::none)) {
+        return fail(std::string("the panel ") + open + (closes ? " stays in 2D" : " closed"));
+    }
+    std::vector<const char*> apart{"bar", "top", "view"};
+    std::vector<const char*> with_message{"bar", "top", "view", "message"};
+    if (!closes) {
+        apart.push_back(open);
+    }
     if (!flat) {
         apart.push_back("notice");
         with_message.push_back("notice");
@@ -347,7 +354,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     if (!problem) {
         problem = crowded(with_message);
     }
-    if (!problem) {
+    if (!problem && !closes) {
         const bool narrow_help = window_size_ == 2 && state.open_panel == Panel::help;
         const bool over = rect(state.places.now.at("message"))
                               .Overlaps(rect(state.places.now.at(open)));

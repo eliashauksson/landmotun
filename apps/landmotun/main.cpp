@@ -10,9 +10,9 @@
 #include "core/view2d.hpp"
 #include "frame_times.hpp"
 #include "io/config.hpp"
+#include "look_panel.hpp"
 #include "message_box.hpp"
 #include "panels.hpp"
-#include "places.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
@@ -21,6 +21,7 @@
 #include "session/map_data.hpp"
 #include "sim/world.hpp"
 #include "smoke.hpp"
+#include "view_group.hpp"
 #include "view_input.hpp"
 
 #include <SDL3/SDL.h>
@@ -33,7 +34,6 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
-#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -66,7 +66,7 @@ constexpr const char* usage =
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
     "H hides the controls; Esc closes a list, a message or a panel\n"
-    "V switches between 2D and 3D; Home fits the map to the window\n"
+    "V switches between 2D and 3D; N turns north up; Home shows the whole map\n"
     "F12 saves a screenshot of the map or 3D view, without the controls\n"
     "F1 opens and closes the settings help\n"
     "2D: drag to pan, wheel to zoom, hover to probe\n"
@@ -105,25 +105,6 @@ bool process_events(SDL_Window* window, std::string& typed) {
     return keep_running;
 }
 
-// Says on screen what is not to scale in the 3D view, its heights or its rivers, at the
-// lower right above the bar.
-void scale_notice(const ViewState& views, Places& places) {
-    if (views.mode != ViewMode::terrain_3d) {
-        return;
-    }
-    std::string text;
-    if (views.exaggeration != 1.0) {
-        text = std::format("vertical exaggeration {:.1f}x", views.exaggeration);
-    }
-    if (views.drawn.rivers == lm::Look::scenic) {
-        text += std::format("{}scenic rivers: up to {:.0f}x wider", text.empty() ? "" : "\n",
-                            lm::river_scenic_factor);
-    }
-    if (!text.empty()) {
-        corner_notice(text.c_str(), edge_above(places, "bar"), places);
-    }
-}
-
 bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
     return a.nx == b.nx && a.ny == b.ny && a.dx == b.dx && a.origin_x == b.origin_x &&
            a.origin_y == b.origin_y;
@@ -149,8 +130,7 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
     return frame;
 }
 
-// Takes the frame's input and the worker's pictures, and builds the controls and the
-// notice.
+// Takes the frame's input and the worker's pictures, and builds the controls.
 void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
               ViewState& views, ViewDrags& drags, const std::string& typed,
               const FrameSize& frame) {
@@ -164,14 +144,15 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         seat_target(views, controls.map);
     }
     take_picked_file(controls);
-    handle_keys(controls, views, drags, typed);
+    handle_keys(controls, views, drags, map, frame.viewport, typed);
     const std::optional<lm::WorldPoint> pointer =
         handle_view_input(views, drags, controls, map, frame);
     if (!controls.hidden) {
         controls_panel(controls, map, views, frame.viewport, pointer);
         bar(controls);
         top_buttons(controls);
-        open_panel(controls);
+        view_group(controls, views, map, frame.viewport, drags);
+        open_panel(controls, views);
     }
     show_wanted_help(controls);
     message_box(controls);
@@ -182,7 +163,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         views.camera_fitted = false;
     }
     update_camera(views, controls.map, map, frame.viewport);
-    scale_notice(views, controls.places);
+    corner_button(controls, views);
     controls.list_was_open = ImGui::IsPopupOpen(
         "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     order_windows();

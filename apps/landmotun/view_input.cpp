@@ -44,7 +44,7 @@ bool update_drag(bool& dragging, ImGuiMouseButton button) {
     return dragging && !pressed;
 }
 
-// Mouse and keyboard on the 2D map.
+// The mouse on the 2D map.
 void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const FrameSize& frame,
                       bool& dragging) {
     const ImGuiIO& io = ImGui::GetIO();
@@ -58,12 +58,9 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const Frame
                            std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
         }
     }
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        view = lm::fit_view(extent, frame.viewport);
-    }
 }
 
-// Mouse and keyboard on the 3D view.
+// The mouse on the 3D view.
 void handle_orbit_input(ViewState& views, const ControlsState& state,
                         const lm::MapRenderer& map, const FrameSize& frame, ViewDrags& drags) {
     const lm::ViewportPx viewport = frame.viewport;
@@ -86,9 +83,6 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         lm::zoom_orbit(views.camera, camera_limits(views, map, viewport),
                        std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
-    }
-    if (!io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
-        fit_camera(views, state.map, map, viewport);
     }
 }
 
@@ -148,7 +142,7 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
 }
 
 void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
-                 const std::string& typed) {
+                 const lm::MapRenderer& map, lm::ViewportPx viewport, const std::string& typed) {
     // A shortcut takes the key from a button that has the keyboard's focus, which Space
     // would press too. In a text field it does not fire.
     if (ImGui::Shortcut(ImGuiKey_Space, ImGuiInputFlags_RouteGlobal)) {
@@ -162,8 +156,16 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
         handle_escape(state);
     }
     if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_V, false)) {
-        views.mode = views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d;
+        switch_view(views,
+                    views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d,
+                    state.map, map, viewport);
         drags = {};
+    }
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_N, false)) {
+        north_up(views);
+    }
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
+        whole_map(views, state.map, map, viewport);
     }
     if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
         state.screenshot_requested = true;

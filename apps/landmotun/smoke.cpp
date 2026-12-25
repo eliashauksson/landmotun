@@ -80,6 +80,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"2D wheel zooms to the closest scale", &Smoke::check_closest_2d},
         {"2D drag pans", &Smoke::check_drag_2d},
         {"2D Home fits the map", &Smoke::check_home_2d},
+        {"the switch keeps the place", &Smoke::check_switch_keeps_place},
         {"V switches to 3D", &Smoke::check_key_v_to_3d},
         {"H hides the controls", &Smoke::check_hide},
         {"the groups keep clear", &Smoke::check_groups_clear},
@@ -96,7 +97,11 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"3D right-drag pans", &Smoke::check_right_drag_3d},
         {"3D Home fits the map", &Smoke::check_home_3d},
         {"right-drag against the map edge during a run", &Smoke::check_edge_drag_during_run},
+        {"the target's height at a switch", &Smoke::check_target_level_at_switch},
+        {"north up", &Smoke::check_north_up},
         {"V switches to 2D", &Smoke::check_key_v_to_2d},
+        {"whole map", &Smoke::check_whole_map},
+        {"the corner button", &Smoke::check_corner_button},
     };
     return list;
 }

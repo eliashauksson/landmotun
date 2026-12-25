@@ -294,6 +294,71 @@ TEST_CASE("view_projection works at every limit") {
     }
 }
 
+TEST_CASE("the switch to 3D keeps the size of a pixel on the ground") {
+    const lm::ViewportPx window{1280, 800};
+    const lm::View2D view{.centre_x = 51200.0, .centre_y = 51200.0, .metres_per_pixel = 100.0};
+    // 100 x 800 / (2 tan 22.5 degrees)
+    CHECK_THAT(lm::orbit_from_flat({}, view, large, window).distance_m,
+               WithinAbs(96568.5, 0.1));
+}
+
+TEST_CASE("switching to 2D and back changes nothing, also beyond the zoom limits") {
+    const lm::ViewportPx window{1280, 800};
+    const lm::MapExtent extent{.nx = 512, .ny = 512, .dx = 100.0, .origin_x = 0.0,
+                               .origin_y = 0.0};
+    for (const double distance_m : {50.0, 10000.0, 400000.0}) {
+        CAPTURE(distance_m);
+        const lm::OrbitCamera before{.target = {10050.0, 20050.0, 321.0},  // cell (100, 200)
+                                     .azimuth_deg = 200.0,
+                                     .elevation_deg = 60.0,
+                                     .distance_m = distance_m};
+        const lm::View2D view = lm::flat_from_orbit(before, window);
+        const lm::OrbitCamera after =
+            lm::orbit_from_flat(before, view, lm::shown_extent(extent), window);
+        CHECK(after.target == before.target);
+        CHECK_THAT(after.distance_m, WithinRel(distance_m, 1e-12));
+        CHECK(after.azimuth_deg == before.azimuth_deg);
+        CHECK(after.elevation_deg == before.elevation_deg);
+    }
+}
+
+TEST_CASE("the switch to 3D keeps the target on the ground shown") {
+    // The outermost 10 cells are not shown, and the target stays at a cell's centre.
+    const lm::View2D view{.centre_x = -10000.0, .centre_y = 30000.0, .metres_per_pixel = 50.0};
+    const lm::OrbitCamera camera =
+        lm::orbit_from_flat({}, view, lm::shown_extent(large), {1280, 800});
+    CHECK(camera.target.x == 1050.0);
+    CHECK(camera.target.y == 30000.0);
+}
+
+TEST_CASE("the compass points north") {
+    const auto check = [](double azimuth_deg, lm::vec2 expected) {
+        CAPTURE(azimuth_deg);
+        const lm::vec2 north = lm::north_on_screen(azimuth_deg);
+        CHECK_THAT(north.x, WithinAbs(expected.x, 1e-12));
+        CHECK_THAT(north.y, WithinAbs(expected.y, 1e-12));
+    };
+    check(0.0, {0.0, 1.0});
+    check(90.0, {-1.0, 0.0});
+    check(180.0, {0.0, -1.0});
+    check(270.0, {1.0, 0.0});
+    const lm::OrbitCamera camera{.target = {}, .azimuth_deg = 37.0, .distance_m = 1000.0};
+    CHECK_THAT(lm::north_on_screen(37.0).x, WithinAbs(lm::camera_basis(camera).right.y, 1e-12));
+}
+
+TEST_CASE("a place is as far from the middle of the screen in both views") {
+    const lm::ViewportPx window{1280, 800};
+    const lm::View2D view{.centre_x = 40000.0, .centre_y = 60000.0, .metres_per_pixel = 20.0};
+    const lm::OrbitCamera camera =
+        lm::orbit_from_flat({.target = {}, .elevation_deg = 89.0}, view, large, window);
+    const Ndc east = project(lm::view_projection(camera, 1280.0 / 800.0, {}),
+                             {view.centre_x + 1000.0, view.centre_y, 0.0});
+    const double in_3d = std::hypot(0.5 * 1280.0 * east.x, 0.5 * 800.0 * east.y);
+    // The pixel that the 2D view has there.
+    CHECK_THAT(lm::pixel_to_world(view, window, 640.0 + in_3d, 400.0).x - view.centre_x,
+               WithinRel(1000.0, 1e-3));
+}
+
 TEST_CASE("panning moves the target along the camera's own directions") {
     const lm::ViewportPx viewport{800, 600};
     lm::OrbitCamera camera;

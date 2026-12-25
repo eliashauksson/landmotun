@@ -1,6 +1,7 @@
 // The panels at the right of the window, of which one is open at a time: "Processes"
-// (process_panel.hpp) and "Help" (help.hpp), opened by the buttons at the top right, and
-// "Uplift and rain" (forcing_panel.hpp), opened by the bar's button. This file has what they
+// (process_panel.hpp) and "Help" (help.hpp), opened by the buttons at the top right,
+// "Uplift and rain" (forcing_panel.hpp), opened by the bar's button, and "3D look"
+// (look_panel.hpp), opened by the button in the lower right corner. This file has what they
 // share: opening and closing, their place, and those buttons.
 #pragma once
 
@@ -14,8 +15,9 @@
 #include "places.hpp"
 
 struct ControlsState;
+struct ViewState;
 
-enum class Panel { none, processes, help, forcing };
+enum class Panel { none, processes, help, forcing, look };
 
 // Opens it in place of any other, or closes it if it is the open one.
 void toggle_panel(ControlsState& state, Panel panel);
@@ -25,12 +27,13 @@ void toggle_panel(ControlsState& state, Panel panel);
 void top_buttons(ControlsState& state);
 
 // Draws the panel that is open: its window at its place, with its title and an x, recorded
-// under panel_name, and its content. Its right edge is at the window's gap. Its lower limit is
-// place_gap() above the corner notice if one was drawn, else above the bar. Processes and Help
-// hang below the top buttons, uplift and rain stands on the lower limit. Never higher than the
-// room between; they scroll. Help is as high as the room, at most 40 font sizes; the others
-// are as high as their content.
-void open_panel(ControlsState& state);
+// under panel_name, and its content. Its right edge is place_gap() left of the view group. Its
+// lower limit is place_gap() above the corner button if one was drawn, else above the bar.
+// Processes and Help hang below the top buttons, the other two stand on the lower limit. Never
+// higher than the room between; they scroll. Help is as high as the room, at most 40 font
+// sizes; the others are as high as their content. The 3D look closes in 2D, whoever switched
+// the view.
+void open_panel(ControlsState& state, ViewState& views);
 
 const char* panel_name(Panel panel);  // not of Panel::none
 

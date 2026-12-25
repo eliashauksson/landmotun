@@ -260,9 +260,8 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer,
                                  : " here, more coming");
 }
 
-void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,
+void info_section(lm::MapRenderer& renderer, const lm::MapData& map, const ViewState& views,
                   lm::ViewportPx viewport, bool& screenshot_requested) {
-    const lm::MapData& map = state.map;
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
     ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
@@ -271,43 +270,21 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
     ImGui::Text("elevation %.1f to %.1f m", renderer.min_elevation_m(),
                 renderer.max_elevation_m());
 
-    if (ImGui::RadioButton("2D", views.mode == ViewMode::map_2d)) {
-        views.mode = ViewMode::map_2d;
-    }
-    ImGui::SameLine();
-    if (ImGui::RadioButton("3D", views.mode == ViewMode::terrain_3d)) {
-        views.mode = ViewMode::terrain_3d;
-    }
-    ImGui::SameLine();
-    ImGui::TextDisabled("(V)");
     if (ImGui::Button("Screenshot (F12)")) {
         screenshot_requested = true;
     }
 
     if (views.mode == ViewMode::map_2d) {
         ImGui::Text("%.4g m per pixel", views.flat.metres_per_pixel);
-        if (ImGui::Button("Fit (Home)")) {
-            views.flat = lm::fit_view(extent, viewport);
-        }
         water_rows(renderer, map);
         drainage_rows(renderer, views.mode);
         return;
     }
-    // A camera not yet fitted (just switched to 3D) is fitted before drawing.
     const lm::OrbitCamera& camera = views.camera;
     ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
                 camera.elevation_deg, camera.distance_m / 1000.0);
     ground_lines(views, renderer, viewport);
-    if (bool detail = views.detail; ImGui::Checkbox("Detail between cells", &detail)) {
-        switch_detail(views, state, detail);
-    }
-    help_marker("view", "detail");
-    scale_rows(views.exaggeration, views.look);
     drainage_rows(renderer, views.mode);
-    if (ImGui::Button("Fit (Home)")) {
-        fit_camera(views, map, renderer, viewport);
-    }
-    ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
 }
 
 // How long the last step and its picture took.
@@ -568,7 +545,7 @@ void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportP
     run_action(state, "Screenshot", [&] { return screenshot(state, views, viewport); });
 }
 
-void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
+void controls_panel(ControlsState& state, lm::MapRenderer& renderer, const ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer) {
     const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(
@@ -581,7 +558,7 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state, views, viewport, state.screenshot_requested);
+        info_section(renderer, state.map, views, viewport, state.screenshot_requested);
         times_line(state.run);
         probe_section(renderer.extent(), state.map, views.mode, pointer);
         // Not while a new map is made: Load replaces them when it is done.
