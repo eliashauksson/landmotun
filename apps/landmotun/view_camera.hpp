@@ -87,6 +87,11 @@ void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer&
 void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
                  const lm::MapRenderer& renderer, lm::ViewportPx viewport);
 
+// To be called when views.exaggeration has just changed from before: other heights grow or sink
+// about the ground in the middle of the screen (THE ANCHOR), as it was in the last picture.
+void anchor_before_heights(ViewState& views, double before, const lm::MapData& map,
+                           const lm::MapRenderer& renderer, lm::ViewportPx viewport);
+
 // Turns the 3D camera to look north about the middle of the screen (THE ANCHOR). Nothing in 2D,
 // where north is up.
 void north_up(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,

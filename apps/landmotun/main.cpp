@@ -167,7 +167,11 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         bar(controls);
         top_buttons(controls);
         view_group(controls, views, map, frame.viewport);
+        const double exaggeration = views.exaggeration;
         open_panel(controls, views);
+        if (views.exaggeration != exaggeration) {
+            anchor_before_heights(views, exaggeration, controls.map, map, frame.viewport);
+        }
     }
     show_wanted_help(controls);
     message_box(controls);

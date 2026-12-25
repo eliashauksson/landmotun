@@ -109,7 +109,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `F3` | Show or hide the technical numbers at the left, such as drawing speed and step times. |
 | Click the land | Pin a card with the values of that cell, in 2D or 3D. |
 | 2D drag, wheel | Drag to pan. Use the wheel to zoom to the mouse, up to 256 pixels per cell. |
-| 3D drag, right-drag, wheel | Drag to orbit or right-drag to pan. Use the wheel to zoom to the mouse, as close as 50 m. |
+| 3D drag, right-drag, wheel | Drag to orbit or right-drag to pan. Use the wheel to zoom to the mouse. |
 
 While typing in a field, only `F1` and `F3` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
 

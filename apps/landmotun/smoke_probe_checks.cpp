@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "core/terrain_lod.hpp"
 #include "run_controls.hpp"
 #include "session/cell_card.hpp"
 
@@ -529,6 +530,53 @@ Smoke::Verdict Smoke::check_turn_after_wheel() {
     return pass("round the ground in the middle");
 }
 
+// While the target hangs, V shows the ground in the middle of the screen in 2D, and other heights
+// leave it in the middle.
+Smoke::Verdict Smoke::check_middle_after_wheel() {
+    if (phase_ == 0 || phase_ == 2) {
+        if (!queue_notches(1)) {
+            return fail("no ground is under the mouse; the script is void");
+        }
+        ++phase_;
+        return wait("the wheel");
+    }
+    if (phase_ == 4) {
+        controls().open_panel = Panel::none;
+        views().exaggeration = 2.0;
+        return pass("the ground in the middle stayed there");
+    }
+    const std::optional<lm::vec3> middle = hang_target();
+    if (!middle || views().exaggeration == 1.0) {
+        return fail("no zoom came before, no ground is in the middle or the heights are true; "
+                    "the script is void");
+    }
+    if (phase_ == 1) {
+        press(SDLK_V, SDL_SCANCODE_V, expect([this, middle] {
+                  return std::hypot(views().flat.centre_x - middle->x,
+                                    views().flat.centre_y - middle->y) < 0.01;
+              }, "V did not show the ground that was in the middle"));
+        press(SDLK_V, SDL_SCANCODE_V);
+        phase_ = 2;
+        return wait("the keys");
+    }
+    controls().open_panel = Panel::look;
+    click_control("look/true scale", [this, middle]() -> std::optional<std::string> {
+        const lm::ViewportPx viewport = f_->size.viewport;
+        const lm::vec3 now{middle->x, middle->y,
+                           drawn_height(views(), controls().map, f_->map, viewport,
+                                        {middle->x, middle->y})};
+        const auto at = lm::pixel_of(views().camera, viewport, now);
+        const lm::vec2 centre{0.5 * viewport.width, 0.5 * viewport.height};
+        if (views().exaggeration != 1.0 || !at || lm::length(*at - centre) > 1.0) {
+            return "true scale moved the ground in the middle by " +
+                   (at ? num(lm::length(*at - centre)) + " pixels" : "too much");
+        }
+        return std::nullopt;
+    });
+    phase_ = 4;
+    return wait("the click");
+}
+
 // In the zoomed view of the checks above, which has ground there: a pin right over the notice in
 // the corner, where the card has no room below it.
 Smoke::Verdict Smoke::check_card_over_notice() {
@@ -549,4 +597,21 @@ Smoke::Verdict Smoke::check_card_over_notice() {
     }
     controls().pin.reset();
     return pass("above it");
+}
+
+// 3D leaves out the map's edge (THE CUT): a pin there keeps its card, but nothing is drawn beside
+// the land.
+Smoke::Verdict Smoke::check_pin_in_cut() {
+    if (phase_ == 0) {
+        fit_camera(views(), controls().map, f_->map, f_->size.viewport);
+        constexpr lm::CellIndex corner{1, 1};
+        controls().pin = Pin{.spot = lm::cell_place(f_->map.extent(), {1.0, 1.0}), .cell = corner};
+        queue_frame();
+        queue_frame(expect([this] { return drawn("card") && !drawn("pin"); },
+                           "the card is gone, or its pin is drawn beside the land"));
+        phase_ = 1;
+        return wait("the card");
+    }
+    controls().pin.reset();
+    return pass("its card alone");
 }

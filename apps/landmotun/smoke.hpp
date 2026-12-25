@@ -280,6 +280,8 @@ private:
     Verdict check_wheel_3d();
     Verdict check_drag_after_wheel();
     Verdict check_turn_after_wheel();
+    Verdict check_middle_after_wheel();
+    Verdict check_pin_in_cut();
     Verdict check_card_over_notice();
     Verdict check_closest_3d();
     Verdict check_detail_arrives();

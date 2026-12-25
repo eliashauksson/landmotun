@@ -29,7 +29,9 @@ constexpr float over_pin = 0.3f;  // the part of the card that is above the pin
 constexpr ImVec4 pin_colour = rgb(224, 66, 54);
 
 struct PinPlace {
-    std::optional<ImVec2> at;  // in window units; nothing behind the eye
+    // In window units. Nothing behind the eye, or in 3D for a spot that it leaves out (THE CUT,
+    // core/view3d.hpp).
+    std::optional<ImVec2> at;
     bool hidden = false;       // by a hill
 };
 
@@ -39,7 +41,7 @@ PinPlace pin_place(const Pin& pin, const ViewState& views, const lm::MapData& ma
     std::optional<lm::vec2> pixel;
     if (views.mode == ViewMode::map_2d) {
         pixel = lm::world_to_pixel(views.flat, frame.viewport, pin.spot);
-    } else {
+    } else if (lm::cell_at(lm::shown_extent(renderer.extent()), pin.spot)) {
         const lm::vec3 point{pin.spot.x, pin.spot.y,
                              drawn_height(views, map, renderer, frame.viewport, pin.spot)};
         pixel = lm::pixel_of(views.camera, frame.viewport, point);
@@ -103,7 +105,7 @@ ImVec2 card_corner(const Places& places, const PinPlace& pin, const Box& room,
                    float card_width) {
     const std::optional<Box> last = last_box(places, "card");
     const float height = last ? last->max.y - last->min.y : 0.0f;
-    ImVec2 at = last ? last->min : room.min;  // where the spot is behind the eye
+    ImVec2 at = last ? last->min : room.min;  // where the pin has no place
     if (pin.at) {
         const float beside = font_sizes(beside_pin);
         const bool right = pin.at->x + beside + card_width <= room.max.x;
