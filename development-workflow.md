@@ -59,6 +59,7 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 | `tools/codex-review.sh`, `tools/codex-review-relay.js` and their test `tools/codex-review-test.sh` | The Codex review: copies the files git knows, puts Codex behind a fence, tests the fence, runs the review (check 5 in `checks.md`) | Rarely |
 | `tools/python/check_docs.py` and its test `tools/python/test_check_docs.py` | Finds names of files in the documents that don't exist (check 7) | Rarely |
 | `.claude/settings.json`, `.claude/hooks/test-on-stop.sh` | The default model and effort, and the hook that builds and tests before Claude stops | Rarely |
+| `tools/heavy.sh` and its test `tools/heavy-test.sh` | Runs one heavy job at a time, whichever session or worktree starts it, and says what it waits for and about how long; the hook uses it too | Rarely |
 | `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s12/`, `out/<topic>/`) | Any session; Claude cleans it up at the end of every step |
 
 ## 4. Milestones and steps
@@ -195,6 +196,7 @@ The checks, their order and the form of the summary are in `.claude/skills/step/
 - **One pass counts everywhere.** Every full test run goes through the stop hook's script, which records the pass for exactly this code. Before, a run by hand didn't count for the hook, which then repeated minutes of tests on the same code. The clean checkout runs them in any case, as it looks for what the working folder hides.
 - **The code is reviewed before the documents are done.** `/code-review` and Codex don't judge the documents, so they need not wait for them, and if they are back by the time the documents are done, the `reviewer` sees the change with their findings fixed.
 - **The checks run side by side** where they can, because long builds and reviews would otherwise add up. Timings are the exception: a build beside them makes their numbers wrong.
+- **One heavy job at a time.** `ctest` alone uses all 8 cores, so two sessions that test at once only slow each other down, and neither could see the other's jobs. A rule on paper (at most two) left it to each session to remember. `tools/heavy.sh` waits instead, and also for a build that was started without it. The price is that a long study holds up every test. So that the user knows why something takes long, whoever waits says for which job and about how long: the script keeps the times of earlier runs, and the hook hands back to Claude at once instead of waiting in silence.
 
 ## 9. Buffer steps
 
@@ -264,7 +266,7 @@ These are for projects whose results are numerical or visual. Use what fits.
 
 ## 14. Keeping it working
 
-- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/`, run its own test (`codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
+- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/`, run its own test (`codex-review-test.sh`, `codex-write-test.sh`, `heavy-test.sh`, `test_check_docs.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
 - Measure the workflow too: the model lines in `HISTORY.md` show whether a change (another model, another split of the work, earlier looks) gave fewer review rounds, fewer plan changes and fewer later fixes. Before a decision such as a plan renewal, fill in the open "Fixes needed after merge" lines and compare the steps since the change with a baseline. Record the decision in `PLAN.md`'s decision log.
 - Look for lost time in the session logs now and then. A slow stop hook can take a large share of a session; running the tests in parallel and building debug at `-O1` can make it many times faster.
 - Keep the stop hook fast. A slow hook makes every stop expensive; speed up the debug build before cutting tests.
