@@ -8,6 +8,7 @@
 #include <string>
 #include <utility>
 
+#include "message_box.hpp"
 #include "run_controls.hpp"
 
 // The smoke run's checks of the view group, of what a switch between 2D and 3D keeps, of the
@@ -94,8 +95,18 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
                      same_ground_position(views().camera.target, start_camera_.target) &&
                      nearly(views().camera.distance_m, start_camera_.distance_m);
           }, "V did not bring back the closest 3D view"));
-    click_control("view/2D", expect([this] { return views().mode == ViewMode::map_2d; },
-                                    "\"2D\" did not show the map"));
+    // Moved since, or the 2D view would have this place already.
+    queue_drag(SDL_BUTTON_RIGHT, 60.0f, 20.0f, [this]() -> std::optional<std::string> {
+        const bool moved = !same_ground_position(views().camera.target, start_camera_.target);
+        start_camera_ = views().camera;
+        return moved ? std::nullopt
+                     : std::optional<std::string>("the 3D view did not move; the script is void");
+    });
+    click_control("view/2D", expect([this] {
+                      return views().mode == ViewMode::map_2d &&
+                             nearly(views().flat,
+                                    lm::flat_from_orbit(start_camera_, f_->size.viewport));
+                  }, "\"2D\" did not show the 3D view's place at its size"));
     press(SDLK_HOME, SDL_SCANCODE_HOME);
     phase_ = 1;
     return wait("the events");
@@ -267,6 +278,7 @@ Smoke::Verdict Smoke::check_corner_button() {
             phase_ = 2;
             return wait("frames without rivers");
         case 2:
+            close_message(state);  // Esc would close that first
             f_->map.set_show_rivers(previous_rivers_);
             view.exaggeration = 2.0;
             press(SDLK_H, SDL_SCANCODE_H, expect([this, &state] {
@@ -279,6 +291,20 @@ Smoke::Verdict Smoke::check_corner_button() {
                           }, "the corner button did not close the 3D look"));
             click_and_wait("notice/look", expect([this] { return drawn("look"); },
                                                  "the corner button did not open it again"));
+            click_and_wait("look/close", expect([this, &state] {
+                               return state.open_panel == Panel::none && !drawn("look");
+                           }, "the x did not close the 3D look"));
+            click_control("notice/look");
+            press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([&state] {
+                      return state.open_panel == Panel::none;
+                  }, "Esc did not close the 3D look"));
+            click_control("notice/look");
+            click_and_wait("top/processes", expect([this, &state] {
+                               return state.open_panel == Panel::processes && !drawn("look");
+                           }, "Processes did not take the 3D look's place"));
+            click_and_wait("notice/look", expect([this, &state] {
+                               return state.open_panel == Panel::look && !drawn("processes");
+                           }, "the 3D look did not take the place of Processes"));
             click_control("view/2D", expect([this, &state] {
                               return state.open_panel == Panel::none && !drawn("look") &&
                                      !drawn("notice");
