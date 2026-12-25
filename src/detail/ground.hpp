@@ -502,7 +502,6 @@ private:
 };
 
 // The same for a single point. To ask for many, make one DetailGround.
-GroundPoint cells_point(const DetailSource& source, double u, double v);
 GroundPoint detail_point(const DetailSource& source, int level, double u, double v);
 
 // The drawn level of the ground on a level below 0, or of the cells from 0 up, at a place,

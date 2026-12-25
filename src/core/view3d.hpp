@@ -464,8 +464,8 @@ vec3 pixel_ray(const OrbitCamera& camera, ViewportPx viewport, double px, double
 // Where on the screen a world point is drawn; nothing for one that is not in front of the eye.
 std::optional<vec2> pixel_of(const OrbitCamera& camera, ViewportPx viewport, vec3 point);
 
-// The drawn height at a place, for this distance from the eye.
-using DrawnGround = std::function<double(WorldPoint, double distance_m)>;
+// The drawn height at a place.
+using DrawnGround = std::function<double(WorldPoint)>;
 
 // THE PICK: the first point where the ray from the eye goes from above the drawn ground to on
 // or below it, inside map (the app gives shown_extent, less the half cell at its edge that 3D
@@ -477,6 +477,13 @@ using DrawnGround = std::function<double(WorldPoint, double distance_m)>;
 std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, double px,
                                 double py, const MapExtent& map, HeightRange heights,
                                 const DrawnGround& ground);
+
+// Whether ground stands between a point on it and the eye, by a march in steps of half a cell
+// until the line leaves map or is above highest_m. The first cell and a half of the line is not
+// asked: where ground is that of the cells, the point can lie below it, as in a river's bed that
+// only the made-up ground has.
+bool behind_ground(const OrbitCamera& camera, vec3 point, const MapExtent& map,
+                   double highest_m, const DrawnGround& ground);
 
 // Slides the target along the line of sight to this depth from the eye. The eye and the
 // direction stay, so the picture does too. Throws std::invalid_argument unless depth_m is

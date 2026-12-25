@@ -37,7 +37,7 @@ struct Press {
 // mouse and the camera stand still but for the wheel.
 struct WheelSpot {
     std::optional<lm::vec3> spot;  // nothing: there is no ground under the mouse
-    ImVec2 mouse;
+    lm::vec2 mouse;          // mouse_pixel
     lm::OrbitCamera camera;  // seated_camera after the last step of the wheel
 };
 
@@ -49,14 +49,18 @@ struct ViewDrags {
     std::optional<WheelSpot> wheel;  // to be reset when a new map is shown
 };
 
+// The mouse position in View2D's framebuffer pixels (y up), or nothing while the mouse is
+// outside the window. ImGui reports it in window units with y down.
+std::optional<lm::vec2> mouse_pixel(const FrameSize& frame);
+
 // Adds the character of a key press to typed if it is one that handle_keys knows: '+', '-'
 // or '.'. Not for a repeat, with Ctrl or Alt held, or while a text field has the keyboard.
 void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 
 // The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the
 // controls), Esc (closes one thing), V (2D/3D), N (north up), Home (whole map), F12
-// (screenshot), F1 (settings help) and F3 (the numbers). typed: the characters of note_typed_key since the last
-// frame, in their order.
+// (screenshot), F1 (settings help) and F3 (the numbers). typed: the characters of
+// note_typed_key since the last frame, in their order.
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                  lm::ViewportPx viewport, const std::string& typed);
 

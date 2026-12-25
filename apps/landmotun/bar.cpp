@@ -44,7 +44,7 @@ std::string clock_note(const RunState& run) {
         const std::optional<double> reached = run.meter.yr_per_s();
         if (reached &&
             (run.pace_yr_per_s == 0.0 || lm::falls_short(run.pace_yr_per_s, *reached))) {
-            return "playing, " + lm::years_text(lm::two_digits(*reached)) + " yr a second";
+            return "playing, " + lm::grouped_text(lm::two_digits(*reached)) + " yr a second";
         }
         return "playing";
     }
@@ -78,7 +78,7 @@ void clock(const ControlsState& state) {
     ImGui::BeginGroup();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * clock_size);
     ImGui::TextUnformatted(
-        (lm::years_text(state.map.world.time_s / lm::seconds_per_year) + " yr").c_str());
+        (lm::grouped_text(state.map.world.time_s / lm::seconds_per_year) + " yr").c_str());
     ImGui::PopFont();
     ImGui::TextDisabled("%s", clock_note(state.run).c_str());
     ImGui::EndGroup();
@@ -157,7 +157,7 @@ void step_size_list(ControlsState& state) {
     if (!usual) {
         ImGui::PushStyleColor(ImGuiCol_Text, changed_colour);
     }
-    const bool open = begin_list("##step sizes", lm::years_text(size) + " yr",
+    const bool open = begin_list("##step sizes", lm::grouped_text(size) + " yr",
                                  font_sizes(step_width));
     if (!usual) {
         ImGui::PopStyleColor();
@@ -168,7 +168,7 @@ void step_size_list(ControlsState& state) {
         }
         for (std::size_t k = 0; k < lm::step_sizes_yr.size(); ++k) {
             const double choice = lm::step_sizes_yr[k];
-            if (ImGui::Selectable((lm::years_text(choice) + " yr").c_str(), choice == size)) {
+            if (ImGui::Selectable((lm::grouped_text(choice) + " yr").c_str(), choice == size)) {
                 set_step_size(state, choice);  // never refused: the run's config was not
             }
             mark(state.places, std::format("bar/step size/{:.0f}", choice).c_str());

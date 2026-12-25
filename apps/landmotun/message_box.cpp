@@ -18,12 +18,6 @@ constexpr float least_beside_panel = 25.0f;
 constexpr ImVec4 problem_back = rgb(42, 26, 26, 0.98f);
 constexpr ImVec4 problem_border = rgb(224, 86, 75);
 
-void wrapped(const std::string& text, float right) {
-    ImGui::PushTextWrapPos(right);
-    ImGui::TextUnformatted(text.c_str());
-    ImGui::PopTextWrapPos();
-}
-
 }  // namespace
 
 bool message_shown(const ControlsState& state) {
@@ -65,12 +59,10 @@ void message_box(ControlsState& state) {
     if (state.status_is_error) {
         ImGui::PopStyleColor(2);
     }
-    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    wrapped(message.title,
-            right - small_button_width("x") - ImGui::GetStyle().ItemSpacing.x);
+    wrapped_title(message.title);
     const bool close = close_button(state.places, "message");
     if (!message.advice.empty()) {
-        wrapped(message.advice, right);
+        wrapped_text(message.advice, 0.0f);
     }
     end_place(state.places, "message");
     if (close) {

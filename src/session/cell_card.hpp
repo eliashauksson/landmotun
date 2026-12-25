@@ -15,6 +15,8 @@ namespace lm {
 struct CellCard {
     std::string title;  // the height, or what water stands here and how deep
     std::vector<std::array<std::string, 2>> rows;  // what, and its value
+
+    bool operator==(const CellCard&) const = default;
 };
 
 // cell must be of the map; spot is the place that was clicked in it. Heights and depths have

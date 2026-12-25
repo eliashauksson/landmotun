@@ -36,21 +36,8 @@ double steps_per_second(double pace_yr_per_s, double step_yr) {
     return pace_yr_per_s / step_yr;
 }
 
-std::string years_text(double years) {
-    std::string text = number_text(years);
-    if (text.find_first_not_of("0123456789.-") != std::string::npos) {
-        return text;  // with an exponent, or not a number
-    }
-    const std::size_t first = text.starts_with('-') ? 1 : 0;
-    for (std::size_t at = std::min(text.find('.'), text.size()); at > first + 3;) {
-        at -= 3;
-        text.insert(at, ",");
-    }
-    return text;
-}
-
 std::string pace_text(double pace_yr_per_s) {
-    return pace_yr_per_s == 0.0 ? "as fast as it can" : years_text(pace_yr_per_s) + " yr a second";
+    return pace_yr_per_s == 0.0 ? "as fast as it can" : grouped_text(pace_yr_per_s) + " yr a second";
 }
 
 void PaceMeter::add(Time shown, double world_yr) {

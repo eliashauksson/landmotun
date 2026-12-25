@@ -64,7 +64,7 @@ Smoke::Verdict Smoke::check_colour_chosen() {
                 return "a choice switched rivers or water off" + where;
             }
             if (views().mode != mode || !same(views().flat, start_flat_) ||
-                !same(views().camera, start_camera_)) {
+                views().camera != start_camera_) {
                 return "a choice changed the view" + where;
             }
             return std::nullopt;

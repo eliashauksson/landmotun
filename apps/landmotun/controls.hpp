@@ -1,11 +1,12 @@
 // The app's state, what its buttons do, and the old panel: the screenshot button, a new map's
-// config, Generate, Save, Load, Browse (path_field.hpp) and Export. What colours the ground, the rivers and the water are chosen at the top
-// left (colours.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes in the
-// message above it (message_box.hpp), and the processes, uplift and rain, the 3D look and the
-// help in panels at the right (panels.hpp), beside the buttons that turn the view
-// (view_group.hpp). A click on the ground pins a card there (probe_card.hpp), and F3 shows the
-// technical numbers (numbers.hpp). The terrain, water and file work is done by the same lm_sim and lm_io
-// functions that lmcli calls, through lm_session where it runs on the worker thread.
+// config, Generate, Save, Load, Browse (path_field.hpp) and Export. What colours the ground,
+// the rivers and the water are chosen at the top left (colours.hpp). Play, step and the clock
+// are in the bar (bar.hpp), outcomes in the message above it (message_box.hpp), and the
+// processes, uplift and rain, the 3D look and the help in panels at the right (panels.hpp),
+// beside the buttons that turn the view (view_group.hpp). A click on the ground pins a card
+// there (probe_card.hpp), and F3 shows the technical numbers (numbers.hpp). The terrain, water
+// and file work is done by the same lm_sim and lm_io functions that lmcli calls, through
+// lm_session where it runs on the worker thread.
 #pragma once
 
 #include <chrono>
@@ -31,6 +32,7 @@
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
 #include "settings_controls.hpp"
+#include "session/cell_card.hpp"
 #include "session/map_data.hpp"
 #include "session/sim_thread.hpp"
 #include "view_camera.hpp"
@@ -70,7 +72,7 @@ struct ControlsState {
     // What colour_group (colours.hpp) drew last: the button's name and the legend's values.
     std::string colour_shown;
     std::vector<std::string> legend_shown;
-    std::string card_shown;      // all that probe_card drew last, as one text
+    lm::CellCard card_shown;     // what probe_card drew last
     std::string corner_text;     // what corner_button (look_panel.hpp) drew last
     bool hidden = false;         // H: all controls but the corner's text and a problem's message
     bool list_was_open = false;  // at the end of the last frame, so that Esc closed it

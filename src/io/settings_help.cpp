@@ -159,7 +159,7 @@ constexpr std::array table = {
                 "for k and k_sediment. Fast downcutting narrows the floor. With one height per "
                 "cell, simulated ground shows floors about two cells wide or wider. 2D shows only "
                 "this ground. With detail on, 3D draws every floor between cells, even narrow "
-                "ones. The probe shows each floor's stored width. Only river cells draining at "
+                "ones. The pinned card shows a floor's stored width. Only river cells draining at "
                 "least 1 km^2 qualify. This requires channel_area_m2 above 0, erosion on and g or "
                 "g_sediment above 0. Both rates at 0 switch floors off: under Processes a 0 for "
                 "one sets the other to 0 too, and a config file with just one at 0 is refused. "
@@ -287,8 +287,8 @@ constexpr std::array table = {
                 "it and the gravel pattern. Shores run where that ground meets the water, at most "
                 "half a cell from the simulation's lake and sea cells. A run makes it anew for "
                 "each picture, so close to the ground its pictures come less often. Off "
-                "draws the cells alone, and gives the fastest run. The probe always reads the "
-                "cells.",
+                "draws the cells alone, and gives the fastest run. The pinned card always reads "
+                "the cells.",
                 "detail between cells"},
     SettingHelp{"view", "look", "", control,
                 "3D view only: how wide rivers are drawn. true: as wide as rivers of "
@@ -336,17 +336,17 @@ constexpr std::array table = {
                 "then start at the lowest ground instead of sea level. The 3D view always "
                 "shows sea and lakes."},
     SettingHelp{"view", "card", "", control,
-                "What the simulation holds in one cell. Click the land to pin the card there, in "
-                "2D or 3D, and click elsewhere to move it. It follows a run. Esc or its x closes "
-                "it. A ring without its red dot means that a hill hides the spot.",
+                "What the simulation holds at one place. Click the land in 2D or 3D to pin the card "
+                "there, and click elsewhere to move it. Its values follow the run. Esc or its x "
+                "closes it. A ring without a red dot means that a hill hides the place.",
                 "pinned card"},
     SettingHelp{"view", "copy exact values", "", control,
                 "Copies every value of this cell, with all digits, to paste into a text or a "
                 "script."},
     SettingHelp{"view", "numbers", "", control,
-                "How fast the app draws, how finely it draws the ground, how long steps and "
-                "pictures take, the map's size and the last three messages. The F3 key shows and "
-                "hides them. They give way where there is no room.",
+                "How fast the app draws, how fine the ground is, how long steps and pictures take, "
+                "the map's size and the last three messages. F3 shows and hides them. They make "
+                "way when there is too little room.",
                 "technical numbers"},
 
     SettingHelp{"run", "play", "", control,

@@ -62,7 +62,6 @@ struct SmokeFrame {
 inline constexpr float wheel_to_limit = 200.0f;
 
 bool same(const lm::View2D& a, const lm::View2D& b);
-bool same(const lm::OrbitCamera& a, const lm::OrbitCamera& b);
 // Where a target is on the map. Its height is left out: it follows the ground the target was
 // last seated on, which has checks of its own.
 bool same_ground_position(const lm::vec3& a, const lm::vec3& b);
@@ -169,7 +168,7 @@ private:
     void begin_sizes();
     // Makes the window this large; what it waits for until the groups stand still in it.
     std::optional<Verdict> settle_at(ImVec2 wanted);
-    // Pins the card to the middle of the map, shows the numbers and closes the message.
+    // Pins the card to the middle of the map and shows the numbers.
     void pin_middle();
     // What is wrong with these groups: one is missing, goes beyond the window or covers another.
     std::optional<std::string> crowded(std::span<const char* const> names) const;
@@ -191,11 +190,12 @@ private:
     void choose_colour(lm::GroundColour colour, Seen after);
     // Fails unless the ground is natural and the button says so.
     Seen natural_shown(std::string otherwise);
-    // Where the pointer is, in framebuffer pixels with y up, and the ground 3D draws there.
-    lm::vec2 pointer_pixel() const;
+    // The ground that 3D draws where the pointer is.
     std::optional<lm::vec3> spot_under_pointer() const;
     // Fails unless the pin is in the cell and drawn where the pointer is.
     Seen pinned_at_pointer(const char* where);
+    // Whether the card shows what the pin's cell holds in the map on screen.
+    bool card_is_true() const;
     // Fails unless the pin is still the one of kept_pin_.
     Seen pin_kept(std::string otherwise);
     // Queues what must leave the pin at this point: a drag and a click on a button.
@@ -333,6 +333,7 @@ private:
     lm::OrbitCamera start_camera_;
     lm::OrbitCamera shadow_camera_;
     std::optional<Pin> kept_pin_;
+    lm::CellCard kept_card_;
     lm::vec3 spot_;  // under the mouse when the wheel began to turn
     lm::vec2 spot_pixel_;
     double over_ground_m_ = 0.0;

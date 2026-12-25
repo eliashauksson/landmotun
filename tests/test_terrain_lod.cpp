@@ -607,6 +607,44 @@ TEST_CASE("below level 0 the range halves with every level, down to the floor") 
     CHECK(lm::slide(view, -3, 89.0) == 0.0);
 }
 
+TEST_CASE("the level asked for at a place is the finest whose range reaches it", "[lod]") {
+    const lm::LodView view{.eye = {500.0, 0.0}, .range0_m = 1024.0, .top_level = 3,
+                           .floor_level = -3};
+    const auto level = [&view](double metres) {
+        return lm::chosen_level(view, {500.0, metres});
+    };
+    CHECK(level(0.0) == -3);
+    CHECK(level(127.0) == -3);
+    CHECK(level(128.0) == -2);  // R(-3)
+    CHECK(level(1023.0) == 0);
+    CHECK(level(1024.0) == 1);
+    CHECK(level(4095.0) == 2);
+    CHECK(level(1e9) == 3);
+
+    // No patch is coarser than what is asked for at any vertex of it.
+    for (const lm::MapExtent& grid : grids) {
+        for (const Frame& frame : frames_of(grid)) {
+            CAPTURE(grid.nx, grid.ny, frame.camera.distance_m, frame.viewport.height);
+            lm::LodView of_frame = view_of(frame, grid);
+            of_frame.floor_level = -2;
+            bool reached = false;
+            bool coarser = false;
+            for (const lm::PatchId patch : lm::choose_patches(of_frame, grid)) {
+                for (const int row : {0, lm::patch_quads / 2, lm::patch_quads}) {
+                    for (const int column : {0, lm::patch_quads / 2, lm::patch_quads}) {
+                        const int wanted = lm::chosen_level(
+                            of_frame, vertex_place(grid, patch, column, row));
+                        reached = reached || wanted == patch.level;
+                        coarser = coarser || wanted < patch.level;
+                    }
+                }
+            }
+            CHECK(reached);
+            CHECK_FALSE(coarser);
+        }
+    }
+}
+
 TEST_CASE("a wider view keeps more patches") {
     const lm::MapExtent map = extent_of(300, 200);
     lm::OrbitCamera camera;

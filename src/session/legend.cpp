@@ -7,7 +7,6 @@
 
 #include "core/number_text.hpp"
 #include "core/sea_level.hpp"
-#include "session/pace.hpp"
 
 namespace lm {
 
@@ -16,7 +15,7 @@ namespace {
 constexpr int sediment_labels = 5;
 
 std::string whole_metres(double height_m) {
-    return years_text(std::round(height_m) + 0.0) + " m";  // + 0.0: no "-0 m"
+    return grouped_text(std::round(height_m) + 0.0) + " m";  // + 0.0: no "-0 m"
 }
 
 // Three digits: a rate can be typed with many, and the values must fit side by side.
@@ -24,7 +23,7 @@ std::string rate(double mm_per_yr) {
     return number_text(std::strtod(std::format("{:.3g}", mm_per_yr).c_str(), nullptr));
 }
 
-std::string km2(double area_m2) { return years_text(two_digits(area_m2 / 1e6)); }
+std::string km2(double area_m2) { return grouped_text(two_digits(area_m2 / 1e6)); }
 
 std::string thickness(double metres) {
     return metres < 1.0 ? number_text(two_digits(100.0 * metres)) + " cm"

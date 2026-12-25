@@ -43,9 +43,11 @@ double level_at(const lm::MapData& map, int level, lm::WorldPoint place);
 // the ground. It stays the same until something moves the view.
 lm::OrbitCamera seated_camera(const ViewState& views);
 
-// The height at which 3D draws the ground at a place, with the exaggeration, as seen from the
-// camera: on the level that its distance from the eye asks for (CHOICE, core/terrain_lod.hpp),
-// or while tiles are missing on that of the patch drawn nearest to the eye, if that is coarser.
+// What the levels of the 3D ground depend on in this frame, with the floor at the cells.
+lm::LodView lod_of(const ViewState& views, const lm::MapRenderer& renderer,
+                   lm::ViewportPx viewport);
+
+// The height at which 3D draws the ground at a place, with the exaggeration.
 double drawn_height(const ViewState& views, const lm::MapData& map,
                     const lm::MapRenderer& renderer, lm::ViewportPx viewport,
                     lm::WorldPoint place);
@@ -61,14 +63,12 @@ std::optional<lm::vec3> spot_at(const ViewState& views, const lm::MapData& map,
 void zoom_view(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
                lm::ViewportPx viewport, double factor, const std::optional<lm::vec3>& spot);
 
-// THE ANCHOR: after a zoom about a spot the target usually hangs over or under the ground. This
-// slides it along the line of sight to the ground in the middle of the screen, but only as deep
-// as the eye's height allows (deepest_target). Eye and direction stay, so the picture does too.
-// What is left between the target and the ground is kept in views.target_over_ground_m. With
-// the sky in the middle the target stays where it is. Nothing if no zoom came before. Call it
-// before whatever turns or moves the camera.
-void anchor_target(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
-                   lm::ViewportPx viewport);
+// What a drag by this many pixels does to the 3D view: it turns about the ground in the middle
+// of the screen (THE ANCHOR, view_camera.cpp), or moves along the ground.
+void turn_view(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+               lm::ViewportPx viewport, double dx_px, double dy_px);
+void pan_view(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+              lm::ViewportPx viewport, double dx_px, double dy_px);
 
 // Sets views.target_level_m to views.target_over_ground_m over the drawn level of the ground
 // under the camera's target, or at the mesh's nearest point for a target outside it: at the
@@ -80,10 +80,6 @@ void seat_target(ViewState& views, const lm::MapData& map);
 // (lm::fit_orbit), with the target on the ground.
 void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
                 lm::ViewportPx viewport);
-
-// Gives the views this camera, and seats its target if its place changed. Not else: a target
-// left where it was would follow a run.
-void move_camera(ViewState& views, const lm::OrbitCamera& moved, const lm::MapData& map);
 
 // Shows the same place at the same size in the other view (THE SWITCH, core/view3d.hpp);
 // nothing if mode is shown already. Fits the camera first if it has not been. A place that has

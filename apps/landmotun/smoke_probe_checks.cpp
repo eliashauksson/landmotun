@@ -22,16 +22,6 @@ ImVec2 middle_of(const Box& box) {
     return {0.5f * (box.min.x + box.max.x), 0.5f * (box.min.y + box.max.y)};
 }
 
-// All that the card shows, as one text.
-std::string card_text(const lm::MapData& map, const Pin& pin) {
-    const lm::CellCard card = lm::cell_card(map, pin.cell, pin.spot);
-    std::string text = card.title;
-    for (const auto& [name, value] : card.rows) {
-        text += "; " + name + " " + value;
-    }
-    return text;
-}
-
 }  // namespace
 
 ImVec2 Smoke::land_point() const {
@@ -39,17 +29,10 @@ ImVec2 Smoke::land_point() const {
     return {std::floor(0.6f * size.x), std::floor(0.6f * size.y)};
 }
 
-lm::vec2 Smoke::pointer_pixel() const {
-    // Not pointer_, which is where the last event queued will put it.
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const FrameSize& size = f_->size;
-    return {static_cast<double>(mouse.x) * size.pixels_per_unit_x,
-            size.viewport.height - static_cast<double>(mouse.y) * size.pixels_per_unit_y};
-}
-
 std::optional<lm::vec3> Smoke::spot_under_pointer() const {
-    const lm::vec2 at = pointer_pixel();
-    return spot_at(views(), controls().map, f_->map, f_->size.viewport, at.x, at.y);
+    const auto at = mouse_pixel(f_->size);
+    return at ? spot_at(views(), controls().map, f_->map, f_->size.viewport, at->x, at->y)
+              : std::nullopt;
 }
 
 Smoke::Seen Smoke::pinned_at_pointer(const char* where) {
@@ -74,6 +57,11 @@ Smoke::Seen Smoke::pinned_at_pointer(const char* where) {
         kept_pin_ = pin;
         return std::nullopt;
     };
+}
+
+bool Smoke::card_is_true() const {
+    const Pin& pin = *controls().pin;
+    return controls().card_shown == lm::cell_card(controls().map, pin.cell, pin.spot);
 }
 
 Smoke::Seen Smoke::pin_kept(std::string otherwise) {
@@ -107,20 +95,16 @@ Smoke::Verdict Smoke::check_pin_2d() {
             }
             return crowded(std::array{"bar", "card"});
         });
-        click(map_point(), false);
-        queue_frame([this]() -> std::optional<std::string> {
+        click(map_point(), false, [this]() -> std::optional<std::string> {
             const std::optional<Pin>& pin = controls().pin;
-            const lm::vec2 at = pointer_pixel();
-            // queue_frame has moved the pointer by one unit since the click.
+            const lm::vec2 at = mouse_pixel(f_->size).value();
             const lm::WorldPoint expected =
-                lm::pixel_to_world(views().flat, f_->size.viewport,
-                                   at.x - f_->size.pixels_per_unit_x, at.y);
+                lm::pixel_to_world(views().flat, f_->size.viewport, at.x, at.y);
             if (!pin || lm::cell_at(f_->map.extent(), expected) != std::optional(pin->cell)) {
                 return "the click did not pin the cell under the mouse";
             }
-            return std::nullopt;
+            return pinned_at_pointer("2D")();
         });
-        queue(move_by(-1.0f, 0.0f, pinned_at_pointer("2D")));
         queue_not_pinning(map_point());
         press(SDLK_H, SDL_SCANCODE_H, expect([this] {
                   return controls().pin && !drawn("pin") && !drawn("card");
@@ -181,16 +165,15 @@ Smoke::Verdict Smoke::check_card_during_run() {
     ControlsState& state = controls();
     switch (phase_) {
         case 0:
-            click(map_point(), false);
-            queue_frame([this]() -> std::optional<std::string> {
+            click(map_point(), false, [this]() -> std::optional<std::string> {
                 if (!controls().pin) {
                     return "the click pinned nothing";
                 }
                 kept_pin_ = controls().pin;
-                kept_text_ = controls().card_shown;
-                return kept_text_ == card_text(controls().map, *kept_pin_)
-                           ? std::nullopt
-                           : std::optional<std::string>("the card does not say what its cell holds");
+                kept_card_ = controls().card_shown;
+                return card_is_true() ? std::nullopt
+                                      : std::optional<std::string>(
+                                            "the card does not say what its cell holds");
             });
             phase_ = 1;
             return wait("the click");
@@ -203,13 +186,13 @@ Smoke::Verdict Smoke::check_card_during_run() {
             phase_ = 2;
             return wait("the run");
         case 2:
-            if (state.card_shown == kept_text_) {
+            if (state.card_shown == kept_card_) {
                 return wait("the card's text to change");
             }
             if (const auto moved = pin_kept("the run moved the pin")()) {
                 return fail(*moved);
             }
-            if (state.card_shown != card_text(state.map, *state.pin)) {
+            if (!card_is_true()) {
                 return fail("the card does not say what its cell holds during the run");
             }
             state.sim.pause();
@@ -220,8 +203,7 @@ Smoke::Verdict Smoke::check_card_during_run() {
                 return wait("the run to stop");
             }
             state.pin.reset();
-            return pass(kept_text_.substr(0, kept_text_.find(';')) + " became " +
-                        state.card_shown.substr(0, state.card_shown.find(';')));
+            return pass(kept_card_.title + " became " + state.card_shown.title);
     }
 }
 
@@ -255,9 +237,7 @@ Smoke::Verdict Smoke::check_numbers_key() {
 Smoke::Verdict Smoke::check_pin_3d() {
     if (phase_ == 0) {
         press(SDLK_HOME, SDL_SCANCODE_HOME);
-        click(land_point(), false);
-        queue_frame();
-        queue(move_by(-1.0f, 0.0f, pinned_at_pointer("3D")));
+        click(land_point(), false, pinned_at_pointer("3D"));
         // The strip over the map, where the fitted camera sees no ground.
         const ImVec2 size = window_size();
         click({0.5f * size.x, 0.1f * size.y}, false, [this]() -> std::optional<std::string> {
@@ -341,7 +321,7 @@ bool Smoke::queue_notches(int count) {
     spot_ = *spot;
     for (int k = 0; k < count; ++k) {
         queue(wheel_step(1.0f, [this]() -> std::optional<std::string> {
-            const lm::vec2 mouse = pointer_pixel();
+            const lm::vec2 mouse = mouse_pixel(f_->size).value();
             const auto at = lm::pixel_of(views().camera, f_->size.viewport, spot_);
             if (!at || lm::length(*at - mouse) > 0.01) {
                 return "the spot under the mouse moved " +

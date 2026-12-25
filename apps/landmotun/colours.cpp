@@ -168,10 +168,10 @@ void smallest_river_rows(ControlsState& state, lm::MapRenderer& renderer) {
     explain("view", "rivers");
     const double area_m2 = renderer.river_threshold_m2();
     ImGui::Text("that drain at least %s km²",
-                lm::years_text(lm::two_digits(area_m2 / 1e6)).c_str());
+                lm::grouped_text(lm::two_digits(area_m2 / 1e6)).c_str());
     ImGui::TextDisabled(
         "at least %s m³/s",
-        lm::years_text(lm::two_digits(area_m2 * renderer.discharge_per_m2())).c_str());
+        lm::grouped_text(lm::two_digits(area_m2 * renderer.discharge_per_m2())).c_str());
 }
 
 void river_rows(ControlsState& state, lm::MapRenderer& renderer) {

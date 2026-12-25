@@ -3,14 +3,13 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
+#include <format>
 #include <string_view>
 #include <utility>
 
 #include "core/number_text.hpp"
 #include "core/sea_level.hpp"
 #include "io/toml_write.hpp"
-#include "session/pace.hpp"
 #include "sim/flow.hpp"
 #include "sim/geology.hpp"
 #include "sim/uplift.hpp"
@@ -21,41 +20,24 @@ namespace {
 constexpr double bare_below_m = 0.05;  // what would read "0.0 m of sediment"
 
 std::string fixed(double value, int decimals) {
-    char text[64];
-    std::snprintf(text, sizeof text, "%.*f", decimals, value);
-    return text;
+    return std::format("{:.{}f}", value, decimals);
 }
 
 // 3.42 -> "3.4", 1234.5 -> "1,235".
 std::string metres(double value) {
     const std::string tenths = fixed(value, 1);
-    return tenths.size() <= 3 ? tenths : years_text(std::round(value));
+    return tenths.size() <= 3 ? tenths : grouped_text(std::round(value));
 }
 
 // With both digits, also where the second is 0: "0.010", "1.0", "12", "3,400". For value >= 0.
 std::string with_two_digits(double value) {
     const double rounded = two_digits(value);
     if (rounded == 0.0 || rounded >= 10.0) {
-        return years_text(rounded);
+        return grouped_text(rounded);
     }
     // two_digits gives the double nearest to 0.01, whose logarithm may fall just short of -2.
     const int place = static_cast<int>(std::floor(std::log10(rounded) + 1e-9));
     return fixed(rounded, 1 - place);
-}
-
-const char* direction_words(FlowDirection direction) {
-    switch (direction) {
-        case FlowDirection::north: return "to the north";
-        case FlowDirection::north_east: return "to the north-east";
-        case FlowDirection::east: return "to the east";
-        case FlowDirection::south_east: return "to the south-east";
-        case FlowDirection::south: return "to the south";
-        case FlowDirection::south_west: return "to the south-west";
-        case FlowDirection::west: return "to the west";
-        case FlowDirection::north_west: return "to the north-west";
-        case FlowDirection::none: break;
-    }
-    return "leaves the map";
 }
 
 // Metres a year, as the cell rises at the world's rate.
@@ -105,9 +87,11 @@ CellCard cell_card(const MapData& map, CellIndex cell, WorldPoint spot) {
     row("water", water_text(map.water->drainage.discharge_m3_s.at(i, j)));
     const FlowDirection flow = flow_direction(map.water->routing.receiver, i, j);
     const bool sea = map.water->fill.sea.at(i, j) != 0;
-    row("flows", flow == FlowDirection::none && sea ? "ends in the sea" : direction_words(flow));
+    row("flows", flow != FlowDirection::none ? std::string("to the ") + flow_direction_name(flow)
+                 : sea                       ? "ends in the sea"
+                                             : "leaves the map");
     const double floor = world.floor_width_m.empty() ? 0.0 : world.floor_width_m.at(i, j);
-    row("valley floor", floor > 0.0 ? years_text(std::round(floor)) + " m wide" : "none");
+    row("valley floor", floor > 0.0 ? grouped_text(std::round(floor)) + " m wide" : "none");
     row("rises", with_two_digits(1000.0 * rise_m_per_yr(map, k)) + " mm/yr");
     row("place", fixed(spot.x / 1000.0, 1) + ", " + fixed(spot.y / 1000.0, 1) + " km");
     return card;

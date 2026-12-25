@@ -1403,16 +1403,11 @@ lm::OrbitCamera camera_at(lm::vec3 target, double azimuth_deg, double elevation_
             .distance_m = distance_m};
 }
 
-lm::vec2 pixel(const lm::OrbitCamera& camera, lm::vec3 point) {
+void check_pixel(const lm::OrbitCamera& camera, lm::vec3 point, lm::vec2 expected) {
     const std::optional<lm::vec2> at = lm::pixel_of(camera, screen, point);
     REQUIRE(at.has_value());
-    return *at;
-}
-
-void check_pixel(const lm::OrbitCamera& camera, lm::vec3 point, lm::vec2 expected) {
-    const lm::vec2 at = pixel(camera, point);
-    CHECK_THAT(at.x, WithinAbs(expected.x, 1e-6));
-    CHECK_THAT(at.y, WithinAbs(expected.y, 1e-6));
+    CHECK_THAT(at->x, WithinAbs(expected.x, 1e-6));
+    CHECK_THAT(at->y, WithinAbs(expected.y, 1e-6));
 }
 
 // Hills up to 300 m high, given at the cells' centres and bilinear between them.
@@ -1479,9 +1474,8 @@ TEST_CASE("the pick meets a plane where the ray does") {
     const lm::OrbitCamera camera = camera_at({3200.0, 3200.0, 300.0}, 20.0, 30.0, 3000.0);
     const lm::vec3 eye = lm::eye_position(camera);
     for (const double slope : {0.0, 0.1}) {
-        const auto plane = [slope](lm::WorldPoint at, double) { return slope * at.x; };
+        const auto plane = [slope](lm::WorldPoint at) { return slope * at.x; };
         const lm::HeightRange range{0.0, slope * 6400.0};
-        int met = 0;
         for (const lm::vec2 at : {lm::vec2{640.0, 400.0}, {300.0, 200.0}, {900.0, 500.0},
                                   {1100.0, 100.0}}) {
             CAPTURE(slope, at.x, at.y);
@@ -1497,16 +1491,14 @@ TEST_CASE("the pick meets a plane where the ray does") {
                 lm::pick_ground(camera, screen, at.x, at.y, hilly, range, plane);
             REQUIRE(spot.has_value());
             CHECK(lm::length(*spot - expected) < 0.01);
-            ++met;
         }
-        CHECK(met == 4);
     }
 }
 
 TEST_CASE("the pick finds the first hill on the ray") {
     const lm::OrbitCamera camera = camera_at({3200.0, 3200.0, 150.0}, 35.0, 12.0, 5000.0);
     const lm::vec3 eye = lm::eye_position(camera);
-    const auto ground = [](lm::WorldPoint at, double) { return hills(at); };
+    const auto ground = [](lm::WorldPoint at) { return hills(at); };
     std::mt19937 random(1);
     std::uniform_real_distribution<double> across(0.0, 1280.0);
     std::uniform_real_distribution<double> up(0.0, 800.0);
@@ -1532,8 +1524,31 @@ TEST_CASE("the pick finds the first hill on the ray") {
     }
 }
 
+TEST_CASE("a wall between a point and the eye hides it") {
+    const lm::vec3 point{3000.0, 3250.0, 0.0};
+    // Whether a wall 100 m high from west to east_edge hides the point from an eye in the west
+    // that looks down by so many degrees. Its line of sight is d tan(degrees) high at d.
+    const auto hidden = [&point](double west, double east_edge, double degrees,
+                                 lm::MapExtent map = hilly) {
+        const auto wall = [=](lm::WorldPoint at) {
+            return at.x >= west && at.x < east_edge ? 100.0 : 0.0;
+        };
+        return lm::behind_ground(camera_at(point, 90.0, degrees, 2500.0), point, map, 100.0,
+                                 wall);
+    };
+    CHECK(hidden(2000.0, 2100.0, 5.0));        // 79 to 87 m
+    CHECK_FALSE(hidden(2000.0, 2100.0, 8.0));  // 126 m and more
+    CHECK(hidden(2750.0, 2810.0, 5.0));        // from 190 m on, just wider than a step
+    CHECK_FALSE(hidden(2870.0, 2930.0, 5.0));  // within the first 150 m
+    CHECK_FALSE(hidden(400.0, 480.0, 2.0));    // behind the eye, at 501 m
+    lm::MapExtent shown = hilly;               // without the wall
+    shown.origin_x = 2200.0;
+    shown.nx = 40;
+    CHECK_FALSE(hidden(2000.0, 2100.0, 5.0, shown));
+}
+
 TEST_CASE("the pick finds nothing in the sky, off the ground shown or from under it") {
-    const auto flat = [](lm::WorldPoint, double) { return 0.0; };
+    const auto flat = [](lm::WorldPoint) { return 0.0; };
     const lm::HeightRange range{0.0, 0.0};
     const lm::OrbitCamera low = camera_at({3200.0, 3200.0, 0.0}, 0.0, 5.0, 3000.0);
     CHECK(lm::pick_ground(low, screen, 640.0, 400.0, hilly, range, flat));
@@ -1547,7 +1562,7 @@ TEST_CASE("the pick finds nothing in the sky, off the ground shown or from under
     CHECK_FALSE(lm::pick_ground(beside, screen, 640.0, 400.0, shown, range, flat));
 
     // Under a hill that ends before the ray does.
-    const auto ridge = [](lm::WorldPoint at, double) { return at.y < 2500.0 ? 2000.0 : 0.0; };
+    const auto ridge = [](lm::WorldPoint at) { return at.y < 2500.0 ? 2000.0 : 0.0; };
     const lm::OrbitCamera under = camera_at({3200.0, 3200.0, 0.0}, 0.0, 30.0, 2000.0);
     CHECK_FALSE(lm::pick_ground(under, screen, 640.0, 400.0, hilly, {0.0, 2000.0}, ridge));
 }

@@ -428,8 +428,7 @@ Smoke::Step Smoke::wheel_step(float y, Seen seen) {
     return {event, std::move(seen)};
 }
 
-// What a motion frame did to the view, worked out from the movement Dear ImGui
-// saw, as handle_map_input and handle_orbit_input read it.
+// What a motion frame does to the view once it is a drag, by the movement Dear ImGui saw.
 Smoke::Seen Smoke::pan_flat_by_seen_motion() {
     return [this]() -> std::optional<std::string> {
         const ImGuiIO& io = ImGui::GetIO();

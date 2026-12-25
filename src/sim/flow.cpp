@@ -268,14 +268,14 @@ FlowDirection flow_direction(const Field2D<std::uint32_t>& receiver, int i, int 
 const char* flow_direction_name(FlowDirection direction) {
     switch (direction) {
         case FlowDirection::none: return "none";
-        case FlowDirection::north: return "N";
-        case FlowDirection::north_east: return "NE";
-        case FlowDirection::east: return "E";
-        case FlowDirection::south_east: return "SE";
-        case FlowDirection::south: return "S";
-        case FlowDirection::south_west: return "SW";
-        case FlowDirection::west: return "W";
-        case FlowDirection::north_west: return "NW";
+        case FlowDirection::north: return "north";
+        case FlowDirection::north_east: return "north-east";
+        case FlowDirection::east: return "east";
+        case FlowDirection::south_east: return "south-east";
+        case FlowDirection::south: return "south";
+        case FlowDirection::south_west: return "south-west";
+        case FlowDirection::west: return "west";
+        case FlowDirection::north_west: return "north-west";
     }
     return "?";
 }

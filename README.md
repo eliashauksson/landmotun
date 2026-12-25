@@ -90,7 +90,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with the probe and new map settings](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with new map settings and files; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
 
 ### Controls
 
@@ -103,13 +103,15 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `.` (full stop) | Take one step. |
 | `+`, `-` | Play faster or slower, by one place in the pace list. |
 | `H` | Hide or restore all controls. Scale warnings and problems stay visible. |
-| `Esc` | Close one thing at a time: an open list, then the message, then an open panel. |
+| `Esc` | Close one thing at a time: an open list, then the message, then the card, then an open panel. |
 | `F12` | Save the view without the controls in `out/screenshots/` |
 | `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, a button at the top or `(?)` in the left panel for its explanation. |
-| 2D drag, wheel, hover | Pan, zoom up to 256 pixels per cell, probe a cell |
-| 3D drag, right-drag, wheel | Orbit, pan, zoom as close as 50 m |
+| `F3` | Show or hide the technical numbers at the left, such as drawing speed and step times. |
+| Click the land | Pin a card with the values of that cell, in 2D or 3D. |
+| 2D drag, wheel | Drag to pan. Use the wheel to zoom to the mouse, up to 256 pixels per cell. |
+| 3D drag, right-drag, wheel | Drag to orbit or right-drag to pan. Use the wheel to zoom to the mouse, as close as 50 m. |
 
-While typing in a field, only `F1` still works as an app shortcut. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
+While typing in a field, only `F1` and `F3` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
 
 The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”. The button at the right end shows the current uplift and rain and opens the panel **Uplift and rain**.
 
@@ -117,13 +119,15 @@ Step size sets years per step from the next step. At a given pace, longer steps 
 
 Above the bar, success messages disappear after 4 seconds. Problems stay until dismissed with × or Esc. A refused step pauses play and brings advice.
 
-The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. The button in the lower right corner says what is not to scale and opens the panel **3D look**. There, set the heights to 1× with **true scale** or leave them at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. The left panel shows the current spacing. Turn the detail off to see just the simulation grid.
+Click the land to pin a card to that spot. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during a run, so you can watch one place change. The values are those of the simulated cell, without the detail that 3D adds between cells. When a hill hides the spot, only the white ring of the pin is drawn. **copy exact values** puts every value of the cell on the clipboard with all its digits.
+
+The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. The button in the lower right corner says what is not to scale and opens the panel **3D look**. There, set the heights to 1× with **true scale** or leave them at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. Press `F3` to see the current spacing. Turn the detail off to see just the simulation grid.
 
 In the same panel, choose the river width: **true** for estimated widths, or **wider from afar** (the default) to see distant streams. Rivers grow wider and darker as tributaries join. Screenshot names record what is not to scale: `-scenic` for wider rivers, `-ve2.0` for doubled heights. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
 
 ### Overlays
 
-These views show the same world at 500 000 years. The button at the top left chooses what colours the ground, in 2D and in 3D, and the legend beside it gives the values. The same list has boxes for **Rivers** and for **Sea and lakes**. What you cannot choose is grey and says why. A world may lack a colour, **Drainage area** already shows the rivers in yellow, and 3D always shows sea and lakes. Hover on the 2D map to read bedrock elevation, sediment thickness, uplift factor and rate, rock type and its multiplier on `k`, and valley floor width.
+These views show the same world at 500 000 years. The button at the top left chooses what colours the ground, in 2D and in 3D, and the legend beside it gives the values. The same list has boxes for **Rivers** and for **Sea and lakes**. What you cannot choose is grey and says why. A world may lack a colour, **Drainage area** already shows the rivers in yellow, and 3D always shows sea and lakes.
 
 | Rivers | Drainage area |
 |---|---|
@@ -266,7 +270,7 @@ For rivers to deposit material from hillsides as well as material they erode the
 
 ## Accuracy and limits
 
-For heights and sediment, read the cell probe or snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. With **Detail between cells** on, 3D shows every stored floor, even those narrower than a cell. In 2D you see only cells. In the default world (seed 1, 500 000 years), about nine in ten floors along rivers draining at least 10 km² are narrower than one 100 m cell. Zooming in adds visual detail without increasing simulation resolution.
+For heights and sediment, read the pinned card or the snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. With **Detail between cells** on, 3D shows every stored floor, even those narrower than a cell. In 2D you see only cells. In the default world (seed 1, 500 000 years), about nine in ten floors along rivers draining at least 10 km² are narrower than one 100 m cell. Zooming in adds visual detail without increasing simulation resolution.
 
 ### Choosing a cell size and time step
 
@@ -416,7 +420,7 @@ ctest --preset debug
 
 **The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the bar’s buttons and lists, clicks and types in the panels on the right, and calls the left panel's actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, and calls the left panel's actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
 On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 

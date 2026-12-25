@@ -43,7 +43,7 @@ bool Smoke::whole_map_shown(ViewMode mode) const {
     }
     ViewState fitted = views();
     fit_camera(fitted, controls().map, f_->map, f_->size.viewport);
-    return same(views().camera, fitted.camera) && views().target_level_m == fitted.target_level_m;
+    return views().camera == fitted.camera && views().target_level_m == fitted.target_level_m;
 }
 
 // Starts and ends with the whole map in 2D. The camera has not been fitted before.

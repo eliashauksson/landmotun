@@ -82,6 +82,8 @@ float edge_below(const Places& places, const char* name) {
     return (box ? box->max.y : ImGui::GetMainViewport()->WorkPos.y) + place_gap();
 }
 
+float left_edge() { return ImGui::GetMainViewport()->WorkPos.x + place_gap(); }
+
 float right_edge() {
     const ImGuiViewport* window = ImGui::GetMainViewport();
     return window->WorkPos.x + window->WorkSize.x - place_gap();
@@ -148,6 +150,17 @@ bool close_button(Places& places, const char* name) {
     return pressed;
 }
 
+void wrapped_text(const std::string& text, float right) {
+    ImGui::PushTextWrapPos(right);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+}
+
+void wrapped_title(const std::string& text) {
+    wrapped_text(text, ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x -
+                           small_button_width("x") - ImGui::GetStyle().ItemSpacing.x);
+}
+
 bool begin_rows(const char* id, float names_width) {
     if (!ImGui::BeginTable(id, 2)) {
         return false;
@@ -162,9 +175,7 @@ void value_row(const char* name, const std::string& value) {
     ImGui::TableNextColumn();
     ImGui::TextDisabled("%s", name);
     ImGui::TableNextColumn();
-    ImGui::PushTextWrapPos(0.0f);  // at the column's edge
-    ImGui::TextUnformatted(value.c_str());
-    ImGui::PopTextWrapPos();
+    wrapped_text(value, 0.0f);  // at the column's edge
 }
 
 void end_rows() { ImGui::EndTable(); }

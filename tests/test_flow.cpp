@@ -516,7 +516,8 @@ TEST_CASE("flow: directions name the neighbour the receiver is", "[flow]") {
     const lm::FlowDirection expected[9] = {south_west, south, south_east,
                                            west,       none,  east,
                                            north_west, north, north_east};
-    const char* const names[9] = {"SW", "S", "SE", "W", "none", "E", "NW", "N", "NE"};
+    const char* const names[9] = {"south-west", "south", "south-east", "west", "none",
+                                  "east",       "north-west", "north", "north-east"};
     lm::Field2D<std::uint32_t> receiver(3, 3, 10.0);
     for (std::uint32_t to = 0; to < 9; ++to) {
         receiver(1, 1) = to;

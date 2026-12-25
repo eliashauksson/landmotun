@@ -20,6 +20,15 @@ int floor_int(double value) { return static_cast<int>(std::floor(value)); }
 // The last whole number below a value: the first cell of the squares that touch a point.
 int before(double value) { return static_cast<int>(std::ceil(value)) - 1; }
 
+// A value between the four cells of a square, on the two triangles that its north-west to
+// south-east diagonal cuts.
+double on_triangles(double sw, double se, double nw, double ne, double fx, double fy) {
+    if (fx + fy <= 1.0) {
+        return sw + fx * (se - sw) + fy * (nw - sw);
+    }
+    return ne + (1.0 - fx) * (nw - ne) + (1.0 - fy) * (se - ne);
+}
+
 // M, the lattice cells of octave L along a cell.
 int lattice_cells(int octave_level) { return 1 << (-octave_level - 1); }
 
@@ -391,11 +400,7 @@ DetailGround::Square DetailGround::square_at(double u, double v) const {
 }
 
 double DetailGround::Square::mesh(double Cell::*value) const {
-    if (fx + fy <= 1.0) {
-        return sw.*value + fx * (se.*value - sw.*value) + fy * (nw.*value - sw.*value);
-    }
-    return ne.*value + (1.0 - fx) * (nw.*value - ne.*value) +
-           (1.0 - fy) * (se.*value - ne.*value);
+    return on_triangles(sw.*value, se.*value, nw.*value, ne.*value, fx, fy);
 }
 
 double DetailGround::Square::bilinear(double Cell::*value) const {
@@ -568,10 +573,6 @@ GroundPoint DetailGround::at(double u, double v) const {
             .gravel = gravel(pull, u, v)};
 }
 
-GroundPoint cells_point(const DetailSource& source, double u, double v) {
-    return DetailGround(source, -1, {u, v}, {u, v}).cells_mesh(u, v);
-}
-
 GroundPoint detail_point(const DetailSource& source, int level, double u, double v) {
     return DetailGround(source, level, {u, v}, {u, v}).at(u, v);
 }
@@ -580,7 +581,18 @@ double drawn_level_at(const DetailSource& source, int level, WorldPoint place) {
     const Field2D<double>& z = *source.ground;
     const double u = std::clamp((place.x - z.origin_x()) / z.dx() - 0.5, 0.0, z.nx() - 1.0);
     const double v = std::clamp((place.y - z.origin_y()) / z.dx() - 0.5, 0.0, z.ny() - 1.0);
-    return (level < 0 ? detail_point(source, level, u, v) : cells_point(source, u, v)).level_m;
+    if (level < 0) {
+        return detail_point(source, level, u, v).level_m;
+    }
+    const int i = floor_int(u);
+    const int j = floor_int(v);
+    const auto cell = [&](int ci, int cj) {
+        const SourceCell drawn = source_cell(
+            source, z.index(std::min(ci, z.nx() - 1), std::min(cj, z.ny() - 1)));
+        return drawn_level(drawn.ground_m, drawn.water);
+    };
+    return on_triangles(cell(i, j), cell(i + 1, j), cell(i, j + 1), cell(i + 1, j + 1), u - i,
+                        v - j);
 }
 
 }  // namespace lm

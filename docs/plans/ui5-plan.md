@@ -173,3 +173,10 @@ Nothing in `src/sim` changes. The pick is geometry in double; its error is the l
 - Pinning more than one card.
 
 ## Execute notes
+
+- Built as planned, 65 minutes. `debug` and `release` with 818 tests and 73 window checks; the broken rules are in the record.
+- **The card's cost:** 0.07 to 0.32 ms a frame at 512 x 512, 0.09 to 0.37 ms at 4096 x 4096 (medians of six or seven views; slowest single frame 0.40 ms), the card on and off in alternate frames of one run. The first version took 4.2 ms: `drawn_level_at` worked out the rivers around every place, also where only the cells were asked for.
+- **After the build** (two readings, 21 points): `drawn_level_at` looks up the four cells itself from level 0 up, which also makes the pick quicker on the cells. The level at a place is `chosen_level` (`core/terrain_lod.hpp`), by the LOD distance that CHOICE uses, no longer the app's own formula with the true distance; so `DrawnGround` has no distance. The march from the pin to the eye is `behind_ground` in `core/view3d.hpp`, with a test. `turn_view` and `pan_view` call THE ANCHOR, which is private to `view_camera.cpp`. The compass names stand once, in `flow_direction_name`. `years_text` is `grouped_text` in `core/number_text.hpp`.
+- **Deviations:** the lines of `exact_values` have no second unit ("elevation_m = 685.25"), since the names end in it. The card is 18 font sizes wide and shrinks to 16 where there is little room, before it gives way. Esc closes the card only if it is drawn; if it has given way to a panel, the panel closes first. A click while the controls are hidden pins nothing. A move in 2D sets `target_over_ground_m` to 0.
+- **Known:** the card can cover its own pin where the free strip is narrow, as at 1280 x 800 with Processes open: the old panel's title bar takes 516 pixels at the left even when it is folded. It goes in UI 7. A click on the land that only leaves a text field also pins a card.
+- **Not caught by a check:** that the card keeps clear of the numbers, since the old panel is wider and hides it. To be asked again in UI 7.

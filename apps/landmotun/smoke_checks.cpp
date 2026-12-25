@@ -45,11 +45,6 @@ bool same(const lm::View2D& a, const lm::View2D& b) {
            a.metres_per_pixel == b.metres_per_pixel;
 }
 
-bool same(const lm::OrbitCamera& a, const lm::OrbitCamera& b) {
-    return a.target == b.target && a.azimuth_deg == b.azimuth_deg &&
-           a.elevation_deg == b.elevation_deg && a.distance_m == b.distance_m;
-}
-
 bool same_ground_position(const lm::vec3& a, const lm::vec3& b) {
     return a.x == b.x && a.y == b.y;
 }
@@ -396,10 +391,10 @@ Smoke::Verdict Smoke::check_drag_3d() {
         queue(move_by(drag_px, -10.0f, orbit_by_seen_motion()));
         queue(move_by(-10.0f, 20.0f, orbit_by_seen_motion()));
         queue(button_step(SDL_BUTTON_LEFT, false, [this]() -> std::optional<std::string> {
-            if (same(shadow_camera_, start_camera_)) {
+            if (shadow_camera_ == start_camera_) {
                 return "the drag could not change the camera; the script is void";
             }
-            return same(views().camera, shadow_camera_)
+            return views().camera == shadow_camera_
                        ? std::nullopt
                        : std::optional<std::string>("the camera is not what orbit_by_pixels gives");
         }));

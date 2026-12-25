@@ -124,8 +124,15 @@ TEST_CASE("the cells' mesh is level 0's vertices with straight triangles between
                                          1e-10));
         }
     }
-    CHECK(lm::cells_point(source, 3.25, 4.5).ground_m ==
-          surface.cells_mesh(3.25, 4.5).ground_m);
+    // The same for one place, in metres: on both triangles, and beyond the last cell's centre.
+    const lm::MapExtent extent = lm::map_extent(map.ground);
+    for (const lm::vec2 at : {lm::vec2{3.25, 4.5}, {3.75, 4.5}, {10.5, 7.125}, {23.0, 11.5}}) {
+        CAPTURE(at.x, at.y);
+        CHECK(lm::drawn_level_at(source, 0, lm::cell_place(extent, at)) ==
+              surface.cells_mesh(at.x, at.y).level_m);
+    }
+    CHECK(lm::drawn_level_at(source, 0, lm::cell_place(extent, {23.4, 23.4})) ==
+          surface.cells_mesh(23.0, 23.0).level_m);
 }
 
 TEST_CASE("the base is a plane's own heights away from the edge", "[detail]") {

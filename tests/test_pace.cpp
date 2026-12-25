@@ -35,13 +35,7 @@ TEST_CASE("steps a second are the pace over the step", "[session][pace]") {
     }
 }
 
-TEST_CASE("years and paces in words", "[session][pace]") {
-    CHECK(lm::years_text(0.0) == "0");
-    CHECK(lm::years_text(999.0) == "999");
-    CHECK(lm::years_text(1000.0) == "1,000");
-    CHECK(lm::years_text(400000.0) == "400,000");
-    CHECK(lm::years_text(1234567.5) == "1,234,567.5");
-    CHECK(lm::years_text(1e10) == "1e+10");
+TEST_CASE("paces in words", "[session][pace]") {
     CHECK(lm::pace_text(5000.0) == "5,000 yr a second");
     CHECK(lm::pace_text(0.0) == "as fast as it can");
 }

@@ -11,6 +11,15 @@ TEST_CASE("numbers in words", "[core][number_text]") {
     CHECK(lm::number_text(-1234567.5) == "-1234567.5");
 }
 
+TEST_CASE("commas stand between groups of three digits", "[core][number_text]") {
+    CHECK(lm::grouped_text(0.0) == "0");
+    CHECK(lm::grouped_text(999.0) == "999");
+    CHECK(lm::grouped_text(1000.0) == "1,000");
+    CHECK(lm::grouped_text(400000.0) == "400,000");
+    CHECK(lm::grouped_text(1234567.5) == "1,234,567.5");
+    CHECK(lm::grouped_text(1e10) == "1e+10");
+}
+
 TEST_CASE("two digits are the number written with them", "[core][number_text]") {
     CHECK(lm::two_digits(3412.0) == 3400.0);
     CHECK(lm::two_digits(12750.0) == 13000.0);

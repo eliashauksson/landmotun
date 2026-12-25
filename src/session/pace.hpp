@@ -27,7 +27,6 @@ double slower_pace(double pace_yr_per_s);
 // std::invalid_argument unless step_yr is finite and above 0.
 double steps_per_second(double pace_yr_per_s, double step_yr);
 
-std::string years_text(double years);         // 1234567.5 -> "1,234,567.5"
 std::string pace_text(double pace_yr_per_s);  // "5,000 yr a second", "as fast as it can"
 
 // How fast the pictures on screen really get older.

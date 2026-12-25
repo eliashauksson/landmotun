@@ -57,7 +57,9 @@ float edge_above(const Places& places, const char* name);
 
 // The same for what stands below it: place_gap() below its lower edge, or the window's upper.
 float edge_below(const Places& places, const char* name);
-float right_edge();  // place_gap() from the window's
+// place_gap() from the window's.
+float left_edge();
+float right_edge();
 
 // A fixed window that sizes itself to its content; width 0: as wide as that needs. Its
 // point pivot, from (0, 0) for the upper left corner to (1, 1), is put at at.
@@ -83,6 +85,11 @@ bool begin_list(const char* id, const std::string& shown, float width);
 // whether it was pressed.
 bool close_button(Places& places, const char* name);
 
+// Text that wraps at right, or for 0 at the end of the window or column. And one that leaves
+// room for the close_button of its line.
+void wrapped_text(const std::string& text, float right);
+void wrapped_title(const std::string& text);
+
 // Two columns in the window being drawn: what, softly, and its value, which wraps at the
 // window's edge. The first is names_width font sizes wide. If begin_rows gives true, call
 // value_row for each and then end_rows.
@@ -91,7 +98,7 @@ void value_row(const char* name, const std::string& value);
 void end_rows();
 
 // What lies over what, whichever was shown or clicked last: the old panel at the back, then
-// the numbers, the pinned card, the panels at the right, the groups, the corner button, the message, and in front the open
-// lists. A new window gets its line in places.cpp. Call it once all windows of a frame are
-// built.
+// the numbers, the pinned card, the panels at the right, the groups, the corner button, the
+// message, and in front the open lists. A new window gets its line in places.cpp. Call it once
+// all windows of a frame are built.
 void order_windows();

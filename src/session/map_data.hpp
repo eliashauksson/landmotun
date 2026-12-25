@@ -21,7 +21,7 @@ namespace lm {
 // Its parts always belong together.
 struct MapData {
     World world;
-    Field2D<double> elevation;  // world.elevation(), what the probe reads
+    Field2D<double> elevation;  // world.elevation(), what the pinned card reads
     // The record of how the world was made, written by Save and Export: the
     // resolved config from Generate, the text stored in a loaded snapshot, or,
     // once the world has been stepped, the run's config (run_config). Not the

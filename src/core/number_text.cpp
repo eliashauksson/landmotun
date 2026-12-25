@@ -20,6 +20,19 @@ std::string number_text(double value) {
     return text;
 }
 
+std::string grouped_text(double value) {
+    std::string text = number_text(value);
+    if (text.find_first_not_of("0123456789.-") != std::string::npos) {
+        return text;  // with an exponent, or not a number
+    }
+    const std::size_t first = text.starts_with('-') ? 1 : 0;
+    for (std::size_t at = std::min(text.find('.'), text.size()); at > first + 3;) {
+        at -= 3;
+        text.insert(at, ",");
+    }
+    return text;
+}
+
 std::optional<double> typed_number(std::string text) {
     std::erase(text, ' ');
     if (text.find(',') != std::string::npos) {

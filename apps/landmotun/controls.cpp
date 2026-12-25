@@ -239,7 +239,7 @@ void controls_panel(ControlsState& state) {
     // that.
     const float top =
         edge_below(state.places, last_box(state.places, "numbers") ? "numbers" : "legend");
-    ImGui::SetNextWindowPos(ImVec2(main_viewport->WorkPos.x + place_gap(), top));
+    ImGui::SetNextWindowPos(ImVec2(left_edge(), top));
     // It ends above the bar; it scrolls instead.
     const float height = edge_above(state.places, "bar") - top;
     ImGui::SetNextWindowSizeConstraints(

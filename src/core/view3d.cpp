@@ -38,14 +38,6 @@ double distance_to_show(double radius, double aspect) {
     return radius / std::sin(std::min(half_vertical, half_horizontal));
 }
 
-// Half the height and half the width of the picture, at a depth of 1 from the eye.
-vec2 half_picture(ViewportPx viewport) {
-    const double half_height = std::tan(radians(orbit_fovy_deg) / 2.0);
-    return {half_height * static_cast<double>(viewport.width) /
-                static_cast<double>(viewport.height),
-            half_height};
-}
-
 // The part of a line, by the distance along it.
 struct Reach {
     double from = 0.0;
@@ -70,6 +62,10 @@ constexpr double pick_step_of_distance = 0.01;
 constexpr double pick_least_step_m = 1.0;
 constexpr double pick_most_step_cells = 0.5;
 constexpr double pick_error_m = 0.005;
+
+// behind_ground, in cells: what is left out at the point, and the step.
+constexpr double hidden_from_cells = 1.5;
+constexpr double hidden_step_cells = 0.5;
 
 // Moves the target to this point, or to the nearest one between the first and last cell
 // centres of map. Its height stays.
@@ -421,9 +417,9 @@ void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor) {
 
 vec3 pixel_ray(const OrbitCamera& camera, ViewportPx viewport, double px, double py) {
     const CameraBasis basis = camera_basis(camera);
-    const vec2 half = half_picture(viewport);
-    const double x = (2.0 * px / static_cast<double>(viewport.width) - 1.0) * half.x;
-    const double y = (2.0 * py / static_cast<double>(viewport.height) - 1.0) * half.y;
+    const double pixel = orbit_metres_per_pixel(1.0, viewport);
+    const double x = (px - 0.5 * viewport.width) * pixel;
+    const double y = (py - 0.5 * viewport.height) * pixel;
     return normalize(basis.forward + x * basis.right + y * basis.up);
 }
 
@@ -434,11 +430,9 @@ std::optional<vec2> pixel_of(const OrbitCamera& camera, ViewportPx viewport, vec
     if (!(depth > 0.0)) {
         return std::nullopt;
     }
-    const vec2 half = half_picture(viewport);
-    return vec2{0.5 * static_cast<double>(viewport.width) *
-                    (1.0 + dot(from_eye, basis.right) / (depth * half.x)),
-                0.5 * static_cast<double>(viewport.height) *
-                    (1.0 + dot(from_eye, basis.up) / (depth * half.y))};
+    const double pixel_m = orbit_metres_per_pixel(depth, viewport);
+    return vec2{0.5 * viewport.width + dot(from_eye, basis.right) / pixel_m,
+                0.5 * viewport.height + dot(from_eye, basis.up) / pixel_m};
 }
 
 std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, double px,
@@ -449,7 +443,7 @@ std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, 
     const auto point = [&](double s) { return eye + s * ray; };
     const auto above_ground = [&](double s) {
         const vec3 at = point(s);
-        return at.z > ground({at.x, at.y}, s);
+        return at.z > ground({at.x, at.y});
     };
     Reach reach;
     clip(reach, eye.x, ray.x, map.origin_x, map.origin_x + width_m(map));
@@ -494,6 +488,22 @@ std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, 
         before = after;
     }
     return std::nullopt;
+}
+
+bool behind_ground(const OrbitCamera& camera, vec3 point, const MapExtent& map,
+                   double highest_m, const DrawnGround& ground) {
+    const vec3 to_eye = eye_position(camera) - point;
+    const double distance = length(to_eye);
+    for (double s = hidden_from_cells * map.dx; s < distance; s += hidden_step_cells * map.dx) {
+        const vec3 at = point + (s / distance) * to_eye;
+        if (at.z > highest_m || !cell_at(map, {at.x, at.y})) {
+            return false;
+        }
+        if (at.z <= ground({at.x, at.y})) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void set_target_depth(OrbitCamera& camera, double depth_m) {

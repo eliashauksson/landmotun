@@ -12,24 +12,6 @@
 
 namespace {
 
-// The mouse position in View2D's framebuffer pixels (y up), or nothing while
-// the mouse is outside the window. ImGui reports it in window units with y
-// down; the two units differ on a scaled display, by frame.pixels_per_unit.
-struct PixelPoint {
-    double x = 0.0;
-    double y = 0.0;
-};
-
-std::optional<PixelPoint> mouse_pixel(const FrameSize& frame) {
-    if (!ImGui::IsMousePosValid()) {
-        return std::nullopt;
-    }
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    return PixelPoint{static_cast<double>(mouse.x) * frame.pixels_per_unit_x,
-                      static_cast<double>(frame.viewport.height) -
-                          static_cast<double>(mouse.y) * frame.pixels_per_unit_y};
-}
-
 // What a press came to in this frame.
 struct Followed {
     // How far a drag moves the view, in framebuffer pixels with y up.
@@ -90,35 +72,27 @@ void handle_map_input(lm::View2D& view, ControlsState& state, const lm::MapExten
     if (left.dragged()) {
         lm::pan_by_pixels(view, left.dx, left.dy);
     }
-    if (left.clicked && !state.hidden) {
-        if (const auto mouse = mouse_pixel(frame)) {
-            pin(state, extent, lm::pixel_to_world(view, frame.viewport, mouse->x, mouse->y));
-        }
+    const std::optional<lm::vec2> mouse = mouse_pixel(frame);
+    if (left.clicked && !state.hidden && mouse) {
+        pin(state, extent, lm::pixel_to_world(view, frame.viewport, mouse->x, mouse->y));
     }
-    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
-        if (const auto mouse = mouse_pixel(frame)) {
-            lm::zoom_about(view, extent, frame.viewport, mouse->x, mouse->y,
-                           std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
-        }
+    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && mouse) {
+        lm::zoom_about(view, extent, frame.viewport, mouse->x, mouse->y,
+                       std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
     }
 }
 
 // Zooms to the spot under the mouse, which stays at its pixel; where there is only sky, to the
 // camera's target.
 void turn_wheel(ViewState& views, const lm::MapData& data, const lm::MapRenderer& map,
-                const FrameSize& frame, float steps, std::optional<WheelSpot>& wheel) {
-    const std::optional<PixelPoint> mouse = mouse_pixel(frame);
-    if (!mouse) {
-        return;
-    }
-    const ImVec2 at = ImGui::GetIO().MousePos;
-    if (!wheel || wheel->mouse.x != at.x || wheel->mouse.y != at.y ||
-        wheel->camera != seated_camera(views)) {
-        wheel = WheelSpot{.spot = spot_at(views, data, map, frame.viewport, mouse->x, mouse->y),
-                          .mouse = at,
+                lm::ViewportPx viewport, lm::vec2 mouse, float steps,
+                std::optional<WheelSpot>& wheel) {
+    if (!wheel || wheel->mouse != mouse || wheel->camera != seated_camera(views)) {
+        wheel = WheelSpot{.spot = spot_at(views, data, map, viewport, mouse.x, mouse.y),
+                          .mouse = mouse,
                           .camera = {}};
     }
-    zoom_view(views, data, map, frame.viewport,
+    zoom_view(views, data, map, viewport,
               std::pow(wheel_zoom_ratio, static_cast<double>(steps)), wheel->spot);
     wheel->camera = seated_camera(views);
 }
@@ -130,27 +104,20 @@ void handle_orbit_input(ViewState& views, ControlsState& state, const lm::MapRen
     const ImGuiIO& io = ImGui::GetIO();
     const Followed left = follow(drags.orbit, ImGuiMouseButton_Left, frame);
     const Followed right = follow(drags.pan, ImGuiMouseButton_Right, frame);
-    if (left.dragged() || right.dragged()) {
-        anchor_target(views, state.map, map, viewport);
-    }
     if (left.dragged()) {
-        lm::orbit_by_pixels(views.camera, viewport, left.dx, left.dy);
+        turn_view(views, state.map, map, viewport, left.dx, left.dy);
     }
     if (right.dragged()) {
-        lm::OrbitCamera panned = views.camera;
-        lm::pan_orbit(panned, lm::shown_extent(map.extent()), viewport, right.dx, right.dy);
-        move_camera(views, panned, state.map);
+        pan_view(views, state.map, map, viewport, right.dx, right.dy);
     }
-    if (left.clicked && !state.hidden) {
-        if (const auto mouse = mouse_pixel(frame)) {
-            if (const auto spot =
-                    spot_at(views, state.map, map, viewport, mouse->x, mouse->y)) {
-                pin(state, map.extent(), {spot->x, spot->y});
-            }
+    const std::optional<lm::vec2> mouse = mouse_pixel(frame);
+    if (left.clicked && !state.hidden && mouse) {
+        if (const auto spot = spot_at(views, state.map, map, viewport, mouse->x, mouse->y)) {
+            pin(state, map.extent(), {spot->x, spot->y});
         }
     }
-    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
-        turn_wheel(views, state.map, map, frame, io.MouseWheel, drags.wheel);
+    if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && mouse) {
+        turn_wheel(views, state.map, map, viewport, *mouse, io.MouseWheel, drags.wheel);
     }
 }
 
@@ -199,6 +166,16 @@ char typed_character(const SDL_KeyboardEvent& key) {
 }
 
 }  // namespace
+
+std::optional<lm::vec2> mouse_pixel(const FrameSize& frame) {
+    if (!ImGui::IsMousePosValid()) {
+        return std::nullopt;
+    }
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    return lm::vec2{static_cast<double>(mouse.x) * frame.pixels_per_unit_x,
+                    static_cast<double>(frame.viewport.height) -
+                        static_cast<double>(mouse.y) * frame.pixels_per_unit_y};
+}
 
 void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
     if (!key.down || key.repeat || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0 ||
