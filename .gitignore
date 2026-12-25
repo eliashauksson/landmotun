@@ -1,7 +1,8 @@
 build/
 tools/.venv/
 out/
-.claude/
+.claude/settings.local.json
+.claude/worktrees/
 __pycache__/
 imgui.ini
 pictures/
