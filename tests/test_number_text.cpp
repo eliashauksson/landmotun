@@ -1,0 +1,36 @@
+#include <catch2/catch_test_macros.hpp>
+
+#include "core/number_text.hpp"
+
+TEST_CASE("numbers in words", "[core][number_text]") {
+    CHECK(lm::number_text(0.05) == "0.05");
+    CHECK(lm::number_text(1.5e-5) == "1.5e-5");
+    CHECK(lm::number_text(1e-6) == "1e-6");
+    CHECK(lm::number_text(1e-12) == "1e-12");
+    CHECK(lm::number_text(1e10) == "1e+10");
+    CHECK(lm::number_text(-1234567.5) == "-1234567.5");
+}
+
+TEST_CASE("two digits are the number written with them", "[core][number_text]") {
+    CHECK(lm::two_digits(3412.0) == 3400.0);
+    CHECK(lm::two_digits(12750.0) == 13000.0);
+    CHECK(lm::two_digits(0.0) == 0.0);
+    // Dividing and rounding gives the double beside it.
+    CHECK(lm::two_digits(1.4999e-5) == 1.5e-5);
+    CHECK(lm::two_digits(2.9001e-10) == 2.9e-10);
+}
+
+TEST_CASE("typed numbers", "[core][number_text]") {
+    CHECK(lm::typed_number("2500") == 2500.0);
+    CHECK(lm::typed_number("2,500") == 2500.0);
+    CHECK(lm::typed_number(" 1 234 567.5") == 1234567.5);
+    CHECK(lm::typed_number("1,234,567.5") == 1234567.5);
+    CHECK(lm::typed_number("0.5") == 0.5);
+    CHECK(lm::typed_number("1e3") == 1000.0);
+    CHECK(lm::typed_number("-1,000") == -1000.0);
+    for (const char* text : {"0,5", "2,5", "0,500", "1,2345", "1234,567", ",500", "2,500,",
+                             "1.5,000", "", ",", "abc", "5 yr"}) {
+        INFO(text);
+        CHECK_FALSE(lm::typed_number(text));
+    }
+}

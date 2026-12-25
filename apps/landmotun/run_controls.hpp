@@ -4,10 +4,12 @@
 // session/sim_thread.hpp; it never touches GL, so every upload happens here.
 #pragma once
 
+#include <functional>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <string>
 
 #include "core/config.hpp"
 #include "places.hpp"
@@ -60,6 +62,13 @@ struct RunState {
 // Gives the worker config, which must be one that lm::check_config takes, and the pace to
 // play at. A run under way goes on with it from its next step.
 void play_with(ControlsState& state, const lm::Config& config);
+
+// Makes an edit to the settings, and while playing also to the config that the run was started
+// with, which then goes on from its next step. So a wrong value elsewhere in the settings
+// neither blocks the edit nor gets into the run. Returns why the run cannot take it; then
+// nothing is changed.
+std::optional<std::string> change_run(ControlsState& state,
+                                      const std::function<void(lm::Config&)>& edit);
 
 // Starts the run at the bar's pace, with its step size and the values under Processes
 // (lm::run_config), or says why not.

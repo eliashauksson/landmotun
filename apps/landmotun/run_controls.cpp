@@ -117,6 +117,20 @@ void play_with(ControlsState& state, const lm::Config& config) {
     state.run.meter.clear();
 }
 
+std::optional<std::string> change_run(ControlsState& state,
+                                      const std::function<void(lm::Config&)>& edit) {
+    if (state.run.status.playing && state.run.started_with) {
+        lm::Config config = *state.run.started_with;
+        edit(config);
+        if (auto problem = lm::config_problem(config)) {
+            return problem;
+        }
+        play_with(state, config);
+    }
+    edit(state.settings);
+    return std::nullopt;
+}
+
 void start_run(ControlsState& state) {
     run_action(state, "Play", [&] {
         play_with(state, checked_run_config(state));

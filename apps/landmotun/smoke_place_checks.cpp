@@ -232,6 +232,13 @@ ImVec2 Smoke::window_size() const {
     return {static_cast<float>(width), static_cast<float>(height)};
 }
 
+void Smoke::begin_sizes() {
+    asked_window_ = start_window_ = window_size();
+    window_size_ = 0;
+    still_frames_ = 0;
+    show_expected_error(long_problem);
+}
+
 std::optional<Smoke::Verdict> Smoke::settle_at(ImVec2 wanted) {
     if (asked_window_.x != wanted.x || asked_window_.y != wanted.y) {
         if (!SDL_SetWindowSize(f_->window, static_cast<int>(wanted.x),
@@ -285,10 +292,7 @@ std::optional<std::string> Smoke::crowded(std::span<const char* const> names) co
 
 Smoke::Verdict Smoke::check_groups_clear() {
     if (phase_ == 0) {
-        asked_window_ = start_window_ = window_size();
-        window_size_ = 0;
-        still_frames_ = 0;
-        show_expected_error(long_problem);
+        begin_sizes();
         phase_ = 1;
     }
     if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
@@ -309,24 +313,15 @@ Smoke::Verdict Smoke::check_groups_clear() {
 // is no notice. Help leaves too little beside it in the narrow window, so there the message
 // lies over it.
 Smoke::Verdict Smoke::check_groups_clear_with_panel() {
-    struct Open {
-        Panel panel;
-        const char* place;
-    };
-    constexpr std::array<Open, 3> panels{{{Panel::processes, "processes"},
-                                          {Panel::forcing, "forcing"},
-                                          {Panel::help, "help"}}};
+    constexpr std::array panels{Panel::processes, Panel::forcing, Panel::help};
     ControlsState& state = controls();
     if (phase_ == 0) {
-        asked_window_ = start_window_ = window_size();
-        window_size_ = 0;
-        still_frames_ = 0;
+        begin_sizes();
         panel_case_ = 0;
-        show_expected_error(long_problem);
         for (const lm::ProcessSetting& setting : lm::process_settings()) {
             state.process_panel.all_of_group.insert(setting.group);
         }
-        state.open_panel = panels[0].panel;
+        state.open_panel = panels[0];
         phase_ = 1;
     }
     if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
@@ -337,7 +332,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
         return pass("three panels at three sizes, in 3D and in 2D");
     }
     const bool flat = views().mode == ViewMode::map_2d;
-    const char* open = panels[panel_case_].place;
+    const char* open = panel_name(panels[panel_case_]);
     if (flat && drawn("notice")) {
         return fail("the notice shows in 2D; the script is void");
     }
@@ -373,7 +368,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
             return wait("the first size");
         }
     }
-    state.open_panel = panels[panel_case_].panel;
+    state.open_panel = panels[panel_case_];
     still_frames_ = 0;
     return wait("the next panel");
 }

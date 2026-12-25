@@ -8,6 +8,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 
 #include <imgui.h>
@@ -46,6 +47,9 @@ void app_style(float scale);
 bool narrow_window();  // less than 75 font sizes wide
 float place_gap();     // 0.8 font sizes: from the window's edge and between groups
 
+// Where this group or control was in the last frame; nothing if it was not drawn.
+std::optional<Box> last_box(const Places& places, const char* name);
+
 // The lower edge for what stands above this group: place_gap() above its top, or above the
 // window's lower edge if it was not drawn in the last frame.
 float edge_above(const Places& places, const char* name);
@@ -57,3 +61,15 @@ void end_place(Places& places, const char* name);
 
 void mark(Places& places, const char* name);         // the last item drawn
 void mark_window(Places& places, const char* name);  // the window being drawn
+
+float small_button_width(const char* label);
+// Goes on in the last item's line, for an item of this width at the line's right end.
+void at_right_end(float width);
+// The small x at the right end of the last item's line, recorded as "<name>/close". Returns
+// whether it was pressed.
+bool close_button(Places& places, const char* name);
+
+// What lies over what, whichever was shown or clicked last: the old panel at the back, then
+// the panels at the right, the groups, the message, and in front the open lists. A new window
+// gets its line in places.cpp. Call it once all windows of a frame are built.
+void order_windows();

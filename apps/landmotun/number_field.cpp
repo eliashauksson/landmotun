@@ -1,32 +1,20 @@
 #include "number_field.hpp"
 
 #include <cmath>
-#include <cstdio>
 #include <utility>
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include "controls.hpp"
+#include "core/number_text.hpp"
 #include "places.hpp"
-#include "session/pace.hpp"
 
 namespace {
 
 constexpr float text_pad = 0.35f;  // font sizes
 
 }  // namespace
-
-std::string number_text(double value) {
-    char shown[32];
-    std::snprintf(shown, sizeof shown, "%.10g", value);
-    std::string text = shown;
-    // C writes at least two digits of an exponent: 1.5e-05.
-    if (const std::size_t e = text.find('e'); e != std::string::npos && text[e + 2] == '0') {
-        text.erase(e + 2, 1);
-    }
-    return text;
-}
 
 std::optional<double> number_field(const char* id, NumberField& field, const std::string& shown,
                                    bool changed, float width) {
@@ -37,7 +25,6 @@ std::optional<double> number_field(const char* id, NumberField& field, const std
         if (field.problem.empty()) {
             field.typed = shown;
         }
-        field.before = field.typed;
         field.shown = shown;
     }
     const bool refused = !field.problem.empty();
@@ -55,22 +42,22 @@ std::optional<double> number_field(const char* id, NumberField& field, const std
         ImGui::PopStyleColor();
     }
     field.active = ImGui::IsItemActive();
-    if (!ImGui::IsItemDeactivatedAfterEdit() || field.typed == field.before) {
+    if (!ImGui::IsItemDeactivatedAfterEdit()) {
         return std::nullopt;
     }
     field.problem.clear();
     if (field.typed == shown) {
         return std::nullopt;  // not rounded to the digits shown
     }
-    const std::optional<double> number = lm::typed_years(field.typed);
+    const std::optional<double> number = lm::typed_number(field.typed);
     if (!number || !std::isfinite(*number)) {
-        field.problem = "not a number, such as 0.5 or 1.5e-5";
+        field.problem = "enter a number, such as 0.5 or 1.5e-5";
         return std::nullopt;
     }
     return number;
 }
 
-void number_problem(const NumberField& field) {
+void number_problem(Places& places, const NumberField& field, const std::string& place) {
     if (field.problem.empty()) {
         return;
     }
@@ -79,6 +66,7 @@ void number_problem(const NumberField& field) {
     ImGui::TextUnformatted(field.problem.c_str());
     ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
+    mark(places, (place + "/problem").c_str());
 }
 
 std::optional<float> slider_let_go(NumberField& field, float place, bool moved) {

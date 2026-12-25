@@ -28,11 +28,7 @@ double slower_pace(double pace_yr_per_s);
 double steps_per_second(double pace_yr_per_s, double step_yr);
 
 std::string years_text(double years);         // 1234567.5 -> "1,234,567.5"
-// What was typed as years. Spaces don't count, and commas only stand where years_text puts
-// them, so "0,5" is not read as 5. Nothing if it is not a number.
-std::optional<double> typed_years(std::string text);
 std::string pace_text(double pace_yr_per_s);  // "5,000 yr a second", "as fast as it can"
-double two_digits(double value);              // 3412 -> 3400
 
 // How fast the pictures on screen really get older.
 class PaceMeter {

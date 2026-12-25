@@ -1,12 +1,11 @@
 #include "session/pace.hpp"
 
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
 #include <stdexcept>
-#include <system_error>
+
+#include "core/number_text.hpp"
 
 namespace lm {
 
@@ -38,9 +37,7 @@ double steps_per_second(double pace_yr_per_s, double step_yr) {
 }
 
 std::string years_text(double years) {
-    char shown[32];
-    std::snprintf(shown, sizeof shown, "%.10g", years);
-    std::string text = shown;
+    std::string text = number_text(years);
     if (text.find_first_not_of("0123456789.-") != std::string::npos) {
         return text;  // with an exponent, or not a number
     }
@@ -52,38 +49,8 @@ std::string years_text(double years) {
     return text;
 }
 
-std::optional<double> typed_years(std::string text) {
-    std::erase(text, ' ');
-    if (text.find(',') != std::string::npos) {
-        const std::size_t first = text.starts_with('-') ? 1 : 0;
-        const std::size_t whole =
-            std::min(text.find_first_not_of("0123456789,", first), text.size());
-        bool in_threes = text[first] != '0' && text[first] != ',';
-        for (std::size_t at = first; at < text.size(); ++at) {
-            const bool place = at < whole && (whole - at) % 4 == 0;
-            in_threes = in_threes && (text[at] == ',') == place;
-        }
-        if (!in_threes) {
-            return std::nullopt;
-        }
-        std::erase(text, ',');
-    }
-    double years = 0.0;
-    const char* end = text.data() + text.size();
-    const auto [rest, error] = std::from_chars(text.data(), end, years);
-    return error == std::errc() && rest == end ? std::optional(years) : std::nullopt;
-}
-
 std::string pace_text(double pace_yr_per_s) {
     return pace_yr_per_s == 0.0 ? "as fast as it can" : years_text(pace_yr_per_s) + " yr a second";
-}
-
-double two_digits(double value) {
-    if (!std::isfinite(value) || value == 0.0) {
-        return value;
-    }
-    const double unit = std::pow(10.0, std::floor(std::log10(std::abs(value))) - 1.0);
-    return std::round(value / unit) * unit;
 }
 
 void PaceMeter::add(Time shown, double world_yr) {

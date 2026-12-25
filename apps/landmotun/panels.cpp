@@ -11,47 +11,34 @@
 
 namespace {
 
-// In font sizes.
-constexpr float processes_width = 25.0f;
-constexpr float forcing_width = 22.0f;
-constexpr float help_width = 34.0f;
-constexpr float help_height = 40.0f;
-constexpr float least_height = 4.0f;  // in a window too low for any panel
+struct PanelForm {
+    const char* name;  // of its window, its places and its button's help entry
+    const char* title;
+    float width;   // in font sizes
+    float height;  // the same, if there is room; 0: as high as its content
+    bool stands;   // on the lower limit; else it hangs below the top buttons
+    const char* key;  // that opens it too, or nullptr
+    void (*content)(ControlsState&);
+};
 
-// It scrolls, and stays behind the messages after a click in it.
-constexpr ImGuiWindowFlags panel_window =
-    (fixed_window & ~ImGuiWindowFlags_NoScrollbar) | ImGuiWindowFlags_NoBringToFrontOnFocus;
+// In the order of Panel, without none.
+constexpr std::array forms{
+    PanelForm{"processes", "Processes", 25.0f, 0.0f, false, nullptr, process_panel},
+    PanelForm{"help", "Help", 34.0f, 40.0f, false, "F1", help_panel},
+    PanelForm{"forcing", "Uplift and rain", 22.0f, 0.0f, true, nullptr, forcing_panel},
+};
+static_assert(static_cast<std::size_t>(Panel::forcing) == forms.size());
 
-const char* place_name(Panel panel) {
-    switch (panel) {
-        case Panel::none: return "";
-        case Panel::processes: return "processes";
-        case Panel::help: return "help";
-        case Panel::forcing: return "forcing";
-    }
-    return "";
+const PanelForm& form_of(Panel panel) {
+    return forms.at(static_cast<std::size_t>(panel) - 1);
 }
 
-float panel_width(Panel panel) {
-    switch (panel) {
-        case Panel::none:
-        case Panel::processes: return processes_width;
-        case Panel::help: return help_width;
-        case Panel::forcing: return forcing_width;
-    }
-    return processes_width;
-}
+constexpr float least_height = 4.0f;  // font sizes, in a window too low for any panel
+constexpr float scroll_bar = 0.7f;    // font sizes
 
-}  // namespace
+constexpr ImGuiWindowFlags panel_window = fixed_window & ~ImGuiWindowFlags_NoScrollbar;
 
-void toggle_panel(ControlsState& state, Panel panel) {
-    state.open_panel = state.open_panel == panel ? Panel::none : panel;
-}
-
-bool panel_button(const char* id, std::span<const ColouredLine> lines, bool open,
-                  float text_size) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * text_size);
-    const float line_height = ImGui::GetFontSize();
+ImVec2 button_size(std::span<const ColouredLine> lines) {
     float width = 0.0f;
     for (const ColouredLine& line : lines) {
         float line_width = 0.0f;
@@ -61,28 +48,77 @@ bool panel_button(const char* id, std::span<const ColouredLine> lines, bool open
         width = std::max(width, line_width);
     }
     const ImVec2 pad = ImGui::GetStyle().FramePadding;
+    return {width + 2.0f * pad.x,
+            ImGui::GetFontSize() * static_cast<float>(lines.size()) + 2.0f * pad.y};
+}
+
+void begin_panel(ControlsState& state, const PanelForm& form) {
+    const float font = ImGui::GetFontSize();
+    const ImGuiViewport* window = ImGui::GetMainViewport();
+    const std::optional<Box> top = last_box(state.places, "top");
+    const float upper = (top ? top->max.y : window->WorkPos.y) + place_gap();
+    const float lower =
+        edge_above(state.places, last_box(state.places, "notice") ? "notice" : "bar");
+    const float room = std::max(lower - upper, least_height * font);
+    const float width = std::min(form.width * font, window->WorkSize.x - 2.0f * place_gap());
+    const float right = window->WorkPos.x + window->WorkSize.x - place_gap();
+    ImGui::SetNextWindowPos(ImVec2(right, form.stands ? lower : upper), ImGuiCond_Always,
+                            ImVec2(1.0f, form.stands ? 1.0f : 0.0f));
+    const float height = std::min(room, form.height * font);
+    ImGui::SetNextWindowSizeConstraints(ImVec2(width, height),
+                                        ImVec2(width, form.height > 0.0f ? height : room));
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, scroll_bar * font);
+    ImGui::Begin(form.name, nullptr, panel_window);
+    ImGui::PopStyleVar();
+    ImGui::TextUnformatted(form.title);
+    if (close_button(state.places, form.name)) {
+        state.open_panel = Panel::none;
+    }
+    ImGui::Separator();
+}
+
+}  // namespace
+
+const char* panel_name(Panel panel) {
+    return form_of(panel).name;
+}
+
+void toggle_panel(ControlsState& state, Panel panel) {
+    state.open_panel = state.open_panel == panel ? Panel::none : panel;
+}
+
+void panel_button(ControlsState& state, Panel panel, const char* place,
+                  std::span<const ColouredLine> lines, float text_size) {
+    const bool open = state.open_panel == panel;
+    const float others_height = ImGui::GetFrameHeight();
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * text_size);
+    const ImVec2 size = button_size(lines);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 0.5f * (size.y - others_height));
     if (open) {
         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
     }
-    const bool pressed = ImGui::Button(
-        id, ImVec2(width + 2.0f * pad.x,
-                   line_height * static_cast<float>(lines.size()) + 2.0f * pad.y));
+    if (ImGui::Button((std::string("##") + place).c_str(), size)) {
+        toggle_panel(state, panel);
+    }
     if (open) {
         ImGui::PopStyleColor();
     }
     ImVec2 at = ImGui::GetItemRectMin();
-    at.y += pad.y;
+    at.y += ImGui::GetStyle().FramePadding.y;
     for (const ColouredLine& line : lines) {
-        at.x = ImGui::GetItemRectMin().x + pad.x;
+        at.x = ImGui::GetItemRectMin().x + ImGui::GetStyle().FramePadding.x;
         for (const ColouredText& part : line) {
             ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(part.colour),
                                                 part.text.c_str());
             at.x += ImGui::CalcTextSize(part.text.c_str()).x;
         }
-        at.y += line_height;
+        at.y += ImGui::GetFontSize();
     }
     ImGui::PopFont();
-    return pressed;
+    mark(state.places, place);
+    if (state.open_panel != panel) {
+        explain("run", form_of(panel).name, form_of(panel).key);
+    }
 }
 
 void top_buttons(ControlsState& state) {
@@ -95,69 +131,25 @@ void top_buttons(ControlsState& state) {
     if (const std::size_t changed = changed_processes(state); changed > 0) {
         label[0].push_back({", " + std::to_string(changed) + " changed", changed_colour});
     }
-    if (panel_button("##processes", label, state.open_panel == Panel::processes)) {
-        toggle_panel(state, Panel::processes);
-    }
-    mark(state.places, "top/processes");
-    if (state.open_panel != Panel::processes) {  // else it would cover the panel
-        explain("run", "processes");
-    }
+    panel_button(state, Panel::processes, "top/processes", label);
     ImGui::SameLine();
     label[0] = {{"Help", ImGui::GetStyleColorVec4(ImGuiCol_Text)}};
-    if (panel_button("##help", label, state.open_panel == Panel::help)) {
-        toggle_panel(state, Panel::help);
-    }
-    mark(state.places, "top/help");
+    panel_button(state, Panel::help, "top/help", label);
     end_place(state.places, "top");
 }
 
 void open_panel(ControlsState& state) {
-    switch (state.open_panel) {
-        case Panel::none: break;
-        case Panel::processes: process_panel(state); break;
-        case Panel::help: help_panel(state); break;
-        case Panel::forcing: forcing_panel(state); break;
+    if (state.open_panel == Panel::none) {
+        return;
     }
+    const PanelForm& form = form_of(state.open_panel);  // which the x may close
+    begin_panel(state, form);
+    form.content(state);
+    end_place(state.places, form.name);
 }
 
 std::optional<Box> open_panel_box(const ControlsState& state) {
-    const auto found = state.places.last.find(place_name(state.open_panel));
-    return found == state.places.last.end() ? std::nullopt : std::optional(found->second);
-}
-
-void begin_panel(ControlsState& state, const char* name, const char* title) {
-    const Panel panel = state.open_panel;
-    const float font = ImGui::GetFontSize();
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const auto& last = state.places.last;
-    const auto top = last.find("top");
-    const float upper = (top != last.end() ? top->second.max.y : window->WorkPos.y) + place_gap();
-    const float lower = edge_above(state.places, last.contains("notice") ? "notice" : "bar");
-    const float room = std::max(lower - upper, least_height * font);
-    const float width =
-        std::min(panel_width(panel) * font, window->WorkSize.x - 2.0f * place_gap());
-    const float height = std::min(room, help_height * font);
-    const float right = window->WorkPos.x + window->WorkSize.x - place_gap();
-    if (panel == Panel::forcing) {
-        ImGui::SetNextWindowPos(ImVec2(right, lower), ImGuiCond_Always, ImVec2(1.0f, 1.0f));
-    } else {
-        ImGui::SetNextWindowPos(ImVec2(right, upper), ImGuiCond_Always, ImVec2(1.0f, 0.0f));
-    }
-    ImGui::SetNextWindowSizeConstraints(
-        ImVec2(width, panel == Panel::help ? height : 0.0f),
-        ImVec2(width, panel == Panel::help ? height : room));
-    ImGui::Begin(name, nullptr, panel_window);
-    ImGui::TextUnformatted(title);
-    const float close_width =
-        ImGui::CalcTextSize("x").x + 2.0f * ImGui::GetStyle().FramePadding.x;
-    ImGui::SameLine(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - close_width);
-    if (ImGui::SmallButton("x")) {
-        state.open_panel = Panel::none;
-    }
-    mark(state.places, (std::string(name) + "/close").c_str());
-    ImGui::Separator();
-}
-
-void end_panel(ControlsState& state, const char* name) {
-    end_place(state.places, name);
+    return state.open_panel == Panel::none
+               ? std::nullopt
+               : last_box(state.places, panel_name(state.open_panel));
 }

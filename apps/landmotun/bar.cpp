@@ -7,11 +7,11 @@
 #include <format>
 
 #include <imgui.h>
-#include <imgui_internal.h>  // BringWindowToDisplayFront
 #include <imgui_stdlib.h>
 
 #include "controls.hpp"
 #include "core/config.hpp"
+#include "core/number_text.hpp"
 #include "core/units.hpp"
 #include "forcing_panel.hpp"
 #include "help.hpp"
@@ -98,10 +98,6 @@ bool begin_list(const char* id, const std::string& shown, float width) {
     ImGui::SetNextItemWidth(font_sizes(width));
     const bool open = ImGui::BeginCombo(id, shown.c_str());
     ImGui::PopStyleColor(2);
-    if (open) {
-        // A window shown for the first time, such as the message, comes in front of it.
-        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
-    }
     return open;
 }
 
@@ -151,10 +147,10 @@ void other_step_size(ControlsState& state, bool chosen) {
     }
     ImGui::SetNextItemWidth(font_sizes(other_width));
     if (ImGui::InputText("yr, then Enter", &other.typed, ImGuiInputTextFlags_EnterReturnsTrue)) {
-        const std::optional<double> years = lm::typed_years(other.typed);
+        const std::optional<double> years = lm::typed_number(other.typed);
         const std::optional<std::string> problem =
             years ? set_step_size(state, *years)
-                  : std::optional<std::string>("not a number, such as 2,500 or 0.5");
+                  : std::optional<std::string>("enter a number, such as 2,500 or 0.5");
         if (problem) {
             other.problem = *problem;
             other.focus = true;
@@ -226,16 +222,7 @@ std::optional<std::string> set_step_size(ControlsState& state, double years) {
     if (!(std::isfinite(years) && years > 0.0)) {
         return "a step must be longer than 0 yr";
     }
-    if (state.run.status.playing && state.run.started_with) {
-        lm::Config config = *state.run.started_with;
-        config.time.dt_yr = years;
-        if (const auto problem = config_problem(config)) {
-            return problem;
-        }
-        play_with(state, config);
-    }
-    state.settings.time.dt_yr = years;
-    return std::nullopt;
+    return change_run(state, [years](lm::Config& config) { config.time.dt_yr = years; });
 }
 
 void bar(ControlsState& state) {
@@ -263,27 +250,21 @@ void bar(ControlsState& state) {
     clock(state);
     pace_buttons(state);
     if (narrow_window()) {  // a second row, in the middle
-        // The last button's place is taken from the last frame, as its text has any length.
-        const auto forcing = state.places.last.find("bar/forcing");
-        const float forcing_width =
-            forcing != state.places.last.end()
-                ? forcing->second.max.x - forcing->second.min.x + font_sizes(group_space)
-                : 0.0f;
-        const float row = ImGui::CalcTextSize("step").x + ImGui::GetStyle().ItemSpacing.x +
-                          font_sizes(step_width) + forcing_width;
-        ImGui::SetCursorPosX(0.5f * (ImGui::GetWindowWidth() - row));
+        const std::optional<Box> row = last_box(state.places, "bar/second half");
+        const float width = row ? row->max.x - row->min.x : 0.0f;
+        ImGui::SetCursorPosX(0.5f * (ImGui::GetWindowWidth() - width));
     } else {
         ImGui::SameLine(0.0f, font_sizes(group_space));
     }
+    ImGui::BeginGroup();
     ImGui::AlignTextToFramePadding();
     ImGui::TextDisabled("step");
     ImGui::SameLine();
     step_size_list(state);
     ImGui::EndDisabled();
-    // Taller than the rest, and so begun higher.
     ImGui::SameLine(0.0f, font_sizes(group_space));
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() -
-                         0.5f * (forcing_button_height() - ImGui::GetFrameHeight()));
     forcing_button(state);
+    ImGui::EndGroup();
+    mark(state.places, "bar/second half");
     end_place(state.places, "bar");
 }

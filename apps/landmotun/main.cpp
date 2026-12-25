@@ -184,6 +184,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     scale_notice(views, controls.places);
     controls.list_was_open = ImGui::IsPopupOpen(
         "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    order_windows();
     ImGui::Render();
 }
 

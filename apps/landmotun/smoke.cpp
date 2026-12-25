@@ -180,10 +180,8 @@ bool Smoke::settled() const {
 }
 
 ImVec2 Smoke::map_point() const {
-    int width = 0;
-    int height = 0;
-    SDL_GetWindowSize(f_->window, &width, &height);
-    return {0.75f * static_cast<float>(width), 0.5f * static_cast<float>(height)};
+    const ImVec2 size = window_size();
+    return {0.75f * size.x, 0.5f * size.y};
 }
 
 lm::CellIndex Smoke::target_cell() const {

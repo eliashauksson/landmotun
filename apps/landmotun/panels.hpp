@@ -24,19 +24,18 @@ void toggle_panel(ControlsState& state, Panel panel);
 // "top".
 void top_buttons(ControlsState& state);
 
-// Draws the panel that is open.
+// Draws the panel that is open: its window at its place, with its title and an x, recorded
+// under panel_name, and its content. Its right edge is at the window's gap. Its lower limit is
+// place_gap() above the corner notice if one was drawn, else above the bar. Processes and Help
+// hang below the top buttons, uplift and rain stands on the lower limit. Never higher than the
+// room between; they scroll. Help is as high as the room, at most 40 font sizes; the others
+// are as high as their content.
 void open_panel(ControlsState& state);
+
+const char* panel_name(Panel panel);  // not of Panel::none
 
 // Where the open panel was drawn in the last frame; nothing if there was none.
 std::optional<Box> open_panel_box(const ControlsState& state);
-
-// The window of the open panel, with its title and an x. Its right edge is at the window's
-// gap. Its lower limit is place_gap() above the corner notice if one was drawn, else above
-// the bar. Processes and Help hang below the top buttons, uplift and rain stands on the lower
-// limit. Never higher than the room between; they scroll. Help is as high as the room, at
-// most 40 font sizes; the others are as high as their content. Recorded under name.
-void begin_panel(ControlsState& state, const char* name, const char* title);
-void end_panel(ControlsState& state, const char* name);
 
 struct ColouredText {
     std::string text;
@@ -44,6 +43,8 @@ struct ColouredText {
 };
 using ColouredLine = std::vector<ColouredText>;
 
-// A button with text of several colours, text_size times the font's; lit if its panel is open.
-bool panel_button(const char* id, std::span<const ColouredLine> lines, bool open,
-                  float text_size = 1.0f);
+// A button that opens and closes a panel, lit while that is open, with text of several colours,
+// text_size times the font's. In the middle of its line, also if it is taller than the others.
+// Recorded as place. It explains itself unless its panel is open, which that would cover.
+void panel_button(ControlsState& state, Panel panel, const char* place,
+                  std::span<const ColouredLine> lines, float text_size = 1.0f);

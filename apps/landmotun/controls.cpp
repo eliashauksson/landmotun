@@ -12,7 +12,6 @@
 #include <vector>
 
 #include <imgui.h>
-#include <imgui_internal.h>  // BringWindowToDisplayBack
 #include <imgui_stdlib.h>
 
 #include "core/terrain_lod.hpp"
@@ -418,7 +417,7 @@ void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode
 }
 
 void generate_row(ControlsState& state) {
-    const std::optional<std::string> problem = config_problem(state.settings);
+    const std::optional<std::string> problem = lm::config_problem(state.settings);
     ImGui::BeginDisabled(problem || state.run.status.busy);
     if (ImGui::Button("Generate")) {
         generate_action(state);
@@ -503,15 +502,6 @@ void report_error(ControlsState& state, std::string message) {
     set_status(state, std::move(message), {.is_error = true});
 }
 
-std::optional<std::string> config_problem(const lm::Config& config) {
-    try {
-        lm::check_config(config);
-    } catch (const lm::ConfigError& error) {
-        return error.message();
-    }
-    return std::nullopt;
-}
-
 void run_action(ControlsState& state, const char* name,
                 const std::function<std::string()>& action, bool starts_work) {
     std::string outcome;
@@ -588,13 +578,7 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     const float height = edge_above(state.places, "bar") - main_viewport->WorkPos.y - 10.0f;
     ImGui::SetNextWindowSizeConstraints(
         ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, std::max(height, 0.0f)));
-    // Behind the groups of controls, the messages and the lists, also after a click in it.
-    const bool unfolded = ImGui::Begin("Map", nullptr,
-                                       ImGuiWindowFlags_AlwaysAutoResize |
-                                           ImGuiWindowFlags_NoBringToFrontOnFocus);
-    // And behind the panels at the right, which a narrow window puts over it.
-    ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
-    if (unfolded) {
+    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
         info_section(renderer, state, views, viewport, state.screenshot_requested);

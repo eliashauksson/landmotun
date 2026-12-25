@@ -13,11 +13,11 @@ PlainMessage plain_words(const std::string& text) {
         PlainMessage message{"The run is paused: a step was refused",
                              text.substr(step_failed.size())};
         if (has("did not converge")) {
-            message.advice = "The rivers' sediment did not settle. Try a shorter step, or a lower "
-                             "\"drop load\" under Processes.";
+            message.advice = "The sand and mud in the rivers did not settle. Try a shorter step, or "
+                             "a lower \"drop load\" under Processes.";
         } else if (has("diffusion: one step would need more than")) {
-            message.advice = "The soil creeps too fast for this step. Try a shorter step, or less "
-                             "soil creep under Processes.";
+            message.advice = "The soil creeps downhill too fast for this step. Try a shorter step, "
+                             "or a lower \"soil creeps downhill\" under Processes.";
         }
         return message;
     }

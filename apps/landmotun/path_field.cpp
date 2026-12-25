@@ -57,8 +57,6 @@ void match_list(std::string& path, PathField& field, float left, float top, floa
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
     std::optional<std::string> clicked;
     if (ImGui::Begin("##path matches", nullptr, fixed_window)) {
-        // Without focus it could stay behind the panel.
-        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
         field.list_hovered =
             ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         const std::size_t folder = path.rfind('/') + 1;  // 0 without one

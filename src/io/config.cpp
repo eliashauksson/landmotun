@@ -405,6 +405,15 @@ void check_config(const Config& config) {
     }
 }
 
+std::optional<std::string> config_problem(const Config& config) {
+    try {
+        check_config(config);
+    } catch (const ConfigError& error) {
+        return error.message();
+    }
+    return std::nullopt;
+}
+
 namespace {
 
 // text with lines, which begin with key, put right after the header of their

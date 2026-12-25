@@ -3,11 +3,11 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
-#include <cstdlib>
+#include <numbers>
 #include <stdexcept>
 #include <variant>
 
+#include "core/number_text.hpp"
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
 
@@ -25,54 +25,57 @@ double& hard_rate(Config& c) { return c.floors.hard_rate_per_yr; }
 constexpr double m2_per_km2 = 1e6;
 
 constexpr std::array table = {
-    ProcessSetting{"erosion", "k", "Rivers", "/yr", 1.0, 1.0,
+    ProcessSetting{"erosion", "k", "Rivers", "/yr",
                    [](Config& c) -> double& { return c.erosion.k; },
                    SliderRange{1e-6, 1e-4, true}},
-    ProcessSetting{"erosion", "k_sediment", "Rivers", "/yr", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.erosion.k_sediment; }, {}},
-    ProcessSetting{"erosion", "m", "Rivers", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.erosion.m; }, {}},
-    ProcessSetting{"erosion", "n", "Rivers", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.erosion.n; }, {}},
-    ProcessSetting{"erosion", "g", "Rivers", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.erosion.g; }, {}},
-    ProcessSetting{"erosion", "g_sediment", "Rivers", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.erosion.g_sediment; }, {}},
-    ProcessSetting{"erosion", "gravel_scale_m", "Rivers", "m", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.erosion.gravel_scale_m; }, {}},
-    ProcessSetting{"erosion", "channel_area_m2", "Rivers", "km\u00b2", m2_per_km2, 1.0,
-                   [](Config& c) -> double& { return c.erosion.channel_area_m2; }, {}},
+    ProcessSetting{"erosion", "k_sediment", "Rivers", "/yr",
+                   [](Config& c) -> double& { return c.erosion.k_sediment; }},
+    ProcessSetting{"erosion", "m", "Rivers", "",
+                   [](Config& c) -> double& { return c.erosion.m; }},
+    ProcessSetting{"erosion", "n", "Rivers", "",
+                   [](Config& c) -> double& { return c.erosion.n; }},
+    ProcessSetting{"erosion", "g", "Rivers", "",
+                   [](Config& c) -> double& { return c.erosion.g; }},
+    ProcessSetting{"erosion", "g_sediment", "Rivers", "",
+                   [](Config& c) -> double& { return c.erosion.g_sediment; }},
+    ProcessSetting{"erosion", "gravel_scale_m", "Rivers", "m",
+                   [](Config& c) -> double& { return c.erosion.gravel_scale_m; }},
+    ProcessSetting{"erosion", "channel_area_m2", "Rivers", "km\u00b2",
+                   [](Config& c) -> double& { return c.erosion.channel_area_m2; },
+                   {}, m2_per_km2},
 
-    ProcessSetting{"valley_floors", "soft_rate_per_yr", "Valley floors", "/yr", 1.0, 1.0,
+    ProcessSetting{"valley_floors", "soft_rate_per_yr", "Valley floors", "/yr",
                    soft_rate, SliderRange{1e-11, 1e-9, true}},
-    ProcessSetting{"valley_floors", "hard_rate_per_yr", "Valley floors", "/yr", 1.0, 1.0,
-                   hard_rate, {}},
-    ProcessSetting{"valley_floors", "belt_depths", "Valley floors", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.floors.belt_depths; }, {}},
+    ProcessSetting{"valley_floors", "hard_rate_per_yr", "Valley floors", "/yr",
+                   hard_rate},
+    ProcessSetting{"valley_floors", "belt_depths", "Valley floors", "",
+                   [](Config& c) -> double& { return c.floors.belt_depths; }},
 
-    ProcessSetting{"hillslope", "diffusivity_m2_per_yr", "Hillsides", "m\u00b2/yr", 1.0, 1.0,
+    ProcessSetting{"hillslope", "diffusivity_m2_per_yr", "Hillsides", "m\u00b2/yr",
                    [](Config& c) -> double& { return c.hillslope.diffusivity_m2_per_yr; },
                    SliderRange{0.001, 10.0, true}},
 
-    ProcessSetting{"landslides", "sediment_slope", "Landslides", "", 1.0, 1.0,
+    ProcessSetting{"landslides", "sediment_slope", "Landslides", "",
                    [](Config& c) -> double& { return c.landslides.sediment_slope; },
-                   SliderRange{0.1, 10.0, true}},
-    ProcessSetting{"landslides", "soft_rock_slope", "Landslides", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.landslides.soft_rock_slope; }, {}},
-    ProcessSetting{"landslides", "hard_rock_slope", "Landslides", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.landslides.hard_rock_slope; }, {}},
+                   SliderRange{0.1, 10.0, true}, 1.0, 1.0, true, "off"},
+    ProcessSetting{"landslides", "soft_rock_slope", "Landslides", "",
+                   [](Config& c) -> double& { return c.landslides.soft_rock_slope; },
+                   {}, 1.0, 1.0, true},
+    ProcessSetting{"landslides", "hard_rock_slope", "Landslides", "",
+                   [](Config& c) -> double& { return c.landslides.hard_rock_slope; },
+                   {}, 1.0, 1.0, true},
 
-    ProcessSetting{"delta", "kept_share", "Deltas", "%", 1.0, 100.0,
+    ProcessSetting{"delta", "kept_share", "Deltas", "%",
                    [](Config& c) -> double& { return c.delta.kept_share; },
-                   SliderRange{0.0, 100.0, false}},
-    ProcessSetting{"delta", "topset_slope", "Deltas", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.delta.topset_slope; }, {}},
-    ProcessSetting{"delta", "foreset_slope", "Deltas", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.delta.foreset_slope; }, {}},
-    ProcessSetting{"delta", "roughness", "Deltas", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.delta.roughness; }, {}},
-    ProcessSetting{"delta", "lake_topset_slope", "Deltas", "", 1.0, 1.0,
-                   [](Config& c) -> double& { return c.delta.lake_topset_slope; }, {}},
+                   SliderRange{0.0, 100.0, false}, 1.0, 100.0},
+    ProcessSetting{"delta", "topset_slope", "Deltas", "",
+                   [](Config& c) -> double& { return c.delta.topset_slope; }},
+    ProcessSetting{"delta", "foreset_slope", "Deltas", "",
+                   [](Config& c) -> double& { return c.delta.foreset_slope; }},
+    ProcessSetting{"delta", "roughness", "Deltas", "",
+                   [](Config& c) -> double& { return c.delta.roughness; }},
+    ProcessSetting{"delta", "lake_topset_slope", "Deltas", "",
+                   [](Config& c) -> double& { return c.delta.lake_topset_slope; }},
 };
 
 // config by value: the accessor needs one that can be written.
@@ -87,24 +90,19 @@ double shown_from(const ProcessSetting& setting, double value) {
 void set_value(const ProcessSetting& setting, Config& config, double value,
                const Config& defaults) {
     setting.value(config) = value;
-    if (setting.value != soft_rate && setting.value != hard_rate) {
+    double ValleyFloorConfig::*other = nullptr;
+    if (setting.value == soft_rate) {
+        other = &ValleyFloorConfig::hard_rate_per_yr;
+    } else if (setting.value == hard_rate) {
+        other = &ValleyFloorConfig::soft_rate_per_yr;
+    } else {
         return;
     }
-    double& other = setting.value == soft_rate ? config.floors.hard_rate_per_yr
-                                               : config.floors.soft_rate_per_yr;
     if (value == 0.0) {
-        other = 0.0;
-    } else if (other == 0.0) {
-        other = setting.value == soft_rate ? defaults.floors.hard_rate_per_yr
-                                           : defaults.floors.soft_rate_per_yr;
+        config.floors.*other = 0.0;
+    } else if (config.floors.*other == 0.0) {
+        config.floors.*other = defaults.floors.*other;
     }
-}
-
-// The number that is written with two digits, such as 1.5e-05, and not one beside it.
-double as_two_digits(double value) {
-    char text[32];
-    std::snprintf(text, sizeof text, "%.1e", value);
-    return std::strtod(text, nullptr);
 }
 
 RealRange shown_range(const ProcessSetting& setting) {
@@ -181,7 +179,18 @@ double slider_value(const SliderRange& range, double place) {
         return 0.0;
     }
     const double part = (std::max(place, lowest_at) - lowest_at) / (last_place - lowest_at);
-    return as_two_digits(range.lo * std::pow(range.hi / range.lo, part));
+    return two_digits(range.lo * std::pow(range.hi / range.lo, part));
+}
+
+std::string unit_text(const ProcessSetting& setting, double shown) {
+    if (shown == 0.0 && !setting.at_zero.empty()) {
+        return std::string(setting.at_zero);
+    }
+    if (!setting.angle) {
+        return std::string(setting.unit);
+    }
+    const double degrees = std::atan(shown) * 180.0 / std::numbers::pi;
+    return std::to_string(std::lround(degrees)) + "\u00b0";
 }
 
 std::string allowed_values(const ProcessSetting& setting) {
@@ -195,12 +204,7 @@ std::optional<std::string> refusal(const ProcessSetting& setting, const Config& 
     if (!high_enough || (range.hi && shown > *range.hi)) {
         return "must be " + describe(range);
     }
-    try {
-        check_config(config);
-    } catch (const ConfigError& error) {
-        return error.message();
-    }
-    return std::nullopt;
+    return config_problem(config);
 }
 
 }  // namespace lm

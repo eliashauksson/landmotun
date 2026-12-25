@@ -14,9 +14,8 @@ struct ForcingPanelState {
 
 // The button, with a line for each. Yellow: a value that waits for the next step.
 void forcing_button(ControlsState& state);
-float forcing_button_height();
 
-// Draws the panel as the open one.
+// The panel's content (panels.hpp).
 void forcing_panel(ControlsState& state);
 
 // Queues the value, in the world's units, if it differs from the one waiting or, if none is,

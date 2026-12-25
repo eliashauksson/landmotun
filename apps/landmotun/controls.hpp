@@ -90,9 +90,6 @@ void report_error(ControlsState& state, std::string message);
 void run_action(ControlsState& state, const char* name,
                 const std::function<std::string()>& action, bool starts_work = false);
 
-// What lm::check_config refuses in config.
-std::optional<std::string> config_problem(const lm::Config& config);
-
 // What the panel's buttons do, each but Browse through run_action. Generate and Load are
 // handed to the worker (apply_sim_update shows what they make). The buttons and
 // `landmotun --smoke` both call these.

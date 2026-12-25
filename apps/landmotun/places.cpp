@@ -1,8 +1,12 @@
 #include "places.hpp"
 
+#include <array>
 #include <cfloat>
 #include <cmath>
+#include <string>
 #include <utility>
+
+#include <imgui_internal.h>  // BringWindowToDisplayFront, the open popups
 
 namespace {
 
@@ -59,12 +63,15 @@ float place_gap() {
     return gap * ImGui::GetFontSize();
 }
 
-float edge_above(const Places& places, const char* name) {
+std::optional<Box> last_box(const Places& places, const char* name) {
     const auto found = places.last.find(name);
+    return found == places.last.end() ? std::nullopt : std::optional(found->second);
+}
+
+float edge_above(const Places& places, const char* name) {
+    const std::optional<Box> box = last_box(places, name);
     const ImGuiViewport* window = ImGui::GetMainViewport();
-    const float edge = found != places.last.end() ? found->second.min.y
-                                                  : window->WorkPos.y + window->WorkSize.y;
-    return edge - place_gap();
+    return (box ? box->min.y : window->WorkPos.y + window->WorkSize.y) - place_gap();
 }
 
 void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width) {
@@ -88,4 +95,35 @@ void mark_window(Places& places, const char* name) {
     const ImVec2 at = ImGui::GetWindowPos();
     const ImVec2 size = ImGui::GetWindowSize();
     places.now[name] = {at, ImVec2(at.x + size.x, at.y + size.y)};
+}
+
+float small_button_width(const char* label) {
+    return ImGui::CalcTextSize(label).x + 2.0f * ImGui::GetStyle().FramePadding.x;
+}
+
+void at_right_end(float width) {
+    ImGui::SameLine();
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width);
+}
+
+bool close_button(Places& places, const char* name) {
+    at_right_end(small_button_width("x"));
+    const bool pressed = ImGui::SmallButton("x");
+    mark(places, (std::string(name) + "/close").c_str());
+    return pressed;
+}
+
+void order_windows() {
+    constexpr std::array back_to_front{"Map",  "processes", "forcing", "help",
+                                       "bar",  "top",       "message", "##path matches"};
+    for (const char* name : back_to_front) {
+        if (ImGuiWindow* window = ImGui::FindWindowByName(name)) {
+            ImGui::BringWindowToDisplayFront(window);
+        }
+    }
+    for (const ImGuiPopupData& popup : ImGui::GetCurrentContext()->OpenPopupStack) {
+        if (popup.Window != nullptr) {
+            ImGui::BringWindowToDisplayFront(popup.Window);
+        }
+    }
 }

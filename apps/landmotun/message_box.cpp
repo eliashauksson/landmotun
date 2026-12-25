@@ -53,9 +53,9 @@ void message_box(ControlsState& state) {
         std::min(widest * ImGui::GetFontSize(), free_width - 2.0f * place_gap());
     const float middle = window->WorkPos.x + 0.5f * free_width;
     // Where it would cover the notice at the right, as in a narrow window, it stands above it.
-    const auto notice = state.places.last.find("notice");
-    const bool above_notice = notice != state.places.last.end() &&
-                              notice->second.min.x < middle + 0.5f * width + place_gap();
+    const std::optional<Box> notice = last_box(state.places, "notice");
+    const bool above_notice =
+        notice && notice->min.x < middle + 0.5f * width + place_gap();
     const float bottom = edge_above(state.places, above_notice ? "notice" : "bar");
     if (state.status_is_error) {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, problem_back);
@@ -65,13 +65,10 @@ void message_box(ControlsState& state) {
     if (state.status_is_error) {
         ImGui::PopStyleColor(2);
     }
-    const ImGuiStyle& style = ImGui::GetStyle();
     const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    const float close_at = right - ImGui::CalcTextSize("x").x - 2.0f * style.FramePadding.x;
-    wrapped(message.title, close_at - style.ItemSpacing.x);
-    ImGui::SameLine(close_at);
-    const bool close = ImGui::SmallButton("x");
-    mark(state.places, "message/close");
+    wrapped(message.title,
+            right - small_button_width("x") - ImGui::GetStyle().ItemSpacing.x);
+    const bool close = close_button(state.places, "message");
     if (!message.advice.empty()) {
         wrapped(message.advice, right);
     }

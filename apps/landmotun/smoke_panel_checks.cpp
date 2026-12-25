@@ -34,31 +34,42 @@ bool Smoke::run_has(const std::string& key, double value) const {
            std::string::npos;
 }
 
-bool Smoke::put_back_settings() {
+void Smoke::run_with_panel(const char* button) {
+    kept_settings_ = controls().settings;
+    start_run(controls());
+    baseline_steps_ = shown_steps();
+    click_control(button);
+}
+
+Smoke::Verdict Smoke::run_goes_on() const {
+    if (!f_->controls.run.status.playing) {
+        return fail("the run stopped");
+    }
+    return shown_steps() < baseline_steps_ + 2 ? wait("two more steps") : pass("");
+}
+
+Smoke::Verdict Smoke::put_back_and_pass(std::string detail) {
     ControlsState& state = controls();
     if (state.run.status.playing) {
         state.sim.pause();
     }
     if (!settled()) {
-        return false;
+        return wait("the run to stop");
     }
     state.settings = kept_settings_;
     state.open_panel = Panel::none;
     state.process_panel = {};
-    return true;
+    return pass(std::move(detail));
 }
 
 Smoke::Verdict Smoke::check_one_panel() {
     struct Way {
         Panel panel;
         const char* button;
-        const char* place;
-        const char* close;
     };
-    static constexpr std::array<Way, 3> panels{
-        {{Panel::processes, "top/processes", "processes", "processes/close"},
-         {Panel::help, "top/help", "help", "help/close"},
-         {Panel::forcing, "bar/forcing", "forcing", "forcing/close"}}};
+    static constexpr std::array<Way, 3> panels{{{Panel::processes, "top/processes"},
+                                                {Panel::help, "top/help"},
+                                                {Panel::forcing, "bar/forcing"}}};
     ControlsState& state = controls();
     if (phase_ == 0) {
         close_message(state);  // Esc would close that first
@@ -68,7 +79,7 @@ Smoke::Verdict Smoke::check_one_panel() {
                 [this, &state, open] {
                     bool right = state.open_panel == open;
                     for (const Way& way : panels) {
-                        right = right && drawn(way.place) == (way.panel == open);
+                        right = right && drawn(panel_name(way.panel)) == (way.panel == open);
                     }
                     return right;
                 },
@@ -79,11 +90,11 @@ Smoke::Verdict Smoke::check_one_panel() {
         }
         click_control(panels.back().button, only(Panel::none, "the last button again"));
         for (const Way& way : panels) {
-            const std::string name = way.place;
+            const std::string name = panel_name(way.panel);
             click_control(way.button);
             click_control(way.button, only(Panel::none, "the button of " + name + " again"));
             click_control(way.button);
-            click_control(way.close);
+            click_control((name + "/close").c_str());
             // The x is drawn in the panel that it closes, which is gone one frame later.
             queue(move_by(1.0f, 0.0f, only(Panel::none, "the x of " + name)));
             click_control(way.button);
@@ -112,11 +123,8 @@ Smoke::Verdict Smoke::process_typed_while_playing(double hard_fraction) {
     };
     switch (phase_) {
         case 0:
-            kept_settings_ = state.settings;
-            start_run(state);
-            baseline_steps_ = shown_steps();
             button_width_ = button_width();
-            click_control("top/processes");
+            run_with_panel("top/processes");
             phase_ = 1;
             return wait("the click on Processes");
         case 1:
@@ -143,19 +151,13 @@ Smoke::Verdict Smoke::process_typed_while_playing(double hard_fraction) {
             phase_ = 3;
             return wait("the run to go on");
         case 3:
-            if (!state.run.status.playing) {
-                return fail("the change stopped the run");
-            }
-            if (shown_steps() < baseline_steps_ + 2) {
-                return wait("two more steps");
+            if (const Verdict on = run_goes_on(); on.kind != Verdict::Kind::passed) {
+                return on;
             }
             phase_ = 4;
             [[fallthrough]];
         default:
-            if (!put_back_settings()) {
-                return wait("the run to stop");
-            }
-            return pass("cut rock 2e-5 from step " + std::to_string(baseline_steps_) +
+            return put_back_and_pass("cut rock 2e-5 from step " + std::to_string(baseline_steps_) +
                         " or before");
     }
 }
@@ -164,9 +166,7 @@ Smoke::Verdict Smoke::check_process_refused() {
     ControlsState& state = controls();
     switch (phase_) {
         case 0:
-            kept_settings_ = state.settings;
-            start_run(state);
-            click_control("top/processes");
+            run_with_panel("top/processes");
             click_control("processes/Rivers/more");
             enter_number("processes/erosion.n", "9", {});
             phase_ = 1;
@@ -191,11 +191,8 @@ Smoke::Verdict Smoke::check_process_refused() {
             phase_ = 2;
             return wait("the run to go on");
         case 2:
-            if (!state.run.status.playing) {
-                return fail("the run stopped");
-            }
-            if (shown_steps() < baseline_steps_ + 2) {
-                return wait("two more steps");
+            if (const Verdict on = run_goes_on(); on.kind != Verdict::Kind::passed) {
+                return on;
             }
             if (!run_has("n", kept_settings_.erosion.n)) {
                 return fail("the refused value got into the run");
@@ -203,10 +200,7 @@ Smoke::Verdict Smoke::check_process_refused() {
             phase_ = 3;
             [[fallthrough]];
         default:
-            if (!put_back_settings()) {
-                return wait("the run to stop");
-            }
-            return pass(counts_);
+            return put_back_and_pass(counts_);
     }
 }
 
@@ -215,9 +209,7 @@ Smoke::Verdict Smoke::check_process_reset() {
     const lm::Config& usual = state.defaults;
     switch (phase_) {
         case 0:
-            kept_settings_ = state.settings;
-            start_run(state);
-            click_control("top/processes");
+            run_with_panel("top/processes");
             enter_number(k_field, "2e-5", {});
             enter_number(creep_field, "1", {});
             phase_ = 1;
@@ -251,10 +243,7 @@ Smoke::Verdict Smoke::check_process_reset() {
             phase_ = 4;
             [[fallthrough]];
         default:
-            if (!put_back_settings()) {
-                return wait("the run to stop");
-            }
-            return pass("one value, then all, also in the run");
+            return put_back_and_pass("one value, then all, also in the run");
     }
 }
 
@@ -265,10 +254,8 @@ Smoke::Verdict Smoke::check_forcing_playing() {
     const bool nothing_waits = !run.waiting_uplift && !run.waiting_rain;
     switch (phase_) {
         case 0:
-            kept_settings_ = state.settings;
             kept_forcing_ = forcing;
-            start_run(state);
-            click_control("bar/forcing");
+            run_with_panel("bar/forcing");
             enter_number("forcing/uplift", "2", expect([&run] {
                              return run.waiting_uplift == 0.002 && !run.waiting_rain;
                          }, "2 mm/yr does not wait for the next step"));
@@ -308,10 +295,7 @@ Smoke::Verdict Smoke::check_forcing_playing() {
             phase_ = 4;
             [[fallthrough]];
         default:
-            if (!put_back_settings()) {
-                return wait("the run to stop");
-            }
-            return pass("uplift 2 mm/yr, then rain 3 m/yr");
+            return put_back_and_pass("uplift 2 mm/yr, then rain 3 m/yr");
     }
 }
 
@@ -320,9 +304,7 @@ Smoke::Verdict Smoke::check_slider() {
     const double before = kept_settings_.hillslope.diffusivity_m2_per_yr;
     switch (phase_) {
         case 0:
-            kept_settings_ = state.settings;
-            start_run(state);
-            click_control("top/processes");
+            run_with_panel("top/processes");
             phase_ = 1;
             return wait("the click on Processes");
         case 1:
@@ -365,10 +347,7 @@ Smoke::Verdict Smoke::check_slider() {
             phase_ = 4;
             [[fallthrough]];
         default:
-            if (!put_back_settings()) {
-                return wait("the run to stop");
-            }
-            return pass("soil creep from " + num(before) + " to " + num(kept_value_));
+            return put_back_and_pass("soil creep from " + num(before) + " to " + num(kept_value_));
     }
 }
 

@@ -122,7 +122,6 @@ void help_marker(const char* section, const char* key) {
 }
 
 void help_panel(ControlsState& state) {
-    begin_panel(state, "help", "Help");
     state.help.filter.Draw("search");
     if (ImGui::BeginChild("entries")) {
         ImGui::PushTextWrapPos(0.0f);  // at the window's edge
@@ -130,5 +129,4 @@ void help_panel(ControlsState& state) {
         ImGui::PopTextWrapPos();
     }
     ImGui::EndChild();
-    end_panel(state, "help");
 }

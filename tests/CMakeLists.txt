@@ -30,6 +30,7 @@ add_executable(lm_tests
     test_math.cpp
     test_messages.cpp
     test_noise.cpp
+    test_number_text.cpp
     test_pace.cpp
     test_parallel.cpp
     test_path_complete.cpp

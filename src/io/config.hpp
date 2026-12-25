@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -48,6 +49,9 @@ std::string resolved_config_header();
 // "settings", line 0, and the same message() as for a config file. The ranges
 // are not repeated here: the config is formatted and parsed.
 void check_config(const Config& config);
+
+// What check_config refuses in config, as its message(), or nothing.
+std::optional<std::string> config_problem(const Config& config);
 
 // parse_config of the config text a snapshot records, which may be older than
 // the keys of today: without the fade keys (before S31) both are read as 0,

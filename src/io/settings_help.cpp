@@ -1,10 +1,10 @@
 #include "io/settings_help.hpp"
 
 #include <array>
-#include <cstdio>
 #include <limits>
 
 #include "core/config.hpp"
+#include "core/number_text.hpp"
 
 namespace lm {
 
@@ -65,8 +65,8 @@ constexpr std::array table = {
 
     SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative,
                 "Rain as depth of water per year, the same everywhere. All of it runs off. This "
-                "is a new map's rain, also for a world loaded from a version 1 snapshot, which "
-                "stores none. The bar changes the rain of the world on screen.",
+                "is a new map's rain. Version 1 snapshots store none, so they use it too. The "
+                "bar changes the rain of the world on screen.",
                 "rain"},
 
     SettingHelp{"time", "dt_yr", "years", positive,
@@ -74,9 +74,9 @@ constexpr std::array table = {
                 "from the next step, even while playing."},
 
     SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
-                "How fast all ground except sea and outlet cells rises. This is a new map's rate, "
-                "also for a world loaded from a version 1 snapshot, which stores none. The bar "
-                "changes that of the world on screen.",
+                "How fast all ground except sea and outlet cells rises. This is a new map's rate. "
+                "Version 1 snapshots store none, so they use it too. The bar changes that of the "
+                "world on screen.",
                 "uplift"},
 
     SettingHelp{"uplift", "fade_inland_m", "m", non_negative,
@@ -330,32 +330,28 @@ constexpr std::array table = {
                 "further in the same time. Changes count from the next step, even while "
                 "playing. Yellow means a size other than the usual 1,000 yr."},
     SettingHelp{"run", "forcing", "", control,
-                "How fast the land rises and how much rain falls, in the world on screen. A "
-                "change counts from the next step, even while playing, and is yellow until "
-                "then. A new map drops a change still waiting, and Save does not keep it.",
+                "How fast the land rises and how much rain falls, in the world on screen. "
+                "Changes count from the next step, even while playing, and are yellow until "
+                "then. Save does not keep a change still waiting, and a new map drops it.",
                 "uplift and rain"},
+    SettingHelp{"run", "help", "", control,
+                "What every control and setting does, with a search."},
     SettingHelp{"run", "processes", "", control,
                 "How rivers, valley floors, hillsides, landslides and deltas shape the land: "
                 "20 values. Changes count from the next step, even while playing. Yellow "
                 "means a value other than the default."},
 };
 
-std::string number(double value) {
-    char text[32];
-    std::snprintf(text, sizeof text, "%g", value);
-    return text;
-}
-
 struct Describe {
     std::string operator()(std::monostate) const { return ""; }
 
     std::string operator()(const RealRange& range) const {
         if (range.hi && !range.above_lo) {
-            return number(range.lo) + " to " + number(*range.hi);
+            return number_text(range.lo) + " to " + number_text(*range.hi);
         }
-        std::string text = (range.above_lo ? "greater than " : "at least ") + number(range.lo);
+        std::string text = (range.above_lo ? "greater than " : "at least ") + number_text(range.lo);
         if (range.hi) {
-            text += ", at most " + number(*range.hi);
+            text += ", at most " + number_text(*range.hi);
         }
         return text;
     }

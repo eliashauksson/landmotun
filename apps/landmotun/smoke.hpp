@@ -142,12 +142,18 @@ private:
     void enter_number(const char* control, const char* text, Seen after_enter);
     // Whether the picture's record of the run has this line.
     bool run_has(const std::string& key, double value) const;
-    // Stops the run, closes the panel and puts the settings back; true once that is done.
-    bool put_back_settings();
+    // Keeps the settings, starts a run and clicks the button of a panel.
+    void run_with_panel(const char* button);
+    // Two more steps from baseline_steps_ on, or fails if the run has stopped.
+    Verdict run_goes_on() const;
+    // Stops the run, closes the panel and puts the settings back, then passes with detail.
+    Verdict put_back_and_pass(std::string detail);
     ImVec2 window_size() const;
     static std::string size_text(ImVec2 size);
     // The sizes that the groups' places are checked at, and after them that of the start.
     ImVec2 check_size(std::size_t index) const;
+    // Shows a problem and begins with the first of them.
+    void begin_sizes();
     // Makes the window this large; what it waits for until the groups stand still in it.
     std::optional<Verdict> settle_at(ImVec2 wanted);
     // What is wrong with these groups: one is missing, goes beyond the window or covers another.

@@ -232,3 +232,15 @@ TEST_CASE("a refused value says why in the unit on screen", "[session][processes
         CHECK_FALSE(lm::refusal(entry, usual));
     }
 }
+
+TEST_CASE("what stands after a shown value", "[session][process_settings]") {
+    const auto text = [](const char* section, const char* key, double shown) {
+        return lm::unit_text(*lm::find_process_setting(section, key), shown);
+    };
+    CHECK(text("erosion", "k", 1e-5) == "/yr");
+    CHECK(text("erosion", "n", 1.0) == "");
+    CHECK(text("delta", "kept_share", 0.0) == "%");
+    CHECK(text("landslides", "sediment_slope", 0.6) == "31\u00b0");  // atan 0.6 = 30.96
+    CHECK(text("landslides", "sediment_slope", 0.0) == "off");
+    CHECK(text("landslides", "soft_rock_slope", 0.0) == "0\u00b0");
+}

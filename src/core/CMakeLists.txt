@@ -6,6 +6,8 @@ add_library(lm_core STATIC
     ledger.hpp
     math.cpp
     math.hpp
+    number_text.cpp
+    number_text.hpp
     parallel.cpp
     parallel.hpp
     river_shape.cpp

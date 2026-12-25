@@ -48,15 +48,15 @@ TEST_CASE("a refused step is told in plain words", "[session][messages]") {
     REQUIRE(rivers);
     lm::PlainMessage message = lm::plain_words(*rivers);
     CHECK(message.title == paused);
-    CHECK(message.advice == "The rivers' sediment did not settle. Try a shorter step, or a lower "
-                            "\"drop load\" under Processes.");
+    CHECK(message.advice == "The sand and mud in the rivers did not settle. Try a shorter step, or "
+                            "a lower \"drop load\" under Processes.");
 
     const auto soil = lm::failure_of("Step", [] { lm::diffusion_substeps(1e9, 1.0); });
     REQUIRE(soil);
     message = lm::plain_words(*soil);
     CHECK(message.title == paused);
-    CHECK(message.advice == "The soil creeps too fast for this step. Try a shorter step, or less "
-                            "soil creep under Processes.");
+    CHECK(message.advice == "The soil creeps downhill too fast for this step. Try a shorter step, "
+                            "or a lower \"soil creeps downhill\" under Processes.");
 
     message = lm::plain_words("Step failed: the rock ledger does not balance");
     CHECK(message.title == paused);

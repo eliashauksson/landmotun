@@ -1,8 +1,6 @@
 #include "process_panel.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <numbers>
 #include <optional>
 #include <span>
 #include <string>
@@ -10,9 +8,9 @@
 #include <imgui.h>
 
 #include "controls.hpp"
+#include "core/number_text.hpp"
 #include "help.hpp"
 #include "io/settings_help.hpp"
-#include "panels.hpp"
 #include "places.hpp"
 #include "run_controls.hpp"
 #include "session/process_settings.hpp"
@@ -25,7 +23,6 @@ using lm::ProcessSetting;
 constexpr float number_at = 12.4f;
 constexpr float number_width = 4.4f;
 constexpr float item_gap = 0.35f;
-constexpr float scroll_bar = 0.7f;
 constexpr float reset_pad = 0.2f;
 
 constexpr ImVec4 group_colour = rgb(143, 193, 245);
@@ -43,28 +40,18 @@ void explain_setting(const ProcessSetting& setting) {
     explain(std::string(setting.section).c_str(), std::string(setting.key).c_str());
 }
 
-// What stands after the number: its unit, or for the slope of a landslide its angle.
-std::string unit_text(const ProcessSetting& setting, double shown) {
-    if (setting.section != "landslides") {
-        return std::string(setting.unit);
-    }
-    if (shown == 0.0 && setting.key == "sediment_slope") {
-        return "off";
-    }
-    const double degrees = std::atan(shown) * 180.0 / std::numbers::pi;
-    return std::to_string(std::lround(degrees)) + "\u00b0";
-}
-
 // Takes next, in which setting has a new value, or leaves the value refused in its field.
 void take(ControlsState& state, const ProcessSetting& setting, NumberField& field,
           const lm::Config& next) {
     // With the defaults for all else, so that a wrong value of the map does no harm here.
-    if (const auto problem = lm::refusal(setting, lm::with_processes(state.defaults, next))) {
-        field.typed = number_text(lm::shown_value(setting, next));
-        field.problem = *problem;
-        return;
+    auto problem = lm::refusal(setting, lm::with_processes(state.defaults, next));
+    if (!problem) {
+        problem = change_processes(state, next);
     }
-    change_processes(state, next);
+    if (problem) {
+        field.typed = lm::number_text(lm::shown_value(setting, next));
+        field.problem = *problem;
+    }
 }
 
 void take_shown(ControlsState& state, const ProcessSetting& setting, NumberField& field,
@@ -100,13 +87,13 @@ void number_and_unit(ControlsState& state, const ProcessSetting& setting, Number
     const bool changed = lm::is_changed(setting, state.settings, state.defaults);
     ImGui::SameLine(ImGui::GetStyle().WindowPadding.x + number_at * font);
     const std::optional<double> entered =
-        number_field("##number", field, number_text(shown), changed, number_width);
+        number_field("##number", field, lm::number_text(shown), changed, number_width);
     mark(state.places, control_name(setting).c_str());
     explain_setting(setting);
     if (entered) {
         take_shown(state, setting, field, *entered);
     }
-    if (const std::string unit = unit_text(setting, shown); !unit.empty()) {
+    if (const std::string unit = lm::unit_text(setting, shown); !unit.empty()) {
         ImGui::SameLine(0.0f, item_gap * font);
         ImGui::TextUnformatted(unit.c_str());
     }
@@ -122,10 +109,7 @@ void number_and_unit(ControlsState& state, const ProcessSetting& setting, Number
             take(state, setting, field, next);
         }
     }
-    if (!field.problem.empty()) {
-        number_problem(field);
-        mark(state.places, control_name(setting, "/problem").c_str());
-    }
+    number_problem(state.places, field, control_name(setting));
 }
 
 // "7 more" or "fewer" at the right of the group's heading; yellow while it hides a changed value.
@@ -136,10 +120,7 @@ void more_button(ControlsState& state, std::span<const ProcessSetting> hidden) {
     const bool changed = !all && std::ranges::any_of(hidden, [&](const ProcessSetting& setting) {
         return lm::is_changed(setting, state.settings, state.defaults);
     });
-    const float width =
-        ImGui::CalcTextSize(label.c_str()).x + 2.0f * ImGui::GetStyle().FramePadding.x;
-    ImGui::SameLine();
-    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - width);
+    at_right_end(small_button_width(label.c_str()));
     if (changed) {
         ImGui::PushStyleColor(ImGuiCol_Text, changed_colour);
     }
@@ -192,23 +173,17 @@ std::size_t changed_processes(const ControlsState& state) {
         }));
 }
 
-void change_processes(ControlsState& state, const lm::Config& next) {
-    const lm::Config settings = lm::with_processes(state.settings, next);
-    if (settings == state.settings) {
-        return;
+std::optional<std::string> change_processes(ControlsState& state, const lm::Config& next) {
+    if (lm::with_processes(state.settings, next) == state.settings) {
+        return std::nullopt;
     }
-    if (state.run.status.playing && state.run.started_with) {
-        play_with(state, lm::with_processes(*state.run.started_with, next));
-    }
-    state.settings = settings;
+    return change_run(state,
+                      [&next](lm::Config& config) { config = lm::with_processes(config, next); });
 }
 
 void process_panel(ControlsState& state) {
     const std::span<const ProcessSetting> settings = lm::process_settings();
     std::vector<NumberField>& fields = state.process_panel.fields;
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, scroll_bar * ImGui::GetFontSize());
-    begin_panel(state, "processes", "Processes");
-    ImGui::PopStyleVar();
     if (ImGui::IsWindowAppearing() || fields.size() != settings.size()) {
         fields.assign(settings.size(), {});  // what was refused is not kept
     }
@@ -231,5 +206,4 @@ void process_panel(ControlsState& state) {
         mark(state.places, "processes/all defaults");
     }
     ImGui::EndDisabled();
-    end_panel(state, "processes");
 }

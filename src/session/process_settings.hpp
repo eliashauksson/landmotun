@@ -25,10 +25,12 @@ struct ProcessSetting {
     std::string_view key;
     std::string_view group;  // "Rivers", "Valley floors", ...
     std::string_view unit;   // on screen; empty if it has none
-    double times = 1.0;      // config value = shown * times / per
-    double per = 1.0;
     double& (*value)(Config&);
-    std::optional<SliderRange> slider;  // only the main value of a group has one
+    std::optional<SliderRange> slider = {};  // only the main value of a group has one
+    double times = 1.0;                      // config value = shown * times / per
+    double per = 1.0;
+    bool angle = false;             // a slope, whose angle stands in place of the unit
+    std::string_view at_zero = {};  // what stands there at 0
 };
 
 // All 20, group by group, the main value of a group first.
@@ -57,6 +59,9 @@ Config with_processes(const Config& base, const Config& from);
 double slider_place(const SliderRange& range, double shown);
 // Logarithmic: two digits, 0 below 1.5 and lo from there to 3. Linear: whole numbers.
 double slider_value(const SliderRange& range, double place);
+
+// What stands after a shown value: the unit, or "31\u00b0", or "off".
+std::string unit_text(const ProcessSetting& setting, double shown);
 
 // The values it may have, in words and in shown units: "0 to 100".
 std::string allowed_values(const ProcessSetting& setting);

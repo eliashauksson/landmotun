@@ -90,7 +90,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with Step, Play, the time, pace and step size in a bar at the bottom, and view controls, uplift, rain and the probe in the left panel](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom, the buttons Processes and Help at the top right, and view controls and the probe in the left panel](docs/images/app-3d.jpg)
 
 ### Controls
 
@@ -102,15 +102,15 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `.` (full stop) | Take one step. |
 | `+`, `-` | Play faster or slower, by one place in the pace list. |
 | `H` | Hide or restore all controls. Scale warnings and problems stay visible. |
-| `Esc` | Close one thing at a time: an open list, then the message, then the help. |
+| `Esc` | Close one thing at a time: an open list, then the message, then an open panel. |
 | `F12` | Save the view without the controls in `out/screenshots/` |
-| `F1` | Toggle settings help. If the controls are hidden, it brings them back. Hover over a control in the bar, or over `(?)` in the panel, for its explanation. |
+| `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, a button at the top right or `(?)` in the left panel for its explanation. |
 | 2D drag, wheel, hover | Pan, zoom up to 256 pixels per cell, probe a cell |
 | 3D drag, right-drag, wheel | Orbit, pan, zoom as close as 50 m |
 
 While typing in a field, only `F1` still works as an app shortcut. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
 
-The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”.
+The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”. The button at the right end shows the current uplift and rain and opens the panel **Uplift and rain**.
 
 Step size sets years per step from the next step. At a given pace, longer steps require fewer calculations so slower computers can get further, but rivers lose accuracy.
 
@@ -137,9 +137,10 @@ These 2D views show the same world at 500 000 years. Choose a layer under **over
 
 ### Changing a world
 
-- **Generate** makes a new map from the panel. Geology and the two uplift fade distances only shape a new world.
-- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation. Changing the step size while playing keeps the other settings that the run was started with.
-- To change an existing world's rates, edit the fields and press **Apply uplift** or **Apply rain**. Each queues a change for the next step, even during playback. The uplift map stays fixed.
+- **Generate** makes a new map from the panel at the left. Geology and the two uplift fade distances only shape a new world.
+- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation. Changing the step size or a value under **Processes** while playing keeps the other settings that the run was started with.
+- To change the uplift and rain of the world on screen, use the panel **Uplift and rain**. A slider counts when you let it go, a number when you press `Enter` or leave the field. Changes take effect from the next step, even while playing. Until then a new value is yellow, with the old one beside it. The uplift map stays fixed. The fields in the left panel are only for new maps.
+- **Processes**, at the top right, changes how rivers, valley floors, hillsides, landslides and deltas work, also from the next step. Each process has one main slider, and a button such as “7 more” shows the rest. Values that differ from `configs/default.toml` are yellow; “reset” and “all defaults” bring them back. A value that isn't allowed stays in its field with a red border and the reason, and the world keeps the old one. The help gives the config key for each name, such as `[erosion] k` for “cut rock”. A snapshot keeps the values that the last step used, not a change still waiting.
 
 ### Files
 
@@ -414,7 +415,7 @@ ctest --preset debug
 
 **The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the bar’s buttons and lists and calls panel actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the bar’s buttons and lists, clicks and types in the panels on the right, and calls the left panel's actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
 On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 

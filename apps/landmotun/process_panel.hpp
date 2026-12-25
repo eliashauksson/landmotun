@@ -3,7 +3,9 @@
 #pragma once
 
 #include <cstddef>
+#include <optional>
 #include <set>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -17,13 +19,12 @@ struct ProcessPanelState {
     std::set<std::string_view> all_of_group;  // the groups that show all their values
 };
 
-// Draws it as the open panel.
+// The panel's content (panels.hpp).
 void process_panel(ControlsState& state);
 
 // How many of the 20 differ from the defaults.
 std::size_t changed_processes(const ControlsState& state);
 
-// Takes the 20 values of next, which lm::refusal must not refuse, into the panel's settings.
-// While playing the run goes on with them from its next step, and with nothing else of the
-// settings.
-void change_processes(ControlsState& state, const lm::Config& next);
+// Takes the 20 values of next into the panel's settings and, while playing, into the run
+// (change_run). Returns why the run cannot take them; then nothing is changed.
+std::optional<std::string> change_processes(ControlsState& state, const lm::Config& next);

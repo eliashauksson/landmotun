@@ -21,5 +21,5 @@ void help_marker(const char* section, const char* key);
 // unit and the range that the panel "Processes" shows. A missing entry says so in red.
 void explain(const char* section, const char* key, const char* shortcut = nullptr);
 
-// Draws the help as the open panel (panels.hpp). F1 toggles it (view_input.hpp).
+// The content of the panel "Help" (panels.hpp). F1 toggles it (view_input.hpp).
 void help_panel(ControlsState& state);
