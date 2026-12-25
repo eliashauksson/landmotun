@@ -52,7 +52,7 @@ check_document() { # check_document <path>
     case $1 in
         CLAUDE.md | .claude/* | tools/codex-writer.md | src/* | third_party/*) die "$1 is not for Codex to write" ;;
         # Claude writes these: records, plans, rules and the workflow's own file.
-        STATUS.md | HISTORY.md | PLAN.md | IMPLEMENTATION.md | development-workflow.md | docs/conventions.md | \
+        STATUS.md | HISTORY.md | PLAN.md | IMPLEMENTATION.md | development-workflow.md | model-workflow.md | docs/conventions.md | \
             docs/images/README.md | docs/plans/* | docs/models/*) die "$1 is not for Codex to write" ;;
     esac
     [ ! -e "$1" ] || [ -f "$1" ] || die "$1 is not a file"

@@ -270,7 +270,7 @@ test_arguments() {
     refused "is not for Codex to write" s1 "$task" CLAUDE.md
     refused "is not for Codex to write" s1 "$task" tools/codex-writer.md
     local document
-    for document in STATUS.md HISTORY.md PLAN.md IMPLEMENTATION.md development-workflow.md docs/conventions.md \
+    for document in STATUS.md HISTORY.md PLAN.md IMPLEMENTATION.md development-workflow.md model-workflow.md docs/conventions.md \
         docs/images/README.md docs/plans/s1-plan.md docs/models/process.md; do
         refused "$document is not for Codex to write" s1 "$task" "$document"
     done
