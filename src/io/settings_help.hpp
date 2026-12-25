@@ -46,6 +46,7 @@ struct SettingHelp {
     std::string_view unit;  // empty if it has none
     AllowedValues allowed;
     std::string_view text;
+    std::string_view name = {};  // on screen, where that is not the key
 };
 
 // Every entry, in the panel's order within a section.

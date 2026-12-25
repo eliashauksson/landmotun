@@ -66,60 +66,15 @@ void boundary_rows(lm::BoundaryConfig& boundary) {
     edge_combo("north", boundary.north);
 }
 
-// A generated world takes the uplift rate and the rain as its forcing; for a world already
-// there, the Apply buttons (forcing_section) queue them.
+// A generated world takes the uplift rate and the rain as its forcing; that of the world on
+// screen is changed in the panel behind the bar's button (forcing_panel.hpp).
 void uplift_rows(lm::UpliftConfig& uplift) {
-    ImGui::SeparatorText("Uplift settings");
+    ImGui::SeparatorText("Uplift of a new map");
     number_row("uplift", "rate_m_per_yr", uplift.rate_m_per_yr);
     number_row("uplift", "fade_inland_m", uplift.fade_inland_m);
     number_row("uplift", "fade_offshore_m", uplift.fade_offshore_m);
 }
 
-// The tables a run reads when it starts; the time step is in the bar. k is in
-// m^(1 - 2m) per year, for any n.
-void process_rows(lm::Config& settings, bool run_locked) {
-    ImGui::SeparatorText("Erosion settings");
-    ImGui::BeginDisabled(run_locked);
-    number_row("erosion", "k", settings.erosion.k);
-    number_row("erosion", "m", settings.erosion.m);
-    number_row("erosion", "n", settings.erosion.n);
-    number_row("erosion", "g", settings.erosion.g);
-    number_row("erosion", "k_sediment", settings.erosion.k_sediment);
-    number_row("erosion", "g_sediment", settings.erosion.g_sediment);
-    number_row("erosion", "channel_area_m2", settings.erosion.channel_area_m2);
-    number_row("erosion", "gravel_scale_m", settings.erosion.gravel_scale_m);
-    ImGui::EndDisabled();
-
-    ImGui::SeparatorText("Valley floor settings");
-    ImGui::BeginDisabled(run_locked);
-    number_row("valley_floors", "soft_rate_per_yr", settings.floors.soft_rate_per_yr);
-    number_row("valley_floors", "hard_rate_per_yr", settings.floors.hard_rate_per_yr);
-    number_row("valley_floors", "belt_depths", settings.floors.belt_depths);
-    ImGui::EndDisabled();
-
-    ImGui::SeparatorText("Hillslope settings");
-    ImGui::BeginDisabled(run_locked);
-    number_row("hillslope", "diffusivity_m2_per_yr", settings.hillslope.diffusivity_m2_per_yr);
-    ImGui::EndDisabled();
-
-    ImGui::SeparatorText("Delta settings");
-    ImGui::BeginDisabled(run_locked);
-    number_row("delta", "topset_slope", settings.delta.topset_slope);
-    number_row("delta", "foreset_slope", settings.delta.foreset_slope);
-    number_row("delta", "roughness", settings.delta.roughness);
-    number_row("delta", "kept_share", settings.delta.kept_share);
-    number_row("delta", "lake_topset_slope", settings.delta.lake_topset_slope);
-    ImGui::EndDisabled();
-
-    ImGui::SeparatorText("Landslide settings");
-    ImGui::BeginDisabled(run_locked);
-    number_row("landslides", "sediment_slope", settings.landslides.sediment_slope);
-    number_row("landslides", "soft_rock_slope", settings.landslides.soft_rock_slope);
-    number_row("landslides", "hard_rock_slope", settings.landslides.hard_rock_slope);
-    ImGui::EndDisabled();
-}
-
-// Read by Generate only, so never locked.
 void geology_rows(lm::GeologyConfig& geology) {
     ImGui::SeparatorText("Geology settings");
     number_row("geology", "layer_thickness_m", geology.layer_thickness_m);
@@ -162,7 +117,7 @@ void look_row(lm::Look& look) {
 
 }  // namespace
 
-void settings_section(lm::Config& settings, bool run_locked) {
+void settings_section(lm::Config& settings) {
     ImGui::PushItemWidth(ImGui::GetFontSize() * input_width);
     map_rows(settings.map);
     terrain_rows(settings.terrain);
@@ -170,7 +125,6 @@ void settings_section(lm::Config& settings, bool run_locked) {
     ImGui::SeparatorText("Climate settings");
     number_row("climate", "rain_m_per_yr", settings.climate.rain_m_per_yr);
     uplift_rows(settings.uplift);
-    process_rows(settings, run_locked);
     geology_rows(settings.geology);
     ImGui::PopItemWidth();
 }

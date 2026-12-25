@@ -1,5 +1,6 @@
-// The panel's settings rows, each with its help (help.hpp): one section for each table of
-// the config but [time], whose step the bar has, and the 3D view's scales. Split out of controls.cpp.
+// The old panel's settings rows, each with its help (help.hpp): the tables of the config that
+// make a new map, and the 3D view's scales. The bar has [time]'s step, and the panel
+// "Processes" (process_panel.hpp) the tables that a run reads.
 #pragma once
 
 #include "core/config.hpp"
@@ -9,8 +10,7 @@
 // because the panel sizes itself to its contents.
 inline constexpr float input_width = 11.0f;
 
-// run_locked: the settings a run reads when it starts cannot be edited.
-void settings_section(lm::Config& settings, bool run_locked);
+void settings_section(lm::Config& settings);
 
 // How much taller the 3D view draws the heights, and how wide the rivers.
 void scale_rows(double& exaggeration, lm::Look& look);

@@ -1,20 +1,17 @@
 #include "help.hpp"
 
-#include <algorithm>
 #include <string>
 #include <string_view>
 
 #include "controls.hpp"
 #include "io/settings_help.hpp"
-#include "places.hpp"
+#include "panels.hpp"
+#include "session/process_settings.hpp"
 
 namespace {
 
-// In font sizes, like input_width.
+// In font sizes.
 constexpr float tooltip_width = 24.0f;
-constexpr float window_width = 34.0f;
-constexpr float window_height = 36.0f;
-constexpr float min_window_height = 8.0f;
 
 void text(std::string_view shown) {
     ImGui::TextUnformatted(shown.data(), shown.data() + shown.size());
@@ -30,23 +27,38 @@ std::string heading(std::string_view section) {
     return "[" + std::string(section) + "]";
 }
 
-// A config key with its table, as in a config file; a control by its label.
+// Its name on screen, or for a config key without one its key with its table.
 std::string title(const lm::SettingHelp& entry) {
+    if (!entry.name.empty()) {
+        return std::string(entry.name);
+    }
     if (std::holds_alternative<std::monostate>(entry.allowed)) {
         return std::string(entry.key);
     }
     return heading(entry.section) + " " + std::string(entry.key);
 }
 
-// The title, unit, allowed values and text of one entry, wrapped at the current
-// text wrap position.
-void show_entry(const lm::SettingHelp& entry) {
+// The title, the config key if the title is a name, unit, allowed values and text of one
+// entry, wrapped at the current text wrap position. On its control: with the unit and the
+// values as they are on screen, else as in a config file.
+void show_entry(const lm::SettingHelp& entry, bool on_control) {
     text(title(entry));
-    std::string details;
-    if (!entry.unit.empty()) {
-        details = "unit: " + std::string(entry.unit);
+    if (!entry.name.empty() && !std::holds_alternative<std::monostate>(entry.allowed)) {
+        ImGui::TextDisabled("%s", (heading(entry.section) + " " + std::string(entry.key)).c_str());
     }
-    if (const std::string allowed = lm::describe(entry.allowed); !allowed.empty()) {
+    std::string unit(entry.unit);
+    std::string allowed = lm::describe(entry.allowed);
+    const lm::ProcessSetting* process =
+        on_control ? lm::find_process_setting(entry.section, entry.key) : nullptr;
+    if (process != nullptr) {
+        unit = process->unit;
+        allowed = lm::allowed_values(*process);
+    }
+    std::string details;
+    if (!unit.empty()) {
+        details = "unit: " + unit;
+    }
+    if (!allowed.empty()) {
         details += (details.empty() ? "" : "; ") + ("allowed: " + allowed);
     }
     if (!details.empty()) {
@@ -60,7 +72,7 @@ bool matches(const ImGuiTextFilter& filter, const lm::SettingHelp& entry) {
         return true;  // spares building the text each frame
     }
     const std::string searched = title(entry) + " " + heading(entry.section) + " " +
-                                 std::string(entry.unit) + " " + lm::describe(entry.allowed) +
+                                 std::string(entry.key) + " " + std::string(entry.unit) + " " + lm::describe(entry.allowed) +
                                  " " + std::string(entry.text);
     return filter.PassFilter(searched.c_str());
 }
@@ -75,7 +87,7 @@ void entry_list(const ImGuiTextFilter& filter) {
             section = entry.section;
             ImGui::SeparatorText(heading(section).c_str());
         }
-        show_entry(entry);
+        show_entry(entry, false);
         ImGui::Spacing();
     }
     if (section.empty()) {
@@ -92,7 +104,7 @@ void explain(const char* section, const char* key, const char* shortcut) {
     }
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * tooltip_width);
     if (const lm::SettingHelp* entry = lm::find_setting_help(section, key)) {
-        show_entry(*entry);
+        show_entry(*entry, true);
     } else {
         ImGui::TextColored(error_colour, "(no help entry for %s %s)", section, key);
     }
@@ -109,31 +121,14 @@ void help_marker(const char* section, const char* key) {
     explain(section, key);
 }
 
-void help_window(HelpState& help) {
-    if (!help.open) {
-        return;
+void help_panel(ControlsState& state) {
+    begin_panel(state, "help", "Help");
+    state.help.filter.Draw("search");
+    if (ImGui::BeginChild("entries")) {
+        ImGui::PushTextWrapPos(0.0f);  // at the window's edge
+        entry_list(state.help.filter);
+        ImGui::PopTextWrapPos();
     }
-    const float font = ImGui::GetFontSize();
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    // At the right edge, clear of the settings panel on the left.
-    const float top = place_gap();
-    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - 10.0f,
-                                   viewport->WorkPos.y + top),
-                            ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
-    // No taller than what is left of a low application window. Kept above 0,
-    // which ImGui would take as "fit the contents".
-    const float height = std::clamp(viewport->WorkSize.y - top, font * min_window_height,
-                                    font * window_height);
-    ImGui::SetNextWindowSize(ImVec2(font * window_width, height), ImGuiCond_FirstUseEver);
-    // Behind the groups of controls, the messages and the lists.
-    if (ImGui::Begin("Settings help", &help.open, ImGuiWindowFlags_NoBringToFrontOnFocus)) {
-        help.filter.Draw("search");
-        if (ImGui::BeginChild("entries")) {
-            ImGui::PushTextWrapPos(0.0f);  // at the window's edge
-            entry_list(help.filter);
-            ImGui::PopTextWrapPos();
-        }
-        ImGui::EndChild();
-    }
-    ImGui::End();
+    ImGui::EndChild();
+    end_panel(state, "help");
 }

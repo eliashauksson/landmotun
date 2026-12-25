@@ -1,10 +1,10 @@
 // The app's state, what its buttons do, and the settings panel: the 2D/3D switch, the water
-// and drainage overlays, uplift and rain (run_controls.hpp), the map's config, Generate,
-// Save, Load, Browse (path_field.hpp), Export, the screenshot button, the cell probe and
-// the Help window (help.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes
-// in the message above it (message_box.hpp). The terrain, water and file work is done by
-// the same lm_sim and lm_io functions that lmcli calls, through lm_session where it runs on
-// the worker thread.
+// and drainage overlays, a new map's config, Generate, Save, Load, Browse (path_field.hpp),
+// Export, the screenshot button and the cell probe. Play, step and the clock are in the bar
+// (bar.hpp), outcomes in the message above it (message_box.hpp), and the processes, uplift
+// and rain, and the help in panels at the right (panels.hpp). The terrain, water and file
+// work is done by the same lm_sim and lm_io functions that lmcli calls, through lm_session
+// where it runs on the worker thread.
 #pragma once
 
 #include <chrono>
@@ -18,9 +18,12 @@
 #include "bar.hpp"
 #include "core/config.hpp"
 #include "core/view2d.hpp"
+#include "forcing_panel.hpp"
 #include "help.hpp"
+#include "panels.hpp"
 #include "path_field.hpp"
 #include "places.hpp"
+#include "process_panel.hpp"
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
 #include "settings_controls.hpp"
@@ -32,7 +35,9 @@
 inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 
 struct ControlsState {
-    lm::Config settings;  // what the panel shows and edits, and the bar's step size
+    // What the panel "Processes" and the old panel show and edit, and the bar's step size.
+    lm::Config settings;
+    lm::Config defaults;  // configs/default.toml: a process value is "changed" against it
     lm::MapData map;      // must be the map last uploaded to the renderer
     std::string snapshot_path;
     PathField snapshot_field;
@@ -42,6 +47,9 @@ struct ControlsState {
     // Set by the button or F12; the app takes the picture once this frame's map
     // or 3D view is drawn (save_screenshot).
     bool screenshot_requested = false;
+    Panel open_panel = Panel::none;
+    ProcessPanelState process_panel;
+    ForcingPanelState forcing_panel;
     HelpState help;
     std::optional<double> generate_seconds;  // set while the map is the generated one
     std::string status;  // outcome of the last action, shown by message_box

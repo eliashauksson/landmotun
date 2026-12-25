@@ -7,6 +7,7 @@
 #include "bar.hpp"
 #include "core/view3d.hpp"
 #include "message_box.hpp"
+#include "panels.hpp"
 #include "run_controls.hpp"
 
 namespace {
@@ -106,7 +107,8 @@ void handle_typed(ControlsState& state, const std::string& typed) {
     }
 }
 
-// Closes one thing: a list, which Dear ImGui has done by now, else the message, else the help.
+// Closes one thing: a list, which Dear ImGui has done by now, else the message, else the open
+// panel.
 void handle_escape(ControlsState& state) {
     if (state.list_was_open) {
         return;
@@ -114,7 +116,7 @@ void handle_escape(ControlsState& state) {
     if (message_shown(state)) {
         close_message(state);
     } else if (!state.hidden) {
-        state.help.open = false;
+        state.open_panel = Panel::none;
     }
 }
 
@@ -169,7 +171,9 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
     // F1 types nothing, so it also works from the help's search box.
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
         // While the controls are hidden it shows them, and the help with them.
-        state.help.open = state.hidden || !state.help.open;
+        if (!state.hidden || state.open_panel != Panel::help) {
+            toggle_panel(state, Panel::help);
+        }
         state.hidden = false;
     }
 }

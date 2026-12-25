@@ -145,6 +145,24 @@ TEST_CASE("settings help has one complete entry per setting") {
     CHECK(lm::find_setting_help("map", "k") == nullptr);
     CHECK(lm::find_setting_help("run", "pace") != nullptr);
     CHECK(lm::find_setting_help("run", "step size") != nullptr);
+    CHECK(lm::find_setting_help("run", "processes") != nullptr);
+    REQUIRE(lm::find_setting_help("run", "forcing") != nullptr);
+    CHECK(lm::find_setting_help("run", "forcing")->name == "uplift and rain");
+    CHECK(lm::find_setting_help("uplift", "rate_m_per_yr")->name == "uplift");
+    CHECK(lm::find_setting_help("climate", "rain_m_per_yr")->name == "rain");
+}
+
+TEST_CASE("the help says that process values count while playing") {
+    int next_step = 0;
+    for (const lm::SettingHelp& entry : lm::settings_help()) {
+        INFO(entry.section << " " << entry.key);
+        for (const char* gone : {"locked while playing", "Apply uplift", "Apply rain"}) {
+            CHECK(entry.text.find(gone) == std::string_view::npos);
+            CHECK(entry.key != gone);
+        }
+        next_step += entry.text.ends_with("Counts from the next step.") ? 1 : 0;
+    }
+    CHECK(next_step == 20);
 }
 
 TEST_CASE("settings help ranges match parse_config") {
@@ -167,7 +185,7 @@ TEST_CASE("settings help describes allowed values") {
     CHECK(of("map", "nx") == "a whole number, 2 to 16384");
     CHECK(of("terrain", "seed") == "a whole number, 0 to 9223372036854775807");
     CHECK(of("boundary", "west") == "outlet or closed");
-    CHECK(of("run", "Apply rain").empty());
+    CHECK(of("run", "forcing").empty());
 }
 
 TEST_CASE("the deposition help states the pass limit") {

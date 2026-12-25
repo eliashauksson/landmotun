@@ -244,12 +244,14 @@ Smoke::Verdict Smoke::check_hardness_overlay() {
 Smoke::Verdict Smoke::check_help_key() {
     if (phase_ == 0) {
         press(SDLK_F1, SDL_SCANCODE_F1, [this]() -> std::optional<std::string> {
-            return controls().help.open ? std::nullopt
-                                        : std::optional<std::string>("F1 did not open the help");
+            return controls().open_panel == Panel::help
+                       ? std::nullopt
+                       : std::optional<std::string>("F1 did not open the help");
         });
         press(SDLK_F1, SDL_SCANCODE_F1, [this]() -> std::optional<std::string> {
-            return controls().help.open ? std::optional<std::string>("a second F1 did not close it")
-                                        : std::nullopt;
+            return controls().open_panel == Panel::help
+                       ? std::optional<std::string>("a second F1 did not close it")
+                       : std::nullopt;
         });
         phase_ = 1;
         return wait("the key events");

@@ -1,6 +1,7 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
-// with an orbit camera, and has a bar (bar.hpp) to step it through time and a panel
-// (controls.hpp) to generate, probe, save, load, export and take screenshots of it. The stepping
+// with an orbit camera, and has a bar (bar.hpp) to step it through time, panels (panels.hpp)
+// to change how it does, and an old panel (controls.hpp) to generate, probe, save, load,
+// export and take screenshots of it. The stepping
 // runs on a worker thread (session/sim_thread.hpp). Start-up is in
 // app_window.hpp, keys and mouse in view_input.hpp.
 
@@ -10,6 +11,7 @@
 #include "frame_times.hpp"
 #include "io/config.hpp"
 #include "message_box.hpp"
+#include "panels.hpp"
 #include "places.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
@@ -63,7 +65,7 @@ constexpr const char* usage =
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
-    "H hides the controls; Esc closes a list, a message or the help\n"
+    "H hides the controls; Esc closes a list, a message or a panel\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
     "F12 saves a screenshot of the map or 3D view, without the controls\n"
     "F1 opens and closes the settings help\n"
@@ -168,6 +170,8 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     if (!controls.hidden) {
         controls_panel(controls, map, views, frame.viewport, pointer);
         bar(controls);
+        top_buttons(controls);
+        open_panel(controls);
     }
     message_box(controls);
     // A new grid is refitted. The same grid keeps the view, so that two seeds
@@ -264,6 +268,7 @@ int run(const Options& options) {
     // The map comes first, so a bad config is reported without opening a window.
     // Any failure up to the first upload ends the program.
     ControlsState controls;
+    controls.defaults = lm::load_config(LM_SOURCE_DIR "/configs/default.toml");
     controls.settings = lm::load_config(options.config);
     controls.map = lm::generate_map(controls.settings);
     use_default_paths(controls);

@@ -498,6 +498,64 @@ TEST_CASE("sim thread: play again while playing changes the step from the next o
     check_same(seen.picture->map.world, expected);
 }
 
+// Values as the app's panels change them, in a run held after its first step.
+TEST_CASE("sim thread: a process changed while playing counts from the next step",
+          "[session]") {
+    const lm::Config config = check_config();
+    lm::Config changed = config;
+    changed.erosion.k *= 2.0;
+    changed.hillslope.diffusivity_m2_per_yr *= 2.0;
+    SimThread sim;
+    sim.set_max_steps_per_second(1e-300);
+    sim.adopt(lm::generate_world(config));
+    sim.play(lm::run_settings(config));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.status.steps == 1; });
+    sim.play(lm::run_settings(changed));
+    sim.set_max_steps_per_second(0.0);
+    poll_until(sim, seen, [&] { return seen.status.steps >= 4; });
+    sim.pause();
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+
+    const std::int64_t steps = seen.status.steps;
+    REQUIRE(seen.picture->steps == steps);
+    World expected = run_alone(config, 1);
+    const lm::RunSettings settings = lm::run_settings(changed);
+    lm::CommandQueue commands;
+    lm::run(expected, commands, settings.boundary, settings.processes, settings.dt_s, steps - 1);
+    check_same(seen.picture->map.world, expected);
+    REQUIRE_THAT(seen.picture->map.config_text,
+                 ContainsSubstring("\nk = " + lm::toml_float(changed.erosion.k) + "\n"));
+}
+
+TEST_CASE("sim thread: uplift and rain changed while playing count from the next step",
+          "[session]") {
+    const lm::Config config = check_config();
+    const double uplift = 2.0 * config.uplift.rate_m_per_yr;
+    REQUIRE(uplift > 0.0);
+    SimThread sim;
+    sim.set_max_steps_per_second(1e-300);
+    sim.adopt(lm::generate_world(config));
+    sim.play(lm::run_settings(config));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.status.steps == 1; });
+    sim.set_forcing_now(CommandKind::set_uplift_rate, uplift);
+    sim.set_forcing_now(CommandKind::set_rain, 2.5);
+    sim.set_max_steps_per_second(0.0);
+    poll_until(sim, seen, [&] { return seen.status.steps >= 4; });
+    sim.pause();
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE(seen.status.pending_changes == 0);
+
+    const double after_first_s = config.time.dt_yr * lm::seconds_per_year;
+    lm::CommandQueue commands;
+    commands.push({after_first_s, CommandKind::set_uplift_rate, uplift});
+    commands.push({after_first_s, CommandKind::set_rain, 2.5});
+    check_same(seen.picture->map.world, run_alone(config, seen.status.steps, commands));
+}
+
 TEST_CASE("sim thread: a change does not start a run again that an error has just stopped",
           "[session]") {
     const lm::Config config = check_config();

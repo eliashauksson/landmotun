@@ -2,13 +2,17 @@
 
 #include <array>
 #include <chrono>
+#include <cmath>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <imgui_internal.h>  // HoveredWindow, ImRect, BringWindowToDisplayFront
 
 #include "message_box.hpp"
 #include "run_controls.hpp"
+#include "session/process_settings.hpp"
 
 // The smoke run's checks of the message, of what lies over what, and of where the groups stand.
 
@@ -18,6 +22,10 @@ constexpr int settle_frames = 4;  // until every group stands by its neighbour's
 constexpr std::chrono::seconds past_good_news{5};
 constexpr const char* long_problem =
     "Step failed: erosion with deposition did not converge: this problem is part of the check";
+
+// At the display's scale 1; the last one is narrow.
+constexpr std::array<ImVec2, 3> window_sizes{ImVec2(1280.0f, 800.0f), ImVec2(1600.0f, 900.0f),
+                                             ImVec2(900.0f, 800.0f)};
 
 ImRect rect(const Box& box) { return {box.min, box.max}; }
 
@@ -101,7 +109,7 @@ Smoke::Verdict Smoke::check_escape() {
     ControlsState& state = controls();
     if (phase_ == 0) {
         show_expected_error();
-        state.help.open = true;
+        state.open_panel = Panel::help;
         click_control("bar/pace");
         phase_ = 1;
         return wait("the click on the list");
@@ -114,7 +122,7 @@ Smoke::Verdict Smoke::check_escape() {
             return expect(
                 [&state, list, message, help] {
                     return state.list_was_open == list && message_shown(state) == message &&
-                           state.help.open == help;
+                           (state.open_panel == Panel::help) == help;
                 },
                 std::string("the ") + which + " Esc closed too little or too much");
         };
@@ -130,12 +138,12 @@ Smoke::Verdict Smoke::check_escape() {
 
 // The message is put in front, as Dear ImGui puts a window that shows for the first time.
 Smoke::Verdict Smoke::check_list_in_front() {
-    constexpr const char* entry = "bar/step size/5000";
+    constexpr const char* entry = "bar/pace/10000";
     ControlsState& state = controls();
     if (phase_ == 0) {
-        kept_value_ = state.settings.time.dt_yr;
+        kept_value_ = state.run.pace_yr_per_s;
         show_expected_error(long_problem);
-        click_control("bar/step size");
+        click_control("bar/pace");
         still_frames_ = 0;
         phase_ = 1;
         return wait("the click on the list");
@@ -160,9 +168,10 @@ Smoke::Verdict Smoke::check_list_in_front() {
         phase_ = 2;
         return wait("the click on the entry");
     }
-    const double size = std::exchange(state.settings.time.dt_yr, kept_value_);
-    if (size != 5000.0) {
-        return fail("a click on 5,000 yr under the message left " + num(size));
+    const double pace = state.run.pace_yr_per_s;
+    set_pace(state, kept_value_);
+    if (pace != 10000.0) {
+        return fail("a click on 10,000 yr a second under the message left " + num(pace));
     }
     end_expected_error();
     return pass("an entry over the message took its click");
@@ -200,78 +209,171 @@ Smoke::Verdict Smoke::check_hide() {
         press(SDLK_F1, SDL_SCANCODE_F1, expect(
                                             [this, &state] {
                                                 return drawn("bar") && drawn("panel") &&
-                                                       state.help.open;
+                                                       state.open_panel == Panel::help;
                                             },
                                             "F1 did not bring the controls back with the help"));
         press(SDLK_F1, SDL_SCANCODE_F1,
-              expect([&state] { return !state.help.open; }, "a second F1 left the help"));
+              expect([&state] { return state.open_panel != Panel::help; },
+                     "a second F1 left the help"));
         phase_ = 3;
         return wait("the key events");
     }
     return pass("the notice and a problem stay; F1 brings all back");
 }
 
-Smoke::Verdict Smoke::check_groups_clear() {
-    // At the display's scale 1; the last one is narrow.
-    constexpr std::array<std::array<int, 2>, 3> sizes{{{1280, 800}, {1600, 900}, {900, 800}}};
-    ControlsState& state = controls();
+std::string Smoke::size_text(ImVec2 size) {
+    return num(static_cast<double>(size.x)) + " x " + num(static_cast<double>(size.y));
+}
+
+ImVec2 Smoke::window_size() const {
     int width = 0;
     int height = 0;
     SDL_GetWindowSize(f_->window, &width, &height);
-    if (phase_ == 0) {
-        start_window_ = ImVec2(static_cast<float>(width), static_cast<float>(height));
-        window_size_ = 0;
-        show_expected_error(long_problem);
-        phase_ = 1;
-    }
-    const bool back = window_size_ == sizes.size();
-    const float scale = ImGui::GetStyle().FontScaleDpi;
-    const auto scaled = [scale](int size) {
-        return static_cast<int>(static_cast<float>(size) * scale);
-    };
-    const int wanted_width = back ? static_cast<int>(start_window_.x)
-                                  : scaled(sizes[window_size_][0]);
-    const int wanted_height = back ? static_cast<int>(start_window_.y)
-                                   : scaled(sizes[window_size_][1]);
-    const std::string size = std::to_string(wanted_width) + " x " + std::to_string(wanted_height);
-    if (phase_ == 1) {
-        if (!SDL_SetWindowSize(f_->window, wanted_width, wanted_height)) {
+    return {static_cast<float>(width), static_cast<float>(height)};
+}
+
+std::optional<Smoke::Verdict> Smoke::settle_at(ImVec2 wanted) {
+    if (asked_window_.x != wanted.x || asked_window_.y != wanted.y) {
+        if (!SDL_SetWindowSize(f_->window, static_cast<int>(wanted.x),
+                               static_cast<int>(wanted.y))) {
             return fail(std::string("SDL_SetWindowSize failed: ") + SDL_GetError());
         }
+        asked_window_ = wanted;
         still_frames_ = 0;
-        phase_ = 2;
-        return wait("the window to be " + size);
+        return wait("the window to be " + size_text(wanted));
     }
-    if (width != wanted_width || height != wanted_height) {
+    const ImVec2 size = window_size();
+    if (size.x != wanted.x || size.y != wanted.y) {
         still_frames_ = 0;
-        return wait("the window to be " + size + ", not " + std::to_string(width) + " x " +
-                    std::to_string(height));
+        return wait("the window to be " + size_text(wanted) + ", not " + size_text(size));
     }
     if (++still_frames_ <= settle_frames) {
-        return wait("the groups to settle at " + size);
+        return wait("the groups to settle at " + size_text(wanted));
     }
-    if (back) {
-        end_expected_error();
-        return pass("at 1280 x 800, 1600 x 900 and 900 x 800");
+    return std::nullopt;
+}
+
+ImVec2 Smoke::check_size(std::size_t index) const {
+    if (index >= window_sizes.size()) {
+        return start_window_;
     }
-    const ImRect window(0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height));
-    const std::array names{"bar", "message", "notice"};
+    const float scale = ImGui::GetStyle().FontScaleDpi;
+    return {std::floor(window_sizes[index].x * scale), std::floor(window_sizes[index].y * scale)};
+}
+
+std::optional<std::string> Smoke::crowded(std::span<const char* const> names) const {
+    const ImVec2 size = window_size();
+    const ImRect window(ImVec2(0.0f, 0.0f), size);
     for (std::size_t a = 0; a < names.size(); ++a) {
         if (!drawn(names[a])) {
-            return fail(std::string("no ") + names[a] + " at " + size);
+            return std::string("no ") + names[a] + " at " + size_text(size);
         }
-        const ImRect box = rect(state.places.now.at(names[a]));
+        const ImRect box = rect(controls().places.now.at(names[a]));
         if (!window.Contains(box)) {
-            return fail(std::string("the ") + names[a] + " goes beyond the window at " + size);
+            return std::string("the ") + names[a] + " goes beyond the window at " +
+                   size_text(size);
         }
         for (std::size_t b = 0; b < a; ++b) {
-            if (box.Overlaps(rect(state.places.now.at(names[b])))) {
-                return fail(std::string("the ") + names[a] + " covers the " + names[b] + " at " +
-                            size);
+            if (box.Overlaps(rect(controls().places.now.at(names[b])))) {
+                return std::string("the ") + names[a] + " covers the " + names[b] + " at " +
+                       size_text(size);
             }
         }
     }
+    return std::nullopt;
+}
+
+Smoke::Verdict Smoke::check_groups_clear() {
+    if (phase_ == 0) {
+        asked_window_ = start_window_ = window_size();
+        window_size_ = 0;
+        still_frames_ = 0;
+        show_expected_error(long_problem);
+        phase_ = 1;
+    }
+    if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
+        return *waiting;
+    }
+    if (window_size_ == window_sizes.size()) {
+        end_expected_error();
+        return pass("at 1280 x 800, 1600 x 900 and 900 x 800");
+    }
+    if (const auto problem = crowded(std::array{"bar", "message", "notice"})) {
+        return fail(*problem);
+    }
     ++window_size_;
-    phase_ = 1;
     return wait("the next size");
+}
+
+// UI 1's check with each panel open and all of its values shown, in 3D and in 2D, where there
+// is no notice. Help leaves too little beside it in the narrow window, so there the message
+// lies over it.
+Smoke::Verdict Smoke::check_groups_clear_with_panel() {
+    struct Open {
+        Panel panel;
+        const char* place;
+    };
+    constexpr std::array<Open, 3> panels{{{Panel::processes, "processes"},
+                                          {Panel::forcing, "forcing"},
+                                          {Panel::help, "help"}}};
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        asked_window_ = start_window_ = window_size();
+        window_size_ = 0;
+        still_frames_ = 0;
+        panel_case_ = 0;
+        show_expected_error(long_problem);
+        for (const lm::ProcessSetting& setting : lm::process_settings()) {
+            state.process_panel.all_of_group.insert(setting.group);
+        }
+        state.open_panel = panels[0].panel;
+        phase_ = 1;
+    }
+    if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
+        return *waiting;
+    }
+    if (window_size_ == window_sizes.size()) {
+        end_expected_error();
+        return pass("three panels at three sizes, in 3D and in 2D");
+    }
+    const bool flat = views().mode == ViewMode::map_2d;
+    const char* open = panels[panel_case_].place;
+    if (flat && drawn("notice")) {
+        return fail("the notice shows in 2D; the script is void");
+    }
+    std::vector<const char*> apart{"bar", "top", open};
+    std::vector<const char*> with_message{"bar", "top", "message"};
+    if (!flat) {
+        apart.push_back("notice");
+        with_message.push_back("notice");
+    }
+    std::optional<std::string> problem = crowded(apart);
+    if (!problem) {
+        problem = crowded(with_message);
+    }
+    if (!problem) {
+        const bool narrow_help = window_size_ == 2 && state.open_panel == Panel::help;
+        const bool over = rect(state.places.now.at("message"))
+                              .Overlaps(rect(state.places.now.at(open)));
+        if (over != narrow_help) {
+            problem = std::string("the message ") + (over ? "covers" : "does not lie over") +
+                      " the panel " + open + " at " + size_text(window_size());
+        }
+    }
+    if (problem) {
+        return fail(*problem + (flat ? ", in 2D" : ", in 3D") + " with " + open + " open");
+    }
+    // 3D, then 2D, then the next panel, then the next size.
+    views().mode = flat ? ViewMode::terrain_3d : ViewMode::map_2d;
+    if (flat && ++panel_case_ == panels.size()) {
+        panel_case_ = 0;
+        if (++window_size_ == window_sizes.size()) {
+            state.open_panel = Panel::none;
+            state.process_panel = {};
+            return wait("the first size");
+        }
+    }
+    state.open_panel = panels[panel_case_].panel;
+    still_frames_ = 0;
+    return wait("the next panel");
 }

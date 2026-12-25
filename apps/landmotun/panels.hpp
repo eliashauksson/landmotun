@@ -1,0 +1,49 @@
+// The panels at the right of the window, of which one is open at a time: "Processes"
+// (process_panel.hpp) and "Help" (help.hpp), opened by the buttons at the top right, and
+// "Uplift and rain" (forcing_panel.hpp), opened by the bar's button. This file has what they
+// share: opening and closing, their place, and those buttons.
+#pragma once
+
+#include <optional>
+#include <span>
+#include <string>
+#include <vector>
+
+#include <imgui.h>
+
+#include "places.hpp"
+
+struct ControlsState;
+
+enum class Panel { none, processes, help, forcing };
+
+// Opens it in place of any other, or closes it if it is the open one.
+void toggle_panel(ControlsState& state, Panel panel);
+
+// "Processes", which says how many values differ from the defaults, and "Help". Recorded as
+// "top".
+void top_buttons(ControlsState& state);
+
+// Draws the panel that is open.
+void open_panel(ControlsState& state);
+
+// Where the open panel was drawn in the last frame; nothing if there was none.
+std::optional<Box> open_panel_box(const ControlsState& state);
+
+// The window of the open panel, with its title and an x. Its right edge is at the window's
+// gap. Its lower limit is place_gap() above the corner notice if one was drawn, else above
+// the bar. Processes and Help hang below the top buttons, uplift and rain stands on the lower
+// limit. Never higher than the room between; they scroll. Help is as high as the room, at
+// most 40 font sizes; the others are as high as their content. Recorded under name.
+void begin_panel(ControlsState& state, const char* name, const char* title);
+void end_panel(ControlsState& state, const char* name);
+
+struct ColouredText {
+    std::string text;
+    ImVec4 colour;
+};
+using ColouredLine = std::vector<ColouredText>;
+
+// A button with text of several colours, text_size times the font's; lit if its panel is open.
+bool panel_button(const char* id, std::span<const ColouredLine> lines, bool open,
+                  float text_size = 1.0f);

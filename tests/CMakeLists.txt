@@ -36,6 +36,7 @@ add_executable(lm_tests
     test_pgm16.cpp
     test_png.cpp
     test_preview.cpp
+    test_process_settings.cpp
     test_rng.cpp
     test_screenshot.cpp
     test_settings_help.cpp

@@ -1,6 +1,6 @@
 // Stepping the map from the app: what Play and Step hand to the worker, putting its
-// pictures and new maps on screen, the panel's section for uplift and rain, and the notice
-// in the corner. The bar (bar.hpp) has the buttons. The worker itself is
+// pictures and new maps on screen, and the notice in the corner. The bar (bar.hpp) has the
+// buttons. The worker itself is
 // session/sim_thread.hpp; it never touches GL, so every upload happens here.
 #pragma once
 
@@ -49,6 +49,10 @@ struct RunState {
     lm::PaceMeter meter;                             // of the pictures while playing
     // What play_with last gave the worker; unset for a map not yet played.
     std::optional<lm::Config> started_with;
+    // Queued by change_forcing (forcing_panel.hpp) and not yet in the picture shown, in the
+    // world's units.
+    std::optional<double> waiting_uplift;
+    std::optional<double> waiting_rain;
     std::optional<LastPicture> last;    // unset for a map not yet stepped
     PictureStats stats;
 };
@@ -57,8 +61,8 @@ struct RunState {
 // play at. A run under way goes on with it from its next step.
 void play_with(ControlsState& state, const lm::Config& config);
 
-// Starts the run at the bar's pace, with its step size and the panel's [erosion],
-// [valley_floors], [hillslope], [delta] and [landslides] (lm::run_config), or says why not.
+// Starts the run at the bar's pace, with its step size and the values under Processes
+// (lm::run_config), or says why not.
 void start_run(ControlsState& state);
 
 // One more step, as the Step button does it, or says why not. Nothing while playing or while
@@ -72,9 +76,6 @@ void step_action(ControlsState& state);
 // the worker given its world. Returns whether a new map is now on screen.
 bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
                       lm::TerrainRenderer& terrain);
-
-// The panel's section "Uplift and rain".
-void forcing_section(ControlsState& state);
 
 // Text in a box at the right of the window with its lower edge at bottom, in front of every
 // window, or behind them all while a list is open. Recorded as "notice".

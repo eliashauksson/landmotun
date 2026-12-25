@@ -12,7 +12,7 @@
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
 // smoke_checks.cpp, smoke_bar_checks.cpp, smoke_detail_checks.cpp,
-// smoke_file_checks.cpp and smoke_place_checks.cpp; the engine and the events are in
+// smoke_file_checks.cpp, smoke_panel_checks.cpp and smoke_place_checks.cpp; the engine and the events are in
 // smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
@@ -36,6 +36,7 @@
 #include <filesystem>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -137,6 +138,20 @@ private:
     // steps shown in them, or fails if it is not from least to most.
     Verdict count_steps(double seconds, std::int64_t least, std::int64_t most) const;
     Step text_step(const char* text, Seen seen);  // text must outlive the run
+    // Clicks a panel's number field, types text over what it holds, and Enter.
+    void enter_number(const char* control, const char* text, Seen after_enter);
+    // Whether the picture's record of the run has this line.
+    bool run_has(const std::string& key, double value) const;
+    // Stops the run, closes the panel and puts the settings back; true once that is done.
+    bool put_back_settings();
+    ImVec2 window_size() const;
+    static std::string size_text(ImVec2 size);
+    // The sizes that the groups' places are checked at, and after them that of the start.
+    ImVec2 check_size(std::size_t index) const;
+    // Makes the window this large; what it waits for until the groups stand still in it.
+    std::optional<Verdict> settle_at(ImVec2 wanted);
+    // What is wrong with these groups: one is missing, goes beyond the window or covers another.
+    std::optional<std::string> crowded(std::span<const char* const> names) const;
     // Scrolls the panel with the wheel until the path field is in the window, then
     // puts path in it and queues a click on it; true once that is queued.
     bool click_path_field(const std::string& path);
@@ -183,6 +198,16 @@ private:
     Verdict check_list_in_front();
     Verdict check_hide();
     Verdict check_groups_clear();
+    Verdict check_groups_clear_with_panel();
+    Verdict check_one_panel();
+    Verdict check_process_playing();
+    Verdict check_process_beside_wrong_value();
+    Verdict process_typed_while_playing(double hard_fraction);
+    Verdict check_process_refused();
+    Verdict check_process_reset();
+    Verdict check_forcing_playing();
+    Verdict check_slider();
+    Verdict check_help_while_hidden();
     Verdict check_wheel_2d();
     Verdict check_closest_2d();
     Verdict check_drag_2d();
@@ -226,6 +251,11 @@ private:
     std::string counts_;       // for the check's line
     std::size_t window_size_ = 0;
     ImVec2 start_window_{0.0f, 0.0f};
+    ImVec2 asked_window_{0.0f, 0.0f};
+    std::size_t panel_case_ = 0;
+    lm::Config kept_settings_;  // to put back
+    lm::Forcing kept_forcing_;
+    float button_width_ = 0.0f;
     std::int64_t baseline_steps_ = 0;  // the steps shown where a check began to count
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;

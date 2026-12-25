@@ -10,10 +10,8 @@
 #include "controls.hpp"
 #include "core/timer.hpp"
 #include "core/units.hpp"
-#include "help.hpp"
 #include "io/config.hpp"
 #include "session/failure.hpp"
-#include "sim/commands.hpp"
 
 namespace {
 
@@ -82,6 +80,8 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         state.sim.adopt(std::move(made.world));
         state.run.last.reset();
         state.run.started_with.reset();
+        state.run.waiting_uplift.reset();
+        state.run.waiting_rain.reset();
         state.run.meter.clear();
         if (made.settings) {
             state.settings = *made.settings;
@@ -98,15 +98,12 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
     return shown;
 }
 
-void apply_forcing_button(ControlsState& state, const char* label, lm::CommandKind kind,
-                          double value) {
-    if (ImGui::Button(label)) {
-        run_action(state, label, [&] {
-            state.sim.set_forcing_now(kind, value);
-            return std::string(label) + ": queued for the next step";
-        });
+// Whether a picture shows the change that waited. Nothing pending, as the value could also be
+// one that was set back while the change before it still waits.
+void drop_if_shown(std::optional<double>& waiting, double shown, std::size_t pending_changes) {
+    if (pending_changes == 0 && waiting == shown) {
+        waiting.reset();
     }
-    help_marker("run", label);
 }
 
 }  // namespace
@@ -151,38 +148,15 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     const bool new_map =
         update.new_map &&
         show_new_map(state, renderer, std::move(*update.new_map), update.status.pending_changes);
+    const lm::Forcing& forcing = state.map.world.forcing;
+    drop_if_shown(state.run.waiting_uplift, forcing.uplift_m_per_yr,
+                  update.status.pending_changes);
+    drop_if_shown(state.run.waiting_rain, forcing.rain_m_per_yr, update.status.pending_changes);
     // Last, so that it is the message that stays.
     if (update.error) {
         report_error(state, *update.error);
     }
     return new_map;
-}
-
-void forcing_section(ControlsState& state) {
-    const RunState& run = state.run;
-    const lm::World& world = state.map.world;
-    ImGui::SeparatorText("Uplift and rain");
-    ImGui::BeginDisabled(run.status.busy);
-    ImGui::Text("world: uplift %.6g m/yr, rain %.6g m/yr", world.forcing.uplift_m_per_yr,
-                world.forcing.rain_m_per_yr);
-    apply_forcing_button(state, "Apply uplift", lm::CommandKind::set_uplift_rate,
-                         state.settings.uplift.rate_m_per_yr);
-    ImGui::SameLine();
-    apply_forcing_button(state, "Apply rain", lm::CommandKind::set_rain,
-                         state.settings.climate.rain_m_per_yr);
-    if (run.status.pending_changes > 0) {
-        ImGui::Text("%zu changes waiting for the next step", run.status.pending_changes);
-    }
-    ImGui::EndDisabled();
-    if (run.last) {
-        const LastPicture& last = *run.last;
-        ImGui::Text("step %.0f ms; picture: copy %.0f, water %.0f, detail %.0f (%zu tiles), "
-                    "upload %.0f ms",
-                    1000.0 * last.step_s, 1000.0 * last.copy_s, 1000.0 * last.water_s,
-                    1000.0 * last.detail_s, last.tiles, 1000.0 * last.upload_s);
-    } else {
-        ImGui::TextDisabled("step -");
-    }
 }
 
 void corner_notice(const char* text, float bottom, Places& places) {

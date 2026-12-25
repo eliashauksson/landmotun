@@ -11,6 +11,8 @@ add_library(lm_session STATIC
     messages.hpp
     pace.cpp
     pace.hpp
+    process_settings.cpp
+    process_settings.hpp
     sim_thread.cpp
     sim_thread.hpp)
 

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>  // BringWindowToDisplayBack
 #include <imgui_stdlib.h>
 
 #include "core/terrain_lod.hpp"
@@ -261,7 +262,7 @@ void ground_lines(const ViewState& views, const lm::MapRenderer& renderer,
 }
 
 void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewState& views,
-                  lm::ViewportPx viewport, bool& screenshot_requested, bool& help_open) {
+                  lm::ViewportPx viewport, bool& screenshot_requested) {
     const lm::MapData& map = state.map;
     const lm::MapExtent& extent = renderer.extent();
     const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
@@ -282,10 +283,6 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
     ImGui::TextDisabled("(V)");
     if (ImGui::Button("Screenshot (F12)")) {
         screenshot_requested = true;
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Help (F1)")) {
-        help_open = !help_open;
     }
 
     if (views.mode == ViewMode::map_2d) {
@@ -312,6 +309,19 @@ void info_section(lm::MapRenderer& renderer, const ControlsState& state, ViewSta
         fit_camera(views, map, renderer, viewport);
     }
     ImGui::TextDisabled("drag: orbit, right-drag: pan, wheel: zoom");
+}
+
+// How long the last step and its picture took.
+void times_line(const RunState& run) {
+    if (!run.last) {
+        ImGui::TextDisabled("step -");
+        return;
+    }
+    const LastPicture& last = *run.last;
+    ImGui::Text("step %.0f ms; picture: copy %.0f, water %.0f, detail %.0f (%zu tiles), "
+                "upload %.0f ms",
+                1000.0 * last.step_s, 1000.0 * last.copy_s, 1000.0 * last.water_s,
+                1000.0 * last.detail_s, last.tiles, 1000.0 * last.upload_s);
 }
 
 // A probe line: a value to read, then every digit needed to give back the same
@@ -579,17 +589,20 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     ImGui::SetNextWindowSizeConstraints(
         ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, std::max(height, 0.0f)));
     // Behind the groups of controls, the messages and the lists, also after a click in it.
-    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize |
-                                         ImGuiWindowFlags_NoBringToFrontOnFocus)) {
+    const bool unfolded = ImGui::Begin("Map", nullptr,
+                                       ImGuiWindowFlags_AlwaysAutoResize |
+                                           ImGuiWindowFlags_NoBringToFrontOnFocus);
+    // And behind the panels at the right, which a narrow window puts over it.
+    ImGui::BringWindowToDisplayBack(ImGui::GetCurrentWindow());
+    if (unfolded) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state, views, viewport, state.screenshot_requested,
-                     state.help.open);
-        forcing_section(state);
+        info_section(renderer, state, views, viewport, state.screenshot_requested);
+        times_line(state.run);
         probe_section(renderer.extent(), state.map, views.mode, pointer);
         // Not while a new map is made: Load replaces them when it is done.
         ImGui::BeginDisabled(state.run.status.busy);
-        settings_section(state.settings, state.run.status.playing);
+        settings_section(state.settings);
         ImGui::EndDisabled();
         generate_row(state);
         files_section(state);
@@ -597,5 +610,4 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     }
     mark_window(state.places, "panel");
     ImGui::End();
-    help_window(state.help);
 }

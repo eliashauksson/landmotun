@@ -1,17 +1,20 @@
 #include "message_box.hpp"
 
 #include <algorithm>
+#include <optional>
 
 #include <imgui.h>
 
 #include "controls.hpp"
 #include "core/timer.hpp"
+#include "panels.hpp"
 #include "places.hpp"
 #include "session/messages.hpp"
 
 namespace {
 
 constexpr float widest = 34.0f;  // font sizes
+constexpr float least_beside_panel = 25.0f;
 constexpr ImVec4 problem_back = rgb(42, 26, 26, 0.98f);
 constexpr ImVec4 problem_border = rgb(224, 86, 75);
 
@@ -38,9 +41,17 @@ void message_box(ControlsState& state) {
     }
     const lm::PlainMessage message = lm::plain_words(state.status);
     const ImGuiViewport* window = ImGui::GetMainViewport();
-    const float width = std::min(widest * ImGui::GetFontSize(),
-                                 window->WorkSize.x - 2.0f * place_gap());
-    const float middle = window->WorkPos.x + 0.5f * window->WorkSize.x;
+    // Left of an open panel, or over it where too little is free there.
+    float free_width = window->WorkSize.x;
+    if (const std::optional<Box> panel = open_panel_box(state)) {
+        const float beside = panel->min.x - window->WorkPos.x;
+        if (beside - 2.0f * place_gap() >= least_beside_panel * ImGui::GetFontSize()) {
+            free_width = beside;
+        }
+    }
+    const float width =
+        std::min(widest * ImGui::GetFontSize(), free_width - 2.0f * place_gap());
+    const float middle = window->WorkPos.x + 0.5f * free_width;
     // Where it would cover the notice at the right, as in a narrow window, it stands above it.
     const auto notice = state.places.last.find("notice");
     const bool above_notice = notice != state.places.last.end() &&

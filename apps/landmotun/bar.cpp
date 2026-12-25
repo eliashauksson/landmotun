@@ -13,6 +13,7 @@
 #include "controls.hpp"
 #include "core/config.hpp"
 #include "core/units.hpp"
+#include "forcing_panel.hpp"
 #include "help.hpp"
 #include "places.hpp"
 #include "run_controls.hpp"
@@ -262,8 +263,14 @@ void bar(ControlsState& state) {
     clock(state);
     pace_buttons(state);
     if (narrow_window()) {  // a second row, in the middle
+        // The last button's place is taken from the last frame, as its text has any length.
+        const auto forcing = state.places.last.find("bar/forcing");
+        const float forcing_width =
+            forcing != state.places.last.end()
+                ? forcing->second.max.x - forcing->second.min.x + font_sizes(group_space)
+                : 0.0f;
         const float row = ImGui::CalcTextSize("step").x + ImGui::GetStyle().ItemSpacing.x +
-                          font_sizes(step_width);
+                          font_sizes(step_width) + forcing_width;
         ImGui::SetCursorPosX(0.5f * (ImGui::GetWindowWidth() - row));
     } else {
         ImGui::SameLine(0.0f, font_sizes(group_space));
@@ -273,5 +280,10 @@ void bar(ControlsState& state) {
     ImGui::SameLine();
     step_size_list(state);
     ImGui::EndDisabled();
+    // Taller than the rest, and so begun higher.
+    ImGui::SameLine(0.0f, font_sizes(group_space));
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() -
+                         0.5f * (forcing_button_height() - ImGui::GetFrameHeight()));
+    forcing_button(state);
     end_place(state.places, "bar");
 }

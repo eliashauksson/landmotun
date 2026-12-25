@@ -15,7 +15,7 @@ Decided one by one on 2026-12-25, each with a mockup. The pictures in `docs/plan
 | 2 | Speed and step size | The bar shows how many years pass a second, with minus and plus (also the keys - and +) and a list behind it: 1,000, 2,000, 5,000 and 10,000 yr a second and "as fast as it can". The pace reached is shown when the computer can't keep up. The step size has its own menu: 500, 1,000, 2,000, 5,000 yr, Other...; yellow when it is not 1,000 | `steps.jpg` |
 | 3 | Uplift and rain | One button in the bar that shows both values and opens a small panel: a slider, a number and an explanation for each. No Apply button. A change counts from the next step, also while playing, and is yellow until then. The bar changes the world on screen, the New map page the starting values | `uplift.jpg` |
 | 4 | 2D/3D, camera | A small group at the right edge: compass (a click turns north up), 2D/3D, whole map. Keys V, Home, N. Switching keeps the place and the zoom | `screen.jpg` |
-| 5 | Overlays, legends | One button at the top left with a list, and the legend beside it as a colour bar with values. The ground's colour is one choice (Natural, Sediment, Rock hardness, Uplift, Drainage area); rivers, with their threshold, and sea and lakes are switches on top. A 2D-only colour chosen in 3D goes to 2D at the same place | `colours.jpg` |
+| 5 | Overlays, legends | One button at the top left with a list, and the legend beside it as a colour bar with values. The ground's colour is one choice (Natural, Sediment, Rock hardness, Uplift, Drainage area); rivers, with their threshold, and sea and lakes are switches on top. All of it works in 2D and 3D (user, 2026-12-25; before, the last four were for 2D only) | `colours.jpg` |
 | 6 | 3D look | The notice in the lower right corner, which says what is not to scale, becomes a button: heights and "true scale", river width true or wider from afar, detail between cells. 3D only | `look.jpg` |
 | 7 | Probe | A click pins a small card to a spot, in 2D and 3D. It follows a run and closes with Esc or its x. "Copy exact values". The 3D wheel zooms to the mouse | `probe.jpg` |
 | 8 | New map | A page of its own: main choices beside a live preview, the four edges clicked at the preview, 13 more settings behind a button. Back or Esc keeps the old world; the page says when that one is not saved | `newmap.jpg` |
@@ -34,7 +34,8 @@ Sizes are changed lines of program code without tests, estimated from the mockup
 | **UI 1** | The bar, the messages and the look of all later groups | 1, 2, 12 (messages), 13 (places, H, Esc) | 550 | view, uplift and rain, probe, settings, files |
 | **UI 2** | Changing a running world: uplift and rain, Processes | 3, 9, 13 (one panel at a time) | 500 | view, probe, new-map settings, files |
 | **UI 3** | The view group and the corner button | 4, 6 | 400 | overlays, numbers, probe, new-map settings, files |
-| **UI 4** | Colours and legends | 5 | 450 | numbers, probe, new-map settings, files |
+| **UI 4a** | The ground's colours in 2D and 3D (added 2026-12-25) | 5 | 350 | overlays, numbers, probe, new-map settings, files |
+| **UI 4b** | The colour button and the legends | 5 | 300 | numbers, probe, new-map settings, files |
 | **UI 5** | The pinned probe, zooming to the mouse, the numbers | 7, 12 (F3) | 500 | new-map settings, files |
 | **UI 6** | The New map page | 8 | 450 | files |
 | **UI 7** | The page of worlds; the old panel goes | 10 | 450 | gone |
@@ -60,10 +61,9 @@ In full in `ui1-plan.md`.
 - Watch out for: the convention on the 3D target's height (set only when the camera is fitted or panned, on a new map and at the detail switch). A switch from 2D counts as a pan.
 
 ### UI 4: colours and legends
-- `lm::Overlay` becomes two things: the ground's colour and a switch for rivers. In `shaders/map.frag` rivers and water are drawn over every ground colour; over a coloured ground rivers are near white, since blue is lost there.
-- Legends are colour bars with values. The area ramp and `ramp` then exist in `map.frag` and in the app: a new rule that exists twice, held by `tests/test_shader_copies.cpp` and added to the list in Conventions.
-- Watch out for: what a picture with water hidden or without an uplift map shows; "GPU could not hold it" becomes a grey row with its reason; 3D must look the same as before, bit for bit.
-- Checks: `--check-shading` with a new scene for rivers over a coloured ground, shown to fail once. The overlay pictures in `docs/images/` are retaken.
+Two steps since 2026-12-25, when the user asked for the colours in 3D as well.
+- **UI 4a, the colours in 2D and 3D.** `lm::Overlay` becomes two things: the ground's colour and a switch for rivers. Rivers and water are drawn over every ground colour, rivers in white, dark blue or blue by the ground under them. `shaders/terrain.frag` colours the hills by the same scales, smoothly between the cells. New rules that exist twice, held by `tests/test_shader_copies.cpp` and `--check-shading`. The natural 3D view must look the same as before, bit for bit.
+- **UI 4b, the button and the legends.** Legends are colour bars with values. "GPU could not hold it" becomes a grey row with its reason. The overlay pictures in `docs/images/` are retaken.
 
 ### UI 5: the probe, zooming to the mouse, the numbers
 - 3D needs the spot under the mouse: a ray from the eye marched over the drawn heights of the cells, on the CPU, in `core/view3d.hpp`. Tests: a tilted plane, whose hit is known by hand; hills compared with a search over all cells; the sky gives nothing; the cut at the map's edge is respected.
@@ -107,6 +107,5 @@ Nothing is built for these now; the arrangement only leaves them a place. Brushe
 ## Follow-ups that are no part of this
 
 For `STATUS.md`, Open questions, when UI 1's records are written:
-- The four ground colours in 3D too.
 - `docs/conventions.md`, group Stepping, says that the process values "are not saved in snapshots". The world's state does not hold them, but the snapshot's `config_text` does, and Load puts them back.
 - `docs/models/stream-power.md` says that rain has no effect until M6. Since S56 it sets the river sizes that the valley floors use.
