@@ -1394,7 +1394,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 
 ## M4f: Ground that sinks, and a sea level that changes (6 steps)
 
-Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-25). The user made each decision below that day, on worlds from a throwaway patch, and approved the draft. What the draft rests on goes into `docs/research/sinking-ground.md`; until then it is in `out/sinking/` (`RESUME.md`, notes, scripts and pictures, not committed).
+Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-25). The user made each decision below that day, on worlds from a throwaway patch, and approved the draft. What the draft rests on, with the trials, is in `docs/research/sinking-ground.md`; the notes, scripts, worlds and pictures are in `out/sinking/` (not committed; `RESUME.md` there says what is where).
 
 **What the user saw before M4f.** The sea and the lakes fill up and disappear. At 500 kyr 5 to 9 % of the map is sea, 46 to 56 % at the start.
 

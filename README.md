@@ -473,7 +473,7 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-**Next** (all await planning and development) — subsidence and changing sea level, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
+**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f, all await development) — subsidence and changing sea level, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
 
 **Completed work**
 
