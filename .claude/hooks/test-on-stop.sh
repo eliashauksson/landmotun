@@ -16,7 +16,13 @@
 #
 # It tests the checkout it lies in. Passes are recorded in the git folder, which
 # all worktrees share, in a file named by a fingerprint of this script and of
-# every file the build and tests read. A second run in the same checkout waits for the first.
+# every file the build and tests read.
+#
+# The build and tests are a heavy job: they wait for any other (tools/heavy.sh),
+# also for a run of this script. The automatic run doesn't wait in silence: it
+# exits 2, so that Claude tells the user what the tests wait for and starts them by
+# hand. A run by hand waits as long as it takes, so start it in the background.
+# Tests of the waiting: tools/heavy-test.sh
 set -uo pipefail
 
 always=false
@@ -47,8 +53,6 @@ fingerprint() {
 }
 
 mkdir -p "$build_dir"
-exec 9>"$build_dir/claude-stop-hook.lock"
-flock 9 || { echo "Stop hook: no lock, so the tests did not run. Is flock installed?" >&2; exit 1; }
 code=$(fingerprint)
 
 if ! $always && passed=$(cat "$passes/$code" 2>/dev/null); then
@@ -58,6 +62,32 @@ fi
 
 if ! $always && [ "$(cat "$fail_stamp" 2>/dev/null)" = "$code" ]; then
     unchanged=" (code unchanged since that run)"
+elif [ "${LM_HEAVY_JOB:-}" != 1 ]; then
+    # Start over in the place of a heavy job: by then the code may have changed, or
+    # passed in another worktree.
+    self=.claude/hooks/test-on-stop.sh
+    if [ "$(jq -r '.hook_event_name // ""' <<<"$input" 2>/dev/null)" != "Stop" ]; then
+        exec tools/heavy.sh $self "$@" <<<"$input"
+    fi
+    # A run by hand already waits or tests here, and Claude is told when it ends.
+    for run in $(pgrep -f '^bash [^ ]*tools/heavy\.sh \.claude/hooks/test-on-stop\.sh'); do
+        [ "$(readlink "/proc/$run/cwd")" = "$PWD" ] && exit 0
+    done
+    out=$(tools/heavy.sh --now $self "$@" <<<"$input")
+    status=$?
+    if [ $status -ne 75 ]; then
+        [ -z "$out" ] || printf '%s\n' "$out"
+        exit $status
+    fi
+    if [ "$active" = "true" ]; then
+        jq -n --arg m "Stop hook: the tests have not run yet. They wait for: $out" '{systemMessage: $m}'
+        exit 0
+    fi
+    jq -n --arg r "Stop hook: the tests have not run, as only one heavy job may run at a time. They wait for: $out
+Now start them in the background, where they wait their turn: echo '{}' | $PWD/$self
+Then tell the user in one or two plain sentences that the tests wait, for which job in which folder, since when and about how much longer, if that is known. Then stop. You are told when they end." \
+        '{decision: "block", reason: $r}'
+    exit 2
 else
     unchanged=""
     rm -f "$fail_stamp"   # the log it belongs to is overwritten now
@@ -66,7 +96,7 @@ else
         cmake --preset debug &&
             cmake --build --preset debug &&
             ctest --preset debug --output-on-failure
-    } >"$log" 2>&1 9>&-   # 9: a program that the tests leave running must not keep the lock
+    } >"$log" 2>&1
     status=$?
     # An edit during the run: nobody knows which version was tested.
     same=true
