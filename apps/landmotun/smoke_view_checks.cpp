@@ -29,8 +29,11 @@ void Smoke::queue_drag(std::uint8_t button, float dx, float dy, Seen after) {
     queue(button_step(button, false, std::move(after)));
 }
 
-bool Smoke::whole_map_shown() const {
-    if (views().mode == ViewMode::map_2d) {
+bool Smoke::whole_map_shown(ViewMode mode) const {
+    if (views().mode != mode) {
+        return false;
+    }
+    if (mode == ViewMode::map_2d) {
         return same(views().flat, lm::fit_view(f_->map.extent(), f_->size.viewport));
     }
     ViewState fitted = views();
@@ -182,13 +185,14 @@ Smoke::Verdict Smoke::check_whole_map() {
     }
     for (const bool flat : {true, false}) {
         const std::string where = flat ? " in 2D" : " in 3D";
-        const auto pan = [this, flat] {
+        const ViewMode mode = flat ? ViewMode::map_2d : ViewMode::terrain_3d;
+        const auto pan = [this, flat, mode] {
             queue_drag(flat ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT, -60.0f, 20.0f,
-                       expect([this] { return !whole_map_shown(); },
+                       expect([this, mode] { return views().mode == mode && !whole_map_shown(mode); },
                               "the drag did not move the view; the script is void"));
         };
-        const auto fitted = [this, &where](const char* what) {
-            return expect([this] { return whole_map_shown(); },
+        const auto fitted = [this, &where, mode](const char* what) {
+            return expect([this, mode] { return whole_map_shown(mode); },
                           what + (" did not show the whole map" + where));
         };
         pan();
@@ -229,11 +233,11 @@ Smoke::Verdict Smoke::check_corner_button() {
             click_and_wait("notice/look", expect([this, &state] {
                                return state.open_panel == Panel::look && drawn("look");
                            }, "the corner button did not open the 3D look"));
+            // The middle of 1 to 20 on a logarithmic scale is 4.47.
             click_and_wait("look/heights", expect([&state, &view] {
-                               return view.exaggeration != 2.0 &&
-                                      state.corner_text ==
-                                          "heights " + num(view.exaggeration) + "x, rivers wider";
-                           }, "the slider did not change the heights and the corner's text"));
+                               return view.exaggeration == 4.5 &&
+                                      state.corner_text == "heights 4.5x, rivers wider";
+                           }, "the slider's middle is not 4.5x, or the corner does not say so"));
             click_and_wait("look/true scale", expect([&state, &view] {
                                return view.exaggeration == 1.0 &&
                                       state.corner_text == "rivers wider";

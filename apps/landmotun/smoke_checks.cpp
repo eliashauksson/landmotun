@@ -349,11 +349,12 @@ Smoke::Verdict Smoke::check_drag_2d() {
 
 Smoke::Verdict Smoke::check_home_2d() {
     if (phase_ == 0) {
-        if (whole_map_shown()) {
+        if (whole_map_shown(ViewMode::map_2d)) {
             return fail("the view is already fitted; the script is void");
         }
         press(SDLK_HOME, SDL_SCANCODE_HOME,
-              expect([this] { return whole_map_shown(); }, "Home did not fit the view"));
+              expect([this] { return whole_map_shown(ViewMode::map_2d); },
+                     "Home did not fit the view"));
         phase_ = 1;
         return wait("the key events");
     }
@@ -470,7 +471,8 @@ Smoke::Verdict Smoke::check_right_drag_3d() {
 Smoke::Verdict Smoke::check_home_3d() {
     if (phase_ == 0) {
         press(SDLK_HOME, SDL_SCANCODE_HOME,
-              expect([this] { return whole_map_shown(); }, "Home did not fit the camera"));
+              expect([this] { return whole_map_shown(ViewMode::terrain_3d); },
+                     "Home did not fit the camera"));
         phase_ = 1;
         return wait("the key events");
     }

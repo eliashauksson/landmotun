@@ -39,8 +39,8 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                  lm::ViewportPx viewport, const std::string& typed);
 
-// The mouse on the view shown; ends the drags of the other. Returns the world point under the mouse, or nothing
-// if the mouse is not over the 2D map.
+// The mouse on the view shown; ends the drags of the other. Returns the world point under the
+// mouse, or nothing if the mouse is not over the 2D map.
 std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& drags,
                                                 const ControlsState& state,
                                                 const lm::MapRenderer& map,

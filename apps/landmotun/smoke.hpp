@@ -182,7 +182,7 @@ private:
     // Queues a drag on the map in two moves of (dx, dy).
     void queue_drag(std::uint8_t button, float dx, float dy, Seen after = {});
     // Whether the view shown is the fitted one.
-    bool whole_map_shown() const;
+    bool whole_map_shown(ViewMode mode) const;
     Seen pan_flat_by_seen_motion();
     Seen orbit_by_seen_motion();
 

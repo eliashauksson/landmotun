@@ -267,7 +267,8 @@ constexpr std::array table = {
                 "Both views show the same place at the same size. Drag to move the 2D map or to "
                 "turn the 3D view, which a right drag moves. The wheel zooms in both."},
     SettingHelp{"view", "whole map", "", control,
-                "Shows all of the map in the window. In 3D this also turns north up."},
+                "Shows all of the map in the window. In 3D this also turns north up. The Home "
+                "key does the same."},
     SettingHelp{"view", "vertical exaggeration", "times", control,
                 "3D view only: heights are drawn this many times taller. 1 is true scale. "
                 "It changes the picture, not the world.",

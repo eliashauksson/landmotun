@@ -146,3 +146,26 @@ Must not change: `--check-shading`, and every other test but for what step 8 all
 - The numbers of the view (UI 5) and "Screenshot" (UI 7).
 
 ## Execute notes
+
+Built 2026-12-25 by the `executor`, without a stop. As built:
+
+- The panels' content functions take the views as well; the three older panels keep their own form behind `without_views`.
+- One help entry more, "3D look", for the corner button. The slider shows "2.0x" although the heading says "Heights 2x", since a value typed into it (Ctrl and click) needs the number.
+- While the controls are hidden the corner's text has a thin dark edge.
+- The panel "3D look" stands left of the view group, as step 6 says, and not at the window's edge as in `look.jpg`.
+- The planned way to break "the groups keep clear" is caught earlier, by "one panel at a time"; a panel that overlaps the view group by one gap was broken in its place.
+
+From `/simplify` (two readings, 1,024 changed lines, 16 points):
+
+- `move_camera` (`view_camera.*`) is the one rule for a camera whose target may have moved: a pan and a switch use it.
+- `edge_below` and `right_edge` stand beside `edge_above` in `places.*`.
+- `view_group` and `handle_keys` no longer take the drags: the mouse code ends the drags of the view not shown in every frame.
+- The window checks share their comparisons of views, a drag (`queue_drag`) and one more frame (`queue_frame`).
+- Left: the names of the panels stand in `forms` and in `order_windows`; the check of the closing 3D look with the mode set directly stays.
+
+The final interface texts are Codex's, two of them shortened again by Claude.
+
+From the code reviews (`/code-review medium`: nothing; Codex: 7 points):
+
+- Taken: the check of the slider expects 4.5x in its middle and no longer takes any value; the checks of Home name the view they expect; the help entry "whole map" names the Home key. The first two were seen to fail (a linear slider; Home that goes to 2D).
+- Not taken: a drag that lives on when two switches come one frame apart, which nobody can do by hand; the 3D look that is still open after H, V, V, H, since it opens in the view it belongs to; the corner's text one frame late after the rivers are turned off; the event helpers in older checks, which came from `/simplify`.
