@@ -434,10 +434,21 @@ Scene floor_scene() {
 }
 
 // The same coloured by the drainage area, over which no river is drawn though they are shown.
+// Beside the river the areas go evenly on the logarithm's scale from one cell to its own.
 Scene coloured_floor_scene() {
     Scene scene = floor_scene();
     scene.name = "valley floor, area";
     scene.ground = lm::GroundColour::area;
+    const double cell_m2 = scene.z.dx() * scene.z.dx();
+    const double largest_m2 = std::ranges::max(scene.area_m2.values());
+    for (int j = 0; j < scene.z.ny(); ++j) {
+        for (int i = 0; i < scene.z.nx(); ++i) {
+            if (scene.area_m2(i, j) < largest_m2) {
+                const double share = 1.0 * (i + j) / (scene.z.nx() + scene.z.ny());
+                scene.area_m2(i, j) = cell_m2 * std::pow(largest_m2 / cell_m2, share);
+            }
+        }
+    }
     scene.needs = {Branch::on_area, Branch::fine};
     return scene;
 }
