@@ -227,3 +227,52 @@ All other tests stay as they are. No pinned result changes.
 - Making the first frame after a jump faster.
 
 ## Execute notes
+Built 2026-12-25 by the `executor` in 54 minutes. Where the result differs from the plan or adds to it:
+- **Gravel beside a river without a floor.** `g` comes from the sediment alone, so a river cell with a floor width of 0 can have gravel up to `gravel_edge` beside its channel. The rule stays as approved. The test "a field of zeros" compares the ground, the drawn level, the water and the sand, not the gravel. In the default world 659 of 16 928 dry river cells from 1 km2 have width 0, all with sediment, on the low plains near the coast. At the one looked at (cell 408, 224) the picture changes by at most 33 of 255, in 1.2 % of its pixels.
+- **The scene "valley floor" has a third view,** from 10 km: the two planned ones can't reach `to_cells`, as level -1 starts to slide 90 cells from the eye and the map has 40.
+- **Its near view looks down at 45 degrees.** At 25 degrees 5 of 241 844 pixels were up to 3 off, at the river's edge far up the picture. The same happens without floors or gravel (20 degrees, one pixel, 3), so it is the river paint's float precision, not this step. The limit of 1 is unchanged.
+- `left` and `right` are held to at least `a` with a `max`: rounding had put one a last bit below it.
+- "Only parts with `o_i < wall(s_i)` count" is written as `d_i^2 < (s_i + wall)^2`, as the reach was tested before, so that no bit changes without floors.
+- `gravel_full_noise` names the 0.015 of the gravel's noise. `detail_source` throws if the floors are on another grid.
+- The width test's margins for two of its broken rules are thin: 8.8 m over against 8.0 allowed.
+- Frame times on the final code: slowest median 13.5 ms (13.1 in the trial). A first run, beside other projects' tests on the same machine, gave 19.5 and does not count.
+
+The look (user, 2026-12-25, on `out/s58/look-built.html`): passed, no changes asked for.
+
+Tidied after it (`/simplify`, four reviews; 773 changed lines of program code). No result changed: 123 tiles with floors agree in every bit with those from before, 98 without floors with `main`'s (`out/s58/scripts/same_bits.sh`), and seven pictures are the same byte for byte. What changed in the code:
+- The wander noise calls `gradient_noise2`, which it had written out again. Step 2 names the three functions below it; the rule is the same.
+- One struct for what lies at a part's end (`PartEnd`) and one for what goes evenly along a part (`Evenly`), in place of parallel variables; the bed's line comes from the same function as the floor's and the gravel's.
+- `floor_wander_ends` (2 cells) and `gravel_octaves` (4) are named constants; the greatest reach of a wandering floor (2.25) follows from the first.
+- `nearest_on` also returns the way to the point. The tile textures' formats are one table. `cell_gravel` looks at the floor's width first.
+- The scenes share `put_world` and `add_river`, and every scene has a gravel field, zeros where there is none.
+- The step test formats its places only where it fails: 6 s in place of 20 in release. Every check is still made, and its two broken rules were caught again. So was the zero-width rule, whose test moved to the shared helpers.
+
+Left as it is, with the reason:
+- A tighter reach for narrow floors, and a cheaper test before a piece is worked out (both would shorten the first frame after a jump): out of scope above. For `STATUS.md`, Open questions.
+- `Scene::water` beside the scene's own fill, areas and receivers; an empty gravel field for "none"; the field of doubles that `upload` takes; the public `DetailGround::gravel`; the name `gravel` for `g`: all as the plan has them.
+
+Interface texts (Codex, two runs): the panel's line, one sentence more in "overlay", and two that the plan did not name but the step made incomplete: "detail" (what is made up beside rivers) and "soft_rate_per_yr" (narrow floors now show in 3D).
+
+Documents and pictures (2026-12-25). `hero-3d.jpg` and `app-3d.jpg` retaken, `valley-floor.jpg` new; the six 2D pictures came out byte for byte the same and stay. Measured for the documents, on `out/s57/look/new.lmsnap` against `main`'s program:
+- `lmcli detail`, whole map, level -3: no river rises more than before (14 of 547 520 steps, 0.55 m at most, with and without floors). One shore cell fewer is held at the water level (66 of 788, before 67), so "Shores do not move" is true but for that one.
+- Time of a tile, cells 80,60 to 143,123, one thread, medians of seven runs in turn: level -1 1.36 ms (1.06), level -4 0.78 (0.58). The first is over the budget of 1 ms; the user accepted it with the step (2026-12-25).
+- Drawn ground less the cells' heights, by shape (level -3, cells' means): the deepest 2 % of the valleys +18 m on average, the sharpest 2 % of the ridges -5 m, the rest -0.8 m.
+
+README texts: Codex, two runs. The first put the new section under "Older snapshots", deleted a line there and was too terse; nothing of it was used. In the second Claude corrected three statements (how the floor shifts, where floors come out wider, one dropped sentence put back) and a blank line. `docs/images/README.md` is not for Codex; Claude wrote it.
+
+The three reviews (2026-12-25): `/code-review medium` found nothing important, Codex eight points, the `reviewer` six. Fixed:
+- **Without rain a floor ended in a cliff** past the river's end, up to 28 m on the row map (Codex). There the channel has width 0, and a floor shifted all the way to one side has a side of width 0, whose half-width jumps where the sine passes 0. Now a river without water keeps the middle of its floor. No picture with rain changes (49 tiles with floors have the same bits as before).
+- `cell_gravels` keeps the ground's origin (Codex). Nothing read it.
+- **The drawing check could pass without close-up gravel** (Codex): its branches add up over the views. "valley floor" now needs `fine_gravel`, gravel where no corner of a triangle slides. The first version also counted triangles that slide to the cells, and missed the broken rule.
+- **Rules without a test:** `floor_noise` and that no hollow lies in a floor (both), where the rise is taken (`reviewer`), g along a piece (Codex), `at` with its gravel, floors on another grid (`reviewer`), gravel at the edges between tiles (Codex). Four new tests, five longer ones. Eleven rules broken on purpose, each caught.
+- The overlay's help and the panel's line say that the gravel lies in patches, as planned (Codex; Claude changed the words).
+
+Not changed:
+- **The tint can jump by a cell where the tiles begin** (`reviewer`). It comes from the approved rule: a cell under a floor stores its river's width on both sides alike, and the tiles shift the floor. Measured on the default map, the cell's share against the mean of 64 points of its ground at level -3: over 0.2 apart in 1575 of 252 532 dry cells, over 0.3 in 787. The four statements that denied it are corrected (`detail/ground.hpp`, Conventions, README, the overlay's help), and `STATUS.md` lists it. The user accepted it with the step (2026-12-25).
+- Gravel beside a river cell whose floor has width 0 (`reviewer`): above, as approved.
+- The fraying test (Codex) looks at the parts 5 cells and more from the map's edges and asks for more than ten places of each kind, where the plan says "every part" and "some". That is stricter in the second, and the seed is fixed, so it can't fail by chance.
+- The width test's thin margins (`reviewer`): above.
+
+The `reviewer` saw the fixes once more, three points:
+- The cliff is gone only without any water. With a little, the same place has a steep edge a few channel widths wide. True in the test valley; on the default map at most 0.3 m at the 659 river heads, 0.9 m with a ten-thousandth of the rain (`out/s58/probe/ends.cpp`). The rule stays as approved; the comments and `STATUS.md` say it.
+- "About as much tint on both sides" and "tints whole cells evenly" were wrong: the tiles have a fifth more tint, and a cell's tint fades to its neighbours' centres. Both put right.

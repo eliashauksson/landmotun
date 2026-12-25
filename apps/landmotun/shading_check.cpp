@@ -35,8 +35,9 @@ constexpr std::array<int, 6> frames_missing_tiles = {1, 2, 6, 10, 20, 26};
 constexpr std::array<const char*, branch_count> branch_names = {
     "land", "water", "rock", "unlit", "river", "river capped", "line", "law",
     "widened", "width cap", "last band", "sand", "part sand",
-    "coarse", "sliding", "fine", "fine sliding", "finest", "to cells", "from cells", "held",
-    "held to cells", "held corner", "fine water beyond", "fine land beyond"};
+    "gravel", "coarse", "sliding", "fine", "fine gravel", "fine sliding", "finest", "to cells",
+    "from cells", "held", "held to cells", "held corner", "fine water beyond",
+    "fine land beyond"};
 
 using Branches = std::array<std::size_t, branch_count>;
 
@@ -208,12 +209,12 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
 
 SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
     map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, {}, scene.sediment, {},
-               scene_discharge_per_m2);
+               scene_discharge_per_m2, scene.gravel);
     map.set_river_threshold_m2(scene_river_threshold_m2);
     map.set_overlay(scene.rivers ? lm::Overlay::rivers : lm::Overlay::off);
     std::optional<lm::DetailSource> detail;
     if (scene.world) {
-        detail = lm::detail_source(*scene.world, scene.z, scene.fill);
+        detail = detail_of(scene);
     }
     const lm::DetailSource* source = detail ? &*detail : nullptr;
     SceneResult result;

@@ -2,9 +2,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <utility>
 
+#include "core/units.hpp"
 #include "detail/ground.hpp"
 #include "detail/tile_cache.hpp"
 #include "sim/geology.hpp"
@@ -21,6 +23,7 @@ Scene dry_scene(const char* name, int nx, int ny, double dx, Height height) {
     scene.name = name;
     scene.z = lm::Field2D<double>(nx, ny, dx);
     scene.sediment = lm::Field2D<double>(nx, ny, dx);
+    scene.gravel = lm::Field2D<double>(nx, ny, dx);
     scene.area_m2 = lm::Field2D<double>(nx, ny, dx, 0.0, 0.0, 1.0);
     scene.receiver = lm::Field2D<std::uint32_t>(nx, ny, dx);
     scene.fill.lake_depth = lm::Field2D<double>(nx, ny, dx);
@@ -55,6 +58,18 @@ void add_river(Scene& scene, double discharge_m3_s, int i, int j, int di, int dj
     scene.rivers = true;
 }
 
+// Puts a world under the scene's ground and sediment. The ground becomes the world's own sum of
+// its bedrock and sediment, which rounding can make differ.
+void put_world(Scene& scene, lm::World world) {
+    world.sediment = scene.sediment;
+    world.bedrock = scene.z;
+    for (std::size_t k = 0; k < scene.z.size(); ++k) {
+        world.bedrock.values()[k] -= world.sediment.values()[k];
+    }
+    scene.z = world.elevation();
+    scene.world = std::move(world);
+}
+
 // A view of the point above cell (i, j) at height_m (true metres).
 SceneView view_of(const Scene& scene, double i, double j, double height_m, double azimuth_deg,
                   double elevation_deg, double distance_m, double exaggeration = 1.0) {
@@ -65,6 +80,19 @@ SceneView view_of(const Scene& scene, double i, double j, double height_m, doubl
     view.camera.elevation_deg = elevation_deg;
     view.camera.distance_m = distance_m;
     view.exaggeration = exaggeration;
+    return view;
+}
+
+// The same of the finest ground of a scene with a world, and the eye clear of it, as in the app.
+SceneView seated_view(const Scene& scene, double i, double j, double azimuth_deg,
+                      double elevation_deg, double distance_m, double exaggeration = 1.0) {
+    const lm::DetailSource source = detail_of(scene);
+    const int finest = lm::detail_finest_level(scene.z.dx());
+    SceneView view =
+        view_of(scene, i, j, 0.0, azimuth_deg, elevation_deg, distance_m, exaggeration);
+    lm::vec3& target = view.camera.target;
+    target.z = exaggeration * lm::drawn_level_at(source, finest, {target.x, target.y});
+    view.camera = lm::lifted(view.camera, source, finest, exaggeration);
     return view;
 }
 
@@ -235,6 +263,7 @@ Scene mesh_scene() {
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
             scene.sediment(i, j) = (i + 2 * j) % 5 * 0.3 * lm::sand_full_m;
+            scene.gravel(i, j) = (i + 3 * j) % 7 / 6.0;
         }
     }
     const auto from_afar = [&](double azimuth_deg, double elevation_deg, double distance_m) {
@@ -246,13 +275,15 @@ Scene mesh_scene() {
     scene.views = {view_of(scene, 1014.0, 11.0, 4.0, 40.0, 50.0, 55.0, 2.0),
                    from_afar(90.0, 20.0, 400.0), from_afar(75.0, 50.0, 440.0)};
     scene.needs = {Branch::land,      Branch::water,  Branch::last_band,
-                   Branch::part_sand, Branch::coarse, Branch::sliding};
+                   Branch::part_sand, Branch::gravel, Branch::coarse,
+                   Branch::sliding};
     return scene;
 }
 
 // The sediment tint: the hill of the first scene under sediment that goes from
 // none in the west to more than the full tint in the east, patchy, so that it
-// meets bare rock, the ramp and cells of other thickness.
+// meets bare rock, the ramp and cells of other thickness. Over it gravel, from none in the
+// south to all in the north.
 Scene sediment_scene() {
     Scene scene = slopes_scene();
     scene.name = "sediment tint";
@@ -260,9 +291,10 @@ Scene sediment_scene() {
         for (int i = 0; i < side; ++i) {
             const double east = (i - 8.0) / 24.0 * lm::sand_full_m;
             scene.sediment(i, j) = std::max(0.0, east) * (j % 5 == 0 ? 0.4 : 1.0);
+            scene.gravel(i, j) = j / (side - 1.0);
         }
     }
-    scene.needs = {Branch::land, Branch::rock, Branch::sand, Branch::part_sand};
+    scene.needs = {Branch::land, Branch::rock, Branch::sand, Branch::part_sand, Branch::gravel};
     return scene;
 }
 
@@ -289,21 +321,15 @@ Scene fine_scene() {
             scene.sediment(i, j) = j > 24 ? (i + 2 * j) % 5 * 0.4 * lm::sand_full_m : 0.0;
         }
     }
-    world.sediment = scene.sediment;
-    world.bedrock = scene.z;
-    for (std::size_t k = 0; k < scene.z.size(); ++k) {
-        world.bedrock.values()[k] -= world.sediment.values()[k];
-    }
-    scene.z = world.elevation();
-    world.geology = lm::make_geology(scene.z, 3,
-                                     {.layer_thickness_m = 40.0,
-                                      .hard_fraction = 0.5,
-                                      .hard_k_factor = 0.3,
-                                      .dip_deg = 3.0,
-                                      .dip_direction_deg = 60.0,
-                                      .fold_amplitude_m = 0.0,
-                                      .fold_wavelength_m = 1000.0});
-    scene.world = std::move(world);
+    put_world(scene, std::move(world));
+    scene.world->geology = lm::make_geology(scene.z, 3,
+                                            {.layer_thickness_m = 40.0,
+                                             .hard_fraction = 0.5,
+                                             .hard_k_factor = 0.3,
+                                             .dip_deg = 3.0,
+                                             .dip_direction_deg = 60.0,
+                                             .fold_amplitude_m = 0.0,
+                                             .fold_wavelength_m = 1000.0});
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
             if (i < 12 && scene.z(i, j) < lm::sea_level_m) {
@@ -314,28 +340,60 @@ Scene fine_scene() {
         }
     }
 
-    // The target on the finest ground, and the eye clear of it, as in the app.
-    const lm::DetailSource source = lm::detail_source(*scene.world, scene.z, scene.fill);
-    const int finest = lm::detail_finest_level(scene.z.dx());
-    const auto seated = [&](double i, double j, double azimuth_deg, double elevation_deg,
-                            double distance_m, double exaggeration = 1.0) {
-        SceneView view = view_of(scene, i, j, 0.0, azimuth_deg, elevation_deg, distance_m,
-                                 exaggeration);
-        lm::vec3& target = view.camera.target;
-        target.z = exaggeration * lm::drawn_level_at(source, finest, {target.x, target.y});
-        view.camera = lm::lifted(view.camera, source, finest, exaggeration);
-        return view;
-    };
-    scene.views = {seated(24.3, 12.6, 35.0, 8.0, 60.0),
-                   seated(22.1, 33.4, 200.0, 65.0, 60.0),
-                   seated(27.6, 21.2, 80.0, 12.0, 400.0, 2.0),
-                   seated(11.2, 20.3, 300.0, 35.0, 700.0),
-                   seated(30.0, 23.0, 10.0, 45.0, 2000.0),
-                   seated(115.0, 23.0, 90.0, 35.0, 10000.0)};
+    scene.views = {seated_view(scene, 24.3, 12.6, 35.0, 8.0, 60.0),
+                   seated_view(scene, 22.1, 33.4, 200.0, 65.0, 60.0),
+                   seated_view(scene, 27.6, 21.2, 80.0, 12.0, 400.0, 2.0),
+                   seated_view(scene, 11.2, 20.3, 300.0, 35.0, 700.0),
+                   seated_view(scene, 30.0, 23.0, 10.0, 45.0, 2000.0),
+                   seated_view(scene, 115.0, 23.0, 90.0, 35.0, 10000.0)};
     scene.needs = {Branch::land,         Branch::water,    Branch::rock,
                    Branch::sand,         Branch::fine,     Branch::fine_sliding,
                    Branch::finest,       Branch::to_cells, Branch::from_cells,
                    Branch::fine_water_beyond, Branch::fine_land_beyond};
+    return scene;
+}
+
+// A river's channel and its valley's floor with gravel on it: a valley that runs east, turns
+// north-east and goes on east. Seen from 60 m, from 2 km, and from 10 km, where level -1 slides
+// to the cells and their gravel. The near view looks steeply down: where a river lies nearly edge
+// on, far up the picture, the shader's floats put its edge up to 3 bytes off, with floors or not.
+Scene floor_scene() {
+    constexpr int n = 40;
+    const auto valley_row = [](int i) { return std::clamp(i, 14, 26); };
+    Scene scene = dry_scene("valley floor", n, n, 100.0, [&](int i, int j) {
+        double lowest_m = std::numeric_limits<double>::infinity();
+        for (int c = 0; c < n; ++c) {
+            lowest_m = std::min(lowest_m, 30.0 + 2.0 * (n - 1 - c) +
+                                              25.0 * std::hypot(c - i, valley_row(c) - j));
+        }
+        return lowest_m;
+    });
+    lm::World world;
+    world.seed = 58;
+    world.floor_width_m = lm::Field2D<double>(n, n, 100.0);
+    for (int i = 0; i < n; ++i) {
+        const int j = valley_row(i);
+        scene.sediment(i, j) = lm::gravel_full_m;
+        world.floor_width_m(i, j) = 120.0;
+    }
+    // From 4 km^2, as far as the last cell, which has that area too.
+    add_river(scene, 4.0, 0, 14, 1, 0, 14);
+    add_river(scene, 4.0, 14, 14, 1, 1, 12);
+    add_river(scene, 4.0, 26, 26, 1, 0, 13);
+    scene.area_m2(n - 1, 26) = scene.area_m2(n - 2, 26);
+    put_world(scene, std::move(world));
+    lm::GroundWater water;
+    water.rain_m_per_yr = scene_discharge_per_m2 * lm::seconds_per_year;
+    water.fill = scene.fill;
+    water.routing.receiver = scene.receiver;
+    water.drainage.area_m2 = scene.area_m2;
+    scene.water = std::move(water);
+    scene.gravel = lm::cell_gravels(detail_of(scene));
+    scene.views = {seated_view(scene, 11.3, 14.2, 60.0, 45.0, 60.0),
+                   seated_view(scene, 20.0, 20.0, 20.0, 45.0, 2000.0),
+                   seated_view(scene, 20.0, 20.0, 40.0, 50.0, 10000.0)};
+    scene.needs = {Branch::gravel, Branch::fine, Branch::fine_gravel, Branch::to_cells,
+                   Branch::river};
     return scene;
 }
 
@@ -399,9 +457,14 @@ Scene filled_scene() {
 
 }  // namespace
 
+lm::DetailSource detail_of(const Scene& scene) {
+    return scene.water ? lm::detail_source(*scene.world, scene.z, *scene.water)
+                       : lm::detail_source(*scene.world, scene.z, scene.fill);
+}
+
 std::vector<Scene> shading_scenes() {
     return {slopes_scene(),   water_scene(),  river_scene(), scenic_far_scene(), scenic_lines_scene(),
             large_river_scene(),
             haze_scene(),     mesh_scene(),   sediment_scene(), fine_scene(),
-            missing_scene(),  filled_scene(), depth_scene()};
+            missing_scene(),  filled_scene(), floor_scene(), depth_scene()};
 }

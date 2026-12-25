@@ -103,6 +103,7 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
                                   .level_m = point.level_m,
                                   .water_depth_m = point.water_depth_m,
                                   .sand = point.sand,
+                                  .gravel = point.gravel,
                                   .slope_x = slopes.x,
                                   .slope_y = slopes.y};
             };
@@ -119,7 +120,8 @@ Tile make_tile(const DetailSource& source, PatchId patch) {
                     const GroundPoint cell = surface.cells_mesh(at.x, at.y);
                     const vec2 slopes = surface.cells_slopes(at.x, at.y);
                     vertex.next = {cell.ground_m, cell.level_m, cell.water_depth_m,
-                                   cell.sand,     slopes.x,     slopes.y};
+                                   cell.sand,     cell.gravel,  slopes.x,
+                                   slopes.y};
                 }
                 include(tile.levels, vertex.next.level_m);
             }
@@ -157,7 +159,8 @@ PatchVertex tile_vertex(const Tile& tile, const LodView& view, const MapExtent& 
                            .water_depth_m = values.water_depth_m,
                            .slope_x = values.slope_x,
                            .slope_y = values.slope_y,
-                           .sand = values.sand};
+                           .sand = values.sand,
+                           .gravel = values.gravel};
     };
     return slid_vertex(drawn(at, vertex(index).own), drawn(to, vertex(parent).next), m);
 }

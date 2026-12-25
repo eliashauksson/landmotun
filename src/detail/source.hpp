@@ -32,6 +32,7 @@ struct DetailSource {
     const Field2D<std::uint32_t>* receiver = nullptr;  // FlowRouting's
     const Field2D<double>* area_m2 = nullptr;          // Drainage's
     double discharge_per_m2 = 0.0;                     // m^3/s per m^2 of drainage area
+    const Field2D<double>* floor_width_m = nullptr;    // World's; none in a world without
 };
 
 // ground must be world.elevation() and fill its fill. Throws std::invalid_argument if
@@ -39,7 +40,8 @@ struct DetailSource {
 // loaded: this is asked for in every frame, so it looks at no cell.
 DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const DepressionFill& fill);
-// The same with rivers. water must be ground_water of this ground and the world's rain.
+// The same with rivers, and the floors of their valleys if the world has them. water must be
+// ground_water of this ground and the world's rain.
 DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const GroundWater& water);
 

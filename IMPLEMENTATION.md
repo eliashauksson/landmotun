@@ -1360,7 +1360,12 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - A pale gravel tint on the floor where there is gravel, also from afar.
   - A 2D overlay of the floor's width, if the user wants one.
   - The pictures in `docs/images/` that show rivers up close, again, and the README's features, limits and roadmap.
-- **Decide at the start of the step:** where in its floor the river runs. The trials' pictures kept it in the middle, and a real one wanders from side to side. Recommended: a sideways offset from noise along the river, held inside the floor, made once for the world.
+- **Decided** (2026-12-25, user, after a look page; `docs/plans/s58-plan.md`)
+  - The river wanders in its floor: its line stays, and the floor is moved sideways around it by slow noise of the place. In the middle it looked like a road.
+  - The gravel lies in patches, densest at the river and frayed towards the floor's edge.
+  - No 2D overlay of the width; the probe prints it.
+  - Accepted with the plan: bluffs where a floor cuts into a steep side (up to 66 m), and floors drawn at most 10 cells wide.
+- **Found:** a floor that swings quickly from side to side comes out up to a third too wide, so it swings once in about 12 cells. A level -1 tile in valleys takes 1.36 ms, 1.06 before (budget 1 ms).
 - **Watch out for:** the rules of M4d still hold (finer ground is a function of the world and its place, no seams, budgets). The sediment tint exists twice. No river may rise downstream. S47a's beds will lie on this floor, so its width and the tint come from one place.
 - **Tests:** the floor's width measured in the finer ground equals the stored one; no seams between tiles or levels; `--check-shading` covers the tint.
 - **Done when:** the user has looked at a valley in weak rock, one in hard rock, a plain and a dried lake; the frame times are within the target.

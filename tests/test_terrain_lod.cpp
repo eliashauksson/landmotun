@@ -146,14 +146,15 @@ void for_held_back(Use use) {
     }
 }
 
-// Ground, water and sediment that differ from cell to cell, with sea and lakes.
+// Ground, water, sediment and gravel that differ from cell to cell, with sea and lakes.
 struct Ground {
     lm::Field2D<double> z;
     lm::Field2D<double> water;
     lm::Field2D<double> sediment;
+    lm::Field2D<double> gravel;
 
     explicit Ground(const lm::MapExtent& map)
-        : z(map.nx, map.ny, map.dx, map.origin_x, map.origin_y), water(z), sediment(z) {
+        : z(map.nx, map.ny, map.dx, map.origin_x, map.origin_y), water(z), sediment(z), gravel(z) {
         lm::Xoshiro256ss rng(static_cast<std::uint64_t>(map.nx) * 100000u +
                              static_cast<std::uint64_t>(map.ny));
         for (std::size_t k = 0; k < z.size(); ++k) {
@@ -162,12 +163,13 @@ struct Ground {
             const double depth = 1.0 + 20.0 * rng.uniform01();
             water.values()[k] = z.values()[k] < 0.0 ? lm::water_sea : kind < 0.2 ? depth : 0.0;
             sediment.values()[k] = 1.5 * rng.uniform01();
+            gravel.values()[k] = sediment.values()[k] / 1.5;
         }
     }
 
     lm::PatchVertex vertex(const lm::LodView& view, lm::PatchId patch, int column,
                            int row) const {
-        return lm::patch_vertex(z, water, sediment, view, patch, column, row);
+        return lm::patch_vertex(z, water, sediment, gravel, view, patch, column, row);
     }
 
     // The vertex of the fixed mesh with this stride, from the rules of core/view3d.hpp.
@@ -183,6 +185,7 @@ struct Ground {
         v.slope_x = -normal.x / normal.z;
         v.slope_y = -normal.y / normal.z;
         v.sand = std::min(sediment(i, j) / lm::sand_full_m, 1.0);
+        v.gravel = gravel(i, j);
         return v;
     }
 };

@@ -63,6 +63,7 @@ struct Drawn {
     const DetailMap& map;
     lm::LodView view;
     lm::Field2D<double> water = map.water();
+    lm::Field2D<double> gravel = lm::cell_gravels(map.source());
     lm::MapExtent extent = map.extent();
     std::map<std::tuple<int, int, int>, lm::Tile> tiles = {};
     std::unordered_map<lm::PatchId, unsigned, lm::PatchIdHash> coarser = {};  // 0 if not here
@@ -78,8 +79,8 @@ struct Drawn {
     }
     lm::PatchVertex operator()(lm::PatchId patch, int column, int row) const {
         if (patch.level >= 0) {
-            return lm::patch_vertex(map.ground, water, map.world.sediment, view, patch, column,
-                                    row);
+            return lm::patch_vertex(map.ground, water, map.world.sediment, gravel, view, patch,
+                                    column, row);
         }
         const auto bits = coarser.find(patch);
         return lm::tile_vertex(tiles.at({patch.level, patch.x, patch.y}), view, extent,
@@ -96,7 +97,7 @@ std::vector<DetailMap> maps() {
     all.push_back(rough_map(130, 3, 100.0));
     all.push_back(two_levels_map());
     all.push_back(steep_bank_map());
-    for (RiverMap& one : channel_maps()) {
+    for (RiverMap& one : channel_and_floor_maps()) {
         all.push_back(std::move(one.map));
     }
     return all;
@@ -134,6 +135,7 @@ TEST_CASE("a tile's vertices are the surface at their places", "[detail][tile]")
                         REQUIRE(own.level_m == want.level_m);
                         REQUIRE(own.water_depth_m == want.water_depth_m);
                         REQUIRE(own.sand == want.sand);
+                        REQUIRE(own.gravel == want.gravel);
                     }
                 }
             }
@@ -233,6 +235,7 @@ TEST_CASE("a tile's next level is the coarser tile's own", "[detail][tile]") {
                         REQUIRE(at.own.level_m == at.next.level_m);
                         REQUIRE(at.own.water_depth_m == at.next.water_depth_m);
                         REQUIRE(at.own.sand == at.next.sand);
+                        REQUIRE(at.own.gravel == at.next.gravel);
                     }
                 }
             }
@@ -243,6 +246,7 @@ TEST_CASE("a tile's next level is the coarser tile's own", "[detail][tile]") {
 TEST_CASE("above level -1 comes level 0's vertex", "[detail][tile]") {
     for (const DetailMap& map : maps()) {
         const lm::Field2D<double> water = map.water();
+        const lm::Field2D<double> gravel = lm::cell_gravels(map.source());
         const lm::LodView still{};  // top level 0, so nothing slides
         for (const lm::PatchId patch : some_patches(map, -1)) {
             const lm::Tile tile = lm::make_tile(map.source(), patch);
@@ -254,10 +258,11 @@ TEST_CASE("above level -1 comes level 0's vertex", "[detail][tile]") {
                         continue;
                     }
                     const lm::PatchVertex cell = lm::patch_vertex(
-                        map.ground, water, map.world.sediment, still, {0, 0, 0}, i / 2, j / 2);
+                        map.ground, water, map.world.sediment, gravel, still, {0, 0, 0}, i / 2,
+                        j / 2);
                     REQUIRE(same_values(vertex(tile, column, row).next,
                                         {cell.elevation_m, cell.level_m, cell.water_depth_m,
-                                         cell.sand, cell.slope_x, cell.slope_y}));
+                                         cell.sand, cell.gravel, cell.slope_x, cell.slope_y}));
                 }
             }
         }
@@ -307,6 +312,8 @@ TEST_CASE("patches with tiles give the same vertices along the edges they share"
     check(wide, {160.4, 7.7}, -2);
     check(wide, {146.2, 11.9}, -1);
     check(rough_map(400, 3, 12.5), {10.0, 1.0}, -4);
+    // Beside a river on a floor with gravel.
+    check(with_floors(outlet_map()), {12.3, 12.4}, -5);
     for (int level = -7; level <= 0; ++level) {
         CAPTURE(level);
         CHECK(steps[level] > 0);
@@ -406,6 +413,11 @@ TEST_CASE("patches with tiles missing give the same vertices along the edges the
         check(wide, {146.2, 11.9}, -1, share);
         check(strip, {10.0, 1.0}, -4, share);
     }
+    // Beside a river on a floor with gravel. Last, as every check takes the next seed.
+    const DetailMap floors = with_floors(outlet_map());
+    for (const double share : {0.4, 0.8, 0.95}) {
+        check(floors, {12.3, 12.4}, -5, share);
+    }
     for (int level = -7; level <= -1; ++level) {
         CAPTURE(level);
         CHECK(held[level] > 0);
@@ -414,37 +426,41 @@ TEST_CASE("patches with tiles missing give the same vertices along the edges the
 }
 
 TEST_CASE("a forced vertex is the next level's own, at level -1 the cell's", "[detail][tile]") {
-    const DetailMap map = wet_map(65, 70, 100.0);
-    const lm::MapExtent extent = map.extent();
-    for (const int level : {-1, -2, -5}) {
-        // So near that nothing slides by its distance.
-        Drawn near{.map = map,
-                   .view = {.eye = lm::map_centre(extent),
-                            .height_m = 0.0,
-                            .range0_m = 1e12,
-                            .top_level = 30,
-                            .floor_level = level}};
-        Drawn forced = near;
-        for (const lm::PatchId patch : some_patches(map, level)) {
-            const lm::PatchId parent = lm::above(patch);
-            near.make({patch, parent});
-            forced.make({patch});
-            forced.coarser[patch] = lm::coarser_bit(-1, 0);  // the square to the west
-            for (int row = 0; row <= patch_quads; ++row) {
-                const int i = held(patch.x, 0, extent.nx, level);
-                const int j = held(patch.y, row, extent.ny, level);
-                const lm::PatchVertex v = forced(patch, 0, row);
-                REQUIRE(v.slide == 1.0);
-                REQUIRE(same_vertex(v, near(parent, i / 2 - parent.x * patch_quads,
-                                            j / 2 - parent.y * patch_quads)));
-                for (const int column : {1, 15, patch_quads}) {
-                    const lm::PatchVertex free = forced(patch, column, row);
-                    REQUIRE(free.slide == 0.0);
-                    REQUIRE(same_vertex(free, near(patch, column, row)));
+    std::size_t with_gravel = 0;
+    for (const DetailMap& map : {wet_map(65, 70, 100.0), with_floors(outlet_map())}) {
+        const lm::MapExtent extent = map.extent();
+        for (const int level : {-1, -2, -5}) {
+            // So near that nothing slides by its distance.
+            Drawn near{.map = map,
+                       .view = {.eye = lm::map_centre(extent),
+                                .height_m = 0.0,
+                                .range0_m = 1e12,
+                                .top_level = 30,
+                                .floor_level = level}};
+            Drawn forced = near;
+            for (const lm::PatchId patch : some_patches(map, level)) {
+                const lm::PatchId parent = lm::above(patch);
+                near.make({patch, parent});
+                forced.make({patch});
+                forced.coarser[patch] = lm::coarser_bit(-1, 0);  // the square to the west
+                for (int row = 0; row <= patch_quads; ++row) {
+                    const int i = held(patch.x, 0, extent.nx, level);
+                    const int j = held(patch.y, row, extent.ny, level);
+                    const lm::PatchVertex v = forced(patch, 0, row);
+                    REQUIRE(v.slide == 1.0);
+                    with_gravel += v.gravel > 0.0 ? 1u : 0u;
+                    REQUIRE(same_vertex(v, near(parent, i / 2 - parent.x * patch_quads,
+                                                j / 2 - parent.y * patch_quads)));
+                    for (const int column : {1, 15, patch_quads}) {
+                        const lm::PatchVertex free = forced(patch, column, row);
+                        REQUIRE(free.slide == 0.0);
+                        REQUIRE(same_vertex(free, near(patch, column, row)));
+                    }
                 }
             }
         }
     }
+    CHECK(with_gravel > 0);
 }
 
 TEST_CASE("a fully slid tile is the next level's mesh, and the last cell stays",

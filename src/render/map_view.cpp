@@ -107,6 +107,19 @@ std::vector<std::uint8_t> link_texels(const DepressionFill& fill,
     return texels;
 }
 
+// Each cell's share of the gravel tint in 255ths, 0 everywhere without a field.
+std::vector<std::uint8_t> gravel_texels(const Field2D<double>& gravel, std::size_t cells) {
+    std::vector<std::uint8_t> texels(cells);
+    if (!gravel.empty()) {
+        const auto values = gravel.values();
+        set_texels(texels, [&](std::size_t k) {
+            return static_cast<std::uint8_t>(
+                std::lround(255.0f * std::clamp(finite_float(values[k]), 0.0f, 1.0f)));
+        });
+    }
+    return texels;
+}
+
 // A texture of the given internal format whose texel (i, j) is cell (i, j), or 0
 // if it cannot be made, with the GL error in error. Call with the GL error flags
 // clear.
@@ -169,6 +182,7 @@ MapRenderer::~MapRenderer() {
     glDeleteTextures(1, &uplift_texture_);
     glDeleteTextures(1, &sediment_texture_);
     glDeleteTextures(1, &hardness_texture_);
+    glDeleteTextures(1, &gravel_texture_);
     glDeleteVertexArrays(1, &vao_);
 }
 
@@ -177,7 +191,8 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                          const Field2D<std::uint32_t>& receiver,
                          const Field2D<double>& uplift_factor,
                          const Field2D<double>& sediment,
-                         const Field2D<double>& k_factor, double discharge_per_m2) {
+                         const Field2D<double>& k_factor, double discharge_per_m2,
+                         const Field2D<double>& gravel) {
     if (z.empty()) {
         throw std::invalid_argument("MapRenderer: field is empty");
     }
@@ -190,10 +205,11 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     if (!(same_size(fill.lake_depth) && same_size(fill.sea) && same_size(drainage_area_m2) &&
           same_size(receiver) && same_size(sediment) &&
           (uplift_factor.empty() || same_size(uplift_factor)) &&
-          (k_factor.empty() || same_size(k_factor)))) {
+          (k_factor.empty() || same_size(k_factor)) &&
+          (gravel.empty() || same_size(gravel)))) {
         throw std::invalid_argument(
-            "MapRenderer: the water, drainage, uplift, sediment or hardness map is on a "
-            "different grid");
+            "MapRenderer: the water, drainage, uplift, sediment, hardness or gravel map is on "
+            "a different grid");
     }
     require_fits(z, GL_MAX_TEXTURE_SIZE, "a texture");
 
@@ -228,6 +244,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     GLuint uplift = 0;
     GLuint loose = 0;
     GLuint hardness = 0;
+    GLuint pale = 0;
     try {
         water = make_float_texture(z.nx(), z.ny(), water_texels(fill), error);
         if (water != 0) {
@@ -243,6 +260,8 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
         if (!k_factor.empty()) {
             hardness = make_float_texture(z.nx(), z.ny(), hardness_texels(k_factor), error);
         }
+        pale = make_cell_texture(z.nx(), z.ny(), GL_R8, GL_RED, GL_UNSIGNED_BYTE,
+                                 gravel_texels(gravel, z.size()).data(), error);
     } catch (...) {
         glDeleteTextures(1, &texture);
         glDeleteTextures(1, &water);
@@ -251,6 +270,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
         glDeleteTextures(1, &uplift);
         glDeleteTextures(1, &loose);
         glDeleteTextures(1, &hardness);
+        glDeleteTextures(1, &pale);
         throw;
     }
 
@@ -275,7 +295,9 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     glDeleteTextures(1, &uplift_texture_);
     glDeleteTextures(1, &sediment_texture_);
     glDeleteTextures(1, &hardness_texture_);
-    flow_texture_ = flow;  // only the 3D view reads it
+    glDeleteTextures(1, &gravel_texture_);
+    flow_texture_ = flow;  // only the 3D view reads these two
+    gravel_texture_ = pale;
     uplift_texture_ = next.uplift;
     sediment_texture_ = next.sediment;
     hardness_texture_ = next.hardness;

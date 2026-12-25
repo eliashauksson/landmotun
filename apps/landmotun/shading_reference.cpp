@@ -80,8 +80,8 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
             continue;
         }
         add_patch(patch, mvp, [&](int column, int row) {
-            return Vertex{.ground = lm::patch_vertex(scene_.z, water_, scene_.sediment, lod,
-                                                     patch, column, row)};
+            return Vertex{.ground = lm::patch_vertex(scene_.z, water_, scene_.sediment,
+                                                     scene_.gravel, lod, patch, column, row)};
         });
     }
     if (detail == nullptr) {
@@ -346,8 +346,11 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
             lm::ramp_colour((elevation - lm::sea_level_m) * inverse_land_height_);
         const Rgb rock = lm::ramp_colour(0.8);  // the ramp's grey, its fifth stop
         const double sand = value([](const Vertex& v) { return v.ground.sand; });
+        const double gravel = value([](const Vertex& v) { return v.ground.gravel; });
         for (std::size_t c = 0; c < 3; ++c) {
-            albedo[c] = std::lerp(std::lerp(ground[c], rock[c], bare), lm::sand_colour[c], sand);
+            const double sandy =
+                std::lerp(std::lerp(ground[c], rock[c], bare), lm::sand_colour[c], sand);
+            albedo[c] = std::lerp(sandy, lm::gravel_colour[c], gravel);
         }
         normal = lm::normalize(
             lm::vec3{-view_.exaggeration * p, -view_.exaggeration * q, 1.0});
@@ -360,6 +363,13 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
             mark(pixel.shows, Branch::sand);
         } else if (sand > 0.001) {
             mark(pixel.shows, Branch::part_sand);
+        }
+        if (gravel > 0.001) {
+            mark(pixel.shows, Branch::gravel);
+            if (triangle.level < 0 &&
+                !any_corner([](const lm::PatchVertex& v) { return v.slide > 0.0; })) {
+                mark(pixel.shows, Branch::fine_gravel);
+            }
         }
         if (lm::dot(normal, to_sun) <= 0.0) {
             mark(pixel.shows, Branch::unlit);

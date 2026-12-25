@@ -185,7 +185,8 @@ void drainage_rows(lm::MapRenderer& renderer, ViewMode mode) {
         }
     } else if (renderer.overlay() == lm::Overlay::sediment) {
         if (mode == ViewMode::terrain_3d) {
-            ImGui::TextDisabled("in 3D, sediment shows as a sand tint");
+            ImGui::TextDisabled(
+                "in 3D, sediment tints ground sandy and valley floors in pale gravel patches");
         } else {
             ImGui::Text("colour: %.3g m or less (purple) to %.3g m or more (yellow)",
                         lm::sediment_scale_low_m, lm::sediment_scale_high_m);
@@ -474,7 +475,7 @@ void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
     renderer.upload(map.elevation, map.water->fill, map.water->drainage.area_m2,
                     map.water->routing.receiver, map.world.uplift_factor, map.world.sediment,
                     lm::rock_k_factor(map.world.bedrock, map.world.geology),
-                    map.water->discharge_per_m2());
+                    map.water->discharge_per_m2(), lm::cell_gravels(detail_of(map)));
 }
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {

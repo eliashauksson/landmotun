@@ -71,8 +71,8 @@
 // With d the LOD distance at the vertex's cells, both axes,
 //   m = clamp((d - a R(L)) / ((b - a) R(L)), 0, 1),  a = slide_start, b = slide_end,
 // and 0 at the top level. The vertex is drawn at p + m (q - p) along each axis, and
-// every value it carries (ground, drawn level, water depth, slopes, sediment tint) is
-// mixed in the same proportion from its own at level L and its parent's at level
+// every value it carries (ground, drawn level, water depth, slopes, the sediment's and the
+// gravel's tint) is mixed in the same proportion from its own at level L and its parent's at level
 // L + 1. At m = 0 it is exactly the vertex of level L, at m = 1 exactly its parent:
 // three of every four quads have then collapsed, and the fourth is the coarse quad,
 // cut along the same diagonal.
@@ -233,6 +233,7 @@ struct PatchVertex {
     double slope_x = 0.0;        // true dz/dx, as mesh_normal has it
     double slope_y = 0.0;
     double sand = 0.0;           // share of the sediment tint, 0 to 1
+    double gravel = 0.0;         // of the gravel tint, 0 to 1 (THE GRAVEL, detail/ground.hpp)
     double slide = 0.0;          // m
 };
 
@@ -243,9 +244,10 @@ PatchVertex slid_vertex(const PatchVertex& own, const PatchVertex& next, double 
 // Vertex (column, row), both 0 to patch_quads, west to east and south to north, of a
 // patch of level 0 or above. water holds the water values (core/view3d.hpp) and sediment
 // the thickness in metres, both on z's grid, of which the patch must have at least one
-// quad.
+// quad. gravel holds every cell's share of the gravel tint, on the same grid, or is empty for
+// none.
 PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
-                         const Field2D<double>& sediment, const LodView& view, PatchId patch,
-                         int column, int row);
+                         const Field2D<double>& sediment, const Field2D<double>& gravel,
+                         const LodView& view, PatchId patch, int column, int row);
 
 }  // namespace lm

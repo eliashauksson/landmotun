@@ -9,6 +9,8 @@
 //
 // WHAT THE SCENES CATCH, each fault tried on purpose. What "normal, ramp, sun", "drawn level,
 // shoreline", "haze" and "sediment tint" are for is said at their functions.
+// - "valley floor", the floors and gravel of the finer ground beside a river: the gravel's tile
+//   texture read a texel off.
 // - "depth, near and far": fixed-point depth, or no clip control.
 // - "river paint", "scenic from afar", "scenic lines from afar" and "largest river": any
 //   constant, clamp or mix of PAINT changed in the shader alone; the accurate look drawing the
@@ -36,7 +38,9 @@
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "detail/source.hpp"
 #include "sim/depressions.hpp"
+#include "sim/drainage.hpp"
 #include "sim/world.hpp"
 
 // What a pixel of a scene can show. The check counts them and fails a scene
@@ -55,10 +59,12 @@ enum class Branch : std::size_t {
     last_band,     // the mesh's easternmost step
     sand,          // ground with the full sediment tint
     part_sand,     // ground with part of it
+    gravel,        // ground with gravel on it
     coarse,        // ground of a patch above level 0
     sliding,       // a triangle with a corner between two levels
     fine,          // ground of a patch below level 0
-    fine_sliding,  // such a triangle, with a corner between two levels
+    fine_gravel,   // such ground with gravel, where no corner slides: so the tile's own
+    fine_sliding,  // a triangle below level 0 with a corner between two levels
     finest,        // ground of the finest level there is
     to_cells,      // a triangle of level -1 with a corner on its way to the cells
     from_cells,    // ground of a patch of level 0, in a view that has finer ground
@@ -90,11 +96,14 @@ struct Scene {
     const char* name = "";   // the rules it is there for
     lm::Field2D<double> z;   // metres
     lm::Field2D<double> sediment;  // thickness, metres
+    lm::Field2D<double> gravel;    // every cell's share of the tint
     lm::DepressionFill fill;
     lm::Field2D<double> area_m2;
     lm::Field2D<std::uint32_t> receiver;
     // With this ground and sediment, if the view shows ground finer than the cells.
     std::optional<lm::World> world;
+    // With the fill, areas and receivers above, if that ground has channels and floors too.
+    std::optional<lm::GroundWater> water;
     bool rivers = false;     // whether the river overlay is on
     SceneTiles tiles = SceneTiles::settled;
     std::vector<SceneView> views;
@@ -105,5 +114,8 @@ struct Scene {
 inline constexpr double scene_river_threshold_m2 = 1000.0;
 // The discharge of a square metre of drainage area in every scene, m^3/s: 1 from 1 km^2.
 inline constexpr double scene_discharge_per_m2 = 1e-6;
+
+// What the finer ground of a scene with a world is made from. Points into the scene.
+lm::DetailSource detail_of(const Scene& scene);
 
 std::vector<Scene> shading_scenes();
