@@ -23,24 +23,6 @@ constexpr float edge_drag_px = 60.0f;
 // One wheel step. Dear ImGui clears io.MouseWheel when the frame ends, so the
 // checks use what was pushed.
 constexpr float wheel_notch = 1.0f;
-// More notches than any zoom range has: 1.1 to this power is above 10^8.
-constexpr float wheel_to_limit = 200.0f;
-
-bool same(const lm::View2D& a, const lm::View2D& b) {
-    return a.centre_x == b.centre_x && a.centre_y == b.centre_y &&
-           a.metres_per_pixel == b.metres_per_pixel;
-}
-
-bool same(const lm::OrbitCamera& a, const lm::OrbitCamera& b) {
-    return a.target == b.target && a.azimuth_deg == b.azimuth_deg &&
-           a.elevation_deg == b.elevation_deg && a.distance_m == b.distance_m;
-}
-
-// Where the target is on the map. Its height is left out: it follows the ground
-// the target was last seated on, which is what the edge check looks at on its own.
-bool same_ground_position(const lm::vec3& a, const lm::vec3& b) {
-    return a.x == b.x && a.y == b.y;
-}
 
 bool is_file(const fs::path& path) {
     std::error_code error;
@@ -57,6 +39,20 @@ std::size_t count_files(const fs::path& folder, const char* extension) {
 }
 
 }  // namespace
+
+bool same(const lm::View2D& a, const lm::View2D& b) {
+    return a.centre_x == b.centre_x && a.centre_y == b.centre_y &&
+           a.metres_per_pixel == b.metres_per_pixel;
+}
+
+bool same(const lm::OrbitCamera& a, const lm::OrbitCamera& b) {
+    return a.target == b.target && a.azimuth_deg == b.azimuth_deg &&
+           a.elevation_deg == b.elevation_deg && a.distance_m == b.distance_m;
+}
+
+bool same_ground_position(const lm::vec3& a, const lm::vec3& b) {
+    return a.x == b.x && a.y == b.y;
+}
 
 // ---- the checks: files and the run -----------------------------------------
 
@@ -353,14 +349,11 @@ Smoke::Verdict Smoke::check_drag_2d() {
 
 Smoke::Verdict Smoke::check_home_2d() {
     if (phase_ == 0) {
-        if (same(views().flat, lm::fit_view(f_->map.extent(), f_->size.viewport))) {
+        if (whole_map_shown()) {
             return fail("the view is already fitted; the script is void");
         }
-        press(SDLK_HOME, SDL_SCANCODE_HOME, [this]() -> std::optional<std::string> {
-            return same(views().flat, lm::fit_view(f_->map.extent(), f_->size.viewport))
-                       ? std::nullopt
-                       : std::optional<std::string>("Home did not fit the view");
-        });
+        press(SDLK_HOME, SDL_SCANCODE_HOME,
+              expect([this] { return whole_map_shown(); }, "Home did not fit the view"));
         phase_ = 1;
         return wait("the key events");
     }
@@ -460,7 +453,7 @@ Smoke::Verdict Smoke::check_right_drag_3d() {
             if (target.x == start_camera_.target.x && target.y == start_camera_.target.y) {
                 return "the right-drag did not move the target";
             }
-            const double expected = level_at(controls().map, finest_level(), {target.x, target.y});
+            const double expected = ground_at_target();
             return views().target_level_m == expected
                        ? std::nullopt
                        : std::optional<std::string>("the target's height is " +
@@ -476,14 +469,8 @@ Smoke::Verdict Smoke::check_right_drag_3d() {
 
 Smoke::Verdict Smoke::check_home_3d() {
     if (phase_ == 0) {
-        press(SDLK_HOME, SDL_SCANCODE_HOME, [this]() -> std::optional<std::string> {
-            ViewState expected = views();
-            fit_camera(expected, controls().map, f_->map, f_->size.viewport);
-            return same(views().camera, expected.camera) &&
-                           views().target_level_m == expected.target_level_m
-                       ? std::nullopt
-                       : std::optional<std::string>("Home did not fit the camera");
-        });
+        press(SDLK_HOME, SDL_SCANCODE_HOME,
+              expect([this] { return whole_map_shown(); }, "Home did not fit the camera"));
         phase_ = 1;
         return wait("the key events");
     }

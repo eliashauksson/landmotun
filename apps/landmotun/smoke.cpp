@@ -195,6 +195,11 @@ lm::CellIndex Smoke::target_cell() const {
     return lm::anchor_cell(f_->map.extent(), {target.x, target.y});
 }
 
+double Smoke::ground_at_target() const {
+    const lm::vec3& target = f_->views.camera.target;
+    return level_at(f_->controls.map, finest_level(), {target.x, target.y});
+}
+
 double Smoke::filled_at(lm::CellIndex cell) const {
     return f_->controls.map.water->fill.filled.at(cell.i, cell.j);
 }

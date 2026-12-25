@@ -45,9 +45,12 @@ void seat_target(ViewState& views, const lm::MapData& map);
 void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
                 lm::ViewportPx viewport);
 
+// Gives the views this camera, and seats its target if its place changed. Not else: a target
+// left where it was would follow a run.
+void move_camera(ViewState& views, const lm::OrbitCamera& moved, const lm::MapData& map);
+
 // Shows the same place at the same size in the other view (THE SWITCH, core/view3d.hpp);
-// nothing if mode is shown already. Fits the camera first if it has not been, and seats the
-// target if its place changed.
+// nothing if mode is shown already. Fits the camera first if it has not been.
 void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
                  const lm::MapRenderer& renderer, lm::ViewportPx viewport);
 

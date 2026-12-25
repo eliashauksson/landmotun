@@ -90,14 +90,15 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom, the buttons Processes and Help at the top right, and view controls and the probe in the left panel](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and a panel at the left with overlays and the probe](docs/images/app-3d.jpg)
 
 ### Controls
 
 | Input | Action |
 |---|---|
-| `V` | Switch between 2D and 3D |
-| `Home` | Fit the map to the window |
+| `V` | Switch between 2D and 3D. Both show the same place at the same size. |
+| `Home` | Show the whole map, in 2D or 3D. In 3D it also turns north up. |
+| `N` | Turn the 3D view so that you look north. Place, height and distance stay. |
 | `Space` | Play or pause, even when a button has the keyboard's focus. `Enter` presses that button. |
 | `.` (full stop) | Take one step. |
 | `+`, `-` | Play faster or slower, by one place in the pace list. |
@@ -116,9 +117,9 @@ Step size sets years per step from the next step. At a given pace, longer steps 
 
 Above the bar, success messages disappear after 4 seconds. Problems stay until dismissed with × or Esc. A refused step pauses play and brings advice.
 
-The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. Set **vertical exaggeration** to 1× for true scale or leave it at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. The line above the switch shows the current spacing. Turn it off to see just the simulation grid.
+The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. The button in the lower right corner says what is not to scale and opens the panel **3D look**. There, set the heights to 1× with **true scale** or leave them at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. The left panel shows the current spacing. Turn the detail off to see just the simulation grid.
 
-Under **look**, choose **accurate** for estimated river widths or **scenic** (the default) to see distant streams. Rivers grow wider and darker as tributaries join. The lower right corner flags scenic rivers and exaggerated heights. Screenshot names record them too (`-scenic`, `-ve2.0`). The [minimum scenic line width](#river-widths-and-channels) has no separate warning.
+In the same panel, choose the river width: **true** for estimated widths, or **wider from afar** (the default) to see distant streams. Rivers grow wider and darker as tributaries join. Screenshot names record what is not to scale: `-scenic` for wider rivers, `-ve2.0` for doubled heights. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
 
 ### Overlays
 
@@ -345,9 +346,9 @@ Flat river mouths can show ragged coasts, small square-cornered islands and even
 
 Estimated width in metres is `7.2 × √Q` for mean discharge `Q` in m³/s. [Real widths](docs/research/s46e-river-width.md) scatter by about a factor of 2 around this law. Below about 1 m³/s, which includes most rivers here, the estimate is an extrapolation.
 
-- **Accurate** tints a pixel in proportion to the fraction covered by a narrow stream. Most streams fade out at a distance.
-- **Scenic** uses the same width factor close up and up to 10× at a distance. It gives thin rivers a symbolic line of 1.5 to 3 pixels until the view exceeds 1.2 cells per pixel. Farther out even that line shrinks and can break up.
-- Both cap width at 3.6 cells (360 m for 100 m cells, reached in scenic at full enlargement from 25 m³/s). Width changes in steps between cells. The renderer paints water directly onto the terrain. The line has no water surface or depth of its own. A broad line can cover valley sides at their foot and obscure smaller rivers.
+- With **true**, a pixel is tinted in proportion to the fraction that a narrow stream covers. Most streams fade out at a distance.
+- With **wider from afar** (`scenic` in screenshot names), rivers have the same width close up and up to 10 times as much at a distance. Thin rivers get a symbolic line of 1.5 to 3 pixels until the view exceeds 1.2 cells per pixel. Farther out even that line shrinks and can break up.
+- Both cap width at 3.6 cells (360 m for 100 m cells, reached with **wider from afar** at full enlargement from 25 m³/s). Width changes in steps between cells. The renderer paints water directly onto the terrain. The line has no water surface or depth of its own. A broad line can cover valley sides at their foot and obscure smaller rivers.
 
 With detail on, nearby rivers draining at least 1 km² get channels along smoothed lines on dry ground. Discharge determines width and depth. The flat valley floor beside each channel matches the simulated bed height and stored floor width. Valley sides rise within 0.3 to 1 cell of its edge, farther out beside wide floors. Pale gravel patches appear where sediment occurs, fullest at 0.3 m or more.
 
@@ -357,7 +358,7 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 
 ![A river winds from side to side on a pale gravel floor about 125 m wide in a green valley.](docs/images/valley-floor.jpg)
 
-*The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with accurate river widths.*
+*The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with true river widths.*
 
 ### Older snapshots
 
@@ -397,7 +398,7 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 | 512² window stall per picture | 0.15 s | 0.02 s |
 | 4096² interval between pictures | 5.5 s | 4.8 s |
 
-At 4096² the step and water calculations dominate. For drawing alone in scenic mode on Intel Iris Xe at 4096² (1920 × 1200 pixels, on mains), two to five of eight measured cameras missed 60 frames per second (17 to 21 ms).
+At 4096² the step and water calculations dominate. For drawing alone with rivers wider from afar on Intel Iris Xe at 4096² (1920 × 1200 pixels, on mains), two to five of eight measured cameras missed 60 frames per second (17 to 21 ms).
 
 For the process definitions read the model cards on [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md) and [valley floors](docs/models/valley-floors.md).
 

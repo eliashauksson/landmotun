@@ -54,6 +54,10 @@ std::optional<Box> last_box(const Places& places, const char* name);
 // window's lower edge if it was not drawn in the last frame.
 float edge_above(const Places& places, const char* name);
 
+// The same for what stands below it: place_gap() below its lower edge, or the window's upper.
+float edge_below(const Places& places, const char* name);
+float right_edge();  // place_gap() from the window's
+
 // A fixed window that sizes itself to its content; width 0: as wide as that needs. Its
 // point pivot, from (0, 0) for the upper left corner to (1, 1), is put at at.
 void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width = 0.0f);

@@ -264,12 +264,10 @@ constexpr std::array table = {
                 "Turns the 3D view so that you look north. Place, height and distance stay. The "
                 "needle's red half points north. The 2D map always has north up."},
     SettingHelp{"view", "2D and 3D", "", control,
-                "Shows the same place at the same size from above as a map (2D) or as a "
-                "landscape (3D). Drag moves the map in 2D and turns the view in 3D, where the "
-                "right button moves it. The wheel zooms in both."},
+                "Both views show the same place at the same size. Drag to move the 2D map or to "
+                "turn the 3D view, which a right drag moves. The wheel zooms in both."},
     SettingHelp{"view", "whole map", "", control,
-                "Shows all of the map in the window. In 3D this also turns north up. The Home "
-                "key does the same."},
+                "Shows all of the map in the window. In 3D this also turns north up."},
     SettingHelp{"view", "vertical exaggeration", "times", control,
                 "3D view only: heights are drawn this many times taller. 1 is true scale. "
                 "It changes the picture, not the world.",
@@ -348,8 +346,8 @@ constexpr std::array table = {
                 "then. Save does not keep a change still waiting, and a new map drops it.",
                 "uplift and rain"},
     SettingHelp{"run", "look", "", control,
-                "Says what the 3D view does not draw to scale, and opens its settings: how tall "
-                "heights are drawn, how wide rivers are, and the ground between the cells.",
+                "Says what is not to scale in 3D. Click to change the heights, the rivers' width "
+                "and the detail between the cells.",
                 "3D look"},
     SettingHelp{"run", "help", "", control,
                 "What every control and setting does, with a search."},

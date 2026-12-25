@@ -43,10 +43,7 @@ Smoke::Verdict Smoke::check_detail_arrives() {
 
 Smoke::Verdict Smoke::check_low_eye() {
     if (phase_ == 0) {
-        queue(move_to(map_point()));
-        queue(button_step(SDL_BUTTON_LEFT, true));
-        queue(move_by(0.0f, to_lowest_px));
-        queue(button_step(SDL_BUTTON_LEFT, false));
+        queue_drag(SDL_BUTTON_LEFT, 0.0f, to_lowest_px);
         phase_ = 1;
         return wait("the events");
     }
@@ -131,10 +128,7 @@ Smoke::Verdict Smoke::check_detail_during_run() {
     const std::string picture = "picture " + std::to_string(detail_pictures_ + 1);
     switch (phase_) {
         case 0:
-            queue(move_to(map_point()));
-            queue(button_step(SDL_BUTTON_LEFT, true));
-            queue(move_by(0.0f, to_look_down_px));
-            queue(button_step(SDL_BUTTON_LEFT, false));
+            queue_drag(SDL_BUTTON_LEFT, 0.0f, to_look_down_px);
             phase_ = 1;
             return wait("the events");
         case 1: {

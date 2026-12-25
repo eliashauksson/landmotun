@@ -97,7 +97,7 @@ Smoke::Verdict Smoke::check_one_panel() {
             click_control(way.button);
             click_control((name + "/close").c_str());
             // The x is drawn in the panel that it closes, which is gone one frame later.
-            queue(move_by(1.0f, 0.0f, only(Panel::none, "the x of " + name)));
+            queue_frame(only(Panel::none, "the x of " + name));
             click_control(way.button);
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, only(Panel::none, "Esc on " + name));
         }
@@ -385,7 +385,7 @@ Smoke::Verdict Smoke::check_help_while_hidden() {
         // F1 is answered once the panels are drawn, so what it did shows one frame later.
         const auto press_f1 = [this](Seen after) {
             press(SDLK_F1, SDL_SCANCODE_F1);
-            queue(move_by(1.0f, 0.0f, std::move(after)));
+            queue_frame(std::move(after));
         };
         press_f1(shown(true, true, "F1"));
         press(SDLK_H, SDL_SCANCODE_H, shown(false, false, "H"));

@@ -38,6 +38,14 @@ void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer&
     views.target_level_m = level;
 }
 
+void move_camera(ViewState& views, const lm::OrbitCamera& moved, const lm::MapData& map) {
+    const lm::vec3 before = views.camera.target;
+    views.camera = moved;
+    if (moved.target.x != before.x || moved.target.y != before.y) {
+        seat_target(views, map);
+    }
+}
+
 void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
                  const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
     if (mode == views.mode) {
@@ -51,13 +59,10 @@ void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
         views.flat = lm::flat_from_orbit(views.camera, viewport);
         return;
     }
-    const lm::vec3 before = views.camera.target;
-    views.camera = lm::orbit_from_flat(views.camera, views.flat,
-                                       lm::shown_extent(renderer.extent()), viewport);
-    // Not for a target left where it was, which would then follow a run.
-    if (views.camera.target != before) {
-        seat_target(views, map);
-    }
+    move_camera(views,
+                lm::orbit_from_flat(views.camera, views.flat,
+                                    lm::shown_extent(renderer.extent()), viewport),
+                map);
 }
 
 void north_up(ViewState& views) {

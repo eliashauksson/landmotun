@@ -11,8 +11,6 @@
 
 namespace {
 
-constexpr float wheel_to_limit = 200.0f;  // notches: more than any zoom range has
-
 bool nearly(double value, double expected) {
     return std::abs(value - expected) <= 1e-12 * std::abs(expected);
 }
@@ -22,34 +20,22 @@ bool nearly(const lm::View2D& a, const lm::View2D& b) {
            nearly(a.metres_per_pixel, b.metres_per_pixel);
 }
 
-bool same_place(const lm::OrbitCamera& a, const lm::OrbitCamera& b) {
-    return a.target.x == b.target.x && a.target.y == b.target.y;
-}
-
 }  // namespace
 
 void Smoke::queue_drag(std::uint8_t button, float dx, float dy, Seen after) {
     queue(move_to(map_point()));
     queue(button_step(button, true));
     queue(move_by(dx, dy));
-    queue(move_by(dx, dy));
     queue(button_step(button, false, std::move(after)));
 }
 
 bool Smoke::whole_map_shown() const {
     if (views().mode == ViewMode::map_2d) {
-        const lm::View2D fitted = lm::fit_view(f_->map.extent(), f_->size.viewport);
-        const lm::View2D& flat = views().flat;
-        return flat.centre_x == fitted.centre_x && flat.centre_y == fitted.centre_y &&
-               flat.metres_per_pixel == fitted.metres_per_pixel;
+        return same(views().flat, lm::fit_view(f_->map.extent(), f_->size.viewport));
     }
     ViewState fitted = views();
     fit_camera(fitted, controls().map, f_->map, f_->size.viewport);
-    const lm::OrbitCamera& camera = views().camera;
-    return same_place(camera, fitted.camera) && camera.azimuth_deg == fitted.camera.azimuth_deg &&
-           camera.elevation_deg == fitted.camera.elevation_deg &&
-           camera.distance_m == fitted.camera.distance_m &&
-           views().target_level_m == fitted.target_level_m;
+    return same(views().camera, fitted.camera) && views().target_level_m == fitted.target_level_m;
 }
 
 // Starts and ends with the whole map in 2D. The camera has not been fitted before.
@@ -58,7 +44,7 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
         return pass("from " + num(start_flat_.metres_per_pixel) + " m per pixel, and from " +
                     num(start_camera_.distance_m) + " m away");
     }
-    queue_drag(SDL_BUTTON_LEFT, -30.0f, 10.0f);
+    queue_drag(SDL_BUTTON_LEFT, -60.0f, 20.0f);
     queue(wheel_step(3.0f, [this]() -> std::optional<std::string> {
         start_flat_ = views().flat;
         const lm::View2D fitted = lm::fit_view(f_->map.extent(), f_->size.viewport);
@@ -76,7 +62,7 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
                           f_->size.viewport);
                       const lm::OrbitCamera& camera = views().camera;
                       return views().mode == ViewMode::terrain_3d &&
-                             same_place(camera, expected) &&
+                             same_ground_position(camera.target, expected.target) &&
                              camera.distance_m == expected.distance_m &&
                              camera.azimuth_deg == expected.azimuth_deg &&
                              camera.elevation_deg == expected.elevation_deg;
@@ -98,7 +84,7 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
           }, "V did not show the closest 3D view's place at its size"));
     press(SDLK_V, SDL_SCANCODE_V, expect([this] {
               return views().mode == ViewMode::terrain_3d &&
-                     same_place(views().camera, start_camera_) &&
+                     same_ground_position(views().camera.target, start_camera_.target) &&
                      nearly(views().camera.distance_m, start_camera_.distance_m);
           }, "V did not bring back the closest 3D view"));
     click_control("view/2D", expect([this] { return views().mode == ViewMode::map_2d; },
@@ -110,10 +96,6 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
 
 // In 3D, with the target on land that rises.
 Smoke::Verdict Smoke::check_target_level_at_switch() {
-    const auto ground = [this] {
-        const lm::vec3& target = views().camera.target;
-        return level_at(controls().map, finest_level(), {target.x, target.y});
-    };
     const auto shows = [this](ViewMode mode) {
         return views().mode == mode && controls().run.status.playing;
     };
@@ -132,7 +114,7 @@ Smoke::Verdict Smoke::check_target_level_at_switch() {
         }
         case 1: {
             if (!controls().run.status.playing || shown_steps() == baseline_steps_ ||
-                ground() == kept_value_) {
+                ground_at_target() == kept_value_) {
                 return wait("a picture with other ground under the target");
             }
             const auto keeps_level = [this, shows](ViewMode mode) {
@@ -143,11 +125,11 @@ Smoke::Verdict Smoke::check_target_level_at_switch() {
             press(SDLK_V, SDL_SCANCODE_V, keeps_level(ViewMode::map_2d));
             press(SDLK_V, SDL_SCANCODE_V, keeps_level(ViewMode::terrain_3d));
             press(SDLK_V, SDL_SCANCODE_V);
-            queue_drag(SDL_BUTTON_LEFT, -30.0f, 10.0f);
-            press(SDLK_V, SDL_SCANCODE_V, expect([this, shows, ground] {
+            queue_drag(SDL_BUTTON_LEFT, -60.0f, 20.0f);
+            press(SDLK_V, SDL_SCANCODE_V, expect([this, shows] {
                       return shows(ViewMode::terrain_3d) &&
-                             !same_place(views().camera, start_camera_) &&
-                             views().target_level_m == ground();
+                             !same_ground_position(views().camera.target, start_camera_.target) &&
+                             views().target_level_m == ground_at_target();
                   }, "after a pan in 2D the target's height is not the ground's at its place"));
             phase_ = 2;
             return wait("the events");
@@ -170,7 +152,7 @@ Smoke::Verdict Smoke::check_north_up() {
         return pass("by N and by the compass, from azimuth " + num(start_camera_.azimuth_deg));
     }
     const auto turn = [this] {
-        queue_drag(SDL_BUTTON_LEFT, 40.0f, 10.0f, expect([this] {
+        queue_drag(SDL_BUTTON_LEFT, 80.0f, 20.0f, expect([this] {
                        start_camera_ = views().camera;
                        kept_value_ = views().target_level_m;
                        return start_camera_.azimuth_deg != 0.0;
@@ -179,7 +161,7 @@ Smoke::Verdict Smoke::check_north_up() {
     const auto only_turned = [this](const std::string& what) {
         return expect([this] {
             const lm::OrbitCamera& camera = views().camera;
-            return camera.azimuth_deg == 0.0 && same_place(camera, start_camera_) &&
+            return camera.azimuth_deg == 0.0 && same_ground_position(camera.target, start_camera_.target) &&
                    camera.distance_m == start_camera_.distance_m &&
                    camera.elevation_deg == start_camera_.elevation_deg &&
                    views().target_level_m == kept_value_;
@@ -201,7 +183,7 @@ Smoke::Verdict Smoke::check_whole_map() {
     for (const bool flat : {true, false}) {
         const std::string where = flat ? " in 2D" : " in 3D";
         const auto pan = [this, flat] {
-            queue_drag(flat ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT, -30.0f, 10.0f,
+            queue_drag(flat ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT, -60.0f, 20.0f,
                        expect([this] { return !whole_map_shown(); },
                               "the drag did not move the view; the script is void"));
         };
@@ -230,7 +212,7 @@ Smoke::Verdict Smoke::check_corner_button() {
     ViewState& view = views();
     const auto click_and_wait = [this](const char* control, Seen after) {
         click_control(control);
-        queue(move_by(1.0f, 0.0f, std::move(after)));
+        queue_frame(std::move(after));
     };
     const auto says = [this, &state](std::string text) {
         return expect([this, &state, text] { return drawn("notice") && state.corner_text == text; },
@@ -241,9 +223,9 @@ Smoke::Verdict Smoke::check_corner_button() {
             previous_overlay_ = f_->map.overlay();
             f_->map.set_overlay(lm::Overlay::rivers);
             view.look = lm::Look::scenic;
-            kept_value_ = view.exaggeration = 2.0;
-            queue(move_by(1.0f, 0.0f));
-            queue(move_by(1.0f, 0.0f, says("heights 2x, rivers wider")));
+            view.exaggeration = 2.0;
+            queue_frame();
+            queue_frame(says("heights 2x, rivers wider"));
             click_and_wait("notice/look", expect([this, &state] {
                                return state.open_panel == Panel::look && drawn("look");
                            }, "the corner button did not open the 3D look"));
@@ -272,13 +254,13 @@ Smoke::Verdict Smoke::check_corner_button() {
             return wait("the clicks");
         case 1:
             f_->map.set_overlay(lm::Overlay::off);  // and with it the rivers
-            queue(move_by(1.0f, 0.0f));
-            queue(move_by(1.0f, 0.0f, says("true to scale")));
+            queue_frame();
+            queue_frame(says("true to scale"));
             phase_ = 2;
             return wait("frames without rivers");
         case 2:
             f_->map.set_overlay(previous_overlay_);
-            view.exaggeration = kept_value_;
+            view.exaggeration = 2.0;
             press(SDLK_H, SDL_SCANCODE_H, expect([this, &state] {
                       return drawn("notice") && !drawn("notice/look") && !drawn("look") &&
                              state.corner_text.starts_with("heights 2x");

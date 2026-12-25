@@ -66,7 +66,8 @@ void detail_rows(ControlsState& state, ViewState& views) {
     mark(state.places, "look/detail");
     explain("view", "detail");
     ImGui::PushTextWrapPos(0.0f);  // at the window's edge
-    ImGui::TextDisabled("Made-up ground below %s m, seen close up. Off is fastest while playing.",
+    ImGui::TextDisabled("Up close, the app fills in the ground with made-up details smaller than %s m. Turn "
+                        "this off for the fastest playback.",
                         lm::number_text(state.map.elevation.dx()).c_str());
     ImGui::PopTextWrapPos();
 }
@@ -94,9 +95,7 @@ void corner_button(ControlsState& state, const ViewState& views) {
         return;
     }
     state.corner_text = lm::scale_text(views.exaggeration, views.drawn.rivers);
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const ImVec2 low_right(window->WorkPos.x + window->WorkSize.x - place_gap(),
-                           edge_above(state.places, "bar"));
+    const ImVec2 low_right(right_edge(), edge_above(state.places, "bar"));
     if (state.hidden) {
         text_alone(state.places, state.corner_text.c_str(), low_right);
         return;

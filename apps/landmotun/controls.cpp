@@ -277,13 +277,12 @@ void info_section(lm::MapRenderer& renderer, const lm::MapData& map, const ViewS
     if (views.mode == ViewMode::map_2d) {
         ImGui::Text("%.4g m per pixel", views.flat.metres_per_pixel);
         water_rows(renderer, map);
-        drainage_rows(renderer, views.mode);
-        return;
+    } else {
+        const lm::OrbitCamera& camera = views.camera;
+        ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
+                    camera.elevation_deg, camera.distance_m / 1000.0);
+        ground_lines(views, renderer, viewport);
     }
-    const lm::OrbitCamera& camera = views.camera;
-    ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
-                camera.elevation_deg, camera.distance_m / 1000.0);
-    ground_lines(views, renderer, viewport);
     drainage_rows(renderer, views.mode);
 }
 

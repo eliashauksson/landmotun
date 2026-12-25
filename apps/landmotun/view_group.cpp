@@ -1,7 +1,6 @@
 #include "view_group.hpp"
 
 #include <algorithm>
-#include <array>
 
 #include <imgui.h>
 
@@ -10,7 +9,6 @@
 #include "help.hpp"
 #include "places.hpp"
 #include "view_camera.hpp"
-#include "view_input.hpp"
 
 namespace {
 
@@ -21,8 +19,6 @@ constexpr float needle_half_width = 0.2f;
 
 constexpr ImVec4 north_colour = rgb(224, 86, 75);
 constexpr ImVec4 south_colour = rgb(210, 218, 228);
-
-constexpr std::array whole_map_lines{"whole", "map"};
 
 // A round button in the middle of a column this wide, whose needle points north.
 bool compass(double azimuth_deg, float column) {
@@ -54,32 +50,11 @@ bool compass(double azimuth_deg, float column) {
     return pressed;
 }
 
-// Dear ImGui would not put the shorter line in the middle.
-bool whole_map_button(float width) {
-    const float line = ImGui::GetFontSize();
-    const float pad = ImGui::GetStyle().FramePadding.y;
-    const float lines = static_cast<float>(whole_map_lines.size());
-    const bool pressed = ImGui::Button("##whole map", ImVec2(width, lines * line + 2.0f * pad));
-    ImVec2 at = ImGui::GetItemRectMin();
-    const float left = at.x;
-    at.y += pad;
-    for (const char* text : whole_map_lines) {
-        at.x = left + 0.5f * (width - ImGui::CalcTextSize(text).x);
-        ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), text);
-        at.y += line;
-    }
-    return pressed;
-}
-
 }  // namespace
 
 void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
-                lm::ViewportPx viewport, ViewDrags& drags) {
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const std::optional<Box> top = last_box(state.places, "top");
-    begin_place("view",
-                ImVec2(window->WorkPos.x + window->WorkSize.x - place_gap(),
-                       (top ? top->max.y : window->WorkPos.y) + place_gap()),
+                lm::ViewportPx viewport) {
+    begin_place("view", ImVec2(right_edge(), edge_below(state.places, "top")),
                 ImVec2(1.0f, 0.0f));
     const bool flat = views.mode == ViewMode::map_2d;
     const ImVec2 mode_size(std::max(small_button_width("2D"), small_button_width("3D")), 0.0f);
@@ -97,7 +72,6 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
     const auto mode_button = [&](const char* label, const char* place, ViewMode mode) {
         if (lit_button(label, views.mode == mode, mode_size)) {
             switch_view(views, mode, state.map, map, viewport);
-            drags = {};
         }
         mark(state.places, place);
         explain("view", "2D and 3D", "V");
@@ -106,7 +80,8 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
     ImGui::SameLine(0.0f, between);
     mode_button("3D", "view/3D", ViewMode::terrain_3d);
 
-    if (whole_map_button(column)) {
+    // The space puts the shorter word in the middle: every letter has the same width.
+    if (ImGui::Button("whole\n map", ImVec2(column, 0.0f))) {
         whole_map(views, state.map, map, viewport);
     }
     mark(state.places, "view/whole map");

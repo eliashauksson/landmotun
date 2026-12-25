@@ -74,6 +74,16 @@ float edge_above(const Places& places, const char* name) {
     return (box ? box->min.y : window->WorkPos.y + window->WorkSize.y) - place_gap();
 }
 
+float edge_below(const Places& places, const char* name) {
+    const std::optional<Box> box = last_box(places, name);
+    return (box ? box->max.y : ImGui::GetMainViewport()->WorkPos.y) + place_gap();
+}
+
+float right_edge() {
+    const ImGuiViewport* window = ImGui::GetMainViewport();
+    return window->WorkPos.x + window->WorkSize.x - place_gap();
+}
+
 void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width) {
     ImGui::SetNextWindowPos(at, ImGuiCond_Always, pivot);
     if (width > 0.0f) {

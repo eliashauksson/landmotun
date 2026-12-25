@@ -44,6 +44,10 @@ bool update_drag(bool& dragging, ImGuiMouseButton button) {
     return dragging && !pressed;
 }
 
+bool pressed_outside_text(ImGuiKey key) {
+    return !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(key, false);
+}
+
 // The mouse on the 2D map.
 void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const FrameSize& frame,
                       bool& dragging) {
@@ -72,13 +76,9 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
         lm::orbit_by_pixels(views.camera, viewport, dx, dy);
     }
     if (update_drag(drags.pan, ImGuiMouseButton_Right)) {
-        const auto before = views.camera.target;
-        lm::pan_orbit(views.camera, lm::shown_extent(map.extent()), viewport, dx, dy);
-        // Not for a button held still or pushing against the map's edge, where
-        // the target would follow a run.
-        if (views.camera.target != before) {
-            seat_target(views, state.map);
-        }
+        lm::OrbitCamera panned = views.camera;
+        lm::pan_orbit(panned, lm::shown_extent(map.extent()), viewport, dx, dy);
+        move_camera(views, panned, state.map);
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         lm::zoom_orbit(views.camera, camera_limits(views, map, viewport),
@@ -141,8 +141,8 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
     }
 }
 
-void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
-                 const lm::MapRenderer& map, lm::ViewportPx viewport, const std::string& typed) {
+void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
+                 lm::ViewportPx viewport, const std::string& typed) {
     // A shortcut takes the key from a button that has the keyboard's focus, which Space
     // would press too. In a text field it does not fire.
     if (ImGui::Shortcut(ImGuiKey_Space, ImGuiInputFlags_RouteGlobal)) {
@@ -152,22 +152,21 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
         state.hidden = !state.hidden;
     }
     handle_typed(state, typed);
-    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+    if (pressed_outside_text(ImGuiKey_Escape)) {
         handle_escape(state);
     }
-    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_V, false)) {
+    if (pressed_outside_text(ImGuiKey_V)) {
         switch_view(views,
                     views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d,
                     state.map, map, viewport);
-        drags = {};
     }
-    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_N, false)) {
+    if (pressed_outside_text(ImGuiKey_N)) {
         north_up(views);
     }
-    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Home, false)) {
+    if (pressed_outside_text(ImGuiKey_Home)) {
         whole_map(views, state.map, map, viewport);
     }
-    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
+    if (pressed_outside_text(ImGuiKey_F12)) {
         state.screenshot_requested = true;
     }
     // F1 types nothing, so it also works from the help's search box.

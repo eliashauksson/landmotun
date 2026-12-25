@@ -58,6 +58,15 @@ struct SmokeFrame {
     FrameSize size;
 };
 
+// More notches than any zoom range has: 1.1 to this power is above 10^8.
+inline constexpr float wheel_to_limit = 200.0f;
+
+bool same(const lm::View2D& a, const lm::View2D& b);
+bool same(const lm::OrbitCamera& a, const lm::OrbitCamera& b);
+// Where a target is on the map. Its height is left out: it follows the ground the target was
+// last seated on, which has checks of its own.
+bool same_ground_position(const lm::vec3& a, const lm::vec3& b);
+
 class Smoke {
 public:
     // Empties and creates folder, which must be out/smoke, and points the
@@ -104,6 +113,8 @@ private:
     // The cell under the 3D camera's target, and the filled height of a cell.
     lm::CellIndex target_cell() const;
     double filled_at(lm::CellIndex cell) const;
+    // The height under that target, of the finest ground there is.
+    double ground_at_target() const;
     // Of the ground between this map's cells.
     int finest_level() const;
 
@@ -164,6 +175,8 @@ private:
     // Fails, naming what was done, unless the path field holds expected.
     Seen path_is(std::string expected, const char* after);
     Step move_by(float dx, float dy, Seen seen = {});
+    // Lets one more frame be drawn, for what shows one frame after its event.
+    void queue_frame(Seen after = {}) { queue(move_by(1.0f, 0.0f, std::move(after))); }
     Step button_step(std::uint8_t button, bool down, Seen seen = {});
     Step wheel_step(float y, Seen seen);
     // Queues a drag on the map in two moves of (dx, dy).

@@ -67,14 +67,12 @@ ImVec2 button_size(std::span<const ColouredLine> lines) {
 void begin_panel(ControlsState& state, const PanelForm& form) {
     const float font = ImGui::GetFontSize();
     const ImGuiViewport* window = ImGui::GetMainViewport();
-    const std::optional<Box> top = last_box(state.places, "top");
-    const float upper = (top ? top->max.y : window->WorkPos.y) + place_gap();
+    const float upper = edge_below(state.places, "top");
     const float lower =
         edge_above(state.places, last_box(state.places, "notice") ? "notice" : "bar");
     const float room = std::max(lower - upper, least_height * font);
     const std::optional<Box> view = last_box(state.places, "view");
-    const float right =
-        (view ? view->min.x : window->WorkPos.x + window->WorkSize.x) - place_gap();
+    const float right = view ? view->min.x - place_gap() : right_edge();
     const float width = std::min(form.width * font, right - window->WorkPos.x - place_gap());
     ImGui::SetNextWindowPos(ImVec2(right, form.stands ? lower : upper), ImGuiCond_Always,
                             ImVec2(1.0f, form.stands ? 1.0f : 0.0f));
@@ -129,10 +127,8 @@ void panel_button(ControlsState& state, Panel panel, const char* place,
 }
 
 void top_buttons(ControlsState& state) {
-    const ImGuiViewport* window = ImGui::GetMainViewport();
     begin_place("top",
-                ImVec2(window->WorkPos.x + window->WorkSize.x - place_gap(),
-                       window->WorkPos.y + place_gap()),
+                ImVec2(right_edge(), ImGui::GetMainViewport()->WorkPos.y + place_gap()),
                 ImVec2(1.0f, 0.0f));
     std::array<ColouredLine, 1> label{{{{"Processes", ImGui::GetStyleColorVec4(ImGuiCol_Text)}}}};
     if (const std::size_t changed = changed_processes(state); changed > 0) {

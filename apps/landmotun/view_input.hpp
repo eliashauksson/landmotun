@@ -36,10 +36,10 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 // controls), Esc (closes one thing), V (2D/3D), N (north up), Home (whole map), F12
 // (screenshot) and F1 (settings help). typed: the characters of note_typed_key since the last
 // frame, in their order.
-void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
-                 const lm::MapRenderer& map, lm::ViewportPx viewport, const std::string& typed);
+void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
+                 lm::ViewportPx viewport, const std::string& typed);
 
-// The mouse on the view shown. Returns the world point under the mouse, or nothing
+// The mouse on the view shown; ends the drags of the other. Returns the world point under the mouse, or nothing
 // if the mouse is not over the 2D map.
 std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& drags,
                                                 const ControlsState& state,

@@ -144,14 +144,14 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         seat_target(views, controls.map);
     }
     take_picked_file(controls);
-    handle_keys(controls, views, drags, map, frame.viewport, typed);
+    handle_keys(controls, views, map, frame.viewport, typed);
     const std::optional<lm::WorldPoint> pointer =
         handle_view_input(views, drags, controls, map, frame);
     if (!controls.hidden) {
         controls_panel(controls, map, views, frame.viewport, pointer);
         bar(controls);
         top_buttons(controls);
-        view_group(controls, views, map, frame.viewport, drags);
+        view_group(controls, views, map, frame.viewport);
         open_panel(controls, views);
     }
     show_wanted_help(controls);
