@@ -146,6 +146,7 @@ TEST_CASE("settings help has one complete entry per setting") {
     CHECK(lm::find_setting_help("run", "pace") != nullptr);
     CHECK(lm::find_setting_help("run", "step size") != nullptr);
     CHECK(lm::find_setting_help("run", "processes") != nullptr);
+    CHECK(lm::find_setting_help("run", "help") != nullptr);
     REQUIRE(lm::find_setting_help("run", "forcing") != nullptr);
     CHECK(lm::find_setting_help("run", "forcing")->name == "uplift and rain");
     CHECK(lm::find_setting_help("uplift", "rate_m_per_yr")->name == "uplift");

@@ -231,3 +231,11 @@ From the code reviews (Codex ten points, five of them fixed; `/code-review` one,
 - The review's slider case (a refused value of a main slider would lose its reason): no value of a main slider can be refused, as only cut sediment and the two floor rates can clash with another value.
 
 `tools/codex-review.sh` takes `REVIEW_BASE`, the branch of the step below, so that Codex reads one step and not all since `main`. It has 7 checks of its own in `tools/codex-review-test.sh`.
+
+From the `reviewer` (nine points, seven of them acted on):
+
+- Some values are refused only beside another one: cut sediment 0 beside a gravel shield. When that other value changes, a refusal that no longer holds is forgotten (`drop_outdated_refusals`); before, its reason stayed and the same value could not be entered again. A loaded world's settings forget all refusals (its second look; no check of its own).
+- A value changed in the frame in which Space starts a run now reaches that run: `play_with` notes at once that it plays, as Pause does.
+- The two explanations in "Uplift and rain" and the two pieces of advice on refused steps have the wording that came from Codex and Claude's corrections, not the plan's.
+- `docs/plans/ui-refactor-draft.md` changed on this branch because the user asked, during this step, for the ground's colours in 3D.
+- Not changed: the two points on the slider's check and the list's check above.
