@@ -202,6 +202,10 @@ private:
     void queue_not_pinning(ImVec2 pinned);
     // Queues this many notches of the wheel; false if there is no ground under the mouse.
     bool queue_notches(int count);
+    // Slides the target along the line of sight to 9/10 of the way to the ground in the middle of
+    // the screen, as a zoom can leave it, and gives that ground. Nothing without any, or if no
+    // zoom came before.
+    std::optional<lm::vec3> hang_target();
     // Whether the view shown is the fitted one.
     bool whole_map_shown(ViewMode mode) const;
     Seen pan_flat_by_seen_motion();
@@ -269,6 +273,8 @@ private:
     Verdict check_drag_3d();
     Verdict check_wheel_3d();
     Verdict check_drag_after_wheel();
+    Verdict check_turn_after_wheel();
+    Verdict check_card_over_notice();
     Verdict check_closest_3d();
     Verdict check_detail_arrives();
     Verdict check_low_eye();
@@ -338,6 +344,8 @@ private:
     lm::vec2 spot_pixel_;
     double over_ground_m_ = 0.0;
     std::string kept_text_;
+    std::deque<std::string> kept_messages_;
+    float kept_width_ = 0.0f;  // of the window
     // The edge drag.
     float edge_sign_ = 1.0f;
     int edge_moves_ = 0;

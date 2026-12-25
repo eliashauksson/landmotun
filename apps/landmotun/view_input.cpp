@@ -34,21 +34,20 @@ Followed follow(Press& press, ImGuiMouseButton button, const FrameSize& frame) {
         return {};
     }
     Followed result;
+    // Before the release: its frame can also have the last of the movement.
+    if (ImGui::IsMousePosValid()) {
+        const float dx = io.MousePos.x - press.followed.x;
+        const float dy = io.MousePos.y - press.followed.y;
+        press.moved = press.moved || std::hypot(dx, dy) >= drag_starts_px;
+        if (press.moved) {
+            press.followed = io.MousePos;
+            result.dx = static_cast<double>(dx) * frame.pixels_per_unit_x;
+            result.dy = -static_cast<double>(dy) * frame.pixels_per_unit_y;
+        }
+    }
     if (!ImGui::IsMouseDown(button)) {
         press.down = false;
         result.clicked = !press.moved;
-        return result;
-    }
-    if (!ImGui::IsMousePosValid()) {
-        return result;
-    }
-    const float dx = io.MousePos.x - press.followed.x;
-    const float dy = io.MousePos.y - press.followed.y;
-    press.moved = press.moved || std::hypot(dx, dy) >= drag_starts_px;
-    if (press.moved) {
-        press.followed = io.MousePos;
-        result.dx = static_cast<double>(dx) * frame.pixels_per_unit_x;
-        result.dy = -static_cast<double>(dy) * frame.pixels_per_unit_y;
     }
     return result;
 }
@@ -87,9 +86,11 @@ void handle_map_input(lm::View2D& view, ControlsState& state, const lm::MapExten
 void turn_wheel(ViewState& views, const lm::MapData& data, const lm::MapRenderer& map,
                 lm::ViewportPx viewport, lm::vec2 mouse, float steps,
                 std::optional<WheelSpot>& wheel) {
-    if (!wheel || wheel->mouse != mouse || wheel->camera != seated_camera(views)) {
+    if (!wheel || wheel->mouse != mouse || wheel->viewport != viewport ||
+        wheel->camera != seated_camera(views)) {
         wheel = WheelSpot{.spot = spot_at(views, data, map, viewport, mouse.x, mouse.y),
                           .mouse = mouse,
+                          .viewport = viewport,
                           .camera = {}};
     }
     zoom_view(views, data, map, viewport,

@@ -95,6 +95,8 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a pin behind a hill", &Smoke::check_pin_behind_hill},
         {"3D wheel zooms to the mouse", &Smoke::check_wheel_3d},
         {"a drag after the wheel", &Smoke::check_drag_after_wheel},
+        {"a turn after the wheel", &Smoke::check_turn_after_wheel},
+        {"the card stays above the notice", &Smoke::check_card_over_notice},
         {"3D wheel zooms to the closest distance", &Smoke::check_closest_3d},
         {"detail reaches the finest level", &Smoke::check_detail_arrives},
         {"the eye stays above the ground", &Smoke::check_low_eye},

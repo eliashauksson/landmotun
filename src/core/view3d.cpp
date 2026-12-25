@@ -68,12 +68,15 @@ constexpr double hidden_from_cells = 1.5;
 constexpr double hidden_step_cells = 0.5;
 
 // Moves the target to this point, or to the nearest one between the first and last cell
-// centres of map. Its height stays.
+// centres of map. A target that is beside them already may stay there, but goes no further
+// out. Its height stays.
 void put_target(OrbitCamera& camera, const MapExtent& map, WorldPoint at) {
-    camera.target.x = std::clamp(at.x, map.origin_x + 0.5 * map.dx,
-                                 map.origin_x + width_m(map) - 0.5 * map.dx);
-    camera.target.y = std::clamp(at.y, map.origin_y + 0.5 * map.dx,
-                                 map.origin_y + height_m(map) - 0.5 * map.dx);
+    const auto within = [&map](double wanted, double now, double origin, double size) {
+        return std::clamp(wanted, std::min(origin + 0.5 * map.dx, now),
+                          std::max(origin + size - 0.5 * map.dx, now));
+    };
+    camera.target.x = within(at.x, camera.target.x, map.origin_x, width_m(map));
+    camera.target.y = within(at.y, camera.target.y, map.origin_y, height_m(map));
 }
 
 }  // namespace

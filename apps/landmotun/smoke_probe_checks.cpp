@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <deque>
 #include <optional>
 #include <string>
 #include <utility>
@@ -77,6 +78,22 @@ void Smoke::queue_not_pinning(ImVec2 pinned) {
     queue(button_step(SDL_BUTTON_LEFT, true));
     queue(move_by(-short_drag_px, 0.0f));
     queue(button_step(SDL_BUTTON_LEFT, false, pin_kept("a drag moved the pin")));
+    // A quick one, whose movement comes in the frame of its release.
+    const SDL_Event moved = move_by(-short_drag_px, 0.0f).event;
+    queue(button_step(SDL_BUTTON_LEFT, true, [this, moved]() -> std::optional<std::string> {
+        start_flat_ = views().flat;
+        start_camera_ = views().camera;
+        SDL_Event event = moved;
+        return SDL_PushEvent(&event) ? std::nullopt
+                                     : std::optional<std::string>("SDL_PushEvent failed");
+    }));
+    queue(button_step(SDL_BUTTON_LEFT, false, [this]() -> std::optional<std::string> {
+        const bool stood = views().mode == ViewMode::map_2d
+                               ? same(views().flat, start_flat_)
+                               : views().camera.azimuth_deg == start_camera_.azimuth_deg;
+        return stood ? "a quick drag did not move the view"
+                     : pin_kept("a quick drag moved the pin")();
+    }));
     click_control("view/north", pin_kept("a click on a button moved the pin"));
 }
 
@@ -224,12 +241,23 @@ Smoke::Verdict Smoke::check_numbers_key() {
         phase_ = 1;
         return wait("the keys");
     }
-    const std::size_t messages = controls().messages.size();
-    if (messages != 3) {
-        return fail(std::to_string(messages) + " messages are kept, not the last 3 outcomes");
+    const std::deque<std::string>& messages = controls().messages;
+    if (phase_ == 1) {
+        kept_messages_ = messages;
+        if (kept_messages_.size() != 3) {
+            return fail(std::to_string(kept_messages_.size()) + " messages are kept, not 3");
+        }
+        run_action(controls(), "Smoke", [] { return std::string("a fourth outcome"); });
+        phase_ = 2;
+        return wait("the outcome");
     }
-    return pass("the last message: " +
-                controls().messages.back().substr(0, controls().messages.back().find('\n')));
+    kept_messages_.pop_front();
+    kept_messages_.push_back("a fourth outcome");
+    if (messages != kept_messages_) {
+        return fail("the messages kept are not the last 3 outcomes");
+    }
+    return pass("the newest before the script's own: " +
+                messages[1].substr(0, messages[1].find('\n')));
 }
 
 // ---- 3D --------------------------------------------------------------------
@@ -247,6 +275,10 @@ Smoke::Verdict Smoke::check_pin_3d() {
             return pin_kept("a click beside the ground moved the pin")();
         });
         queue_not_pinning(land_point());
+        press(SDLK_H, SDL_SCANCODE_H);
+        click({land_point().x + 60.0f, land_point().y}, false,
+              pin_kept("a click while hidden moved the pin"));
+        press(SDLK_H, SDL_SCANCODE_H);
         phase_ = 1;
         return wait("the events");
     }
@@ -357,18 +389,31 @@ Smoke::Verdict Smoke::check_wheel_3d() {
                 " km away, at its pixel");
 }
 
+std::optional<lm::vec3> Smoke::hang_target() {
+    const lm::ViewportPx viewport = f_->size.viewport;
+    const std::optional<lm::vec3> middle =
+        spot_at(views(), controls().map, f_->map, viewport, 0.5 * viewport.width,
+                0.5 * viewport.height);
+    if (!middle || !views().zoomed) {
+        return std::nullopt;
+    }
+    lm::OrbitCamera& camera = views().camera;
+    lm::set_target_depth(camera, 0.9 * lm::length(*middle - lm::eye_position(camera)));
+    views().target_level_m = camera.target.z / views().exaggeration;
+    return middle;
+}
+
 // After the wheel's check: the target hangs beside the ground until the first drag. The wheel
-// then zooms to what is under the mouse now, also when only the mouse has moved.
+// then zooms to what is under the mouse now, also when only the mouse has moved or the window
+// has another width.
 Smoke::Verdict Smoke::check_drag_after_wheel() {
     if (phase_ == 0) {
         const lm::ViewportPx viewport = f_->size.viewport;
         spot_pixel_ = *lm::pixel_of(views().camera, viewport, spot_);
         // The drag first brings the target to the ground in the middle, and then pans it.
-        const std::optional<lm::vec3> middle =
-            spot_at(views(), controls().map, f_->map, viewport, 0.5 * viewport.width,
-                    0.5 * viewport.height);
-        if (!middle || lm::length(*middle - views().camera.target) < 1.0) {
-            return fail("the wheel left the target on the ground; the script is void");
+        const std::optional<lm::vec3> middle = hang_target();
+        if (!middle) {
+            return fail("no zoom came before, or no ground is in the middle; the script is void");
         }
         start_camera_ = views().camera;
         lm::set_target_depth(start_camera_,
@@ -419,5 +464,89 @@ Smoke::Verdict Smoke::check_drag_after_wheel() {
         phase_ = 3;
         return wait("the pointer");
     }
+    if (phase_ == 4 || phase_ == 6) {
+        kept_width_ = window_size().x;
+        const float by = phase_ == 4 ? -200.0f : 200.0f;
+        if (!SDL_SetWindowSize(f_->window, static_cast<int>(kept_width_ + by),
+                               static_cast<int>(window_size().y))) {
+            return fail(std::string("SDL_SetWindowSize failed: ") + SDL_GetError());
+        }
+        ++phase_;
+        return wait("the window's size");
+    }
+    if (window_size().x == kept_width_) {
+        return wait("the window's size");
+    }
+    if (phase_ == 5) {
+        if (!queue_notches(1)) {
+            return fail("no ground is under the mouse; the script is void");
+        }
+        phase_ = 6;
+        return wait("the wheel");
+    }
     return pass("the target was " + num(over_ground_m_) + " m over the ground");
+}
+
+// After the check above. A turn goes round the ground in the middle of the screen, also when the
+// wheel has left the target beside it. The wheel then zooms to what is under the mouse now,
+// though only the camera has moved.
+Smoke::Verdict Smoke::check_turn_after_wheel() {
+    if (phase_ == 0 || phase_ == 2 || phase_ == 4) {
+        if (!queue_notches(1)) {
+            return fail("no ground is under the mouse; the script is void");
+        }
+        ++phase_;
+        return wait("the wheel");
+    }
+    if (phase_ == 1) {
+        const std::optional<lm::vec3> middle = hang_target();
+        if (!middle) {
+            return fail("no zoom came before, or no ground is in the middle; the script is void");
+        }
+        queue(button_step(SDL_BUTTON_LEFT, true));
+        queue(move_by(80.0f, -20.0f, [this, middle]() -> std::optional<std::string> {
+            const lm::ViewportPx viewport = f_->size.viewport;
+            const auto at = lm::pixel_of(views().camera, viewport, *middle);
+            const lm::vec2 centre{0.5 * viewport.width, 0.5 * viewport.height};
+            if (!at || lm::length(*at - centre) > 1.0) {
+                return "the turn moved the ground in the middle by " +
+                       (at ? num(lm::length(*at - centre)) + " pixels" : "too much");
+            }
+            return std::nullopt;
+        }));
+        queue(button_step(SDL_BUTTON_LEFT, false));
+        phase_ = 2;
+        return wait("the drag");
+    }
+    if (phase_ == 3) {
+        const double azimuth = views().camera.azimuth_deg;
+        press(SDLK_N, SDL_SCANCODE_N, expect([this, azimuth] {
+                  return std::abs(views().camera.azimuth_deg - azimuth) > 1.0;
+              }, "N did not turn the view; the script is void"));
+        phase_ = 4;
+        return wait("the key");
+    }
+    return pass("round the ground in the middle");
+}
+
+// In the zoomed view of the checks above, which has ground there: a pin right over the notice in
+// the corner, where the card has no room below it.
+Smoke::Verdict Smoke::check_card_over_notice() {
+    if (phase_ == 0) {
+        const Box& notice = controls().places.now.at("notice");
+        click({middle_of(notice).x, notice.min.y - 2.0f}, false);
+        for (int k = 0; k < 2; ++k) {  // it goes by its height in the last frame
+            queue_frame();
+        }
+        queue_frame([this]() -> std::optional<std::string> {
+            if (!drawn("card") || !drawn("notice")) {
+                return "the click over the notice drew no card";
+            }
+            return crowded(std::array{"notice", "card"});
+        });
+        phase_ = 1;
+        return wait("the click");
+    }
+    controls().pin.reset();
+    return pass("above it");
 }

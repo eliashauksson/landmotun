@@ -321,13 +321,19 @@ TEST_CASE("switching to 2D and back changes nothing, also beyond the zoom limits
         CHECK(after.azimuth_deg == before.azimuth_deg);
         CHECK(after.elevation_deg == before.elevation_deg);
     }
+    // Also with a target that a zoom has left beside the map.
+    const lm::OrbitCamera beside{.target = {-3000.0, 20000.0, 5.0}, .distance_m = 10000.0};
+    CHECK(lm::orbit_from_flat(beside, lm::flat_from_orbit(beside, window),
+                              lm::shown_extent(extent), window)
+              .target == beside.target);
 }
 
 TEST_CASE("the switch to 3D keeps the target on the ground shown") {
     // The outermost 10 cells are not shown, and the target stays at a cell's centre.
     const lm::View2D view{.centre_x = -10000.0, .centre_y = 30000.0, .metres_per_pixel = 50.0};
     const lm::OrbitCamera camera =
-        lm::orbit_from_flat({}, view, lm::shown_extent(large), {1280, 800});
+        lm::orbit_from_flat({.target = {20000.0, 20000.0, 0.0}}, view, lm::shown_extent(large),
+                            {1280, 800});
     CHECK(camera.target.x == 1050.0);
     CHECK(camera.target.y == 30000.0);
 }
@@ -400,6 +406,25 @@ TEST_CASE("panning moves the target along the camera's own directions") {
     lm::pan_orbit(camera, map, viewport, -1e9, -1e9);
     CHECK(camera.target.x == 4987.5);
     CHECK(camera.target.y == 1487.5);
+}
+
+TEST_CASE("a pan moves a target beside the map with the mouse, and no further out") {
+    const lm::ViewportPx viewport{800, 600};
+    lm::OrbitCamera camera;  // looks north
+    camera.distance_m = 600.0;
+    const double pixel = 2.0 * 600.0 * std::tan(22.5 * std::numbers::pi / 180.0) / 600.0;
+    // 3 km west of the first cell centre, as a zoom out can leave it.
+    camera.target = {1012.5 - 3000.0, 500.0, 7.0};
+    lm::pan_orbit(camera, map, viewport, 0.0, 5.0);
+    check_vec(camera.target, {1012.5 - 3000.0, 500.0 - 5.0 * pixel, 7.0}, 1e-9);
+    lm::pan_orbit(camera, map, viewport, 5.0, 0.0);  // the ground east, so the target west
+    check_vec(camera.target, {1012.5 - 3000.0, 500.0 - 5.0 * pixel, 7.0}, 1e-9);
+    lm::pan_orbit(camera, map, viewport, -5.0, 0.0);
+    check_vec(camera.target, {1012.5 - 3000.0 + 5.0 * pixel, 500.0 - 5.0 * pixel, 7.0}, 1e-9);
+    // Once it is back, the map holds it again.
+    lm::pan_orbit(camera, map, viewport, -4000.0 / pixel, 0.0);
+    lm::pan_orbit(camera, map, viewport, 1e9, 0.0);
+    CHECK(camera.target.x == 1012.5);
 }
 
 TEST_CASE("the 3D view leaves out the same strip on every side, and less of a small map") {

@@ -34,10 +34,11 @@ struct Press {
 };
 
 // The spot on the ground that the wheel zooms to in 3D. It is looked for once and kept while the
-// mouse and the camera stand still but for the wheel.
+// mouse, the window's size and the camera stand still but for the wheel.
 struct WheelSpot {
     std::optional<lm::vec3> spot;  // nothing: there is no ground under the mouse
-    lm::vec2 mouse;          // mouse_pixel
+    lm::vec2 mouse;  // mouse_pixel
+    lm::ViewportPx viewport;
     lm::OrbitCamera camera;  // seated_camera after the last step of the wheel
 };
 

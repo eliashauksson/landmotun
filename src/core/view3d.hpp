@@ -528,7 +528,8 @@ double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);
 // forward direction, both at the size a pixel has at the target's distance.
 // (Without a correction for the viewing angle, the ground only keeps up with the
 // mouse when seen from above.) The target stays between the first and last cell
-// centres of map (the app gives shown_extent). target.z is left as it was.
+// centres of map (the app gives shown_extent); one that a zoom has left beside them
+// moves no further out. target.z is left as it was.
 void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
                double dy_px);
 
@@ -539,8 +540,8 @@ void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, d
 View2D flat_from_orbit(const OrbitCamera& camera, ViewportPx viewport);
 
 // camera with its target at the view's centre, or at the nearest point between the first and
-// last cell centres of map (the app gives shown_extent), and the distance above. Its angles
-// and target.z stay.
+// last cell centres of map (the app gives shown_extent; as in pan_orbit, a target beside them
+// may stay there), and the distance above. Its angles and target.z stay.
 OrbitCamera orbit_from_flat(OrbitCamera camera, const View2D& view, const MapExtent& map,
                             ViewportPx viewport);
 

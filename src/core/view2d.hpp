@@ -36,6 +36,8 @@ MapExtent map_extent(const Field2D<double>& z);
 struct ViewportPx {
     int width = 0;  // > 0
     int height = 0;  // > 0
+
+    bool operator==(const ViewportPx&) const = default;
 };
 
 struct WorldPoint {

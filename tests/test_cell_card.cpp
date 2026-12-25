@@ -1,12 +1,12 @@
 #include <array>
 #include <bit>
+#include <charconv>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
-#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
+#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -126,14 +126,14 @@ lm::MapData made_map(bool layers) {
     return map;
 }
 
-// The lines of exact_values by name.
-std::map<std::string, std::string> values_of(const std::string& text) {
-    std::map<std::string, std::string> values;
+// The lines of exact_values, in their order.
+std::vector<std::pair<std::string, std::string>> values_of(const std::string& text) {
+    std::vector<std::pair<std::string, std::string>> values;
     std::istringstream in(text);
     for (std::string line; std::getline(in, line);) {
         const std::size_t at = line.find(" = ");
         REQUIRE(at != std::string::npos);
-        values[line.substr(0, at)] = line.substr(at + 3);
+        values.emplace_back(line.substr(0, at), line.substr(at + 3));
     }
     return values;
 }
@@ -192,10 +192,13 @@ TEST_CASE("a world without layers has a shorter card", "[session][cell_card]") {
                             {"valley floor", "none"},
                             {"rises", "1.0 mm/yr"},
                             {"place", "20.6, 30.4 km"}});
-    const auto values = values_of(lm::exact_values(map, river));
-    CHECK(values.size() == 11);
-    CHECK_FALSE(values.contains("floor_width_m"));
-    CHECK_FALSE(values.contains("hard_rock"));
+    std::string names;
+    for (const auto& [name, value] : values_of(lm::exact_values(map, river))) {
+        names += name + " ";
+    }
+    CHECK(names ==
+          "cell_i cell_j elevation_m bedrock_m sediment_m lake_depth_m drainage_area_m2 "
+          "discharge_m3_s receiver_i receiver_j uplift_m_per_yr ");
 }
 
 TEST_CASE("the exact values read back to the same doubles", "[session][cell_card]") {
@@ -203,14 +206,18 @@ TEST_CASE("the exact values read back to the same doubles", "[session][cell_card
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
             CAPTURE(i, j);
-            const std::string text = lm::exact_values(map, {i, j});
-            const auto values = values_of(text);
-            REQUIRE(values.size() == 13);
-            CHECK(text.starts_with("cell_i = "));
-            const auto same = [&values](const char* name, double expected) {
-                CAPTURE(name, values.at(name), expected);
-                CHECK(std::bit_cast<std::uint64_t>(std::strtod(values.at(name).c_str(), nullptr)) ==
-                      std::bit_cast<std::uint64_t>(expected));
+            const auto values = values_of(lm::exact_values(map, {i, j}));
+            auto next = values.begin();
+            const auto same = [&values, &next](const char* name, double expected) {
+                REQUIRE(next != values.end());
+                const auto& [said, value] = *next++;
+                CAPTURE(value, expected);
+                CHECK(said == name);
+                double read = 0.0;
+                const char* end = value.data() + value.size();
+                const auto [after, error] = std::from_chars(value.data(), end, read);
+                CHECK((error == std::errc{} && after == end));
+                CHECK(std::bit_cast<std::uint64_t>(read) == std::bit_cast<std::uint64_t>(expected));
             };
             const lm::GroundWater& water = *map.water;
             same("cell_i", i);
@@ -227,6 +234,7 @@ TEST_CASE("the exact values read back to the same doubles", "[session][cell_card
             const bool dry_outlet = i == outlet.i && j == outlet.j;
             same("uplift_m_per_yr", dry_outlet ? 0.0 : 1e-3 * map.world.uplift_factor(i, j));
             same("hard_rock", made_hard(i, j) ? 1.0 : 0.0);
+            CHECK(next == values.end());
         }
     }
 }
