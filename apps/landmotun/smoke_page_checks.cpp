@@ -255,7 +255,8 @@ Smoke::Verdict Smoke::check_page_create() {
         phase_ = 2;
         return wait("the events");
     }
-    if (state.map.elevation.nx() != 64 || !state.generate_seconds) {
+    // The step count is the old world's until the next poll.
+    if (state.map.elevation.nx() != 64 || !state.generate_seconds || state.run.status.steps != 0) {
         return wait("the new map");
     }
     if (state.map.elevation.ny() != 64 || state.settings.terrain.seed != 7 ||
