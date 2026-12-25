@@ -17,7 +17,7 @@ Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, 
 
 Load the skill before you start. If it isn't available, read `.claude/skills/step/SKILL.md`. The `executor` and `reviewer` subagents follow their own files and start none of these skills; an `executor`'s plan is already approved, so it builds it and doesn't plan again, hand it on or commit.
 
-**Bounded change.** On a branch. Show a plan of half a page, at most 250 words, in the terminal (goal, files, Conventions touched, tests with their expected values, done when, out of scope) and wait for approval. Build it yourself, with tests. If it changes what the program shows, the user looks first. Then `/code-review medium` and the `reviewer` with the plan and the full diff. Codex reviews it too only if it touches a part that "This project" names as reviewed at `high`. Run checks 1, 2, 4, 7 and 8 of `.claude/skills/step/checks.md`, show the findings and ask for approval to merge. `HISTORY.md` gets one line; `STATUS.md` changes only if its Next action, limits or open questions do. If it grows past these limits, stop and plan it as a step.
+**Bounded change.** On a branch. Show a plan of half a page, at most 250 words, in the terminal (goal, files, Conventions touched, tests with their expected values, done when, out of scope) and wait for approval. Build it yourself, with tests. If it changes what the program shows, the user looks first. Then `/code-review medium` and, once the documents are done, the `reviewer` with the plan and the full diff. Codex reviews it too only if it touches a part that "This project" names as reviewed at `high`. Run checks 1, 2, 4, 7 and 8 of `.claude/skills/step/checks.md`, show the findings and ask for approval to merge. `HISTORY.md` gets one line; `STATUS.md` changes only if its Next action, limits or open questions do. If it grows past these limits, stop and plan it as a step.
 
 **Work of every size**
 
@@ -29,14 +29,14 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 ## Every session
 
 - **One question at a time,** in each message or AskUserQuestion call, with your recommendation.
-- **Models.** Claude runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision, say why, and let the user decide. An ordinary step is neither. Don't change the model in the middle of a session.
+- **Models.** Claude runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision, say why, and let the user decide. Don't change the model in the middle of a session.
 - Don't pass a model or effort when starting the `executor` or `reviewer`; their files set both.
 - **Build only what is asked:** no options or extension points for later, and no abstraction without a second user now. Out-of-scope findings go into `STATUS.md` Open questions, not the code.
 - **Tests come with every code change** and prove what it does: unit tests in the project's framework, or check scripts that the test run starts. Each new test is seen to fail once: break the rule it checks on purpose (a changed constant, a skipped branch, the old rule back), run it, see it fail, restore the code. The report names each rule and whether it was caught; a test that misses its broken rule is strengthened.
 - **You write** plans, records, conventions, model cards, commit messages, the workflow's files, prompts, model inputs, comments, docstrings and isolated version, date or count updates. Codex writes the texts for readers.
 - **Reports.** Start with the result and what it means for the user, then what they need to decide. Use plain, full sentences, explain a term or step number the first time, and leave side details to the records. Where figures are compared or change over time, show a chart, and keep a table for exact values.
 - **Time.** Give a rough time with every plan (building and checks separately) and when starting a trial or long run, based on similar steps. Say so when it turns out much longer, and give the actual time at the end.
-- **Heavy jobs,** for the `executor` too: one at a time where possible.
+- **Slow commands,** for the `executor` too: drop none. Run independent ones together, but heavy jobs one at a time where possible, and make a script you write to check or measure something finish in about a minute, unless a reliable answer needs longer.
 
 ## Without Codex
 
@@ -59,10 +59,10 @@ If a script fails later (expiry, exhausted quota), go on without Codex in the sa
 - **In a plan:** "Conventions touched" also names the snapshot version, and "Correctness" is called "Numerics".
 - **Worth close reading:** numerics, units, conservation, anything surprising.
 - **Interface text** is the app's and `lmcli`'s.
-- **Windows:** start everything that opens one (`--smoke`, `--check-shading`, `--frame-times`, screenshots) with `python3 tools/python/run_beside.py <program> ...`, so it opens on the terminal's workspace and not where the user is working.
+- **Windows:** start everything that opens one (`--smoke`, `--check-shading`, `--frame-times`, screenshots) with `python3 tools/python/run_beside.py <program> ...`, so it opens on the terminal's workspace.
 - **Clean-up:** worlds count as output of trials, and elevation tiles as downloaded data. Keep the worlds of the last finished step, of the milestone's start and behind today's default values. Pasted screenshots go to `pictures/screenshots/`.
 - **Remote:** `origin` (private); `main` is pushed.
-- **Heavy jobs:** never more than two. `ctest` already uses all 8 cores, and the laptop has stopped under load.
+- **Heavy jobs:** at most two. `ctest` already uses all 8 cores, and the laptop has stopped under load.
 - **The trial of the Max plan** and its baselines: `model-workflow.md`.
 
 ## As the project grows
