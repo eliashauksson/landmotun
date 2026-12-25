@@ -110,6 +110,7 @@ struct NewMap {
     MapData map;
     World world;  // a copy of map.world, to hand back with adopt
     std::optional<Config> settings;  // after load: what the panel should show
+    std::optional<std::filesystem::path> path;  // after load: the file
     std::string message;             // the outcome, for the user
 };
 

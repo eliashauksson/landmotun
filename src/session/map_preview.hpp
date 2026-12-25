@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "core/colour_scales.hpp"
 #include "core/config.hpp"
 
 namespace lm {
@@ -36,5 +37,14 @@ std::array<int, 2> preview_size(const MapConfig& map);
 // config must pass check_config but for its edges. Throws std::invalid_argument, as
 // generate_bedrock does, for a map so narrow or wide that its cells have no width or no place.
 MapPreview map_preview(const Config& config);
+
+// THE LIGHT ON A SMALL PICTURE of a map, this one's and world_picture's (world_files.hpp): the
+// hillshade of the heights at its points, whose cell size is the distance between two points over
+// picture_steeper, which makes the slopes so much steeper. Then picture_light of that shade.
+inline constexpr double picture_steeper = 4.0;
+double picture_light(double shade);
+
+// Appends a pixel of this colour in this light.
+void add_pixel(std::vector<std::uint8_t>& rgb, const Rgb& colour, double light);
 
 }  // namespace lm

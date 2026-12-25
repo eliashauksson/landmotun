@@ -19,11 +19,13 @@
 #include "help.hpp"
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
+#include "page.hpp"
 #include "pictures.hpp"
 #include "places.hpp"
 #include "process_panel.hpp"
 #include "session/failure.hpp"
 #include "session/new_map_settings.hpp"
+#include "worlds_page.hpp"
 
 namespace {
 
@@ -39,7 +41,6 @@ constexpr float number_width = 5.0f;
 constexpr float seed_width = 10.5f;
 constexpr float unit_gap = 0.35f;
 constexpr float group_gap = 0.4f;
-constexpr float title_size = 1.25f;
 constexpr float edge_gap = 0.3f;
 constexpr float scroll_bar = 0.7f;
 
@@ -48,7 +49,6 @@ constexpr float narrow_preview = 0.5f;  // of the window's height, at most
 constexpr std::array cell_choices{256, 512, 1024, 2048};
 constexpr std::uint64_t largest_new_seed = 999'999;
 
-constexpr ImVec4 page_colour = rgb(23, 28, 35);
 constexpr ImVec4 closed_colour = rgb(58, 42, 40);
 
 constexpr const char* picture_name = "new map";
@@ -355,27 +355,19 @@ void preview(ControlsState& state, const Pictures& pictures, ImVec2 size) {
 void header(ControlsState& state) {
     constexpr const char* defaults = "default values";
     NewMapPage& page = state.new_map;
-    ImGui::BeginGroup();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * title_size);
-    ImGui::TextUnformatted("New map");
-    ImGui::PopFont();
+    begin_page("New map");
     at_right_end(small_button_width(defaults) + ImGui::GetStyle().ItemSpacing.x +
                  small_button_width("x"));
+    ImGui::BeginDisabled(state.worlds.waiting.has_value());
     if (ImGui::Button(defaults)) {
         page.config = lm::with_new_map(page.config, state.defaults);
         page.fields.clear();  // with what was refused
     }
+    ImGui::EndDisabled();
     mark(state.places, "page/defaults");
     explain("run", "default values");
     ImGui::SameLine();
-    if (ImGui::Button("x")) {
-        page.open = false;
-    }
-    mark(state.places, "page/close");
-    explain("run", "back", "Esc");
-    ImGui::EndGroup();
-    mark(state.places, "page/header");
-    ImGui::Separator();
+    end_page_header(state, "x");
 }
 
 // Why no map can be made from the page's settings, or nothing.
@@ -405,7 +397,7 @@ std::string problem_of(ControlsState& state) {
 ColouredText foot_text(ControlsState& state) {
     NewMapPage& page = state.new_map;
     const std::string problem = problem_of(state);
-    page.can_create = problem.empty() && !state.run.status.busy;
+    page.can_create = problem.empty() && !state.run.status.busy && !state.worlds.waiting;
     if (!problem.empty()) {
         return {problem, error_colour};
     }
@@ -422,7 +414,17 @@ ColouredText foot_text(ControlsState& state) {
     return {"", {}};
 }
 
-// At the window's lower edge.
+// Makes the map of the settings that the page has now.
+void create(ControlsState& state) {
+    replace_world(state, [&state, config = state.new_map.config] {
+        state.settings = lm::with_new_map(state.settings, config);
+        show_page(state, Page::none);
+        generate_action(state);
+    });
+}
+
+// What stands in it at the left: the question, or else why no map can be made or what it would
+// replace.
 void foot(ControlsState& state) {
     NewMapPage& page = state.new_map;
     const ColouredText text = foot_text(state);
@@ -432,82 +434,59 @@ void foot(ControlsState& state) {
                           small_button_width("Create");
     const float text_width =
         ImGui::GetContentRegionAvail().x - buttons - 2.0f * style.ItemSpacing.x;
-    const float text_height = ImGui::CalcTextSize(text.text.c_str(), nullptr, false, text_width).y;
+    const bool asks = state.worlds.waiting.has_value();
+    const float text_height =
+        asks ? ask_height(state, text_width)
+             : ImGui::CalcTextSize(text.text.c_str(), nullptr, false, text_width).y;
     const float height = std::max(ImGui::GetFrameHeight(), text_height);
-    const float top = ImGui::GetWindowHeight() - style.WindowPadding.y - height;
-    ImGui::SetCursorPosY(top - style.ItemSpacing.y);
-    ImGui::Separator();
-    ImGui::SetCursorPosY(top);
-    ImGui::BeginGroup();
+    const float top = begin_foot(height);
     const float left = ImGui::GetCursorPosX();
     ImGui::SetCursorPosY(top + 0.5f * (height - text_height));
-    ImGui::PushStyleColor(ImGuiCol_Text, text.colour);
-    wrapped_text(text.text, left + text_width);
-    ImGui::PopStyleColor();
+    if (asks) {
+        ask_box(state, text_width);
+    } else {
+        ImGui::PushStyleColor(ImGuiCol_Text, text.colour);
+        wrapped_text(text.text, left + text_width);
+        ImGui::PopStyleColor();
+    }
     ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - style.WindowPadding.x - buttons, top));
     if (ImGui::Button("Back")) {
-        page.open = false;
+        show_page(state, Page::none);
     }
     mark(state.places, "page/back");
     explain("run", "back", "Esc");
     ImGui::SameLine();
     ImGui::BeginDisabled(!page.can_create);
     ImGui::PushStyleColor(ImGuiCol_Button, play_colour);
-    const bool create = ImGui::Button("Create");
+    const bool pressed = ImGui::Button("Create");
     ImGui::PopStyleColor();
     ImGui::EndDisabled();
     mark(state.places, "page/create");
     explain("run", "create");
-    ImGui::EndGroup();
-    mark(state.places, "page/foot");
-    if (create) {
-        state.settings = lm::with_new_map(state.settings, page.config);
-        page.open = false;
-        generate_action(state);
+    end_page(state);
+    if (pressed) {
+        create(state);
     }
 }
 
 }  // namespace
 
 void open_new_map(ControlsState& state) {
-    pause_run(state);
-    state.open_panel = Panel::none;
+    show_page(state, Page::new_map);
     state.new_map = {};
-    state.new_map.open = true;
     state.new_map.config = state.settings;
 }
 
-bool world_would_be_lost(const ControlsState& state) {
-    // A step can be done before its picture is here.
-    return !world_saved(state) &&
-           (state.map.world.time_s > 0.0 || state.run.status.steps > 0);
-}
-
 void new_map_page(ControlsState& state, Pictures& pictures) {
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(window->WorkPos);
-    ImGui::SetNextWindowSize(window->WorkSize);
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, page_colour);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0.0f);
-    ImGui::Begin("page", nullptr, fixed_window & ~ImGuiWindowFlags_AlwaysAutoResize);
-    ImGui::PopStyleVar(2);
-    ImGui::PopStyleColor();
     header(state);
     const ImVec2 start = ImGui::GetCursorPos();
-    // The foot's height is known once it is drawn, and what it says once the settings are.
-    const std::optional<Box> last_foot = last_box(state.places, "page/foot");
-    const float bottom = (last_foot ? last_foot->min.y - window->WorkPos.y
-                                    : window->WorkSize.y - 2.0f * ImGui::GetFrameHeight()) -
-                         2.0f * ImGui::GetStyle().ItemSpacing.y;
-    const float height = std::max(bottom - start.y, ImGui::GetFontSize());
-    const float width = ImGui::GetContentRegionAvail().x;
+    const auto [width, height] = page_room(state.places);
     ImVec2 settings_size(width, height);
     ImVec2 settings_at = start;
     ImVec2 preview_size(width, height);
     ImVec2 preview_at = start;
     if (narrow_window()) {
-        preview_size.y = std::min(height, narrow_preview * window->WorkSize.y);
+        preview_size.y = std::min(height, narrow_preview * ImGui::GetWindowHeight());
         settings_at.y += preview_size.y + place_gap();
         settings_size.y = std::max(height - preview_size.y - place_gap(), ImGui::GetFontSize());
     } else {
@@ -515,11 +494,13 @@ void new_map_page(ControlsState& state, Pictures& pictures) {
         preview_at.x += settings_size.x + place_gap();
         preview_size.x -= settings_size.x + place_gap();
     }
+    // What the question is about stays as it was asked for.
+    ImGui::BeginDisabled(state.worlds.waiting.has_value());
     ImGui::SetCursorPos(settings_at);
     settings(state, settings_size);
     update_preview(state.new_map, pictures);
     ImGui::SetCursorPos(preview_at);
     preview(state, pictures, preview_size);
+    ImGui::EndDisabled();
     foot(state);
-    end_place(state.places, "page");
 }

@@ -16,6 +16,8 @@
 #include <SDL3/SDL.h>
 #include <imgui.h>
 
+#include "places.hpp"
+
 // What the field remembers from one frame to the next.
 struct PathField {
     std::optional<std::string> listed;  // the text matches are of; none: find them again
@@ -39,9 +41,9 @@ struct PickedFile {
 // otherwise write what it holds back over it.
 void replace_path(std::string& path, std::string next, PathField& field);
 
-// Draws the field for a snapshot's path, with its list. The list leaves clear the
-// row under the field, where the caller has its buttons.
-void path_field(const char* label, std::string& path, PathField& field);
+// Draws the field for a snapshot's path, recorded as place, with its list. The list leaves clear
+// the field and the row under it. Returns whether Enter was pressed in it.
+bool path_field(Places& places, const char* place, std::string& path, PathField& field);
 
 // Opens a dialog for a snapshot in current, or in its folder. One may be open
 // already: a dialog whose callback never comes must not block the next, and of

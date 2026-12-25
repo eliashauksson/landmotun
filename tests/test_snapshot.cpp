@@ -419,6 +419,50 @@ TEST_CASE("a version 1 file is still read", "[io][snapshot]") {
     check_bit_exact(got.fields[0].data, want.fields[0].data);
 }
 
+TEST_CASE("the head alone gives the grid and the time", "[io][snapshot]") {
+    Snapshot want;
+    want.nx = 5;
+    want.ny = 3;
+    want.dx_m = 100.0;
+    want.time_s = 1234.5 * 365.25 * 86400.0;
+    want.rng_state = {1, 2, 3, 4};
+    want.fields = {{"bedrock", Field2D<double>(5, 3, 100.0)}};
+    const fs::path path = tmp_path("snapshot_head.lmsnap");
+    lm::write_snapshot(path, want);
+    const std::string valid = read_file(path);
+    const auto check_head = [&path] {
+        const lm::SnapshotHead head = lm::read_snapshot_head(path);
+        const Snapshot whole = lm::read_snapshot(path);
+        CHECK(head.nx == 5);
+        CHECK(head.ny == 3);
+        CHECK(head.nx == whole.nx);
+        CHECK(head.ny == whole.ny);
+        CHECK(head.dx_m == whole.dx_m);
+        CHECK(head.time_s == whole.time_s);
+    };
+    check_head();
+    write_file(path, version_1_bytes(want));
+    check_head();
+    // What follows is not looked at.
+    write_file(path, valid.substr(0, 56));
+    CHECK(lm::read_snapshot_head(path).time_s == want.time_s);
+
+    const auto check_refused = [&path](std::string_view bytes, const std::string& message) {
+        write_file(path, bytes);
+        CHECK_THROWS_MATCHES(lm::read_snapshot_head(path), lm::SnapshotError,
+                             MessageMatches(ContainsSubstring(message)));
+    };
+    check_refused(valid.substr(0, 55), "truncated");
+    check_refused("no snapshot, but a text that is longer than the head's 56 bytes",
+                  "wrong magic word");
+    std::string bytes = valid;
+    set_at<std::uint32_t>(bytes, 12, 3);
+    check_refused(bytes, "format version 3 is newer");
+    bytes = valid;
+    set_at<std::int32_t>(bytes, 16, 0);
+    check_refused(bytes, "grid size 0 x 3");
+}
+
 TEST_CASE("invalid scalars in a file are rejected even with a correct CRC", "[io][snapshot]") {
     const std::string valid = sample_bytes("snapshot_scalar_src.lmsnap");
     const Layout layout = sample_layout();

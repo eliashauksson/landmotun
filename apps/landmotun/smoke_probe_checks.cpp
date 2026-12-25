@@ -228,15 +228,15 @@ Smoke::Verdict Smoke::check_card_during_run() {
 Smoke::Verdict Smoke::check_numbers_key() {
     if (phase_ == 0) {
         press(SDLK_F3, SDL_SCANCODE_F3);
-        for (int k = 0; k < 3; ++k) {  // until the old panel stands below them
+        for (int k = 0; k < 3; ++k) {  // until they stand still
             queue_frame();
         }
         queue_frame(expect([this] {
             const auto& places = controls().places.now;
             return drawn("numbers") &&
-                   places.at("panel").min.y > places.at("numbers").max.y &&
+                   places.at("bar").min.y > places.at("numbers").max.y &&
                    places.at("numbers").min.y > places.at("legend").max.y;
-        }, "F3 did not show the numbers between the legend and the old panel"));
+        }, "F3 did not show the numbers between the legend and the bar"));
         press(SDLK_F3, SDL_SCANCODE_F3,
               expect([this] { return !drawn("numbers"); }, "a second F3 left the numbers"));
         phase_ = 1;

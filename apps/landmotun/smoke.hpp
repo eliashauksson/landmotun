@@ -4,16 +4,17 @@
 // pushes keys, the wheel and drags into SDL's event queue, so that the app's own
 // event loop, Dear ImGui's SDL backend and the handlers (view_input.cpp) run as
 // they do for a person. The bar's buttons and lists and the message's x are clicked, at the
-// place where they were drawn (Places, places.hpp). The panel's buttons are not: the buttons
-// and the script call the same functions (generate_action, save_action, ...). The
-// snapshot path field and its list are clicked. The desktop's file dialog is not
+// place where they were drawn (Places, places.hpp). Where a check is not about a button, it calls
+// the function that the button does (generate_action, save_world, ...). The path field and its
+// list are clicked. The desktop's file dialog is not
 // opened: its callback is called as SDL would. A check passes or fails on the
 // app's state, not on how anything looks.
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
 // smoke_checks.cpp, smoke_bar_checks.cpp, smoke_colour_checks.cpp, smoke_detail_checks.cpp,
 // smoke_file_checks.cpp, smoke_page_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp,
-// smoke_probe_checks.cpp and smoke_view_checks.cpp; the engine and the events are in smoke.cpp.
+// smoke_probe_checks.cpp, smoke_view_checks.cpp and smoke_worlds_checks.cpp; the engine and the
+// events are in smoke.cpp.
 // Each is called once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
 // function runs after the frame that handled it. A check ends passed, or failed
@@ -69,7 +70,7 @@ bool same_ground_position(const lm::vec3& a, const lm::vec3& b);
 class Smoke {
 public:
     // Empties and creates folder, which must be out/smoke, and points the
-    // snapshot, export and screenshot paths of controls into it, so that the
+    // worlds', exports' and screenshots' folders of controls into it, so that the
     // user's own are not used. Sets the pace to as fast as it can.
     Smoke(const std::filesystem::path& folder, ControlsState& controls);
 
@@ -107,7 +108,7 @@ private:
     // The run has stopped and its last picture is on screen.
     bool settled() const;
     std::int64_t shown_steps() const;
-    // The point of the map right of the panel, in window units.
+    // A point of the map clear of the groups at the left, in window units.
     ImVec2 map_point() const;
     // A point off the middle where 3D shows land when it shows the whole map.
     ImVec2 land_point() const;
@@ -178,11 +179,27 @@ private:
     void pin_low();
     // What is wrong with these groups: one is missing, goes beyond the window or covers another.
     std::optional<std::string> crowded(std::span<const char* const> names) const;
-    // Scrolls the panel with the wheel until the path field is in the window, then
-    // puts path in it and queues a click on it; true once that is queued.
+    // Opens the page of worlds, then puts path in its path field and queues a click on that; true
+    // once that is queued.
     bool click_path_field(const std::string& path);
-    // Queues a click on the map, which also pins the card there, and drops that pin.
+    // Queues a click beside the page's fields.
     void leave_field();
+    // Answers as the desktop's file dialog, from a thread of its own.
+    void pick_file(const std::string& path);
+    std::filesystem::path world_path(const std::string& name) const;  // in the worlds' folder
+    // Types a name into the page's field, in place of what is there. name must outlive the run.
+    void type_name(const char* name);
+    // Takes a step, which leaves the world not saved, and whether it is on screen.
+    void one_more_step();
+    bool step_done() const;
+    bool world_kept() const;
+    std::optional<std::string> replaced_too_early();
+    void ask_and_cancel(const std::string& tile);
+    void use_page_buttons();
+    std::optional<Verdict> card_gives_way();
+    void pick_and_escape();
+    // Queues the clicks that open the New map page: the world's button, and the page's first tile.
+    void click_new_map(Seen after = {});
     // Fails, naming what was done, unless the path field holds expected.
     Seen path_is(std::string expected, const char* after);
     Step move_by(float dx, float dy, Seen seen = {});
@@ -312,6 +329,15 @@ private:
     Verdict check_page_not_saved();
     Verdict check_page_fits();
     Verdict check_world_without_layers();
+    Verdict check_world_saved();
+    Verdict check_world_never_over();
+    Verdict check_world_save_key();
+    Verdict check_world_asked();
+    Verdict check_world_save_fails();
+    Verdict check_world_load_fails();
+    Verdict check_new_map_asks();
+    Verdict check_card_and_numbers();
+    Verdict check_worlds_page_fits();
 
     std::filesystem::path folder_;
     const SmokeFrame* f_ = nullptr;  // the frame being handled

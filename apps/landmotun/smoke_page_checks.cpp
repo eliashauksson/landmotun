@@ -29,6 +29,12 @@ bool same_picture(const lm::MapPreview& a, const lm::MapPreview& b) { return a.r
 
 }  // namespace
 
+void Smoke::click_new_map(Seen after) {
+    click_control("world button");
+    click_control("worlds/new map", std::move(after));
+    queue_frame();  // both pages have a "page/close"; the next click is for the new one's
+}
+
 // Opened while a run plays, with a card pinned. Its keys do nothing but Esc, which closes the
 // message, the help and then the page.
 Smoke::Verdict Smoke::check_page_keeps_world() {
@@ -46,7 +52,7 @@ Smoke::Verdict Smoke::check_page_keeps_world() {
             if (!state.run.status.playing || shown_steps() == baseline_steps_) {
                 return wait("a step of the run");
             }
-            click_control("top/new map");
+            click_new_map();
             queue_frame(expect(
                 [&state] {
                     return state.places.now.contains("page") &&
@@ -91,7 +97,8 @@ Smoke::Verdict Smoke::check_page_keeps_world() {
                     [this, &state, message, help, page] {
                         return message_shown(state) == message &&
                                (state.open_panel == Panel::help) == help &&
-                               state.new_map.open == page && state.pin.has_value();
+                               (state.open_page == Page::new_map) == page &&
+                               state.pin.has_value();
                     },
                     std::string("the ") + which + " Esc closed too little or too much");
             };
@@ -144,7 +151,7 @@ Smoke::Verdict Smoke::check_preview_follows() {
         phase_ = 2;
         return wait("the events");
     }
-    state.new_map.open = false;
+    show_page(state, Page::none);
     return pass("highest " + num(kept_preview_.highest_m) + " m, then another land");
 }
 
@@ -168,7 +175,7 @@ Smoke::Verdict Smoke::check_page_edges() {
         click_control("page/edge/north",
                       may_create(false, "four closed edges do not stop Create, or not say why"));
         click_control("page/create", expect([&state] {
-                          return state.new_map.open && !state.run.status.busy;
+                          return state.open_page == Page::new_map && !state.run.status.busy;
                       }, "Create acted while it is off"));
         click_control("page/edge/west", may_create(true, "an open edge does not allow Create"));
         phase_ = 1;
@@ -179,7 +186,7 @@ Smoke::Verdict Smoke::check_page_edges() {
     if (state.new_map.config.boundary != wanted) {
         return fail("the clicks changed other edges than their own");
     }
-    state.new_map.open = false;
+    show_page(state, Page::none);
     return pass("\"" + std::string(all_closed) + "\"");
 }
 
@@ -235,7 +242,7 @@ Smoke::Verdict Smoke::check_page_refused() {
             return wait("the drag");
         }
         default:
-            page.open = false;
+            show_page(state, Page::none);
             return pass("a width of 0 refused, then 1 km from the slider");
     }
 }
@@ -251,11 +258,13 @@ Smoke::Verdict Smoke::check_page_buttons() {
             kept_settings_ = state.settings;
             pin_middle();
             state.show_numbers = false;
-            click_control("top/new map");
+            click_new_map();
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE,
-                  expect([&state] { return !state.new_map.open && state.pin.has_value(); },
+                  expect([&state] {
+                             return state.open_page == Page::none && state.pin.has_value();
+                         },
                          "Esc after the click on New map closed the card, not the page"));
-            click_control("top/new map");
+            click_new_map();
             for (const int cells : {256, 512, 1024, 2048}) {
                 click_control(("page/cells/" + std::to_string(cells)).c_str(), expect(
                     [&page, cells] {
@@ -269,12 +278,16 @@ Smoke::Verdict Smoke::check_page_buttons() {
                 },
                 "\"default values\" leaves other values"));
             click_control("page/back",
-                          expect([&page] { return !page.open; }, "Back did not close the page"));
-            click_control("top/new map", expect(
-                [this, &page] { return page.open && page.config == kept_settings_; },
+                          expect([&state] { return state.open_page == Page::none; },
+                                 "Back did not close the page"));
+            click_new_map(expect(
+                [this, &state, &page] {
+                    return state.open_page == Page::new_map && page.config == kept_settings_;
+                },
                 "the page does not begin with the world's settings"));
             click_control("page/close",
-                          expect([&page] { return !page.open; }, "x did not close the page"));
+                          expect([&state] { return state.open_page == Page::none; },
+                                 "x did not close the page"));
             phase_ = 1;
             return wait("the clicks");
         case 1:
@@ -326,7 +339,7 @@ Smoke::Verdict Smoke::check_page_buttons() {
             return wait("the page");
         default:
             state.settings = kept_settings_;
-            page.open = false;
+            show_page(state, Page::none);
             return pass("Esc at once, four details, default values, Back and x");
     }
 }
@@ -334,8 +347,9 @@ Smoke::Verdict Smoke::check_page_buttons() {
 Smoke::Verdict Smoke::check_page_create() {
     ControlsState& state = controls();
     if (phase_ == 0) {
-        state.snapshot_path = (folder_ / "page.lmsnap").string();
-        save_action(state);
+        state.worlds.name = "page";
+        state.worlds.typed = true;
+        save_world(state);
         if (!world_saved(state)) {
             return fail("the world does not count as saved after Save");
         }
@@ -344,12 +358,12 @@ Smoke::Verdict Smoke::check_page_create() {
         return wait("the buttons, which move as Processes says \"1 changed\"");
     }
     if (phase_ == 1) {
-        click_control("top/new map");
+        click_new_map();
         click_control("page/more");
         enter_number("page/terrain.seed", "7", {});
         enter_number("page/map.nx", "64", {});
         enter_number("page/map.ny", "64", {});
-        click_control("page/create", expect([&state] { return !state.new_map.open; },
+        click_control("page/create", expect([&state] { return state.open_page == Page::none; },
                                             "Create did not close the page"));
         phase_ = 2;
         return wait("the events");
@@ -387,7 +401,6 @@ std::optional<Smoke::Verdict> Smoke::foot_warns(bool warns, const char* when) {
 // With the page open all the time, on the new world of the check before.
 Smoke::Verdict Smoke::check_page_not_saved() {
     ControlsState& state = controls();
-    const std::string saved = (folder_ / "page.lmsnap").string();
     if (phase_ == 0) {
         // The worker's first step is done, and its picture is not here yet.
         const std::int64_t steps = std::exchange(state.run.status.steps, 1);
@@ -431,28 +444,29 @@ Smoke::Verdict Smoke::check_page_not_saved() {
             ++baseline_steps_;
             break;
         case 2:
-            state.snapshot_path = saved;
-            save_action(state);
+            save_world(state);
             break;
         case 5:
             expects_error_ = true;
-            state.snapshot_path = folder_.string();
-            save_action(state);
+            state.worlds_dir = world_path("page").string();
+            save_world(state);
             if (!state.status_is_error) {
-                return fail("a folder was taken as the file to save to");
+                return fail("a file was taken as the folder to save to");
             }
+            state.worlds_dir = (folder_ / "worlds").string();
             break;
         case 6:
             end_expected_error();
-            state.snapshot_path = saved;
+            state.snapshot_path = world_path("page").string();
             state.new_map.config.terrain.seed = 99;
             load_action(state);
+            click_control("worlds/don't save");
             break;
         case 7:
             if (state.new_map.config != state.settings) {
                 return fail("after Load the page has the settings of the world before");
             }
-            state.new_map.open = false;
+            show_page(state, Page::none);
             return pass("warns after a step and after a failed save, not after Save and Load");
         default: break;
     }
@@ -489,7 +503,7 @@ Smoke::Verdict Smoke::check_page_fits() {
     if (window_size_ > window_size_count()) {
         end_expected_error();
         state.open_panel = Panel::none;
-        state.new_map.open = false;
+        show_page(state, Page::none);
         return pass("at three sizes, with all settings, the help and a message; it scrolls "
                     "sideways at 400 x 800");
     }

@@ -1,8 +1,8 @@
 #pragma once
 
 // What each setting means, for the app's panel "Help" and at the mouse: every
-// config key, and the app's view controls and run settings. File paths
-// and the old panel's buttons that only carry out an action have no entry. Plain
+// config key, and the app's view controls and run settings. A world's tile and the answers to
+// the question before a world is replaced have no entry. Plain
 // data, here and not in the app so that the tests can read it.
 //
 // A config key's entry restates the values parse_config (io/config.hpp) accepts.

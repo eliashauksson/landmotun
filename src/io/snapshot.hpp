@@ -89,4 +89,16 @@ void write_snapshot(const std::filesystem::path& path, const Snapshot& snapshot)
 // SnapshotError.
 Snapshot read_snapshot(const std::filesystem::path& path);
 
+struct SnapshotHead {
+    int nx = 0;
+    int ny = 0;
+    double dx_m = 0.0;
+    double time_s = 0.0;
+};
+
+// Reads the first 56 bytes only: magic, endian marker, version, grid and time. No checksum is
+// checked, so what follows them can still be damaged. Throws SnapshotError for a file that is
+// shorter, for one that read_snapshot refuses by these bytes, and for one that cannot be read.
+SnapshotHead read_snapshot_head(const std::filesystem::path& path);
+
 }  // namespace lm

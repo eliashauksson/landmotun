@@ -21,6 +21,7 @@ namespace {
 // In font sizes.
 constexpr float width = 24.0f;
 constexpr float names_width = 5.5f;
+constexpr float least_height = 4.0f;  // in a window too low for them
 
 std::string distance_text(double metres) {
     return metres < 1000.0 ? std::format("{:.0f} m", metres) : std::format("{:.4g} km", metres / 1000.0);
@@ -143,10 +144,8 @@ bool have_room(const ControlsState& state) {
     if (!state.pin) {
         return true;
     }
-    const std::optional<Box> panel = last_box(state.places, "panel");
-    const float without = panel ? panel->max.x + place_gap() : left;
-    const float with = std::max(without, right + place_gap());
-    return with + least_card_width() <= limit || without + least_card_width() > limit;
+    return right + place_gap() + least_card_width() <= limit ||
+           left + least_card_width() > limit;
 }
 
 }  // namespace
@@ -156,9 +155,10 @@ void numbers(ControlsState& state, const ViewState& views, const lm::MapRenderer
     if (!state.show_numbers || !have_room(state)) {
         return;
     }
-    begin_place("numbers",
-                ImVec2(left_edge(), edge_below(state.places, "legend")), ImVec2(0.0f, 0.0f),
-                font_sizes(width));
+    // They end above the bar; long messages make them scroll.
+    const float top = edge_below(state.places, "legend");
+    begin_place("numbers", ImVec2(left_edge(), top), ImVec2(0.0f, 0.0f), font_sizes(width),
+                std::max(edge_above(state.places, "bar") - top, font_sizes(least_height)));
     ImGui::BeginGroup();
     if (begin_rows("view", names_width)) {
         view_rows(state, views, renderer, viewport);

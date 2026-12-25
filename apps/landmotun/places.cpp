@@ -14,6 +14,7 @@ namespace {
 constexpr float font_px = 15.0f;
 constexpr float narrow_below = 75.0f;  // font sizes
 constexpr float gap = 0.8f;            // font sizes
+constexpr float scroll_bar = 0.7f;     // font sizes
 
 }  // namespace
 
@@ -89,12 +90,17 @@ float right_edge() {
     return window->WorkPos.x + window->WorkSize.x - place_gap();
 }
 
-void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width) {
+void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width, float most_height) {
     ImGui::SetNextWindowPos(at, ImGuiCond_Always, pivot);
+    const bool scrolls = most_height > 0.0f;
     if (width > 0.0f) {
-        ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(width, FLT_MAX));
+        ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f),
+                                            ImVec2(width, scrolls ? most_height : FLT_MAX));
     }
-    ImGui::Begin(name, nullptr, fixed_window);
+    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, font_sizes(scroll_bar));
+    ImGui::Begin(name, nullptr,
+                 scrolls ? fixed_window & ~ImGuiWindowFlags_NoScrollbar : fixed_window);
+    ImGui::PopStyleVar();
 }
 
 void end_place(Places& places, const char* name) {
@@ -150,6 +156,25 @@ bool close_button(Places& places, const char* name) {
     return pressed;
 }
 
+std::string shortened(const std::string& text, float width) {
+    if (ImGui::CalcTextSize(text.c_str()).x <= width) {
+        return text;
+    }
+    std::string start = text;
+    std::string shown;
+    do {
+        // A whole character of UTF-8: its later bytes are 10xxxxxx.
+        while (!start.empty() && (static_cast<unsigned char>(start.back()) & 0xC0) == 0x80) {
+            start.pop_back();
+        }
+        if (!start.empty()) {
+            start.pop_back();
+        }
+        shown = start + "...";
+    } while (!start.empty() && ImGui::CalcTextSize(shown.c_str()).x > width);
+    return shown;
+}
+
 void wrapped_text(const std::string& text, float right) {
     ImGui::PushTextWrapPos(right);
     ImGui::TextUnformatted(text.c_str());
@@ -181,10 +206,9 @@ void value_row(const char* name, const std::string& value) {
 void end_rows() { ImGui::EndTable(); }
 
 void order_windows() {
-    constexpr std::array back_to_front{"Map",       "numbers", "card",   "page",
-                                       "processes", "forcing", "help",   "look",
-                                       "bar",       "top",     "view",   "colours",
-                                       "legend",    "notice",  "message",
+    constexpr std::array back_to_front{"numbers", "card", "page",    "processes", "forcing",
+                                       "help",    "look", "bar",     "top",       "view",
+                                       "colours", "legend", "notice", "message",
                                        "##path matches"};
     for (const char* name : back_to_front) {
         if (ImGuiWindow* window = ImGui::FindWindowByName(name)) {

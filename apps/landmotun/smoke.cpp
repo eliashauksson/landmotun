@@ -33,7 +33,7 @@ Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) 
     }
     fs::remove_all(folder_);
     fs::create_directories(folder_);
-    controls.snapshot_path = (folder_ / "world.lmsnap").string();
+    controls.worlds_dir = (folder_ / "worlds").string();
     controls.export_dir = (folder_ / "export").string();
     controls.screenshot_dir = (folder_ / "screenshots").string();
     controls.run.pace_yr_per_s = 0.0;
@@ -125,6 +125,15 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"create", &Smoke::check_page_create},
         {"the page says what is not saved", &Smoke::check_page_not_saved},
         {"the New map page fits", &Smoke::check_page_fits},
+        {"a saved world is found again", &Smoke::check_world_saved},
+        {"no file is replaced", &Smoke::check_world_never_over},
+        {"Ctrl+S saves", &Smoke::check_world_save_key},
+        {"an unsaved world is asked about", &Smoke::check_world_asked},
+        {"a save that fails loses nothing", &Smoke::check_world_save_fails},
+        {"a file that cannot be loaded", &Smoke::check_world_load_fails},
+        {"Create asks too", &Smoke::check_new_map_asks},
+        {"the card, the numbers and the bar", &Smoke::check_card_and_numbers},
+        {"the page of worlds fits", &Smoke::check_worlds_page_fits},
         {"a world without layers", &Smoke::check_world_without_layers},
     };
     return list;
@@ -393,30 +402,19 @@ Smoke::Step Smoke::text_step(const char* text, Seen seen) {
 }
 
 bool Smoke::click_path_field(const std::string& path) {
-    const auto panel = controls().places.last.find("panel");
-    if (panel == controls().places.last.end()) {
+    if (controls().open_page != Page::worlds) {
+        open_worlds(controls());
         return false;
     }
-    const float top = panel->second.min.y;
-    const float bottom = panel->second.max.y;
-    const ImVec2 centre = controls().snapshot_field.centre;
-    const float margin = 40.0f;
-    if (centre.y > top + margin && centre.y < bottom - margin) {
-        controls().snapshot_path = path;
-        click(centre, true);
-        return true;
+    if (!drawn("page/foot")) {
+        return false;
     }
-    queue(move_to({std::floor(centre.x), std::floor(0.5f * (top + bottom))}, true));
-    queue(wheel_step(centre.y > top + margin ? -1.0f : 1.0f, {}));
-    return false;
+    controls().snapshot_path = path;
+    click_control("worlds/path");
+    return true;
 }
 
-void Smoke::leave_field() {
-    click(map_point(), false, [this]() -> std::optional<std::string> {
-        controls().pin.reset();
-        return std::nullopt;
-    });
-}
+void Smoke::leave_field() { click_control("page/header"); }
 
 Smoke::Seen Smoke::path_is(std::string expected, const char* after) {
     return [this, expected = std::move(expected), after]() -> std::optional<std::string> {

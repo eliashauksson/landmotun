@@ -120,6 +120,7 @@ void SimThread::load(std::filesystem::path path, Config panel_settings) {
                    NewMap made;
                    made.map = std::move(loaded.map);
                    made.settings = std::move(loaded.settings);
+                   made.path = path;
                    made.message = std::move(loaded.message);
                    return made;
                }});

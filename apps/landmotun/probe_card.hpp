@@ -18,9 +18,9 @@ struct Pin {
 // Draws them, if state.pin is set and the controls are not hidden. The pin is a red dot in a
 // white ring on the drawn ground, or the ring alone where a hill hides the spot, and is
 // recorded as "pin", and the dot as "pin/dot", if it is in the window. The card, "card", stands
-// right of it, or left where there is no room, inside what the groups, the open panel, the old
-// panel and the numbers leave free. Where that is too narrow it gives way and only the pin is
-// drawn. Its x drops the pin.
+// right of it, or left where there is no room, inside what the groups, the open panel and the
+// numbers leave free. Where that is too narrow it gives way and only the pin is drawn. Its x
+// drops the pin.
 // Call it once the frame's camera is final.
 void probe_card(ControlsState& state, const ViewState& views, const lm::MapRenderer& renderer,
                 const FrameSize& frame);

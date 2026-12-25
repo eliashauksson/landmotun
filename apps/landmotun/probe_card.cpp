@@ -83,17 +83,15 @@ void draw_pin(Places& places, const PinPlace& pin) {
     places.now["pin"] = box;
 }
 
-// What the groups, the open panel, the old panel and the numbers leave free, by where they were
-// drawn in the last frame.
+// What the groups, the open panel and the numbers leave free, by where they were drawn in the last
+// frame.
 Box free_room(const ControlsState& state) {
     const Places& places = state.places;
     Box room{ImVec2(left_edge(), 0.0f),
              ImVec2(free_right(state),
                     edge_above(places, last_box(places, "notice") ? "notice" : "bar"))};
-    for (const char* name : {"numbers", "panel"}) {
-        if (const std::optional<Box> box = last_box(places, name)) {
-            room.min.x = std::max(room.min.x, box->max.x + place_gap());
-        }
+    if (const std::optional<Box> numbers = last_box(places, "numbers")) {
+        room.min.x = numbers->max.x + place_gap();
     }
     for (const char* name : {"colours", "legend", "top"}) {
         room.min.y = std::max(room.min.y, edge_below(places, name));

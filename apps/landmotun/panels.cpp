@@ -11,6 +11,7 @@
 #include "look_panel.hpp"
 #include "process_panel.hpp"
 #include "view_camera.hpp"
+#include "worlds_page.hpp"
 
 namespace {
 
@@ -47,6 +48,7 @@ const PanelForm& form_of(Panel panel) {
 
 constexpr float least_height = 4.0f;  // font sizes, in a window too low for any panel
 constexpr float scroll_bar = 0.7f;    // font sizes
+constexpr float world_name_width = 14.0f;  // font sizes
 
 constexpr ImGuiWindowFlags panel_window = fixed_window & ~ImGuiWindowFlags_NoScrollbar;
 
@@ -94,25 +96,15 @@ void begin_panel(ControlsState& state, const PanelForm& form) {
     ImGui::Separator();
 }
 
-}  // namespace
-
-const char* panel_name(Panel panel) {
-    return form_of(panel).name;
-}
-
-void toggle_panel(ControlsState& state, Panel panel) {
-    state.open_panel = state.open_panel == panel ? Panel::none : panel;
-}
-
-void panel_button(ControlsState& state, Panel panel, const char* place,
-                  std::span<const ColouredLine> lines, float text_size) {
+// A button with text of several colours, text_size times the font's, in the middle of its line,
+// also if it is taller than the others. Recorded as place. Returns whether it was pressed.
+bool coloured_button(Places& places, const char* place, std::span<const ColouredLine> lines,
+                     bool lit, float text_size) {
     const float others_height = ImGui::GetFrameHeight();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * text_size);
     const ImVec2 size = button_size(lines);
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 0.5f * (size.y - others_height));
-    if (lit_button((std::string("##") + place).c_str(), state.open_panel == panel, size)) {
-        toggle_panel(state, panel);
-    }
+    const bool pressed = lit_button((std::string("##") + place).c_str(), lit, size);
     ImVec2 at = ImGui::GetItemRectMin();
     at.y += ImGui::GetStyle().FramePadding.y;
     for (const ColouredLine& line : lines) {
@@ -125,7 +117,25 @@ void panel_button(ControlsState& state, Panel panel, const char* place,
         at.y += ImGui::GetFontSize();
     }
     ImGui::PopFont();
-    mark(state.places, place);
+    mark(places, place);
+    return pressed;
+}
+
+}  // namespace
+
+const char* panel_name(Panel panel) {
+    return form_of(panel).name;
+}
+
+void toggle_panel(ControlsState& state, Panel panel) {
+    state.open_panel = state.open_panel == panel ? Panel::none : panel;
+}
+
+void panel_button(ControlsState& state, Panel panel, const char* place,
+                  std::span<const ColouredLine> lines, float text_size) {
+    if (coloured_button(state.places, place, lines, state.open_panel == panel, text_size)) {
+        toggle_panel(state, panel);
+    }
     if (state.open_panel != panel) {
         explain("run", form_of(panel).name, form_of(panel).key);
     }
@@ -135,17 +145,17 @@ void top_buttons(ControlsState& state) {
     begin_place("top",
                 ImVec2(right_edge(), ImGui::GetMainViewport()->WorkPos.y + place_gap()),
                 ImVec2(1.0f, 0.0f));
-    if (ImGui::Button("New map")) {
-        open_new_map(state);
-    }
-    mark(state.places, "top/new map");
-    explain("run", "new map");
-    ImGui::SameLine();
     std::array<ColouredLine, 1> label{{{{"Processes", ImGui::GetStyleColorVec4(ImGuiCol_Text)}}}};
     if (const std::size_t changed = changed_processes(state); changed > 0) {
         label[0].push_back({", " + std::to_string(changed) + " changed", changed_colour});
     }
     panel_button(state, Panel::processes, "top/processes", label);
+    ImGui::SameLine();
+    label[0] = world_title(state, font_sizes(world_name_width));
+    if (coloured_button(state.places, "world button", label, false, 1.0f)) {
+        open_worlds(state);
+    }
+    explain("run", "worlds");
     ImGui::SameLine();
     label[0] = {{"Help", ImGui::GetStyleColorVec4(ImGuiCol_Text)}};
     panel_button(state, Panel::help, "top/help", label);

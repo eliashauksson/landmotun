@@ -7,8 +7,10 @@
 #include "bar.hpp"
 #include "core/view3d.hpp"
 #include "message_box.hpp"
+#include "page.hpp"
 #include "panels.hpp"
 #include "run_controls.hpp"
+#include "worlds_page.hpp"
 
 namespace {
 
@@ -138,18 +140,23 @@ void handle_typed(ControlsState& state, const std::string& typed) {
 }
 
 // Closes one thing: a list, which Dear ImGui has done by now, else the message, else the pinned
-// card, else the open panel, else the New map page. A card that gives way to the panel
-// (probe_card.hpp) comes after it.
+// card, else the open panel; on a page the help, else the question, else the page. A card that
+// gives way to the panel (probe_card.hpp) comes after it.
 void handle_escape(ControlsState& state) {
     if (state.list_was_open) {
         return;
     }
+    const bool page = state.open_page != Page::none;
     if (message_shown(state)) {
         close_message(state);
-    } else if (last_box(state.places, "card") && !state.new_map.open) {  // or just opened over it
+    } else if (last_box(state.places, "card") && !page) {  // or just opened over it
         state.pin.reset();
-    } else if (state.new_map.open && state.open_panel == Panel::none) {
-        state.new_map.open = false;
+    } else if (page && state.open_panel == Panel::none) {
+        if (state.worlds.waiting) {
+            state.worlds.waiting.reset();
+        } else {
+            show_page(state, Page::none);
+        }
     } else if (!state.hidden) {
         state.open_panel = Panel::none;
     }
@@ -204,7 +211,17 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
         ImGui::ClearActiveID();
         state.help_wanted = true;
     }
-    if (state.new_map.open) {
+    if (state.open_page == Page::new_map) {
+        return;
+    }
+    // On the page of worlds these act too, Ctrl+S also while a name is typed.
+    if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) {
+        save_world(state);
+    }
+    if (pressed_outside_text(ImGuiKey_F12)) {
+        state.screenshot_requested = true;
+    }
+    if (state.open_page == Page::worlds) {
         return;
     }
     // A shortcut takes the key from a button that has the keyboard's focus, which Space
@@ -227,9 +244,6 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     if (pressed_outside_text(ImGuiKey_Home)) {
         whole_map(views, state.map, map, viewport);
     }
-    if (pressed_outside_text(ImGuiKey_F12)) {
-        state.screenshot_requested = true;
-    }
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
         state.show_numbers = !state.show_numbers;
     }
@@ -237,7 +251,7 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
 
 void handle_view_input(ViewState& views, ViewDrags& drags, ControlsState& state,
                        const lm::MapRenderer& map, const FrameSize& frame) {
-    if (state.new_map.open) {
+    if (state.open_page != Page::none) {
         drags = {};
         return;
     }

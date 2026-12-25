@@ -7,18 +7,19 @@
 
 // The smoke run's checks of the file dialog and the snapshot path field.
 
+void Smoke::pick_file(const std::string& path) {
+    const std::jthread dialog([picked = controls().picked, path] {
+        const char* const list[] = {path.c_str(), nullptr};
+        file_dialog_done(new std::shared_ptr<PickedFile>(picked), list, -1);
+    });
+}
+
 // The file arrives while the path field is being typed in, and cancel (as SDL's
 // zenity backend gives it) changes nothing.
 Smoke::Verdict Smoke::check_picked_file() {
     ControlsState& state = controls();
-    const std::string saved = (folder_ / "world.lmsnap").string();
+    const std::string saved = world_path("world").string();
     const std::string typed = (folder_ / "not-picked").string();
-    const auto answer = [&state](std::string chosen) {
-        const std::jthread dialog([picked = state.picked, chosen = std::move(chosen)] {
-            const char* const list[] = {chosen.c_str(), nullptr};
-            file_dialog_done(new std::shared_ptr<PickedFile>(picked), list, -1);
-        });
-    };
     if (phase_ == 0) {
         time_before_s_ = state.map.world.time_s;
         step_action(state);  // so that loading has something to undo
@@ -32,7 +33,7 @@ Smoke::Verdict Smoke::check_picked_file() {
         return wait("the click on the path field");
     }
     if (phase_ == 2) {
-        answer("");
+        pick_file("");
         phase_ = 3;
         return wait("a frame with the cancelled dialog");
     }
@@ -40,14 +41,16 @@ Smoke::Verdict Smoke::check_picked_file() {
         if (state.snapshot_path != typed) {
             return fail("cancel changed the path to \"" + state.snapshot_path + "\"");
         }
-        answer(saved);
+        pick_file(saved);
+        click_control("worlds/don't save");
         phase_ = 4;
+        return wait("the answer to the question");
     }
     if (phase_ == 4) {
         if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
             return wait("the chosen file's world");
         }
-        leave_field();
+        queue_frame(expect([this] { return !drawn("page"); }, "the page stayed open"));
         phase_ = 5;
         return wait("the events");
     }
@@ -63,7 +66,7 @@ Smoke::Verdict Smoke::check_path_list() {
     const std::string folder = folder_.string() + "/export/";
     if (phase_ == 0) {
         if (!click_path_field(folder_.string() + "/exp")) {
-            return wait("the path field to be scrolled into view");
+            return wait("the page with the path field");
         }
         phase_ = 1;
         return wait("the click on the path field");
@@ -72,12 +75,11 @@ Smoke::Verdict Smoke::check_path_list() {
         if (state.snapshot_field.entry_centres.size() != 1) {
             return wait("the list with one folder");
         }
-        // The row under the field holds Save, Load and Browse. The list opens above
-        // the field where there is no room under them.
+        // The list opens above the field, which stands at the window's lower edge.
         const float under = state.snapshot_field.entry_centres.front().y -
                             state.snapshot_field.centre.y;
         if (under > -0.5f * ImGui::GetFrameHeight() && under < 1.5f * ImGui::GetFrameHeight()) {
-            return fail("the list covers the field or the buttons under it");
+            return fail("the list covers the field");
         }
         click(state.snapshot_field.entry_centres.front(), true, path_is(folder, "the click"));
         phase_ = 2;
@@ -97,14 +99,15 @@ Smoke::Verdict Smoke::check_path_list() {
 
 Smoke::Verdict Smoke::check_path_tab() {
     if (phase_ == 0) {
-        if (!click_path_field((folder_ / "wor").string())) {
-            return wait("the path field to be scrolled into view");
+        if (!click_path_field((folder_ / "worlds" / "wor").string())) {
+            return wait("the page with the path field");
         }
         press(SDLK_TAB, SDL_SCANCODE_TAB,
-              path_is((folder_ / "world.lmsnap").string(), "Tab"));
+              path_is(world_path("world").string(), "Tab"));
         leave_field();  // so that keys are keys again
         phase_ = 1;
         return wait("the events");
     }
+    show_page(controls(), Page::none);
     return pass("completed to world.lmsnap");
 }

@@ -8,7 +8,8 @@ add_executable(landmotun
     help.cpp help.hpp main.cpp message_box.cpp message_box.hpp
     look_panel.cpp look_panel.hpp
     new_map_page.cpp new_map_page.hpp
-    number_field.cpp number_field.hpp numbers.cpp numbers.hpp panels.cpp panels.hpp
+    number_field.cpp number_field.hpp numbers.cpp numbers.hpp page.cpp page.hpp
+    panels.cpp panels.hpp
     path_field.cpp path_field.hpp pictures.cpp pictures.hpp places.cpp places.hpp process_panel.cpp process_panel.hpp
     probe_card.cpp probe_card.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
@@ -18,8 +19,9 @@ add_executable(landmotun
     smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_colour_checks.cpp
     smoke_detail_checks.cpp smoke_file_checks.cpp
     smoke_page_checks.cpp smoke_panel_checks.cpp smoke_place_checks.cpp smoke_probe_checks.cpp
-    smoke_view_checks.cpp smoke.hpp
-    view_camera.cpp view_camera.hpp view_group.cpp view_group.hpp view_input.cpp view_input.hpp)
+    smoke_view_checks.cpp smoke_worlds_checks.cpp smoke.hpp
+    view_camera.cpp view_camera.hpp view_group.cpp view_group.hpp view_input.cpp view_input.hpp
+    worlds_page.cpp worlds_page.hpp)
 target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_render lm_glad lm_imgui lm_huge_pages
     SDL3::SDL3-static lm_options)

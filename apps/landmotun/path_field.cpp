@@ -94,17 +94,19 @@ void replace_path(std::string& path, std::string next, PathField& field) {
     field.list_hovered = false;
 }
 
-void path_field(const char* label, std::string& path, PathField& field) {
+bool path_field(Places& places, const char* place, std::string& path, PathField& field) {
     if (field.refocus) {
         ImGui::SetKeyboardFocusHere();
         field.refocus = false;
         field.cursor_to_end = true;
     }
     ImGui::PushID(field.widget);
-    ImGui::InputText(label, &path,
-                     ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackAlways,
-                     edit_path, &field);
+    ImGui::InputTextWithHint("##path", "path of a saved world", &path,
+                             ImGuiInputTextFlags_CallbackCompletion |
+                                 ImGuiInputTextFlags_CallbackAlways,
+                             edit_path, &field);
     ImGui::PopID();
+    mark(places, place);
     const ImVec2 low = ImGui::GetItemRectMin();
     const float width = ImGui::CalcItemWidth();
     const float bottom = ImGui::GetItemRectMax().y;
@@ -115,22 +117,23 @@ void path_field(const char* label, std::string& path, PathField& field) {
     }
     // Open while typing and while the pointer is on it, to be clicked; Escape and
     // Enter close it even then.
-    const bool dismissed = ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Escape) ||
-                                                          ImGui::IsKeyPressed(ImGuiKey_Enter) ||
-                                                          ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
-    // Not for a field scrolled out of the panel: the list would float on the map.
-    const bool open = !dismissed && ImGui::IsItemVisible() &&
+    const bool entered = ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+                                                        ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+    const bool dismissed =
+        entered || (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape));
+    const bool open = !dismissed &&
                       (ImGui::IsItemActive() || field.list_hovered || field.cursor_to_end);
     field.list_hovered = false;  // match_list says again
     field.entry_centres.clear();
     if (!open) {
-        return;
+        return entered;
     }
     find_matches(field, path);
     // Nothing to offer if the text is already the only match.
     if (!field.matches.empty() && (field.matches.size() > 1 || field.matches.front() != path)) {
         match_list(path, field, low.x, low.y, bottom + ImGui::GetFrameHeightWithSpacing(), width);
     }
+    return false;
 }
 
 void SDLCALL file_dialog_done(void* userdata, const char* const* filelist, int /*filter*/) {

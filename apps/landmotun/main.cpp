@@ -2,9 +2,8 @@
 // with an orbit camera, and has a bar (bar.hpp) to step it through time, a button for
 // what colours the ground with its legend (colours.hpp), panels (panels.hpp)
 // to change how it does, a card pinned to the ground by a click (probe_card.hpp), the technical
-// numbers (numbers.hpp), a page to make a new map (new_map_page.hpp), and an old panel
-// (controls.hpp) to save, load, export and take screenshots of it. The stepping
-// runs on a worker thread (session/sim_thread.hpp). Start-up is in
+// numbers (numbers.hpp), a page to make a new map (new_map_page.hpp), and one of the saved
+// worlds, to save, open and export them (worlds_page.hpp). The stepping runs on a worker thread (session/sim_thread.hpp). Start-up is in
 // app_window.hpp, keys and mouse in view_input.hpp.
 
 #include "app_window.hpp"
@@ -15,7 +14,9 @@
 #include "io/config.hpp"
 #include "look_panel.hpp"
 #include "message_box.hpp"
+#include "new_map_page.hpp"
 #include "numbers.hpp"
+#include "page.hpp"
 #include "panels.hpp"
 #include "pictures.hpp"
 #include "probe_card.hpp"
@@ -29,6 +30,7 @@
 #include "smoke.hpp"
 #include "view_group.hpp"
 #include "view_input.hpp"
+#include "worlds_page.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -71,8 +73,9 @@ constexpr const char* usage =
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
-    "H hides the controls; Esc closes a list, a message, the pinned card, a panel or the\n"
-    "New map page\n"
+    "H hides the controls; Esc closes a list, a message, the pinned card, a panel or a\n"
+    "page\n"
+    "Ctrl+S saves the world in out/worlds\n"
     "V switches between 2D and 3D; N turns north up; Home shows the whole map\n"
     "F12 saves a screenshot of the map or 3D view, without the controls\n"
     "F1 opens and closes the settings help; F3 shows and hides technical numbers\n"
@@ -146,6 +149,8 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
     controls.places.new_frame();
+    pictures.new_frame();
+    const Page page_before = controls.open_page;
     // First, so that the whole frame sees one map.
     const lm::MapExtent shown = map.extent();
     if (apply_sim_update(controls, map, terrain)) {
@@ -153,17 +158,17 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         drags.wheel.reset();
     }
     take_picked_file(controls);
+    go_on_when_settled(controls);
     handle_keys(controls, views, map, frame.viewport, typed);
     handle_view_input(views, drags, controls, map, frame);
     // What was open when the frame began, so that it is not drawn over a button just pressed.
-    const bool page = controls.new_map.open;
-    if (page) {
-        new_map_page(controls, pictures);
+    const Page page = controls.open_page;
+    if (page != Page::none) {
+        page == Page::new_map ? new_map_page(controls, pictures) : worlds_page(controls, pictures);
         open_panel(controls, views);
     } else if (!controls.hidden) {
         colour_group(controls, map, views);
         numbers(controls, views, map, frame.viewport);
-        controls_panel(controls);
         bar(controls);
         top_buttons(controls);
         view_group(controls, views, map, frame.viewport);
@@ -183,13 +188,16 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         controls.pin.reset();
     }
     update_camera(views, controls.map, map, frame.viewport);
-    if (!page) {
+    if (page == Page::none) {
         probe_card(controls, views, map, frame);
         corner_button(controls, views);
     }
     controls.list_was_open = ImGui::IsPopupOpen(
         "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     order_windows();
+    if (page_before == Page::worlds && controls.open_page != page_before) {
+        pictures.clear();
+    }
     ImGui::Render();
 }
 
@@ -216,7 +224,8 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
                 lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
-    if (!controls.places.now.contains("page")) {  // it covers the window
+    // A page covers the window, but a picture can be asked for on it.
+    if (!controls.places.now.contains("page") || controls.screenshot_requested) {
         draw_view(controls, map, terrain, scene, views, viewport);
     }
     // Before ImGui draws: the picture has no panel.
@@ -272,9 +281,9 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
     return 0;
 }
 
-// Where Save, Export and screenshots go, unless --smoke takes them elsewhere.
+// Where worlds, exports and screenshots go, unless --smoke takes them elsewhere.
 void use_default_paths(ControlsState& controls) {
-    controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
+    controls.worlds_dir = LM_SOURCE_DIR "/out/worlds";
     controls.export_dir = LM_SOURCE_DIR "/out/export";
     controls.screenshot_dir = LM_SOURCE_DIR "/out/screenshots";
 }

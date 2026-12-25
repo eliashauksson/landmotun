@@ -24,7 +24,9 @@ add_library(lm_session STATIC
     process_settings.cpp
     process_settings.hpp
     sim_thread.cpp
-    sim_thread.hpp)
+    sim_thread.hpp
+    world_files.cpp
+    world_files.hpp)
 
 target_link_libraries(lm_session
     PUBLIC lm_core lm_sim lm_detail Threads::Threads

@@ -1,7 +1,7 @@
 // The New map page: the settings that make a new map, with a picture of the land it starts
-// with, in place of the land on screen. It has a copy of the settings, so nothing on it touches
-// the world, its run or its settings until "Create". Opened at the top right
-// (panels.hpp).
+// with, on a page of its own (page.hpp). It has a copy of the settings, so nothing on it touches
+// the world, its run or its settings until "Create". Opened by the first tile of the page of
+// worlds (worlds_page.hpp).
 #pragma once
 
 #include <array>
@@ -17,7 +17,6 @@ struct ControlsState;
 class Pictures;
 
 struct NewMapPage {
-    bool open = false;
     bool more = false;  // the settings behind "more settings" are shown
     // Of it only the tables of a new map count (lm::with_new_map). Every number in it is
     // allowed; all four edges can be closed.
@@ -47,11 +46,8 @@ struct NewMapPage {
 // Pauses the run, closes the open panel and shows the page with a copy of the settings.
 void open_new_map(ControlsState& state);
 
-// Draws the page, which has to be open, over the whole window, recorded as "page", with
-// "page/header", "page/settings", "page/preview" and "page/foot" in it. The preview is made
-// again in the frame in which a value it depends on has changed.
+// Draws the page, which has to be open, recorded as page.hpp says, with "page/settings" and
+// "page/preview" in it. The preview is made again in the frame in which a value it depends on has
+// changed. While the question about the world on screen stands (ask_box, worlds_page.hpp), nothing
+// but that and the ways back can be used.
 void new_map_page(ControlsState& state, Pictures& pictures);
-
-// Whether the world on screen is neither saved nor to be had again from its settings, as one
-// of 0 yr is.
-bool world_would_be_lost(const ControlsState& state);

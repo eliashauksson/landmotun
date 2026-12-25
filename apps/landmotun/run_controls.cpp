@@ -11,7 +11,9 @@
 #include "core/timer.hpp"
 #include "core/units.hpp"
 #include "io/config.hpp"
+#include "page.hpp"
 #include "session/failure.hpp"
+#include "worlds_page.hpp"
 
 namespace {
 
@@ -91,6 +93,10 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
             state.new_map.fields.clear();
         } else {
             state.saved_at_steps.reset();
+        }
+        name_world(state, made.path);
+        if (made.path && state.open_page == Page::worlds) {
+            show_page(state, Page::none);
         }
         if (pending_changes > 0) {
             made.message += "\n" + std::to_string(pending_changes) +

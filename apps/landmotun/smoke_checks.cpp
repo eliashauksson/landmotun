@@ -127,12 +127,14 @@ Smoke::Verdict Smoke::check_step() {
 
 Smoke::Verdict Smoke::check_save() {
     ControlsState& state = controls();
-    save_action(state);
+    state.worlds.name = "world";
+    state.worlds.typed = true;
+    save_world(state);
     if (state.status_is_error) {
         return fail(state.status);
     }
     saved_world_ = state.map.world;
-    const fs::path path(state.snapshot_path);
+    const fs::path path = world_path("world");
     if (!is_file(path)) {
         return fail("no file at " + path.string());
     }
@@ -154,8 +156,11 @@ Smoke::Verdict Smoke::check_load() {
         if (!part) {
             return fail("the extra step left the world as saved, so Load proves nothing");
         }
+        state.snapshot_path = world_path("world").string();
         load_action(state);
+        click_control("worlds/don't save");
         phase_ = 2;
+        return wait("the answer to the question");
     }
     if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
         return wait("the saved world back, bit for bit");
@@ -166,11 +171,16 @@ Smoke::Verdict Smoke::check_load() {
 
 Smoke::Verdict Smoke::check_export() {
     ControlsState& state = controls();
+    const std::string world = name_to_save(state);
+    export_action(state);
     export_action(state);
     if (state.status_is_error) {
         return fail(state.status);
     }
-    const fs::path folder(state.export_dir);
+    const fs::path folder = fs::path(state.export_dir) / world;
+    if (!is_file(fs::path(state.export_dir) / (world + "-2") / "ground.pgm")) {
+        return fail("a second export has no folder of its own");
+    }
     // The stepped world holds sediment, so its files are there too.
     for (const char* name : {"ground.pgm", "ground.toml", "hillshade.png", "colour.png",
                              "config.toml", "sediment.pgm", "sediment.toml"}) {

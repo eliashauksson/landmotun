@@ -34,7 +34,7 @@ struct Box {
 };
 
 // Where groups ("bar", "message", "notice") and controls ("bar/play") were drawn, by name.
-// The old panel is in it too ("panel"). Neighbours are placed by last; --smoke clicks by it.
+// Neighbours are placed by last; --smoke clicks by it.
 struct Places {
     std::map<std::string, Box, std::less<>> last;  // the whole frame before
     std::map<std::string, Box, std::less<>> now;
@@ -63,8 +63,10 @@ float left_edge();
 float right_edge();
 
 // A fixed window that sizes itself to its content; width 0: as wide as that needs. Its
-// point pivot, from (0, 0) for the upper left corner to (1, 1), is put at at.
-void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width = 0.0f);
+// point pivot, from (0, 0) for the upper left corner to (1, 1), is put at at. With a
+// most_height it scrolls instead of becoming higher; it then needs a width.
+void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width = 0.0f,
+                 float most_height = 0.0f);
 void end_place(Places& places, const char* name);
 
 void mark(Places& places, const char* name);         // the last item drawn
@@ -86,6 +88,9 @@ bool begin_list(const char* id, const std::string& shown, float width);
 // whether it was pressed.
 bool close_button(Places& places, const char* name);
 
+// The text, or its start with "..." after it if it is wider.
+std::string shortened(const std::string& text, float width);
+
 // Text that wraps at right, or for 0 at the end of the window or column. And one that leaves
 // room for the close_button of its line.
 void wrapped_text(const std::string& text, float right);
@@ -98,8 +103,8 @@ bool begin_rows(const char* id, float names_width);
 void value_row(const char* name, const std::string& value);
 void end_rows();
 
-// What lies over what, whichever was shown or clicked last: the old panel at the back, then the
-// numbers, the pinned card, the New map page, the panels at the right, the groups, the corner
-// button, the message, and in front the open lists. A new window gets its line in places.cpp. Call
+// What lies over what, whichever was shown or clicked last: the numbers at the back, then the
+// pinned card, a page, the panels at the right, the groups, the corner button, the message, and
+// in front the open lists. A new window gets its line in places.cpp. Call
 // it once all windows of a frame are built.
 void order_windows();

@@ -12,7 +12,6 @@
 #include <vector>
 
 #include <imgui.h>
-#include <imgui_stdlib.h>
 
 #include "core/units.hpp"
 #include "io/png.hpp"
@@ -30,32 +29,19 @@ namespace {
 
 namespace fs = std::filesystem;
 
-// In font sizes.
-constexpr float path_width = 24.0f;
-
 constexpr std::size_t messages_kept = 3;
 
-std::string save(const ControlsState& state) {
-    const fs::path path = state.snapshot_path;
-    if (!path.parent_path().empty()) {
-        fs::create_directories(path.parent_path());
-    }
-    // As `lmcli route --save`: the water goes along as records, for scripts.
-    lm::Snapshot snapshot = lm::to_snapshot(state.map.world, state.map.config_text);
-    lm::add_drainage_fields(snapshot, state.map.water->drainage);
-    lm::add_lake_depth_field(snapshot, state.map.water->fill);
-    lm::write_snapshot(path, snapshot);
-    // While a run plays, the map is the last picture of it.
-    return "saved " + path.string() + " (at " +
-           lm::toml_float(state.map.world.time_s / lm::seconds_per_year) + " yr)";
-}
-
 std::string export_files(const ControlsState& state) {
+    const std::string name = name_to_save(state);
+    if (const auto problem = lm::name_problem(name)) {
+        throw std::runtime_error(*problem);
+    }
+    const fs::path folder = lm::unused_folder(state.export_dir, name);
     const lm::Field2D<double>& z = state.map.elevation;
     // The same files as `lmcli generate`, plus sediment.pgm if there is sediment.
-    lm::write_exports(state.export_dir, z, state.map.world.sediment, lm::hillshade(z),
+    lm::write_exports(folder, z, state.map.world.sediment, lm::hillshade(z),
                       state.map.config_text);
-    return "exported to " + state.export_dir;
+    return "exported to " + folder.string();
 }
 
 std::string screenshot(const ControlsState& state, const ViewState& views,
@@ -76,31 +62,6 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
                                          views.drawn.rivers == lm::Look::scenic));
     lm::write_png8(path, viewport.width, viewport.height, 3, pixels);
     return "screenshot " + path.string();
-}
-
-void files_section(ControlsState& state) {
-    ImGui::SeparatorText("Files");
-    ImGui::PushItemWidth(ImGui::GetFontSize() * path_width);
-    path_field("snapshot", state.snapshot_path, state.snapshot_field);
-    // Not while a new map is made: Save could overwrite the file being loaded.
-    ImGui::BeginDisabled(state.run.status.busy);
-    if (ImGui::Button("Save")) {
-        save_action(state);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Load")) {
-        load_action(state);
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Browse...")) {
-        browse_action(state);
-    }
-    ImGui::EndDisabled();
-    ImGui::InputText("export folder", &state.export_dir);
-    if (ImGui::Button("Export")) {
-        export_action(state);
-    }
-    ImGui::PopItemWidth();
 }
 
 struct StatusKind {
@@ -169,30 +130,40 @@ void generate_action(ControlsState& state) {
         true);
 }
 
-void save_action(ControlsState& state) {
-    run_action(state, "Save", [&] {
-        std::string outcome = save(state);
-        state.saved_at_steps = shown_steps(state.run);
-        return outcome;
-    });
-}
-
 bool world_saved(const ControlsState& state) {
     return state.saved_at_steps == state.run.status.steps;
 }
 
+bool world_would_be_lost(const ControlsState& state) {
+    // A step can be done before its picture is here.
+    return !world_saved(state) &&
+           (state.map.world.time_s > 0.0 || state.run.status.steps > 0);
+}
+
+void open_world(ControlsState& state, const std::string& path) {
+    if (state.run.status.busy) {
+        return;
+    }
+    replace_world(state, [&state, path] {
+        run_action(
+            state, "Load",
+            [&] {
+                state.sim.load(path, state.settings);
+                return "loading " + path + "...";
+            },
+            true);
+    });
+}
+
 void load_action(ControlsState& state) {
-    run_action(
-        state, "Load",
-        [&] {
-            state.sim.load(state.snapshot_path, state.settings);
-            return "loading " + state.snapshot_path + "...";
-        },
-        true);
+    if (!state.snapshot_path.empty()) {
+        open_world(state, state.snapshot_path);
+    }
 }
 
 void browse_action(ControlsState& state) {
-    open_snapshot_dialog(state.picked, state.snapshot_path);
+    open_snapshot_dialog(state.picked,
+                         state.snapshot_path.empty() ? state.worlds_dir : state.snapshot_path);
 }
 
 void take_picked_file(ControlsState& state) {
@@ -221,26 +192,4 @@ void export_action(ControlsState& state) {
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport) {
     state.screenshot_requested = false;
     run_action(state, "Screenshot", [&] { return screenshot(state, views, viewport); });
-}
-
-void controls_panel(ControlsState& state) {
-    const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-    // Below the numbers, or the legend, which is as high as the button beside it or stands below
-    // that.
-    const float top =
-        edge_below(state.places, last_box(state.places, "numbers") ? "numbers" : "legend");
-    ImGui::SetNextWindowPos(ImVec2(left_edge(), top));
-    // It ends above the bar; it scrolls instead.
-    const float height = edge_above(state.places, "bar") - top;
-    ImGui::SetNextWindowSizeConstraints(
-        ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, std::max(height, 0.0f)));
-    if (ImGui::Begin("Map", nullptr,
-                     ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
-        if (ImGui::Button("Screenshot (F12)")) {
-            state.screenshot_requested = true;
-        }
-        files_section(state);
-    }
-    mark_window(state.places, "panel");
-    ImGui::End();
 }

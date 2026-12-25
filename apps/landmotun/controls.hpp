@@ -1,9 +1,9 @@
-// The app's state, what its buttons do, and the old panel: the screenshot button, Save, Load,
-// Browse (path_field.hpp) and Export. What colours the ground, the rivers and the water are
+// The app's state and what its buttons do. What colours the ground, the rivers and the water are
 // chosen at the top left (colours.hpp). Play, step and the clock are in the bar (bar.hpp),
 // outcomes in the message above it (message_box.hpp), and the processes, uplift and rain, the
 // 3D look and the help in panels at the right (panels.hpp), beside the buttons that turn the
-// view (view_group.hpp). A new map is made on a page of its own (new_map_page.hpp). A click on
+// view (view_group.hpp). A new map is made on a page of its own (new_map_page.hpp), and worlds
+// are saved, opened and exported on another (worlds_page.hpp). A click on
 // the ground pins a card there (probe_card.hpp), and F3 shows the technical numbers
 // (numbers.hpp). The terrain, water and file work is done by the same lm_sim and lm_io
 // functions that lmcli calls, through lm_session where it runs on the worker thread.
@@ -26,6 +26,7 @@
 #include "forcing_panel.hpp"
 #include "help.hpp"
 #include "new_map_page.hpp"
+#include "page.hpp"
 #include "panels.hpp"
 #include "path_field.hpp"
 #include "places.hpp"
@@ -37,6 +38,7 @@
 #include "session/map_data.hpp"
 #include "session/sim_thread.hpp"
 #include "view_camera.hpp"
+#include "worlds_page.hpp"
 
 // Of text that reports something wrong.
 inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
@@ -47,12 +49,16 @@ struct ControlsState {
     lm::Config settings;
     lm::Config defaults;  // configs/default.toml: a process value is "changed" against it
     lm::MapData map;      // must be the map last uploaded to the renderer
-    std::string snapshot_path;
+    std::string worlds_dir;
+    // What the world on screen is called: its file's name without .lmsnap, or nothing for a new
+    // map that was not saved yet.
+    std::string world_name;
+    std::string snapshot_path;  // in the path field
     PathField snapshot_field;
     std::shared_ptr<PickedFile> picked = std::make_shared<PickedFile>();
     std::string export_dir;
     std::string screenshot_dir;
-    // Set by the button or F12; the app takes the picture once this frame's map
+    // Set by "Picture" or F12; the app takes the picture once this frame's map
     // or 3D view is drawn (save_screenshot).
     bool screenshot_requested = false;
     Panel open_panel = Panel::none;
@@ -60,7 +66,9 @@ struct ControlsState {
     ProcessPanelState process_panel;
     ForcingPanelState forcing_panel;
     HelpState help;
+    Page open_page = Page::none;  // show_page changes it
     NewMapPage new_map;
+    WorldsPage worlds;
     // How many steps the world on screen had when it was last saved, 0 for a loaded one; nothing
     // if it never was (world_saved).
     std::optional<std::int64_t> saved_at_steps;
@@ -112,21 +120,24 @@ void run_action(ControlsState& state, const char* name,
                 const std::function<std::string()>& action, bool starts_work = false);
 
 // What the buttons do, each but Browse through run_action. generate_action makes a map from
-// state.settings ("Create" on the New map page calls it). It and Load are handed to the worker
+// state.settings ("Create" on the New map page calls it). It and a load are handed to the worker
 // (apply_sim_update shows what they make). The buttons and `landmotun --smoke` both call these.
 void generate_action(ControlsState& state);
-void save_action(ControlsState& state);
 // Whether the last save has the world as it is now, or it was loaded and not stepped since.
 bool world_saved(const ControlsState& state);
+// Whether the world on screen is neither saved nor to be had again from its settings, as one
+// of 0 yr is.
+bool world_would_be_lost(const ControlsState& state);
+// Loads a file in place of the world on screen, asking first (replace_world, worlds_page.hpp).
+// Nothing while a map is made.
+void open_world(ControlsState& state, const std::string& path);
+// "Open": the file in the path field, if there is one.
 void load_action(ControlsState& state);
-// Opens the file dialog; take_picked_file loads what is chosen.
+// Opens the file dialog; take_picked_file opens what is chosen.
 void browse_action(ControlsState& state);
+// To a new folder of export_dir, with the name that a save would take.
 void export_action(ControlsState& state);
 
-// Takes what the file dialog has left: a chosen file becomes the snapshot path
-// and is loaded, once no map is being made; a failure is reported. Every frame.
+// Takes what the file dialog has left: a chosen file goes into the path field and is opened, once
+// no map is being made; a failure is reported. Every frame.
 void take_picked_file(ControlsState& state);
-
-// Draws the panel, below the colour group or the numbers and no lower than to the bar, and
-// carries out its buttons. Load is handed to the worker; apply_sim_update shows what it makes.
-void controls_panel(ControlsState& state);

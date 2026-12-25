@@ -27,6 +27,7 @@ constexpr const char* long_problem =
 constexpr std::array<ImVec2, 3> window_sizes{ImVec2(1280.0f, 800.0f), ImVec2(1600.0f, 900.0f),
                                              ImVec2(900.0f, 800.0f)};
 constexpr std::size_t narrow_size = 2;
+constexpr ImVec2 card_gone_size{800.0f, 800.0f};  // too narrow for the card beside the help
 
 ImRect rect(const Box& box) { return {box.min, box.max}; }
 
@@ -36,7 +37,7 @@ Smoke::Verdict Smoke::check_message() {
     ControlsState& state = controls();
     switch (phase_) {
         case 0:
-            save_action(state);
+            save_world(state);
             phase_ = 1;
             return wait("the message");
         case 1:
@@ -182,13 +183,13 @@ Smoke::Verdict Smoke::check_list_in_front() {
 Smoke::Verdict Smoke::check_hide() {
     ControlsState& state = controls();
     if (phase_ == 0) {
-        if (!drawn("notice") || !drawn("bar") || !drawn("panel")) {
-            return wait("the bar, the panel and the notice");
+        if (!drawn("notice") || !drawn("bar") || !drawn("top")) {
+            return wait("the bar, the buttons at the top and the notice");
         }
         const auto shown = [this](bool all) {
             return expect(
                 [this, all] {
-                    return drawn("bar") == all && drawn("panel") == all && drawn("notice");
+                    return drawn("bar") == all && drawn("top") == all && drawn("notice");
                 },
                 all ? "the controls did not come back" : "H left controls, or hid the notice");
         };
@@ -211,7 +212,7 @@ Smoke::Verdict Smoke::check_hide() {
         press(SDLK_F1, SDL_SCANCODE_F1);  // what it shows is drawn one frame later
         queue_frame(expect(
             [this, &state] {
-                return drawn("bar") && drawn("panel") && state.open_panel == Panel::help;
+                return drawn("bar") && drawn("top") && state.open_panel == Panel::help;
             },
             "F1 did not bring the controls back with the help"));
         press(SDLK_F1, SDL_SCANCODE_F1,
@@ -324,7 +325,7 @@ Smoke::Verdict Smoke::check_groups_clear() {
     }
     // The message may lie over the card.
     if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
-                                                "notice", "numbers", "panel", "card"})) {
+                                                "notice", "numbers", "card"})) {
         return fail(*problem);
     }
     if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
@@ -339,9 +340,40 @@ Smoke::Verdict Smoke::check_groups_clear() {
     return wait("the next size");
 }
 
+// With Help open in the smallest window: the card is not drawn, its pin stays, and Esc closes the
+// help and not the card. Then the first size again, and nothing once that is there.
+std::optional<Smoke::Verdict> Smoke::card_gives_way() {
+    ControlsState& state = controls();
+    if (phase_ == 1) {
+        end_expected_error();  // no message, which Esc would close first
+        state.open_panel = Panel::help;
+        phase_ = 2;
+    }
+    if (phase_ == 2) {
+        const float scale = ImGui::GetStyle().FontScaleDpi;
+        if (const std::optional<Verdict> waiting = settle_at(ImVec2(
+                std::floor(card_gone_size.x * scale), std::floor(card_gone_size.y * scale)))) {
+            return waiting;
+        }
+        if (!drawn("help") || !state.pin) {
+            return fail("the help or the pin went at " + size_text(window_size()));
+        }
+        if (drawn("card") || drawn("numbers")) {
+            return fail("the card or the numbers do not give way to the help at " +
+                        size_text(window_size()));
+        }
+        press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([&state] {
+                  return state.open_panel == Panel::none && state.pin.has_value();
+              }, "Esc did not close the help, or closed the card that is not drawn"));
+        phase_ = 3;
+        return wait("Esc");
+    }
+    return settle_at(check_size(window_size_));
+}
+
 // UI 1's check with each panel open and all of its values shown, in 3D and in 2D, where there
-// is no notice and the 3D look closes. Help leaves too little beside it in the narrow window,
-// so there the message lies over it.
+// is no notice and the 3D look closes. Help leaves too little beside it in the narrow window for
+// the numbers, and the message lies over it there. In a still narrower one the card goes too.
 Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     constexpr std::array panels{Panel::processes, Panel::forcing, Panel::help, Panel::look};
     ControlsState& state = controls();
@@ -349,22 +381,22 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
         begin_sizes();
         pin_middle();
         panel_case_ = 0;
-        cards_shown_ = 0;
         for (const lm::NumberSetting& setting : lm::process_settings()) {
             state.process_panel.all_of_group.insert(setting.group);
         }
         state.open_panel = panels[0];
         phase_ = 1;
     }
-    if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
-        return *waiting;
-    }
     if (window_size_ == window_sizes.size()) {
-        end_expected_error();
+        if (const std::optional<Verdict> waiting = card_gives_way()) {
+            return *waiting;
+        }
         state.pin.reset();
         state.show_numbers = false;
-        return pass("four panels at three sizes, in 3D and in 2D, the card shown in " +
-                    std::to_string(cards_shown_) + " of 24");
+        return pass("four panels at three sizes, in 3D and in 2D, each with the card");
+    }
+    if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
+        return *waiting;
     }
     const bool flat = views().mode == ViewMode::map_2d;
     const char* open = panel_name(panels[panel_case_]);
@@ -386,8 +418,8 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     }
     // They give way where an open panel leaves too little room, the numbers first.
     const bool narrow = window_size_ == narrow_size;
-    if (narrow && state.open_panel == Panel::help && (drawn("card") || drawn("numbers"))) {
-        return fail("the card or the numbers do not give way to the help");
+    if (narrow && state.open_panel == Panel::help && drawn("numbers")) {
+        return fail("the numbers do not give way to the help");
     }
     if (!state.pin || (!narrow && !drawn("numbers"))) {
         return fail("the pin or the numbers went");
@@ -395,19 +427,10 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     if (drawn("numbers")) {
         apart.push_back("numbers");
     }
-    if (drawn("card")) {
-        ++cards_shown_;
-        apart.push_back("card");
-        for (const char* left : {"panel", "numbers"}) {
-            if (drawn(left) && rect(state.places.now.at("card"))
-                                   .Overlaps(rect(state.places.now.at(left)))) {
-                return fail(std::string("the card covers ") + left + " at " +
-                            size_text(window_size()));
-            }
-        }
-    } else if (window_size_ == 1 || closes) {
+    if (!drawn("card")) {
         return fail("no card at " + size_text(window_size()) + " with " + open);
     }
+    apart.push_back("card");
     std::optional<std::string> problem = crowded(apart);
     if (!problem) {
         problem = crowded(with_message);

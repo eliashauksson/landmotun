@@ -5,6 +5,11 @@
 
 #include <glad/gl.h>
 
+Pictures::~Pictures() {
+    clear();
+    new_frame();
+}
+
 void Pictures::set(std::string_view name, int width, int height,
                    std::span<const std::uint8_t> rgb) {
     if (width <= 0 || height <= 0 ||
@@ -32,7 +37,12 @@ ImTextureID Pictures::get(std::string_view name) const {
 
 void Pictures::clear() {
     for (const auto& [name, texture] : textures_) {
-        glDeleteTextures(1, &texture);
+        cleared_.push_back(texture);
     }
     textures_.clear();
+}
+
+void Pictures::new_frame() {
+    glDeleteTextures(static_cast<GLsizei>(cleared_.size()), cleared_.data());
+    cleared_.clear();
 }

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/parallel.hpp"
 #include "io/preview.hpp"
@@ -14,7 +13,6 @@ namespace lm {
 
 namespace {
 
-constexpr double steeper = 4.0;
 constexpr double least_light = 0.42;
 constexpr double sun_light = 0.82;
 constexpr double darkest_depth_m = 500.0;
@@ -27,12 +25,18 @@ int cell_of(int point, int points, int cells) {
     return static_cast<int>(std::floor((point + 0.5) * cells / points));
 }
 
-// The slopes of heights near the largest double have no value; such land is drawn dark.
-double light_at(double shade) {
+}  // namespace
+
+double picture_light(double shade) {
+    // The slopes of heights near the largest double have no value; such land is drawn dark.
     return std::isfinite(shade) ? std::min(least_light + sun_light * shade, 1.0) : least_light;
 }
 
-}  // namespace
+void add_pixel(std::vector<std::uint8_t>& rgb, const Rgb& colour, double light) {
+    for (const double channel : colour) {
+        rgb.push_back(static_cast<std::uint8_t>(std::lround(255.0 * channel * light)));
+    }
+}
 
 std::array<int, 2> preview_size(const MapConfig& map) {
     const double coarser =
@@ -47,9 +51,7 @@ MapPreview map_preview(const Config& config) {
     const auto [nx, ny] = preview_size(config.map);
     const double dx = config.map.dx_m();
     const std::vector<FbmOctave> octaves = fbm_octaves(config.terrain);
-    // Its cell size is the distance between two points over steeper, which makes the slopes so
-    // much steeper for the light.
-    Field2D<double> z(nx, ny, config.map.width_m / nx / steeper);
+    Field2D<double> z(nx, ny, config.map.width_m / nx / picture_steeper);
     parallel_for(static_cast<std::size_t>(ny), 4, [&](std::size_t begin, std::size_t end) {
         for (auto j = static_cast<int>(begin); j < static_cast<int>(end); ++j) {
             const double y = (static_cast<double>(cell_of(j, ny, config.map.ny)) + 0.5) * dx;
@@ -75,11 +77,7 @@ MapPreview map_preview(const Config& config) {
             const Rgb colour =
                 h < 0.0 ? colour_on(sea_ramp, -h / darkest_depth_m)
                         : ramp_colour(preview.highest_m > 0.0 ? h / preview.highest_m : 0.0);
-            const double light = h < 0.0 ? 1.0 : light_at(shade(i, j));
-            for (const double channel : colour) {
-                preview.rgb.push_back(
-                    static_cast<std::uint8_t>(std::lround(255.0 * channel * light)));
-            }
+            add_pixel(preview.rgb, colour, h < 0.0 ? 1.0 : picture_light(shade(i, j)));
         }
     }
     return preview;

@@ -399,6 +399,21 @@ constexpr std::array table = {
                 "How rivers, valley floors, hillsides, landslides and deltas shape the land: "
                 "20 values. Changes count from the next step, even while playing. Yellow "
                 "means a value other than the default."},
+    SettingHelp{"run", "worlds", "", control,
+                "The world on screen, by its file's name, or by its seed while it is not saved. "
+                "Click to save it, to open another one, to make a new map or to export."},
+    SettingHelp{"run", "save", "", control,
+                "Saves the world on screen with a small picture under this name in out/worlds. If "
+                "the name is taken, a number is added; no file is replaced."},
+    SettingHelp{"run", "open", "", control,
+                "Opens a saved world in place of the one on screen. If that is not saved, you are "
+                "asked first. Tab completes a path as you type."},
+    SettingHelp{"run", "export heights", "", control,
+                "Writes the heights, the sediment, two pictures and the settings of the world on "
+                "screen as files for other programs, to a new folder in out/export."},
+    SettingHelp{"run", "picture", "", control,
+                "Saves a picture of the land as it was last seen, without the controls, in "
+                "out/screenshots."},
     SettingHelp{"run", "new map", "", control,
                 "Opens a page to choose the size, land, rock and edges of a new map, with a "
                 "picture of the land it starts with. The world on screen stays until you press "
@@ -419,6 +434,7 @@ constexpr std::array table = {
                 "Closes this page and keeps the world on screen."},
     SettingHelp{"run", "create", "", control,
                 "Makes the map with these settings and shows it in place of the world on screen. "
+                "If that is not saved, you are asked first. "
                 "The values under Processes stay as they are."},
 };
 
