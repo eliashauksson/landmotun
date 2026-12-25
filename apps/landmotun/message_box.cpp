@@ -50,7 +50,11 @@ void message_box(ControlsState& state) {
     const std::optional<Box> notice = last_box(state.places, "notice");
     const bool above_notice =
         notice && notice->min.x < middle + 0.5f * width + place_gap();
-    const float bottom = edge_above(state.places, above_notice ? "notice" : "bar");
+    const char* below = above_notice ? "notice" : "bar";
+    if (state.new_map.open) {
+        below = "page/foot";
+    }
+    const float bottom = edge_above(state.places, below);
     if (state.status_is_error) {
         ImGui::PushStyleColor(ImGuiCol_WindowBg, problem_back);
         ImGui::PushStyleColor(ImGuiCol_Border, problem_border);

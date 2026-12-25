@@ -14,15 +14,15 @@
 
 using Catch::Matchers::WithinAbs;
 using Catch::Matchers::WithinRel;
-using lm::ProcessSetting;
+using lm::NumberSetting;
 using lm::SliderRange;
 
 namespace {
 
 lm::Config defaults() { return lm::load_config(LM_SOURCE_DIR "/configs/default.toml"); }
 
-const ProcessSetting& setting(std::string_view section, std::string_view key) {
-    const ProcessSetting* found = lm::find_process_setting(section, key);
+const NumberSetting& setting(std::string_view section, std::string_view key) {
+    const NumberSetting* found = lm::find_process_setting(section, key);
     REQUIRE(found != nullptr);
     return *found;
 }
@@ -46,12 +46,12 @@ std::set<std::string> changed_keys(const lm::Config& a, const lm::Config& b) {
     return keys;
 }
 
-std::string name_of(const ProcessSetting& setting) {
+std::string name_of(const NumberSetting& setting) {
     return std::string(setting.section) + " " + std::string(setting.key);
 }
 
 // One and a half times the default, which every range allows.
-double another_value(const ProcessSetting& setting, const lm::Config& usual) {
+double another_value(const NumberSetting& setting, const lm::Config& usual) {
     return 1.5 * lm::shown_value(setting, usual);
 }
 
@@ -70,7 +70,7 @@ Rates rates_after(Rates before, std::string_view key, double shown) {
 
 TEST_CASE("each process setting changes the config value of its key", "[session][processes]") {
     const lm::Config usual = defaults();
-    for (const ProcessSetting& entry : lm::process_settings()) {
+    for (const NumberSetting& entry : lm::process_settings()) {
         INFO(name_of(entry));
         lm::Config config = usual;
         lm::set_shown_value(entry, config, another_value(entry, usual), usual);
@@ -100,7 +100,7 @@ TEST_CASE("the process settings are those of the help table", "[session][process
     }
     std::set<std::string> shown;
     std::vector<std::string_view> groups;
-    for (const ProcessSetting& entry : lm::process_settings()) {
+    for (const NumberSetting& entry : lm::process_settings()) {
         INFO(name_of(entry));
         CHECK(shown.insert(name_of(entry)).second);
         const bool first = groups.empty() || groups.back() != entry.group;
@@ -171,8 +171,8 @@ TEST_CASE("shown units go back to the config's value exactly", "[session][proces
     lm::Config config = usual;
     config.delta.kept_share = 0.35;
     config.erosion.channel_area_m2 = 50000.0;
-    const ProcessSetting& share = setting("delta", "kept_share");
-    const ProcessSetting& area = setting("erosion", "channel_area_m2");
+    const NumberSetting& share = setting("delta", "kept_share");
+    const NumberSetting& area = setting("erosion", "channel_area_m2");
     CHECK(lm::shown_value(share, config) == 35.0);
     CHECK(lm::shown_value(area, config) == 0.05);
     config.delta.kept_share = config.erosion.channel_area_m2 = 0.0;
@@ -186,7 +186,7 @@ TEST_CASE("a setting is changed when it is not the default", "[session][processe
     const lm::Config usual = defaults();
     const auto changed = [&usual](const lm::Config& config) {
         std::set<std::string> names;
-        for (const ProcessSetting& entry : lm::process_settings()) {
+        for (const NumberSetting& entry : lm::process_settings()) {
             if (lm::is_changed(entry, config, usual)) {
                 names.insert(name_of(entry));
             }
@@ -194,7 +194,7 @@ TEST_CASE("a setting is changed when it is not the default", "[session][processe
         return names;
     };
     CHECK(changed(usual).empty());
-    for (const ProcessSetting& entry : lm::process_settings()) {
+    for (const NumberSetting& entry : lm::process_settings()) {
         INFO(name_of(entry));
         lm::Config config = usual;
         lm::set_shown_value(entry, config, another_value(entry, usual), usual);
@@ -227,7 +227,7 @@ TEST_CASE("a refused value says why in the unit on screen", "[session][processes
     CHECK(refused("erosion", "k", std::nan("")) == "must be at least 0");
     CHECK(refused("erosion", "k", HUGE_VAL) == "[erosion] k must be finite");
     CHECK_FALSE(refused("delta", "kept_share", 100.0));
-    for (const ProcessSetting& entry : lm::process_settings()) {
+    for (const NumberSetting& entry : lm::process_settings()) {
         INFO(name_of(entry));
         CHECK_FALSE(lm::refusal(entry, usual));
     }

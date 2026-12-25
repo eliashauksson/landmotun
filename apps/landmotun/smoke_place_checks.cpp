@@ -64,6 +64,7 @@ Smoke::Verdict Smoke::check_message() {
                 return fail("the step was not refused by the engine: " + state.status);
             }
             state.status_since -= past_good_news;
+            pin_low();
             still_frames_ = 0;
             phase_ = 4;
             return wait("frames 5 s later");
@@ -74,18 +75,17 @@ Smoke::Verdict Smoke::check_message() {
             if (!drawn("message")) {
                 return fail("the problem went after 5 s");
             }
-            const ImRect panel = rect(state.places.now.at("panel"));
+            const ImRect card = rect(state.places.now.at("card"));
             const ImRect message = rect(state.places.now.at("message"));
-            if (!panel.Overlaps(message)) {
-                return fail("the message does not lie on the panel; the script is void");
+            if (!card.Overlaps(message)) {
+                return fail("the message does not lie on the card; the script is void");
             }
-            // The panel's title, right of its arrow.
-            click({panel.GetCenter().x, panel.Min.y + 0.5f * ImGui::GetFrameHeight()}, true);
-            ImRect both = panel;
+            click({card.GetCenter().x, card.Min.y + 0.5f * ImGui::GetFrameHeight()}, true);
+            ImRect both = card;
             both.ClipWith(message);
             queue(move_to(ImFloor(both.GetCenter()), true));
             phase_ = 5;
-            return wait("the click in the panel");
+            return wait("the click in the card");
         }
         case 5: {
             const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
@@ -102,6 +102,7 @@ Smoke::Verdict Smoke::check_message() {
                 return wait("its x to close the message");
             }
             end_expected_error();
+            state.pin.reset();
             return pass("the news went, the problem stayed in front until closed");
     }
 }
@@ -239,6 +240,13 @@ void Smoke::pin_middle() {
     controls().show_numbers = true;
 }
 
+void Smoke::pin_low() {
+    const lm::MapExtent& extent = f_->map.extent();
+    const lm::WorldPoint middle = lm::map_centre(extent);
+    const lm::WorldPoint low{middle.x, extent.origin_y + 0.1 * extent.ny * extent.dx};
+    controls().pin = Pin{.spot = low, .cell = *lm::cell_at(extent, low)};
+}
+
 void Smoke::begin_sizes() {
     asked_window_ = start_window_ = window_size();
     window_size_ = 0;
@@ -266,6 +274,8 @@ std::optional<Smoke::Verdict> Smoke::settle_at(ImVec2 wanted) {
     }
     return std::nullopt;
 }
+
+std::size_t Smoke::window_size_count() { return window_sizes.size(); }
 
 ImVec2 Smoke::check_size(std::size_t index) const {
     if (index >= window_sizes.size()) {
@@ -340,7 +350,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
         pin_middle();
         panel_case_ = 0;
         cards_shown_ = 0;
-        for (const lm::ProcessSetting& setting : lm::process_settings()) {
+        for (const lm::NumberSetting& setting : lm::process_settings()) {
             state.process_panel.all_of_group.insert(setting.group);
         }
         state.open_panel = panels[0];

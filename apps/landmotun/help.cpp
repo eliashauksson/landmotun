@@ -6,7 +6,6 @@
 #include "controls.hpp"
 #include "io/settings_help.hpp"
 #include "panels.hpp"
-#include "session/process_settings.hpp"
 
 namespace {
 
@@ -39,20 +38,18 @@ std::string title(const lm::SettingHelp& entry) {
 }
 
 // The title, the config key if the title is a name, unit, allowed values and text of one
-// entry, wrapped at the current text wrap position. On its control: with the unit and the
-// values as they are on screen, else as in a config file.
-void show_entry(const lm::SettingHelp& entry, bool on_control) {
+// entry, wrapped at the current text wrap position. For a number on screen with the unit and the
+// values that it has there, else as in a config file.
+void show_entry(const lm::SettingHelp& entry, const lm::NumberSetting* on_screen) {
     text(title(entry));
     if (!entry.name.empty() && !std::holds_alternative<std::monostate>(entry.allowed)) {
         ImGui::TextDisabled("%s", (heading(entry.section) + " " + std::string(entry.key)).c_str());
     }
     std::string unit(entry.unit);
     std::string allowed = lm::describe(entry.allowed);
-    const lm::ProcessSetting* process =
-        on_control ? lm::find_process_setting(entry.section, entry.key) : nullptr;
-    if (process != nullptr) {
-        unit = process->unit;
-        allowed = lm::allowed_values(*process);
+    if (on_screen != nullptr) {
+        unit = on_screen->unit;
+        allowed = lm::allowed_values(*on_screen);
     }
     std::string details;
     if (!unit.empty()) {
@@ -87,7 +84,7 @@ void entry_list(const ImGuiTextFilter& filter) {
             section = entry.section;
             ImGui::SeparatorText(heading(section).c_str());
         }
-        show_entry(entry, false);
+        show_entry(entry, nullptr);
         ImGui::Spacing();
     }
     if (section.empty()) {
@@ -95,18 +92,18 @@ void entry_list(const ImGuiTextFilter& filter) {
     }
 }
 
-}  // namespace
-
-void explain(const char* section, const char* key, const char* shortcut) {
+void explain_entry(std::string_view section, std::string_view key, const char* shortcut,
+                   const lm::NumberSetting* on_screen) {
     // The tooltip flags of ImGui include disabled items.
     if (!ImGui::BeginItemTooltip()) {
         return;
     }
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * tooltip_width);
     if (const lm::SettingHelp* entry = lm::find_setting_help(section, key)) {
-        show_entry(*entry, true);
+        show_entry(*entry, on_screen);
     } else {
-        ImGui::TextColored(error_colour, "(no help entry for %s %s)", section, key);
+        ImGui::TextColored(error_colour, "(no help entry for %s %s)",
+                           std::string(section).c_str(), std::string(key).c_str());
     }
     if (shortcut != nullptr) {
         ImGui::TextDisabled("Key: %s", shortcut);
@@ -115,10 +112,14 @@ void explain(const char* section, const char* key, const char* shortcut) {
     ImGui::EndTooltip();
 }
 
-void help_marker(const char* section, const char* key) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
-    explain(section, key);
+}  // namespace
+
+void explain(const char* section, const char* key, const char* shortcut) {
+    explain_entry(section, key, shortcut, nullptr);
+}
+
+void explain(const lm::NumberSetting& setting) {
+    explain_entry(setting.section, setting.key, nullptr, &setting);
 }
 
 void help_panel(ControlsState& state) {

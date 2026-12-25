@@ -1,6 +1,6 @@
 #pragma once
 
-// What each setting means, for the app's Help window and its (?) markers: every
+// What each setting means, for the app's panel "Help" and at the mouse: every
 // config key, and the app's view controls and run settings. File paths
 // and the old panel's buttons that only carry out an action have no entry. Plain
 // data, here and not in the app so that the tests can read it.
@@ -8,7 +8,7 @@
 // A config key's entry restates the values parse_config (io/config.hpp) accepts.
 // tests/test_settings_help.cpp checks that every key has an entry and that
 // parse_config agrees with each stated range. Nothing can list the app's own
-// controls, so a new one needs an entry here, shown by explain or a help_marker
+// controls, so a new one needs an entry here, shown by explain
 // (apps/landmotun/help.hpp).
 
 #include <cstdint>

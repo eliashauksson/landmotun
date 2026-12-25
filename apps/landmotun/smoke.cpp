@@ -115,6 +115,13 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"the corner button", &Smoke::check_corner_button},
         {"a ground colour chosen", &Smoke::check_colour_chosen},
         {"rivers and water", &Smoke::check_rivers_and_water},
+        {"the New map page opens, Esc keeps the world", &Smoke::check_page_keeps_world},
+        {"the preview follows", &Smoke::check_preview_follows},
+        {"the edges of a new map", &Smoke::check_page_edges},
+        {"a refused number of a new map", &Smoke::check_page_refused},
+        {"create", &Smoke::check_page_create},
+        {"the page says what is not saved", &Smoke::check_page_not_saved},
+        {"the New map page fits", &Smoke::check_page_fits},
         {"a world without layers", &Smoke::check_world_without_layers},
     };
     return list;

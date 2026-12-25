@@ -138,7 +138,7 @@ void handle_typed(ControlsState& state, const std::string& typed) {
 }
 
 // Closes one thing: a list, which Dear ImGui has done by now, else the message, else the pinned
-// card, else the open panel. A card that gives way to the panel (probe_card.hpp) comes after it.
+// card, else the open panel, else the New map page. A card that gives way to the panel (probe_card.hpp) comes after it.
 void handle_escape(ControlsState& state) {
     if (state.list_was_open) {
         return;
@@ -147,6 +147,8 @@ void handle_escape(ControlsState& state) {
         close_message(state);
     } else if (last_box(state.places, "card")) {
         state.pin.reset();
+    } else if (state.new_map.open && state.open_panel == Panel::none) {
+        state.new_map.open = false;
     } else if (!state.hidden) {
         state.open_panel = Panel::none;
     }
@@ -191,6 +193,19 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
 
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                  lm::ViewportPx viewport, const std::string& typed) {
+    if (pressed_outside_text(ImGuiKey_Escape)) {
+        handle_escape(state);
+    }
+    // F1 and F3 type nothing, so they also work from the help's search box.
+    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
+        // A number being typed counts, as when its field is left in any other way: its panel
+        // sees that once more before the help takes its place.
+        ImGui::ClearActiveID();
+        state.help_wanted = true;
+    }
+    if (state.new_map.open) {
+        return;
+    }
     // A shortcut takes the key from a button that has the keyboard's focus, which Space
     // would press too. In a text field it does not fire.
     if (ImGui::Shortcut(ImGuiKey_Space, ImGuiInputFlags_RouteGlobal)) {
@@ -200,9 +215,6 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
         state.hidden = !state.hidden;
     }
     handle_typed(state, typed);
-    if (pressed_outside_text(ImGuiKey_Escape)) {
-        handle_escape(state);
-    }
     if (pressed_outside_text(ImGuiKey_V)) {
         switch_view(views,
                     views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d,
@@ -217,13 +229,6 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     if (pressed_outside_text(ImGuiKey_F12)) {
         state.screenshot_requested = true;
     }
-    // F1 and F3 type nothing, so they also work from the help's search box.
-    if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
-        // A number being typed counts, as when its field is left in any other way: its panel
-        // sees that once more before the help takes its place.
-        ImGui::ClearActiveID();
-        state.help_wanted = true;
-    }
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
         state.show_numbers = !state.show_numbers;
     }
@@ -231,6 +236,10 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
 
 void handle_view_input(ViewState& views, ViewDrags& drags, ControlsState& state,
                        const lm::MapRenderer& map, const FrameSize& frame) {
+    if (state.new_map.open) {
+        drags = {};
+        return;
+    }
     if (views.mode == ViewMode::map_2d) {
         drags.orbit = {};
         drags.pan = {};

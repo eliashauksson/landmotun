@@ -30,8 +30,10 @@ add_executable(lm_tests
     test_hillshade.cpp
     test_ledger.cpp
     test_legend.cpp
+    test_map_preview.cpp
     test_math.cpp
     test_messages.cpp
+    test_new_map_settings.cpp
     test_noise.cpp
     test_number_text.cpp
     test_pace.cpp

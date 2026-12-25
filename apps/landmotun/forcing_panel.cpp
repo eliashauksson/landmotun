@@ -60,10 +60,10 @@ std::string with_unit(const Rate& rate, double value) {
     return lm::number_text(value * rate.per_world_unit) + " " + rate.unit;
 }
 
-int nearest_stop(std::span<const double> stops, double shown) {
+float nearest_stop(std::span<const double> stops, double shown) {
     const auto at = std::ranges::min_element(
         stops, {}, [shown](double stop) { return std::abs(stop - shown); });
-    return static_cast<int>(at - stops.begin());
+    return static_cast<float>(at - stops.begin());
 }
 
 void rate_rows(ControlsState& state, const Rate& rate, NumberField& field) {
@@ -74,30 +74,25 @@ void rate_rows(ControlsState& state, const Rate& rate, NumberField& field) {
     ImGui::PushID(rate.name);
     ImGui::TextUnformatted(rate.title);
 
-    int stop = field.held ? static_cast<int>(*field.held) : nearest_stop(rate.stops, value);
-    ImGui::SetNextItemWidth(slider_width * ImGui::GetFontSize());
-    const bool moved = ImGui::SliderInt("##slider", &stop, 0,
-                                        static_cast<int>(rate.stops.size()) - 1, "",
-                                        ImGuiSliderFlags_NoInput);
-    mark(state.places, (place + "/slider").c_str());
-    const auto shown_at = [&rate](float at) { return rate.stops[static_cast<std::size_t>(at)]; };
-    // Also a click on the stop where the grab stands: the value can lie beside it.
-    const std::optional<float> chosen =
-        slider_let_go(field, static_cast<float>(stop), moved || ImGui::IsItemActivated());
-    if (chosen) {
-        change_forcing(state, rate.kind, shown_at(*chosen) / rate.per_world_unit);
-    }
-    ImGui::SameLine();
-    const std::optional<double> entered =
-        number_field("##number", field,
-                     lm::number_text(field.held ? shown_at(*field.held) : value),
-                     next.has_value(), number_width);
-    mark(state.places, place.c_str());
-    if (entered && *entered < 0.0) {
-        field.problem = "must be at least 0";
-    } else if (entered) {
-        change_forcing(state, rate.kind, *entered / rate.per_world_unit);
-    }
+    const NumberSlider slider{
+        .place_of = [&rate](double shown) { return nearest_stop(rate.stops, shown); },
+        .value_at = [&rate](float at) { return rate.stops[static_cast<std::size_t>(at)]; },
+        .last = static_cast<float>(rate.stops.size() - 1),
+        .stops = true,
+        .width = slider_width};
+    number_row(state.places, field,
+               {.place = place,
+                .shown = value,
+                .changed = next.has_value(),
+                .slider = slider,
+                .number_width = number_width},
+               [&state, &rate](double shown) -> std::optional<std::string> {
+                   if (shown < 0.0) {
+                       return "must be at least 0";
+                   }
+                   change_forcing(state, rate.kind, shown / rate.per_world_unit);
+                   return std::nullopt;
+               });
     ImGui::SameLine();
     ImGui::TextUnformatted(rate.unit);
     number_problem(state.places, field, place);

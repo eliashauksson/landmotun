@@ -87,7 +87,9 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
             state.settings = *made.settings;
             state.process_panel.fields.clear();  // what was refused belongs to the old ones
             state.generate_seconds.reset();
+            state.saved_at_steps = 0;
         } else {
+            state.saved_at_steps.reset();
             state.generate_seconds = made.seconds;
         }
         if (pending_changes > 0) {

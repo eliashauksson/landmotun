@@ -20,6 +20,7 @@ constexpr ImVec4 rgb(int r, int g, int b, float alpha = 1.0f) {
 
 inline constexpr ImVec4 play_colour = rgb(47, 113, 70);
 inline constexpr ImVec4 changed_colour = rgb(255, 210, 100);  // of a value that is not the usual one
+inline constexpr ImVec4 group_colour = rgb(143, 193, 245);    // of the title of some settings
 
 // A window that stays where it is put and sizes itself to its content.
 inline constexpr ImGuiWindowFlags fixed_window =
@@ -98,7 +99,7 @@ void value_row(const char* name, const std::string& value);
 void end_rows();
 
 // What lies over what, whichever was shown or clicked last: the old panel at the back, then
-// the numbers, the pinned card, the panels at the right, the groups, the corner button, the
+// the numbers, the pinned card, the New map page, the panels at the right, the groups, the corner button, the
 // message, and in front the open lists. A new window gets its line in places.cpp. Call it once
 // all windows of a frame are built.
 void order_windows();

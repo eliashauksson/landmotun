@@ -2,8 +2,8 @@
 // with an orbit camera, and has a bar (bar.hpp) to step it through time, a button for
 // what colours the ground with its legend (colours.hpp), panels (panels.hpp)
 // to change how it does, a card pinned to the ground by a click (probe_card.hpp), the technical
-// numbers (numbers.hpp), and an old panel (controls.hpp) to generate, save, load, export and
-// take screenshots of it. The stepping
+// numbers (numbers.hpp), a page to make a new map (new_map_page.hpp), and an old panel
+// (controls.hpp) to save, load, export and take screenshots of it. The stepping
 // runs on a worker thread (session/sim_thread.hpp). Start-up is in
 // app_window.hpp, keys and mouse in view_input.hpp.
 
@@ -17,6 +17,7 @@
 #include "message_box.hpp"
 #include "numbers.hpp"
 #include "panels.hpp"
+#include "pictures.hpp"
 #include "probe_card.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
@@ -70,7 +71,8 @@ constexpr const char* usage =
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
-    "H hides the controls; Esc closes a list, a message, the pinned card or a panel\n"
+    "H hides the controls; Esc closes a list, a message, the pinned card, a panel or the\n"
+    "New map page\n"
     "V switches between 2D and 3D; N turns north up; Home shows the whole map\n"
     "F12 saves a screenshot of the map or 3D view, without the controls\n"
     "F1 opens and closes the settings help; F3 shows and hides technical numbers\n"
@@ -138,8 +140,8 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
 
 // Takes the frame's input and the worker's pictures, and builds the controls.
 void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
-              ViewState& views, ViewDrags& drags, const std::string& typed,
-              const FrameSize& frame) {
+              Pictures& pictures, ViewState& views, ViewDrags& drags,
+              const std::string& typed, const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -153,7 +155,12 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     take_picked_file(controls);
     handle_keys(controls, views, map, frame.viewport, typed);
     handle_view_input(views, drags, controls, map, frame);
-    if (!controls.hidden) {
+    // What was open when the frame began, so that it is not drawn over a button just pressed.
+    const bool page = controls.new_map.open;
+    if (page) {
+        new_map_page(controls, pictures);
+        open_panel(controls, views);
+    } else if (!controls.hidden) {
         colour_group(controls, map, views);
         numbers(controls, views, map, frame.viewport);
         controls_panel(controls);
@@ -172,8 +179,10 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         controls.pin.reset();
     }
     update_camera(views, controls.map, map, frame.viewport);
-    probe_card(controls, views, map, frame);
-    corner_button(controls, views);
+    if (!page) {
+        probe_card(controls, views, map, frame);
+        corner_button(controls, views);
+    }
     controls.list_was_open = ImGui::IsPopupOpen(
         "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     order_windows();
@@ -207,8 +216,8 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
-              Smoke* smoke) {
+              lm::TerrainRenderer& terrain, lm::SceneTarget& scene, Pictures& pictures,
+              ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
     std::string typed;
@@ -234,7 +243,7 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(controls, map, terrain, views, drags, typed, *frame);
+        build_ui(controls, map, terrain, pictures, views, drags, typed, *frame);
         typed.clear();
         draw_frame(controls, map, terrain, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
@@ -283,6 +292,7 @@ int run(const Options& options) {
     lm::MapRenderer map(LM_SHADER_DIR);
     lm::TerrainRenderer terrain(LM_SHADER_DIR);
     lm::SceneTarget scene;
+    Pictures pictures;
     upload_map(map, controls.map);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation, terrain);
@@ -311,8 +321,8 @@ int run(const Options& options) {
     }
 
     ViewState views;
-    const int status = main_loop(app.window.get(), controls, map, terrain, scene, views,
-                                 smoke ? &*smoke : nullptr);
+    const int status = main_loop(app.window.get(), controls, map, terrain, scene, pictures,
+                                 views, smoke ? &*smoke : nullptr);
     if (status == 0) {
         print_picture_stats(controls.run.stats);
     }

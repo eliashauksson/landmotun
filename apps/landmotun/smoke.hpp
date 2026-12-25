@@ -12,7 +12,7 @@
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
 // smoke_checks.cpp, smoke_bar_checks.cpp, smoke_colour_checks.cpp, smoke_detail_checks.cpp,
-// smoke_file_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp,
+// smoke_file_checks.cpp, smoke_page_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp,
 // smoke_probe_checks.cpp and smoke_view_checks.cpp; the engine and the events are in smoke.cpp.
 // Each is called once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
@@ -152,6 +152,9 @@ private:
     Step text_step(const char* text, Seen seen);  // text must outlive the run
     // Clicks a panel's number field, types text over what it holds, and Enter.
     void enter_number(const char* control, const char* text, Seen after_enter);
+    // Waits a frame, then fails unless the New map page's foot warns, or not, that the world is
+    // not saved.
+    std::optional<Verdict> foot_warns(bool warns, const char* when);
     // Whether the picture's record of the run has this line.
     bool run_has(const std::string& key, double value) const;
     // Keeps the settings, starts a run and clicks the button of a panel.
@@ -164,12 +167,15 @@ private:
     static std::string size_text(ImVec2 size);
     // The sizes that the groups' places are checked at, and after them that of the start.
     ImVec2 check_size(std::size_t index) const;
+    static std::size_t window_size_count();  // without that of the start
     // Shows a problem and begins with the first of them.
     void begin_sizes();
     // Makes the window this large; what it waits for until the groups stand still in it.
     std::optional<Verdict> settle_at(ImVec2 wanted);
     // Pins the card to the middle of the map and shows the numbers.
     void pin_middle();
+    // Pins the card near the map's south edge, where the message lies over it in 2D.
+    void pin_low();
     // What is wrong with these groups: one is missing, goes beyond the window or covers another.
     std::optional<std::string> crowded(std::span<const char* const> names) const;
     // Scrolls the panel with the wheel until the path field is in the window, then
@@ -295,6 +301,13 @@ private:
     Verdict check_corner_button();
     Verdict check_colour_chosen();
     Verdict check_rivers_and_water();
+    Verdict check_page_keeps_world();
+    Verdict check_preview_follows();
+    Verdict check_page_edges();
+    Verdict check_page_refused();
+    Verdict check_page_create();
+    Verdict check_page_not_saved();
+    Verdict check_page_fits();
     Verdict check_world_without_layers();
 
     std::filesystem::path folder_;
@@ -324,6 +337,7 @@ private:
     int cards_shown_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;
+    lm::MapPreview kept_preview_;
     float button_width_ = 0.0f;
     std::int64_t baseline_steps_ = 0;  // the steps shown where a check began to count
     int detail_frames_ = 0;  // waited for the finest level

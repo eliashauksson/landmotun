@@ -80,22 +80,6 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
     return "screenshot " + path.string();
 }
 
-void generate_row(ControlsState& state) {
-    const std::optional<std::string> problem = lm::config_problem(state.settings);
-    ImGui::BeginDisabled(problem || state.run.status.busy);
-    if (ImGui::Button("Generate")) {
-        generate_action(state);
-    }
-    ImGui::EndDisabled();
-    if (state.generate_seconds) {
-        ImGui::SameLine();
-        ImGui::Text("generated in %.3f s", *state.generate_seconds);
-    }
-    if (problem) {
-        ImGui::TextColored(error_colour, "%s", problem->c_str());
-    }
-}
-
 void files_section(ControlsState& state) {
     ImGui::SeparatorText("Files");
     ImGui::PushItemWidth(ImGui::GetFontSize() * path_width);
@@ -188,7 +172,15 @@ void generate_action(ControlsState& state) {
 }
 
 void save_action(ControlsState& state) {
-    run_action(state, "Save", [&] { return save(state); });
+    run_action(state, "Save", [&] {
+        std::string outcome = save(state);
+        state.saved_at_steps = state.run.last ? state.run.last->steps : 0;  // of the shown map
+        return outcome;
+    });
+}
+
+bool world_saved(const ControlsState& state) {
+    return state.saved_at_steps == state.run.status.steps;
 }
 
 void load_action(ControlsState& state) {
@@ -251,11 +243,6 @@ void controls_panel(ControlsState& state) {
         if (ImGui::Button("Screenshot (F12)")) {
             state.screenshot_requested = true;
         }
-        // Not while a new map is made: Load replaces them when it is done.
-        ImGui::BeginDisabled(state.run.status.busy);
-        settings_section(state.settings);
-        ImGui::EndDisabled();
-        generate_row(state);
         files_section(state);
         ImGui::PopTextWrapPos();
     }

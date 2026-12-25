@@ -1,11 +1,16 @@
 // A number that counts when it is entered: a field for it, whose refused text stays with the
-// reason, and what a slider beside it needs. For the panels "Processes" and "Uplift and rain".
+// reason, and a slider before it. For the panels "Processes" and "Uplift and rain" and the New
+// map page.
 #pragma once
 
+#include <cstdint>
+#include <functional>
 #include <optional>
 #include <string>
 
+#include "io/settings_help.hpp"
 #include "places.hpp"
+#include "session/number_settings.hpp"
 
 // What a field and its slider remember from one frame to the next.
 struct NumberField {
@@ -17,16 +22,41 @@ struct NumberField {
     std::string shown;
 };
 
-// Draws the field, width in font sizes, with shown in it unless it is being typed in or holds
-// what was refused; yellow if changed. Returns a number entered with Enter or by leaving the
-// field; text that is no number becomes the problem. The caller sets problem for a number that
-// it refuses.
-std::optional<double> number_field(const char* id, NumberField& field, const std::string& shown,
-                                   bool changed, float width);
+struct NumberSlider {
+    std::function<float(double)> place_of;  // of a value in shown units
+    std::function<double(float)> value_at;
+    float last = 100.0f;  // its places go from 0 to this
+    // Only the whole places. A click on the grab then chooses its place too, since the value
+    // can lie beside it.
+    bool stops = false;
+    float width = 0.0f;  // font sizes
+};
+
+// That of a setting, width in font sizes.
+NumberSlider slider_of(const lm::SliderRange& range, float width);
+
+// One number as the app shows it.
+struct NumberRow {
+    std::string place;  // the control's name (Places); the slider's is "<place>/slider"
+    double shown = 0.0;
+    bool changed = false;  // yellow
+    std::optional<NumberSlider> slider = {};
+    float number_at = 0.0f;  // pixels from the window's left edge; 0: right after the last item
+    float number_width = 0.0f;  // font sizes
+    std::function<void()> explain = {};  // of the last item drawn: the slider, then the field
+};
+
+// Draws the slider, if there is one, and the number in the same line. take gets a number that
+// was entered, or the slider's when it is let go, and returns why it is refused: then the text
+// stays in the field, with that as its problem. Returns what the number shows now, which
+// follows a slider that is dragged. The unit and number_problem are the caller's.
+double number_row(Places& places, NumberField& field, const NumberRow& row,
+                  const std::function<std::optional<std::string>(double)>& take);
+
+// The same for a whole number, without a slider. It is refused outside range.
+void whole_row(Places& places, NumberField& field, const std::string& place,
+               std::uint64_t shown, const lm::IntegerRange& range, float number_width,
+               const std::function<void(std::uint64_t)>& take);
 
 // The field's problem, if there is one, on lines of its own, recorded as "<place>/problem".
 void number_problem(Places& places, const NumberField& field, const std::string& place);
-
-// Call it after a slider that began at place and returned moved: keeps the place in field.held
-// while the slider is held, and returns it once, when it is let go somewhere else.
-std::optional<float> slider_let_go(NumberField& field, float place, bool moved);

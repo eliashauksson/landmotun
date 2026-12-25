@@ -1,0 +1,388 @@
+#include "smoke.hpp"
+
+#include <algorithm>
+#include <array>
+#include <string>
+#include <utility>
+
+#include "message_box.hpp"
+#include "new_map_page.hpp"
+#include "run_controls.hpp"
+#include "session/new_map_settings.hpp"
+
+// The smoke run's checks of the New map page. They leave a world of 64 x 64 cells.
+
+namespace {
+
+constexpr const char* width_field = "page/map.width_m";
+constexpr const char* width_slider = "page/map.width_m/slider";
+constexpr const char* all_closed = "At least one edge has to let water leave.";
+constexpr float past_the_end_px = -400.0f;
+
+bool same_picture(const lm::MapPreview& a, const lm::MapPreview& b) { return a.rgb == b.rgb; }
+
+}  // namespace
+
+// Opened while a run plays, with a card pinned. Its keys do nothing but Esc, which closes the
+// message, the help and then the page.
+Smoke::Verdict Smoke::check_page_keeps_world() {
+    ControlsState& state = controls();
+    switch (phase_) {
+        case 0:
+            pin_middle();
+            state.show_numbers = false;
+            kept_settings_ = state.settings;
+            baseline_steps_ = shown_steps();
+            start_run(state);
+            phase_ = 1;
+            return wait("the run to play");
+        case 1:
+            if (!state.run.status.playing || shown_steps() == baseline_steps_) {
+                return wait("a step of the run");
+            }
+            click_control("top/new map");
+            queue_frame(expect(
+                [&state] {
+                    return state.places.now.contains("page") &&
+                           std::ranges::all_of(state.places.now, [](const auto& place) {
+                               return place.first.starts_with("page");
+                           });
+                },
+                "the page is not open, or something else is drawn too"));
+            phase_ = 2;
+            return wait("the click on New map");
+        case 2:
+            if (!settled()) {
+                return wait("the run to stop");
+            }
+            saved_world_ = state.map.world;
+            baseline_steps_ = shown_steps();
+            enter_number("page/terrain.relief_m", "2000", expect([&state] {
+                             return state.new_map.config.terrain.relief_m == 2000.0;
+                         }, "the number typed was not taken"));
+            for (const auto& [key, scancode] :
+                 {std::pair{SDLK_V, SDL_SCANCODE_V}, std::pair{SDLK_H, SDL_SCANCODE_H},
+                  std::pair{SDLK_F3, SDL_SCANCODE_F3}, std::pair{SDLK_F12, SDL_SCANCODE_F12}}) {
+                press(key, scancode);
+            }
+            queue(typed_step('.', {}));
+            press(SDLK_F1, SDL_SCANCODE_F1);
+            queue_frame(expect(
+                [this, &state] {
+                    return views().mode == ViewMode::map_2d && !state.hidden &&
+                           !state.show_numbers && !state.run.status.playing &&
+                           drawn("page") && drawn("help");
+                },
+                "a key other than Esc and F1 acted, or F1 did not open the help"));
+            phase_ = 3;
+            return wait("the events");
+        case 3: {
+            show_expected_error();
+            const auto left = [this, &state](bool message, bool help, bool page,
+                                             const char* which) {
+                return expect(
+                    [this, &state, message, help, page] {
+                        return message_shown(state) == message &&
+                               (state.open_panel == Panel::help) == help &&
+                               state.new_map.open == page && state.pin.has_value();
+                    },
+                    std::string("the ") + which + " Esc closed too little or too much");
+            };
+            press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, true, true, "first"));
+            press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, false, true, "second"));
+            press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, false, false, "third"));
+            queue_frame();
+            phase_ = 4;
+            return wait("the key events");
+        }
+        default:
+            end_expected_error();
+            if (!settled() || !drawn("bar") || !drawn("card") || drawn("page")) {
+                return fail("the bar and the card are not back");
+            }
+            state.pin.reset();
+            if (const auto part = lm::world_difference(saved_world_, state.map.world)) {
+                return fail("the world changed: " + *part);
+            }
+            if (shown_steps() != baseline_steps_ || state.settings != kept_settings_) {
+                return fail("the steps or the settings changed");
+            }
+            return pass("the same world, steps and settings");
+    }
+}
+
+Smoke::Verdict Smoke::check_preview_follows() {
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        open_new_map(state);
+        phase_ = 1;
+        return wait("the page");
+    }
+    if (phase_ == 1) {
+        if (!state.new_map.shown || !drawn("page/picture")) {
+            return wait("the preview");
+        }
+        kept_preview_ = *state.new_map.shown;
+        enter_number("page/terrain.seed", "4242", expect([this, &state] {
+                         const lm::MapPreview& shown = *state.new_map.shown;
+                         return state.new_map.config.terrain.seed == 4242 &&
+                                !same_picture(shown, kept_preview_) &&
+                                shown.highest_m != kept_preview_.highest_m;
+                     }, "another seed typed in did not change the preview"));
+        click_control("page/new seed", expect([&state] {
+                          const std::uint64_t seed = state.new_map.config.terrain.seed;
+                          return seed != 4242 && seed >= 1 && seed <= 999'999;
+                      }, "\"new seed\" gave none from 1 to 999,999"));
+        phase_ = 2;
+        return wait("the events");
+    }
+    state.new_map.open = false;
+    return pass("highest " + num(kept_preview_.highest_m) + " m, then another land");
+}
+
+Smoke::Verdict Smoke::check_page_edges() {
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        open_new_map(state);
+        state.new_map.config.boundary = {lm::EdgeKind::outlet, lm::EdgeKind::outlet,
+                                         lm::EdgeKind::outlet, lm::EdgeKind::outlet};
+        const auto may_create = [&state](bool may, const char* otherwise) {
+            return expect(
+                [&state, may] {
+                    return state.new_map.can_create == may &&
+                           (state.new_map.foot == all_closed) != may;
+                },
+                otherwise);
+        };
+        click_control("page/edge/west", may_create(true, "one closed edge stops Create"));
+        click_control("page/edge/east");
+        click_control("page/edge/south");
+        click_control("page/edge/north",
+                      may_create(false, "four closed edges do not stop Create, or not say why"));
+        click_control("page/create", expect([&state] {
+                          return state.new_map.open && !state.run.status.busy;
+                      }, "Create acted while it is off"));
+        click_control("page/edge/west", may_create(true, "an open edge does not allow Create"));
+        phase_ = 1;
+        return wait("the clicks");
+    }
+    const lm::BoundaryConfig wanted{lm::EdgeKind::outlet, lm::EdgeKind::closed,
+                                    lm::EdgeKind::closed, lm::EdgeKind::closed};
+    if (state.new_map.config.boundary != wanted) {
+        return fail("the clicks changed other edges than their own");
+    }
+    state.new_map.open = false;
+    return pass("\"" + std::string(all_closed) + "\"");
+}
+
+Smoke::Verdict Smoke::check_page_refused() {
+    ControlsState& state = controls();
+    NewMapPage& page = state.new_map;
+    switch (phase_) {
+        case 0:
+            open_new_map(state);
+            phase_ = 1;
+            return wait("the page");
+        case 1:
+            if (!page.shown || !page.can_create) {
+                return wait("the preview");
+            }
+            kept_preview_ = *page.shown;
+            enter_number(width_field, "0", {});
+            queue_frame(expect(
+                [this, &page] {
+                    return drawn("page/map.width_m/problem") && !page.can_create &&
+                           page.foot == "map width: must be greater than 0" &&
+                           same_picture(*page.shown, kept_preview_);
+                },
+                "a width of 0 is taken, gives no reason or leaves Create on"));
+            // A refused number cannot be hidden.
+            click_control("page/more");
+            enter_number("page/map.nx", "1", {});
+            click_control("page/more", expect([&page] { return page.more; },
+                                              "\"fewer settings\" hides a refused number"));
+            enter_number("page/map.nx", "128", {});
+            click_control("page/more", expect([&page] { return !page.more; },
+                                              "\"fewer settings\" stays off"));
+            queue({SDL_Event{}, {}, width_slider});  // the move below begins where this ends
+            phase_ = 2;
+            return wait("the events");
+        case 2:
+            queue(button_step(SDL_BUTTON_LEFT, true));
+            queue(move_by(past_the_end_px, 0.0f, expect([this, &page] {
+                              return page.config.map.width_m == 1000.0 &&
+                                     !same_picture(*page.shown, kept_preview_);
+                          }, "the preview does not follow the slider while it is dragged")));
+            queue(button_step(SDL_BUTTON_LEFT, false));
+            queue_frame(expect(
+                [this, &page] {
+                    return page.config.map.width_m == 1000.0 && page.can_create &&
+                           !drawn("page/map.width_m/problem") &&
+                           page.fields.at("map.width_m").typed == "1";
+                },
+                "the slider's left end is not 1 km, or the refusal stayed"));
+            phase_ = 3;
+            return wait("the drag");
+        default:
+            page.open = false;
+            return pass("a width of 0 refused, then 1 km from the slider");
+    }
+}
+
+Smoke::Verdict Smoke::check_page_create() {
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        kept_value_ = std::exchange(state.settings.erosion.k, 2e-5);
+        click_control("top/new map");
+        click_control("page/more");
+        enter_number("page/terrain.seed", "7", {});
+        enter_number("page/map.nx", "64", {});
+        enter_number("page/map.ny", "64", {});
+        click_control("page/create", expect([&state] { return !state.new_map.open; },
+                                            "Create did not close the page"));
+        phase_ = 1;
+        return wait("the events");
+    }
+    if (state.map.elevation.nx() != 64 || !state.generate_seconds) {
+        return wait("the new map");
+    }
+    if (state.map.elevation.ny() != 64 || state.settings.terrain.seed != 7 ||
+        state.map.config_text.find("\nseed = 7\n") == std::string::npos) {
+        return fail("the map is not of 64 x 64 cells and seed 7");
+    }
+    if (state.settings.erosion.k != 2e-5 || !run_has("k", 2e-5)) {
+        return fail("a changed process value did not stay");
+    }
+    state.settings.erosion.k = kept_value_;
+    return pass("64 x 64 cells of seed 7, with the processes as they were");
+}
+
+std::optional<Smoke::Verdict> Smoke::foot_warns(bool warns, const char* when) {
+    if (still_frames_++ == 0) {
+        return wait("a frame of the page");
+    }
+    still_frames_ = 0;
+    const std::string& foot = controls().new_map.foot;
+    if (foot.ends_with(" yr, which is not saved.") == warns) {
+        return std::nullopt;
+    }
+    return fail(std::string(when) + " the foot says \"" + foot + "\"");
+}
+
+// With the page open all the time, on the new world of the check before.
+Smoke::Verdict Smoke::check_page_not_saved() {
+    ControlsState& state = controls();
+    const std::string saved = (folder_ / "page.lmsnap").string();
+    if (phase_ == 0) {
+        open_new_map(state);
+        still_frames_ = 0;
+        baseline_steps_ = 0;
+        phase_ = 1;
+    }
+    // Every second phase waits for what the one before began.
+    const bool step_due = phase_ == 2 || phase_ == 5;
+    if (step_due && (!settled() || shown_steps() != baseline_steps_)) {
+        return wait("a step");
+    }
+    if (phase_ == 7 && (state.run.status.busy || state.run.last)) {
+        return wait("the saved world");
+    }
+    struct Case {
+        bool warns;
+        const char* when;
+    };
+    constexpr std::array<Case, 7> cases{{{false, "at 0 yr"},
+                                         {true, "after a step"},
+                                         {false, "after Save"},
+                                         {false, "a frame after Save"},
+                                         {true, "after one more step"},
+                                         {true, "after a save that failed"},
+                                         {false, "after Load"}}};
+    const Case& now = cases.at(static_cast<std::size_t>(phase_ - 1));
+    if (const auto verdict = foot_warns(now.warns, now.when)) {
+        return *verdict;
+    }
+    switch (phase_) {
+        case 1:
+        case 4:
+            step_action(state);
+            ++baseline_steps_;
+            break;
+        case 2:
+            state.snapshot_path = saved;
+            save_action(state);
+            break;
+        case 5:
+            expects_error_ = true;
+            state.snapshot_path = folder_.string();
+            save_action(state);
+            if (!state.status_is_error) {
+                return fail("a folder was taken as the file to save to");
+            }
+            break;
+        case 6:
+            end_expected_error();
+            state.snapshot_path = saved;
+            load_action(state);
+            break;
+        case 7:
+            state.new_map.open = false;
+            return pass("warns after a step and after a failed save, not after Save and Load");
+        default: break;
+    }
+    ++phase_;
+    return wait("the page");
+}
+
+Smoke::Verdict Smoke::check_page_fits() {
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        begin_sizes();
+        open_new_map(state);
+        state.new_map.more = true;
+        state.open_panel = Panel::help;
+        phase_ = 1;
+    }
+    const ImVec2 size = check_size(window_size_);
+    if (const std::optional<Verdict> waiting = settle_at(size)) {
+        return *waiting;
+    }
+    if (window_size_ == window_size_count()) {
+        end_expected_error();
+        state.open_panel = Panel::none;
+        state.new_map.open = false;
+        return pass("at three sizes, with all settings, the help and a message");
+    }
+    if (const auto problem = crowded(std::array{"page/header", "page/settings", "page/preview",
+                                                "page/foot"})) {
+        return fail(*problem);
+    }
+    if (const auto problem = crowded(std::array{"page/header", "page/foot", "message"})) {
+        return fail(*problem);
+    }
+    if (const auto problem = crowded(std::array{"page/header", "page/foot", "help"})) {
+        return fail(*problem);
+    }
+    if (state.places.now.at("message").max.y > state.places.now.at("page/foot").min.y) {
+        return fail("the message stands below the foot at " + size_text(size));
+    }
+    std::vector<std::string> names;
+    for (const auto numbers : {lm::new_map_main_numbers(), lm::new_map_more_numbers()}) {
+        for (const lm::NumberSetting& setting : numbers) {
+            names.push_back(std::string(setting.section) + "." + std::string(setting.key));
+        }
+    }
+    for (const lm::WholeSetting& setting : lm::new_map_whole_numbers()) {
+        names.push_back(std::string(setting.section) + "." + std::string(setting.key));
+    }
+    for (const lm::EdgeSetting& edge : lm::new_map_edges()) {
+        names.push_back("edge/" + std::string(edge.key));
+    }
+    for (const std::string& name : names) {
+        if (!drawn(("page/" + name).c_str())) {
+            return fail("no " + name + " on the page");
+        }
+    }
+    ++window_size_;
+    return wait("the next size");
+}

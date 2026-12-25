@@ -181,10 +181,10 @@ void value_row(const char* name, const std::string& value) {
 void end_rows() { ImGui::EndTable(); }
 
 void order_windows() {
-    constexpr std::array back_to_front{"Map",     "numbers",   "card",    "processes",
-                                       "forcing", "help",      "look",    "bar",
-                                       "top",     "view",
-                                       "colours", "legend",    "notice",  "message",
+    constexpr std::array back_to_front{"Map",       "numbers", "card",   "page",
+                                       "processes", "forcing", "help",   "look",
+                                       "bar",       "top",     "view",   "colours",
+                                       "legend",    "notice",  "message",
                                        "##path matches"};
     for (const char* name : back_to_front) {
         if (ImGuiWindow* window = ImGui::FindWindowByName(name)) {

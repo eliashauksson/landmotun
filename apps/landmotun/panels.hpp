@@ -22,13 +22,14 @@ enum class Panel { none, processes, help, forcing, look };
 // Opens it in place of any other, or closes it if it is the open one.
 void toggle_panel(ControlsState& state, Panel panel);
 
-// "Processes", which says how many values differ from the defaults, and "Help". Recorded as
-// "top".
+// "New map", which opens its page (new_map_page.hpp), "Processes", which says how many values
+// differ from the defaults, and "Help". Recorded as "top".
 void top_buttons(ControlsState& state);
 
 // Draws the panel that is open: its window at its place, with its title and an x, recorded
 // under panel_name, and its content. Its right edge is place_gap() left of the view group. Its
 // lower limit is place_gap() above the corner button if one was drawn, else above the bar.
+// While the New map page is open its header and foot are the limits.
 // Processes and Help hang below the top buttons, the other two stand on the lower limit. Never
 // higher than the room between; they scroll. Help is as high as the room, at most 40 font
 // sizes; the others are as high as their content. The 3D look closes in 2D, whoever switched

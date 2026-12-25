@@ -11,8 +11,14 @@ add_library(lm_session STATIC
     legend.hpp
     map_data.cpp
     map_data.hpp
+    map_preview.cpp
+    map_preview.hpp
     messages.cpp
     messages.hpp
+    new_map_settings.cpp
+    new_map_settings.hpp
+    number_settings.cpp
+    number_settings.hpp
     pace.cpp
     pace.hpp
     process_settings.cpp

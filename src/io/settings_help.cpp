@@ -20,53 +20,63 @@ constexpr AllowedValues control = std::monostate{};  // not a config key
 constexpr std::array table = {
     SettingHelp{"map", "width_m", "m", positive,
                 "West-east extent of the map. Cells are square, so the cell size is "
-                "dx = width_m / nx and the map is ny * dx from south to north. Used by "
-                "Generate."},
+                "dx = width_m / nx and the map is ny * dx from south to north. For a "
+                "new map.",
+                "map width"},
     SettingHelp{"map", "nx", "cells", cells,
                 "Cells from west to east. More of them over the same width make dx smaller, "
                 "so raise ny in proportion to keep the same area. Finer detail appears only "
-                "as far as octaves provides it. More cells take more time and memory. Used "
-                "by Generate."},
+                "as far as octaves provides it. More cells take more time and memory. For a new map.",
+                "cells west to east"},
     SettingHelp{"map", "ny", "cells", cells,
-                "Cells from south to north. The map is ny * dx tall. Used by Generate."},
+                "Cells from south to north. The map is ny * dx tall. For a new map.",
+                "cells south to north"},
 
     SettingHelp{"terrain", "seed", "", IntegerRange{0, std::numeric_limits<std::int64_t>::max()},
-                "Picks the landscape. The same settings and seed give the same terrain. Used "
-                "by Generate."},
+                "Picks the landscape. The same settings and seed give the same terrain. For a new map.",
+                "seed"},
     SettingHelp{"terrain", "base_wavelength_m", "m", positive,
                 "Wavelength of the first, largest noise octave, and so the size of the "
-                "largest landforms. Below 2 dx no octave is kept and the map is flat. Used "
-                "by Generate."},
+                "largest landforms. Below 2 dx no octave is kept and the map is flat. For a new map.",
+                "size of the hills"},
     SettingHelp{"terrain", "relief_m", "m", non_negative,
                 "Scales all heights. It is a bound: heights lie within plus or minus this "
                 "value, not usually near it. With the default settings maps typically "
-                "reach about half of it. 0 gives a flat map. Used by Generate."},
+                "reach about half of it. 0 gives a flat map. For a new map.",
+                "height of the land"},
     SettingHelp{"terrain", "octaves", "", IntegerRange{1, 32},
                 "How many scales of noise are added up, each of a shorter wavelength than "
                 "the one before. Octaves with a wavelength below 2 dx are left out. The "
                 "count also rescales all heights, left-out octaves included: slightly at a "
-                "small gain, strongly at a gain near 1. Used by Generate."},
+                "small gain, strongly at a gain near 1. For a new map.",
+                "layers of detail"},
     SettingHelp{"terrain", "lacunarity", "", RealRange{1.0, true, {}},
                 "Wavelength ratio between octaves: each octave's wavelength is that of the "
-                "one before divided by this. Used by Generate."},
+                "one before divided by this. For a new map.",
+                "their size ratio"},
     SettingHelp{"terrain", "gain", "", positive_up_to_one,
                 "Amplitude ratio between octaves: each octave's height is that of the one "
-                "before times this. Higher is rougher. Used by Generate."},
+                "before times this. Higher is rougher. For a new map.",
+                "their strength ratio"},
 
     SettingHelp{"boundary", "west", "", edge,
                 "The west edge. outlet: water leaves the map there, and the edge cells keep "
                 "their height. closed: nothing crosses it. At least one of the four edges "
-                "must be an outlet. Used by Generate, and by Load if the edges stored in a "
+                "must be an outlet. For a new map, and for Load if the edges stored in a "
                 "snapshot cannot be used. Play and Step keep the edges of the map on "
-                "screen."},
-    SettingHelp{"boundary", "east", "", edge, "The east edge; see west."},
-    SettingHelp{"boundary", "south", "", edge, "The south edge; see west."},
-    SettingHelp{"boundary", "north", "", edge, "The north edge; see west."},
+                "screen.",
+                "west edge"},
+    SettingHelp{"boundary", "east", "", edge, "The east edge; see west.",
+                "east edge"},
+    SettingHelp{"boundary", "south", "", edge, "The south edge; see west.",
+                "south edge"},
+    SettingHelp{"boundary", "north", "", edge, "The north edge; see west.",
+                "north edge"},
 
     SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative,
-                "Rain as depth of water per year, the same everywhere. All of it runs off. This "
-                "is a new map's rain. Version 1 snapshots store none, so they use it too. The "
-                "bar changes the rain of the world on screen.",
+                "Rain as depth of water per year, the same everywhere. All of it runs off. A new "
+                "map starts with it; the bar changes it later. Version 1 snapshots store none, so "
+                "they use it too.",
                 "rain"},
 
     SettingHelp{"time", "dt_yr", "years", positive,
@@ -74,9 +84,8 @@ constexpr std::array table = {
                 "from the next step, even while playing."},
 
     SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
-                "How fast all ground except sea and outlet cells rises. This is a new map's rate. "
-                "Version 1 snapshots store none, so they use it too. The bar changes that of the "
-                "world on screen.",
+                "How fast all ground except sea and outlet cells rises. A new map starts with it; "
+                "the bar changes it later. Version 1 snapshots store none, so they use it too.",
                 "uplift"},
 
     SettingHelp{"uplift", "fade_inland_m", "m", non_negative,
@@ -85,13 +94,15 @@ constexpr std::array table = {
                 "beyond, 0 at fade_offshore_m out to sea and beyond, straight in between by "
                 "distance. Sea cells rise by their factor, so the coast slowly moves out. 0 and 0 "
                 "gives land 1 and sea 0. A new uplift rate, set in the bar, does not change the "
-                "map."},
+                "map.",
+                "full uplift, inland"},
 
     SettingHelp{"uplift", "fade_offshore_m", "m", non_negative,
                 "How far out to sea the uplift map reaches 0. See fade_inland_m. A map "
                 "loaded from a file keeps the map it was saved with; one saved before "
                 "this setting existed has none, and rises as before: land at the rate, "
-                "sea and outlet cells fixed."},
+                "sea and outlet cells fixed.",
+                "no uplift, at sea"},
 
     SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative,
                 "Erodibility of bedrock in the stream power law E = k * A^m * S^n: E is the "
@@ -239,26 +250,32 @@ constexpr std::array table = {
 
     SettingHelp{"geology", "layer_thickness_m", "m", positive,
                 "The rock is layered: bins this thick, each hard or not on its own, so that "
-                "several like ones make a thicker layer. Used by Generate."},
+                "several like ones make a thicker layer. For a new map.",
+                "layer thickness"},
     SettingHelp{"geology", "hard_fraction", "", RealRange{0.0, false, 1.0},
                 "The share of the layers that are hard rock. 0 gives uniform rock, and the "
-                "other settings here then do nothing. Used by Generate."},
+                "other settings here then do nothing. For a new map.",
+                "hard rock"},
     SettingHelp{"geology", "hard_k_factor", "", positive_up_to_one,
                 "Erodibility of hard rock as a share of [erosion] k: 0.1 erodes ten times "
-                "more slowly, and 1 gives uniform rock. Sediment is not changed. Used by "
-                "Generate."},
+                "more slowly, and 1 gives uniform rock. Sediment is not changed. For a "
+                "new map.",
+                "hard rock erodes at"},
     SettingHelp{"geology", "dip_deg", "degrees", RealRange{0.0, false, max_dip_deg},
                 "How steeply the layers tilt. Level layers tend to leave flat-topped "
                 "heights, tilted ones ridges with one gentle side, steep ones narrow "
-                "bands. Used by Generate."},
+                "bands. For a new map.",
+                "layers tilt by"},
     SettingHelp{"geology", "dip_direction_deg", "degrees", RealRange{0.0, false, 360.0},
-                "The compass direction the layers go down towards: 0 north, 90 east. Used "
-                "by Generate."},
+                "The compass direction the layers go down towards: 0 north, 90 east. For a new map.",
+                "they go down towards"},
     SettingHelp{"geology", "fold_amplitude_m", "m", non_negative,
                 "Bends the layers up and down by smooth noise; a bend reaches at most about "
-                "0.7 of this. 0 leaves them flat planes. Used by Generate."},
+                "0.7 of this. 0 leaves them flat planes. For a new map.",
+                "folds, height"},
     SettingHelp{"geology", "fold_wavelength_m", "m", positive,
-                "The horizontal size of the folds. Used by Generate."},
+                "The horizontal size of the folds. For a new map.",
+                "folds, size"},
 
     SettingHelp{"view", "north up", "", control,
                 "Turns the 3D view so that you look north. Place, height and distance stay. The "
@@ -377,6 +394,19 @@ constexpr std::array table = {
                 "How rivers, valley floors, hillsides, landslides and deltas shape the land: "
                 "20 values. Changes count from the next step, even while playing. Yellow "
                 "means a value other than the default."},
+    SettingHelp{"run", "new map", "", control,
+                "Opens a page to choose the size, land, rock and edges of a new map, with a "
+                "picture of the land it starts with. The world on screen stays until you press "
+                "Create."},
+    SettingHelp{"run", "new seed", "", control,
+                "Another land with the same settings: a random whole number from 1 to 999,999."},
+    SettingHelp{"run", "cells", "", control,
+                "How many cells the longer side of the map has. The map keeps its shape. More "
+                "cells show smaller valleys and take more time and memory.",
+                "detail"},
+    SettingHelp{"run", "create", "", control,
+                "Makes the map with these settings and shows it in place of the world on screen. "
+                "The values under Processes stay as they are."},
 };
 
 struct Describe {

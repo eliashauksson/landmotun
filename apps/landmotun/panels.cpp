@@ -67,9 +67,14 @@ ImVec2 button_size(std::span<const ColouredLine> lines) {
 void begin_panel(ControlsState& state, const PanelForm& form) {
     const float font = ImGui::GetFontSize();
     const ImGuiViewport* window = ImGui::GetMainViewport();
-    const float upper = edge_below(state.places, "top");
-    const float lower =
-        edge_above(state.places, last_box(state.places, "notice") ? "notice" : "bar");
+    const char* above = "top";
+    const char* below = last_box(state.places, "notice") ? "notice" : "bar";
+    if (state.new_map.open) {
+        above = "page/header";
+        below = "page/foot";
+    }
+    const float upper = edge_below(state.places, above);
+    const float lower = edge_above(state.places, below);
     const float room = std::max(lower - upper, least_height * font);
     const std::optional<Box> view = last_box(state.places, "view");
     const float right = view ? view->min.x - place_gap() : right_edge();
@@ -130,6 +135,12 @@ void top_buttons(ControlsState& state) {
     begin_place("top",
                 ImVec2(right_edge(), ImGui::GetMainViewport()->WorkPos.y + place_gap()),
                 ImVec2(1.0f, 0.0f));
+    if (ImGui::Button("New map")) {
+        open_new_map(state);
+    }
+    mark(state.places, "top/new map");
+    explain("run", "new map");
+    ImGui::SameLine();
     std::array<ColouredLine, 1> label{{{{"Processes", ImGui::GetStyleColorVec4(ImGuiCol_Text)}}}};
     if (const std::size_t changed = changed_processes(state); changed > 0) {
         label[0].push_back({", " + std::to_string(changed) + " changed", changed_colour});
