@@ -5,7 +5,9 @@ Usage: tools/.venv/bin/python tools/python/study_stream_power.py
 
 Each case is the config with only nx, ny, dt_yr, k_sediment (set to k),
 hard_fraction and sediment_slope (both set to 0) changed: the study is of one
-material, without landslides. It is run by `lmcli` in
+material, without landslides. It is also of no deposition, which the default config has
+on since S57, so give the default from before S57 as --config
+(`git show 33a1ba7:configs/default.toml`). Each case is run by `lmcli` in
 segments of SEGMENT_YR (a chain of segments is bit for bit one run). Prints
 markdown tables and writes them to OUT/tables.md, with OUT/slope-area.png beside
 them. A segment whose snapshot is already there is not run again, so a second

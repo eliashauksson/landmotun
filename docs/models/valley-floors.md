@@ -1,6 +1,6 @@
 # Model card: valley floors
 
-How wide the floor of a river's valley is, and how the ground beside the river comes down to it. Exact definition: `src/sim/floors.hpp` (VALLEY FLOORS). The rivers themselves are in [`stream-power.md`](stream-power.md). Off by default until S57.
+How wide the floor of a river's valley is, and how the ground beside the river comes down to it. Exact definition: `src/sim/floors.hpp` (VALLEY FLOORS). The rivers themselves are in [`stream-power.md`](stream-power.md). On by default since S57.
 
 ## Purpose
 
@@ -24,10 +24,12 @@ which a step follows exactly, however long it is, for the wall and the cutting r
 
 | Quantity | Soft rock | Hard rock | From |
 |---|---|---|---|
-| `q_L = a A`, `a` per year | 3.4e-10 | 1.2e-10 | the two ends of the fits to valleys in the Tian Shan (2024, Table 3), worked out for our area law |
+| `q_L = a A`, `a` per year | 3.0e-10 | 1.2e-10 | Tian Shan fits (2024, Table 3) converted to our area law span 1.2e-10 to 3.4e-10 |
 | `W_0 - W_C`, in depths of the full river | 321 | 321 | a flume experiment (2024, Eq. 8 and Table 3); the theory of meanders gives 500 (2025, Eq. 44) |
 | Depth | `0.27 (5 Q)^0.39` m, at most 10 | | Moody & Troutman 2002; 5 times the mean flow stands for a full river |
 | `W_C` | `7.2 Q^0.5` m | | Moody & Troutman 2002 |
+
+S57 set the soft-rock default to 3.0e-10 to meet all four M4e checks. At 3.4e-10, 62.6 % of seed 2's floors under rivers draining 100 to 300 km² were at least 100 m wide (limit 60 %). Both runs used 1024² cells of 100 m, 1000 yr steps to 500 kyr, `k = 1.5e-5` and `k_sediment = 3.75e-5`.
 
 ## What is our own
 

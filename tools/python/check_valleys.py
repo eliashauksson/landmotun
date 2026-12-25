@@ -1,7 +1,7 @@
 """Checks the measures of landform_valleys.py, and the straight reaches that M4e's
 check counts, on hand-made valleys whose floors, directions and slopes are known, with
-and without floors that a world stores, and on hand-made lakes with dams. Exits 1 and
-names each case that is off.
+and without floors that a world stores, and on hand-made lakes with dams. Also the
+steady river of accuracy_cells.py. Exits 1 and names each case that is off.
 
 usage: check_valleys.py [--lmcli build/release/bin/lmcli]
            [--config configs/default.toml] [--out out/valleys]
@@ -17,9 +17,12 @@ import argparse
 import math
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
+import study_valleys
+from accuracy_cells import steady_cut
 from landform import (
     RIVER_AREA_M2,
     cells_of,
@@ -29,6 +32,7 @@ from landform import (
     rivers_of,
 )
 from landform_valleys import (
+    FLOOR_BINS_KM2,
     LOW_BINS_KM2,
     braiding_shares,
     floor_table,
@@ -47,8 +51,11 @@ from study_runs import lmcli, replace_key
 from study_valleys import (
     LAKES,
     NEVER_LAKE,
+    NOT_DRAWN,
+    TIMES_KYR,
     check_rows,
     level_as_lake,
+    measure_world,
     river_reaches,
     straight_on,
     valley_measures,
@@ -183,6 +190,81 @@ def check_straight(args) -> None:
     expect("level valley: river cells never a lake", count, 0, 0)
 
 
+def check_part_2(args) -> None:
+    """Part 2 of M4e's check: which river cells count, and the mean over times."""
+    # A river along a row, dry in its first third, then under 0.4 m and under 0.6 m of
+    # water; taken as straight under water only.
+    cells, inner = routed(args, "part-2", 100.0, valley(100.0, 0, 0.004, 0.1))
+    snapshot, fields, z, receiver, base, _ = cells
+    i = np.arange(N * N) % N
+    river = rivers_of(cells, RIVER_AREA_M2) & low_ground(cells) & inner
+    depth = np.where(i < 60, 0.0, np.where(i < 100, 0.4, 0.6))
+    fields["lake_depth_m"][:] = np.where(river, depth, 0.0)
+    lake = fields["lake_depth_m"] > 0.0
+    cells = (snapshot, fields, z, receiver, base, lake)
+    never = np.zeros(N * N, bool)
+    classes = np.where(inner, classify(cells, never, never), -1)
+    reach = np.where(river, np.where(lake, 2000.0, 0.0), math.nan)
+    dry, shallow, deep = (int((river & (depth == d)).sum()) for d in (0.0, 0.4, 0.6))
+    expect("part 2: river cells under 0.6 m of water", deep, 20, N * N)
+    _, count, share = straight_on(cells, reach, classes, NOT_DRAWN)
+    expect("part 2: dry river cells and those under 0.4 m count", count, dry + shallow, dry + shallow)
+    want = 100.0 * shallow / (dry + shallow)
+    expect("part 2: straight, %", share, want - 1e-9, want + 1e-9)
+    # The same cells as a world's, at every time.
+    times = [(kyr, cells, classes) for kyr in TIMES_KYR]
+    with mock.patch.object(study_valleys, "history", lambda *_: times):
+        counts = {count for _, count, _ in measure_world(args.out / "part-2")["straight"].values()}
+    expect("part 2: a world counts the same cells", counts == {dry + shallow}, 1, 1)
+
+    # Made-up worlds with ten times as many river cells at the last time: each time weighs
+    # the same.
+    last = len(TIMES_KYR) - 1
+    for name, usual, end, figure, result in (
+        ("whose mean passes and last time misses", 3.0, 9.0, (3.0 * last + 9.0) / (last + 1), "pass"),
+        ("whose mean misses and last time passes", 6.0, 1.0, (6.0 * last + 1.0) / (last + 1), "fail"),
+        ("without river cells at its last time", 4.0, math.nan, 4.0, "pass"),
+        ("without river cells", math.nan, math.nan, math.nan, "no verdict"),
+    ):
+        shares = [usual] * last + [end]
+        world = {
+            "stored_floors": {"all": [(0, math.nan, math.nan)] * len(FLOOR_BINS_KM2)},
+            "straight": {kyr: (1.0, count, share)
+                         for kyr, count, share in zip(TIMES_KYR, [100] * last + [1000], shares)},
+            "dried": {},
+            "braiding": {"gravel": 100.0},
+        }  # fmt: skip
+        good = world | {"straight": {kyr: (1.0, 100, 1.0) for kyr in TIMES_KYR}}
+        _, _, values, verdict = check_rows({"made up": world, "good": good})[1]
+        expect(f"part 2, a world {name}: {result}", verdict == result, 1, 1)
+        shown = "-" if math.isnan(figure) else f"{figure:.1f}"
+        expect(f"part 2, a world {name}: its figure is {shown}", values[0] == shown, 1, 1)
+
+
+def check_steady_cut() -> None:
+    """At the values of S57, in soft rock and in hard rock of half its k."""
+    k_rock = np.array([1.5e-5, 0.75e-5])
+    values = {"g": 1.0, "k_sediment": 3.75e-5, "g_sediment": 1.0, "gravel_scale_m": 1.0,
+              "channel_area_m2": 50000.0}  # fmt: skip
+    for name, changes, wanted in (
+        ("with gravel", {}, (1.4, 1.2)),
+        ("with gravel at g = 2", {"g": 2.0, "g_sediment": 2.0}, (1.8, 1.4)),
+        ("without gravel", {"gravel_scale_m": 0.0}, (1.0, 1.0)),
+        ("at a scale that counts as 0", {"gravel_scale_m": 0.009}, (1.0, 1.0)),
+        ("without river cells", {"channel_area_m2": 0.0}, (1.0, 1.0)),
+        ("at g = 0", {"g": 0.0, "g_sediment": 0.0}, (1.0, 1.0)),
+    ):
+        got = steady_cut(values | changes, k_rock)
+        for rock, value, want in zip(("soft", "hard"), got, wanted):
+            expect(f"steady cut in {rock} rock {name}", value, want - 1e-12, want + 1e-12)
+    try:
+        steady_cut(values | {"g_sediment": 0.5}, k_rock)
+        refused = False
+    except SystemExit:
+        refused = True
+    expect("steady cut with gravel and two g: refused", refused, 1, 1)
+
+
 def check_braiding(args) -> None:
     # The floor rises from its middle by more than 0.41 times the slope along it, or
     # D8 rivers would run down its sides instead of its middle. It is wide enough that
@@ -259,7 +341,7 @@ def check_stored(args) -> None:
            got["ground_floors"]["all"][2][2], 0, 0)  # fmt: skip
     expect("stored floors: the ground's stay as they were",
            got["ground_floors"] == before["ground_floors"], 1, 1)  # fmt: skip
-    part = {"plains": {"straight_1km": 0.0}, "dried": {}}
+    part = {"straight": {}, "dried": {}}
     figure = float(check_rows({"made up": got | part})[0][2][0])
     expect("part 1 counts the stored floors, %", figure, wide - 0.05, wide + 0.05)
 
@@ -349,6 +431,8 @@ def main() -> None:
     check_room()
     check_water()
     check_straight(args)
+    check_part_2(args)
+    check_steady_cut()
     check_braiding(args)
     check_gravel(args)
     check_stored(args)

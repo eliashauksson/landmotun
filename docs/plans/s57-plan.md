@@ -132,3 +132,7 @@ After steps 1 to 6 and their tests, before the study: one page, `out/s57/look.ht
 - `study_coast.py`'s handling of a blank line in `[valley_floors]`.
 
 ## Execute notes
+- **A test the plan did not name** (2026-12-24): "settings help ranges match parse_config" puts each key's limits into the default config. With gravel on, `k_sediment = 0` alone is refused, rightly. Its helper `probed()` now switches gravel off for that key, as it already changes both floor rates together. The help of `k_sediment` says so.
+- `targets()` in `study_values.py` judges only the cell sizes that were run: the 5 Myr runs of seeds 2 and 3 have 200 m only.
+- `tools/python/landform.py` said "`U / K`, 100 m, for the default config", which was out of date since AF2. It now gives 93 m, with the gravel cover counted.
+- The user looked at the page and chose the set (2026-12-24).

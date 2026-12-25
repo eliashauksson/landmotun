@@ -2,12 +2,16 @@
 
 What changes when a river that cuts down keeps a thin cover of gravel and cuts the rock under it (THE GRAVEL COVER, `src/sim/gravel.hpp`, after SPACE, Shobe et al. 2017), instead of cutting rock only once all sediment is gone. Run on 2026-12-24, release build, on the development machine. The worlds of [S54](s54-lakes.md) are the "S54" of every table here.
 
-**With gravel** means the study's `RULES`: S54's (`g = g_sediment = 1`, `lake_topset_slope = 0.001`), `gravel_scale_m = 1`, and `k = 1.875e-5` and `k_sediment = 3.75e-5`, three quarters of S54's, which keeps the steepness of rivers in soft rock. By default the key is 0 and nothing changes.
+**With gravel** means the study's `RULES`: S54's (`g = g_sediment = 1`, `lake_topset_slope = 0.001`), `gravel_scale_m = 1`, and `k = 1.875e-5` and `k_sediment = 3.75e-5`, three quarters of S54's, which keeps the steepness of rivers in soft rock. S55's default of 0 left results unchanged.
 
 ## How to run it
 
+S57 enabled the rules by default and removed `--rules`. Get the old config (all four off) with `git show 33a1ba7:configs/default.toml > out/s55.toml`. Apply the `RULES` above.
+
     cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_valleys.py --rules --spread --out out/s55/study
+    tools/.venv/bin/python -I tools/python/study_valleys.py --config out/s55.toml --out out/s55/repeat --spread
+
+Part 2 pairs the old figure with the 200–500 kyr mean excluding water depths ≥ 0.5 m.
 
 Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr (21 minutes, 37 GB). They are under `out/s55/` and not committed, nor are the scripts for the land, the ledger and the times (`out/s55/final/`, `out/s55/scripts/`). At 50, 200, 350 and 500 kyr all seven worlds equal those of the plan's trial copy in every field.
 

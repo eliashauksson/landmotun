@@ -118,9 +118,11 @@ constexpr std::array table = {
                 "what reaches the sea builds deltas ([delta]); what reaches an outlet is "
                 "gone. Used by Play and Step; locked while playing."},
     SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year", non_negative,
-                "Erodibility of sediment, as k is of bedrock. A river cuts a cell's sediment "
-                "at this value until it is gone, then the rock under it at k, within one step "
-                "too; with gravel_scale_m above 0 it cuts both at once. Used by Play and Step; locked while playing."},
+                "How easily a river cuts sediment. Without gravel cover, it cuts through the "
+                "cell's sediment at k_sediment before cutting bedrock at k, even within one step. "
+                "With gravel cover it cuts both at once. The default gravel_scale_m is 1 m. At "
+                "0.01 m or more, k_sediment must be above 0. Used by Play and Step; locked while "
+                "playing."},
     SettingHelp{"erosion", "g_sediment", "", RealRange{0.0, false, max_deposition_g},
                 "g on sediment: used from 1 m of cover, g on bare rock, in proportion between, "
                 "by the sediment at the start of each step. 0 for both switches deposition off. "
@@ -135,31 +137,33 @@ constexpr std::array table = {
                 "hillslope and landslide values were set with it at 50 000. Used by Play and "
                 "Step; locked while playing."},
     SettingHelp{"erosion", "gravel_scale_m", "m", RealRange{0.0, false, max_gravel_scale_m},
-                "Rivers keep a thin cover of gravel on their bed and cut the rock under it. "
-                "This is the thickness at which 1/e (37 %) of a river's power gets through to "
-                "the rock; published tests use 1 m, and no measured value is known. 0, and "
-                "anything below 0.01, is off: rock is cut only once all sediment is gone. Only "
-                "with river cells (channel_area_m2 above 0) and g or g_sediment above 0; "
-                "without them it does nothing. Needs k_sediment above 0, best at least k: "
-                "with a smaller one a long step can be refused. Used by Play and Step; locked "
-                "while playing."},
+                "At this gravel thickness, 1/e (37 %) of the river's power reaches the rock. The "
+                "river can keep a thin layer of gravel while cutting the rock beneath it. The "
+                "default is 1 m, as in published tests. No measured value is known. Below 0.01 m, "
+                "including 0, the river must remove all sediment before cutting rock. At 0.01 m "
+                "or more, k_sediment must be positive. Keep it at least as high as k or a long "
+                "step may be refused. Gravel cover only works with river cells (channel_area_m2 "
+                "above 0) and at least one of g or g_sediment above 0. Used by Play and Step; "
+                "locked while playing."},
 
     SettingHelp{"valley_floors", "soft_rate_per_yr", "1/yr",
                 RealRange{0.0, false, max_floor_rate_per_yr},
-                "How fast a river wears back the walls of its valley in soft rock and on "
-                "thick sediment, which widens the valley's floor: the rock it moves sideways, "
-                "in m^2 a year for each metre of valley, is this times its drainage area in "
-                "m^2. 3.4e-10 fits measured valleys. The floor narrows where the river cuts "
-                "down fast. The ground shows it from about twice a cell's width on; below "
-                "that the width is only kept as a number, which the probe shows. 0 for both "
-                "rates is off, and one alone at 0 is refused. Only for rivers from 1 km^2, "
-                "with river cells (channel_area_m2 above 0) and g or g_sediment above 0; "
-                "without them it does nothing. Used by Play and Step; locked while playing."},
+                "How fast a river wears back valley walls in soft rock or thick sediment, "
+                "widening the floor. Multiply this rate by drainage area in m^2 to get the rock "
+                "moved sideways in m^2 a year per metre of valley. Fits to measured valleys give "
+                "1.2e-10 to 3.4e-10. The default of 3.0e-10 was chosen together with the defaults "
+                "for k and k_sediment. Fast downcutting narrows the floor. Floors show on the "
+                "ground from about two cell widths across. For narrower floors, the probe shows "
+                "the stored width. Only river cells draining at least 1 km^2 qualify. This "
+                "requires channel_area_m2 above 0, erosion on and g or g_sediment above 0. Set "
+                "both rates to 0 to switch floors off. Setting just one to 0 is refused. Used by "
+                "Play and Step; locked while playing."},
     SettingHelp{"valley_floors", "hard_rate_per_yr", "1/yr",
                 RealRange{0.0, false, max_floor_rate_per_yr},
-                "The same where the river's bed is hard rock ([geology]) under little "
-                "sediment. 1.2e-10 is the low end of the measured valleys. Both rates are 0 "
-                "or both above 0. Used by Play and Step; locked while playing."},
+                "How fast a river wears back valley walls where hard bedrock ([geology]) has "
+                "little or no sediment cover. The default, 1.2e-10, is the low end of fits to "
+                "measured valleys. Both rates at 0 switch floors off. Just one at 0 is refused. "
+                "Used by Play and Step; locked while playing."},
     SettingHelp{"valley_floors", "belt_depths", "", RealRange{0.0, true, max_belt_depths},
                 "How wide a floor gets on open ground, where the river does not cut down: "
                 "this many times the depth of the full river, in any rock. A flume "

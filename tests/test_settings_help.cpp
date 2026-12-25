@@ -37,9 +37,14 @@ std::string with_value(std::string text, const lm::SettingHelp& entry, const std
     return text.replace(from, text.find('\n', from) - from, value);
 }
 
-// The same, and for a rate of the valley floors the other one too: one alone at 0 is refused.
+// The same, and what else has to change with it: a rate of the valley floors alone at 0 is
+// refused, so both change; k_sediment at 0 is refused with gravel on, so that is switched off.
 std::string probed(const std::string& text, const lm::SettingHelp& entry,
                    const std::string& value) {
+    if (entry.section == "erosion" && entry.key == "k_sediment") {
+        return with_value(with_value(text, entry, value),
+                          *lm::find_setting_help("erosion", "gravel_scale_m"), "0.0");
+    }
     if (entry.section != "valley_floors" || !entry.key.ends_with("rate_per_yr")) {
         return with_value(text, entry, value);
     }

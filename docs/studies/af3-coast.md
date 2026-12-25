@@ -7,9 +7,11 @@ With AF2's default a river mouth shut in beside the map's edge built towers up t
 ## How to run it
 
     cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_coast.py
+    mkdir -p out/af3
+    git show 33a1ba7:configs/default.toml > out/af3/base.toml
+    tools/.venv/bin/python -I tools/python/study_coast.py --config out/af3/base.toml
 
-It needs `out/af3/lmcli-before`, the release `lmcli` of commit 10b8b2c. Runs are kept in `out/af3/` and not made again; `out/` is not committed. The script's docstring defines every measure. All runs: the default config, 100 m cells (512²) unless said otherwise, 1000 yr steps. "Before" is AF2's default.
+It needs `out/af3/lmcli-before`, the release `lmcli` of commit 10b8b2c. AF2 cannot run the rules enabled by default since S57. Runs are kept in `out/af3/` and not made again; `out/` is not committed. The script's docstring defines every measure. All runs: the pre-S57 default, 100 m cells (512²) unless said otherwise, 1000 yr steps. "Before" is AF2's default.
 
 ## Bit for bit
 

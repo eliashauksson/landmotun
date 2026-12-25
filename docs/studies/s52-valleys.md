@@ -4,11 +4,15 @@ The baseline of M4e (`IMPLEMENTATION.md`): the four parts of its check on the pr
 
 ## How to run it
 
-    cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_valleys.py                    # the check
-    tools/.venv/bin/python -I tools/python/study_valleys.py --spread --real    # all tables below
+S57 enabled the rules by default and removed `--rules`. Get the old config (all four off) with `git show 33a1ba7:configs/default.toml > out/s52.toml`.
 
-The worlds are the default config on a map of 102.4 km, run for 500 kyr with a snapshot every 10 kyr, all kept under `out/s52/runs/`: 4.3 GB for each of 1024² cells, 17 GB for the one of 2048², 39 GB in all. Finished segments are not run again; after a change to the simulation, delete the folder. `--real` downloads elevation tiles to `out/s52/dem/`. With everything there, measuring takes a minute. It writes `out/s52/tables.md`. Nothing under `out/` is committed.
+    cmake --build --preset release
+    tools/.venv/bin/python -I tools/python/study_valleys.py --config out/s52.toml --out out/s52/repeat    # the check
+    tools/.venv/bin/python -I tools/python/study_valleys.py --config out/s52.toml --out out/s52/repeat --spread --real    # all tables below
+
+Part 2 pairs the old figure with the 200–500 kyr mean excluding water depths ≥ 0.5 m.
+
+Each 102.4 km world runs for 500 kyr with snapshots every 10 kyr in `out/s52/repeat/runs/` (originally `out/s52/runs/`). Storage totalled 39 GB, including 4.3 GB per 1024² world and 17 GB for the 2048² world. Delete the folder after simulation changes to avoid reusing finished segments. `--real` downloads elevation tiles to `out/s52/repeat/dem/`. With everything there, measuring takes a minute. It writes `out/s52/repeat/tables.md`. Nothing under `out/` is committed.
 
 ## Finding
 

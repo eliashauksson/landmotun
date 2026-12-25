@@ -172,10 +172,10 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.uplift.rate_m_per_yr == 0.001);
     CHECK(c.uplift.fade_inland_m == 2000.0);
     CHECK(c.uplift.fade_offshore_m == 5000.0);
-    CHECK(c.erosion == lm::ErosionConfig{1.25e-5, 0.5, 1.0, 0.0, 2.5e-5, 0.0, 50000.0, 0.0});
-    CHECK(c.floors == lm::ValleyFloorConfig{0.0, 0.0, 321.0});
+    CHECK(c.erosion == lm::ErosionConfig{1.5e-5, 0.5, 1.0, 1.0, 3.75e-5, 1.0, 50000.0, 1.0});
+    CHECK(c.floors == lm::ValleyFloorConfig{3.0e-10, 1.2e-10, 321.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.4});
-    CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0, 0.5, 0.0});
+    CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0, 0.5, 0.001});
     CHECK(c.landslides == lm::LandslideConfig{0.6, 0.8, 1.5});
     CHECK(c.geology == lm::GeologyConfig{100.0, 0.4, 0.5, 3.0, 135.0, 150.0, 15000.0});
 }

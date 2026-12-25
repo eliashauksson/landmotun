@@ -2,12 +2,16 @@
 
 What changes when a river that enters a lake builds a sloping fan into it (FANS, `src/sim/lakes.hpp`; the fan itself is `src/sim/fan.hpp`) instead of the lake filling dead level. Run on 2026-12-23, release build, on the development machine. The worlds of [S53](s53-load.md), whose rivers carry the hillsides' rock, are the "S53" of every table here.
 
-**With fans** means the study's `RULES`: S53's (`g = g_sediment = 1`, `k = 2.5e-5`, `k_sediment = 5e-5`) and `lake_topset_slope = 0.001`. By default both are off and nothing changes.
+**With fans** means the study's `RULES`: S53's (`g = g_sediment = 1`, `k = 2.5e-5`, `k_sediment = 5e-5`) and `lake_topset_slope = 0.001`. S54 disabled both by default, preserving results.
 
 ## How to run it
 
+S57 enabled the rules by default and removed `--rules`. Get the old config (all four off) with `git show 33a1ba7:configs/default.toml > out/s54.toml`. Apply the `RULES` above.
+
     cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_valleys.py --rules --spread --out out/s54/study
+    tools/.venv/bin/python -I tools/python/study_valleys.py --config out/s54.toml --out out/s54/repeat --spread
+
+Part 2 pairs the old figure with the 200–500 kyr mean excluding water depths ≥ 0.5 m.
 
 Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr (19 minutes, 37 GB). They are under `out/s54/` and not committed, nor are the scripts for the land, the ledger, the shallow cells and the times (`out/s54/final/`). At 50, 200, 350 and 500 kyr the three worlds of the check equal those of the plan's trial copy in every field.
 

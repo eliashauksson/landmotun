@@ -1,4 +1,5 @@
-"""AF2: the tuned values searched again with rivers and hillsides on separate cells.
+"""AF2 and S57: the tuned values against real land, with rivers and hillsides on
+separate cells.
 
 Usage: tools/.venv/bin/python -I tools/python/study_values.py --stage a
            [--out out/af2] [--config out/af2/base.toml] [--jobs 3]
@@ -15,6 +16,11 @@ that the runs stay the same when the default changes. Since AF3 that file needs
 fans that are shut in end lower now), since S54 `lake_topset_slope = 0.0`, and
 since S55 `gravel_scale_m = 0.0` under [erosion] and since S56 the [valley_floors] of
 configs/check-64.toml.
+
+The stage `s57` is the set of S57 (docs/studies/s57-values.md), run with
+`--config configs/default.toml --out out/s57/values`: it sets k and k_sediment, which are
+the default's, and the rules of M4e and their other values come from the config. It has
+three seeds at 200, 100 and 50 m cells to 2 Myr, longer runs, and other time steps.
 
 Runs are made as study_accuracy.py makes them (`simulate`): in ten segments, and a
 segment already there is not run again; after a change to lmcli or the simulation,
@@ -33,7 +39,9 @@ worst of its measures over its limit, so that up to 1 is met:
   a  cut / uplift (accuracy_cells.py), the mean of a class's cells, within CUT_BAND of
      1 in every class of drainage area from 0.1 to 100 km2 with MIN_CELLS cells or
      more, and the mean height changed by at most HALVING with each halving of the
-     cells. Both are averaged over the snapshots of the run's second half (AVERAGED):
+     cells. With a gravel cover (S57) the cut is also divided by what a steady river cuts
+     there for each metre of uplift, 1 + g k_r / k_s, with k_r the k of the cell's rock.
+     Both are averaged over the snapshots of the run's second half (AVERAGED):
      the median, and any one snapshot, follow the rock layers that happen to be at the
      surface. The tables give the median at the end beside it, and whether the mean is
      within D3_BAND too, which is D3's figure (PLAN.md)
@@ -41,9 +49,10 @@ worst of its measures over its limit, so that up to 1 is met:
   c  hillslope median at most P50_FACTOR, 95th percentile at most P95_FACTOR times
      the top of the real range (study_hillslopes.py)
   d  mean height and relief inside the real range
-50 m cells count for a only: there are no real squares of that cell size. A set is
-ranked by the first target it misses, then by how far; sets that meet all, by D. A run
-whose last segment's balance is outside STEADY is marked "not steady".
+50 m cells count for a only: there are no real squares of that cell size. b, c and d are
+judged at the cell sizes that were run. A set is ranked by the first target it misses,
+then by how far; sets that meet all, by D. A run whose last segment's balance is outside
+STEADY is marked "not steady".
 
 Relief is without towers: a river mouth shut in beside the map's edge takes its
 river's load of a whole step on one cell or two, kilometres high, until slides spread
@@ -174,6 +183,8 @@ STAGES: dict[str, list[Values]] = {
                    *(Values(0.4, limits) for limits in ("0.45", "0.6", "0.8"))],
     # The user's choice, 2026-12-16; then with sediment as hard as rock.
     "chosen": [Values(0.4, "0.8"), Values(0.4, "0.8", softer=1.0)],
+    # The user's choice, 2026-12-24.
+    "s57": [Values(0.4, "0.8", k=1.5, softer=2.5)],
 }
 
 
@@ -185,6 +196,14 @@ def runs_of(stage: str) -> list[Run]:
             *(Run(chosen, 1, cells, dt, 5 * MYR) for dt in (250, 500, 2000, 5000) for cells in (256, 512)),
             *(Run(as_hard, 1, cells, years=5 * MYR) for cells in (256, 512, 1024)),
             *(Run(chosen, 1, cells) for cells in (256, 512, 1024, 2048)),
+        ]
+    if stage == "s57":
+        (chosen,) = STAGES[stage]
+        return [
+            *(Run(chosen, seed, cells) for seed in (1, 2, 3) for cells in (256, 512, 1024)),
+            *(Run(chosen, seed, 256, years=5 * MYR) for seed in (1, 2, 3)),
+            Run(chosen, 1, 512, years=5 * MYR),
+            *(Run(chosen, 1, cells, dt) for dt in (500, 5000) for cells in (256, 512)),
         ]
     if stage != "candidates":
         return [Run(values, cells=cells) for values in STAGES[stage] for cells in (256, 512)]
@@ -283,7 +302,7 @@ def halvings(sizes: dict[int, dict]) -> list[float]:
 
 def targets(sizes: dict[int, dict], real: dict[int, dict]) -> dict[str, float]:
     """One set's results at one seed, by cells a side, against the targets."""
-    compared = [(sizes[cells], real[cells]) for cells in CELLS]
+    compared = [(sizes[cells], real[cells]) for cells in CELLS if cells in sizes]
     return {
         "a": max([furthest_cut(r["cut_means"])[0] / CUT_BAND for r in sizes.values()]
                  + [abs(change) / HALVING for change in halvings(sizes)]),
