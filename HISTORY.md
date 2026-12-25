@@ -1187,3 +1187,19 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Plan changes while building: small ones, none to a rule (Execute notes).
   - Fixes needed after merge (filled in later):
   - Not checked: a display with a scale other than 1; the card and the numbers side by side without the old panel (UI 7 does).
+- UI 6 (the New map page; sixth step of the UI refactor): built 2026-12-25 on `step/ui6-new-map`, on top of UI 5, not merged. 837 tests (822 before), passing in `debug`, `release` and `tsan`. No config key, snapshot field, simulation code or shader changed.
+  - **Built:** "New map" at the top right opens a page over the whole window. The settings are at the left, eight at first and 13 more behind a button, and a picture at the right follows every change and has a button on each edge for where water leaves. "Create" makes the map and warns before if the world on screen is not saved; "Back", x and Esc keep the world. The page works on its own copy, so nothing on it touches the world before "Create". The settings of the map are gone from the old panel, which keeps files and the screenshot until UI 7.
+  - **Decided** (user, 2026-12-25): with the draft; nothing new.
+  - **Found:** the preview is the map's own formula at some of its cells, as a small map with wide cells would lose the narrow hills. A map can pass every check of the settings and still not be possible, if a cell has no width left. After a load the app takes the uplift and rain of a version 1 snapshot, which stores none, from the world before it; the old panel let the user set them for it.
+  - **Measured:** a preview takes 4.7 ms on all cores and 17 ms on one with the usual settings, 13 and 59 ms with 32 layers of detail (medians of 40 seeds, six runs). First figures of 15 and 31 ms, taken from a copy of the program for tests, were wrong.
+  - **Written:** Codex wrote the README's passages and the interface texts (gpt-6.2-sol, 7,453 tokens). Claude wrote the plan, the explanations of four buttons, Conventions, `docs/images/README.md`, records and commit messages. `new-map.jpg` is new, `app-3d.jpg` retaken.
+  - **By eye:** Claude looked at the page at 1280 x 800, 900 x 800 and 400 x 800, with and without the other settings, against the mockup. The user has not looked yet.
+  - **Checks:** `--smoke` with 85 checks (77 before) in `debug` and `release`, `--check-shading`; no warnings, no data races; all of it on the final version, from a clean checkout. Broken on purpose: 17 rules in the unit tests and 34 in the window checks. One passed at first after the reviews (the sideways scroll); its check was made stronger, and now all are caught.
+  - **Reviews:** a fresh reader before building. `/simplify` (two readings): 20 points, all taken. `/code-review medium`: no important issues. Codex (gpt-6.3-astra, 74,072 tokens): 10 points, 5 faults in the program and 4 weak checks fixed, one not taken. `reviewer`: 5 points, all taken; only it found that a load ending while the page is open left the old world's land on it. The fixes after it were tested, not reviewed again. Each is in the plan's Execute notes.
+  - **Size:** 2,279 lines of program code added, 655 removed, 361 lines of tests. Over 60 lines: four checks of the page (66 to 87) and `run` in `main.cpp` (62). No file over 600 lines but the two known ones.
+  - Models: plan Opus 5.6, executor Opus 5.6/medium, reviewer Opus 5.6/high
+  - Time, estimated / actual: building 50 / about 55 min, checks 60 / about 80 min, both with the waits for other jobs and without the two pauses
+  - Review rounds before approval:
+  - Plan changes while building: small ones, none to a rule (Execute notes).
+  - Fixes needed after merge (filled in later):
+  - Not checked: a display with a scale other than 1.
