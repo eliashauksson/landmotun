@@ -17,6 +17,8 @@ M4e, rivers that build valley floors and plains, is drafted and approved (2026-1
 
 **The workflow changed again on 2026-12-25.** `CLAUDE.md` says which way a piece of work goes and what holds for this project, the skills in `.claude/skills/` have the procedures, and `development-workflow.md` the reasons, the plan template and the record formats. Claude writes plans, records and commit messages; Codex writes the README, research, studies, the texts around pictures and interface text, from facts and in one run for each step, and reviews a step once. This replaces the choice of 2026-12-24 that Codex writes everything people read. `.claude/` (stop hook, settings, skills) is in git from now on, apart from `settings.local.json` and `worktrees/`. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it.
 
+**The checks run faster since later that day, and none was dropped.** Every full test run goes through the stop hook's script, which records the pass for exactly the code it tested, in the git folder that all worktrees share, so nobody repeats it; the clean checkout before a merge always runs (`--always`). `/code-review` and Codex start once the code is final and its tests pass, beside the documents, and the `reviewer` when the documents are done. While the user looks at something, the checks that don't depend on the answer run. The order is in `.claude/skills/step/checks.md`.
+
 S57 was the first step under the workflow approved 2026-12-24, and the last. Codex reached its usage limit twice, so Claude wrote the plan and these records; Codex wrote the documents and the settings texts. The three reviews at once found nothing in the simulation, and faults in the measuring scripts, their tests and the documents.
 
 Since S52 one Opus session plans a step, the `executor` builds the approved plan and the `reviewer` reviews the change against it (approved 2026-12-21). Paragraphs below that name a plan session or an execute session are from before.
@@ -157,10 +159,13 @@ The accuracy review (between S46e and speed step 2) is done and merged (approved
 - README rewrite (between S56 and S57, documents only), approved 2026-12-24. Codex grouped “Accuracy and limits” by topic and split the Roadmap into work in progress, completed work, paused work and what comes next. Claude corrected the shoreline explanation, which the old README and rewrite tied to river mouths.
 - S57: the rules of S53 to S56 on by default, with `k`, `k_sediment` and the soft rock's widening rate set again; all four parts of M4e's check pass (`docs/studies/s57-values.md`). Part 2 is a mean over time and leaves out drawn lakes. A 4096² step takes about 59 % longer. 754 tests. Approved 2026-12-25.
 - New workflow (between S57 and S58; documents, scripts and settings only): shorter `CLAUDE.md`, skills, Codex scripts that use less, and `.claude/` in git. 754 tests. Approved 2026-12-25.
+- Faster checks (between S57 and S58; the workflow's files only): a test pass counts everywhere, and the code is reviewed beside the documents. 754 tests. Approved 2026-12-25.
 
 ## Not yet checked
 
-Nothing. The M4d check-up closed the entries of S45 to S47c.
+- Faster checks: how much time they save in a real step. S58 is the first.
+
+The M4d check-up closed the entries of S45 to S47c.
 
 ## Known limits
 

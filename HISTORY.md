@@ -1056,3 +1056,14 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Plan changes while building: small ones, none to the rules.
   - Fixes needed after merge (filled in later):
   - Not checked: a real step under these rules, and how much of Codex's limit it saves.
+- Faster checks (after the new workflow, between S57 and S58; the workflow's files only): approved 2026-12-25 on `chore/faster-checks`. 754 tests as before, passing in `debug`. No simulation or app code, config or snapshot changed. The plan covered another project too and is not in this repository.
+  - **Asked** (user): make the workflow faster, as every check and test takes a while. No check is dropped.
+  - **Measured** (session logs of S14 to S16 of the other project and S54, S55 and S57 of this one, from the end of the build to the end of the step, 11.4 hours together): 35 % studies, reviews and Codex in the background, 33 % waiting for the user, 14 % Claude, 12 % tests and builds, 6 % other commands. A review takes 2 to 5 minutes, and they run side by side. Full test runs by hand were not recorded, so the stop hook repeated them on the same code.
+  - **Built:** the stop hook records a pass by the content of the files, in the git folder that all worktrees share; `--always` runs all the same, for the clean checkout. It locks its checkout and doesn't count a pass if the code changed during the run. `/code-review` and Codex start before the documents are done, the `reviewer` after. Checks that don't depend on the user's look run during it. The rule on slow commands holds for the main session too. Codex's warning about a changed diff only looks at what Codex reviews. In `CLAUDE.md` (1,396 words) two repetitions went to stay under the limit.
+  - **Written:** Claude wrote everything; Codex was not used.
+  - **Checks:** the stop hook for real in a new worktree, built from scratch, with `tools/.venv` linked in, and a second time, when it ended at once. The hook with stand-ins 29 of 29; in the general workflow eleven of its rules broken on purpose, all caught. `tools/codex-review-test.sh` 268 checks. `release` and `tsan` were not run, as no program code changed.
+  - **Reviews:** the change itself was reviewed twice in the general workflow (10 findings; 9 fixed, one not confirmed: a killed test run may go on beside the next one). `reviewer` on the transfer to both projects: nothing here but the words cut from `CLAUDE.md`. `/code-review` and Codex did not run.
+  - Models: Opus 5.6/xhigh, reviewer Opus 5.6/high; no executor
+  - Review rounds before approval: 1
+  - Fixes needed after merge (filled in later):
+  - Not checked: a real step under these rules, and how much time it saves.
