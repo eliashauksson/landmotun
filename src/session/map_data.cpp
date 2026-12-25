@@ -68,8 +68,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
         // not: parse_config accepts no config with all four closed.
         if (settings.config.boundary == BoundaryConfig{}) {
             throw std::runtime_error(path.string() + ": " + settings.note +
-                                     ". Set at least one edge in the panel to outlet, then "
-                                     "load again");
+                                     ". At least one edge has to let water leave");
         }
         // The fallback is for a version 1 file, which holds no forcing.
         LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(panel_settings));
@@ -88,7 +87,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     result.message = "loaded " + path.string() + "\nboundary: " + boundary_text(next.water->boundary) +
                      "\nuplift " + toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
                      toml_float(forcing.rain_m_per_yr) + " m/yr" +
-                     (forcing_from_panel ? " (from the panel: the snapshot has no forcing)"
+                     (forcing_from_panel ? " (as the world before it began: the file has none)"
                                          : " (from the snapshot)");
     if (next.world.uplift_factor.empty()) {
         result.message +=

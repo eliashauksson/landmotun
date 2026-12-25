@@ -8,7 +8,7 @@
 #include <utility>
 #include <vector>
 
-#include <imgui_internal.h>  // ScrollMax
+#include <imgui_internal.h>  // ScrollbarX
 
 #include "message_box.hpp"
 #include "new_map_page.hpp"
@@ -283,9 +283,19 @@ Smoke::Verdict Smoke::check_page_buttons() {
             }
             state.pin.reset();
             open_new_map(state);
+            page.config.map.nx = 1000;
+            page.config.map.ny = 3;
+            click_control("page/cells/256");
+            click_control("page/cells/1024", expect(
+                [&page] { return page.config.map.nx == 1024 && page.config.map.ny == 3; },
+                "the shape of the map changes from button to button"));
             phase_ = 2;
+            return wait("the clicks");
+        case 2:
+            open_new_map(state);
+            phase_ = 3;
             return wait("the page");
-        case 2: {
+        case 3: {
             if (!drawn("page/picture")) {
                 return wait("the preview");
             }
@@ -301,10 +311,10 @@ Smoke::Verdict Smoke::check_page_buttons() {
                     return now.x == size.x && now.y == size.y;
                 },
                 "the last good preview has the shape of the map that cannot be made"));
-            phase_ = 3;
+            phase_ = 4;
             return wait("the page");
         }
-        case 3:
+        case 4:
             open_new_map(state);
             state.settings.erosion.k = -1.0;
             queue_frame(expect(
@@ -312,7 +322,7 @@ Smoke::Verdict Smoke::check_page_buttons() {
                     return !page.can_create && page.foot.find("[erosion] k") != std::string::npos;
                 },
                 "a process value that is not allowed does not stop Create"));
-            phase_ = 4;
+            phase_ = 5;
             return wait("the page");
         default:
             state.settings = kept_settings_;
@@ -435,9 +445,13 @@ Smoke::Verdict Smoke::check_page_not_saved() {
         case 6:
             end_expected_error();
             state.snapshot_path = saved;
+            state.new_map.config.terrain.seed = 99;
             load_action(state);
             break;
         case 7:
+            if (state.new_map.config != state.settings) {
+                return fail("after Load the page has the settings of the world before");
+            }
             state.new_map.open = false;
             return pass("warns after a step and after a failed save, not after Save and Load");
         default: break;
@@ -464,7 +478,7 @@ Smoke::Verdict Smoke::check_page_fits() {
         const auto& windows = ImGui::GetCurrentContext()->Windows;
         const bool scrolls = std::ranges::any_of(windows, [](const ImGuiWindow* window) {
             return std::string_view(window->Name).starts_with("page/settings") &&
-                   window->ScrollMax.x > 0.0f;
+                   window->ScrollbarX;
         });
         if (!scrolls) {
             return fail("the numbers cannot be reached at " + size_text(size));

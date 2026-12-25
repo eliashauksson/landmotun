@@ -158,7 +158,13 @@ void cells_row(ControlsState& state) {
     for (const int cells : cell_choices) {
         const std::string label = std::to_string(cells);
         if (lit_button(label.c_str(), std::max(map.nx, map.ny) == cells, ImVec2())) {
+            if (page.cells_given != std::array{map.nx, map.ny}) {
+                page.cells_from = {map.nx, map.ny};
+            }
+            map.nx = page.cells_from[0];
+            map.ny = page.cells_from[1];
             map = lm::with_cells(map, cells);
+            page.cells_given = {map.nx, map.ny};
             page.fields.erase(field_name(whole("nx")));
             page.fields.erase(field_name(whole("ny")));
         }
@@ -404,7 +410,8 @@ ColouredText foot_text(ControlsState& state) {
         return {problem, error_colour};
     }
     if (state.run.status.busy) {
-        return {"making the map...", ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)};
+        return {"a map is being made or loaded...",
+                ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)};
     }
     if (world_would_be_lost(state)) {
         return {"Create replaces your unsaved world. It is " +

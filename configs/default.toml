@@ -124,7 +124,7 @@ hard_rock_slope = 1.5
 # rock. The layers are bins layer_thickness_m thick, a hard_fraction
 # of them hard, dipping dip_deg towards the compass bearing dip_direction_deg and
 # folded by noise. Erosion cuts down into deeper layers; uplift carries them with
-# the ground. Read by Generate only. hard_fraction = 0: uniform rock.
+# the ground. Read only to make a new map. hard_fraction = 0: uniform rock.
 [geology]
 layer_thickness_m = 100.0
 hard_fraction = 0.4

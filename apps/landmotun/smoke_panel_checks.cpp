@@ -116,7 +116,7 @@ Smoke::Verdict Smoke::check_process_beside_wrong_value() {
     return process_typed_while_playing(2.0);
 }
 
-// "cut rock" typed in while playing, with this hard_fraction in the old panel.
+// "cut rock" typed in while playing, with this hard_fraction in the settings of a new map.
 Smoke::Verdict Smoke::process_typed_while_playing(double hard_fraction) {
     ControlsState& state = controls();
     const auto button_width = [&state] {

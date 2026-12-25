@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -11,7 +12,9 @@
 #include "core/field2d.hpp"
 #include "core/parallel.hpp"
 #include "io/config.hpp"
+#include "io/preview.hpp"
 #include "session/map_preview.hpp"
+#include "sim/hillshade.hpp"
 #include "sim/terrain.hpp"
 
 namespace {
@@ -96,6 +99,38 @@ TEST_CASE("the preview of flat land has one colour", "[session][map_preview]") {
         alike = alike && pixel(preview, 0, k) == pixel(preview, 0, 0);
     }
     CHECK(alike);
+}
+
+TEST_CASE("the preview's light and sea", "[session][map_preview]") {
+    lm::Config config = check_64();
+    config.terrain.relief_m = 3000.0;  // so that some of the sea is over 500 m deep
+    const lm::Field2D<double> z = lm::generate_bedrock(config);
+    // Slopes four times as steep: the same heights on cells of a quarter.
+    lm::Field2D<double> steep(64, 64, config.map.dx_m() / 4.0);
+    std::ranges::copy(z.values(), steep.values().begin());
+    const lm::Field2D<double> shade = lm::hillshade(steep);
+    const lm::MapPreview preview = lm::map_preview(config);
+    const std::array<double, 3> shallow{58.0, 104.0, 160.0};
+    const std::array<double, 3> deep{30.0, 64.0, 114.0};
+    int off = 0;
+    int deepest = 0;
+    for (int j = 0; j < 64; ++j) {
+        for (int i = 0; i < 64; ++i) {
+            const std::array<int, 3> shown = pixel(preview, 63 - j, i);
+            const double h = z(i, j);
+            const std::array<double, 3> land = lm::ramp_colour(h / preview.highest_m);
+            const double light = std::min(0.42 + 0.82 * shade(i, j), 1.0);
+            const double depth = std::min(-h / 500.0, 1.0);
+            deepest += depth == 1.0 ? 1 : 0;
+            for (std::size_t c = 0; c < 3; ++c) {
+                const double expected = h < 0.0 ? shallow[c] + depth * (deep[c] - shallow[c])
+                                                : 255.0 * land[c] * light;
+                off += std::abs(shown[c] - expected) > 0.51 ? 1 : 0;
+            }
+        }
+    }
+    CHECK(off == 0);
+    CHECK(deepest > 0);
 }
 
 TEST_CASE("the preview has north at the top and blue sea", "[session][map_preview]") {

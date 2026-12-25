@@ -78,8 +78,8 @@ constexpr std::array table = {
 
     SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative,
                 "Rain as depth of water per year, the same everywhere. All of it runs off. A new "
-                "map starts with it; the bar changes it later. Version 1 snapshots store none, so "
-                "they use it too.",
+                "map starts with it; the bar changes it later. A version 1 snapshot stores none "
+                "and takes what the world before it began with.",
                 "rain"},
 
     SettingHelp{"time", "dt_yr", "years", positive,
@@ -88,7 +88,8 @@ constexpr std::array table = {
 
     SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
                 "How fast all ground except sea and outlet cells rises. A new map starts with it; "
-                "the bar changes it later. Version 1 snapshots store none, so they use it too.",
+                "the bar changes it later. A version 1 snapshot stores none and takes what the "
+                "world before it began with.",
                 "uplift"},
 
     SettingHelp{"uplift", "fade_inland_m", "m", non_negative,

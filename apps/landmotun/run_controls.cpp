@@ -17,7 +17,7 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-// The panel's settings for the map on screen. Throws if they cannot be run.
+// The settings for the map on screen. Throws if they cannot be run.
 lm::Config checked_run_config(const ControlsState& state) {
     lm::Config config = lm::run_config(state.settings, state.map);
     lm::check_config(config);
@@ -86,6 +86,9 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
             state.settings = *made.settings;
             state.process_panel.fields.clear();  // what was refused belongs to the old ones
             state.saved_at_steps = 0;
+            // A New map page that is open goes over to the loaded world's settings.
+            state.new_map.config = state.settings;
+            state.new_map.fields.clear();
         } else {
             state.saved_at_steps.reset();
         }

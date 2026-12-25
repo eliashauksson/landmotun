@@ -375,7 +375,7 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 ### Older snapshots
 
 - The world retains its original rock layers. Snapshots predating layers have uniform rock. The app restores saved erosion and creep settings from a usable stored config.
-- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes uplift and rain from the New map page’s settings and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
+- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes the uplift and rain that the world open before it began with, and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
 - Before the sea began exporting a share, river mouths near the edge could develop towers kilometres high or rows of sand mounds. New steps avoid creating these, but creep and slides need time to lower existing mounds.
 
 ### Memory and disk
