@@ -59,7 +59,7 @@ If a script fails later (expiry, exhausted quota), go on without Codex in the sa
 - **In a plan:** "Conventions touched" also names the snapshot version, and "Correctness" is called "Numerics".
 - **Worth close reading:** numerics, units, conservation, anything surprising.
 - **Interface text** is the app's and `lmcli`'s.
-- **Windows:** start everything that opens one (`--smoke`, `--check-shading`, `--frame-times`, screenshots) with `python3 tools/python/run_beside.py <program> ...`, so it opens on the terminal's workspace.
+- **Windows:** start everything that opens one (`--smoke`, `--check-shading`, `--frame-times`, screenshots) with `python3 tools/python/run_beside.py <program> ...`, so it opens behind the others on the terminal's workspace.
 - **Clean-up:** worlds count as output of trials, and elevation tiles as downloaded data. Keep the worlds of the last finished step, of the milestone's start and behind today's default values. Pasted screenshots go to `pictures/screenshots/`.
 - **Remote:** `origin` (private); `main` is pushed.
 - **Heavy jobs:** at most two. `ctest` already uses all 8 cores, and the laptop has stopped under load.

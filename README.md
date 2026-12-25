@@ -399,7 +399,7 @@ ctest --preset debug
 
 The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, wheel events and both left and right drags through SDL's event queue. It calls panel actions directly without clicking the buttons. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
-On KDE Plasma 6 with `gdbus`, launch on the terminal's workspace even when viewing another workspace. When another workspace is visible, the window that had keyboard focus keeps it.
+On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 
 ```sh
 python3 tools/python/run_beside.py build/release/bin/landmotun --smoke
