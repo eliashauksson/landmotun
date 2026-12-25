@@ -1,0 +1,49 @@
+// Where the groups of controls over the picture stand, and how they look.
+//
+// Each group is a window of Dear ImGui without a title bar that cannot be moved, sizes
+// itself to its content and is placed every frame. Its place follows from where its
+// neighbour was drawn in the last frame (Places::last), never from a fixed number, so that
+// a larger font or a longer text pushes the neighbours along. Sizes are in font sizes.
+#pragma once
+
+#include <functional>
+#include <map>
+#include <string>
+
+#include <imgui.h>
+
+inline constexpr ImVec4 play_colour{47 / 255.0f, 113 / 255.0f, 70 / 255.0f, 1.0f};
+// Of a value that is not the usual one.
+inline constexpr ImVec4 changed_colour{1.0f, 210 / 255.0f, 100 / 255.0f, 1.0f};
+
+struct Box {
+    ImVec2 min;
+    ImVec2 max;
+};
+
+// Where groups ("bar", "message", "notice") and controls ("bar/play") were drawn, by name.
+// The old panel is in it too ("panel"). Neighbours are placed by last; --smoke clicks by it.
+struct Places {
+    std::map<std::string, Box, std::less<>> last;  // the whole frame before
+    std::map<std::string, Box, std::less<>> now;
+    void new_frame();  // now becomes last
+};
+
+// Colours, rounding, spacing and the font, for a display of this scale. Once, at the start.
+// The soft text is ImGui's disabled text.
+void app_style(float scale);
+
+bool narrow_window();  // less than 75 font sizes wide
+float place_gap();     // 0.8 font sizes: from the window's edge and between groups
+
+// The lower edge for what stands above this group: place_gap() above its top, or above the
+// window's lower edge if it was not drawn in the last frame.
+float edge_above(const Places& places, const char* name);
+
+// A fixed window that sizes itself to its content; width 0: as wide as that needs. Its
+// point pivot, from (0, 0) for the upper left corner to (1, 1), is put at at.
+void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width = 0.0f);
+void end_place(Places& places, const char* name);
+
+void mark(Places& places, const char* name);         // the last item drawn
+void mark_window(Places& places, const char* name);  // the window being drawn

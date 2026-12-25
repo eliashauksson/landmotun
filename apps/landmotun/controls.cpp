@@ -450,17 +450,6 @@ void files_section(ControlsState& state) {
         export_action(state);
     }
     ImGui::PopItemWidth();
-
-    if (!state.status.empty()) {
-        ImGui::Separator();
-        if (state.status_is_error) {
-            ImGui::PushStyleColor(ImGuiCol_Text, error_colour);
-        }
-        ImGui::TextUnformatted(state.status.c_str());
-        if (state.status_is_error) {
-            ImGui::PopStyleColor();
-        }
-    }
 }
 
 }  // namespace
@@ -494,6 +483,8 @@ void report_error(ControlsState& state, std::string message) {
     std::fprintf(stderr, "landmotun: %s\n", message.c_str());
     state.status = std::move(message);
     state.status_is_error = true;
+    state.status_is_work = false;
+    state.status_since = std::chrono::steady_clock::now();
 }
 
 void run_action(ControlsState& state, const char* name,
@@ -505,6 +496,8 @@ void run_action(ControlsState& state, const char* name,
     }
     state.status = std::move(outcome);
     state.status_is_error = false;
+    state.status_is_work = false;
+    state.status_since = std::chrono::steady_clock::now();
 }
 
 void generate_action(ControlsState& state) {
@@ -512,6 +505,7 @@ void generate_action(ControlsState& state) {
         state.sim.generate(state.settings);
         return std::string("generating...");
     });
+    state.status_is_work = !state.status_is_error;
 }
 
 void save_action(ControlsState& state) {
@@ -523,6 +517,7 @@ void load_action(ControlsState& state) {
         state.sim.load(state.snapshot_path, state.settings);
         return "loading " + state.snapshot_path + "...";
     });
+    state.status_is_work = !state.status_is_error;
 }
 
 void browse_action(ControlsState& state) {
@@ -563,15 +558,18 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
     ImGui::SetNextWindowPos(
         ImVec2(main_viewport->WorkPos.x + 10.0f, main_viewport->WorkPos.y + 10.0f),
         ImGuiCond_FirstUseEver);
-    // Never taller than the application window; it scrolls instead.
+    // From its place at the start it ends above the bar; it scrolls instead.
+    const float height = edge_above(state.places, "bar") - main_viewport->WorkPos.y - 10.0f;
     ImGui::SetNextWindowSizeConstraints(
-        ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, main_viewport->WorkSize.y - 20.0f));
-    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, std::max(height, 0.0f)));
+    // Behind the groups of controls, the messages and the lists, also after a click in it.
+    if (ImGui::Begin("Map", nullptr, ImGuiWindowFlags_AlwaysAutoResize |
+                                         ImGuiWindowFlags_NoBringToFrontOnFocus)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
         info_section(renderer, state, views, viewport, state.screenshot_requested,
                      state.help.open);
-        run_section(state);
+        forcing_section(state);
         probe_section(renderer.extent(), state.map, views.mode, pointer);
         // Not while a new map is made: Load replaces them when it is done.
         ImGui::BeginDisabled(state.run.status.busy);
@@ -581,6 +579,7 @@ void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& 
         files_section(state);
         ImGui::PopTextWrapPos();
     }
+    mark_window(state.places, "panel");
     ImGui::End();
     help_window(state.help);
 }

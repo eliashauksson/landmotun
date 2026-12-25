@@ -1,0 +1,30 @@
+// The bar at the bottom of the window: one step, play and pause, the clock, the pace and
+// the step size. The keys for them (view_input.hpp) call the same functions.
+#pragma once
+
+#include <optional>
+#include <string>
+
+struct ControlsState;
+
+// What the list of step sizes remembers while it is open.
+struct OtherStepSize {
+    bool shown = false;  // "Other..." was chosen: a field to type in
+    bool focus = false;  // give the field the keyboard
+    std::string typed;
+    std::string problem;  // why what was typed is refused
+};
+
+// Draws the bar and carries out its buttons.
+void bar(ControlsState& state);
+
+// Plays, or pauses what plays; nothing while a map is made.
+void toggle_run(ControlsState& state);
+
+// For a run under way from its next step.
+void set_pace(ControlsState& state, double pace_yr_per_s);
+
+// Paused: any finite number above 0; Play checks the whole config. Playing: the config the
+// run was started with, with this step size, must pass check_config; it counts from the
+// next step. Returns what is wrong with it, and then changes nothing.
+std::optional<std::string> set_step_size(ControlsState& state, double years);

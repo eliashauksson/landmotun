@@ -66,22 +66,17 @@ void boundary_rows(lm::BoundaryConfig& boundary) {
     edge_combo("north", boundary.north);
 }
 
-// Play and Step read dt_yr, [erosion], [valley_floors], [hillslope], [delta] and
-// [landslides]. A
-// generated world takes the uplift rate and the rain as its forcing; for a world
-// already there, the Run section's Apply buttons queue them. k is in
-// m^(1 - 2m) per year, for any n.
-void time_and_uplift_rows(lm::Config& settings, bool run_locked) {
-    ImGui::SeparatorText("Time and uplift settings");
-    ImGui::BeginDisabled(run_locked);
-    number_row("time", "dt_yr", settings.time.dt_yr);
-    ImGui::EndDisabled();
-    number_row("uplift", "rate_m_per_yr", settings.uplift.rate_m_per_yr);
-    number_row("uplift", "fade_inland_m", settings.uplift.fade_inland_m);
-    number_row("uplift", "fade_offshore_m", settings.uplift.fade_offshore_m);
+// A generated world takes the uplift rate and the rain as its forcing; for a world already
+// there, the Apply buttons (forcing_section) queue them.
+void uplift_rows(lm::UpliftConfig& uplift) {
+    ImGui::SeparatorText("Uplift settings");
+    number_row("uplift", "rate_m_per_yr", uplift.rate_m_per_yr);
+    number_row("uplift", "fade_inland_m", uplift.fade_inland_m);
+    number_row("uplift", "fade_offshore_m", uplift.fade_offshore_m);
 }
 
-// The tables a run reads when it starts.
+// The tables a run reads when it starts; the time step is in the bar. k is in
+// m^(1 - 2m) per year, for any n.
 void process_rows(lm::Config& settings, bool run_locked) {
     ImGui::SeparatorText("Erosion settings");
     ImGui::BeginDisabled(run_locked);
@@ -174,7 +169,7 @@ void settings_section(lm::Config& settings, bool run_locked) {
     boundary_rows(settings.boundary);
     ImGui::SeparatorText("Climate settings");
     number_row("climate", "rain_m_per_yr", settings.climate.rain_m_per_yr);
-    time_and_uplift_rows(settings, run_locked);
+    uplift_rows(settings.uplift);
     process_rows(settings, run_locked);
     geology_rows(settings.geology);
     ImGui::PopItemWidth();

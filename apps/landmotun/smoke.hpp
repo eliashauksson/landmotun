@@ -3,14 +3,16 @@
 // It generates a small map, plays, pauses, steps, saves, loads, exports, and
 // pushes keys, the wheel and drags into SDL's event queue, so that the app's own
 // event loop, Dear ImGui's SDL backend and the handlers (view_input.cpp) run as
-// they do for a person. The panel's buttons are not clicked: the buttons and the
-// script call the same functions (generate_action, save_action, ...). The
+// they do for a person. The bar's buttons and lists and the message's x are clicked, at the
+// place where they were drawn (Places, places.hpp). The panel's buttons are not: the buttons
+// and the script call the same functions (generate_action, save_action, ...). The
 // snapshot path field and its list are clicked. The desktop's file dialog is not
 // opened: its callback is called as SDL would. A check passes or fails on the
 // app's state, not on how anything looks.
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
-// smoke_checks.cpp, smoke_detail_checks.cpp and smoke_file_checks.cpp; the engine and the events are in
+// smoke_checks.cpp, smoke_bar_checks.cpp, smoke_detail_checks.cpp and
+// smoke_file_checks.cpp; the engine and the events are in
 // smoke.cpp. Each is called
 // once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
@@ -59,7 +61,7 @@ class Smoke {
 public:
     // Empties and creates folder, which must be out/smoke, and points the
     // snapshot, export and screenshot paths of controls into it, so that the
-    // user's own are not used.
+    // user's own are not used. Sets the pace to as fast as it can.
     Smoke(const std::filesystem::path& folder, ControlsState& controls);
 
     // Call it after every frame. Returns the app's exit status once the script
@@ -76,6 +78,8 @@ private:
     struct Step {
         SDL_Event event;
         Seen seen;
+        // A click on the control of this name in place of the event (click_control).
+        std::string control = {};
     };
     struct Entry {
         const char* name;
@@ -104,11 +108,25 @@ private:
 
     // Event steps; each is queued and later pushed, one per frame.
     void queue(Step step) { script_.push_back(std::move(step)); }
-    Step key_step(SDL_Keycode key, SDL_Scancode scancode, bool down, Seen seen = {});
-    void press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down = {});
+    Step key_step(SDL_Keycode key, SDL_Scancode scancode, bool down, SDL_Keymod mod,
+                  Seen seen = {});
+    void press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down = {},
+               SDL_Keymod mod = SDL_KMOD_NONE);
+    // Presses the key, with its modifiers, that types '+', '-' or '.' on this keyboard, or
+    // the number pad's + or - if there is none. Notes in typed_with_ which it was.
+    void type(char character, Seen after_down);
     // over_panel: whether the point is meant to be on a panel or on the map.
     Step move_to(ImVec2 point, bool over_panel = false);
     void click(ImVec2 point, bool over_panel, Seen after_up = {});
+    // Queues a click on the middle of the control or group drawn under this name (Places),
+    // looked up once it stands still. Fails with the name if it is not drawn.
+    void click_control(const char* name, Seen after_up = {});
+    std::optional<Verdict> aim_at_control();
+    bool drawn(const char* name) const;  // in the last frame
+    // Fails with otherwise unless holds() is true.
+    static Seen expect(std::function<bool()> holds, std::string otherwise);
+    // Ends a check that set expects_error_.
+    void end_expected_error();
     Step text_step(const char* text, Seen seen);  // text must outlive the run
     // Scrolls the panel with the wheel until the path field is in the window, then
     // puts path in it and queues a click on it; true once that is queued.
@@ -143,6 +161,17 @@ private:
     Verdict check_hardness_overlay();
     Verdict check_help_key();
     Verdict check_screenshot_key();
+    Verdict check_bar_play();
+    Verdict check_space();
+    Verdict check_one_step();
+    Verdict check_pace_places();
+    Verdict check_pace_holds();
+    Verdict check_step_size_playing();
+    Verdict check_step_size_refused();
+    Verdict check_message();
+    Verdict check_escape();
+    Verdict check_hide();
+    Verdict check_groups_clear();
     Verdict check_wheel_2d();
     Verdict check_closest_2d();
     Verdict check_drag_2d();
@@ -175,6 +204,18 @@ private:
     ImVec2 pointer_{0.0f, 0.0f};
 
     // What checks carry from one frame to the next.
+    bool expects_error_ = false;  // the check wants the app to report one
+    std::string typed_with_;
+    int aim_frames_ = 0;  // waited for a control to stand still
+    int still_frames_ = 0;
+    std::chrono::steady_clock::time_point counted_from_;
+    std::int64_t counted_steps_ = 0;
+    std::optional<std::int64_t> first_steps_;  // of the first picture after a change
+    double first_time_s_ = 0.0;
+    double kept_value_ = 0.0;  // a setting to put back
+    std::string counts_;       // for the check's line
+    std::size_t window_size_ = 0;
+    ImVec2 start_window_{0.0f, 0.0f};
     std::int64_t baseline_steps_ = 0;
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;

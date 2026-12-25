@@ -1,7 +1,6 @@
 #include "run_controls.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
 #include <string>
 #include <utility>
@@ -20,10 +19,11 @@ namespace {
 
 using Clock = std::chrono::steady_clock;
 
-lm::RunSettings panel_run_settings(const ControlsState& state) {
-    const lm::Config config = lm::run_config(state.settings, state.map);
+// The panel's settings for the map on screen. Throws if they cannot be run.
+lm::Config checked_run_config(const ControlsState& state) {
+    lm::Config config = lm::run_config(state.settings, state.map);
     lm::check_config(config);
-    return lm::run_settings(config);
+    return config;
 }
 
 void record_picture(PictureStats& stats, const LastPicture& picture) {
@@ -67,6 +67,9 @@ void show_picture(ControlsState& state, lm::MapRenderer& renderer,
     state.generate_seconds.reset();  // no longer the generated map
     state.run.last = last;
     record_picture(state.run.stats, last);
+    if (state.run.status.playing) {
+        state.run.meter.add(Clock::now(), state.map.world.time_s / lm::seconds_per_year);
+    }
 }
 
 // Returns whether the new map is now on screen.
@@ -78,6 +81,8 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         shown = true;
         state.sim.adopt(std::move(made.world));
         state.run.last.reset();
+        state.run.started_with.reset();
+        state.run.meter.clear();
         if (made.settings) {
             state.settings = *made.settings;
             state.generate_seconds.reset();
@@ -108,7 +113,12 @@ void apply_forcing_button(ControlsState& state, const char* label, lm::CommandKi
 
 void start_run(ControlsState& state) {
     run_action(state, "Play", [&] {
-        state.sim.play(panel_run_settings(state));
+        const lm::Config config = checked_run_config(state);
+        state.sim.set_max_steps_per_second(
+            lm::steps_per_second(state.run.pace_yr_per_s, config.time.dt_yr));
+        state.sim.play(lm::run_settings(config));
+        state.run.started_with = config;
+        state.run.meter.clear();
         state.run.stats.previous = Clock::now();
         return std::string();
     });
@@ -116,7 +126,9 @@ void start_run(ControlsState& state) {
 
 void step_action(ControlsState& state) {
     run_action(state, "Step", [&] {
-        state.sim.step(panel_run_settings(state));
+        const lm::Config config = checked_run_config(state);
+        state.sim.step(lm::run_settings(config));
+        state.run.started_with = config;
         return std::string();
     });
 }
@@ -134,45 +146,18 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     const bool new_map =
         update.new_map &&
         show_new_map(state, renderer, std::move(*update.new_map), update.status.pending_changes);
-    // Last, so that it is what stays in the panel.
+    // Last, so that it is the message that stays.
     if (update.error) {
         report_error(state, *update.error);
     }
     return new_map;
 }
 
-void run_section(ControlsState& state) {
-    RunState& run = state.run;
-    ImGui::SeparatorText("Run");
-    ImGui::BeginDisabled(run.status.busy);
-    if (run.status.playing) {
-        if (ImGui::Button("Pause")) {
-            state.sim.pause();
-        }
-    } else if (ImGui::Button("Play")) {
-        start_run(state);
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(run.status.playing);
-    if (ImGui::Button("Step")) {
-        step_action(state);
-    }
-    ImGui::EndDisabled();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    if (ImGui::InputDouble("max steps per second", &run.max_steps_per_second, 0.0, 0.0, "%.6g")) {
-        if (!(std::isfinite(run.max_steps_per_second) && run.max_steps_per_second > 0.0)) {
-            run.max_steps_per_second = 0.0;
-        }
-        state.sim.set_max_steps_per_second(run.max_steps_per_second);
-    }
-    help_marker("run", "max steps per second");
-    if (run.max_steps_per_second == 0.0) {
-        ImGui::TextDisabled("0: no limit");
-    }
-
+void forcing_section(ControlsState& state) {
+    const RunState& run = state.run;
     const lm::World& world = state.map.world;
-    ImGui::Text("time %.10g yr, %lld steps", world.time_s / lm::seconds_per_year,
-                static_cast<long long>(run.last ? run.last->steps : 0));
+    ImGui::SeparatorText("Uplift and rain");
+    ImGui::BeginDisabled(run.status.busy);
     ImGui::Text("world: uplift %.6g m/yr, rain %.6g m/yr", world.forcing.uplift_m_per_yr,
                 world.forcing.rain_m_per_yr);
     apply_forcing_button(state, "Apply uplift", lm::CommandKind::set_uplift_rate,
@@ -195,31 +180,16 @@ void run_section(ControlsState& state) {
     }
 }
 
-void corner_notice(const char* text, bool top) {
+void corner_notice(const char* text, float bottom, Places& places) {
     const ImVec2 size = ImGui::CalcTextSize(text);
     const ImGuiViewport* window = ImGui::GetMainViewport();
     const float pad = 0.4f * ImGui::GetFontSize();
-    const float right = window->WorkPos.x + window->WorkSize.x - pad;
-    const float y = top ? window->WorkPos.y + 2.0f * pad
-                        : window->WorkPos.y + window->WorkSize.y - 2.0f * pad - size.y;
-    const ImVec2 at(right - size.x - pad, y);
+    const ImVec2 high(window->WorkPos.x + window->WorkSize.x - place_gap(), bottom);
+    const ImVec2 low(high.x - size.x - 2.0f * pad, high.y - size.y - 2.0f * pad);
     ImDrawList* draw = ImGui::GetForegroundDrawList();
-    draw->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(right, at.y + size.y + pad),
-                        IM_COL32(0, 0, 0, 180));
-    draw->AddText(at, IM_COL32(255, 220, 90, 255), text);
-}
-
-void time_notice(const ControlsState& state) {
-    const double years = state.map.world.time_s / lm::seconds_per_year;
-    const lm::SimStatus& status = state.run.status;
-    if (years == 0.0 && !status.playing) {
-        return;
-    }
-    // After Pause, a step or its picture may still be on the way.
-    const char* note = status.playing ? "" : status.idle ? " (paused)" : " (working...)";
-    char text[64];
-    std::snprintf(text, sizeof text, "%.10g yr%s", years, note);
-    corner_notice(text, true);
+    draw->AddRectFilled(low, high, IM_COL32(0, 0, 0, 180));
+    draw->AddText(ImVec2(low.x + pad, low.y + pad), IM_COL32(255, 220, 90, 255), text);
+    places.now["notice"] = {low, high};
 }
 
 void print_picture_stats(const PictureStats& stats) {

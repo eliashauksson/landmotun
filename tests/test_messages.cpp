@@ -1,0 +1,98 @@
+#include <cstdint>
+#include <exception>
+#include <string>
+#include <vector>
+
+#include <catch2/catch_test_macros.hpp>
+
+#include "session/failure.hpp"
+#include "session/messages.hpp"
+#include "sim/depressions.hpp"
+#include "sim/diffusion.hpp"
+#include "sim/erosion.hpp"
+#include "sim/flow.hpp"
+#include "sim/lakes.hpp"
+#include "test_worlds.hpp"
+
+namespace {
+
+// Erosion that cannot settle, on the channel of test_deposition.cpp: every cell's whole
+// flux is put down at once.
+void erode_without_settling() {
+    std::vector<double> profile;
+    for (int i = 0; i < 60; ++i) {
+        profile.push_back(100.0 + i);
+    }
+    const lm::World world = profile_world(profile);
+    const lm::Field2D<double> ground = world.elevation();
+    const lm::DepressionFill fill = lm::fill_depressions(ground, west_outlet);
+    const lm::FlowRouting routing = lm::route_flow(ground, fill);
+    lm::Field2D<double> area(60, 3, 100.0);
+    area.fill(1.0);
+    lm::Field2D<std::uint32_t> cells(60, 3, 100.0);
+    cells.fill(1);
+    std::vector<double> q_in;
+    lm::LakeGroups no_lakes;
+    lm::Field2D<double> surface = ground;
+    const lm::ErosionLaw law{.k_dt = 100.0, .m = 0.0, .n = 1.0, .g = 10.0,
+                             .k_dt_sediment = 100.0, .g_sediment = 10.0};
+    lm::erode_and_deposit(surface, ground, world.sediment, fill, routing, area, cells, law, q_in,
+                          no_lakes);
+}
+
+}  // namespace
+
+TEST_CASE("a refused step is told in plain words", "[session][messages]") {
+    const std::string paused = "The run is paused: a step was refused";
+    const auto rivers = lm::failure_of("Step", erode_without_settling);
+    REQUIRE(rivers);
+    lm::PlainMessage message = lm::plain_words(*rivers);
+    CHECK(message.title == paused);
+    CHECK(message.advice == "The rivers' sediment did not settle. Try a shorter step, or lower "
+                            "g and g_sediment.");
+
+    const auto soil = lm::failure_of("Step", [] { lm::diffusion_substeps(1e9, 1.0); });
+    REQUIRE(soil);
+    message = lm::plain_words(*soil);
+    CHECK(message.title == paused);
+    CHECK(message.advice == "The soil creeps too fast for this step. Try a shorter step, or a "
+                            "lower diffusivity_m2_per_yr.");
+
+    message = lm::plain_words("Step failed: the rock ledger does not balance");
+    CHECK(message.title == paused);
+    CHECK(message.advice == "the rock ledger does not balance");
+}
+
+TEST_CASE("other messages keep their words", "[session][messages]") {
+    lm::PlainMessage message = lm::plain_words("Load failed: no file");
+    CHECK(message.title == "Load failed");
+    CHECK(message.advice == "no file");
+    message = lm::plain_words("loaded a\nboundary: b");
+    CHECK(message.title == "loaded a");
+    CHECK(message.advice == "boundary: b");
+    message = lm::plain_words("generated");
+    CHECK(message.title == "generated");
+    CHECK(message.advice.empty());
+}
+
+TEST_CASE("good news goes, a problem stays, short work is not mentioned",
+          "[session][messages]") {
+    const auto problem = [](double age_s) {
+        return lm::message_visible({.problem = true, .work = false, .age_s = age_s});
+    };
+    const auto news = [](double age_s) {
+        return lm::message_visible({.problem = false, .work = false, .age_s = age_s});
+    };
+    const auto work = [](double age_s) {
+        return lm::message_visible({.problem = false, .work = true, .age_s = age_s});
+    };
+    CHECK(problem(0.0));
+    CHECK(problem(3600.0));
+    CHECK(news(0.0));
+    CHECK(news(3.9));
+    CHECK_FALSE(news(4.1));
+    CHECK_FALSE(work(0.0));
+    CHECK_FALSE(work(0.3));
+    CHECK(work(0.5));
+    CHECK(work(60.0));
+}

@@ -4,7 +4,10 @@
 
 #include <imgui.h>
 
+#include "bar.hpp"
 #include "core/view3d.hpp"
+#include "message_box.hpp"
+#include "run_controls.hpp"
 
 namespace {
 
@@ -88,9 +91,75 @@ void handle_orbit_input(ViewState& views, const ControlsState& state,
     }
 }
 
+void handle_pace_keys(ControlsState& state, const TypedKeys& typed) {
+    const lm::SimStatus& status = state.run.status;
+    if (status.busy) {
+        return;
+    }
+    for (int k = 0; k < typed.faster; ++k) {
+        set_pace(state, lm::faster_pace(state.run.pace_yr_per_s));
+    }
+    for (int k = 0; k < typed.slower; ++k) {
+        set_pace(state, lm::slower_pace(state.run.pace_yr_per_s));
+    }
+    // Not handed on while playing: it would clear the message.
+    for (int k = 0; k < typed.step && !status.playing; ++k) {
+        step_action(state);
+    }
+}
+
+// Closes one thing: a list, which Dear ImGui has done by now, else the message, else the help.
+void handle_escape(ControlsState& state) {
+    if (state.list_was_open) {
+        return;
+    }
+    if (message_shown(state)) {
+        close_message(state);
+    } else if (!state.hidden) {
+        state.help.open = false;
+    }
+}
+
 }  // namespace
 
-void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags) {
+char typed_character(const SDL_KeyboardEvent& key) {
+    const SDL_Keycode typed = SDL_GetKeyFromScancode(key.scancode, key.mod, false);
+    if (typed == SDLK_KP_PLUS) {
+        return '+';
+    }
+    if (typed == SDLK_KP_MINUS) {
+        return '-';
+    }
+    return typed < 128 ? static_cast<char>(typed) : '\0';
+}
+
+void count_typed_key(TypedKeys& typed, const SDL_KeyboardEvent& key) {
+    if (!key.down || key.repeat || (key.mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT)) != 0 ||
+        ImGui::GetIO().WantTextInput) {
+        return;
+    }
+    switch (typed_character(key)) {
+        case '+': ++typed.faster; break;
+        case '-': ++typed.slower; break;
+        case '.': ++typed.step; break;
+        default: break;
+    }
+}
+
+void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
+                 const TypedKeys& typed) {
+    // A shortcut takes the key from a button that has the keyboard's focus, which Space
+    // would press too. In a text field it does not fire.
+    if (ImGui::Shortcut(ImGuiKey_Space, ImGuiInputFlags_RouteGlobal)) {
+        toggle_run(state);
+    }
+    if (ImGui::Shortcut(ImGuiKey_H, ImGuiInputFlags_RouteGlobal)) {
+        state.hidden = !state.hidden;
+    }
+    handle_pace_keys(state, typed);
+    if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        handle_escape(state);
+    }
     if (!ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(ImGuiKey_V, false)) {
         views.mode = views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d;
         drags = {};
@@ -100,7 +169,9 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags) {
     }
     // F1 types nothing, so it also works from the help's search box.
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
-        state.help.open = !state.help.open;
+        // While the controls are hidden it shows them, and the help with them.
+        state.help.open = state.hidden || !state.help.open;
+        state.hidden = false;
     }
 }
 

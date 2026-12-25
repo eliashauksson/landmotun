@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
@@ -466,6 +467,42 @@ TEST_CASE("sim thread: a limited run keeps to its rate and can be stopped", "[se
     sim.pause();  // wakes the worker from its long wait
     wait_idle(sim, seen);
     REQUIRE(seen.picture->steps == 1);
+}
+
+TEST_CASE("sim thread: play again while playing changes the step from the next one",
+          "[session]") {
+    lm::Config short_steps = check_config();
+    short_steps.time.dt_yr = 1000.0;
+    lm::Config long_steps = short_steps;
+    long_steps.time.dt_yr = 2000.0;
+    SimThread sim;
+    sim.adopt(lm::generate_world(short_steps));
+    sim.play(lm::run_settings(short_steps));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.status.steps >= 1; });
+    sim.play(lm::run_settings(long_steps));
+    // Counted after the change: at most one step at the old size is still under way.
+    seen.take(sim);
+    const std::int64_t before = seen.status.steps;
+    poll_until(sim, seen, [&] { return seen.status.steps >= before + 2; });
+    sim.pause();
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+
+    const World& world = seen.picture->map.world;
+    const std::int64_t steps = seen.status.steps;
+    REQUIRE(seen.picture->steps == steps);
+    const std::int64_t thousands =
+        std::llround(world.time_s / lm::seconds_per_year / 1000.0);
+    const std::int64_t first = 2 * steps - thousands;
+    const std::int64_t second = steps - first;
+    REQUIRE(first > 0);
+    REQUIRE(second > 0);
+    World expected = run_alone(short_steps, first);
+    const lm::RunSettings settings = lm::run_settings(long_steps);
+    lm::CommandQueue commands;
+    lm::run(expected, commands, settings.boundary, settings.processes, settings.dt_s, second);
+    check_same(world, expected);
 }
 
 TEST_CASE("sim thread: a new map is stepped only once adopted", "[session]") {

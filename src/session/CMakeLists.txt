@@ -7,6 +7,10 @@ add_library(lm_session STATIC
     failure.hpp
     map_data.cpp
     map_data.hpp
+    messages.cpp
+    messages.hpp
+    pace.cpp
+    pace.hpp
     sim_thread.cpp
     sim_thread.hpp)
 

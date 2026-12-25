@@ -8,7 +8,8 @@
 // A config key's entry restates the values parse_config (io/config.hpp) accepts.
 // tests/test_settings_help.cpp checks that every key has an entry and that
 // parse_config agrees with each stated range. Nothing can list the app's own
-// controls, so a new one needs an entry here and a help_marker beside it.
+// controls, so a new one needs an entry here, shown by explain or a help_marker
+// (apps/landmotun/help.hpp).
 
 #include <cstdint>
 #include <optional>

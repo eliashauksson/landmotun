@@ -59,6 +59,7 @@ void measure_run(const lm::Config& settings, const lm::MapData& data, lm::Viewpo
     state.sim.want_detail(wanted_detail(views, picture));
     state.sim.adopt(state.map.world);
     const auto start = Clock::now();
+    state.run.pace_yr_per_s = 0.0;  // as fast as it can
     start_run(state);
     const PictureStats& stats = state.run.stats;
     std::vector<double> picture_ms;  // of the frames that show a new picture

@@ -143,6 +143,8 @@ TEST_CASE("settings help has one complete entry per setting") {
     }
     CHECK(lm::find_setting_help("erosion", "k") != nullptr);
     CHECK(lm::find_setting_help("map", "k") == nullptr);
+    CHECK(lm::find_setting_help("run", "pace") != nullptr);
+    CHECK(lm::find_setting_help("run", "step size") != nullptr);
 }
 
 TEST_CASE("settings help ranges match parse_config") {

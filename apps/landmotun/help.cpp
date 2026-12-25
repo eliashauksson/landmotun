@@ -6,6 +6,7 @@
 
 #include "controls.hpp"
 #include "io/settings_help.hpp"
+#include "places.hpp"
 
 namespace {
 
@@ -84,9 +85,7 @@ void entry_list(const ImGuiTextFilter& filter) {
 
 }  // namespace
 
-void help_marker(const char* section, const char* key) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
+void explain(const char* section, const char* key, const char* shortcut) {
     // The tooltip flags of ImGui include disabled items.
     if (!ImGui::BeginItemTooltip()) {
         return;
@@ -97,8 +96,17 @@ void help_marker(const char* section, const char* key) {
     } else {
         ImGui::TextColored(error_colour, "(no help entry for %s %s)", section, key);
     }
+    if (shortcut != nullptr) {
+        ImGui::TextDisabled("Key: %s", shortcut);
+    }
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
+}
+
+void help_marker(const char* section, const char* key) {
+    ImGui::SameLine();
+    ImGui::TextDisabled("(?)");
+    explain(section, key);
 }
 
 void help_window(HelpState& help) {
@@ -107,9 +115,8 @@ void help_window(HelpState& help) {
     }
     const float font = ImGui::GetFontSize();
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    // At the right edge, clear of the settings panel on the left and below the
-    // time notice.
-    const float top = 3.0f * font;
+    // At the right edge, clear of the settings panel on the left.
+    const float top = place_gap();
     ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - 10.0f,
                                    viewport->WorkPos.y + top),
                             ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
@@ -118,7 +125,8 @@ void help_window(HelpState& help) {
     const float height = std::clamp(viewport->WorkSize.y - top, font * min_window_height,
                                     font * window_height);
     ImGui::SetNextWindowSize(ImVec2(font * window_width, height), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Settings help", &help.open)) {
+    // Behind the groups of controls, the messages and the lists.
+    if (ImGui::Begin("Settings help", &help.open, ImGuiWindowFlags_NoBringToFrontOnFocus)) {
         help.filter.Draw("search");
         if (ImGui::BeginChild("entries")) {
             ImGui::PushTextWrapPos(0.0f);  // at the window's edge

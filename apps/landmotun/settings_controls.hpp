@@ -1,5 +1,5 @@
 // The panel's settings rows, each with its help (help.hpp): one section for each table of
-// the config, and the 3D view's scales. Split out of controls.cpp.
+// the config but [time], whose step the bar has, and the 3D view's scales. Split out of controls.cpp.
 #pragma once
 
 #include "core/config.hpp"

@@ -1,5 +1,6 @@
-// Stepping the map from the app: the panel's Run section, putting the worker's
-// pictures and new maps on screen, and the on-screen time. The worker itself is
+// Stepping the map from the app: what Play and Step hand to the worker, putting its
+// pictures and new maps on screen, the panel's section for uplift and rain, and the notice
+// in the corner. The bar (bar.hpp) has the buttons. The worker itself is
 // session/sim_thread.hpp; it never touches GL, so every upload happens here.
 #pragma once
 
@@ -8,8 +9,11 @@
 #include <cstdint>
 #include <optional>
 
+#include "core/config.hpp"
+#include "places.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
+#include "session/pace.hpp"
 #include "session/sim_thread.hpp"
 
 struct ControlsState;
@@ -41,16 +45,19 @@ struct LastPicture {
 
 struct RunState {
     lm::SimStatus status;  // as of the last apply_sim_update
-    double max_steps_per_second = 0.0;  // 0: no limit
+    double pace_yr_per_s = lm::start_pace_yr_per_s;  // one of lm::paces_yr_per_s
+    lm::PaceMeter meter;                             // of the pictures while playing
+    // What the worker was last given for Play or Step; unset for a map not yet stepped.
+    std::optional<lm::Config> started_with;
     std::optional<LastPicture> last;    // unset for a map not yet stepped
     PictureStats stats;
 };
 
-// Starts the run with the panel's [time], [erosion], [valley_floors], [hillslope] and [delta]
-// (lm::run_config), or says in the panel why not.
+// Starts the run at the bar's pace, with its step size and the panel's [erosion],
+// [valley_floors], [hillslope], [delta] and [landslides] (lm::run_config), or says why not.
 void start_run(ControlsState& state);
 
-// One more step, as the Step button does it, or says in the panel why not.
+// One more step, as the Step button does it, or says why not.
 void step_action(ControlsState& state);
 
 // Takes what the worker has made and puts it on screen: a picture's map goes to renderer
@@ -61,15 +68,12 @@ void step_action(ControlsState& state);
 bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
                       lm::TerrainRenderer& terrain);
 
-// The panel's "Run" section.
-void run_section(ControlsState& state);
+// The panel's section "Uplift and rain".
+void forcing_section(ControlsState& state);
 
-// A line of text in a box in a right-hand corner of the window, so that it
-// shows with the panel collapsed too.
-void corner_notice(const char* text, bool top);
-
-// The simulated time, in the upper right corner, once a map has been stepped.
-void time_notice(const ControlsState& state);
+// Text in a box at the right of the window with its lower edge at bottom, in front of every
+// window. Recorded as "notice".
+void corner_notice(const char* text, float bottom, Places& places);
 
 // To stdout; nothing if no run played.
 void print_picture_stats(const PictureStats& stats);

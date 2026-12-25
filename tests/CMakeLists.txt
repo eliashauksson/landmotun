@@ -27,7 +27,9 @@ add_executable(lm_tests
     test_hillshade.cpp
     test_ledger.cpp
     test_math.cpp
+    test_messages.cpp
     test_noise.cpp
+    test_pace.cpp
     test_parallel.cpp
     test_path_complete.cpp
     test_pgm16.cpp

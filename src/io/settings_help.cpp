@@ -70,7 +70,8 @@ constexpr std::array table = {
                 "use Apply rain."},
 
     SettingHelp{"time", "dt_yr", "years", positive,
-                "Length of one time step, used by Play and Step. Locked while playing."},
+                "Length of one time step: the step size in the bar. A change counts from the "
+                "next step, also while playing."},
 
     SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
                 "How fast all ground except sea and outlet cells rises. A generated world "
@@ -299,9 +300,18 @@ constexpr std::array table = {
                 "discharge of that area at the world's rain. It changes the picture, not "
                 "the world."},
 
-    SettingHelp{"run", "max steps per second", "1/s", control,
-                "Limits how fast Play steps, so that changes can be watched. 0 means no "
-                "limit. Step is not held back."},
+    SettingHelp{"run", "play", "", control,
+                "Lets time run on: step after step at the chosen pace, until Pause. A step "
+                "under way is finished first."},
+    SettingHelp{"run", "step", "", control,
+                "Takes one time step, as long as the step size says. Not while playing."},
+    SettingHelp{"run", "pace", "yr a second", control,
+                "How many years pass on the map in a second while it plays. Where the "
+                "computer cannot keep up, the pace it reaches is shown below the time."},
+    SettingHelp{"run", "step size", "yr", control,
+                "How many years one step of the simulation covers. Short steps are more "
+                "exact, long ones get further in the same time. A change counts from the "
+                "next step, also while playing. Yellow when it is not the usual 1,000 yr."},
     SettingHelp{"run", "Apply uplift", "", control,
                 "Queues the uplift rate_m_per_yr shown in the panel for the world on "
                 "screen. It acts from the next step on. A new map drops a change still "

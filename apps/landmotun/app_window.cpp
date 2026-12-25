@@ -7,6 +7,7 @@
 #include <imgui_impl_sdl3.h>
 
 #include "core/version.hpp"
+#include "places.hpp"
 
 namespace {
 
@@ -117,9 +118,7 @@ bool start_imgui(ImGuiSession& imgui, const AppWindow& app) {
     IMGUI_CHECKVERSION();
     imgui.context.emplace();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
-    ImGui::StyleColorsDark();
-    ImGui::GetStyle().ScaleAllSizes(app.scale);
-    ImGui::GetStyle().FontScaleDpi = app.scale;
+    app_style(app.scale);
 
     if (!ImGui_ImplSDL3_InitForOpenGL(app.window.get(), app.context.get())) {
         std::fprintf(stderr, "landmotun: ImGui SDL3 backend failed to start\n");

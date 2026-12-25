@@ -1,10 +1,13 @@
-// The settings panel: the 2D/3D switch, the water and drainage overlays, the run
-// controls (run_controls.hpp), the map's config, Generate, Save, Load, Browse (path_field.hpp),
-// Export, the screenshot button, the cell probe and the Help window (help.hpp). The
-// terrain, water and file work is done by the same lm_sim and lm_io functions
-// that lmcli calls, through lm_session where it runs on the worker thread.
+// The app's state, what its buttons do, and the settings panel: the 2D/3D switch, the water
+// and drainage overlays, uplift and rain (run_controls.hpp), the map's config, Generate,
+// Save, Load, Browse (path_field.hpp), Export, the screenshot button, the cell probe and
+// the Help window (help.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes
+// in the message above it (message_box.hpp). The terrain, water and file work is done by
+// the same lm_sim and lm_io functions that lmcli calls, through lm_session where it runs on
+// the worker thread.
 #pragma once
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -12,10 +15,12 @@
 
 #include <imgui.h>
 
+#include "bar.hpp"
 #include "core/config.hpp"
 #include "core/view2d.hpp"
 #include "help.hpp"
 #include "path_field.hpp"
+#include "places.hpp"
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
 #include "settings_controls.hpp"
@@ -23,7 +28,7 @@
 #include "session/sim_thread.hpp"
 #include "view_camera.hpp"
 
-// Of text in the panel that reports something wrong.
+// Of text that reports something wrong.
 inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
 
 struct ControlsState {
@@ -39,8 +44,14 @@ struct ControlsState {
     bool screenshot_requested = false;
     HelpState help;
     std::optional<double> generate_seconds;  // set while the map is the generated one
-    std::string status;                      // outcome of the last button
+    std::string status;  // outcome of the last action, shown by message_box
     bool status_is_error = false;
+    bool status_is_work = false;  // it says what is under way: "generating..."
+    std::chrono::steady_clock::time_point status_since;  // when it was set
+    Places places;
+    OtherStepSize other_step;
+    bool hidden = false;         // H: all controls but the notice and a problem's message
+    bool list_was_open = false;  // at the end of the last frame, so that Esc closed it
     RunState run;
     // Steps its own copy of the world: that of map, or one it has stepped on
     // from there and not yet shown.
@@ -63,10 +74,10 @@ void upload_map(lm::MapRenderer& renderer, const lm::MapData& map);
 // as they were.
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next);
 
-// Shows a failure in the panel and prints it to stderr.
+// Shows a failure in the message box and prints it to stderr.
 void report_error(ControlsState& state, std::string message);
 
-// Runs a button's action, whose result becomes the panel's status. What it
+// Runs a button's action, whose result becomes the status (none: no message). What it
 // throws is reported as "<name> failed: ...".
 void run_action(ControlsState& state, const char* name,
                 const std::function<std::string()>& action);
@@ -85,8 +96,8 @@ void export_action(ControlsState& state);
 // and is loaded, once no map is being made; a failure is reported. Every frame.
 void take_picked_file(ControlsState& state);
 
-// Draws the panel and carries out its buttons. pointer is the world point under
-// the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
+// Draws the panel, no lower than to the bar, and carries out its buttons. pointer is the
+// world point under the mouse, or nothing if the mouse is not over the 2D map. Generate and Load
 // are handed to the worker; apply_sim_update shows what they make.
 void controls_panel(ControlsState& state, lm::MapRenderer& renderer, ViewState& views,
                     lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer);

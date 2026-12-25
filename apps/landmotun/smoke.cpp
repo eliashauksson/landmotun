@@ -5,6 +5,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "message_box.hpp"
 #include "run_controls.hpp"
 
 namespace {
@@ -12,6 +13,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr double check_timeout_s = 60.0;
+constexpr int most_aim_frames = 60;
 // Never SDL_TOUCH_MOUSEID, which Dear ImGui treats as a touch screen.
 constexpr SDL_MouseID script_mouse = 1;
 
@@ -34,6 +36,7 @@ Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) 
     controls.snapshot_path = (folder_ / "world.lmsnap").string();
     controls.export_dir = (folder_ / "export").string();
     controls.screenshot_dir = (folder_ / "screenshots").string();
+    controls.run.pace_yr_per_s = 0.0;
 }
 
 const std::vector<Smoke::Entry>& Smoke::entries() {
@@ -53,11 +56,22 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"rock hardness overlay draws", &Smoke::check_hardness_overlay},
         {"F1 opens and closes the help", &Smoke::check_help_key},
         {"F12 takes a screenshot", &Smoke::check_screenshot_key},
+        {"the bar's buttons play and pause", &Smoke::check_bar_play},
+        {"Space plays and pauses", &Smoke::check_space},
+        {"one step", &Smoke::check_one_step},
+        {"the pace changes one place at a time", &Smoke::check_pace_places},
+        {"the pace holds the run", &Smoke::check_pace_holds},
+        {"a step size chosen while playing", &Smoke::check_step_size_playing},
+        {"a step size that is refused", &Smoke::check_step_size_refused},
+        {"a message goes, a problem stays", &Smoke::check_message},
+        {"Esc closes one thing at a time", &Smoke::check_escape},
         {"2D wheel zooms", &Smoke::check_wheel_2d},
         {"2D wheel zooms to the closest scale", &Smoke::check_closest_2d},
         {"2D drag pans", &Smoke::check_drag_2d},
         {"2D Home fits the map", &Smoke::check_home_2d},
         {"V switches to 3D", &Smoke::check_key_v_to_3d},
+        {"H hides the controls", &Smoke::check_hide},
+        {"the groups keep clear", &Smoke::check_groups_clear},
         {"3D drag orbits", &Smoke::check_drag_3d},
         {"3D wheel zooms", &Smoke::check_wheel_3d},
         {"3D wheel zooms to the closest distance", &Smoke::check_closest_3d},
@@ -114,7 +128,7 @@ std::optional<int> Smoke::after_frame(const SmokeFrame& frame) {
 
 Smoke::Verdict Smoke::advance() {
     ControlsState& state = controls();
-    if (state.status_is_error) {
+    if (state.status_is_error && !expects_error_) {
         return fail("the app reported an error: " + state.status);
     }
     if (awaiting_) {
@@ -122,6 +136,11 @@ Smoke::Verdict Smoke::advance() {
         awaiting_ = nullptr;
         if (const std::optional<std::string> why = seen()) {
             return fail(*why);
+        }
+    }
+    if (!script_.empty() && !script_.front().control.empty()) {
+        if (const std::optional<Verdict> verdict = aim_at_control()) {
+            return *verdict;
         }
     }
     if (!script_.empty()) {
@@ -171,21 +190,37 @@ int Smoke::finest_level() const {
 
 // ---- events ----------------------------------------------------------------
 
-Smoke::Step Smoke::key_step(SDL_Keycode key, SDL_Scancode scancode, bool down, Seen seen) {
+Smoke::Step Smoke::key_step(SDL_Keycode key, SDL_Scancode scancode, bool down, SDL_Keymod mod,
+                            Seen seen) {
     SDL_Event event{};
     event.type = down ? SDL_EVENT_KEY_DOWN : SDL_EVENT_KEY_UP;
     event.key.timestamp = SDL_GetTicksNS();
     event.key.windowID = SDL_GetWindowID(f_->window);
     event.key.key = key;
     event.key.scancode = scancode;
-    event.key.mod = SDL_KMOD_NONE;
+    event.key.mod = mod;
     event.key.down = down;
     return {event, std::move(seen)};
 }
 
-void Smoke::press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down) {
-    queue(key_step(key, scancode, true, std::move(after_down)));
-    queue(key_step(key, scancode, false));
+void Smoke::press(SDL_Keycode key, SDL_Scancode scancode, Seen after_down, SDL_Keymod mod) {
+    queue(key_step(key, scancode, true, mod, std::move(after_down)));
+    queue(key_step(key, scancode, false, SDL_KMOD_NONE));
+}
+
+void Smoke::type(char character, Seen after_down) {
+    SDL_Keymod mod = SDL_KMOD_NONE;
+    SDL_Scancode scancode =
+        SDL_GetScancodeFromKey(static_cast<SDL_Keycode>(character), &mod);
+    if (scancode == SDL_SCANCODE_UNKNOWN) {
+        mod = SDL_KMOD_NONE;
+        scancode = character == '+' ? SDL_SCANCODE_KP_PLUS : SDL_SCANCODE_KP_MINUS;
+    }
+    typed_with_ += std::string(typed_with_.empty() ? "" : ", ") + character + " as " +
+                   ((mod & SDL_KMOD_SHIFT) != 0 ? "Shift and " : "") + "key \"" +
+                   SDL_GetScancodeName(scancode) + "\"";
+    // The key as SDL's own events name it.
+    press(SDL_GetKeyFromScancode(scancode, mod, true), scancode, std::move(after_down), mod);
 }
 
 Smoke::Step Smoke::move_to(ImVec2 point, bool over_panel) {
@@ -252,6 +287,53 @@ void Smoke::click(ImVec2 point, bool over_panel, Seen after_up) {
     queue(button_step(SDL_BUTTON_LEFT, false, std::move(after_up)));
 }
 
+void Smoke::click_control(const char* name, Seen after_up) {
+    queue({SDL_Event{}, std::move(after_up), name});
+}
+
+std::optional<Smoke::Verdict> Smoke::aim_at_control() {
+    const std::string name = script_.front().control;
+    const Places& places = controls().places;
+    const auto last = places.last.find(name);
+    const auto now = places.now.find(name);
+    const auto same = [](ImVec2 a, ImVec2 b) { return a.x == b.x && a.y == b.y; };
+    if (last == places.last.end() || now == places.now.end() ||
+        !same(last->second.min, now->second.min) || !same(last->second.max, now->second.max)) {
+        if (++aim_frames_ > most_aim_frames) {
+            return fail("\"" + name + "\" is not drawn, or does not stand still");
+        }
+        return wait("\"" + name + "\" to be drawn");
+    }
+    aim_frames_ = 0;
+    Seen after_up = std::move(script_.front().seen);
+    script_.pop_front();
+    // In place of the click's step, before what was queued after it.
+    std::deque<Step> later = std::exchange(script_, {});
+    const Box& box = last->second;
+    click({0.5f * (box.min.x + box.max.x), 0.5f * (box.min.y + box.max.y)}, true,
+          std::move(after_up));
+    for (Step& step : later) {
+        queue(std::move(step));
+    }
+    return std::nullopt;
+}
+
+bool Smoke::drawn(const char* name) const {
+    return controls().places.now.contains(name);
+}
+
+Smoke::Seen Smoke::expect(std::function<bool()> holds, std::string otherwise) {
+    return [holds = std::move(holds),
+            otherwise = std::move(otherwise)]() -> std::optional<std::string> {
+        return holds() ? std::nullopt : std::optional<std::string>(otherwise);
+    };
+}
+
+void Smoke::end_expected_error() {
+    close_message(controls());
+    expects_error_ = false;
+}
+
 Smoke::Step Smoke::text_step(const char* text, Seen seen) {
     SDL_Event event{};
     event.type = SDL_EVENT_TEXT_INPUT;
@@ -262,18 +344,21 @@ Smoke::Step Smoke::text_step(const char* text, Seen seen) {
 }
 
 bool Smoke::click_path_field(const std::string& path) {
-    int width = 0;
-    int height = 0;
-    SDL_GetWindowSize(f_->window, &width, &height);
+    const auto panel = controls().places.last.find("panel");
+    if (panel == controls().places.last.end()) {
+        return false;
+    }
+    const float top = panel->second.min.y;
+    const float bottom = panel->second.max.y;
     const ImVec2 centre = controls().snapshot_field.centre;
     const float margin = 40.0f;
-    if (centre.y > margin && centre.y < static_cast<float>(height) - margin) {
+    if (centre.y > top + margin && centre.y < bottom - margin) {
         controls().snapshot_path = path;
         click(centre, true);
         return true;
     }
-    queue(move_to({std::floor(centre.x), std::floor(0.5f * static_cast<float>(height))}, true));
-    queue(wheel_step(centre.y > margin ? -1.0f : 1.0f, {}));
+    queue(move_to({std::floor(centre.x), std::floor(0.5f * (top + bottom))}, true));
+    queue(wheel_step(centre.y > top + margin ? -1.0f : 1.0f, {}));
     return false;
 }
 

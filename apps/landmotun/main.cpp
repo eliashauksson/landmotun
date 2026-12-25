@@ -1,6 +1,6 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
-// with an orbit camera, and has a panel (controls.hpp) to step it through time,
-// generate, probe, save, load, export and take screenshots of it. The stepping
+// with an orbit camera, and has a bar (bar.hpp) to step it through time and a panel
+// (controls.hpp) to generate, probe, save, load, export and take screenshots of it. The stepping
 // runs on a worker thread (session/sim_thread.hpp). Start-up is in
 // app_window.hpp, keys and mouse in view_input.hpp.
 
@@ -9,6 +9,8 @@
 #include "core/view2d.hpp"
 #include "frame_times.hpp"
 #include "io/config.hpp"
+#include "message_box.hpp"
+#include "places.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
@@ -60,8 +62,10 @@ constexpr const char* usage =
     "  --frame-times              draw the map in 3D from fixed cameras, print how long\n"
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
+    "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
+    "H hides the controls; Esc closes a list, a message or the help\n"
     "V switches between 2D and 3D; Home fits the map to the window\n"
-    "F12 saves a screenshot of the map or 3D view, without the panel\n"
+    "F12 saves a screenshot of the map or 3D view, without the controls\n"
     "F1 opens and closes the settings help\n"
     "2D: drag to pan, wheel to zoom, hover to probe\n"
     "3D: drag to orbit, right-drag to pan, wheel to zoom\n";
@@ -79,12 +83,15 @@ constexpr float background_r = 0.10f;
 constexpr float background_g = 0.12f;
 constexpr float background_b = 0.15f;
 
-// Handles pending events. Returns false when the app should quit.
-bool process_events(SDL_Window* window) {
+// Handles pending events and counts typed keys. Returns false when the app should quit.
+bool process_events(SDL_Window* window, TypedKeys& typed) {
     bool keep_running = true;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
+        if (event.type == SDL_EVENT_KEY_DOWN) {
+            count_typed_key(typed, event.key);
+        }
         if (event.type == SDL_EVENT_QUIT) {
             keep_running = false;
         }
@@ -96,9 +103,9 @@ bool process_events(SDL_Window* window) {
     return keep_running;
 }
 
-// Says on screen what is not to scale in the 3D view, its heights or its rivers, in the
-// lower right corner.
-void scale_notice(const ViewState& views) {
+// Says on screen what is not to scale in the 3D view, its heights or its rivers, at the
+// lower right above the bar.
+void scale_notice(const ViewState& views, Places& places) {
     if (views.mode != ViewMode::terrain_3d) {
         return;
     }
@@ -111,7 +118,7 @@ void scale_notice(const ViewState& views) {
                             lm::river_scenic_factor);
     }
     if (!text.empty()) {
-        corner_notice(text.c_str(), false);
+        corner_notice(text.c_str(), edge_above(places, "bar"), places);
     }
 }
 
@@ -140,23 +147,29 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
     return frame;
 }
 
-// Takes the frame's input and the worker's pictures, and builds the panel and
-// notices.
+// Takes the frame's input and the worker's pictures, and builds the controls and the
+// notice.
 void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
-              ViewState& views, ViewDrags& drags, const FrameSize& frame) {
+              ViewState& views, ViewDrags& drags, const TypedKeys& typed,
+              const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    controls.places.new_frame();
     // First, so that the whole frame sees one map.
     const lm::MapExtent shown = map.extent();
     if (apply_sim_update(controls, map, terrain)) {
         seat_target(views, controls.map);
     }
     take_picked_file(controls);
-    handle_keys(controls, views, drags);
+    handle_keys(controls, views, drags, typed);
     const std::optional<lm::WorldPoint> pointer =
         handle_view_input(views, drags, controls, map, frame);
-    controls_panel(controls, map, views, frame.viewport, pointer);
+    if (!controls.hidden) {
+        controls_panel(controls, map, views, frame.viewport, pointer);
+        bar(controls);
+    }
+    message_box(controls);
     // A new grid is refitted. The same grid keeps the view, so that two seeds
     // can be compared in place.
     if (!same_grid(shown, map.extent())) {
@@ -164,8 +177,9 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         views.camera_fitted = false;
     }
     update_camera(views, controls.map, map, frame.viewport);
-    scale_notice(views);
-    time_notice(controls);
+    scale_notice(views, controls.places);
+    controls.list_was_open = ImGui::IsPopupOpen(
+        "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
     ImGui::Render();
 }
 
@@ -200,7 +214,8 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
               Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
-    while (process_events(window)) {
+    TypedKeys typed;
+    while (process_events(window, typed)) {
         // Vsync may not block for a minimised window, so don't spin.
         if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0) {
             SDL_Delay(10);
@@ -222,7 +237,8 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(controls, map, terrain, views, drags, *frame);
+        build_ui(controls, map, terrain, views, drags, typed, *frame);
+        typed = {};
         draw_frame(controls, map, terrain, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");

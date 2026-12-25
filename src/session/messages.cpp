@@ -1,0 +1,42 @@
+#include "session/messages.hpp"
+
+#include <cstddef>
+#include <string_view>
+
+namespace lm {
+
+PlainMessage plain_words(const std::string& text) {
+    constexpr std::string_view step_failed = "Step failed: ";
+    constexpr std::string_view failed = " failed: ";
+    const auto has = [&](const char* words) { return text.find(words) != std::string::npos; };
+    if (text.starts_with(step_failed)) {
+        PlainMessage message{"The run is paused: a step was refused",
+                             text.substr(step_failed.size())};
+        if (has("did not converge")) {
+            message.advice = "The rivers' sediment did not settle. Try a shorter step, or lower "
+                             "g and g_sediment.";
+        } else if (has("diffusion: one step would need more than")) {
+            message.advice = "The soil creeps too fast for this step. Try a shorter step, or a "
+                             "lower diffusivity_m2_per_yr.";
+        }
+        return message;
+    }
+    if (const std::size_t at = text.find(failed); at != std::string::npos) {
+        // The title keeps " failed", without the colon.
+        return {text.substr(0, at + failed.size() - 2), text.substr(at + failed.size())};
+    }
+    const std::size_t line = text.find('\n');
+    if (line == std::string::npos) {
+        return {text, ""};
+    }
+    return {text.substr(0, line), text.substr(line + 1)};
+}
+
+bool message_visible(const MessageState& message) {
+    if (message.problem) {
+        return true;
+    }
+    return message.work ? message.age_s >= work_wait_s : message.age_s < good_news_s;
+}
+
+}  // namespace lm

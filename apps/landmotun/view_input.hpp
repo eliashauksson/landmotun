@@ -3,6 +3,8 @@
 
 #include <optional>
 
+#include <SDL3/SDL.h>
+
 #include "controls.hpp"
 #include "core/view2d.hpp"
 #include "render/map_view.hpp"
@@ -25,9 +27,27 @@ struct ViewDrags {
     bool pan = false;    // 3D, right button
 };
 
-// The keys that act in both views: V (2D/3D), F12 (screenshot) and F1 (settings
-// help). Home belongs to handle_view_input.
-void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags);
+// The character that a key press types on the user's keyboard, such as '+', which Dear
+// ImGui's names for keys do not give: it is Shift+1 on a Swiss keyboard. The number pad's +
+// and - count too. 0 for a key without one.
+char typed_character(const SDL_KeyboardEvent& key);
+
+// How often the keys that are known by their character were pressed since the last frame.
+struct TypedKeys {
+    int faster = 0;  // +
+    int slower = 0;  // -
+    int step = 0;    // full stop
+};
+
+// Counts a key press; not a repeat, with Ctrl or Alt held, or while a text field has the
+// keyboard.
+void count_typed_key(TypedKeys& typed, const SDL_KeyboardEvent& key);
+
+// The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the
+// controls), Esc (closes one thing), V (2D/3D), F12 (screenshot) and F1 (settings help).
+// Home belongs to handle_view_input.
+void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
+                 const TypedKeys& typed);
 
 // Mouse and Home on the view shown. Returns the world point under the mouse, or nothing
 // if the mouse is not over the 2D map.
