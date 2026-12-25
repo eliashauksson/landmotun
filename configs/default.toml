@@ -40,21 +40,23 @@ fade_offshore_m = 5000.0
 # year, so 1/yr at m = 0.5, whatever n is. n is 0.5 to 4; n = 1 is the direct
 # solver. g is river deposition (Yuan et al. 2019), no unit, 0 to 10; at about 1 a
 # step takes about 1.1 times as long, and a large g with a long step can be
-# refused. The k, the channel area, creep's D, hard_k_factor and the landslide slopes
-# were set together, against real land at 100 and 200 m cells and so that results
-# change little with the cell size (docs/studies/af2-values.md).
+# refused. The channel area, creep's D, hard_k_factor and the landslide slopes were set
+# together, against real land at 100 and 200 m cells and so that results change little
+# with the cell size (docs/studies/af2-values.md). k, k_sediment and soft_rate_per_yr
+# ([valley_floors]) were set in S57 with every rule below on: first for valleys, straight
+# rivers and braiding, then for real land (docs/studies/s57-values.md).
 # k and g are bedrock's, k_sediment and g_sediment sediment's. Sediment
 # is cut at k_sediment until it is gone, then the rock under it at k (both at once
 # with gravel_scale_m above 0). g is taken for a step from the sediment a cell starts it with: sediment's from 1 m of
 # cover, bedrock's if bare, in between in proportion. Both k at 0 switch erosion
 # off, both g at 0 deposition.
 [erosion]
-k = 1.25e-5
+k = 1.5e-5
 m = 0.5
 n = 1.0
-g = 0.0
-k_sediment = 2.5e-5
-g_sediment = 0.0
+g = 1.0
+k_sediment = 3.75e-5
+g_sediment = 1.0
 # Rivers and hillsides on separate cells (sim/channels.hpp): a dry cell that drains at
 # least this area, m^2, is a river cell, where only the river law acts; on the others
 # only creep and landslides do, and what they bring to a river goes down it. Several
@@ -64,21 +66,23 @@ g_sediment = 0.0
 channel_area_m2 = 50000.0
 # Gravel on the river bed (sim/gravel.hpp), m, 0 to 100: rivers keep a thin cover of
 # sediment and cut the rock under it, with the share exp(-cover / gravel_scale_m) of
-# their power. 0: off, rock is cut only once all sediment is gone; below 0.01 counts as
-# 0. It needs river cells and g or g_sediment above 0, without which it does nothing,
-# and k_sediment above 0. Published tests use 1.
-gravel_scale_m = 0.0
+# their power. The default, 1, is what published tests use. 0 switches it off: rock is
+# then cut only once all sediment is gone; below 0.01 counts as 0. It needs river cells
+# and g or g_sediment above 0, without which it does nothing, and k_sediment above 0.
+gravel_scale_m = 1.0
 
 # Valley floors (sim/floors.hpp): a river from 1 km^2 on wears back the walls of its valley and
 # so widens its floor, less the faster it cuts down. The rates are the rock it moves
 # sideways, in m^2 a year for each metre of valley, over its drainage area in m^2: in
-# soft rock, and where the bed is hard rock. 0 to 1e-6, both 0 (off) or both above 0;
-# 3.4e-10 and 1.2e-10 fit measured valleys (docs/models/valley-floors.md). belt_depths, above 0
-# to 5000, is how wide a floor gets on open ground, in depths of the full river. Like
-# gravel they need river cells and g or g_sediment above 0.
+# soft rock, and where the bed is hard rock. 0 to 1e-6, both above 0, or both 0 to switch
+# the floors off. Fits to measured valleys give 1.2e-10 to 3.4e-10
+# (docs/models/valley-floors.md): the soft rate, set in S57, lies a little below the upper
+# end, and the hard rate is the lower end. belt_depths, above 0 to 5000, is how wide a
+# floor gets on open ground, in depths of the full river. Like gravel they need river
+# cells and g or g_sediment above 0.
 [valley_floors]
-soft_rate_per_yr = 0.0
-hard_rate_per_yr = 0.0
+soft_rate_per_yr = 3.0e-10
+hard_rate_per_yr = 1.2e-10
 belt_depths = 321.0
 
 # Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
@@ -97,15 +101,15 @@ diffusivity_m2_per_yr = 0.4
 # rest leaves the map, as does what a delta has no sea left for. Real coasts keep a
 # quarter to four fifths (docs/studies/accuracy-review.md).
 # lake_topset_slope (0 to 1) is the slope of the top of the fans that rivers build into
-# lakes, whose front takes foreset_slope. 0: off, lakes fill level; below 1e-6 counts as
-# 0. It needs river cells (channel_area_m2) and g or g_sediment above 0: without them
-# lakes fill level at any value.
+# lakes, whose front takes foreset_slope. 0 switches the fans off, and lakes fill level;
+# below 1e-6 counts as 0. It needs river cells (channel_area_m2) and g or g_sediment
+# above 0: without them lakes fill level at any value.
 [delta]
 topset_slope = 0.001
 foreset_slope = 0.05
 roughness = 3.0
 kept_share = 0.5
-lake_topset_slope = 0.0
+lake_topset_slope = 0.001
 
 # Landslides: ground steeper than its limit (height over distance to any of the 8
 # neighbours) slides, and the debris runs downhill. 0 to 100; sediment_slope = 0:

@@ -41,6 +41,9 @@ WORLDS = SPEED / "worlds"
 EVOLVED_4096 = WORLDS / "n4096-200kyr.lmsnap"
 EVOLVED_1024 = WORLDS / "n1024-500kyr.lmsnap"
 DT_YR = 1000
+# The rules that the default has on since S57, off: the default until then ran this code.
+RULES_OFF = {"g": 0.0, "g_sediment": 0.0, "gravel_scale_m": 0.0, "lake_topset_slope": 0.0,
+             "soft_rate_per_yr": 0.0, "hard_rate_per_yr": 0.0}  # fmt: skip
 STAGES_HEADING = "time per stage"
 
 
@@ -147,7 +150,8 @@ def bit_cases(old: Path, shared: Path) -> list[BitCase]:
                 evolved),  # fmt: skip
         simple("n2", 10, n=2.0),
         simple("n05", 10, n=0.5),
-        simple("deposition", 10, g=1.0, g_sediment=1.0),
+        simple("rules-off", 10, **RULES_OFF),
+        simple("deposition", 10, **(RULES_OFF | {"g": 1.0, "g_sediment": 1.0})),
         simple("one-rule", 10, channel_area_m2=0.0),
         simple("rivers-only", 10, diffusivity_m2_per_yr=0.0, sediment_slope=0.0),
         simple("closed", 10, west='"closed"', north='"closed"'),
@@ -242,7 +246,7 @@ def time_cases() -> list[TimeCase]:
         TimeCase("new-4096-one", large, 1),
         TimeCase("evolved-4096", large, 5, EVOLVED_4096),
         TimeCase("evolved-1024", middle, 20, EVOLVED_1024),
-        TimeCase("deposition-1024", config(**sized(1024), g=1.0), 10),
+        TimeCase("rules-off-1024", config(**sized(1024), **RULES_OFF), 10),
     ]
 
 

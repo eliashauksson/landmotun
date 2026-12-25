@@ -2,14 +2,18 @@
 
 What changes when every river of 1 km² and more keeps the width of its valley floor and the ground comes down to the river where that floor is wider than a cell (VALLEY FLOORS, `src/sim/floors.hpp`, after Turowski et al. 2024 and 2025; [model card](../models/valley-floors.md)). Run on 2026-12-24, release build, on the development machine. The worlds of [S55](s55-gravel.md) are the "S55" of every table here.
 
-**With floors** means the study's `RULES`: S55's, and `[valley_floors]` with `soft_rate_per_yr = 3.4e-10`, `hard_rate_per_yr = 1.2e-10` and `belt_depths = 321`. By default both rates are 0 and nothing changes.
+**With floors** means the study's `RULES`: [S55's](s55-gravel.md), and `[valley_floors]` with `soft_rate_per_yr = 3.4e-10`, `hard_rate_per_yr = 1.2e-10` and `belt_depths = 321`. S56's default left both rates at 0 and results unchanged.
 
 ## How to run it
 
-    cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_valleys.py --rules --spread --out out/s56/study
+S57 enabled the rules by default and removed `--rules`. Get the old config (all four off) with `git show 33a1ba7:configs/default.toml > out/s56.toml`. Apply the `RULES` above.
 
-Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr (24 minutes, 47 GB). They are under `out/s56/` and not committed, nor are the scripts for the land, the ledger, the times and the lakes below (`out/s56/final/`, `out/s56/scripts/`). The worlds were made before `/simplify` and the reviews; the final program gives the last 10 kyr of three of them as the same files. Since then a comment in `configs/default.toml` changed, so the study asks for another `--out`, or for `--config out/s56/study/default.toml`.
+    cmake --build --preset release
+    tools/.venv/bin/python -I tools/python/study_valleys.py --config out/s56.toml --out out/s56/repeat --spread
+
+Part 2 pairs the old figure with the 200–500 kyr mean excluding water depths ≥ 0.5 m.
+
+Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr (24 minutes, 47 GB). They are under `out/s56/` and not committed, nor are the scripts for the land, the ledger, the times and the lakes below (`out/s56/final/`, `out/s56/scripts/`). The worlds were made before `/simplify` and the reviews; the final program gives the last 10 kyr of three of them as the same files. Since S57, the script can no longer reuse the worlds saved under `out/s56/study`, so the command above recreates them under `out/s56/repeat`.
 
 ## Finding
 

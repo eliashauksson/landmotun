@@ -2,12 +2,16 @@
 
 What changes when the rock that creep and landslides bring to a river is part of the load the river can lay down (THE LOAD, `src/sim/channels.hpp`). Run on 2026-12-22 and 2026-12-23, release build, on the development machine. The measures are those of [S52](s52-valleys.md), whose worlds are the "without" of every table here.
 
-**With** the load means the study's `RULES`: `g = g_sediment = 1`, `k = 2.5e-5` and `k_sediment = 5e-5`, both `k` twice the default, which keeps a steady river as steep as today at `n = 1`. **Without** is the default, `g = 0`. So the tables compare today's world with the rules on, not deposition with and without the hillsides' rock.
+**With** the load means the study's `RULES`: `g = g_sediment = 1`, `k = 2.5e-5` and `k_sediment = 5e-5`, doubling both erodibilities to preserve steady river steepness at `n = 1`. **Without** uses S52's default (`g = 0`). The comparison includes all these changes and cannot isolate the effect of hillside rock on deposition.
 
 ## How to run it
 
+S57 enabled the rules by default and removed `--rules`. Get the old config (all four off) with `git show 33a1ba7:configs/default.toml > out/s53.toml`. Apply the `RULES` above.
+
     cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_valleys.py --rules --spread --out out/s53/check
+    tools/.venv/bin/python -I tools/python/study_valleys.py --config out/s53.toml --out out/s53/repeat --spread
+
+Part 2 pairs the old figure with the 200–500 kyr mean excluding water depths ≥ 0.5 m.
 
 Worlds are 102.4 km wide, run for 500 kyr with a snapshot every 10 kyr. They were under `out/s53/`, not committed, and were deleted on 2026-12-24, after S54's replaced them. Not committed either are the scripts for heights, lakes and times (`out/s53/scripts/`: `m4b.py`, `ribs.py`, `time4096b.py`). The three worlds of the check were made by the plan's trial copy of the program. The built program, run again over the last 10 kyr, gives the same worlds in every field.
 
