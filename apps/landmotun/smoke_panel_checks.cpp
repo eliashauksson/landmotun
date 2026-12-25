@@ -436,13 +436,41 @@ Smoke::Verdict Smoke::check_edits_kept() {
             phase_ = 3;
             return wait("the run to stop");
         }
-        case 3:
+        case 3: {
             if (state.run.status.playing) {
                 return fail("a change in the frame of Pause made the run play on");
             }
+            if (!settled()) {
+                return wait("the run to stop");
+            }
+            toggle_run(state);  // and the same with Play
+            lm::Config next = state.settings;
+            next.erosion.k = 4e-5;
+            change_processes(state, next);
             phase_ = 4;
+            return wait("the run to play");
+        }
+        case 4:
+            if (!run_has("k", 4e-5)) {
+                return wait("a picture with the value changed in the frame of Play");
+            }
+            // 0 is refused as long as gravel shields the rivers' beds.
+            enter_number("processes/erosion.k_sediment", "0", expect([&state] {
+                             return state.settings.erosion.k_sediment > 0.0;
+                         }, "cut sediment 0 was taken beside a gravel shield"));
+            enter_number("processes/erosion.gravel_scale_m", "0", {});
+            enter_number("processes/erosion.k_sediment", "0", expect([&state] {
+                             return state.settings.erosion.k_sediment == 0.0;
+                         }, "a refusal that no longer holds kept its value out"));
+            phase_ = 5;
+            return wait("the events");
+        case 5:
+            if (!run_has("k_sediment", 0.0)) {
+                return wait("a picture with cut sediment 0");
+            }
+            phase_ = 6;
             [[fallthrough]];
         default:
-            return put_back_and_pass("F1 while typing, a refused text, a change with Pause");
+            return put_back_and_pass("F1 while typing, refused texts, changes with Pause and Play");
     }
 }

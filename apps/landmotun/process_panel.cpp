@@ -40,17 +40,43 @@ void explain_setting(const ProcessSetting& setting) {
     explain(std::string(setting.section).c_str(), std::string(setting.key).c_str());
 }
 
+// Why next, in which setting has a new value, is refused, or nothing. With the defaults for all
+// but the processes, so that a wrong value of the map does no harm here.
+std::optional<std::string> refused(const ControlsState& state, const ProcessSetting& setting,
+                                   const lm::Config& next) {
+    return lm::refusal(setting, lm::with_processes(state.defaults, next));
+}
+
+// Forgets the refusals that a change to another value has made out of date: some values are
+// only refused together. Their fields then show the value in force, and take the other one.
+void drop_outdated_refusals(ControlsState& state) {
+    const std::span<const ProcessSetting> settings = lm::process_settings();
+    for (std::size_t k = 0; k < state.process_panel.fields.size(); ++k) {
+        NumberField& field = state.process_panel.fields[k];
+        const std::optional<double> number = lm::typed_number(field.typed);
+        if (field.problem.empty() || !number) {
+            continue;
+        }
+        lm::Config next = state.settings;
+        lm::set_shown_value(settings[k], next, *number, state.defaults);
+        if (!refused(state, settings[k], next)) {
+            field.problem.clear();
+        }
+    }
+}
+
 // Takes next, in which setting has a new value, or leaves the text in its field, with why
 // it is refused.
 void take(ControlsState& state, const ProcessSetting& setting, NumberField& field,
           const lm::Config& next) {
-    // With the defaults for all else, so that a wrong value of the map does no harm here.
-    auto problem = lm::refusal(setting, lm::with_processes(state.defaults, next));
+    auto problem = refused(state, setting, next);
     if (!problem) {
         problem = change_processes(state, next);
     }
     if (problem) {
         field.problem = *problem;
+    } else {
+        drop_outdated_refusals(state);
     }
 }
 

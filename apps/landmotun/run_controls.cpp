@@ -85,6 +85,7 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         state.run.meter.clear();
         if (made.settings) {
             state.settings = *made.settings;
+            state.process_panel.fields.clear();  // what was refused belongs to the old ones
             state.generate_seconds.reset();
         } else {
             state.generate_seconds = made.seconds;
@@ -113,6 +114,8 @@ void play_with(ControlsState& state, const lm::Config& config) {
     const double rate = lm::steps_per_second(state.run.pace_yr_per_s, config.time.dt_yr);
     state.sim.play(lm::run_settings(config));
     state.sim.set_max_steps_per_second(rate);
+    // Before the next poll says so, for a value changed in this same frame (change_run).
+    state.run.status.playing = true;
     state.run.started_with = config;
     state.run.meter.clear();
 }
