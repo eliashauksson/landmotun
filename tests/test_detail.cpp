@@ -99,7 +99,8 @@ TEST_CASE("the cells' mesh is level 0's vertices with straight triangles between
     for (int j = 0; j < 24; ++j) {
         for (int i = 0; i < 24; ++i) {
             const lm::PatchVertex want =
-                lm::patch_vertex(map.ground, water, map.world.sediment, still, {0, 0, 0}, i, j);
+                lm::patch_vertex(map.ground, water, map.world.sediment, {}, still, {0, 0, 0}, i,
+                                 j);
             const lm::GroundPoint got = surface.cells_mesh(i, j);
             const lm::vec2 slopes = surface.cells_slopes(i, j);
             REQUIRE(got.ground_m == want.elevation_m);

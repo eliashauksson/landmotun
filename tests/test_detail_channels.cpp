@@ -24,8 +24,7 @@ using Catch::Matchers::WithinAbs;
 namespace {
 
 bool same_point(const lm::GroundPoint& a, const lm::GroundPoint& b) {
-    return a.ground_m == b.ground_m && a.level_m == b.level_m &&
-           a.water_depth_m == b.water_depth_m && a.sand == b.sand;
+    return same_ground(a, b) && a.gravel == b.gravel;
 }
 
 lm::vec2 along(const lm::ChannelPart& part, double t) {
@@ -39,10 +38,6 @@ double beyond_channels(const std::vector<lm::ChannelPart>& parts, lm::vec2 at) {
         least = std::min(least, lm::beyond_edge(part, at));
     }
     return least;
-}
-
-lm::vec2 random_place(const DetailMap& map, lm::Xoshiro256ss& rng) {
-    return {rng.uniform01() * (map.ground.nx() - 1), rng.uniform01() * (map.ground.ny() - 1)};
 }
 
 // A map with receivers whose areas are all below the least with a channel.
@@ -81,8 +76,8 @@ TEST_CASE("without a large enough river the ground is the free ground", "[detail
 }
 
 TEST_CASE("a river's bed never rises downstream", "[detail][channels]") {
-    for (const auto& [name, map] : channel_maps()) {
-        CAPTURE(name);
+    for (const auto& [name, map] : channel_and_floor_maps()) {
+        CAPTURE(name, map.world.floor_width_m.empty());
         // Simulated beds may rise by what the fill leaves.
         const double most_m = name == "routed" ? 1e-3 : 1e-9;
         const std::vector<lm::ChannelPart> parts = parts_of(map);
@@ -112,8 +107,8 @@ TEST_CASE("a river's bed never rises downstream", "[detail][channels]") {
 }
 
 TEST_CASE("on a river's line the ground is its bed", "[detail][channels]") {
-    for (const auto& [name, map] : channel_maps()) {
-        CAPTURE(name);
+    for (const auto& [name, map] : channel_and_floor_maps()) {
+        CAPTURE(name, map.world.floor_width_m.empty());
         const lm::DetailGround surface = over_map(map, -4);
         int points = 0;
         int equal = 0;
@@ -271,11 +266,12 @@ TEST_CASE("the noise goes on beside a river and digs no hollow there", "[detail]
 
 TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
     constexpr double apart = 1e-7;
-    for (const auto& [name, map] : channel_maps()) {
-        CAPTURE(name);
+    for (const auto& [name, map] : channel_and_floor_maps()) {
+        CAPTURE(name, map.world.floor_width_m.empty());
         const lm::DetailGround surface = over_map(map, -4);
         const std::vector<lm::ChannelPart> parts = parts_of(map);
         lm::Xoshiro256ss rng(32);
+        int checks = 0;
         const auto check = [&](lm::vec2 at) {
             const double turn = 6.283185307179586 * rng.uniform01();
             const lm::vec2 to = at + apart * lm::vec2{std::cos(turn), std::sin(turn)};
@@ -284,9 +280,15 @@ TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
                 std::max(at.y, to.y) > last.y) {
                 return;
             }
-            CAPTURE(at.x, at.y, to.x, to.y);
-            REQUIRE(std::abs(surface.channel_ground(at.x, at.y) -
-                             surface.channel_ground(to.x, to.y)) < 1e-3);
+            const double step_m = std::abs(surface.channel_ground(at.x, at.y) -
+                                           surface.channel_ground(to.x, to.y));
+            ++checks;
+            // Asked for only where it fails: writing the places out at each of two million
+            // checks takes longer than the ground does.
+            if (!(step_m < 1e-3)) {
+                CAPTURE(at.x, at.y, to.x, to.y);
+                REQUIRE(step_m < 1e-3);
+            }
         };
         for (int k = 0; k < 4000; ++k) {
             const std::size_t n = std::min(
@@ -306,7 +308,18 @@ TEST_CASE("the ground has no step beside a river", "[detail][channels]") {
                 check(along(part, rng.uniform01()) + (part.half_width + beyond) * normal);
                 check(part.end + (part.half_width + beyond) * normal);
             }
+            // At the floor's edges, where its gravel ends and the noise is whole, and at the
+            // end of its walls.
+            const lm::vec2 left = lm::normalize(lm::vec2{-line.y, line.x});
+            for (const auto& [half_floor, side] :
+                 {std::pair{part.end_left, 1.0}, std::pair{part.end_right, -1.0}}) {
+                for (const double beyond : {0.0, lm::gravel_edge, lm::channel_noise_reach,
+                                            lm::floor_wall(half_floor, part.half_width)}) {
+                    check(part.end + (side * (half_floor + beyond)) * left);
+                }
+            }
         }
+        CHECK(checks > 40000);  // of 80000, less those that lie outside the map
     }
 }
 
@@ -340,8 +353,8 @@ TEST_CASE("channels leave the water beside them where it is", "[detail][channels
 }
 
 TEST_CASE("channels are the same on every level and from every box", "[detail][channels]") {
-    for (const auto& [name, map] : channel_maps()) {
-        CAPTURE(name);
+    for (const auto& [name, map] : channel_and_floor_maps()) {
+        CAPTURE(name, map.world.floor_width_m.empty());
         const lm::DetailSource source = map.source();
         const lm::DetailGround coarse = over_map(map, -2);
         const lm::DetailGround fine = over_map(map, -5);
@@ -381,15 +394,17 @@ TEST_CASE("tiles with channels are the same on any number of threads", "[detail]
 }
 
 TEST_CASE("out of the channels' reach the ground is the free ground", "[detail][channels]") {
-    for (const auto& [name, map] : channel_maps()) {
-        CAPTURE(name);
+    for (const auto& [name, map] : channel_and_floor_maps()) {
+        CAPTURE(name, map.world.floor_width_m.empty());
         const lm::DetailGround surface = over_map(map, -4);
         const std::vector<lm::ChannelPart> parts = parts_of(map);
         lm::Xoshiro256ss rng(35);
         int out_of_reach = 0;
         for (int k = 0; k < 2000; ++k) {
             const lm::vec2 at = random_place(map, rng);
-            if (beyond_channels(parts, at) >= lm::channel_reach) {
+            if (std::ranges::none_of(parts, [at](const lm::ChannelPart& part) {
+                    return lm::beyond_edge(part, at) < part.reach() - part.half_width;
+                })) {
                 ++out_of_reach;
                 REQUIRE(surface.channel_ground(at.x, at.y) == surface.free_ground(at.x, at.y));
             }

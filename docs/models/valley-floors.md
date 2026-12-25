@@ -49,7 +49,7 @@ S57 set the soft-rock default to 3.0e-10 to meet all four M4e checks. At 3.4e-10
 - The widths act one step late: a step's floors are those of the step before.
 - The belt is at most 5000 depths in the settings, ten times the theory's. Every step looks at all cells under every floor, so far wider belts would make it very slow.
 - A floor cell can drain into a small lake that spills over a hillside. What such a lake has no room for then crosses 1 to 4 hillside cells to the next river without settling. It is rare (at most 34 of 54 474 floor cells in the study's worlds) and no rock is lost.
-- The ground shows floors only from about 150 to 200 m at cells of 100 m. The stored width has no such limit.
+- The simulated ground shows floors only from about 150 to 200 m at cells of 100 m. The stored width has no such limit, and the 3D view draws it in the ground between the cells (THE FLOOR, `src/detail/ground.hpp`).
 - **The law is too even.** Real floors open and close along a river far more than ours: landslides, fans from the side and small changes in the rock are not in it.
 - Rock that comes off the hillsides does not hold the walls back (`q_H = 0`), although the paper has a term for it. With our hillsides' supply that term would leave no floor anywhere; the fitted values hold it already (`docs/research/valley-floors.md`, section 5).
 - The model has one river line in a floor. It does not braid or meander.

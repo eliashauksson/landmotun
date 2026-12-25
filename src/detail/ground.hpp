@@ -41,7 +41,8 @@
 // THE CELLS' MESH is what level 0 draws: in the square of the four centres around the
 // point, cut along its north-west to south-east diagonal, the straight interpolation
 // of the corners' values over the point's triangle. It is used for z, the drawn level,
-// the water depth (vertex_water_depth at stride 1), sand and the slopes.
+// the water depth (vertex_water_depth at stride 1), sand, the cells' gravel (THE GRAVEL) and the
+// slopes.
 //
 // THE FLOW FACETS of a height field Z (z or z'). In the square of the four centres around a
 // point, with corners sw, se, nw, ne and the point at (fx, fy) in it:
@@ -126,14 +127,20 @@
 // CHANNELS. Along the rivers the free ground is moved so that the valley's bottom lies on the
 // simulated bed, and the channel is cut into it (channels.hpp). The base has its valley's bottom
 // on the links, from centre to centre, and a river's line is smoothed and leaves them, so without
-// this the river would run up and down the foot of the valley's sides. A source without receivers
-// has no channels, and its ground is as without this section, bit for bit.
+// this the river would run up and down the foot of the valley's sides. Where the world stores how
+// wide the river has worn its valley's floor (sim/world.hpp), the ground is level with the bed as
+// far as that floor goes, and the valley's sides rise from its edge: a floor is the same move of
+// the ground with the edge further out, not a second surface. A source without receivers has no
+// channels, and its ground is as without this section, bit for bit.
 //
 // Per cell, more:
 //   link   river_link_byte (core/view3d.hpp) of its receiver and the drawn water values
 //   bed    the level its river runs at: its drawn level if it is wet, else z + its lake depth
 //          (a lake too shallow to be drawn)
 //   Q      its drainage area times the source's discharge per area
+//   F      min(floor width / (2 dx), floor_most_half_width), half its valley's floor in cells
+//   g      min(sediment / gravel_full_m, 1)
+// F and g are 0 in a world without floors.
 // A cell c has a CHANNEL PIECE if its link has the source bit, its area is at least
 // channel_least_area_m2 and its receiver r is dry. The piece runs on THE RIVER LINE's of c
 // (core/view3d.hpp), in its river_line_parts parts. Along it, with rr the receiver of r:
@@ -144,28 +151,72 @@
 //   a    = min(river_true_half_width_cells(Q), river_max_half_width_cells), in cells
 //   D    = channel_depth_m(Q), the DEPTH LAW of core/river_shape.hpp
 // h never rises along a piece where bed c >= bed r >= bed rr, and pieces meet at one height.
-// Along a part, h and the rise of the valley beside it go evenly from the one end to the other:
-//   wall = the lower of G at the two points channel_reach beyond the channel's edge, at right
-//          angles to the part on either side, at each end of the part
-//   rise = max(wall - h, 0)
-// For a point, each part i has its nearest point, t_i along it, the distance d_i to that in
-// cells, and e_i = max(d_i - a_i, 0), the distance beyond the channel's edge.
+// F(t) and g(t) run like h(t), with from = the mean of c and r, bend = r, and to = r's where the
+// piece ends at r's centre or rr is wet, else the mean of r and rr.
 //
-// THE MOVE, over the parts with e_i < channel_reach:
-//   w_i    = (channel_reach / max(e_i, channel_least_distance) - 1)^2
+// THE FLOOR lies to the left of the line by one half-width and to its right by another. Their
+// sum is the floor's width, and their difference how far it lies to one side: a river that ran
+// down the middle of its floor would look like a road. At each end of a part:
+//   half  = max(F(t), a)
+//   n     = 1.4 n1 + 0.42 n2, the noise of sim/noise.hpp with its gradients as they are, at
+//           p = (u + 0.31) m, q = (v + 0.17) m with m = floor_wander_per_cell and twice that
+//   wander_seed = splitmix64_mix(seed ^ 0x77616e6465725f5f)                ("wander__")
+//   octave seed = splitmix64_mix(wander_seed + k SplitMix64::increment),   k = 1, 2
+//   shift = clamp(floor_wander n, -1, 1) (half - a) clamp(floor_wander_ends - half, 0, 1),
+//           0 where a = 0: without rain a side of width 0 would end in a step past the line's
+//           end. With a little water it is a steep edge there, a few a wide
+//   left  = half + shift,   right = half - shift
+// Both are at least a, so the channel is always inside. The last factor ends the wandering where
+// the cells themselves show the floor, from a half-width of floor_wander_ends cells on. n is of the
+// place alone, so pieces meet with the same floor where their F and a are the same. It must change
+// slowly: where one side widens quickly downstream, the wide stretch's round reach covers the
+// narrow one, and the floor comes out wider than it is stored (docs/plans/s58-plan.md has the
+// figures).
+//
+// THE WALL is the ground that rises beyond an edge. Beside a floor of half-width s it is
+//   wall(s) = channel_reach + min(s - a, floor_wall_most)
+// wide: channel_reach where the floor is no wider than the channel, more beside a wide floor, or
+// every floor would lie between cliffs. Where it meets a steep side it still cuts a bluff.
+//
+// Along a part, h, left, right, g and the rise of the valley beside it go evenly from the one end
+// to the other:
+//   wall_m = the lower of G at the two points at right angles to the part, left + wall(left) to
+//            its left and right + wall(right) to its right, at each end of the part
+//   rise   = max(wall_m - h, 0)
+// For a point, each part i has its nearest point, t_i along it, the distance d_i to that in
+// cells, and
+//   e_i  = max(d_i - a_i, 0)                      the distance beyond the channel's edge
+//   sine = that of the angle from the part's direction to the direction from its nearest point to
+//          the point, held to -1..1; 0 if the two are the same
+//   own  = left where sine > 0, else right; left and right are those at t_i
+//   s_i  = min(mix(right, left, (1 + sine) / 2), own / max(|sine|, 1e-9))
+//   o_i  = max(d_i - s_i, 0)                      the distance beyond the floor's edge
+// Beside a part sine is -1 or 1 and s_i is that side's half-width. Around a part's end it turns
+// from the one side to the other, so there is no step. The second term keeps it within the
+// straight continuation of the side's edge: with the first alone the ends of the parts up and
+// down the river bulge out on the narrow side by an eighth of the floor's width. A sine that
+// rounding left above 1 would make s_i less than a_i, hence held.
+//
+// THE MOVE, over the parts with o_i < wall(s_i), those that COUNT:
+//   w_i    = ((s_i - a_i + wall(s_i)) / max(e_i, channel_least_distance) - 1)^2
 //   H      = sum of w_i h_i(t_i) / sum of w_i           the bed beside the point
 //   R      = sum of w_i rise_i(t_i) / sum of w_i
-//   e      = the least e_i,   x = e / channel_reach,   f = (x^2 (3 - 2 x))^2
+//   x      = the least o_i / wall(s_i),   f = (x^2 (3 - 2 x))^2
+//   o      = the least o_i,   e = the least e_i
 //   even   = H + R x (1 - f) + (G - H) f
 //   N      = S - G                                      the octaves
 //   kept   = mix(max(N, min(H - even, 0)), N, f)          N itself where N >= 0
-//   moved  = even + kept smoothstep(min(e / channel_noise_reach, 1))
-// and moved = S where no part is that near. At the channel's edge the ground is the bed. From
-// there it rises evenly towards the valley's lower side, and it is the free ground from
-// channel_reach on, with no step or crease there. G counts for little near the line (f is 0.01
+//   moved  = even + kept max(smoothstep(min(o / channel_noise_reach, 1)),
+//                            floor_noise smoothstep(min(e / channel_noise_reach, 1)))
+// and moved = S where no part counts. w_i is taken from the channel's edge, so that a river's own
+// bed decides its line on a floor that another river shares, and it is 0 where the part stops
+// counting. On the floor (o = 0) the ground is the bed, with a little of the octaves. From its
+// edge it rises evenly towards the valley's lower side, and it is the free ground from the wall's
+// end on, with no step or crease there. G counts for little near the edge (f is 0.01
 // at x = 0.2 and 0.25 at 0.5), since its valley's bottom lies beside the line wherever the line
 // leaves the links. On a plain R is 0 and the ground is level with the bed, with no banks but
-// the octaves' own.
+// the octaves' own. Without a floor s_i is a_i, o_i is e_i and the wall channel_reach, in every
+// bit: keep the order of the operations.
 // The octaves are whole again long before G is, or a smooth strip would follow every river.
 // Near the channel they dig no hollow below the bed: what they take off ends at H there, and
 // this limit goes with f, so that none is left where the ground is free.
@@ -182,6 +233,27 @@
 //   C      = min(max(moved, the highest bed_i - bank_i), the lowest bed_i + bank_i)
 // and C = moved where no part is that near. Inside a channel the ground is its bed, a parabola
 // of mean depth D. A lower channel beside it cuts into it, never the other way.
+//
+// THE GRAVEL is the share of the gravel's colour (GRAVEL TINT, core/view3d.hpp) at a point, 0
+// where no part counts:
+//   share  = sum of w_i g_i(t_i) / sum of w_i
+//   edge   = 1 - smoothstep(min(o / gravel_edge, 1))
+//   across = min(the least e_i / max(s_i - a_i, 1e-9), 1)     0 at the channel, 1 at the
+//                                                             floor's edge and beyond
+//   n      = clamp(the first gravel_octaves octaves at the point / (gravel_full_noise dx), -1, 1)
+//   fray   = 1 - smoothstep(clamp((across - gravel_patches n - (1 - gravel_fade))
+//                                 / gravel_fade, 0, 1))
+//   gravel = gravel_most share edge fray
+// So it lies in patches, densest at the river and frayed towards the floor's edge: a floor in one
+// tint looks paved. The octaves are the ground's own, as far as the level has them, so patches
+// follow its bumps, and a flat plain of sediment has soft edges and no patches.
+// Of a cell, for level 0 and up and what level -1 slides to, it is
+//   gravel_most (1 - gravel_fade / 2) g min(floor width / dx, 1),   0 in a wet cell
+// where 1 - gravel_fade / 2 is the mean of fray over a floor without noise, so that the two
+// roughly agree over a map (on the default one the tiles have a fifth more, S58). Cell by cell they
+// can differ where a floor reaches past its river's cell: the simulation gives its width to cells on
+// both sides of the river alike (FLOOR CELLS, sim/floors.hpp), and the tiles draw it shifted to one
+// side.
 //
 // SHORES. The free ground crosses the water level where it will. C is held to the water
 // only where water would stand further than half a cell from a wet cell, or dry ground
@@ -228,7 +300,7 @@
 // lower water would be drawn up the bank to its centre lines. A shallow lake cell beside
 // drawn water is a shore cell, held up to that water's level.
 //
-// THE SURFACE of level K < 0 is the ground above, with the sand of the cells' mesh and
+// THE SURFACE of level K < 0 is the ground above, with THE GRAVEL and the cells' mesh's sand and
 //   water depth = min(W - ground, shore_edge_slope dx s') where s' < 1, W - ground where
 //                 s' = 1; 0 where no touching square has a wet corner
 //   drawn level = W where the water depth is above 0, else the ground.
@@ -254,9 +326,10 @@
 //
 // LEVELS. The free ground of level K is that of level K + 1 plus one octave that is 0 at
 // level K + 1's vertices, and the channels and holding depend on the place and on S alone
-// (a channel's wall is taken from G, which is of no level). So a vertex has the same ground,
-// depth and drawn level on every level below 0 that has it, bit for bit, and a finer level
-// moves the ground and the drawn level by at most detail_octave_bound.
+// (a channel's wall is taken from G, which is of no level), the gravel on the place and the
+// octaves. So a vertex has the same ground, depth, drawn level and gravel on every level below 0
+// that has it, bit for bit, and a finer level moves the ground and the drawn level by at most
+// detail_octave_bound.
 // Level 0 shows the cells as points with flat triangles between, all cut along one diagonal.
 //
 // THE MEAN. A cell's height is not the mean of its ground, on any cell: a valley's bottom passes
@@ -332,6 +405,7 @@ struct GroundPoint {
     double water_depth_m = 0.0;  // the drawn water is where it is > 0; its size is made for
                                  // the shader (THE DRAWN SHORE), not the water's depth
     double sand = 0.0;           // share of the sediment tint, 0 to 1
+    double gravel = 0.0;         // THE GRAVEL's share, 0 to 1
 };
 
 // The surface of one level on a box of points, with the cells and the noise gradients
@@ -362,6 +436,7 @@ public:
     }
     double free_ground(double u, double v) const;       // S
     double channel_ground(double u, double v) const;    // C
+    double gravel(double u, double v) const;            // THE GRAVEL
     double side(double u, double v) const;              // s
     double moved_side(double u, double v) const;        // s'
     double roughness(double u, double v) const;         // r
@@ -374,6 +449,7 @@ private:
         double level_m;
         double water_depth_m;
         double sand;
+        double gravel;
         double slope_x;
         double slope_y;
         double side;
@@ -402,6 +478,9 @@ private:
 
     const Cell& cell(int i, int j) const;
     Square square_at(double u, double v) const;
+    // C and THE GRAVEL from what the channels make of the point.
+    double channel_ground(const ChannelPull& pull, double u, double v) const;
+    double gravel(const ChannelPull& pull, double u, double v) const;
     double water_level(double u, double v) const;  // W, or infinity without a wet corner
     template <typename Gradient>
     static Octave make_octave(int per_cell, std::uint64_t seed, vec2 first, vec2 last,

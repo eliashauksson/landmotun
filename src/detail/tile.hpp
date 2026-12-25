@@ -13,7 +13,7 @@
 //
 // NEXT is OWN of level K + 1, at the vertices that level has too: those with both
 // indices even. Elsewhere it is zeros. Above level -1 comes level 0, which shows the
-// cells: ground z, drawn_level, vertex_water_depth, sand and mesh_normal's slopes, as
+// cells: ground z, drawn_level, vertex_water_depth, sand, gravel and mesh_normal's slopes, as
 // patch_vertex gives them. A vertex that slides is drawn between the two (tile_vertex).
 
 #include <span>
@@ -30,6 +30,7 @@ struct TileValues {
     double level_m = 0.0;
     double water_depth_m = 0.0;  // its sign says where water is drawn (THE DRAWN SHORE)
     double sand = 0.0;
+    double gravel = 0.0;
     double slope_x = 0.0;  // true dz/dx
     double slope_y = 0.0;
 };

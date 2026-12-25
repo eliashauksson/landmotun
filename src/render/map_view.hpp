@@ -54,6 +54,8 @@
 // cell. It is made only if the area texture is; without it the 3D view has no
 // rivers. The 2D map does not read it.
 //
+// Another holds each cell's share of the gravel tint, for the 3D view too, 1 byte per cell.
+//
 // The CPU previews (io/preview.hpp) have neither water nor drainage.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
@@ -106,12 +108,13 @@ public:
     // world (sim/geology.hpp), on the same grid, or empty for uniform rock.
     // discharge_per_m2 is the discharge of a square metre of drainage area at the
     // world's rain (DISCHARGE in sim/drainage.hpp), m^3/s: finite and not negative, else
-    // std::invalid_argument.
+    // std::invalid_argument. gravel is every cell's share of the gravel tint, 0 to 1
+    // (cell_gravels, detail/channels.hpp), on the same grid, or empty for none.
     void upload(const Field2D<double>& z, const DepressionFill& fill,
                 const Field2D<double>& drainage_area_m2,
                 const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor,
                 const Field2D<double>& sediment, const Field2D<double>& k_factor,
-                double discharge_per_m2);
+                double discharge_per_m2, const Field2D<double>& gravel);
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
@@ -161,6 +164,9 @@ public:
     unsigned flow_texture() const { return flow_texture_; }
     // The sediment thickness in metres, R32F, same layout; 0 if there is none.
     unsigned sediment_texture() const { return sediment_texture_; }
+    // The share of the gravel tint, R8, same layout, all 0 on a map without gravel; 0 if
+    // the GPU could not hold it.
+    unsigned gravel_texture() const { return gravel_texture_; }
 
     // Draws the map over the whole viewport of the current framebuffer, with
     // background (RGB, each in [0, 1]) outside the map. Draws nothing before
@@ -226,6 +232,7 @@ private:
     unsigned uplift_texture_ = 0;  // 0 if there is no map or the GPU could not make it
     unsigned sediment_texture_ = 0;  // 0 if the GPU could not make it
     unsigned hardness_texture_ = 0;  // 0 on uniform rock or if the GPU could not make it
+    unsigned gravel_texture_ = 0;    // 0 if the GPU could not make it
     bool show_water_ = true;
     Overlay overlay_ = Overlay::rivers;
     double river_threshold_m2_ = 1e6;

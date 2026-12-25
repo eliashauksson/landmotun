@@ -1,21 +1,23 @@
 // The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
-// the 2D hillshade's sun and coloured by elevation, slope and sediment, with the sea and
+// the 2D hillshade's sun and coloured by elevation, slope, sediment and gravel, with the sea and
 // lakes at their water surfaces and, if chosen, rivers, against a sky, with distant
 // ground fading into haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert
 // and sky.frag. `landmotun --check-shading` repeats draw()'s set-up (anchor, matrix
 // and patches) on the CPU. The ground is drawn in patches that get finer towards the
 // eye (core/terrain_lod.hpp), chosen anew in each frame. A patch is only its name:
 // the vertex shader works out each vertex from that and its number, and reads the
-// elevation, water and sediment textures that MapRenderer uploaded.
+// elevation, water, sediment and gravel textures that MapRenderer uploaded.
 //
 // TILES. The patches below level 0 show ground finer than the cells (detail/ground.hpp).
 // Each has a tile of vertices, worked out on the CPU and kept on the GPU; which are kept
-// and made is FRAME in detail/tile_cache.hpp. They lie in two RGBA32F textures of
+// and made is FRAME in detail/tile_cache.hpp. They lie in three textures of
 // tiles_across x tiles_across tiles, one texel a vertex, with slot s in column
 // s % tiles_across and row s / tiles_across:
 //   A = (ground, drawn level, water depth, sand) of the tile's OWN
 //   B = (OWN's slopes, NEXT's slopes) (detail/tile.hpp)
-// They are made when detail is first drawn or adopted: 142.7 MB.
+//   C = OWN's gravel
+// A and B are RGBA32F and C is R8: a step of 1/255 in the share moves a colour by under half
+// a step of the picture's own. They are made when detail is first drawn or adopted: 147.2 MB.
 //
 // The rivers come from the map's drainage area and flow textures, its discharge per area,
 // its overlay choice and its river threshold.
@@ -47,8 +49,8 @@ struct DrawStats {
     int patches = 0;  // drawn
     DetailStats detail;
     std::size_t tiles_cached = 0;
-    // Detail was asked for, but the GPU could not hold the tiles, or the water or the
-    // sediment that they must meet: the cells alone were drawn.
+    // Detail was asked for, but the GPU could not hold the tiles, or the water, the
+    // sediment or the gravel that they must meet: the cells alone were drawn.
     bool no_room_on_gpu = false;
     double tiles_ms = 0.0;  // spent on choosing, making and copying them
     std::optional<Look> rivers;  // the look they were drawn in; nothing if they were not
@@ -91,7 +93,7 @@ public:
 
 private:
     // Whether the GPU holds the tile textures, which are made here the first time, and
-    // the map's water and sediment, which the tiles must meet.
+    // the map's water, sediment and gravel, which the tiles must meet.
     bool room_for_tiles(const MapRenderer& map);
     // False if the GPU has no room for them; it is not asked again.
     bool make_tile_textures();
@@ -103,7 +105,7 @@ private:
     unsigned vao_ = 0;
     unsigned index_buffer_ = 0;  // the triangles of one patch
     unsigned patch_buffer_ = 0;  // the patches of the frame
-    unsigned tile_textures_[2] = {};  // A and B; 0 until they are made
+    unsigned tile_textures_[3] = {};  // A, B and C; 0 until they are made
     bool no_room_for_tiles_ = false;
     TileCache tiles_;
     std::vector<DetailFrame::Drawn> drawn_;

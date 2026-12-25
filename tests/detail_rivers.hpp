@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/rng.hpp"
 #include "core/timer.hpp"
 #include "core/view2d.hpp"
 #include "detail/ground.hpp"
@@ -209,6 +210,40 @@ inline std::vector<RiverMap> channel_maps() {
     all.push_back({"wide", wide_river_map()});
     all.push_back({"routed", routed_map(10000.0)});
     return all;
+}
+
+// A map with valley floors 0.3 to 2.7 cells wide, and sediment for their gravel, both changing
+// from cell to cell. The ground stays.
+inline DetailMap with_floors(DetailMap map) {
+    map.world.floor_width_m = map.ground;
+    for (int j = 0; j < map.ground.ny(); ++j) {
+        for (int i = 0; i < map.ground.nx(); ++i) {
+            map.world.floor_width_m(i, j) = map.ground.dx() * (0.3 + 0.4 * ((i + 2 * j) % 7));
+            map.world.sediment(i, j) = 0.1 * ((i + j) % 5);
+            map.world.bedrock(i, j) = map.ground(i, j) - map.world.sediment(i, j);
+        }
+    }
+    return map;
+}
+
+// Those maps as they are, and each again with floors.
+inline std::vector<RiverMap> channel_and_floor_maps() {
+    std::vector<RiverMap> all = channel_maps();
+    const std::size_t count = all.size();
+    for (std::size_t k = 0; k < count; ++k) {
+        all.push_back({all[k].name, with_floors(all[k].map)});
+    }
+    return all;
+}
+
+inline lm::vec2 random_place(const DetailMap& map, lm::Xoshiro256ss& rng) {
+    return {rng.uniform01() * (map.ground.nx() - 1), rng.uniform01() * (map.ground.ny() - 1)};
+}
+
+// Whether two points agree in all but the gravel.
+inline bool same_ground(const lm::GroundPoint& a, const lm::GroundPoint& b) {
+    return a.ground_m == b.ground_m && a.level_m == b.level_m &&
+           a.water_depth_m == b.water_depth_m && a.sand == b.sand;
 }
 
 // Every part of a map's river lines.
