@@ -5,6 +5,7 @@ editing a config's lines, and markdown tables.
 from __future__ import annotations
 
 import math
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -58,7 +59,15 @@ def run_segments(program: Path, folder: Path, config_text: str,
     config = folder / "config.toml"
     text = refuse_other_case(folder, config_text, segment_yr)
     folder.mkdir(parents=True, exist_ok=True)
-    config.write_text(text)
+    if not config.exists():
+        # Renamed when it is whole and on the disk, so that a stop of the computer leaves
+        # no empty file.
+        part = folder / "config.toml.part"
+        with part.open("w") as file:
+            file.write(text)
+            file.flush()
+            os.fsync(file.fileno())
+        part.rename(config)
     start = folder / "t0.lmsnap"
     if not start.exists():
         lmcli(program, "route", config, "--save", folder / "part.lmsnap", "--routing")

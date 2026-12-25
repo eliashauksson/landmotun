@@ -8,11 +8,13 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "io/config.hpp"
 
 using Catch::Matchers::ContainsSubstring;
+using Catch::Matchers::Message;
 using lm::Config;
 using lm::ConfigError;
 
@@ -521,7 +523,8 @@ TEST_CASE("format_config: header comment and cell size", "[config]") {
 TEST_CASE("format_config: a seed too large for TOML is rejected", "[config]") {
     Config c = lm::parse_config(base_text, "c.toml");
     c.terrain.seed = std::uint64_t{1} << 63;
-    CHECK_THROWS_AS(lm::format_config(c, ""), std::invalid_argument);
+    CHECK_THROWS_MATCHES(lm::format_config(c, ""), std::invalid_argument,
+                         Message("[terrain] seed must be at most 9223372036854775807"));
 }
 
 TEST_CASE("ConfigError: message() is the problem without source and line", "[config]") {
@@ -701,6 +704,17 @@ TEST_CASE("check_config: rejects bad values and names the key", "[config]") {
     rejects([](Config& c) { c.terrain.relief_m = inf; }, "[terrain] relief_m must be finite");
     rejects([](Config& c) { c.terrain.seed = std::uint64_t{1} << 63; },
             "[terrain] seed must be at most 9223372036854775807");
+}
+
+TEST_CASE("format_config: names the key of a number that is not finite", "[config]") {
+    Config bad = lm::parse_config(base_text, "c.toml");
+    bad.erosion.k = std::numeric_limits<double>::quiet_NaN();
+    CHECK_THROWS_MATCHES(lm::format_config(bad, ""), std::invalid_argument,
+                         Message("[erosion] k must be finite"));
+    bad = lm::parse_config(base_text, "c.toml");
+    bad.delta.kept_share = std::numeric_limits<double>::infinity();
+    CHECK_THROWS_MATCHES(lm::format_config(bad, ""), std::invalid_argument,
+                         Message("[delta] kept_share must be finite"));
 }
 
 TEST_CASE("settings_from_snapshot: a matching stored config is taken whole", "[config]") {

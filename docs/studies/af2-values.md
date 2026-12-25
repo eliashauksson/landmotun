@@ -267,7 +267,7 @@ The mean height is 2.4, 1.2 and 0.6 % lower at 200, 100 and 50 m, `ksn` changes 
 | cut by slides, 10⁹ m³ | 99 | 406 | 1256 | |
 | of what is handed to rivers, by slides | 1 % | 4 % | 13 % | |
 
-At 1 Myr, where the README's pictures and older studies stand, the mean height is 305, 316, 323 and 339 m at 200 to 25 m, and the balance 0.92, 0.92, 0.93 and 0.97 (0.96 to 0.97 in the 2 Myr runs, whose segments are shorter). It reaches 1.0 between 1 and 1.5 Myr at every cell size.
+At 1 Myr, where older studies stand, the mean height is 305, 316, 323 and 339 m at 200 to 25 m, and the balance 0.92, 0.92, 0.93 and 0.97 (0.96 to 0.97 in the 2 Myr runs, whose segments are shorter). It reaches 1.0 between 1 and 1.5 Myr at every cell size.
 
 - **Slides cut 3 to 4 times as much with each halving,** more than under AF1's values (twice), and still carry little of the rock.
 - **Seeds 2 and 3 are below the real `ksn`** (31 and 29 at 100 m, 31 and 27 at 50 m), as in session 1.

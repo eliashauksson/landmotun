@@ -1,5 +1,5 @@
 build/
-tools/.venv/
+tools/.venv
 out/
 .claude/settings.local.json
 .claude/worktrees/

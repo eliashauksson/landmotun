@@ -783,7 +783,7 @@ Split 2026-12-19 at S47's plan session: the river line, the valley bottom on the
 
 A step added 2026-12-20 after the user's last look at S47: the surface near rivers needs a step of its own (S47c). It comes between S47 and S47a, since braided beds and gullies both lie on the ground it replaces. Its plan session showed four surfaces at three places; the user chose flow facets with soft rounding and gave up the cells' mean for it (the rule below; `docs/plans/s47c-plan.md`).
 
-S47a postponed 2026-12-20 at its plan session, which measured where a river would get a braided bed before designing one: almost nowhere. On the default map the rivers with room beside them are on plains too flat to braid, and the rivers steep enough run on bare rock in V valleys with a few metres of room; both hold for about 1 % of the river cells (figures under S47a). The user chose to let S47a wait until the simulation makes gravel valley floors (`PLAN.md`, decision log). It keeps its name and its draft, has no place in the order until then, and M4d has 19 steps to build. After S47c the order is S47b, S48, ...
+S47a postponed 2026-12-20 at its plan session, which measured where a river would get a braided bed before designing one: almost nowhere. On the default map the rivers with room beside them are on plains too flat to braid, and the rivers steep enough run on bare rock in V valleys with a few metres of room; both hold for about 1 % of the river cells (figures under S47a). The user chose to let S47a wait until the simulation makes gravel valley floors (`PLAN.md`, decision log). It keeps its name and its draft, has no place in the order until then, and M4d has 19 steps to build. After S47c the order is S47b, S48, ... Since 2026-12-25 its place is right after the milestone on ground that sinks.
 
 Paused 2026-12-20, the same day, after S47c and S47a's plan session: the user chose to work on the simulation in large steps first (`PLAN.md`, decision log; "Large scale first" under Later milestones). S47b, S48, S49, S49b, S49c, S50 and S51 keep their names and drafts and wait, as S47a does. What is built stays in use: the patches, the finer ground, its shores and the channels. Not settled: whether a short buffer step closes the built part first (`STATUS.md`, Open questions).
 
@@ -1098,11 +1098,23 @@ A short buffer step without a number, chosen by the user on 2026-12-20 when M4d 
 - **Tasks:** the user tries the by-eye entries of "Not yet checked" in three sittings, and decides what becomes a fix and what a known limit; three refactors with the same bits (the figures of `lmcli detail` and the detail's source in files of their own, two small leftovers); Conventions and Open questions tidied; a row in `PLAN.md`'s decision log for what M4d accepted against its rules and budgets; "Fixes needed after merge" filled in for S45 to S47c.
 - **Done when:** `lmcli detail` and `lmcli tile` print and write the same before and after; `ctest --preset tsan` passes without `setarch` around it; "Not yet checked" is empty or each entry left has its reason.
 
-### S47a: Braided gravel beds (waiting since 2026-12-20)
+### S47a: Braided gravel beds (after the milestone on ground that sinks; waiting since 2026-12-20)
 Split off S47 at its plan session (2026-12-19); added to S47 on 2026-12-15 at the user's request. Its own plan session (2026-12-20) measured, before any design, where a bed would lie, found next to nothing, and the user postponed the step (`PLAN.md`, decision log). No plan file was written. The draft below is as it stood, for when the step starts; two of its statements no longer hold and are marked.
 
-**Start condition:** the simulation makes river reaches that are steep enough to braid, lie on sediment and have room beside them for a bed several water widths wide, in more than a handful of places on the default map. It is measured as below, and the step's plan session then also chooses the line: by the later ones the map's rivers are too small as well.
+**Its place** (the user, 2026-12-25, at S59; `PLAN.md`, decision log): right after the milestone on ground that sinks and a changing sea level. The plan session measures the condition below again on the worlds of that milestone and chooses the line; the bed may lie on the floors that the 3D view draws between the cells.
 
+**Start condition** (as it stood until then): the simulation makes river reaches that are steep enough to braid, lie on sediment and have room beside them for a bed several water widths wide, in more than a handful of places on the default map. It is measured as below, and the step's plan session then also chooses the line: by the later ones the map's rivers are too small as well.
+
+- **Measured again at S59** (2026-12-25), on S57's worlds at 500 kyr, with Leopold & Wolman's line at 5 times the mean flow, room for a bed of four water widths and 0.3 m of gravel, on river cells from 10 km². Whether the condition is met depends on what counts as room: the floor's width that the simulation stores since S56, as in part 4 of M4e's check, or the ground.
+
+  | World | Room as stored | Room on the ground | Reaches from 1 km, as stored | From 3 km | Longest |
+  |---|---|---|---|---|---|
+  | Default map (512², seed 1) | 20.4 % | 0.8 % | 43 | 8 | 10.3 km |
+  | 1024², seed 1 | 21.4 % | 1.0 % | 149 | 44 | 13.2 km |
+  | 1024², seed 2 | 25.3 % | 0.9 % | 140 | 69 | 16.2 km |
+  | 1024², seed 3 | 19.1 % | 0.8 % | 130 | 42 | 8.1 km |
+
+  Without gravel, slope and room on the ground hold for 1.0 to 1.9 % of the cells, so the ground has hardly more room than in 2026-12-20's table; what M4e brought is the gravel and the stored floor. 90 to 93 % of the cells that qualify have a floor narrower than a cell, about 40 m in the median and 5.6 to 5.9 times the water's width. So a bed would lie on the floors that the 3D view draws between the cells since S58. By the later lines (van den Berg at 20 and 40 mm, 4 kW/m) still only 0 to 3 cells a map qualify (median bankfull flow 3.2 to 3.5 m³/s). Scripts: `out/s59/braid_start.py` and `braid_room.py` (not committed).
 - **Measured at the plan session (2026-12-20;** throwaway scripts in `out/s47a/`, not committed). Worlds: the default map at 1024², 100 m cells, at 501 kyr (`out/s47/w1024.lmsnap`) and at 208 kyr; river cells with a channel piece that drain at least 10 km², 21 348 and 15 553 of them. The line: Leopold & Wolman's `S = 0.0125 Q^-0.44`, `S` the drop of the bed to the receiver over the distance, with 1, 5 and 20 times the mean discharge taken as the bankfull flow, since the line is meant for that. Room: how far to the side, at right angles to the cell's flow link, the straight line between the cells' heights stays within 1 m of the cell's bed, up to three cells out; the narrower of the two sides.
 
   | River cells from 10 km² (501 kyr) | Share | Median slope | Over the line at 1, 5, 20 Q | Sediment over 1 m |
@@ -1218,13 +1230,14 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 
 **The check** (`PLAN.md`'s check for M4e). The default config on a 102.4 km map at 1024² (100 m cells), steps of 1000 yr, seeds 1, 2 and 3. Each part was agreed with the user:
 
-| | Measured on | Asked | S52 | Real land |
-|---|---|---|---|---|
-| 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1.8, 1.9, 2.0 % | 8 to 51 % |
-| 2. Straight rivers on low ground | river cells from 10 km², water depth <0.5 m, every 50 kyr from 200 to 500 kyr | mean of at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % (500 kyr alone, all depths) | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
-| 3. Straight rivers on dried lakes | straight reaches ≥1 km among river cells draining ≥10 km² on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % averaged over qualifying seed/time pairs | 17.4 % (9 to 55 %, 11 pairs of seed and time) | not found |
-| 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | 0.03, 0, 0 %; slope and room alone 0.8, 0.4, 0.7 % | slope and room alone: 5, 43, 2, 29, 9 % (gravel not known) |
+| | Measured on | Asked | S52 | S57, the end of M4e | Real land |
+|---|---|---|---|---|---|
+| 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1.8, 1.9, 2.0 % | **met:** 48.8, 57.6, 46.7 % | 8 to 51 % |
+| 2. Straight rivers on low ground | river cells from 10 km², water depth <0.5 m, every 50 kyr from 200 to 500 kyr | mean of at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % (500 kyr alone, all depths) | **met:** 3.2, 4.0, 3.7 % | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
+| 3. Straight rivers on dried lakes | straight reaches ≥1 km among river cells draining ≥10 km² on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % averaged over qualifying seed/time pairs | 17.4 % (9 to 55 %, 11 pairs of seed and time) | **met:** 3.1 %, 13 pairs | not found |
+| 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | 0.03, 0, 0 %; slope and room alone 0.8, 0.4, 0.7 % | **met:** 21.4, 25.3, 19.1 %; with the room read from the ground 1.0, 0.9, 0.8 % | slope and room alone: 5, 43, 2, 29, 9 % (gravel not known) |
 
+- **All four parts are met** (S57, `docs/studies/s57-values.md`; written down part by part at S59). That holds at 100 m cells and steps of 1000 yr. On seed 1 it misses at 200 m cells and at steps of 500 and 5000 yr, and passes at 50 m.
 - S52 gives the baseline for seeds 1, 2 and 3 (`docs/studies/s52-valleys.md`). `tools/python/study_valleys.py` prints the table with pass or fail.
 - **The stored width decides from S56 on** (the user, S52): part 1 counts it, and part 4's floor of four water widths is it. The width read from the ground is printed beside it. Until S56 the ground stands in; for part 4 it has to stay within 1 m of the bed for two water widths on the narrower side.
 - The crossings per 10 km are reported beside part 2 and neither pass nor fail: S39 found them the weaker measure.
@@ -1377,12 +1390,13 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - **S47a** (braided beds): part 4.
   - **M4c** (meanders): rivers on the plains that merge into single large ones. None of the four parts asks for that. The crossings and the largest river's share, reported beside them, tell.
 - You review the whole milestone, then tag `m4e`. Next in the order: ground that sinks and a sea level that changes.
+- **Found:** the check is met on all three seeds (table above). S47a comes after the next milestone (its section), M4c goes on waiting (its start condition below).
 
 ## M4c: Meanders (waiting; 5 coarse drafts)
 
 Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed when it starts, with what S38's research found on meanders. It waits since S44 (`PLAN.md`, decision log, 2026-12-11), and has no place in the order and no step numbers until then. PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
 
-**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43). M4e measures it again at its end (S59), though none of its checks asks for it.
+**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43). **Not met at M4e's end either** (S59): 4.28, 4.17 and 3.32 rivers cross every 10 km of plain on seeds 1, 2 and 3 (3.47, 3.33 and 3.03 at S52), where real plains have 1.0 to 1.9. The largest river's share of a crossing, 65 to 71 %, is inside the real range (47 to 83 %), as it was before. So M4c goes on waiting.
 
 **At its start:** decide proposals 9 to 13 of `docs/research/m4b-m4c-methods.md` (river widths first, centreline or channel belt, C1's defaults and growth test, two steps for C2). The research also found that `PLAN.md` §3.4, cited below, lists grid lateral erosion as one approach and names no fallback.
 
@@ -1411,8 +1425,8 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed w
 ## Later milestones (steps written when the milestone before is done)
 
 **Large scale first** (decided by the user, 2026-12-20; `PLAN.md`, decision log). M4d is paused after S47c. The simulation in steps of about 1000 years comes next, in this order. The first is M4e above. The second and third have no name, check or steps yet: each is drafted in a plan session of its own when its turn comes.
-1. **Rivers that build valley floors and plains:** M4e, drafted 2026-12-21. M4c (meanders) and S47a (braided beds) wait on it.
-2. **Ground that sinks, and a sea level that changes.** The sea and the lakes fill up and disappear, since nothing makes new room (`STATUS.md`, Open questions, asked at S38; AF3). First idea: an uplift map that can be negative.
+1. **Rivers that build valley floors and plains:** M4e, drafted 2026-12-21. M4c (meanders) waits on rivers that merge, which it did not give.
+2. **Ground that sinks, and a sea level that changes.** The sea and the lakes fill up and disappear, since nothing makes new room (`STATUS.md`, Open questions, asked at S38; AF3). First idea: an uplift map that can be negative. **S47a** (braided gravel beds) comes right after it (the user, 2026-12-25).
 3. **More kinds of rock, faults and granite bodies** (asked 2026-12-19; `STATUS.md`, Open questions, has the four steps proposed then). They were to be M4d steps between S47 and S47b.
 4. **Climate, then snow and glaciers:** M6, M7 and M7b, as `PLAN.md` §4 has them.
 

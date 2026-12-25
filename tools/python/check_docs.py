@@ -25,7 +25,7 @@ def git(*arguments: str) -> list[str]:
 
 
 def is_ignored(path: str) -> bool:
-    # Also as a folder: "tools/.venv/" in .gitignore doesn't match the bare name of a folder that isn't there.
+    # Also as a folder: "build/" in .gitignore doesn't match the bare name of a folder that isn't there.
     return subprocess.run(["git", "check-ignore", path, f"{path}/"], capture_output=True).returncode == 0
 
 

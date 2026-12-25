@@ -104,7 +104,7 @@ Made when a world is generated, from its starting ground, and then part of the w
 | Quantity | Unit | Note |
 |---|---|---|
 | Height | m | `bedrock` and `sediment`; `sediment` is never negative. No porosity: a volume of sediment is the volume of rock it came from |
-| Drainage area `A` | m² | Erosion uses area, not discharge, so rain has no effect on it until M6 |
+| Drainage area `A` | m² | The river law uses area, not discharge. Since S56 rain acts on erosion all the same, through valley floors: it sets the rivers' width and depth, from which floors grow, and the cells under a floor are cut with the big river's area. With both `[valley_floors]` rates at 0 rain has no effect on it until M6 |
 | Slope `S` | none | Drop to the receiver's base over the D8 distance |
 | Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: what rivers deliver to base level, diffusion into fixed cells, and what hillsides handed to rivers that reached base level, less what lakes and deltas keep |
 
