@@ -1,6 +1,7 @@
 #include "view_camera.hpp"
 
 #include <algorithm>
+#include <utility>
 
 #include "detail/tile.hpp"
 
@@ -188,6 +189,13 @@ void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
         views.target_over_ground_m = 0.0;
     }
     move_camera(views, moved, map);
+}
+
+void anchor_before_heights(ViewState& views, double before, const lm::MapData& map,
+                           const lm::MapRenderer& renderer, lm::ViewportPx viewport) {
+    const double now = std::exchange(views.exaggeration, before);
+    anchor_target(views, map, renderer, viewport);
+    views.exaggeration = now;
 }
 
 void north_up(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
