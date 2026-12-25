@@ -18,12 +18,23 @@
 # all worktrees share, in a file named by a fingerprint of this script and of
 # every file the build and tests read.
 #
-# The build and tests are a heavy job: they wait for any other (tools/heavy.sh),
-# also for a run of this script. The automatic run doesn't wait in silence: it
-# exits 2, so that Claude tells the user what the tests wait for and starts them by
-# hand. A run by hand waits as long as it takes, so start it in the background.
-# Tests of the waiting: tools/heavy-test.sh
+# The build and tests are a heavy job: they wait for any other on this computer
+# (~/.claude/tools/heavy.sh), also for a run of this script. The automatic run
+# doesn't wait in silence: it exits 2, so that Claude tells the user what the tests
+# wait for and starts them by hand. A run by hand waits as long as it takes, so
+# start it in the background.
 set -uo pipefail
+
+# This project's values, down to the line of dashes.
+build_dir=build/debug   # where the log goes
+paths=(CMakeLists.txt CMakePresets.json cmake src apps tests shaders configs third_party tools/lsan.supp tools/python)
+build_and_test() {
+    # Configure every time (about 1 s), so preset changes always apply.
+    cmake --preset debug &&
+        cmake --build --preset debug &&
+        ctest --preset debug --output-on-failure
+}
+# ---- From here on the same in every project ----
 
 always=false
 [ "${1:-}" = "--always" ] && always=true
@@ -38,7 +49,8 @@ if jq -e 'any(.background_tasks[]?; .agent_type == "executor")' <<<"$input" >/de
     exit 0
 fi
 
-build_dir=build/debug
+heavy=$HOME/.claude/tools/heavy.sh
+self=.claude/hooks/test-on-stop.sh
 log="$build_dir/claude-stop-hook.log"
 fail_stamp="$build_dir/.claude-tests-failed"
 passes="$(git rev-parse --path-format=absolute --git-common-dir)/claude-tests-passed"
@@ -46,9 +58,8 @@ passes="$(git rev-parse --path-format=absolute --git-common-dir)/claude-tests-pa
 # Hash of every tracked or untracked (not ignored) file the build and tests
 # read. A deleted file drops out of the list, which changes the hash too.
 # Sorted, as git lists a file elsewhere once it is added.
-paths=(CMakeLists.txt CMakePresets.json cmake src apps tests shaders configs third_party tools/lsan.supp tools/python)
 fingerprint() {
-    git ls-files -co --exclude-standard -z -- "${paths[@]}" .claude/hooks/test-on-stop.sh \
+    git ls-files -co --exclude-standard -z -- "${paths[@]}" "$self" \
         | LC_ALL=C sort -zu | xargs -0 -r sha256sum 2>/dev/null | sha256sum | cut -d' ' -f1
 }
 
@@ -60,20 +71,28 @@ if ! $always && passed=$(cat "$passes/$code" 2>/dev/null); then
     exit 0
 fi
 
-if ! $always && [ "$(cat "$fail_stamp" 2>/dev/null)" = "$code" ]; then
-    unchanged=" (code unchanged since that run)"
-elif [ "${LM_HEAVY_JOB:-}" != 1 ]; then
-    # Start over in the place of a heavy job: by then the code may have changed, or
-    # passed in another worktree.
-    self=.claude/hooks/test-on-stop.sh
-    if [ "$(jq -r '.hook_event_name // ""' <<<"$input" 2>/dev/null)" != "Stop" ]; then
-        exec tools/heavy.sh $self "$@" <<<"$input"
-    fi
-    # A run by hand already waits or tests here, and Claude is told when it ends.
-    for run in $(pgrep -f '^bash [^ ]*tools/heavy\.sh \.claude/hooks/test-on-stop\.sh'); do
+by_hand=true
+[ "$(jq -r '.hook_event_name // ""' <<<"$input" 2>/dev/null)" = "Stop" ] && by_hand=false
+
+# A run by hand already waits or tests here, and Claude is told when it ends. Not
+# for an automatic run of another session (--now): that one tells only its own Claude.
+if ! $by_hand && [ "${CLAUDE_HEAVY_JOB:-}" != 1 ]; then
+    for run in $(pgrep -f '^bash .*/heavy\.sh ([^-].*\| *)?[^ |]*\.claude/hooks/test-on-stop\.sh'); do
         [ "$(readlink "/proc/$run/cwd")" = "$PWD" ] && exit 0
     done
-    out=$(tools/heavy.sh --now $self "$@" <<<"$input")
+fi
+
+if ! $always && [ "$(cat "$fail_stamp" 2>/dev/null)" = "$code" ]; then
+    unchanged=" (code unchanged since that run)"
+elif [ "${CLAUDE_HEAVY_JOB:-}" != 1 ]; then
+    # Start over in the place of a heavy job: by then the code may have changed, or
+    # passed in another worktree.
+    if [ ! -x "$heavy" ]; then
+        echo "Stop hook: the tests did not run, as $heavy is missing. It is in the workflow's dot-claude/tools/." >&2
+        exit 1
+    fi
+    $by_hand && exec "$heavy" "$self" "$@" <<<"$input"
+    out=$("$heavy" --now "$self" "$@" <<<"$input")
     status=$?
     if [ $status -ne 75 ]; then
         [ -z "$out" ] || printf '%s\n' "$out"
@@ -84,19 +103,14 @@ elif [ "${LM_HEAVY_JOB:-}" != 1 ]; then
         exit 0
     fi
     jq -n --arg r "Stop hook: the tests have not run, as only one heavy job may run at a time. They wait for: $out
-Now start them in the background, where they wait their turn: echo '{}' | $PWD/$self
+Now start them in the background, where they wait their turn: echo '{}' | $(printf %q "$PWD/$self")
 Then tell the user in one or two plain sentences that the tests wait, for which job in which folder, since when and about how much longer, if that is known. Then stop. You are told when they end." \
         '{decision: "block", reason: $r}'
     exit 2
 else
     unchanged=""
     rm -f "$fail_stamp"   # the log it belongs to is overwritten now
-    {
-        # Configure every time (about 1 s), so preset changes always apply.
-        cmake --preset debug &&
-            cmake --build --preset debug &&
-            ctest --preset debug --output-on-failure
-    } >"$log" 2>&1
+    build_and_test >"$log" 2>&1
     status=$?
     # An edit during the run: nobody knows which version was tested.
     same=true
@@ -120,13 +134,13 @@ else
 fi
 
 if [ "$active" = "true" ]; then
-    jq -n --arg m "Stop hook: the debug build or tests fail$unchanged. Full log: $log" \
+    jq -n --arg m "Stop hook: the build or tests fail$unchanged. Full log: $log" \
         '{systemMessage: $m}'
     exit 0
 fi
 
 {
-    echo "Stop hook: the debug build or tests fail$unchanged. Fix this before stopping."
+    echo "Stop hook: the build or tests fail$unchanged. Fix this before stopping."
     echo "If you must stop anyway (for example, to ask the user something), say that the tests fail and why."
     echo "If the failure was not caused by the code (a killed run, a flaky test), run this script again: echo '{}' | .claude/hooks/test-on-stop.sh --always"
     echo "Full log: $log. Last 40 lines, passing tests left out:"

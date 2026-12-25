@@ -1120,3 +1120,5 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Models: Opus 5.6 (effort not recorded), reviewer Opus 5.6/high. Review rounds before approval: 2 (the user's additions).
   - Time, estimated / actual: 35 / about 55 min.
   - Not checked: how the hook's message looks in the app when it runs by itself.
+- One heavy job at a time on the whole computer (between S59 and S60; the workflow's files only): asked for by the user 2026-12-25, on `chore/global-heavy-job`. The project's own `heavy.sh` and its test are gone; the stop hook, `CLAUDE.md` and the `step` skill use the general version in `~/.claude/tools/`, whose lock holds for other projects and for work outside them too. The names of `lmcli`, `lm_tests` and the studies are in `heavy-names.sh` beside it. The script and the hook's waiting are tested and reviewed in the workflow's own repository. No simulation or app code, config or snapshot changed.
+  - **Limits:** a worktree whose branch doesn't have this change yet still uses the old lock. The two versions only know each other's jobs by the names of their programs.
