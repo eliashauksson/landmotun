@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -232,6 +233,53 @@ Smoke::Verdict Smoke::check_page_refused() {
     }
 }
 
+// Detail, default values, Back and x; then a map so narrow that its cells have no width, which
+// no check of the settings refuses.
+Smoke::Verdict Smoke::check_page_buttons() {
+    ControlsState& state = controls();
+    NewMapPage& page = state.new_map;
+    switch (phase_) {
+        case 0:
+            kept_settings_ = state.settings;
+            click_control("top/new map");
+            for (const int cells : {256, 512, 1024, 2048}) {
+                click_control(("page/cells/" + std::to_string(cells)).c_str(), expect(
+                    [&page, cells] {
+                        return page.config.map.nx == cells && page.config.map.ny == cells;
+                    },
+                    "the button " + std::to_string(cells) + " gives another number of cells"));
+            }
+            click_control("page/defaults", expect(
+                [&state, &page] {
+                    return page.config == lm::with_new_map(page.config, state.defaults);
+                },
+                "\"default values\" leaves other values"));
+            click_control("page/back",
+                          expect([&page] { return !page.open; }, "Back did not close the page"));
+            click_control("top/new map", expect(
+                [this, &page] { return page.open && page.config == kept_settings_; },
+                "the page does not begin with the world's settings"));
+            click_control("page/close",
+                          expect([&page] { return !page.open; }, "x did not close the page"));
+            phase_ = 1;
+            return wait("the clicks");
+        case 1:
+            if (state.settings != kept_settings_) {
+                return fail("a button other than Create changed the settings");
+            }
+            open_new_map(state);
+            page.config.map.width_m = std::numeric_limits<double>::denorm_min();
+            queue_frame(expect(
+                [&page] { return !page.can_create && page.foot.starts_with("Preview failed"); },
+                "a map that cannot be made does not stop Create, or not say why"));
+            phase_ = 2;
+            return wait("the page");
+        default:
+            page.open = false;
+            return pass("four details, default values, Back and x");
+    }
+}
+
 Smoke::Verdict Smoke::check_page_create() {
     ControlsState& state = controls();
     if (phase_ == 0) {
@@ -256,7 +304,7 @@ Smoke::Verdict Smoke::check_page_create() {
         return wait("the events");
     }
     // The step count is the old world's until the next poll.
-    if (state.map.elevation.nx() != 64 || !state.generate_seconds || state.run.status.steps != 0) {
+    if (state.map.elevation.nx() != 64 || state.run.status.steps != 0) {
         return wait("the new map");
     }
     if (state.map.elevation.ny() != 64 || state.settings.terrain.seed != 7 ||
@@ -279,7 +327,7 @@ std::optional<Smoke::Verdict> Smoke::foot_warns(bool warns, const char* when) {
     }
     still_frames_ = 0;
     const std::string& foot = controls().new_map.foot;
-    if (foot.ends_with(" yr, which is not saved.") == warns) {
+    if (foot.starts_with("Create replaces your unsaved world.") == warns) {
         return std::nullopt;
     }
     return fail(std::string(when) + " the foot says \"" + foot + "\"");

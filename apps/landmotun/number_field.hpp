@@ -43,7 +43,7 @@ struct NumberRow {
     std::optional<NumberSlider> slider = {};
     float number_at = 0.0f;  // pixels from the window's left edge; 0: right after the last item
     float number_width = 0.0f;  // font sizes
-    std::function<void()> explain = {};  // of the last item drawn: the slider, then the field
+    const lm::NumberSetting* setting = nullptr;  // explained at the mouse, if there is one
 };
 
 // Draws the slider, if there is one, and the number in the same line. take gets a number that

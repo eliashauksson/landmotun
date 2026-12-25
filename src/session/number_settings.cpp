@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
-#include <stdexcept>
-#include <variant>
 
 #include "core/number_text.hpp"
 #include "io/config.hpp"
@@ -27,35 +25,11 @@ double shown_from(const NumberSetting& setting, double value) {
     return value * setting.per / setting.times;
 }
 
-void set_value(const NumberSetting& setting, Config& config, double value,
-               const Config& defaults) {
-    double& target = setting.value(config);
-    target = value;
-    double ValleyFloorConfig::*other = nullptr;
-    if (&target == &config.floors.soft_rate_per_yr) {
-        other = &ValleyFloorConfig::hard_rate_per_yr;
-    } else if (&target == &config.floors.hard_rate_per_yr) {
-        other = &ValleyFloorConfig::soft_rate_per_yr;
-    } else {
-        return;
-    }
-    if (value == 0.0) {
-        config.floors.*other = 0.0;
-    } else if (config.floors.*other == 0.0) {
-        config.floors.*other = defaults.floors.*other;
-    }
-}
-
 RealRange shown_range(const NumberSetting& setting) {
-    const SettingHelp* help = find_setting_help(setting.section, setting.key);
-    const RealRange* range = help == nullptr ? nullptr : std::get_if<RealRange>(&help->allowed);
-    if (range == nullptr) {
-        throw std::logic_error("no range in the help table for " + std::string(setting.key));
-    }
-    RealRange shown = *range;
-    shown.lo = shown_from(setting, range->lo);
-    if (range->hi) {
-        shown.hi = shown_from(setting, *range->hi);
+    RealRange shown = allowed_range<RealRange>(setting.section, setting.key);
+    shown.lo = shown_from(setting, shown.lo);
+    if (shown.hi) {
+        shown.hi = shown_from(setting, *shown.hi);
     }
     return shown;
 }
@@ -66,13 +40,8 @@ double shown_value(const NumberSetting& setting, const Config& config) {
     return shown_from(setting, config_value(setting, config));
 }
 
-void set_shown_value(const NumberSetting& setting, Config& config, double shown,
-                     const Config& defaults) {
-    set_value(setting, config, shown * setting.times / setting.per, defaults);
-}
-
-void set_to_default(const NumberSetting& setting, Config& config, const Config& defaults) {
-    set_value(setting, config, config_value(setting, defaults), defaults);
+void set_shown_value(const NumberSetting& setting, Config& config, double shown) {
+    setting.value(config) = shown * setting.times / setting.per;
 }
 
 bool is_changed(const NumberSetting& setting, const Config& config, const Config& defaults) {

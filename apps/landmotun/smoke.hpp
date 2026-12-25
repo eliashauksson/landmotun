@@ -307,6 +307,7 @@ private:
     Verdict check_preview_follows();
     Verdict check_page_edges();
     Verdict check_page_refused();
+    Verdict check_page_buttons();
     Verdict check_page_create();
     Verdict check_page_not_saved();
     Verdict check_page_fits();

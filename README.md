@@ -46,7 +46,7 @@ cmake --build --preset release
 
 ## Quick start
 
-Run these examples from the project root. For a first look, start the app, press **Play** in the bar at the bottom (or `Space`), then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default.
+Run these examples from the project root. For a first look, start the app, press **Play** in the bar at the bottom (or `Space`), then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default. Click [**New map**](#making-a-new-map) at the top right to make your own landscape.
 
 ```sh
 build/release/bin/landmotun
@@ -90,7 +90,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with new map settings and files; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons New map, Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with a screenshot button and files; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
 
 ### Controls
 
@@ -103,9 +103,9 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `.` (full stop) | Take one step. |
 | `+`, `-` | Play faster or slower, by one place in the pace list. |
 | `H` | Hide or restore all controls. Scale warnings and problems stay visible. |
-| `Esc` | Close one thing at a time: an open list, then the message, then the card, then an open panel. |
+| `Esc` | Close one thing at a time: an open list, then the message, then the card, then an open panel and finally the New map page. |
 | `F12` | Save the view without the controls in `out/screenshots/` |
-| `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, a button at the top or `(?)` in the left panel for its explanation. |
+| `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, in a panel or on the New map page, or over a button at the top, for its explanation. |
 | `F3` | Show or hide the technical numbers at the left, such as drawing speed and step times. |
 | Click the land | Pin a card with the values of that cell, in 2D or 3D. |
 | 2D drag, wheel | Drag to pan. Use the wheel to zoom to the mouse, up to 256 pixels per cell. |
@@ -140,11 +140,19 @@ These views show the same world at 500 000 years. The button at the top left cho
 | ![Folded bands of hard and soft rock](docs/images/overlay-hardness.jpg) | ![3D landscape coloured by sediment with rivers and the sea over it](docs/images/overlay-3d.jpg) |
 | Yellow marks hard rock and purple soft rock at the top of the bedrock, even under sediment or water. | The same colours for sediment, with rivers and the sea over them. |
 
+### Making a new map
+
+![Settings appear on the left. On the right, coloured land and sea have a button on each edge. Back and Create are at the bottom right.](docs/images/new-map.jpg)
+
+**New map**, at the top right, pauses the run and opens this page with the settings of your world. The preview follows every change. It uses the map’s formula on up to 200 × 200 of its cells and shows the land before rivers cut into it, without the hard rock. The buttons around it say where water leaves the map, and at least one edge has to stay open. **more settings** has the exact cell counts, the rock layers and folds, and how uplift fades at the coast. A red border marks a value you must fix before you can create the map.
+
+**default values** restores this page’s settings from `configs/default.toml`, but not the values under **Processes**. **Back**, × or `Esc` keeps your world. **Create** replaces it, and the bottom of the page warns you if it isn’t saved. The new map keeps your values under **Processes** too. With the same seed and settings, you get the same world as with `lmcli generate`.
+
 ### Changing a world
 
-- **Generate** makes a new map from the panel at the left. Geology and the two uplift fade distances only shape a new world.
-- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation. Changing the step size or a value under **Processes** while playing keeps the other settings that the run was started with.
-- To change the uplift and rain of the world on screen, use the panel **Uplift and rain**. A slider counts when you let it go, a number when you press `Enter` or leave the field. Changes take effect from the next step, even while playing. Until then a new value is yellow, with the old one beside it. The uplift map stays fixed. The fields in the left panel are only for new maps.
+- You can set the rock layers and how uplift fades at the coast only when making a new map.
+- **Play** and **Step** check the settings against the world on screen. Changing the step size or a value under **Processes** while playing keeps the other settings that the run was started with.
+- To change the uplift and rain of the world on screen, use the panel **Uplift and rain**. A slider counts when you let it go, a number when you press `Enter` or leave the field. Changes take effect from the next step, even while playing. Until then a new value is yellow, with the old one beside it. The uplift map stays fixed. The two values on the New map page only set the initial uplift and rain.
 - **Processes**, at the top right, changes how rivers, valley floors, hillsides, landslides and deltas work, also from the next step. Each process has one main slider, and a button such as “7 more” shows the rest. Values that differ from `configs/default.toml` are yellow; “reset” and “all defaults” bring them back. A value that isn't allowed stays in its field with a red border and the reason, and the world keeps the old one. The help gives the config key for each name, such as `[erosion] k` for “cut rock”. A snapshot keeps the values that the last step used, not a change still waiting.
 
 ### Files
@@ -367,7 +375,7 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 ### Older snapshots
 
 - The world retains its original rock layers. Snapshots predating layers have uniform rock. The app restores saved erosion and creep settings from a usable stored config.
-- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes uplift and rain from the panel and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
+- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes uplift and rain from the New map page’s settings and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
 - Before the sea began exporting a share, river mouths near the edge could develop towers kilometres high or rows of sand mounds. New steps avoid creating these, but creep and slides need time to lower existing mounds.
 
 ### Memory and disk
@@ -420,7 +428,7 @@ ctest --preset debug
 
 **The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, and calls the left panel's actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, opens the New map page, types and clicks there to make a map, and calls the left panel's actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
 On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 

@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <algorithm>
 #include <array>
 #include <string>
 #include <utility>
@@ -417,7 +418,8 @@ Smoke::Verdict Smoke::check_edits_kept() {
             return wait("the events");
         case 1: {
             const auto index =
-                lm::find_process_setting("erosion", "n") - lm::process_settings().data();
+                std::ranges::find(lm::process_settings(), "n", &lm::NumberSetting::key) -
+                lm::process_settings().begin();
             const NumberField& n = state.process_panel.fields.at(static_cast<std::size_t>(index));
             if (n.typed != "4.0000000001" || n.problem.empty()) {
                 return fail("the refused text became \"" + n.typed + "\"");

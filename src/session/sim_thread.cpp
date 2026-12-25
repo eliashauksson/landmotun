@@ -270,10 +270,8 @@ void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     water_.reset();
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
-        const auto start = Clock::now();
         made = job.make();
         made.world = made.map.world;
-        made.seconds = seconds_since(start);
     });
     lock.lock();
     job_.reset();

@@ -2,11 +2,14 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
+#include <stdexcept>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/field2d.hpp"
+#include "core/parallel.hpp"
 #include "io/config.hpp"
 #include "session/map_preview.hpp"
 #include "sim/terrain.hpp"
@@ -62,6 +65,24 @@ TEST_CASE("the preview says how high the land is and how much is sea", "[session
     CHECK(preview.rgb.size() == 3 * 64 * 64);
     CHECK(preview.highest_m == *std::ranges::max_element(heights));
     CHECK(preview.sea_share == static_cast<double>(sea) / (64.0 * 64.0));
+}
+
+TEST_CASE("threads do not change the preview", "[session][map_preview]") {
+    const lm::Config config = check_64();
+    lm::set_thread_count(1);
+    const lm::MapPreview alone = lm::map_preview(config);
+    lm::set_thread_count(8);
+    const lm::MapPreview shared = lm::map_preview(config);
+    lm::set_thread_count(0);
+    CHECK(alone.rgb == shared.rgb);
+    CHECK(alone.highest_m == shared.highest_m);
+}
+
+TEST_CASE("a map without a cell size has no preview", "[session][map_preview]") {
+    lm::Config config = check_64();
+    config.map.width_m = std::numeric_limits<double>::denorm_min();
+    CHECK_THROWS_AS(lm::map_preview(config), std::invalid_argument);
+    CHECK_THROWS_AS(lm::generate_bedrock(config), std::invalid_argument);
 }
 
 TEST_CASE("the preview of flat land has one colour", "[session][map_preview]") {

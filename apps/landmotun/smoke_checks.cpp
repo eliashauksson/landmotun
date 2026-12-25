@@ -69,7 +69,7 @@ Smoke::Verdict Smoke::check_generate() {
         generate_action(state);
         phase_ = 1;
     }
-    if (state.map.elevation.nx() != 128 || !state.generate_seconds) {
+    if (state.map.elevation.nx() != 128) {
         return state.pin ? wait("the new map") : fail("the pin went before its map");
     }
     if (state.pin) {
@@ -80,7 +80,7 @@ Smoke::Verdict Smoke::check_generate() {
             return fail("\"" + message + "\" is kept as an outcome");
         }
     }
-    return pass("128 x 128 cells in " + num(*state.generate_seconds) + " s");
+    return pass("128 x 128 cells");
 }
 
 Smoke::Verdict Smoke::check_play() {

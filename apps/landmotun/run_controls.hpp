@@ -58,6 +58,9 @@ struct RunState {
     PictureStats stats;
 };
 
+// How many steps the map on screen had.
+std::int64_t shown_steps(const RunState& run);
+
 // Gives the worker config, which must be one that lm::check_config takes, and the pace to
 // play at. A run under way goes on with it from its next step.
 void play_with(ControlsState& state, const lm::Config& config);
@@ -72,6 +75,9 @@ std::optional<std::string> change_run(ControlsState& state,
 // Starts the run at the bar's pace, with its step size and the values under Processes
 // (lm::run_config), or says why not.
 void start_run(ControlsState& state);
+
+// Stops a run after the step in progress.
+void pause_run(ControlsState& state);
 
 // One more step, as the Step button does it, or says why not. Nothing while playing or while
 // a map is made.

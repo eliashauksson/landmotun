@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <set>
 #include <sstream>
@@ -22,8 +23,10 @@ namespace {
 lm::Config defaults() { return lm::load_config(LM_SOURCE_DIR "/configs/default.toml"); }
 
 const NumberSetting& setting(std::string_view section, std::string_view key) {
-    const NumberSetting* found = lm::find_process_setting(section, key);
-    REQUIRE(found != nullptr);
+    const auto found = std::ranges::find_if(lm::process_settings(), [&](const auto& entry) {
+        return entry.section == section && entry.key == key;
+    });
+    REQUIRE(found != lm::process_settings().end());
     return *found;
 }
 
@@ -235,7 +238,7 @@ TEST_CASE("a refused value says why in the unit on screen", "[session][processes
 
 TEST_CASE("what stands after a shown value", "[session][process_settings]") {
     const auto text = [](const char* section, const char* key, double shown) {
-        return lm::unit_text(*lm::find_process_setting(section, key), shown);
+        return lm::unit_text(setting(section, key), shown);
     };
     CHECK(text("erosion", "k", 1e-5) == "/yr");
     CHECK(text("erosion", "n", 1.0) == "");

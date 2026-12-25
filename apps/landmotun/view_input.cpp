@@ -138,7 +138,8 @@ void handle_typed(ControlsState& state, const std::string& typed) {
 }
 
 // Closes one thing: a list, which Dear ImGui has done by now, else the message, else the pinned
-// card, else the open panel, else the New map page. A card that gives way to the panel (probe_card.hpp) comes after it.
+// card, else the open panel, else the New map page. A card that gives way to the panel
+// (probe_card.hpp) comes after it.
 void handle_escape(ControlsState& state) {
     if (state.list_was_open) {
         return;

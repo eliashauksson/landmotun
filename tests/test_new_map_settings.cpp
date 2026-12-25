@@ -67,7 +67,7 @@ TEST_CASE("each setting of a new map changes the value of its key", "[session][n
         INFO(name);
         lm::Config config = usual;
         // Another value that every range allows: 0.5 becomes 0.675, 2 becomes 1.8.
-        lm::set_shown_value(setting, config, 0.75 * lm::shown_value(setting, usual) + 0.3, usual);
+        lm::set_shown_value(setting, config, 0.75 * lm::shown_value(setting, usual) + 0.3);
         CHECK_NOTHROW(lm::check_config(config));
         CHECK(changed_keys(usual, config) == Keys{name});
         CHECK_FALSE(lm::new_map_refusal(setting, config));
@@ -113,20 +113,6 @@ TEST_CASE("the settings of a new map are those of the help table", "[session][ne
     }
     CHECK(shown == helped);
     CHECK(shown.size() == 24);
-}
-
-TEST_CASE("a whole number is typed with digits only", "[session][new_map]") {
-    constexpr auto most =
-        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
-    const auto typed = [](std::string_view text) { return lm::typed_whole(text, 0, most); };
-    CHECK(typed("0") == 0);
-    CHECK(typed("9223372036854775807") == most);
-    CHECK_FALSE(typed("9223372036854775808"));
-    CHECK_FALSE(typed("18446744073709551617"));
-    CHECK_FALSE(typed("-1"));
-    CHECK_FALSE(typed("1.5"));
-    CHECK_FALSE(typed(""));
-    CHECK_FALSE(lm::typed_whole("1", 2, 16384));
 }
 
 TEST_CASE("only the six tables of a new map are taken over", "[session][new_map]") {

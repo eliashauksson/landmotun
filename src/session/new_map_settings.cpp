@@ -2,11 +2,7 @@
 
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <cmath>
-#include <stdexcept>
-#include <system_error>
-#include <variant>
 
 namespace lm {
 
@@ -91,13 +87,7 @@ std::span<const WholeSetting> new_map_whole_numbers() { return whole_numbers; }
 std::span<const EdgeSetting> new_map_edges() { return edges; }
 
 IntegerRange whole_range(const WholeSetting& setting) {
-    const SettingHelp* help = find_setting_help(setting.section, setting.key);
-    const IntegerRange* range =
-        help == nullptr ? nullptr : std::get_if<IntegerRange>(&help->allowed);
-    if (range == nullptr) {
-        throw std::logic_error("no range in the help table for " + std::string(setting.key));
-    }
-    return *range;
+    return allowed_range<IntegerRange>(setting.section, setting.key);
 }
 
 Config with_new_map(const Config& base, const Config& from) {
@@ -121,22 +111,9 @@ MapConfig with_cells(MapConfig map, int longer) {
     const auto side = [part](int cells) {
         return std::max(2, static_cast<int>(std::lround(part * cells)));
     };
-    const bool wide = map.nx >= map.ny;
-    const int shorter = side(wide ? map.ny : map.nx);
-    map.nx = wide ? longer : shorter;
-    map.ny = wide ? shorter : longer;
+    map.nx = side(map.nx);
+    map.ny = side(map.ny);
     return map;
-}
-
-std::optional<std::uint64_t> typed_whole(std::string_view text, std::uint64_t least,
-                                         std::uint64_t most) {
-    std::uint64_t value = 0;
-    const char* const end = text.data() + text.size();
-    const auto [stopped, error] = std::from_chars(text.data(), end, value);
-    if (error != std::errc{} || stopped != end || value < least || value > most) {
-        return std::nullopt;
-    }
-    return value;
 }
 
 }  // namespace lm

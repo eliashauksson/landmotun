@@ -10,7 +10,6 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include <imgui.h>
 
@@ -66,11 +65,6 @@ const WholeSetting& whole(std::string_view key) {
     return *std::ranges::find(lm::new_map_whole_numbers(), key, &WholeSetting::key);
 }
 
-std::string name_on_screen(std::string_view section, std::string_view key) {
-    const lm::SettingHelp* help = lm::find_setting_help(section, key);
-    return std::string(help != nullptr ? help->name : key);
-}
-
 void group_title(std::string_view name) {
     ImGui::Dummy(ImVec2(0.0f, font_sizes(group_gap)));
     ImGui::TextColored(group_colour, "%s", std::string(name).c_str());
@@ -93,14 +87,14 @@ void number_setting(ControlsState& state, const NumberSetting& setting) {
                   .shown = lm::shown_value(setting, page.config),
                   .number_at = font_sizes(number_at),
                   .number_width = number_width,
-                  .explain = [&setting] { explain(setting); }};
+                  .setting = &setting};
     if (setting.slider) {
         row.slider = slider_of(*setting.slider, slider_width);
         ImGui::SameLine(font_sizes(control_at));
     }
     const double shown = number_row(state.places, field, row, [&](double value) {
         lm::Config next = page.config;
-        lm::set_shown_value(setting, next, value, state.defaults);
+        lm::set_shown_value(setting, next, value);
         auto problem = lm::new_map_refusal(setting, lm::with_new_map(state.defaults, next));
         if (!problem) {
             page.config = next;
@@ -109,7 +103,7 @@ void number_setting(ControlsState& state, const NumberSetting& setting) {
     });
     // While it is dragged too: there is no run to disturb, and the picture follows.
     if (field.held && shown != row.shown) {
-        lm::set_shown_value(setting, page.config, shown, state.defaults);
+        lm::set_shown_value(setting, page.config, shown);
     }
     if (!setting.unit.empty()) {
         ImGui::SameLine(0.0f, font_sizes(unit_gap));
@@ -124,12 +118,12 @@ void whole_field(ControlsState& state, const WholeSetting& setting, float at, fl
     const std::string name = field_name(setting);
     ImGui::PushID(name.c_str());
     row_name(name_on_screen(setting.section, setting.key));
-    explain(std::string(setting.section).c_str(), std::string(setting.key).c_str());
+    explain(setting.section, setting.key);
     ImGui::SameLine(font_sizes(at));
     whole_row(state.places, page.fields[name], "page/" + name, setting.value(page.config),
               lm::whole_range(setting), width,
               [&](std::uint64_t value) { setting.set(page.config, value); });
-    explain(std::string(setting.section).c_str(), std::string(setting.key).c_str());
+    explain(setting.section, setting.key);
     ImGui::PopID();
 }
 
@@ -218,30 +212,21 @@ void more_rows(ControlsState& state) {
     group_rows(state, settings, settings.back().group);
 }
 
-// Those behind "more settings".
-std::vector<std::string> more_names() {
-    std::vector<std::string> names;
-    for (const NumberSetting& setting : lm::new_map_more_numbers()) {
-        names.push_back(field_name(setting));
-    }
-    for (const WholeSetting& setting : lm::new_map_whole_numbers()) {
-        if (setting.key != "seed") {
-            names.push_back(field_name(setting));
-        }
-    }
-    return names;
-}
-
 void more_button(ControlsState& state) {
     NewMapPage& page = state.new_map;
-    const std::vector<std::string> names = more_names();
+    const std::span<const NumberSetting> numbers = lm::new_map_more_numbers();
+    const std::span<const WholeSetting> wholes = lm::new_map_whole_numbers().subspan(1);
+    const auto is_refused = [&page](const auto& setting) {
+        return !page.fields[field_name(setting)].problem.empty();
+    };
     // A refused number cannot be hidden.
-    const bool refused = std::ranges::any_of(
-        names, [&page](const std::string& name) { return !page.fields[name].problem.empty(); });
+    const bool refused = std::ranges::any_of(numbers, is_refused) ||
+                         std::ranges::any_of(wholes, is_refused);
     ImGui::Dummy(ImVec2(0.0f, font_sizes(group_gap)));
     ImGui::BeginDisabled(page.more && refused);
     const std::string label =
-        page.more ? "fewer settings" : std::format("more settings ({})", names.size());
+        page.more ? "fewer settings"
+                  : std::format("more settings ({})", numbers.size() + wholes.size());
     if (ImGui::Button((label + "###more").c_str())) {
         page.more = !page.more;
     }
@@ -259,12 +244,13 @@ void settings(ControlsState& state, ImVec2 size) {
         more_rows(state);
     }
     ImGui::Dummy(ImVec2(0.0f, font_sizes(group_gap)));
-    std::string processes = "The processes keep your values";
+    std::string processes = "The settings under Processes stay as they are.";
     if (const std::size_t changed = changed_processes(state); changed > 0) {
-        processes += ", " + std::to_string(changed) + " of them changed";
+        processes += std::format(" {} {} from the defaults.", changed,
+                                 changed == 1 ? "differs" : "differ");
     }
     ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    wrapped_text(processes + ".", 0.0f);
+    wrapped_text(processes, 0.0f);
     ImGui::PopStyleColor();
     ImGui::EndChild();
     mark(state.places, "page/settings");
@@ -277,7 +263,7 @@ void update_preview(NewMapPage& page, Pictures& pictures) {
     page.previewed_map = page.config.map;
     page.previewed_terrain = page.config.terrain;
     page.preview_problem.clear();
-    // Hills far smaller than the map's width allows have no heights.
+    // A map of an extreme width has no heights (map_preview).
     if (const auto failure = lm::failure_of("Preview", [&] {
             lm::MapPreview made = lm::map_preview(page.config);
             pictures.set(picture_name, made.nx, made.ny, made.rgb);
@@ -299,7 +285,7 @@ void edge_button(ControlsState& state, const lm::EdgeSetting& edge, ImVec2 at, I
     }
     ImGui::PopStyleColor();
     mark(state.places, ("page/edge/" + key).c_str());
-    explain("boundary", key.c_str());
+    explain("boundary", key);
 }
 
 void centred_text(const std::string& text, float middle, float y) {
@@ -351,7 +337,8 @@ void preview(ControlsState& state, const Pictures& pictures, ImVec2 size) {
                              lm::grouped_text(std::round(page.shown->highest_m)),
                              std::lround(100.0 * page.shown->sea_share)),
                  middle_x, text_y);
-    centred_text("before any river has cut it; hard rock is not shown", middle_x, text_y + line);
+    centred_text("Rivers have yet to cut into the land. Hard rock is not shown.", middle_x,
+                 text_y + line);
     ImGui::EndGroup();
     mark(state.places, "page/preview");
 }
@@ -415,9 +402,9 @@ ColouredText foot_text(ControlsState& state) {
         return {"making the map...", ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)};
     }
     if (world_would_be_lost(state)) {
-        return {"Replaces your world of " +
+        return {"Create replaces your unsaved world. It is " +
                     lm::grouped_text(state.map.world.time_s / lm::seconds_per_year) +
-                    " yr, which is not saved.",
+                    " yr old.",
                 changed_colour};
     }
     return {"", {}};
@@ -461,28 +448,20 @@ void foot(ControlsState& state) {
     ImGui::EndGroup();
     mark(state.places, "page/foot");
     if (create) {
-        create_action(state);
+        state.settings = lm::with_new_map(state.settings, page.config);
+        page.open = false;
+        generate_action(state);
     }
 }
 
 }  // namespace
 
 void open_new_map(ControlsState& state) {
-    state.sim.pause();
-    state.run.status.playing = false;  // at once, as toggle_run
+    pause_run(state);
     state.open_panel = Panel::none;
     state.new_map = {};
     state.new_map.open = true;
     state.new_map.config = state.settings;
-}
-
-void create_action(ControlsState& state) {
-    if (!state.new_map.can_create) {
-        return;
-    }
-    state.settings = lm::with_new_map(state.settings, state.new_map.config);
-    state.new_map.open = false;
-    generate_action(state);
 }
 
 bool world_would_be_lost(const ControlsState& state) {
@@ -490,9 +469,6 @@ bool world_would_be_lost(const ControlsState& state) {
 }
 
 void new_map_page(ControlsState& state, Pictures& pictures) {
-    if (!state.new_map.open) {
-        return;
-    }
     const ImGuiViewport* window = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(window->WorkPos);
     ImGui::SetNextWindowSize(window->WorkSize);

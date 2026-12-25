@@ -36,7 +36,8 @@ inline constexpr std::array<Rgb, 6> area_ramp{{
 }};
 
 // The colour at t on a table of stops: 0 is the first and 1 the last; t is clamped.
-inline Rgb colour_on(const std::array<Rgb, 6>& stops, double t) {
+template <std::size_t count>
+Rgb colour_on(const std::array<Rgb, count>& stops, double t) {
     const double position = std::clamp(t, 0.0, 1.0) * static_cast<double>(stops.size() - 1);
     const std::size_t below = std::min(static_cast<std::size_t>(position), stops.size() - 2);
     const double f = position - static_cast<double>(below);

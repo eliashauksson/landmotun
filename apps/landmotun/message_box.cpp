@@ -51,7 +51,7 @@ void message_box(ControlsState& state) {
     const bool above_notice =
         notice && notice->min.x < middle + 0.5f * width + place_gap();
     const char* below = above_notice ? "notice" : "bar";
-    if (state.new_map.open) {
+    if (last_box(state.places, "page/foot")) {
         below = "page/foot";
     }
     const float bottom = edge_above(state.places, below);

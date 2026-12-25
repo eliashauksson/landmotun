@@ -8,8 +8,8 @@
 
 #include "controls.hpp"
 #include "core/number_text.hpp"
+#include "help.hpp"
 #include "places.hpp"
-#include "session/new_map_settings.hpp"
 
 namespace {
 
@@ -102,8 +102,8 @@ double number_row(Places& places, NumberField& field, const NumberRow& row,
     };
     const auto drawn = [&places, &row](const std::string& name) {
         mark(places, name.c_str());
-        if (row.explain) {
-            row.explain();
+        if (row.setting != nullptr) {
+            explain(*row.setting);
         }
     };
     if (row.slider) {

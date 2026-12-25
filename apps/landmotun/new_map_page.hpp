@@ -41,13 +41,10 @@ struct NewMapPage {
 // Pauses the run, closes the open panel and shows the page with a copy of the settings.
 void open_new_map(ControlsState& state);
 
-// Draws the page over the whole window, while it is open, recorded as "page", with
+// Draws the page, which has to be open, over the whole window, recorded as "page", with
 // "page/header", "page/settings", "page/preview" and "page/foot" in it. The preview is made
 // again in the frame in which a value it depends on has changed.
 void new_map_page(ControlsState& state, Pictures& pictures);
-
-// Takes the page's settings, closes it and has the map made. Nothing if can_create is false.
-void create_action(ControlsState& state);
 
 // Whether the world on screen is neither saved nor to be had again from its settings, as one
 // of 0 yr is.

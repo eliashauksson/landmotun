@@ -64,17 +64,40 @@ constexpr std::array table = {
                   [](Config& c) -> double& { return c.delta.lake_topset_slope; }},
 };
 
+// After setting has a new value.
+void pair_floor_rates(const NumberSetting& setting, Config& config, const Config& defaults) {
+    const double& changed = setting.value(config);
+    double ValleyFloorConfig::*other = nullptr;
+    if (&changed == &config.floors.soft_rate_per_yr) {
+        other = &ValleyFloorConfig::hard_rate_per_yr;
+    } else if (&changed == &config.floors.hard_rate_per_yr) {
+        other = &ValleyFloorConfig::soft_rate_per_yr;
+    } else {
+        return;
+    }
+    if (changed == 0.0) {
+        config.floors.*other = 0.0;
+    } else if (config.floors.*other == 0.0) {
+        config.floors.*other = defaults.floors.*other;
+    }
+}
+
 }  // namespace
 
 std::span<const NumberSetting> process_settings() {
     return table;
 }
 
-const NumberSetting* find_process_setting(std::string_view section, std::string_view key) {
-    const auto at = std::ranges::find_if(table, [&](const NumberSetting& setting) {
-        return setting.section == section && setting.key == key;
-    });
-    return at == table.end() ? nullptr : &*at;
+void set_shown_value(const NumberSetting& setting, Config& config, double shown,
+                     const Config& defaults) {
+    set_shown_value(setting, config, shown);
+    pair_floor_rates(setting, config, defaults);
+}
+
+void set_to_default(const NumberSetting& setting, Config& config, const Config& defaults) {
+    Config usual = defaults;  // the accessor needs one that can be written
+    setting.value(config) = setting.value(usual);
+    pair_floor_rates(setting, config, defaults);
 }
 
 Config with_processes(const Config& base, const Config& from) {

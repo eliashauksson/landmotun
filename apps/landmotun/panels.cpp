@@ -69,7 +69,7 @@ void begin_panel(ControlsState& state, const PanelForm& form) {
     const ImGuiViewport* window = ImGui::GetMainViewport();
     const char* above = "top";
     const char* below = last_box(state.places, "notice") ? "notice" : "bar";
-    if (state.new_map.open) {
+    if (last_box(state.places, "page/foot")) {
         above = "page/header";
         below = "page/foot";
     }

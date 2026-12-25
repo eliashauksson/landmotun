@@ -193,13 +193,10 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     ImGui::Render();
 }
 
-// Draws the view and the built UI into the back buffer, taking a screenshot that
-// was asked for. scene is where the 3D view is drawn first.
-void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
-                lm::ViewportPx viewport) {
-    lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
-                          background_b);
+// Draws the 2D map, or the 3D view by way of scene, and asks the worker for the detail it needs.
+void draw_view(ControlsState& controls, const lm::MapRenderer& map,
+               lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+               lm::ViewportPx viewport) {
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
     } else {
@@ -210,6 +207,18 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
         scene.copy_to_window();
     }
     controls.sim.want_detail(wanted_detail(views, viewport));
+}
+
+// Draws the view and the built UI into the back buffer, taking a screenshot that
+// was asked for. scene is where the 3D view is drawn first.
+void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
+                lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+                lm::ViewportPx viewport) {
+    lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
+                          background_b);
+    if (!controls.places.now.contains("page")) {  // it covers the window
+        draw_view(controls, map, terrain, scene, views, viewport);
+    }
     // Before ImGui draws: the picture has no panel.
     if (controls.screenshot_requested) {
         save_screenshot(controls, views, viewport);

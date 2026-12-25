@@ -15,7 +15,6 @@
 #include <imgui_stdlib.h>
 
 #include "core/units.hpp"
-#include "io/config.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
 #include "io/screenshot.hpp"
@@ -33,7 +32,6 @@ namespace fs = std::filesystem;
 
 // In font sizes.
 constexpr float path_width = 24.0f;
-constexpr float text_width = 30.0f;
 
 constexpr std::size_t messages_kept = 3;
 
@@ -174,7 +172,7 @@ void generate_action(ControlsState& state) {
 void save_action(ControlsState& state) {
     run_action(state, "Save", [&] {
         std::string outcome = save(state);
-        state.saved_at_steps = state.run.last ? state.run.last->steps : 0;  // of the shown map
+        state.saved_at_steps = shown_steps(state.run);
         return outcome;
     });
 }
@@ -238,13 +236,10 @@ void controls_panel(ControlsState& state) {
         ImVec2(0.0f, 0.0f), ImVec2(main_viewport->WorkSize.x, std::max(height, 0.0f)));
     if (ImGui::Begin("Map", nullptr,
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
-        // Errors and paths can be long, and would widen the window.
-        ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
         if (ImGui::Button("Screenshot (F12)")) {
             state.screenshot_requested = true;
         }
         files_section(state);
-        ImGui::PopTextWrapPos();
     }
     mark_window(state.places, "panel");
     ImGui::End();

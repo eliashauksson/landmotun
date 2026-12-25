@@ -98,8 +98,8 @@ bool begin_rows(const char* id, float names_width);
 void value_row(const char* name, const std::string& value);
 void end_rows();
 
-// What lies over what, whichever was shown or clicked last: the old panel at the back, then
-// the numbers, the pinned card, the New map page, the panels at the right, the groups, the corner button, the
-// message, and in front the open lists. A new window gets its line in places.cpp. Call it once
-// all windows of a frame are built.
+// What lies over what, whichever was shown or clicked last: the old panel at the back, then the
+// numbers, the pinned card, the New map page, the panels at the right, the groups, the corner
+// button, the message, and in front the open lists. A new window gets its line in places.cpp. Call
+// it once all windows of a frame are built.
 void order_windows();

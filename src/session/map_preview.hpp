@@ -33,8 +33,8 @@ std::array<int, 2> preview_size(const MapConfig& map);
 // from the slopes between the points, taken 4 times as steep. Ground below 0 m is blue, darker
 // down to 500 m of depth.
 //
-// config must pass check_config but for its edges. Throws std::invalid_argument for hills so
-// small on a map so wide that the noise has no value (sim/noise.hpp); generate_bedrock does too.
+// config must pass check_config but for its edges. Throws std::invalid_argument, as
+// generate_bedrock does, for a map so narrow or wide that its cells have no width or no place.
 MapPreview map_preview(const Config& config);
 
 }  // namespace lm

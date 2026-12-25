@@ -163,3 +163,18 @@ The older checks that set `state.settings` and generate stay. Those that need th
 - Asking before Load replaces a world, the worlds page and names for saves (UI 7).
 
 ## Execute notes
+
+**Built** 2026-12-25 on `step/ui6-new-map` by the `executor` (21:35 to 21:54, then 22:20 to 22:56, with two pauses by the user), on top of UI 5. Its report names these deviations:
+- `new_map_page` takes `Pictures&`. The page's `config` is a whole `Config`, but only its six tables of a new map count (`with_new_map`, `session/new_map_settings.hpp`), so a load that ends while the page is open keeps its process values.
+- `map_preview` can refuse a map that every check of the settings allows (a width so small that a cell has none). The foot then says so and "Create" is off.
+- The foot names a refused number ("map width: must be greater than 0"), and says "making the map..." while one is made. A closed edge's button is brown, as in the mockup.
+- `help_marker` went with its last user. The check on the message's place lays the message over the pinned card, since the old panel is now too short for it.
+- Tests beyond the plan: `with_new_map`, `with_cells`, closed edges refuse no number, the slider without 0.
+
+**After the build** (Claude):
+- An 8th window check, "the New map page's other buttons": the four buttons of "detail", "default values", "Back", x, and a map that cannot be made. The plan asks for a check for each new control, and these had none. So `--smoke` has 85 checks.
+- "Create" is checked only once the worker's step count is the new map's: before, the check looked one frame too early and let "a new map counts as saved" pass.
+- From two readings (`/simplify`, 20 points, all taken): nothing is drawn behind the page; the preview is made on all cores (test "threads do not change the preview"); a page is known to the message and the panels by its marks "page/header" and "page/foot"; the rule that pairs the two rates of the valley floors is in `process_settings.*` again and not in the shared `number_settings.*`; `typed_whole` stands beside `typed_number` in `core/number_text.*` and not where the plan put it; `pause_run`, `shown_steps`, `name_on_screen` and `allowed_range` replace two copies each; `generate_seconds`, `find_process_setting` and `create_action` are gone.
+- Codex's wording: "height of folds", "space between folds", "full uplift inland", "no uplift at sea", "Rivers have yet to cut into the land. Hard rock is not shown.", "Create replaces your unsaved world. It is 400,000 yr old."
+- The lock for heavy jobs became one for the whole computer (`cd6952e` of `main`), taken into this branch on the user's word.
+- Measured: a preview takes 15 ms on all cores and 31 ms on one (medians of 40 seeds, usual settings), 24 and 74 ms with 32 octaves.

@@ -29,11 +29,6 @@ std::string control_name(const NumberSetting& setting, const char* part = "") {
     return "processes/" + std::string(setting.section) + "." + std::string(setting.key) + part;
 }
 
-std::string name_on_screen(const NumberSetting& setting) {
-    const lm::SettingHelp* help = lm::find_setting_help(setting.section, setting.key);
-    return std::string(help != nullptr ? help->name : setting.key);
-}
-
 // Why next, in which setting has a new value, is refused, or nothing. With the defaults for all
 // but the processes, so that a wrong value of the map does no harm here.
 std::optional<std::string> refused(const ControlsState& state, const NumberSetting& setting,
@@ -81,7 +76,7 @@ void setting_row(ControlsState& state, const NumberSetting& setting, NumberField
                   .changed = lm::is_changed(setting, state.settings, state.defaults),
                   .number_at = ImGui::GetStyle().WindowPadding.x + number_at * font,
                   .number_width = number_width,
-                  .explain = [&setting] { explain(setting); }};
+                  .setting = &setting};
     if (setting.slider) {
         row.slider = slider_of(*setting.slider, number_at - item_gap);
     }
@@ -144,7 +139,7 @@ void group_rows(ControlsState& state, std::span<const NumberSetting> settings,
     ImGui::PushID(group.c_str());
     ImGui::TextColored(group_colour, "%s", group.c_str());
     ImGui::SameLine();
-    ImGui::TextUnformatted(name_on_screen(main).c_str());
+    ImGui::TextUnformatted(name_on_screen(main.section, main.key).c_str());
     explain(main);
     const bool all = state.process_panel.all_of_group.contains(main.group);
     if (settings.size() > 1) {
@@ -154,7 +149,7 @@ void group_rows(ControlsState& state, std::span<const NumberSetting> settings,
     for (std::size_t k = 1; all && k < settings.size(); ++k) {
         ImGui::PushID(static_cast<int>(k));
         ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(name_on_screen(settings[k]).c_str());
+        ImGui::TextUnformatted(name_on_screen(settings[k].section, settings[k].key).c_str());
         explain(settings[k]);
         setting_row(state, settings[k], fields[k]);
         ImGui::PopID();

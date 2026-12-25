@@ -55,6 +55,17 @@ std::optional<double> typed_number(std::string text) {
     return error == std::errc() && rest == end ? std::optional(number) : std::nullopt;
 }
 
+std::optional<std::uint64_t> typed_whole(std::string_view text, std::uint64_t least,
+                                         std::uint64_t most) {
+    std::uint64_t value = 0;
+    const char* const end = text.data() + text.size();
+    const auto [stopped, error] = std::from_chars(text.data(), end, value);
+    if (error != std::errc{} || stopped != end || value < least || value > most) {
+        return std::nullopt;
+    }
+    return value;
+}
+
 // By way of its digits, since arithmetic often ends one step beside the number meant.
 double two_digits(double value) {
     char text[32];

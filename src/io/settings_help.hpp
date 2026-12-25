@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -54,6 +55,17 @@ std::span<const SettingHelp> settings_help();
 
 // The entry for a section and key, or nullptr.
 const SettingHelp* find_setting_help(std::string_view section, std::string_view key);
+
+// What the entry allows, which has to be a Range: RealRange or IntegerRange.
+template <typename Range>
+const Range& allowed_range(std::string_view section, std::string_view key) {
+    const SettingHelp* help = find_setting_help(section, key);
+    const Range* range = help == nullptr ? nullptr : std::get_if<Range>(&help->allowed);
+    if (range == nullptr) {
+        throw std::logic_error("no range in the help table for " + std::string(key));
+    }
+    return *range;
+}
 
 // The allowed values in words; empty for std::monostate.
 std::string describe(const AllowedValues& allowed);

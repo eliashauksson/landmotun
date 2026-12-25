@@ -53,8 +53,4 @@ std::optional<std::string> new_map_refusal(const NumberSetting& setting, Config 
 // rounded and has at least 2.
 MapConfig with_cells(MapConfig map, int longer);
 
-// What was typed as a whole number from least to most: digits only.
-std::optional<std::uint64_t> typed_whole(std::string_view text, std::uint64_t least,
-                                         std::uint64_t most);
-
 }  // namespace lm

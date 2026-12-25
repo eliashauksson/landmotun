@@ -26,18 +26,21 @@ constexpr std::array table = {
     SettingHelp{"map", "nx", "cells", cells,
                 "Cells from west to east. More of them over the same width make dx smaller, "
                 "so raise ny in proportion to keep the same area. Finer detail appears only "
-                "as far as octaves provides it. More cells take more time and memory. For a new map.",
+                "as far as octaves provides it. More cells take more time and memory. For a "
+                "new map.",
                 "cells west to east"},
     SettingHelp{"map", "ny", "cells", cells,
                 "Cells from south to north. The map is ny * dx tall. For a new map.",
                 "cells south to north"},
 
     SettingHelp{"terrain", "seed", "", IntegerRange{0, std::numeric_limits<std::int64_t>::max()},
-                "Picks the landscape. The same settings and seed give the same terrain. For a new map.",
+                "Picks the landscape. The same settings and seed give the same terrain. For a "
+                "new map.",
                 "seed"},
     SettingHelp{"terrain", "base_wavelength_m", "m", positive,
                 "Wavelength of the first, largest noise octave, and so the size of the "
-                "largest landforms. Below 2 dx no octave is kept and the map is flat. For a new map.",
+                "largest landforms. Below 2 dx no octave is kept and the map is flat. For a "
+                "new map.",
                 "size of the hills"},
     SettingHelp{"terrain", "relief_m", "m", non_negative,
                 "Scales all heights. It is a bound: heights lie within plus or minus this "
@@ -95,14 +98,14 @@ constexpr std::array table = {
                 "distance. Sea cells rise by their factor, so the coast slowly moves out. 0 and 0 "
                 "gives land 1 and sea 0. A new uplift rate, set in the bar, does not change the "
                 "map.",
-                "full uplift, inland"},
+                "full uplift inland"},
 
     SettingHelp{"uplift", "fade_offshore_m", "m", non_negative,
                 "How far out to sea the uplift map reaches 0. See fade_inland_m. A map "
                 "loaded from a file keeps the map it was saved with; one saved before "
                 "this setting existed has none, and rises as before: land at the rate, "
                 "sea and outlet cells fixed.",
-                "no uplift, at sea"},
+                "no uplift at sea"},
 
     SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative,
                 "Erodibility of bedrock in the stream power law E = k * A^m * S^n: E is the "
@@ -267,15 +270,16 @@ constexpr std::array table = {
                 "bands. For a new map.",
                 "layers tilt by"},
     SettingHelp{"geology", "dip_direction_deg", "degrees", RealRange{0.0, false, 360.0},
-                "The compass direction the layers go down towards: 0 north, 90 east. For a new map.",
+                "The compass direction the layers go down towards: 0 north, 90 east. For a "
+                "new map.",
                 "they go down towards"},
     SettingHelp{"geology", "fold_amplitude_m", "m", non_negative,
                 "Bends the layers up and down by smooth noise; a bend reaches at most about "
                 "0.7 of this. 0 leaves them flat planes. For a new map.",
-                "folds, height"},
+                "height of folds"},
     SettingHelp{"geology", "fold_wavelength_m", "m", positive,
                 "The horizontal size of the folds. For a new map.",
-                "folds, size"},
+                "space between folds"},
 
     SettingHelp{"view", "north up", "", control,
                 "Turns the 3D view so that you look north. Place, height and distance stay. The "
@@ -399,7 +403,8 @@ constexpr std::array table = {
                 "picture of the land it starts with. The world on screen stays until you press "
                 "Create."},
     SettingHelp{"run", "new seed", "", control,
-                "Another land with the same settings: a random whole number from 1 to 999,999."},
+                "Picks a random whole number from 1 to 999,999. You get different land with the "
+                "same settings."},
     SettingHelp{"run", "cells", "", control,
                 "How many cells the longer side of the map has. The map keeps its shape. More "
                 "cells show smaller valleys and take more time and memory.",

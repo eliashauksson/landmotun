@@ -64,7 +64,6 @@ struct ControlsState {
     // How many steps the world on screen had when it was last saved, 0 for a loaded one; nothing
     // if it never was (world_saved).
     std::optional<std::int64_t> saved_at_steps;
-    std::optional<double> generate_seconds;  // set while the map is the generated one
     std::string status;  // outcome of the last action, shown by message_box
     bool status_is_error = false;
     bool status_is_work = false;  // it says what is under way: "generating..."

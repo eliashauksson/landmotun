@@ -62,7 +62,6 @@ void show_picture(ControlsState& state, lm::MapRenderer& renderer,
         return;
     }
     last.upload_s = lm::seconds_since(start);
-    state.generate_seconds.reset();  // no longer the generated map
     state.run.last = last;
     record_picture(state.run.stats, last);
     if (state.run.status.playing) {
@@ -86,11 +85,9 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         if (made.settings) {
             state.settings = *made.settings;
             state.process_panel.fields.clear();  // what was refused belongs to the old ones
-            state.generate_seconds.reset();
             state.saved_at_steps = 0;
         } else {
             state.saved_at_steps.reset();
-            state.generate_seconds = made.seconds;
         }
         if (pending_changes > 0) {
             made.message += "\n" + std::to_string(pending_changes) +
@@ -110,6 +107,8 @@ void drop_if_shown(std::optional<double>& waiting, double shown, std::size_t pen
 }
 
 }  // namespace
+
+std::int64_t shown_steps(const RunState& run) { return run.last ? run.last->steps : 0; }
 
 void play_with(ControlsState& state, const lm::Config& config) {
     // The rate last: a higher one could wake the worker for a step of the old length.
@@ -142,6 +141,12 @@ void start_run(ControlsState& state) {
         state.run.stats.previous = Clock::now();
         return std::string();
     });
+}
+
+void pause_run(ControlsState& state) {
+    state.sim.pause();
+    // At once, or a value changed in this same frame would play on (change_run).
+    state.run.status.playing = false;
 }
 
 void step_action(ControlsState& state) {

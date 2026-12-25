@@ -1,3 +1,7 @@
+#include <cstdint>
+#include <limits>
+#include <string_view>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/number_text.hpp"
@@ -48,4 +52,18 @@ TEST_CASE("typed numbers", "[core][number_text]") {
         INFO(text);
         CHECK_FALSE(lm::typed_number(text));
     }
+}
+
+TEST_CASE("a whole number is typed with digits only", "[core][number_text]") {
+    constexpr auto most =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    const auto typed = [](std::string_view text) { return lm::typed_whole(text, 0, most); };
+    CHECK(typed("0") == 0);
+    CHECK(typed("9223372036854775807") == most);
+    CHECK_FALSE(typed("9223372036854775808"));
+    CHECK_FALSE(typed("18446744073709551617"));
+    CHECK_FALSE(typed("-1"));
+    CHECK_FALSE(typed("1.5"));
+    CHECK_FALSE(typed(""));
+    CHECK_FALSE(lm::typed_whole("1", 2, 16384));
 }

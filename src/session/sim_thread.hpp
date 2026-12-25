@@ -111,7 +111,6 @@ struct NewMap {
     World world;  // a copy of map.world, to hand back with adopt
     std::optional<Config> settings;  // after load: what the panel should show
     std::string message;             // the outcome, for the user
-    double seconds = 0.0;            // wall-clock time of making it
 };
 
 struct SimStatus {

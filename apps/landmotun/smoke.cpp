@@ -121,6 +121,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"the preview follows", &Smoke::check_preview_follows},
         {"the edges of a new map", &Smoke::check_page_edges},
         {"a refused number of a new map", &Smoke::check_page_refused},
+        {"the New map page's other buttons", &Smoke::check_page_buttons},
         {"create", &Smoke::check_page_create},
         {"the page says what is not saved", &Smoke::check_page_not_saved},
         {"the New map page fits", &Smoke::check_page_fits},
@@ -198,8 +199,7 @@ Smoke::Verdict Smoke::advance() {
 // ---- state helpers ---------------------------------------------------------
 
 std::int64_t Smoke::shown_steps() const {
-    const auto& last = f_->controls.run.last;
-    return last ? last->steps : 0;
+    return ::shown_steps(f_->controls.run);
 }
 
 bool Smoke::settled() const {

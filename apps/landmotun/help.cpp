@@ -114,7 +114,12 @@ void explain_entry(std::string_view section, std::string_view key, const char* s
 
 }  // namespace
 
-void explain(const char* section, const char* key, const char* shortcut) {
+std::string name_on_screen(std::string_view section, std::string_view key) {
+    const lm::SettingHelp* help = lm::find_setting_help(section, key);
+    return std::string(help != nullptr ? help->name : key);
+}
+
+void explain(std::string_view section, std::string_view key, const char* shortcut) {
     explain_entry(section, key, shortcut, nullptr);
 }
 
