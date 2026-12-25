@@ -82,10 +82,15 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
     press(SDLK_V, SDL_SCANCODE_V);
     queue(move_to(map_point()));
     queue(wheel_step(wheel_to_limit, expect([this] {
-        start_camera_ = views().camera;
-        return start_camera_.distance_m ==
+        return views().camera.distance_m ==
                camera_limits(views(), f_->map, f_->size.viewport).min_distance_m;
     }, "the wheel did not reach the closest distance; the script is void")));
+    // North is up already, but this moves the target to the ground in the middle (THE ANCHOR),
+    // which V shows in 2D.
+    press(SDLK_N, SDL_SCANCODE_N, expect([this] {
+              start_camera_ = views().camera;
+              return !views().zoomed;
+          }, "N did not anchor the target"));
     press(SDLK_V, SDL_SCANCODE_V, expect([this] {
               return views().mode == ViewMode::map_2d &&
                      nearly(views().flat, lm::flat_from_orbit(start_camera_, f_->size.viewport));
@@ -142,7 +147,10 @@ Smoke::Verdict Smoke::check_target_level_at_switch() {
             };
             press(SDLK_V, SDL_SCANCODE_V, keeps_level(ViewMode::map_2d));
             press(SDLK_V, SDL_SCANCODE_V, keeps_level(ViewMode::terrain_3d));
-            press(SDLK_V, SDL_SCANCODE_V);
+            press(SDLK_V, SDL_SCANCODE_V, [this]() -> std::optional<std::string> {
+                views().target_over_ground_m = 5.0;  // as a zoom and a drag may leave it
+                return std::nullopt;
+            });
             queue_drag(SDL_BUTTON_LEFT, -60.0f, 20.0f);
             press(SDLK_V, SDL_SCANCODE_V, expect([this, shows] {
                       return shows(ViewMode::terrain_3d) &&

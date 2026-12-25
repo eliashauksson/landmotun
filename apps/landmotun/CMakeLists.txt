@@ -6,8 +6,9 @@ add_executable(landmotun
     forcing_panel.cpp forcing_panel.hpp
     help.cpp help.hpp main.cpp message_box.cpp message_box.hpp
     look_panel.cpp look_panel.hpp
-    number_field.cpp number_field.hpp panels.cpp panels.hpp
+    number_field.cpp number_field.hpp numbers.cpp numbers.hpp panels.cpp panels.hpp
     path_field.cpp path_field.hpp places.cpp places.hpp process_panel.cpp process_panel.hpp
+    probe_card.cpp probe_card.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
     settings_controls.cpp settings_controls.hpp
     shading_check.cpp shading_check.hpp
@@ -15,7 +16,8 @@ add_executable(landmotun
     shading_scenes.cpp shading_scenes.hpp
     smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_colour_checks.cpp
     smoke_detail_checks.cpp smoke_file_checks.cpp
-    smoke_panel_checks.cpp smoke_place_checks.cpp smoke_view_checks.cpp smoke.hpp
+    smoke_panel_checks.cpp smoke_place_checks.cpp smoke_probe_checks.cpp
+    smoke_view_checks.cpp smoke.hpp
     view_camera.cpp view_camera.hpp view_group.cpp view_group.hpp view_input.cpp view_input.hpp)
 target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_render lm_imgui lm_huge_pages

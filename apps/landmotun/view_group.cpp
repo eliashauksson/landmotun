@@ -63,7 +63,7 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
 
     ImGui::BeginDisabled(flat);
     if (compass(flat ? 0.0 : views.camera.azimuth_deg, column)) {
-        north_up(views);
+        north_up(views, state.map, map, viewport);
     }
     ImGui::EndDisabled();
     mark(state.places, "view/north");

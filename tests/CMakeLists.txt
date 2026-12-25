@@ -1,5 +1,6 @@
 # Tests link only engine libraries (core, sim, detail, io, session), never SDL or GL.
 add_executable(lm_tests
+    test_cell_card.cpp
     test_channels.cpp
     test_colour_scales.cpp
     test_config.cpp

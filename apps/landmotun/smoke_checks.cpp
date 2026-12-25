@@ -59,6 +59,7 @@ bool same_ground_position(const lm::vec3& a, const lm::vec3& b) {
 Smoke::Verdict Smoke::check_generate() {
     ControlsState& state = controls();
     if (phase_ == 0) {
+        state.pin = Pin{.spot = {100.0, 100.0}, .cell = {0, 0}};
         // 128 cells over the default width: dx 400 m. West, north and south
         // closed, so that a cell at the west edge is not a fixed outlet cell.
         lm::Config& settings = state.settings;
@@ -74,7 +75,15 @@ Smoke::Verdict Smoke::check_generate() {
         phase_ = 1;
     }
     if (state.map.elevation.nx() != 128 || !state.generate_seconds) {
-        return wait("the new map");
+        return state.pin ? wait("the new map") : fail("the pin went before its map");
+    }
+    if (state.pin) {
+        return fail("the pin of a map of another size stayed");
+    }
+    for (const std::string& message : state.messages) {
+        if (message.ends_with("...")) {
+            return fail("\"" + message + "\" is kept as an outcome");
+        }
     }
     return pass("128 x 128 cells in " + num(*state.generate_seconds) + " s");
 }
@@ -402,22 +411,6 @@ Smoke::Verdict Smoke::check_drag_3d() {
                 num(start_camera_.elevation_deg) + " to " + num(views().camera.elevation_deg));
 }
 
-Smoke::Verdict Smoke::check_wheel_3d() {
-    if (phase_ == 0) {
-        start_camera_ = views().camera;
-        queue(move_to(map_point()));
-        queue(wheel_step(wheel_notch, [this]() -> std::optional<std::string> {
-            return views().camera.distance_m < start_camera_.distance_m
-                       ? std::nullopt
-                       : std::optional<std::string>("the wheel did not bring the camera closer");
-        }));
-        phase_ = 1;
-        return wait("the events");
-    }
-    return pass(num(start_camera_.distance_m / 1000.0) + " to " +
-                num(views().camera.distance_m / 1000.0) + " km");
-}
-
 Smoke::Verdict Smoke::check_closest_3d() {
     if (phase_ == 0) {
         start_camera_ = views().camera;
@@ -454,7 +447,8 @@ Smoke::Verdict Smoke::check_right_drag_3d() {
             if (target.x == start_camera_.target.x && target.y == start_camera_.target.y) {
                 return "the right-drag did not move the target";
             }
-            const double expected = ground_at_target();
+            // What the zoom left between them stays (THE ANCHOR).
+            const double expected = ground_at_target() + views().target_over_ground_m;
             return views().target_level_m == expected
                        ? std::nullopt
                        : std::optional<std::string>("the target's height is " +

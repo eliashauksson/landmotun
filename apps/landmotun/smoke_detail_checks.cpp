@@ -200,12 +200,17 @@ Smoke::Verdict Smoke::check_detail_of_new_map() {
     switch (phase_) {
         case 0:
             detail_generation_ = f_->map.generation();
+            pin_middle();
+            controls().show_numbers = false;
             generate_action(controls());
             phase_ = 1;
             return wait("the new map");
         case 1:
             if (f_->map.generation() == detail_generation_) {
                 return wait("the new map");
+            }
+            if (!std::exchange(controls().pin, std::nullopt)) {
+                return fail("the pin did not stay on a new map of the same grid");
             }
             // The first frame of the new map.
             if (drawn.detail.made == 0 || drawn.tiles_cached != drawn.detail.made) {

@@ -4,6 +4,8 @@
 find_package(Threads REQUIRED)
 
 add_library(lm_session STATIC
+    cell_card.cpp
+    cell_card.hpp
     failure.hpp
     legend.cpp
     legend.hpp

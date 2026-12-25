@@ -47,7 +47,7 @@ Smoke::Verdict Smoke::check_picked_file() {
         if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
             return wait("the chosen file's world");
         }
-        click(map_point(), false);  // leaves the field
+        leave_field();
         phase_ = 5;
         return wait("the events");
     }
@@ -88,7 +88,7 @@ Smoke::Verdict Smoke::check_path_list() {
             return wait("the field to take the keys again");
         }
         queue(text_step("x", path_is(folder + "x", "typing after the click")));
-        click(map_point(), false);  // leaves the field
+        leave_field();
         phase_ = 3;
         return wait("the events");
     }
@@ -102,7 +102,7 @@ Smoke::Verdict Smoke::check_path_tab() {
         }
         press(SDLK_TAB, SDL_SCANCODE_TAB,
               path_is((folder_ / "world.lmsnap").string(), "Tab"));
-        click(map_point(), false);  // leaves the field, so that keys are keys again
+        leave_field();  // so that keys are keys again
         phase_ = 1;
         return wait("the events");
     }

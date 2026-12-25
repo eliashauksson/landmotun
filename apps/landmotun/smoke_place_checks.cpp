@@ -233,6 +233,12 @@ ImVec2 Smoke::window_size() const {
     return {static_cast<float>(width), static_cast<float>(height)};
 }
 
+void Smoke::pin_middle() {
+    const lm::WorldPoint middle = lm::map_centre(f_->map.extent());
+    controls().pin = Pin{.spot = middle, .cell = *lm::cell_at(f_->map.extent(), middle)};
+    controls().show_numbers = true;
+}
+
 void Smoke::begin_sizes() {
     asked_window_ = start_window_ = window_size();
     window_size_ = 0;
@@ -294,6 +300,7 @@ std::optional<std::string> Smoke::crowded(std::span<const char* const> names) co
 Smoke::Verdict Smoke::check_groups_clear() {
     if (phase_ == 0) {
         begin_sizes();
+        pin_middle();
         phase_ = 1;
     }
     if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
@@ -301,7 +308,14 @@ Smoke::Verdict Smoke::check_groups_clear() {
     }
     if (window_size_ == window_sizes.size()) {
         end_expected_error();
-        return pass("at 1280 x 800, 1600 x 900 and 900 x 800");
+        controls().pin.reset();
+        controls().show_numbers = false;
+        return pass("at 1280 x 800, 1600 x 900 and 900 x 800, also of the card and the numbers");
+    }
+    // The message may lie over the card.
+    if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
+                                                "notice", "numbers", "panel", "card"})) {
+        return fail(*problem);
     }
     if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
                                                 "message", "notice"})) {
@@ -323,7 +337,9 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     ControlsState& state = controls();
     if (phase_ == 0) {
         begin_sizes();
+        pin_middle();
         panel_case_ = 0;
+        cards_shown_ = 0;
         for (const lm::ProcessSetting& setting : lm::process_settings()) {
             state.process_panel.all_of_group.insert(setting.group);
         }
@@ -335,7 +351,10 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     }
     if (window_size_ == window_sizes.size()) {
         end_expected_error();
-        return pass("four panels at three sizes, in 3D and in 2D");
+        state.pin.reset();
+        state.show_numbers = false;
+        return pass("four panels at three sizes, in 3D and in 2D, the card shown in " +
+                    std::to_string(cards_shown_) + " of 24");
     }
     const bool flat = views().mode == ViewMode::map_2d;
     const char* open = panel_name(panels[panel_case_]);
@@ -355,12 +374,36 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     if (!closes) {
         apart.push_back(open);
     }
+    // They give way where an open panel leaves too little room, the numbers first.
+    const bool narrow = window_size_ == narrow_size;
+    if (narrow && state.open_panel == Panel::help && (drawn("card") || drawn("numbers"))) {
+        return fail("the card or the numbers do not give way to the help");
+    }
+    if (!state.pin || (!narrow && !drawn("numbers"))) {
+        return fail("the pin or the numbers went");
+    }
+    if (drawn("numbers")) {
+        apart.push_back("numbers");
+    }
+    if (drawn("card")) {
+        ++cards_shown_;
+        apart.push_back("card");
+        for (const char* left : {"panel", "numbers"}) {
+            if (drawn(left) && rect(state.places.now.at("card"))
+                                   .Overlaps(rect(state.places.now.at(left)))) {
+                return fail(std::string("the card covers ") + left + " at " +
+                            size_text(window_size()));
+            }
+        }
+    } else if (window_size_ == 1 || closes) {
+        return fail("no card at " + size_text(window_size()) + " with " + open);
+    }
     std::optional<std::string> problem = crowded(apart);
     if (!problem) {
         problem = crowded(with_message);
     }
     if (!problem && !closes) {
-        const bool narrow_help = window_size_ == narrow_size && state.open_panel == Panel::help;
+        const bool narrow_help = narrow && state.open_panel == Panel::help;
         const bool over = rect(state.places.now.at("message"))
                               .Overlaps(rect(state.places.now.at(open)));
         if (over != narrow_help) {

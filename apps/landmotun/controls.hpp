@@ -1,14 +1,15 @@
-// The app's state, what its buttons do, and the settings panel: the view's numbers, a new
-// map's config, Generate, Save, Load, Browse (path_field.hpp), Export, the screenshot button
-// and the cell probe. What colours the ground, the rivers and the water are chosen at the top
+// The app's state, what its buttons do, and the old panel: the screenshot button, a new map's
+// config, Generate, Save, Load, Browse (path_field.hpp) and Export. What colours the ground, the rivers and the water are chosen at the top
 // left (colours.hpp). Play, step and the clock are in the bar (bar.hpp), outcomes in the
 // message above it (message_box.hpp), and the processes, uplift and rain, the 3D look and the
 // help in panels at the right (panels.hpp), beside the buttons that turn the view
-// (view_group.hpp). The terrain, water and file work is done by the same lm_sim and lm_io
+// (view_group.hpp). A click on the ground pins a card there (probe_card.hpp), and F3 shows the
+// technical numbers (numbers.hpp). The terrain, water and file work is done by the same lm_sim and lm_io
 // functions that lmcli calls, through lm_session where it runs on the worker thread.
 #pragma once
 
 #include <chrono>
+#include <deque>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -25,6 +26,7 @@
 #include "panels.hpp"
 #include "path_field.hpp"
 #include "places.hpp"
+#include "probe_card.hpp"
 #include "process_panel.hpp"
 #include "render/map_view.hpp"
 #include "run_controls.hpp"
@@ -59,11 +61,16 @@ struct ControlsState {
     bool status_is_error = false;
     bool status_is_work = false;  // it says what is under way: "generating..."
     std::chrono::steady_clock::time_point status_since;  // when it was set
+    // The last three outcomes, the newest at the back; without those that say what is under way.
+    std::deque<std::string> messages;
+    std::optional<Pin> pin;     // where the card is; of map
+    bool show_numbers = false;  // F3
     Places places;
     OtherStepSize other_step;
     // What colour_group (colours.hpp) drew last: the button's name and the legend's values.
     std::string colour_shown;
     std::vector<std::string> legend_shown;
+    std::string card_shown;      // all that probe_card drew last, as one text
     std::string corner_text;     // what corner_button (look_panel.hpp) drew last
     bool hidden = false;         // H: all controls but the corner's text and a problem's message
     bool list_was_open = false;  // at the end of the last frame, so that Esc closed it
@@ -111,8 +118,7 @@ void export_action(ControlsState& state);
 // and is loaded, once no map is being made; a failure is reported. Every frame.
 void take_picked_file(ControlsState& state);
 
-// Draws the panel, below the colour group and no lower than to the bar, and carries out its
-// buttons. pointer is the world point under the mouse, or nothing if the mouse is not over the
-// 2D map. Generate and Load are handed to the worker; apply_sim_update shows what they make.
-void controls_panel(ControlsState& state, const lm::MapRenderer& renderer, const ViewState& views,
-                    lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer);
+// Draws the panel, below the colour group or the numbers and no lower than to the bar, and
+// carries out its buttons. Generate and Load are handed to the worker; apply_sim_update shows
+// what they make.
+void controls_panel(ControlsState& state);

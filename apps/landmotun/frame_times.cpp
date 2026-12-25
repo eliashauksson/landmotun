@@ -242,7 +242,8 @@ void measure_turns(const lm::MapRenderer& map, const lm::MapData& data,
     }
 }
 
-// One step of the wheel, as the app does it, but no closer than this camera.
+// One step of the wheel, no closer than this camera. It zooms to the middle of the screen; the
+// app zooms to the spot under the mouse, and to the middle only over the sky.
 void turn_wheel(Stage& stage, const lm::OrbitCamera& closest) {
     lm::zoom_orbit(stage.camera(), {closest.distance_m, stage.camera().distance_m},
                    wheel_zoom_ratio);

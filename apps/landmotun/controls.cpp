@@ -14,7 +14,6 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
-#include "core/terrain_lod.hpp"
 #include "core/units.hpp"
 #include "io/config.hpp"
 #include "io/png.hpp"
@@ -25,10 +24,8 @@
 #include "render/gl_context.hpp"
 #include "session/failure.hpp"
 #include "sim/drainage.hpp"
-#include "sim/flow.hpp"
 #include "sim/geology.hpp"
 #include "sim/hillshade.hpp"
-#include "sim/uplift.hpp"
 
 namespace {
 
@@ -37,6 +34,8 @@ namespace fs = std::filesystem;
 // In font sizes.
 constexpr float path_width = 24.0f;
 constexpr float text_width = 30.0f;
+
+constexpr std::size_t messages_kept = 3;
 
 std::string save(const ControlsState& state) {
     const fs::path path = state.snapshot_path;
@@ -79,195 +78,6 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
                                          views.drawn.rivers == lm::Look::scenic));
     lm::write_png8(path, viewport.width, viewport.height, 3, pixels);
     return "screenshot " + path.string();
-}
-
-// A summary of the lakes.
-void lakes_line(const lm::MapData& map) {
-    if (map.lakes.cells == 0) {
-        ImGui::Text("no lakes");
-    } else {
-        ImGui::Text("lakes: %zu cells, %.4g km2, up to %.1f m deep", map.lakes.cells,
-                    map.lakes.area_m2 / 1e6, map.lakes.max_depth_m);
-    }
-}
-
-// What the 3D view draws the ground from: always two lines.
-void ground_lines(const ViewState& views, const lm::MapRenderer& renderer,
-                  lm::ViewportPx viewport) {
-    const lm::MapExtent& extent = renderer.extent();
-    lm::LodView lod = lm::lod_view(views.camera, extent,
-                                   lm::drawn_heights(renderer, views.exaggeration), viewport);
-    const int of_cells = lm::finest_level(lod, extent);
-    if (lod.top_level == 0) {
-        ImGui::Text("ground: every cell");
-    } else if (of_cells == 0) {
-        // Beyond it, vertices slide to the next level's, every second cell.
-        ImGui::Text("ground: every cell within %.4g km",
-                    lm::slide_start * lod.range0_m / 1000.0);
-    } else {
-        ImGui::Text("ground: every %d cells at its finest", 1 << of_cells);
-    }
-    if (!views.detail) {
-        ImGui::Text("cells only: detail is off");
-        return;
-    }
-    // The finest level that this view asks for.
-    lod.floor_level = lm::detail_finest_level(extent.dx);
-    const int wanted = lm::finest_level(lod, extent);
-    if (wanted >= 0) {
-        ImGui::Text(lod.floor_level == 0 ? "cells only: they are as fine as detail gets"
-                                         : "cells only at this distance");
-        return;
-    }
-    if (views.drawn.no_room_on_gpu) {
-        ImGui::Text("cells only: the GPU could not hold detail");
-        return;
-    }
-    // While tiles are missing, what is drawn nearest to the eye.
-    const lm::DetailStats& detail = views.drawn.detail;
-    const int shown = detail.settled() ? wanted : std::max(wanted, detail.near_level);
-    if (shown >= 0) {
-        ImGui::Text(detail.full() ? "cells only here: no room for detail in this view"
-                                  : "cells only, detail coming");
-        return;
-    }
-    const double spacing_m = std::ldexp(extent.dx, shown);
-    const int decimals = spacing_m < 1.0 ? 2 : spacing_m < 10.0 ? 1 : 0;
-    ImGui::Text("detail to %.*f m%s", decimals, spacing_m,
-                detail.settled() ? ", made up between the cells"
-                : detail.full()  ? " here: no room for more in this view"
-                                 : " here, more coming");
-}
-
-void info_section(const lm::MapRenderer& renderer, const lm::MapData& map, const ViewState& views,
-                  lm::ViewportPx viewport, bool& screenshot_requested) {
-    const lm::MapExtent& extent = renderer.extent();
-    const float fps = ImGui::GetIO().Framerate;  // averaged over recent frames
-    ImGui::Text("%.1f fps (%.2f ms per frame, vsync)", static_cast<double>(fps),
-                fps > 0.0f ? 1000.0 / static_cast<double>(fps) : 0.0);
-    ImGui::Text("%d x %d cells, dx %.6g m", extent.nx, extent.ny, extent.dx);
-    ImGui::Text("elevation %.1f to %.1f m", renderer.min_elevation_m(),
-                renderer.max_elevation_m());
-
-    if (ImGui::Button("Screenshot (F12)")) {
-        screenshot_requested = true;
-    }
-
-    if (views.mode == ViewMode::map_2d) {
-        ImGui::Text("%.4g m per pixel", views.flat.metres_per_pixel);
-        lakes_line(map);
-    } else {
-        const lm::OrbitCamera& camera = views.camera;
-        ImGui::Text("azimuth %.0f, elevation %.0f deg, distance %.4g km", camera.azimuth_deg,
-                    camera.elevation_deg, camera.distance_m / 1000.0);
-        ground_lines(views, renderer, viewport);
-    }
-}
-
-// How long the last step and its picture took.
-void times_line(const RunState& run) {
-    if (!run.last) {
-        ImGui::TextDisabled("step -");
-        return;
-    }
-    const LastPicture& last = *run.last;
-    ImGui::Text("step %.0f ms; picture: copy %.0f, water %.0f, detail %.0f (%zu tiles), "
-                "upload %.0f ms",
-                1000.0 * last.step_s, 1000.0 * last.copy_s, 1000.0 * last.water_s,
-                1000.0 * last.detail_s, last.tiles, 1000.0 * last.upload_s);
-}
-
-// A probe line: a value to read, then every digit needed to give back the same
-// double, written as Python prints it, to compare with a script.
-void probe_value(const char* label, double shown, const char* unit, double exact,
-                 const char* exact_unit) {
-    ImGui::Text("%s %.6g %s  (%s%s)", label, shown, unit, lm::python_float(exact).c_str(),
-                exact_unit);
-}
-
-// The rock at the bedrock's surface under cell k, one probe line.
-void rock_line(const lm::World& world, std::size_t k) {
-    if (world.geology.uniform()) {
-        ImGui::Text("rock: uniform");
-        return;
-    }
-    const double factor = lm::rock_k_factor_at(world.bedrock, world.geology, k);
-    ImGui::Text("rock: %s, %.3g of k", lm::is_hard_rock(factor) ? "hard" : "soft", factor);
-}
-
-// The width of the valley floor that cell k belongs to, one probe line.
-void floor_line(const lm::World& world, std::size_t k) {
-    const double width = world.floor_width_m.empty() ? 0.0 : world.floor_width_m.values()[k];
-    if (width > 0.0) {
-        ImGui::Text("valley floor: %.0f m wide", width);
-    } else {
-        ImGui::Text("valley floor: none");
-    }
-}
-
-// Always the same lines, so the panel does not jump as the mouse moves.
-void probe_section(const lm::MapExtent& extent, const lm::MapData& map, ViewMode mode,
-                   std::optional<lm::WorldPoint> pointer) {
-    ImGui::SeparatorText("Probe");
-    std::optional<lm::CellIndex> cell;
-    if (pointer) {
-        cell = lm::cell_at(extent, *pointer);
-    }
-    if (!cell) {
-        ImGui::TextDisabled(mode == ViewMode::map_2d ? "cell: pointer is not over the map"
-                                                     : "cell: the probe works in 2D only");
-        for (const char* label : {"x, y:", "elevation:", "bedrock + sediment:", "lake depth:",
-                                  "area:", "discharge:", "flow:", "uplift:", "rock:",
-                                  "valley floor:"}) {
-            ImGui::TextDisabled("%s", label);
-        }
-        return;
-    }
-    const int i = cell->i;
-    const int j = cell->j;
-    // The double fields, never the float32 textures.
-    const double z = map.elevation.at(i, j);
-    ImGui::Text("cell (%d, %d)", i, j);
-    ImGui::Text("x %.3f km, y %.3f km", pointer->x / 1000.0, pointer->y / 1000.0);
-    ImGui::Text("elevation %.2f m  (%s)", z, lm::python_float(z).c_str());
-    ImGui::Text("bedrock %.2f m + sediment %.4g m", map.world.bedrock.at(i, j),
-                map.world.sediment.at(i, j));
-
-    const bool sea = map.water->fill.sea.at(i, j) != 0;
-    const double depth = map.water->fill.lake_depth.at(i, j);
-    if (sea) {
-        ImGui::Text("lake depth: sea");
-    } else if (depth > 0.0) {
-        probe_value("lake depth", depth, "m", depth, "");
-    } else {
-        ImGui::Text("lake depth: none");
-    }
-    const double area = map.water->drainage.area_m2.at(i, j);
-    // The exact number is in m^2, as snapshots hold it.
-    probe_value("area", area / 1e6, "km2", area, " m2");
-    const double discharge = map.water->drainage.discharge_m3_s.at(i, j);
-    probe_value("discharge", discharge, "m3/s", discharge, "");
-
-    const lm::FlowDirection flow = lm::flow_direction(map.water->routing.receiver, i, j);
-    if (flow == lm::FlowDirection::none) {
-        // Only base-level cells are their own receivers.
-        ImGui::Text("flow: ends here (%s)", sea ? "sea" : "outlet");
-    } else {
-        ImGui::Text("flow: %s", lm::flow_direction_name(flow));
-    }
-
-    // The world's rate as this cell rises at it: CellRise given one year.
-    const lm::CellRise rate(map.world.forcing.uplift_m_per_yr, map.world.uplift_factor,
-                            map.water->fill);
-    const std::size_t k = map.elevation.index(i, j);
-    if (map.world.uplift_factor.empty()) {
-        ImGui::Text("uplift: %.6g m/yr (no map)", rate(k));
-    } else {
-        ImGui::Text("uplift: %.3g of the rate, %.6g m/yr", map.world.uplift_factor.at(i, j),
-                    rate(k));
-    }
-    rock_line(map.world, k);
-    floor_line(map.world, k);
 }
 
 void generate_row(ControlsState& state) {
@@ -322,6 +132,12 @@ void set_status(ControlsState& state, std::string text, StatusKind kind) {
     state.status_is_error = kind.is_error;
     state.status_is_work = kind.is_work;
     state.status_since = std::chrono::steady_clock::now();
+    if (!state.status.empty() && !kind.is_work) {
+        state.messages.push_back(state.status);
+        if (state.messages.size() > messages_kept) {
+            state.messages.pop_front();
+        }
+    }
 }
 
 }  // namespace
@@ -417,11 +233,12 @@ void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportP
     run_action(state, "Screenshot", [&] { return screenshot(state, views, viewport); });
 }
 
-void controls_panel(ControlsState& state, const lm::MapRenderer& renderer, const ViewState& views,
-                    lm::ViewportPx viewport, std::optional<lm::WorldPoint> pointer) {
+void controls_panel(ControlsState& state) {
     const ImGuiViewport* main_viewport = ImGui::GetMainViewport();
-    // Below the legend, which is as high as the button beside it or stands below that.
-    const float top = edge_below(state.places, "legend");
+    // Below the numbers, or the legend, which is as high as the button beside it or stands below
+    // that.
+    const float top =
+        edge_below(state.places, last_box(state.places, "numbers") ? "numbers" : "legend");
     ImGui::SetNextWindowPos(ImVec2(main_viewport->WorkPos.x + place_gap(), top));
     // It ends above the bar; it scrolls instead.
     const float height = edge_above(state.places, "bar") - top;
@@ -431,9 +248,9 @@ void controls_panel(ControlsState& state, const lm::MapRenderer& renderer, const
                      ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove)) {
         // Errors and paths can be long, and would widen the window.
         ImGui::PushTextWrapPos(ImGui::GetFontSize() * text_width);
-        info_section(renderer, state.map, views, viewport, state.screenshot_requested);
-        times_line(state.run);
-        probe_section(renderer.extent(), state.map, views.mode, pointer);
+        if (ImGui::Button("Screenshot (F12)")) {
+            state.screenshot_requested = true;
+        }
         // Not while a new map is made: Load replaces them when it is done.
         ImGui::BeginDisabled(state.run.status.busy);
         settings_section(state.settings);

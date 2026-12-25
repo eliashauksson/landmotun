@@ -83,8 +83,15 @@ bool begin_list(const char* id, const std::string& shown, float width);
 // whether it was pressed.
 bool close_button(Places& places, const char* name);
 
+// Two columns in the window being drawn: what, softly, and its value, which wraps at the
+// window's edge. The first is names_width font sizes wide. If begin_rows gives true, call
+// value_row for each and then end_rows.
+bool begin_rows(const char* id, float names_width);
+void value_row(const char* name, const std::string& value);
+void end_rows();
+
 // What lies over what, whichever was shown or clicked last: the old panel at the back, then
-// the panels at the right, the groups, the corner button, the message, and in front the open
+// the numbers, the pinned card, the panels at the right, the groups, the corner button, the message, and in front the open
 // lists. A new window gets its line in places.cpp. Call it once all windows of a frame are
 // built.
 void order_windows();

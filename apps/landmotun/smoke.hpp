@@ -12,9 +12,9 @@
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
 // smoke_checks.cpp, smoke_bar_checks.cpp, smoke_colour_checks.cpp, smoke_detail_checks.cpp,
-// smoke_file_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp and
-// smoke_view_checks.cpp; the engine and the events are in smoke.cpp. Each is called
-// once per frame, after the frame is drawn. It queues events, which are pushed
+// smoke_file_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp,
+// smoke_probe_checks.cpp and smoke_view_checks.cpp; the engine and the events are in smoke.cpp.
+// Each is called once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
 // function runs after the frame that handled it. A check ends passed, or failed
 // with a reason, or fails by name after check_timeout_s.
@@ -110,6 +110,8 @@ private:
     std::int64_t shown_steps() const;
     // The point of the map right of the panel, in window units.
     ImVec2 map_point() const;
+    // A point off the middle where 3D shows land when it shows the whole map.
+    ImVec2 land_point() const;
     // The cell under the 3D camera's target, and the filled height of a cell.
     lm::CellIndex target_cell() const;
     double filled_at(lm::CellIndex cell) const;
@@ -167,11 +169,15 @@ private:
     void begin_sizes();
     // Makes the window this large; what it waits for until the groups stand still in it.
     std::optional<Verdict> settle_at(ImVec2 wanted);
+    // Pins the card to the middle of the map, shows the numbers and closes the message.
+    void pin_middle();
     // What is wrong with these groups: one is missing, goes beyond the window or covers another.
     std::optional<std::string> crowded(std::span<const char* const> names) const;
     // Scrolls the panel with the wheel until the path field is in the window, then
     // puts path in it and queues a click on it; true once that is queued.
     bool click_path_field(const std::string& path);
+    // Queues a click on the map, which also pins the card there, and drops that pin.
+    void leave_field();
     // Fails, naming what was done, unless the path field holds expected.
     Seen path_is(std::string expected, const char* after);
     Step move_by(float dx, float dy, Seen seen = {});
@@ -185,6 +191,17 @@ private:
     void choose_colour(lm::GroundColour colour, Seen after);
     // Fails unless the ground is natural and the button says so.
     Seen natural_shown(std::string otherwise);
+    // Where the pointer is, in framebuffer pixels with y up, and the ground 3D draws there.
+    lm::vec2 pointer_pixel() const;
+    std::optional<lm::vec3> spot_under_pointer() const;
+    // Fails unless the pin is in the cell and drawn where the pointer is.
+    Seen pinned_at_pointer(const char* where);
+    // Fails unless the pin is still the one of kept_pin_.
+    Seen pin_kept(std::string otherwise);
+    // Queues what must leave the pin at this point: a drag and a click on a button.
+    void queue_not_pinning(ImVec2 pinned);
+    // Queues this many notches of the wheel; false if there is no ground under the mouse.
+    bool queue_notches(int count);
     // Whether the view shown is the fitted one.
     bool whole_map_shown(ViewMode mode) const;
     Seen pan_flat_by_seen_motion();
@@ -224,6 +241,13 @@ private:
     Verdict check_escape();
     Verdict check_list_in_front();
     Verdict check_hide();
+    Verdict check_numbers_key();
+    Verdict check_pin_2d();
+    Verdict check_pin_3d();
+    Verdict check_pin_behind_hill();
+    Verdict check_card_copy();
+    Verdict check_card_closes();
+    Verdict check_card_during_run();
     Verdict check_groups_clear();
     Verdict check_groups_clear_with_panel();
     Verdict check_one_panel();
@@ -244,6 +268,7 @@ private:
     Verdict check_key_v_to_3d();
     Verdict check_drag_3d();
     Verdict check_wheel_3d();
+    Verdict check_drag_after_wheel();
     Verdict check_closest_3d();
     Verdict check_detail_arrives();
     Verdict check_low_eye();
@@ -290,6 +315,7 @@ private:
     ImVec2 start_window_{0.0f, 0.0f};
     ImVec2 asked_window_{0.0f, 0.0f};
     std::size_t panel_case_ = 0;
+    int cards_shown_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;
     float button_width_ = 0.0f;
@@ -306,6 +332,11 @@ private:
     lm::View2D shadow_flat_;
     lm::OrbitCamera start_camera_;
     lm::OrbitCamera shadow_camera_;
+    std::optional<Pin> kept_pin_;
+    lm::vec3 spot_;  // under the mouse when the wheel began to turn
+    lm::vec2 spot_pixel_;
+    double over_ground_m_ = 0.0;
+    std::string kept_text_;
     // The edge drag.
     float edge_sign_ = 1.0f;
     int edge_moves_ = 0;

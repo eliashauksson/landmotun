@@ -1,8 +1,9 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
 // with an orbit camera, and has a bar (bar.hpp) to step it through time, a button for
 // what colours the ground with its legend (colours.hpp), panels (panels.hpp)
-// to change how it does, and an old panel (controls.hpp) to generate, probe, save, load,
-// export and take screenshots of it. The stepping
+// to change how it does, a card pinned to the ground by a click (probe_card.hpp), the technical
+// numbers (numbers.hpp), and an old panel (controls.hpp) to generate, save, load, export and
+// take screenshots of it. The stepping
 // runs on a worker thread (session/sim_thread.hpp). Start-up is in
 // app_window.hpp, keys and mouse in view_input.hpp.
 
@@ -14,7 +15,9 @@
 #include "io/config.hpp"
 #include "look_panel.hpp"
 #include "message_box.hpp"
+#include "numbers.hpp"
 #include "panels.hpp"
+#include "probe_card.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
@@ -67,12 +70,13 @@ constexpr const char* usage =
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
-    "H hides the controls; Esc closes a list, a message or a panel\n"
+    "H hides the controls; Esc closes a list, a message, the pinned card or a panel\n"
     "V switches between 2D and 3D; N turns north up; Home shows the whole map\n"
     "F12 saves a screenshot of the map or 3D view, without the controls\n"
-    "F1 opens and closes the settings help\n"
-    "2D: drag to pan, wheel to zoom, hover to probe\n"
-    "3D: drag to orbit, right-drag to pan, wheel to zoom\n";
+    "F1 opens and closes the settings help; F3 shows and hides technical numbers\n"
+    "Click the land to pin a card with its values; the wheel zooms to the mouse\n"
+    "2D: drag to pan\n"
+    "3D: drag to orbit, right-drag to pan\n";
 
 struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
@@ -144,14 +148,15 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     const lm::MapExtent shown = map.extent();
     if (apply_sim_update(controls, map, terrain)) {
         seat_target(views, controls.map);
+        drags.wheel.reset();
     }
     take_picked_file(controls);
     handle_keys(controls, views, map, frame.viewport, typed);
-    const std::optional<lm::WorldPoint> pointer =
-        handle_view_input(views, drags, controls, map, frame);
+    handle_view_input(views, drags, controls, map, frame);
     if (!controls.hidden) {
         colour_group(controls, map, views);
-        controls_panel(controls, map, views, frame.viewport, pointer);
+        numbers(controls, views, map, frame.viewport);
+        controls_panel(controls);
         bar(controls);
         top_buttons(controls);
         view_group(controls, views, map, frame.viewport);
@@ -164,8 +169,10 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     if (!same_grid(shown, map.extent())) {
         views.flat = lm::fit_view(map.extent(), frame.viewport);
         views.camera_fitted = false;
+        controls.pin.reset();
     }
     update_camera(views, controls.map, map, frame.viewport);
+    probe_card(controls, views, map, frame);
     corner_button(controls, views);
     controls.list_was_open = ImGui::IsPopupOpen(
         "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);

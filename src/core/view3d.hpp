@@ -8,6 +8,8 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <optional>
 
 #include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
@@ -381,6 +383,8 @@ struct OrbitCamera {
     double azimuth_deg = 0.0;
     double elevation_deg = 35.0;
     double distance_m = 1.0;  // eye to target, > 0
+
+    bool operator==(const OrbitCamera&) const = default;
 };
 
 inline constexpr double orbit_fovy_deg = 45.0;  // full vertical field of view
@@ -452,6 +456,45 @@ OrbitLimits orbit_limits(const MapExtent& map, HeightRange heights, double aspec
 // cannot move further beyond. Throws std::invalid_argument unless factor is
 // finite and positive.
 void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor);
+
+// The direction from the eye through a place on the screen, in pixels from the lower left
+// corner (y up), a unit vector.
+vec3 pixel_ray(const OrbitCamera& camera, ViewportPx viewport, double px, double py);
+
+// Where on the screen a world point is drawn; nothing for one that is not in front of the eye.
+std::optional<vec2> pixel_of(const OrbitCamera& camera, ViewportPx viewport, vec3 point);
+
+// The drawn height at a place, for this distance from the eye.
+using DrawnGround = std::function<double(WorldPoint, double distance_m)>;
+
+// THE PICK: the first point where the ray from the eye goes from above the drawn ground to on
+// or below it, inside map (the app gives shown_extent, less the half cell at its edge that 3D
+// does not draw). ground must lie within heights (the app: map_level_bound, detail/tile.hpp,
+// times the exaggeration). A step is 1 % of the distance from the eye, at least 1 m and at
+// most half a cell, and the last one is halved until it is below 1 cm. So a ray that only
+// grazes a crest can pass it and end on the ground behind. Nothing if the ray leaves the map
+// or heights first, or if the eye is on or under the ground.
+std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, double px,
+                                double py, const MapExtent& map, HeightRange heights,
+                                const DrawnGround& ground);
+
+// Slides the target along the line of sight to this depth from the eye. The eye and the
+// direction stay, so the picture does too. Throws std::invalid_argument unless depth_m is
+// finite and above 0.
+void set_target_depth(OrbitCamera& camera, double depth_m);
+
+// The deepest target that lifts the eye no further (eye_lift, whose clearance grows with the
+// target's distance), or its present depth if that is deeper.
+double deepest_target(const OrbitCamera& camera, double ground_under_eye_m);
+
+// THE ZOOM about a spot in front of the eye, as zoom_about does in 2D. The limits hold for the
+// distance to the target, which can be much nearer than the spot, so the target first slides to
+// the spot's depth, but no nearer than now and no deeper than deepest_m. Then the eye and the
+// target move on straight lines to the spot by the same factor, within limits as in zoom_orbit:
+// no direction changes, so the spot stays at its pixel. The target's height moves too. Throws
+// std::invalid_argument unless factor is finite and positive.
+void zoom_orbit_about(OrbitCamera& camera, OrbitLimits limits, double factor, vec3 spot,
+                      double deepest_m);
 
 // Turns the camera for a mouse drag of (dx_px, dy_px) pixels, y up, so that
 // the near side of the map follows the mouse. The viewport's width turns the

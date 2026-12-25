@@ -30,18 +30,52 @@ std::optional<PixelPoint> mouse_pixel(const FrameSize& frame) {
                           static_cast<double>(mouse.y) * frame.pixels_per_unit_y};
 }
 
-// Whether a drag with button moves the view this frame. It starts on the map,
-// not on a panel, and then carries on wherever the mouse goes. Also false on the
-// first frame, whose movement came before the button went down.
-bool update_drag(bool& dragging, ImGuiMouseButton button) {
-    const bool pressed = ImGui::IsMouseClicked(button);
-    if (pressed && !ImGui::GetIO().WantCaptureMouse) {
-        dragging = true;
+// What a press came to in this frame.
+struct Followed {
+    // How far a drag moves the view, in framebuffer pixels with y up.
+    double dx = 0.0;
+    double dy = 0.0;
+    bool clicked = false;
+
+    bool dragged() const { return dx != 0.0 || dy != 0.0; }
+};
+
+// A press counts if it starts on the map, not on a panel, and then wherever the mouse goes. The
+// view stands still until the mouse has moved by drag_starts_px, and then follows all of the
+// movement since the press.
+Followed follow(Press& press, ImGuiMouseButton button, const FrameSize& frame) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsMouseClicked(button) && !io.WantCaptureMouse && ImGui::IsMousePosValid()) {
+        press = {.down = true, .moved = false, .followed = io.MousePos};
     }
+    if (!press.down) {
+        return {};
+    }
+    Followed result;
     if (!ImGui::IsMouseDown(button)) {
-        dragging = false;
+        press.down = false;
+        result.clicked = !press.moved;
+        return result;
     }
-    return dragging && !pressed;
+    if (!ImGui::IsMousePosValid()) {
+        return result;
+    }
+    const float dx = io.MousePos.x - press.followed.x;
+    const float dy = io.MousePos.y - press.followed.y;
+    press.moved = press.moved || std::hypot(dx, dy) >= drag_starts_px;
+    if (press.moved) {
+        press.followed = io.MousePos;
+        result.dx = static_cast<double>(dx) * frame.pixels_per_unit_x;
+        result.dy = -static_cast<double>(dy) * frame.pixels_per_unit_y;
+    }
+    return result;
+}
+
+// Pins the card to a place; one beside the map changes nothing.
+void pin(ControlsState& state, const lm::MapExtent& extent, lm::WorldPoint spot) {
+    if (const std::optional<lm::CellIndex> cell = lm::cell_at(extent, spot)) {
+        state.pin = Pin{.spot = spot, .cell = *cell};
+    }
 }
 
 bool pressed_outside_text(ImGuiKey key) {
@@ -49,12 +83,17 @@ bool pressed_outside_text(ImGuiKey key) {
 }
 
 // The mouse on the 2D map.
-void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const FrameSize& frame,
-                      bool& dragging) {
+void handle_map_input(lm::View2D& view, ControlsState& state, const lm::MapExtent& extent,
+                      const FrameSize& frame, Press& press) {
     const ImGuiIO& io = ImGui::GetIO();
-    if (update_drag(dragging, ImGuiMouseButton_Left)) {
-        lm::pan_by_pixels(view, static_cast<double>(io.MouseDelta.x) * frame.pixels_per_unit_x,
-                          -static_cast<double>(io.MouseDelta.y) * frame.pixels_per_unit_y);
+    const Followed left = follow(press, ImGuiMouseButton_Left, frame);
+    if (left.dragged()) {
+        lm::pan_by_pixels(view, left.dx, left.dy);
+    }
+    if (left.clicked && !state.hidden) {
+        if (const auto mouse = mouse_pixel(frame)) {
+            pin(state, extent, lm::pixel_to_world(view, frame.viewport, mouse->x, mouse->y));
+        }
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
         if (const auto mouse = mouse_pixel(frame)) {
@@ -64,25 +103,54 @@ void handle_map_input(lm::View2D& view, const lm::MapExtent& extent, const Frame
     }
 }
 
+// Zooms to the spot under the mouse, which stays at its pixel; where there is only sky, to the
+// camera's target.
+void turn_wheel(ViewState& views, const lm::MapData& data, const lm::MapRenderer& map,
+                const FrameSize& frame, float steps, std::optional<WheelSpot>& wheel) {
+    const std::optional<PixelPoint> mouse = mouse_pixel(frame);
+    if (!mouse) {
+        return;
+    }
+    const ImVec2 at = ImGui::GetIO().MousePos;
+    if (!wheel || wheel->mouse.x != at.x || wheel->mouse.y != at.y ||
+        wheel->camera != seated_camera(views)) {
+        wheel = WheelSpot{.spot = spot_at(views, data, map, frame.viewport, mouse->x, mouse->y),
+                          .mouse = at,
+                          .camera = {}};
+    }
+    zoom_view(views, data, map, frame.viewport,
+              std::pow(wheel_zoom_ratio, static_cast<double>(steps)), wheel->spot);
+    wheel->camera = seated_camera(views);
+}
+
 // The mouse on the 3D view.
-void handle_orbit_input(ViewState& views, const ControlsState& state,
-                        const lm::MapRenderer& map, const FrameSize& frame, ViewDrags& drags) {
+void handle_orbit_input(ViewState& views, ControlsState& state, const lm::MapRenderer& map,
+                        const FrameSize& frame, ViewDrags& drags) {
     const lm::ViewportPx viewport = frame.viewport;
     const ImGuiIO& io = ImGui::GetIO();
-    // In framebuffer pixels, y up.
-    const double dx = static_cast<double>(io.MouseDelta.x) * frame.pixels_per_unit_x;
-    const double dy = -static_cast<double>(io.MouseDelta.y) * frame.pixels_per_unit_y;
-    if (update_drag(drags.orbit, ImGuiMouseButton_Left)) {
-        lm::orbit_by_pixels(views.camera, viewport, dx, dy);
+    const Followed left = follow(drags.orbit, ImGuiMouseButton_Left, frame);
+    const Followed right = follow(drags.pan, ImGuiMouseButton_Right, frame);
+    if (left.dragged() || right.dragged()) {
+        anchor_target(views, state.map, map, viewport);
     }
-    if (update_drag(drags.pan, ImGuiMouseButton_Right)) {
+    if (left.dragged()) {
+        lm::orbit_by_pixels(views.camera, viewport, left.dx, left.dy);
+    }
+    if (right.dragged()) {
         lm::OrbitCamera panned = views.camera;
-        lm::pan_orbit(panned, lm::shown_extent(map.extent()), viewport, dx, dy);
+        lm::pan_orbit(panned, lm::shown_extent(map.extent()), viewport, right.dx, right.dy);
         move_camera(views, panned, state.map);
     }
+    if (left.clicked && !state.hidden) {
+        if (const auto mouse = mouse_pixel(frame)) {
+            if (const auto spot =
+                    spot_at(views, state.map, map, viewport, mouse->x, mouse->y)) {
+                pin(state, map.extent(), {spot->x, spot->y});
+            }
+        }
+    }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f) {
-        lm::zoom_orbit(views.camera, camera_limits(views, map, viewport),
-                       std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
+        turn_wheel(views, state.map, map, frame, io.MouseWheel, drags.wheel);
     }
 }
 
@@ -101,14 +169,16 @@ void handle_typed(ControlsState& state, const std::string& typed) {
     }
 }
 
-// Closes one thing: a list, which Dear ImGui has done by now, else the message, else the open
-// panel.
+// Closes one thing: a list, which Dear ImGui has done by now, else the message, else the pinned
+// card, else the open panel. A card that gives way to the panel (probe_card.hpp) comes after it.
 void handle_escape(ControlsState& state) {
     if (state.list_was_open) {
         return;
     }
     if (message_shown(state)) {
         close_message(state);
+    } else if (last_box(state.places, "card")) {
+        state.pin.reset();
     } else if (!state.hidden) {
         state.open_panel = Panel::none;
     }
@@ -161,7 +231,7 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
                     state.map, map, viewport);
     }
     if (pressed_outside_text(ImGuiKey_N)) {
-        north_up(views);
+        north_up(views, state.map, map, viewport);
     }
     if (pressed_outside_text(ImGuiKey_Home)) {
         whole_map(views, state.map, map, viewport);
@@ -169,33 +239,27 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     if (pressed_outside_text(ImGuiKey_F12)) {
         state.screenshot_requested = true;
     }
-    // F1 types nothing, so it also works from the help's search box.
+    // F1 and F3 type nothing, so they also work from the help's search box.
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
         // A number being typed counts, as when its field is left in any other way: its panel
         // sees that once more before the help takes its place.
         ImGui::ClearActiveID();
         state.help_wanted = true;
     }
+    if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
+        state.show_numbers = !state.show_numbers;
+    }
 }
 
-std::optional<lm::WorldPoint> handle_view_input(ViewState& views, ViewDrags& drags,
-                                                const ControlsState& state,
-                                                const lm::MapRenderer& map,
-                                                const FrameSize& frame) {
+void handle_view_input(ViewState& views, ViewDrags& drags, ControlsState& state,
+                       const lm::MapRenderer& map, const FrameSize& frame) {
     if (views.mode == ViewMode::map_2d) {
-        drags.orbit = false;
-        drags.pan = false;
-        handle_map_input(views.flat, map.extent(), frame, drags.flat);
-        // After the input, so the probe uses the view this frame is drawn with.
-        if (!ImGui::GetIO().WantCaptureMouse) {
-            if (const auto mouse = mouse_pixel(frame)) {
-                return lm::pixel_to_world(views.flat, frame.viewport, mouse->x, mouse->y);
-            }
-        }
-        return std::nullopt;
+        drags.orbit = {};
+        drags.pan = {};
+        handle_map_input(views.flat, state, map.extent(), frame, drags.flat);
+        return;
     }
-    drags.flat = false;
+    drags.flat = {};
     update_camera(views, state.map, map, frame.viewport);
     handle_orbit_input(views, state, map, frame, drags);
-    return std::nullopt;
 }

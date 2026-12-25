@@ -148,9 +148,31 @@ bool close_button(Places& places, const char* name) {
     return pressed;
 }
 
+bool begin_rows(const char* id, float names_width) {
+    if (!ImGui::BeginTable(id, 2)) {
+        return false;
+    }
+    ImGui::TableSetupColumn("name", ImGuiTableColumnFlags_WidthFixed, font_sizes(names_width));
+    ImGui::TableSetupColumn("value", ImGuiTableColumnFlags_WidthStretch);
+    return true;
+}
+
+void value_row(const char* name, const std::string& value) {
+    ImGui::TableNextRow();
+    ImGui::TableNextColumn();
+    ImGui::TextDisabled("%s", name);
+    ImGui::TableNextColumn();
+    ImGui::PushTextWrapPos(0.0f);  // at the column's edge
+    ImGui::TextUnformatted(value.c_str());
+    ImGui::PopTextWrapPos();
+}
+
+void end_rows() { ImGui::EndTable(); }
+
 void order_windows() {
-    constexpr std::array back_to_front{"Map",     "processes", "forcing", "help",
-                                       "look",    "bar",       "top",     "view",
+    constexpr std::array back_to_front{"Map",     "numbers",   "card",    "processes",
+                                       "forcing", "help",      "look",    "bar",
+                                       "top",     "view",
                                        "colours", "legend",    "notice",  "message",
                                        "##path matches"};
     for (const char* name : back_to_front) {

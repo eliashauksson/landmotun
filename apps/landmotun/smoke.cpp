@@ -76,6 +76,11 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a slider counts when let go", &Smoke::check_slider},
         {"what was typed or dragged is not lost", &Smoke::check_edits_kept},
         {"F1 while hidden", &Smoke::check_help_while_hidden},
+        {"a click pins the card in 2D", &Smoke::check_pin_2d},
+        {"copy exact values", &Smoke::check_card_copy},
+        {"Esc closes the card before the panel", &Smoke::check_card_closes},
+        {"the card follows a run", &Smoke::check_card_during_run},
+        {"F3 shows and hides the numbers", &Smoke::check_numbers_key},
         {"2D wheel zooms", &Smoke::check_wheel_2d},
         {"2D wheel zooms to the closest scale", &Smoke::check_closest_2d},
         {"2D drag pans", &Smoke::check_drag_2d},
@@ -86,7 +91,10 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"the groups keep clear", &Smoke::check_groups_clear},
         {"the groups keep clear with a panel open", &Smoke::check_groups_clear_with_panel},
         {"3D drag orbits", &Smoke::check_drag_3d},
-        {"3D wheel zooms", &Smoke::check_wheel_3d},
+        {"a click pins the card in 3D", &Smoke::check_pin_3d},
+        {"a pin behind a hill", &Smoke::check_pin_behind_hill},
+        {"3D wheel zooms to the mouse", &Smoke::check_wheel_3d},
+        {"a drag after the wheel", &Smoke::check_drag_after_wheel},
         {"3D wheel zooms to the closest distance", &Smoke::check_closest_3d},
         {"detail reaches the finest level", &Smoke::check_detail_arrives},
         {"the eye stays above the ground", &Smoke::check_low_eye},
@@ -390,6 +398,13 @@ bool Smoke::click_path_field(const std::string& path) {
     queue(move_to({std::floor(centre.x), std::floor(0.5f * (top + bottom))}, true));
     queue(wheel_step(centre.y > top + margin ? -1.0f : 1.0f, {}));
     return false;
+}
+
+void Smoke::leave_field() {
+    click(map_point(), false, [this]() -> std::optional<std::string> {
+        controls().pin.reset();
+        return std::nullopt;
+    });
 }
 
 Smoke::Seen Smoke::path_is(std::string expected, const char* after) {

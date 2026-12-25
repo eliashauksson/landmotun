@@ -265,7 +265,8 @@ constexpr std::array table = {
                 "needle's red half points north. The 2D map always has north up."},
     SettingHelp{"view", "2D and 3D", "", control,
                 "Both views show the same place at the same size. Drag to move the 2D map or to "
-                "turn the 3D view, which a right drag moves. The wheel zooms in both."},
+                "turn the 3D view, which a right drag moves. The wheel zooms to the mouse in "
+                "both."},
     SettingHelp{"view", "whole map", "", control,
                 "Shows all of the map in the window. In 3D this also turns north up. The Home "
                 "key does the same."},
@@ -334,6 +335,19 @@ constexpr std::array table = {
                 "Switch them off in 2D to see the ground beneath. The colours of the heights "
                 "then start at the lowest ground instead of sea level. The 3D view always "
                 "shows sea and lakes."},
+    SettingHelp{"view", "card", "", control,
+                "What the simulation holds in one cell. Click the land to pin the card there, in "
+                "2D or 3D, and click elsewhere to move it. It follows a run. Esc or its x closes "
+                "it. A ring without its red dot means that a hill hides the spot.",
+                "pinned card"},
+    SettingHelp{"view", "copy exact values", "", control,
+                "Copies every value of this cell, with all digits, to paste into a text or a "
+                "script."},
+    SettingHelp{"view", "numbers", "", control,
+                "How fast the app draws, how finely it draws the ground, how long steps and "
+                "pictures take, the map's size and the last three messages. The F3 key shows and "
+                "hides them. They give way where there is no room.",
+                "technical numbers"},
 
     SettingHelp{"run", "play", "", control,
                 "Starts or pauses play. Steps follow one another at the chosen pace. When you "
