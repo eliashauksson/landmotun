@@ -307,6 +307,9 @@ inline constexpr double sand_full_m = 1.0;
 inline double sand_share(double sediment_m) {
     return std::clamp(sediment_m / sand_full_m, 0.0, 1.0);
 }
+// GRAVEL TINT. Over the sediment's, dry land turns to this pale grey by each mesh vertex's share of
+// gravel, which THE GRAVEL in detail/ground.hpp defines for the tiles and for the cells.
+inline constexpr std::array<double, 3> gravel_colour = {0.80, 0.78, 0.74};
 
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with

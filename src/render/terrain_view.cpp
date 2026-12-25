@@ -1,5 +1,6 @@
 #include "render/terrain_view.hpp"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -24,6 +26,9 @@ namespace {
 constexpr int tiles_across = 64;
 static_assert(tiles_across * tiles_across == detail_cache_tiles);
 constexpr int tile_side = patch_quads + 1;  // vertices
+// Of the tile textures A, B and C.
+constexpr std::array<GLenum, 3> tile_formats = {GL_RGBA32F, GL_RGBA32F, GL_R8};
+constexpr GLsizei tile_texture_count = static_cast<GLsizei>(tile_formats.size());
 
 // The sky overhead; at the horizon it is sky_horizon_colour.
 constexpr float zenith_colour[3] = {0.33f, 0.52f, 0.78f};
@@ -50,6 +55,7 @@ void set_look(GLuint program) {
     set("u_all_rock_cos", all_rock_cos);
     set_vec3(program, "u_sand_colour", colour(sand_colour));
     set("u_sand_full", sand_full_m);
+    set_vec3(program, "u_gravel_colour", colour(gravel_colour));
     glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
     glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
     glProgramUniform1i(program, uniform("u_river_line_parts"), river_line_parts);
@@ -125,7 +131,7 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir, int ti
 }
 
 TerrainRenderer::~TerrainRenderer() {
-    glDeleteTextures(2, tile_textures_);  // zeros are ignored
+    glDeleteTextures(tile_texture_count, tile_textures_);  // zeros are ignored
     glDeleteVertexArrays(1, &vao_);
     glDeleteBuffers(1, &patch_buffer_);
     glDeleteBuffers(1, &index_buffer_);
@@ -133,14 +139,17 @@ TerrainRenderer::~TerrainRenderer() {
 
 bool TerrainRenderer::room_for_tiles(const MapRenderer& map) {
     return map.water_texture() != 0 && map.sediment_texture() != 0 &&
+           map.gravel_texture() != 0 &&
            (tile_textures_[0] != 0 || (!no_room_for_tiles_ && make_tile_textures()));
 }
 
 bool TerrainRenderer::make_tile_textures() {
     clear_gl_errors();
-    glCreateTextures(GL_TEXTURE_2D, 2, tile_textures_);
-    for (const GLuint texture : tile_textures_) {
-        glTextureStorage2D(texture, 1, GL_RGBA32F, tiles_across * tile_side,
+    static_assert(tile_formats.size() == std::extent_v<decltype(tile_textures_)>);
+    glCreateTextures(GL_TEXTURE_2D, tile_texture_count, tile_textures_);
+    for (std::size_t k = 0; k < tile_formats.size(); ++k) {
+        const GLuint texture = tile_textures_[k];
+        glTextureStorage2D(texture, 1, tile_formats[k], tiles_across * tile_side,
                            tiles_across * tile_side);
         // Without mipmaps a texture needs both filters set (map_view.cpp).
         glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -148,8 +157,8 @@ bool TerrainRenderer::make_tile_textures() {
     }
     const GLenum error = glGetError();
     if (error != GL_NO_ERROR) {
-        glDeleteTextures(2, tile_textures_);
-        tile_textures_[0] = tile_textures_[1] = 0;
+        glDeleteTextures(tile_texture_count, tile_textures_);
+        std::ranges::fill(tile_textures_, 0u);
         clear_gl_errors();
         no_room_for_tiles_ = true;
     }
@@ -162,21 +171,26 @@ void TerrainRenderer::upload_tile(int slot, const Tile& tile) {
         return Texel{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b),
                      static_cast<float>(a)};
     };
-    std::array<std::vector<Texel>, 2> texels;
-    for (std::vector<Texel>& one : texels) {
-        one.reserve(tile.vertices.size());
-    }
+    std::vector<Texel> a;
+    std::vector<Texel> b;
+    std::vector<float> c;
+    a.reserve(tile.vertices.size());
+    b.reserve(tile.vertices.size());
+    c.reserve(tile.vertices.size());
     for (const TileVertex& vertex : tile.vertices) {
         const TileValues& own = vertex.own;
-        texels[0].push_back(texel(own.ground_m, own.level_m, own.water_depth_m, own.sand));
-        texels[1].push_back(
-            texel(own.slope_x, own.slope_y, vertex.next.slope_x, vertex.next.slope_y));
+        a.push_back(texel(own.ground_m, own.level_m, own.water_depth_m, own.sand));
+        b.push_back(texel(own.slope_x, own.slope_y, vertex.next.slope_x, vertex.next.slope_y));
+        c.push_back(static_cast<float>(own.gravel));
     }
-    for (std::size_t k = 0; k < 2; ++k) {
-        glTextureSubImage2D(tile_textures_[k], 0, slot % tiles_across * tile_side,
-                            slot / tiles_across * tile_side, tile_side, tile_side, GL_RGBA,
-                            GL_FLOAT, texels[k].data());
-    }
+    const auto copy = [slot](GLuint texture, GLenum format, const void* texels_of_tile) {
+        glTextureSubImage2D(texture, 0, slot % tiles_across * tile_side,
+                            slot / tiles_across * tile_side, tile_side, tile_side, format,
+                            GL_FLOAT, texels_of_tile);
+    };
+    copy(tile_textures_[0], GL_RGBA, a.data());
+    copy(tile_textures_[1], GL_RGBA, b.data());
+    copy(tile_textures_[2], GL_RED, c.data());
 }
 
 void TerrainRenderer::adopt(const MapRenderer& map, TileCache&& filled,
@@ -270,6 +284,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
                        land_height > 0.0 ? static_cast<float>(1.0 / land_height) : 0.0f);
     glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);
     glProgramUniform1i(program, uniform("u_has_sediment"), map.sediment_texture() != 0 ? 1 : 0);
+    glProgramUniform1i(program, uniform("u_has_gravel"), map.gravel_texture() != 0 ? 1 : 0);
     // Rivers only: the log of the drainage area is drawn in 2D alone.
     // The flow texture is made only with the area texture.
     const bool rivers = map.overlay() == Overlay::rivers && map.flow_texture() != 0;
@@ -328,6 +343,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glBindTextureUnit(4, map.sediment_texture());
     glBindTextureUnit(5, tile_textures_[0]);
     glBindTextureUnit(6, tile_textures_[1]);
+    glBindTextureUnit(7, tile_textures_[2]);
+    glBindTextureUnit(8, map.gravel_texture());
     glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
                             static_cast<GLsizei>(drawn_.size()));
     glBindVertexArray(0);

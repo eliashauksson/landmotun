@@ -135,6 +135,12 @@ DetailSource detail_source(const World& world, const Field2D<double>& ground,
     source.receiver = &water.routing.receiver;
     source.area_m2 = &water.drainage.area_m2;
     source.discharge_per_m2 = water.discharge_per_m2();
+    if (!world.floor_width_m.empty()) {
+        if (!same_grid(ground, world.floor_width_m)) {
+            throw std::invalid_argument("detail_source: the floors are on a different grid");
+        }
+        source.floor_width_m = &world.floor_width_m;
+    }
     return source;
 }
 
@@ -293,6 +299,7 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
                  .level_m = level_m,
                  .water_depth_m = vertex_water_depth(window_.ground, window_.water, wi, wj, 1),
                  .sand = sand,
+                 .gravel = cell_gravel(source, k),
                  .slope_x = slopes.x,
                  .slope_y = slopes.y,
                  .side = wet ? 1.0 : has_level ? 0.0 : -1.0,
@@ -426,7 +433,8 @@ GroundPoint DetailGround::cells_mesh(double u, double v) const {
     return {.ground_m = square.mesh(&Cell::ground_m),
             .level_m = square.mesh(&Cell::level_m),
             .water_depth_m = square.mesh(&Cell::water_depth_m),
-            .sand = square.mesh(&Cell::sand)};
+            .sand = square.mesh(&Cell::sand),
+            .gravel = square.mesh(&Cell::gravel)};
 }
 
 double DetailGround::octave_at(const Octave& octave, double u, double v) {
@@ -467,7 +475,10 @@ double DetailGround::free_ground(double u, double v) const {
 }
 
 double DetailGround::channel_ground(double u, double v) const {
-    const ChannelPull pull = channels_.at(u, v);
+    return channel_ground(channels_.at(u, v), u, v);
+}
+
+double DetailGround::channel_ground(const ChannelPull& pull, double u, double v) const {
     if (pull.floor_m >= pull.cap_m) {
         return pull.cap_m;  // as everywhere inside a channel: the cut alone
     }
@@ -475,7 +486,7 @@ double DetailGround::channel_ground(double u, double v) const {
     const double free_m = with_octaves(smooth_m, u, v);
     double moved_m = free_m;
     if (pull.near) {
-        const double x = pull.beyond / channel_reach;
+        const double x = pull.x;
         const double smooth = smooth_step(x);
         const double f = smooth * smooth;
         const double even_m =
@@ -483,13 +494,35 @@ double DetailGround::channel_ground(double u, double v) const {
         const double noise_m = free_m - smooth_m;
         const double kept_m =
             mix(std::max(noise_m, std::min(pull.bed_m - even_m, 0.0)), noise_m, f);
-        moved_m =
-            even_m + kept_m * smooth_step(std::min(pull.beyond / channel_noise_reach, 1.0));
+        const auto noise_beyond = [](double distance) {
+            return smooth_step(std::min(distance / channel_noise_reach, 1.0));
+        };
+        moved_m = even_m + kept_m * std::max(noise_beyond(pull.beyond_floor),
+                                             floor_noise * noise_beyond(pull.beyond));
         if (const double wet = moved_side(u, v); wet > 0.0 && moved_m > free_m) {
             moved_m = mix(moved_m, free_m, smooth_step(std::min(wet / channel_water_fade, 1.0)));
         }
     }
     return std::min(std::max(moved_m, pull.floor_m), pull.cap_m);
+}
+
+double DetailGround::gravel(double u, double v) const {
+    return gravel(channels_.at(u, v), u, v);
+}
+
+double DetailGround::gravel(const ChannelPull& pull, double u, double v) const {
+    if (pull.gravel <= 0.0 || pull.beyond_floor >= gravel_edge) {
+        return 0.0;
+    }
+    double noise_m = 0.0;
+    for (std::size_t k = 0; k < std::min(octaves_.size(), std::size_t{gravel_octaves}); ++k) {
+        noise_m += octave_at(octaves_[k], u, v);
+    }
+    const double n = std::clamp(noise_m / (gravel_full_noise * dx_m_), -1.0, 1.0);
+    const double edge = 1.0 - smooth_step(pull.beyond_floor / gravel_edge);
+    const double out = (pull.across - gravel_patches * n - (1.0 - gravel_fade)) / gravel_fade;
+    const double fray = 1.0 - smooth_step(std::clamp(out, 0.0, 1.0));
+    return gravel_most * pull.gravel * edge * fray;
 }
 
 double DetailGround::water_level(double u, double v) const {
@@ -508,7 +541,8 @@ double DetailGround::water_level(double u, double v) const {
 GroundPoint DetailGround::at(double u, double v) const {
     const Square square = square_at(u, v);
     const double s = square.bilinear(&Cell::side);
-    double ground = channel_ground(u, v);
+    const ChannelPull pull = channels_.at(u, v);
+    double ground = channel_ground(pull, u, v);
     double depth = 0.0;
     double level = ground;
     if (s > -1.0) {
@@ -530,7 +564,8 @@ GroundPoint DetailGround::at(double u, double v) const {
     return {.ground_m = ground,
             .level_m = level,
             .water_depth_m = depth,
-            .sand = square.mesh(&Cell::sand)};
+            .sand = square.mesh(&Cell::sand),
+            .gravel = gravel(pull, u, v)};
 }
 
 GroundPoint cells_point(const DetailSource& source, double u, double v) {

@@ -38,11 +38,16 @@ uniform bool u_has_water;
 layout(binding = 4) uniform sampler2D u_sediment;
 uniform bool u_has_sediment;
 uniform float u_sand_full;  // metres (SEDIMENT TINT in src/core/view3d.hpp)
+// Each cell's share of the gravel tint, same layout. Bound only when u_has_gravel is true;
+// false means there is no texture, and then there is no gravel.
+layout(binding = 8) uniform sampler2D u_gravel;
+uniform bool u_has_gravel;
 
 // The tiles, one texel a vertex: ground, drawn level, water depth and sand in A, the
-// slopes on its own level and the next one's in B.
+// slopes on its own level and the next one's in B, and the gravel in C.
 layout(binding = 5) uniform sampler2D u_tiles_a;
 layout(binding = 6) uniform sampler2D u_tiles_b;
+layout(binding = 7) uniform sampler2D u_tiles_c;
 uniform int u_tiles_across;
 
 // Positions relative to the anchor to clip coordinates. The anchor is the
@@ -73,6 +78,7 @@ out float v_elevation;  // true elevation of the ground, metres
 out float v_water_depth;  // water where above 0; not a true depth (PatchVertex)
 out vec2 v_slope;       // true (dz/dx, dz/dy)
 out float v_sand;       // share of the sediment tint, 0 to 1
+out float v_gravel;     // share of the gravel tint, 0 to 1
 out vec3 v_position;    // as drawn, relative to the anchor, for the haze
 
 // texelFetch outside the texture is undefined, so callers clamp the cell.
@@ -126,6 +132,7 @@ struct Carried {
     float water_depth;
     vec2 slope;
     float sand;
+    float gravel;
 };
 
 // For vertex `vertex` of the mesh with this stride, at `cell`.
@@ -155,6 +162,7 @@ Carried carried_by(ivec2 vertex, ivec2 cell, int stride) {
     v.sand = u_has_sediment
                  ? clamp(texelFetch(u_sediment, cell, 0).r / u_sand_full, 0.0, 1.0)
                  : 0.0;
+    v.gravel = u_has_gravel ? texelFetch(u_gravel, cell, 0).r : 0.0;
     return v;
 }
 
@@ -176,13 +184,14 @@ Carried from_tile(ivec2 at, bool next_level) {
     ivec2 texel = ivec2(a_patch.w % u_tiles_across, a_patch.w / u_tiles_across) * side + at;
     vec4 a = texelFetch(u_tiles_a, texel, 0);
     vec4 b = texelFetch(u_tiles_b, texel, 0);
-    return Carried(a.x, a.y, a.z, next_level ? b.zw : b.xy, a.w);
+    float gravel = texelFetch(u_tiles_c, texel, 0).r;
+    return Carried(a.x, a.y, a.z, next_level ? b.zw : b.xy, a.w, gravel);
 }
 
 Carried mixed(Carried own, Carried next, float m) {
     return Carried(mix(own.elevation, next.elevation, m), mix(own.level, next.level, m),
                    mix(own.water_depth, next.water_depth, m), mix(own.slope, next.slope, m),
-                   mix(own.sand, next.sand, m));
+                   mix(own.sand, next.sand, m), mix(own.gravel, next.gravel, m));
 }
 
 // A vertex as drawn: its place in cells from the anchor, and what it carries.
@@ -261,6 +270,7 @@ void main() {
     v_water_depth = v.water_depth;
     v_slope = v.slope;
     v_sand = v.sand;
+    v_gravel = v.gravel;
     v_position = vec3(drawn.offset * u_dx, v.level * u_exaggeration);
     gl_Position = u_mvp * vec4(v_position, 1.0);
     vec2 from_south_west = v_position.xy - u_shown_south_west;

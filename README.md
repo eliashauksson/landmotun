@@ -67,7 +67,7 @@ build/release/bin/landmotun
 
 Drainage area normally separates river cells from hillsides. Wide floors can add neighbouring cells to a river. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material and deltas grow around river mouths. A rock ledger accounts for inputs and losses within a stated rounding limit.
 
-**Watch rivers build valley floors.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **on by default**. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
+**Watch rivers build valley floors.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **on by default**. Close up, the 3D view shows the floors and the gravel on them. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
 
 **Repeat a run.** The multithreaded C++20 engine implements its own noise, routing, erosion, diffusion and 3D maths. Results are independent of thread count. The app runs the simulation on a separate thread. Both programs use checksummed `.lmsnap` files, and independent Python implementations check the numerics.
 
@@ -253,7 +253,7 @@ For rivers to deposit material from hillsides as well as material they erode the
 
 ## Accuracy and limits
 
-For heights and sediment, read the cell probe or snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. Zooming in adds visual detail without increasing simulation resolution.
+For heights and sediment, read the cell probe or snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. With **Detail between cells** on, 3D shows every stored floor, even those narrower than a cell. In 2D you see only cells. In the default world (seed 1, 500 000 years), about nine in ten floors along rivers draining at least 10 km² are narrower than one 100 m cell. Zooming in adds visual detail without increasing simulation resolution.
 
 ### Choosing a cell size and time step
 
@@ -323,11 +323,9 @@ Two worlds improved. The benefit was larger at 50 m and disappeared at 200 m. On
 
 **Between cells.** The renderer fits a smooth surface near the cell heights. It follows simulated flow and adds noise whose roughness has no source. As drainage area increases through roughly 0.05 to 0.5 km², valleys increasingly follow straight links between cell centres. That leaves small valleys with just eight directions. Elsewhere the surface rounds off over about a cell.
 
-Drawn heights and shoreline shares below were measured before S57 with the previous default and haven’t been remeasured.
+A cell's mean drawn height needn't equal its simulated height. In today’s default world (seed 1, 500 000 years), at detail level −3 (points 12.5 m apart), the root-mean-square difference for dry cells without shoreline adjustments was 4.9 m. Extremes ranged from 48 m too low to 51 m too high. Ridges and deep valleys showed the largest differences. Valley floors cutting into steep slopes gave the lowest values. Beside land, water hides an artificially shallow bed that keeps flat land beside deep water looking flat. In the shoreline study, land still appeared up to about 3 m above surrounding dry cells (level −3, six seeds with an earlier default at 25 000, 50 000 and 100 000 years). In today’s default world (seed 1, 500 000 years), that rise was under 0.5 m.
 
-A cell's mean drawn height needn't equal its simulated height. After 100 000 years on the default map, the root-mean-square discrepancy was 3 m and the maximum 32 m (detail level −4, dry cells without shoreline adjustments). Ridges and deep valleys showed the largest differences. Beside land, water hides an artificially shallow bed that keeps flat land beside deep water looking flat. In the shoreline study, land still appeared up to about 3 m above surrounding dry cells (level −3, six seeds at 25 000, 50 000 and 100 000 years).
-
-**Shores.** Lakes and sea have level surfaces. Their shores follow the finer ground, with water extending at most half a cell beyond wet cells and land at most half a cell beyond dry cells. To enforce this the renderer raises or lowers terrain to water level. At level −4 on the default map it adjusted 8 % of dry shoreline cells at generation and 7 % after 100 000 years, by a few centimetres averaged over a cell.
+**Shores.** Lakes and sea have level surfaces. Their shores follow the finer ground, with water extending at most half a cell beyond wet cells and land at most half a cell beyond dry cells. To enforce this the renderer raises or lowers terrain to water level. In that same world at level −3, the renderer adjusted 8 % of dry shoreline cells by at most 3 cm averaged over a cell.
 
 Flat river mouths can show ragged coasts, small square-cornered islands and even a dry strip across the mouth. Where the renderer holds terrain at water level, noise shapes the shoreline. Lakes can look slightly smaller than their cells there and distant shores angular. On steep banks the water can stop short by less than one interval between drawn points.
 
@@ -339,7 +337,15 @@ Estimated width in metres is `7.2 × √Q` for mean discharge `Q` in m³/s. [Rea
 - **Scenic** uses the same width factor close up and up to 10× at a distance. It gives thin rivers a symbolic line of 1.5 to 3 pixels until the view exceeds 1.2 cells per pixel. Farther out even that line shrinks and can break up.
 - Both cap width at 3.6 cells (360 m for 100 m cells, reached in scenic at full enlargement from 25 m³/s). Width changes in steps between cells. The renderer paints water directly onto the terrain. The line has no water surface or depth of its own. A broad line can cover valley sides at their foot and obscure smaller rivers.
 
-With detail on, nearby rivers draining at least 1 km² get channels along smoothed lines on dry ground. Width and depth come from discharge. The surface generally follows the simulated bed downhill and blends back into the valley sides within about a third of a cell. The curves, channel cross section and adjacent valley shape are invented. The bed can rise at the low sill where a channel meets a lake or the sea. Distant views and views with detail off omit these channels.
+With detail on, nearby rivers draining at least 1 km² get channels along smoothed lines on dry ground. Discharge determines width and depth. The flat valley floor beside each channel matches the simulated bed height and stored floor width. Valley sides rise within 0.3 to 1 cell of its edge, farther out beside wide floors. Pale gravel patches appear where sediment occurs, fullest at 0.3 m or more.
+
+The simulation supplies the river’s course between cells, bed height, floor width and sediment amount. The renderer invents the curves, channel cross section, floor edges, valley slopes and gravel pattern. Along the river it shifts the floor gradually from side to side, so the river seldom runs down its middle.
+
+Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look a few metres too wide, more where another floor lies beside them. Floors cut bluffs into steep slopes, up to 66 m high in the default world. Each river has one channel, without braids. The bed can rise at the low sill where a channel meets a lake or the sea. At a distance or with detail off, gravel tint without patches replaces channels and floors, in proportion to each cell’s stored floor width (full from one cell). Beside floors about a cell wide or wider the tint can shift by a cell as you zoom, since close up the floor lies to one side of its river.
+
+![A river winds from side to side on a pale gravel floor about 125 m wide in a green valley.](docs/images/valley-floor.jpg)
+
+*The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with accurate river widths.*
 
 ### Older snapshots
 
@@ -368,7 +374,7 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 
 ### Drawing and playback speed
 
-**Moving the camera.** Detail takes 143 MB of graphics memory. After a jump the ground appears coarse first and the last tiles arrive after about a second. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
+**Moving the camera.** Detail takes 147 MB of graphics memory. After a jump the ground appears coarse first and the last tiles arrive after one to two seconds in low views close to the ground, sooner from above. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
 
 **Playing close to the ground.** The app rebuilds detail for every new simulation picture. This slows the run, reduces picture frequency and stalls the window longer per picture. If you move during that work, new areas initially look coarser. At a distance detail had no measurable cost. For maximum speed switch it off.
 
@@ -465,7 +471,7 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-**In progress — M4e, rivers that build plains and valley floors.** Six of eight steps are complete. S52 established the measures, S53 put hillside material into river loads, S54 added lake fans, S55 added gravel and S56 added valley floors. S57 enabled them and retuned the defaults. S58 will show floors and gravel in 3D. S59 reviews M4e.
+**In progress — M4e, rivers that build plains and valley floors.** Seven of eight steps are complete. S52 established the measures, S53 put hillside material into river loads, S54 added lake fans, S55 added gravel and S56 added valley floors. S57 enabled them and retuned the defaults. S58 shows floors and gravel in 3D. Only S59, the review of M4e, remains.
 
 **Completed work**
 

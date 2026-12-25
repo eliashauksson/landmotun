@@ -41,7 +41,7 @@ inline std::pair<double, double> span_of(int level, int index, int n) {
 inline bool same_vertex(const lm::PatchVertex& a, const lm::PatchVertex& b) {
     return a.cell == b.cell && a.elevation_m == b.elevation_m && a.level_m == b.level_m &&
            a.water_depth_m == b.water_depth_m && a.slope_x == b.slope_x &&
-           a.slope_y == b.slope_y && a.sand == b.sand;
+           a.slope_y == b.slope_y && a.sand == b.sand && a.gravel == b.gravel;
 }
 
 // The vertices a patch draws along the part of one of its sides that lies at cell

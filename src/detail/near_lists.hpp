@@ -14,16 +14,16 @@
 namespace lm {
 
 // Where a line is nearest to a point that is at (x, y) from its start: the part of the way along
-// it, 0 to 1, and the square of the distance.
+// it, 0 to 1, the way from there to the point, and the square of its length.
 struct Nearest {
     double t;
+    vec2 off;
     double distance_squared;
 };
 inline Nearest nearest_on(vec2 along, double per_length_squared, double x, double y) {
     const double t = std::clamp((x * along.x + y * along.y) * per_length_squared, 0.0, 1.0);
-    const double off_x = x - t * along.x;
-    const double off_y = y - t * along.y;
-    return {.t = t, .distance_squared = off_x * off_x + off_y * off_y};
+    const vec2 off{x - t * along.x, y - t * along.y};
+    return {.t = t, .off = off, .distance_squared = off.x * off.x + off.y * off.y};
 }
 
 // For each cell of a box the numbers of the items that can reach a point nearest to it, in

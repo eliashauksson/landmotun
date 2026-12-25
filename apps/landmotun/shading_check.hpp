@@ -12,13 +12,13 @@
 // (patch_vertex, which takes drawn_level, vertex_water_depth and mesh_normal on two
 // levels; tile_vertex below level 0) and shades that as terrain.frag does
 // (ramp_colour, sun_direction, river_paint, haze_amount). The fragment
-// shader's own steps that have no C++ copy (rock blend, light, the exaggerated
-// normal, the river and haze mixes, dFdxFine and dFdyFine) are written again here.
+// shader's own steps that have no C++ copy (the rock, sand and gravel blends, light, the
+// exaggerated normal, the river and haze mixes, dFdxFine and dFdyFine) are written again here.
 // (With dFdx and dFdy, which Intel Iris Xe takes as coarse, scenic rivers some 60 pixels
 // wide were off by up to 8 at their edges.)
 //
-// Not compared: the sky (sky.frag); the drawing without a water or sediment texture; the 2D
-// map's water, river, area, uplift, sediment and rock hardness colours; and the haze's branch
+// Not compared: the sky (sky.frag); the drawing without a water, sediment or gravel texture; the
+// 2D map's water, river, area, uplift, sediment and rock hardness colours; and the haze's branch
 // for ground within 2 m of the eye's height, which no picture can show to a byte, such ground
 // being near.
 #pragma once
