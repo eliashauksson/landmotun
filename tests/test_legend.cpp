@@ -22,6 +22,10 @@ TEST_CASE("the natural ground's legend has its heights in whole metres", "[sessi
     CHECK(lm::legend_of(lm::GroundColour::natural, input).labels == Labels{"-300 m", "1,235 m"});
     input.heights_m.low = -0.3;
     CHECK(lm::legend_of(lm::GroundColour::natural, input).labels.front() == "0 m");
+
+    // A map under the sea.
+    input = {.heights_m = {-300.0, -50.0}, .from_sea_level = true};
+    CHECK(lm::legend_of(lm::GroundColour::natural, input).labels == Labels{"0 m", "0 m"});
 }
 
 TEST_CASE("the drainage area's legend has the geometric mean in the middle",

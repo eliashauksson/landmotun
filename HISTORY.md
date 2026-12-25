@@ -1145,3 +1145,18 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Plan changes while building: the second round for hard rock's edge.
   - Fixes needed after merge (filled in later):
   - Not checked: a display with a scale other than 1; flicker of the drainage area on very large maps while the view turns.
+- UI 4b (the button for the ground's colour, and the legends; second half of the fourth step of the UI refactor): built 2026-12-25 on `step/ui4b-legends`, on top of UI 4a, not merged. 806 tests (803 before), passing in `debug`, `release` and `tsan`. No config key, snapshot field, simulation code or shader changed.
+  - **Built:** a button at the top left says what colours the ground and opens a list, the same in 2D and 3D: the five colours, rivers with the smallest one shown, sea and lakes. What cannot be chosen is grey and says why. Beside it a legend with values, its words made in `src/session/legend.*`. The rows for these in the old panel are gone; the panel stands below the group and cannot be moved.
+  - **Decided** (user, 2026-12-25): with the draft; nothing new.
+  - **Found:** Dear ImGui's logarithmic slider does not go below 0.001, so one in km² could not reach the smallest areas of a map with small cells. A value rounded to two digits can fall outside its range: one cell of 125 m became 16,000 m² and left out every river of one cell.
+  - **Written:** Codex wrote the README's passages and the interface texts for UI 4a and UI 4b (gpt-6.2-sol, 9,366 tokens); Claude rewrote the README's paragraph and most of the seven explanations. Claude wrote the plan, Conventions, `docs/images/README.md`, records and commit messages. `app-3d.jpg`, `overlay-uplift`, `overlay-sediment` and `overlay-hardness` retaken (the last three with the rivers now drawn over them), `overlay-3d.jpg` new.
+  - **By eye:** Claude looked at the button, the list and the legend in 2D and 3D, on a world with uniform rock and at 900 x 800, and at the README's pictures. The user has not looked yet.
+  - **Checks:** `--smoke` with 65 checks (62 before) in `debug` and `release`, `--check-shading`; no warnings, no data races. These runs also cover UI 4a's last fixes in `release` and `tsan`. After the reviews' points `debug` ran again from a clean checkout: 806 tests, 65 window checks. Broken on purpose: 14 rules after the build, 7 after `/simplify`, 4 after the code reviews, 2 after the `reviewer`: all caught.
+  - **Reviews:** a fresh reader before building, 20 points, with UI 4a. `/simplify` (two readings, 901 changed lines): 18 points, most of them taken. `/code-review medium`: no important issues. Codex (gpt-6.3-astra, 37,506 tokens): 8 points, 6 taken; the others are in the plan's Execute notes. `reviewer`: 6 points, all taken; only it found that Claude's fix after Codex's review had taken the power from the check of the grey box. Its fixes were not reviewed again.
+  - **Size:** `check_rivers_and_water` 73 lines, one script. No source file over 600 lines but `shading_reference.cpp` (619).
+  - Models: plan Opus 5.6, executor Opus 5.6/medium, reviewer Opus 5.6/high
+  - Time, estimated / actual: building 40 / 33 min, checks 60 / about 55 min, beside UI 4a's last checks and UI 5's build
+  - Review rounds before approval:
+  - Plan changes while building: small ones, none to a rule (Execute notes).
+  - Fixes needed after merge (filled in later):
+  - Not checked: a display with a scale other than 1; the reasons "this world has none" and "graphics card memory is full" by eye.

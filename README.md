@@ -128,10 +128,10 @@ These views show the same world at 500 000 years. The button at the top left cho
 | Rivers | Drainage area |
 |---|---|
 | ![Blue rivers over terrain colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
-| Blue lines mark rivers draining at least 1 km². | Purple marks one cell, yellow the largest rivers. |
+| Blue lines mark rivers draining at least 1 km². | Purple marks one cell (0.01 km²), yellow the largest rivers (340 km²). |
 | **Uplift** | **Sediment** |
 | ![Uplift fading from yellow inland to purple offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
-| Yellow is full uplift, purple zero. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
+| Yellow is the full uplift of 1 mm a year, purple zero. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
 | **Rock hardness** | **In 3D** |
 | ![Folded bands of hard and soft rock](docs/images/overlay-hardness.jpg) | ![3D landscape coloured by sediment with rivers and the sea over it](docs/images/overlay-3d.jpg) |
 | Yellow marks hard rock and purple soft rock at the top of the bedrock, even under sediment or water. | The same colours for sediment, with rivers and the sea over them. |
@@ -252,7 +252,7 @@ Copy the annotated [default TOML file](configs/default.toml) and edit it. Every 
 
 In `[erosion]`, `k` and `g` control how easily bedrock erodes and how much rivers deposit on land (Yuan et al. 2019). Sediment has its own `k_sediment` and `g_sediment`. Its default erodibility is 2.5 times the soft rock value. Both deposition coefficients default to 1.
 
-With erosion active and `channel_area_m2` positive, dry cells outside the outlets become river cells when their drainage area reaches that threshold. Only rivers cut there. Creep and landslides shape the remaining hillsides. Set the threshold to 0 to let all three processes act on the same dry cells. The app's **river threshold** only controls which rivers you see.
+With erosion active and `channel_area_m2` positive, dry cells outside the outlets become river cells when their drainage area reaches that threshold. Only rivers cut there. Creep and landslides shape the remaining hillsides. Set the threshold to 0 to let all three processes act on the same dry cells. The slider under **Rivers** in the app only controls which rivers you see.
 
 For rivers to deposit material from hillsides as well as material they erode themselves, use **a positive river threshold, at least one positive erodibility and at least one positive deposition coefficient**. These are also prerequisites for all three options below.
 

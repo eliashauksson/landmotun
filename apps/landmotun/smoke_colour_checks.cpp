@@ -128,17 +128,22 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     choose_colour(lm::GroundColour::natural, {});
 
+    press(SDLK_V, SDL_SCANCODE_V);
+    click_control(button);
+    click_control("colours/water", expect([this] {
+                      return views().mode == ViewMode::terrain_3d && f_->map.show_water();
+                  }, "the water's box is not grey in 3D"));
+    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    press(SDLK_V, SDL_SCANCODE_V);
     // Hidden in 2D, water shows in 3D, whose heights start at sea level.
     click_control(button);
     click_control("colours/water", water_is(false, "the water was not hidden for 3D"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     press(SDLK_V, SDL_SCANCODE_V);
-    click_control(button);
-    click_control("colours/water", expect([this] {
-                      return views().mode == ViewMode::terrain_3d && !f_->map.show_water() &&
-                             controls().legend_shown.front() == "0 m";
-                  }, "the water's box is not grey in 3D, or its legend does not start at 0 m"));
-    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+    queue_frame(expect([this] {
+        return views().mode == ViewMode::terrain_3d && !f_->map.show_water() &&
+               controls().legend_shown.front() == "0 m";
+    }, "the legend does not start at 0 m in 3D while 2D hides the water"));
     press(SDLK_V, SDL_SCANCODE_V);
     click_control(button);
     click_control("colours/water", water_is(true, "the water did not come back in 2D"));
