@@ -43,6 +43,13 @@ size are compared.
                    diagonal, of dry cells that each have lake cells of any depth on
                    both sides, at right angles to the line; its length is its cells
                    times their distance (S54)
+  valley width     how far apart the valley's sides are some metres above a river that
+                   drains WIDTH_AREAS_M2 and is dry land over 0 m: at right angles to the
+                   direction to the cell WIDTH_AHEAD steps down (or to its path's end), the
+                   distances to the first cell on each side that is that much above the
+                   river's ground, added. Looked at is the nearest cell at each whole number
+                   of cells, so the least it can read is two cells. Open where a side does
+                   not get there within WIDTH_FAR_M or the map (S60)
 
 What F reads where the floor is known (flat floor, straight walls of slope 0.15, 0.3
 and 0.6, medians over several directions, metres; S52). A cell's height is a mean, so
@@ -91,6 +98,10 @@ UNEVEN_AREA_M2 = 3e7
 MIN_STRETCHES = 10
 WIDE_M = 100.0
 DAM_M = 1000.0
+WIDTH_AREAS_M2 = (2e7, 3e8)
+WIDTH_AHEAD = 5
+WIDTH_FAR_M = 5000.0
+WIDTH_RISES_M = (20, 40, 80)
 FLOOR_BINS_KM2 = (10, 30, 100, 300, math.inf)
 LOW_BINS_KM2 = (1, *FLOOR_BINS_KM2)
 MIN_BIN_CELLS = 20
@@ -120,25 +131,32 @@ def first_reach(rise, distance, height: float) -> np.ndarray:
     return np.where(over.any(axis=1), reach, np.nan)
 
 
+def direction_down(snapshot, receiver, index, steps: int) -> tuple[np.ndarray, np.ndarray]:
+    """The direction, of length 1 along i and j, from each cell of `index` to the cell `steps`
+    steps down, or to its path's end. None of them may be base level."""
+    nx, down = snapshot.nx, index
+    for _ in range(steps):
+        down = receiver[down]
+    di = (down % nx - index % nx).astype(float)
+    dj = (down // nx - index // nx).astype(float)
+    # Never 0: a path does not come back to its start.
+    length = np.hypot(di, dj)
+    return di / length, dj / length
+
+
 def floor_widths(cells, index) -> tuple[np.ndarray, np.ndarray]:
     """For each river cell of `index`: whether it is in a valley, and its floor F in
     metres (NaN where a side does not rise twice FLOOR_RISE_M)."""
     snapshot, f, _, receiver, _, _ = cells
     nx, ny, dx = snapshot.nx, snapshot.ny, snapshot.dx_m
     ground = f["filled_m"].reshape(ny, nx)
-    down = index
-    for _ in range(AHEAD):
-        down = receiver[down]
-    di = (down % nx - index % nx).astype(float)
-    dj = (down // nx - index // nx).astype(float)
-    # Never 0: a path does not come back to its start.
-    length = np.hypot(di, dj)
+    di, dj = direction_down(snapshot, receiver, index, AHEAD)
     distance = np.arange(int(2.0 * FAR_M / dx) + 1) * 0.5 * dx
     heights = (FLOOR_RISE_M, 2.0 * FLOOR_RISE_M, WALL_M)
     reach = {}
     for side in (1.0, -1.0):
-        x = (index % nx)[:, None] - side * (dj / length)[:, None] * distance / dx
-        y = (index // nx)[:, None] + side * (di / length)[:, None] * distance / dx
+        x = (index % nx)[:, None] - side * dj[:, None] * distance / dx
+        y = (index // nx)[:, None] + side * di[:, None] * distance / dx
         inside = (x >= 0) & (x <= nx - 1) & (y >= 0) & (y <= ny - 1)
         i = np.clip(np.floor(x).astype(int), 0, nx - 2)
         j = np.clip(np.floor(y).astype(int), 0, ny - 2)
@@ -151,6 +169,37 @@ def floor_widths(cells, index) -> tuple[np.ndarray, np.ndarray]:
             reach[side, height] = first_reach(rise, distance, height)
     width, doubled, wall = (reach[1.0, h] + reach[-1.0, h] for h in heights)
     return ~np.isnan(wall), np.maximum(0.0, 2.0 * width - doubled)
+
+
+def valley_widths(cells) -> dict[int, tuple[float, float]]:
+    """For each of WIDTH_RISES_M: the median valley width in metres of the river cells that
+    are not open (NaN under MIN_BIN_CELLS of them), and the share in % that is open (NaN
+    without river cells)."""
+    snapshot, f, z, receiver, base, lake = cells
+    nx, ny, dx = snapshot.nx, snapshot.ny, snapshot.dx_m
+    area = f["drainage_area_m2"]
+    least, most = WIDTH_AREAS_M2
+    index = np.flatnonzero((area >= least) & (area <= most) & ~base & (z > 0.0) & ~lake)
+    di, dj = direction_down(snapshot, receiver, index, WIDTH_AHEAD)
+    distance = np.arange(1, int(WIDTH_FAR_M / dx) + 1)
+    rises = []
+    for side in (1, -1):
+        i = np.rint((index % nx)[:, None] - side * dj[:, None] * distance).astype(int)
+        j = np.rint((index // nx)[:, None] + side * di[:, None] * distance).astype(int)
+        inside = (i >= 0) & (i < nx) & (j >= 0) & (j < ny)
+        ground = z[np.clip(j, 0, ny - 1) * nx + np.clip(i, 0, nx - 1)]
+        # Beyond the map nothing rises.
+        rises.append(np.where(inside, ground - z[index][:, None], -math.inf))
+    result = {}
+    for up in WIDTH_RISES_M:
+        over = [rise >= up for rise in rises]
+        closed = over[0].any(axis=1) & over[1].any(axis=1)
+        width = sum(distance[np.argmax(side[closed], axis=1)] for side in over) * dx
+        result[up] = (
+            float(np.median(width)) if width.size >= MIN_BIN_CELLS else math.nan,
+            100.0 * float((~closed).mean()) if index.size else math.nan,
+        )
+    return result
 
 
 def stored_floors(cells, index) -> np.ndarray | None:

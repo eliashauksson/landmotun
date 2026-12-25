@@ -48,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accuracy_cells  # noqa: E402
 import lmio  # noqa: E402
 from landform import cells_of, sea_of  # noqa: E402
+from landform_coast import touching  # noqa: E402
 from study_accuracy import MYR, case_config  # noqa: E402
 from study_runs import (  # noqa: E402
     SEGMENTS,
@@ -124,23 +125,6 @@ def run_folder(out: Path, build: Build, seed: int, cells: int, years: int) -> Pa
 
 def long_run(out: Path, build: Build, cells: int) -> Path:
     return run_folder(out, build, 1, cells, 5 * MYR)
-
-
-def touching(index: np.ndarray, nx: int) -> list[np.ndarray]:
-    """The cells of `index` in groups that touch, corners too."""
-    left = set(index.tolist())
-    groups = []
-    while left:
-        group = [left.pop()]
-        for c in group:  # grows while it is read
-            i, j = c % nx, c // nx
-            for nb in ((j + dj) * nx + i + di for dj in (-1, 0, 1) for di in (-1, 0, 1)
-                       if 0 <= i + di < nx):  # fmt: skip
-                if nb in left:
-                    left.remove(nb)
-                    group.append(nb)
-        groups.append(np.array(group))
-    return groups
 
 
 def heaps(before: Path, after: Path) -> list[dict]:

@@ -198,3 +198,21 @@ Must not change: every test there is now, `check_valleys.py`'s cases included. N
 - Why our valleys are narrow (an open question of its own), and any judgement on the baseline beyond pass and fail.
 
 ## Execute notes
+
+**The `executor`'s deviations** (2026-12-25)
+1. It ran `study_sea.main()` as a whole on four tiny worlds of its own (64 and 128 cells a side) in a scratch folder, deleted since, to see all tables once. Nothing in `out/s57` or `out/sinking` was written.
+2. The rows on valley width also give the open share, in brackets.
+3. Two tests were made stronger: the 5 km limit is written out in the test, and the area in cases 7 and 8 comes from `coast_measures`.
+
+**After `/simplify`** (no figure changed: every measure compared on seven maps, the tables of "Done when" 2 word for word)
+1. The step that runs on from a snapshot is one function, `study_runs.run_on`, for `run_segments` and `high_sea_run`. It writes `part-<name>.lmsnap` first, so `part-h97.lmsnap` and the like in place of one `part-h.lmsnap`.
+2. `study_coast.touching` moved to `landform_coast.py`, for the arms and for `study_coast.py`.
+3. `study_valleys.py` has `checked_floors` and `judged_table`, which `study_sea.py` uses too, and `run_world` returns its folder. `study_plains.classify` can be called without a history.
+4. Marlborough's config is the default with its width changed (`replace_key`), not `case_config`, whose cells and step did not count.
+5. `valley_widths` has no case for a cell without a direction: a river cell that is not base level always has one (`direction_down`, shared with `floor_widths`).
+
+**After Codex's review** (nine findings, six held up)
+1. The crook is not read (NaN, "-" in the tables) where 200 m is not a whole number of cells. A new test, `check_cells`.
+2. The valley widths look at most 5 km far at every cell size; before, 5040 m at 120 m cells. At 50, 100 and 200 m nothing changes. A new case in test 13.
+3. With `--spread` the tables beside Marlborough hold all worlds of a cell size, the check's too.
+4. Tests 6, 9 and 10 are sharper: one row of land between the arms at 200 m cells, a sea that is lost only at 497 kyr, and a `t` log over the limit beside `h` logs under it.

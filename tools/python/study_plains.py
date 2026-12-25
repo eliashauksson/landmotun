@@ -139,8 +139,10 @@ def run_case(args, cells: int, segment_yr: int, seed: int | None = None) -> None
     run_segments(args.lmcli, folder, text, segment_yr, END_YR // segment_yr)
 
 
-def classify(cells, ever_lake: np.ndarray, ever_sea: np.ndarray) -> np.ndarray:
-    """Each cell of low ground's index into CLASSES, and -1 elsewhere."""
+def classify(cells, ever_lake: np.ndarray | bool = False,
+             ever_sea: np.ndarray | bool = False) -> np.ndarray:  # fmt: skip
+    """Each cell of low ground's index into CLASSES, and -1 elsewhere. Without ever_lake and
+    ever_sea nothing counts as ever a lake or sea."""
     _, f, _, _, _, lake = cells
     low = low_ground(cells)
     classes = np.where(low, CLASSES.index("rest"), -1)
