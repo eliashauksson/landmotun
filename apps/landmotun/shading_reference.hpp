@@ -23,22 +23,12 @@
 inline constexpr std::size_t branch_count = static_cast<std::size_t>(Branch::count);
 using Shows = std::bitset<branch_count>;  // what one pixel shows
 
-// The value of a cell on the scale of a ground colour other than natural, from its drainage
-// area, uplift factor, sediment thickness or k factor.
-double scale_value(lm::GroundColour ground, double of_cell, double cell_area_m2,
-                   double largest_area_m2);
-// The same of every cell of a scene whose ground has this colour.
-lm::Field2D<double> scale_values(const Scene& scene, lm::GroundColour ground);
-
 // What the 2D map should show with these layers at one pixel per cell: what is drawn over what
 // (shaders/map.frag; change both together).
 struct FlatPicture {
+    enum Shown { water, river, scale, natural, shown_count };
     std::vector<std::uint8_t> rgb;  // north-up, as MapRenderer::render_one_pixel_per_cell
-    // The cells that show each of the four cases.
-    std::size_t water = 0;
-    std::size_t rivers = 0;
-    std::size_t scale = 0;
-    std::size_t natural = 0;
+    std::array<std::size_t, shown_count> cells{};  // that show each of them
 };
 FlatPicture flat_picture(const Scene& scene, lm::Layers layers);
 
@@ -65,7 +55,6 @@ public:
         // Too close to where the ground's colour jumps to compare: between two cells of the
         // drainage area, or where a river turns from light to dark.
         bool on_jump = false;
-        bool on_hard_edge = false;  // where hard rock ends: a wider limit
         std::array<std::uint8_t, 3> rgb{};
         Shows shows;
     };

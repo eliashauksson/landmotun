@@ -319,10 +319,6 @@ Smoke::Verdict Smoke::check_corner_button() {
 // Over the whole map, so that the pictures hold more than one value of each scale. Without
 // rivers, whose colour changes with the ground's.
 Smoke::Verdict Smoke::check_ground_colours_3d() {
-    using lm::GroundColour;
-    constexpr std::array colours = {GroundColour::natural, GroundColour::area,
-                                    GroundColour::uplift, GroundColour::sediment,
-                                    GroundColour::hardness};
     lm::MapRenderer& map = f_->map;
     ControlsState& state = controls();
     if (phase_ == 0) {
@@ -341,7 +337,7 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
         if (run.playing || !run.idle || !views().drawn.detail.settled()) {
             return wait("the run to stand still and the tiles to settle");
         }
-        map.set_ground_colour(colours[screenshots_.size()]);
+        map.set_ground_colour(lm::ground_colours[screenshots_.size()]);
         state.screenshot_requested = true;  // as F12 does
         phase_ = 2;
         return wait("the screenshot");
@@ -361,7 +357,7 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
                     std::to_string(screenshots_.size()) + " give the same picture");
     }
     screenshots_.push_back(std::move(picture));
-    if (screenshots_.size() < colours.size()) {
+    if (screenshots_.size() < lm::ground_colours.size()) {
         phase_ = 1;
         return wait("the next colour");
     }

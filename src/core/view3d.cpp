@@ -341,8 +341,7 @@ double hard_share(double value, double change) {
 double value_change(const std::array<double, 4>& corners, vec2 within, vec2 across, vec2 up) {
     const vec2 slope{std::lerp(corners[1] - corners[0], corners[3] - corners[2], within.y),
                      std::lerp(corners[2] - corners[0], corners[3] - corners[1], within.x)};
-    return std::abs(slope.x * across.x + slope.y * across.y) +
-           std::abs(slope.x * up.x + slope.y * up.y);
+    return std::abs(dot(slope, across)) + std::abs(dot(slope, up));
 }
 
 double haze_amount(double distance_m, double height_a_m, double height_b_m) {

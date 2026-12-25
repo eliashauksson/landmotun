@@ -2,6 +2,7 @@
 // functions loaded (render/gl_context.hpp).
 #pragma once
 
+#include <array>
 #include <filesystem>
 
 namespace lm {
@@ -23,5 +24,9 @@ public:
 private:
     unsigned id_ = 0;
 };
+
+// Sets a program's uniform float or vec3. A program keeps its uniforms.
+void set_uniform(unsigned program, const char* name, double value);
+void set_uniform(unsigned program, const char* name, const std::array<double, 3>& value);
 
 }  // namespace lm

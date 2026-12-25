@@ -25,8 +25,8 @@
 //
 // If chosen, a colour scale of the drainage area, the uplift map, the sediment or the rock's
 // hardness takes the place of all these colours: THE GROUND'S COLOUR in src/core/view3d.hpp
-// (ground_value, hard_share and value_change) and THE RIVER'S COLOUR in src/core/colour_scales.hpp; change
-// both together.
+// (ground_value, hard_share and value_change) and THE RIVER'S COLOUR in
+// src/core/colour_scales.hpp; change both together.
 //
 // Distant ground fades into the sky's horizon colour. The rule is haze_amount in
 // src/core/view3d.hpp; change both together.
@@ -110,7 +110,7 @@ uniform float u_river_max_half_width_cells;
 uniform vec3 u_river_small_colour;
 uniform vec3 u_river_large_colour;
 
-// The 2D map's colour stops (src/io/preview.cpp and shaders/map.frag), here
+// The 2D map's colour stops, as in src/core/colour_scales.hpp and shaders/map.frag, here
 // from sea level to the map's highest point. Change all three together.
 const vec3 ramp[6] = vec3[6](
     vec3(0.20, 0.38, 0.24),   // dark green
@@ -281,36 +281,36 @@ void main() {
     vec2 across = dFdxFine(at);
     vec2 up = dFdyFine(at);
 
-    // The ground's value on the chosen scale; for hardness, hard rock's share of the pixel.
-    float ground = 0.0;
-    bool coloured = u_ground != 0;
-    if (u_ground == ground_area) {
-        ivec2 cell = clamp(u_anchor_cell + ivec2(floor(at + 0.5)), ivec2(0),
-                           textureSize(u_water, 0) - 1);
-        ground = scale_value(cell);
-        coloured = !(texelFetch(u_water, cell, 0).r < 0.0);
-    } else if (u_ground != 0) {
-        vec2 corner = floor(at);
-        vec2 within = at - corner;
-        ivec2 south_west = u_anchor_cell + ivec2(corner);
-        float sw = scale_value(south_west);
-        float se = scale_value(south_west + ivec2(1, 0));
-        float nw = scale_value(south_west + ivec2(0, 1));
-        float ne = scale_value(south_west + ivec2(1, 1));
-        ground = mix(mix(sw, se, within.x), mix(nw, ne, within.x), within.y);
-        if (u_ground == ground_hardness) {
-            vec2 slope = vec2(mix(se - sw, ne - nw, within.y), mix(nw - sw, ne - se, within.x));
-            float change = abs(dot(slope, across)) + abs(dot(slope, up));
-            ground = clamp((ground - 0.5) / max(change, 1e-6) + 0.5, 0.0, 1.0);
-        }
-    }
-
     const vec3 flat_normal = vec3(0.0, 0.0, 1.0);
     vec3 albedo = u_water_colour;
     vec3 normal = flat_normal;
     float light_share = 1.0;
     vec2 river = vec2(0.0);
+    // The ground's value on the chosen scale; for hardness, hard rock's share of the pixel.
+    float ground = 0.0;
     if (!(v_water_depth > 0.0)) {
+        bool coloured = u_ground != 0;
+        if (u_ground == ground_area) {
+            ivec2 cell = clamp(u_anchor_cell + ivec2(floor(at + 0.5)), ivec2(0),
+                               textureSize(u_water, 0) - 1);
+            ground = scale_value(cell);
+            coloured = !(texelFetch(u_water, cell, 0).r < 0.0);
+        } else if (u_ground != 0) {
+            vec2 corner = floor(at);
+            vec2 within = at - corner;
+            ivec2 south_west = u_anchor_cell + ivec2(corner);
+            float sw = scale_value(south_west);
+            float se = scale_value(south_west + ivec2(1, 0));
+            float nw = scale_value(south_west + ivec2(0, 1));
+            float ne = scale_value(south_west + ivec2(1, 1));
+            ground = mix(mix(sw, se, within.x), mix(nw, ne, within.x), within.y);
+            if (u_ground == ground_hardness) {
+                vec2 slope =
+                    vec2(mix(se - sw, ne - nw, within.y), mix(nw - sw, ne - se, within.x));
+                float change = abs(dot(slope, across)) + abs(dot(slope, up));
+                ground = clamp((ground - 0.5) / max(change, 1e-6) + 0.5, 0.0, 1.0);
+            }
+        }
         if (coloured) {
             albedo = u_ground == ground_hardness ? mix(area_ramp[0], area_ramp[5], ground)
                                                  : scale_colour(ground);
@@ -332,11 +332,12 @@ void main() {
     vec3 river_colour = mix(u_river_small_colour, u_river_large_colour, river.y);
     if (u_ground == ground_hardness) {
         river_colour = u_river_on_rock_colour;
-    } else if (u_ground == ground_uplift || u_ground == ground_sediment) {
+    } else if (u_ground != 0) {  // none is drawn over the drainage area
         river_colour =
             ground < u_river_colour_cut ? u_river_on_dark_colour : u_river_on_light_colour;
     }
     float light = lit(normal);
+    // A branch, so that no compiler rounds natural ground's light in another way.
     if (light_share < 1.0) {
         light = 1.0 - light_share + light_share * light;
     }

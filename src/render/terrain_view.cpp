@@ -38,55 +38,38 @@ void set_vec3(GLuint program, const char* name, vec3 v) {
                        static_cast<float>(v.y), static_cast<float>(v.z));
 }
 
-vec3 colour(const std::array<double, 3>& rgb) { return {rgb[0], rgb[1], rgb[2]}; }
-
 // The terrain shader's constants that are the same in every picture (LOOK and
 // RIVERS in core/view3d.hpp, SLIDING in core/terrain_lod.hpp).
 void set_look(GLuint program) {
     const auto uniform = [program](const char* name) {
         return glGetUniformLocation(program, name);
     };
-    const auto set = [&](const char* name, double v) {
-        glProgramUniform1f(program, uniform(name), static_cast<float>(v));
-    };
-    set("u_ambient", terrain_ambient);
-    set_vec3(program, "u_water_colour", colour(terrain_water_colour));
-    set("u_rock_starts_cos", rock_starts_cos);
-    set("u_all_rock_cos", all_rock_cos);
-    set_vec3(program, "u_sand_colour", colour(sand_colour));
-    set("u_sand_full", sand_full_m);
-    set_vec3(program, "u_gravel_colour", colour(gravel_colour));
+    set_uniform(program, "u_ambient", terrain_ambient);
+    set_uniform(program, "u_water_colour", terrain_water_colour);
+    set_uniform(program, "u_rock_starts_cos", rock_starts_cos);
+    set_uniform(program, "u_all_rock_cos", all_rock_cos);
+    set_uniform(program, "u_sand_colour", sand_colour);
+    set_uniform(program, "u_sand_full", sand_full_m);
+    set_uniform(program, "u_gravel_colour", gravel_colour);
     glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
     glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
     glProgramUniform1i(program, uniform("u_river_line_parts"), river_line_parts);
-    set("u_river_width_coefficient", river_width_coefficient_m);
-    set("u_river_width_exponent", river_width_exponent);
-    set("u_river_small_discharge", river_small_discharge_m3_s);
-    set("u_river_inverse_log_span",
-        1.0 / std::log(river_large_discharge_m3_s / river_small_discharge_m3_s));
-    set("u_river_true_width_pixel", river_true_width_pixel_m);
-    set("u_river_small_line_px", river_small_line_px);
-    set("u_river_large_line_px", river_large_line_px);
-    set("u_river_max_cells_per_pixel", river_max_cells_per_pixel);
-    set("u_river_max_half_width_cells", river_max_half_width_cells);
-    set_vec3(program, "u_river_small_colour", colour(river_small_colour));
-    set_vec3(program, "u_river_large_colour", colour(river_large_colour));
+    set_uniform(program, "u_river_width_coefficient", river_width_coefficient_m);
+    set_uniform(program, "u_river_width_exponent", river_width_exponent);
+    set_uniform(program, "u_river_small_discharge", river_small_discharge_m3_s);
+    set_uniform(program, "u_river_inverse_log_span",
+                1.0 / std::log(river_large_discharge_m3_s / river_small_discharge_m3_s));
+    set_uniform(program, "u_river_true_width_pixel", river_true_width_pixel_m);
+    set_uniform(program, "u_river_small_line_px", river_small_line_px);
+    set_uniform(program, "u_river_large_line_px", river_large_line_px);
+    set_uniform(program, "u_river_max_cells_per_pixel", river_max_cells_per_pixel);
+    set_uniform(program, "u_river_max_half_width_cells", river_max_half_width_cells);
+    set_uniform(program, "u_river_small_colour", river_small_colour);
+    set_uniform(program, "u_river_large_colour", river_large_colour);
     glProgramUniform1i(program, uniform("u_patch_quads"), patch_quads);
-    set("u_slide_start", slide_start);
-    set("u_slide_end", slide_end);
+    set_uniform(program, "u_slide_start", slide_start);
+    set_uniform(program, "u_slide_end", slide_end);
     glProgramUniform1i(program, uniform("u_tiles_across"), tiles_across);
-}
-
-// The layer that THE GROUND'S COLOUR reads, or 0 if there is none to read.
-GLuint ground_layer(const MapRenderer& map) {
-    switch (map.ground_colour()) {
-        case GroundColour::natural: return 0;
-        case GroundColour::area: return map.area_texture();
-        case GroundColour::uplift: return map.uplift_texture();
-        case GroundColour::sediment: return map.sediment_texture();
-        case GroundColour::hardness: return map.hardness_texture();
-    }
-    return 0;
 }
 
 constexpr int patch_indices = 6 * patch_quads * patch_quads;
@@ -139,7 +122,8 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir, int ti
     glEnableVertexArrayAttrib(vao_, 1);
     glVertexArrayAttribIFormat(vao_, 1, 1, GL_INT, offsetof(Instance, coarser));
     glVertexArrayAttribBinding(vao_, 1, 0);  // the same buffer
-    set_look(program_.id());  // a program keeps its uniforms
+    set_look(program_.id());
+    set_colour_scales(program_.id());
 }
 
 TerrainRenderer::~TerrainRenderer() {
@@ -266,7 +250,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     set_vec3(sky, "u_forward", basis.forward);
     set_vec3(sky, "u_right", basis.right * (half_height * aspect));
     set_vec3(sky, "u_up", basis.up * half_height);
-    set_vec3(sky, "u_horizon_colour", colour(sky_horizon_colour));
+    set_uniform(sky, "u_horizon_colour", sky_horizon_colour);
     glProgramUniform3fv(sky, glGetUniformLocation(sky, "u_zenith_colour"), 1, zenith_colour);
 
     const GLuint program = program_.id();
@@ -297,14 +281,10 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);
     glProgramUniform1i(program, uniform("u_has_sediment"), map.sediment_texture() != 0 ? 1 : 0);
     glProgramUniform1i(program, uniform("u_has_gravel"), map.gravel_texture() != 0 ? 1 : 0);
-    // A ground colour whose texture is missing is natural.
-    const GLuint layer = ground_layer(map);
-    const GroundColour ground = layer != 0 ? map.ground_colour() : GroundColour::natural;
-    glProgramUniform1i(program, uniform("u_ground"), static_cast<int>(ground));
-    set_colour_scales(program, extent.dx * extent.dx, map.max_drainage_area_m2());
-    // None over the drainage area. The flow texture is made only with the area texture.
-    const bool rivers = map.show_rivers() && ground != GroundColour::area &&
-                        map.flow_texture() != 0;
+    const Layers layers = map.drawn_layers();
+    glProgramUniform1i(program, uniform("u_ground"), static_cast<int>(layers.ground));
+    set_area_scale(program, extent.dx * extent.dx, map.max_drainage_area_m2());
+    const bool rivers = layers.rivers && map.flow_texture() != 0;
     glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
     glProgramUniform1f(program, uniform("u_river_threshold"),
                        static_cast<float>(map.river_threshold_m2()));
@@ -329,7 +309,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glProgramUniform1f(program, uniform("u_haze_distance"), static_cast<float>(haze_distance_m));
     glProgramUniform1f(program, uniform("u_haze_scale_height"),
                        static_cast<float>(haze_scale_height_m));
-    set_vec3(program, "u_haze_colour", colour(sky_horizon_colour));
+    set_uniform(program, "u_haze_colour", sky_horizon_colour);
 
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_BLEND);
@@ -362,7 +342,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glBindTextureUnit(6, tile_textures_[1]);
     glBindTextureUnit(7, tile_textures_[2]);
     glBindTextureUnit(8, map.gravel_texture());
-    glBindTextureUnit(9, layer);
+    glBindTextureUnit(9, map.ground_texture(layers.ground));
     glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
                             static_cast<GLsizei>(drawn_.size()));
     glBindVertexArray(0);

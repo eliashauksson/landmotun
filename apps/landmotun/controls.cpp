@@ -137,14 +137,7 @@ void water_rows(lm::MapRenderer& renderer, const lm::MapData& map) {
 
 // Whether the shown world has what a ground colour shows, on the GPU.
 bool ground_available(const lm::MapRenderer& renderer, lm::GroundColour ground) {
-    switch (ground) {
-        case lm::GroundColour::natural: return true;
-        case lm::GroundColour::area: return renderer.has_drainage_overlay();
-        case lm::GroundColour::uplift: return renderer.has_uplift_overlay();
-        case lm::GroundColour::sediment: return renderer.has_sediment_overlay();
-        case lm::GroundColour::hardness: return renderer.has_hardness_overlay();
-    }
-    return false;
+    return ground == lm::GroundColour::natural || renderer.ground_texture(ground) != 0;
 }
 
 // What the colours of the chosen ground stand for.
@@ -173,9 +166,7 @@ void scale_line(const lm::MapRenderer& renderer) {
 void drainage_rows(lm::MapRenderer& renderer) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
     if (ImGui::BeginCombo("overlay", ground_name(renderer.ground_colour()))) {
-        for (const lm::GroundColour choice :
-             {lm::GroundColour::natural, lm::GroundColour::area, lm::GroundColour::uplift,
-              lm::GroundColour::sediment, lm::GroundColour::hardness}) {
+        for (const lm::GroundColour choice : lm::ground_colours) {
             ImGui::BeginDisabled(!ground_available(renderer, choice));
             if (ImGui::Selectable(ground_name(choice), choice == renderer.ground_colour())) {
                 renderer.set_ground_colour(choice);

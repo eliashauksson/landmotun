@@ -31,19 +31,18 @@ layout(binding = 0) uniform sampler2D u_elevation;
 layout(binding = 1) uniform sampler2D u_colour;
 uniform bool u_use_colour_texture;
 // Water values (src/core/view3d.hpp), same layout: -1 on sea, the depth in
-// metres on a lake, 0 on dry ground. Bound only when u_show_water, u_show_rivers or
+// metres on a lake, 0 on dry ground. There when u_show_water, u_show_rivers or
 // ground_area needs it.
 layout(binding = 2) uniform sampler2D u_water;
 uniform bool u_show_water;
-// Drainage area in m^2, same layout. Bound only for rivers and ground_area.
+// Drainage area in m^2, same layout. There when u_show_rivers is true.
 layout(binding = 3) uniform sampler2D u_area;
 uniform bool u_show_rivers;
-layout(binding = 4) uniform sampler2D u_uplift;  // the uplift map, 0 to 1; bound only for its colour
-layout(binding = 5) uniform sampler2D u_sediment;  // thickness, m; bound only for its colour
-layout(binding = 6) uniform sampler2D u_hard_rock;  // 1 on hard rock, else 0; bound only for its colour
+// The drainage area in m^2, the uplift map, the sediment's thickness in metres or 1 on hard
+// rock and else 0, as u_ground says, same layout. Bound only when u_ground is not 0.
+layout(binding = 4) uniform sampler2D u_ground_layer;
 // What colours the ground (GroundColour in src/core/colour_scales.hpp): 0 natural.
 const int ground_area = 1;
-const int ground_uplift = 2;
 const int ground_sediment = 3;
 const int ground_hardness = 4;
 uniform int u_ground;
@@ -101,8 +100,8 @@ float hillshade(ivec2 c) {
     return clamp(lit, 0.0, 1.0);
 }
 
-// Evenly spaced colour stops from low to high ground. The same stops and the
-// same interpolation as in src/io/preview.cpp. Change both together.
+// Evenly spaced colour stops from low to high ground, as in src/core/colour_scales.hpp and
+// shaders/terrain.frag. Change all three together.
 const vec3 ramp[6] = vec3[6](
     vec3(0.20, 0.38, 0.24),   // dark green
     vec3(0.45, 0.60, 0.31),   // green
@@ -152,17 +151,13 @@ vec3 scale_colour(float t) {
 
 // The cell's value from 0 to 1 on the scale of u_ground, which is not natural.
 float scale_value(ivec2 cell) {
+    float value = texelFetch(u_ground_layer, cell, 0).r;
     if (u_ground == ground_area) {
-        return log_area(texelFetch(u_area, cell, 0).r);
+        value = log_area(value);
+    } else if (u_ground == ground_sediment) {
+        value = log(max(value, u_sediment_low) / u_sediment_low) * u_inverse_log_sediment_span;
     }
-    if (u_ground == ground_uplift) {
-        return clamp(texelFetch(u_uplift, cell, 0).r, 0.0, 1.0);
-    }
-    if (u_ground == ground_sediment) {
-        float thickness = max(texelFetch(u_sediment, cell, 0).r, u_sediment_low);
-        return clamp(log(thickness / u_sediment_low) * u_inverse_log_sediment_span, 0.0, 1.0);
-    }
-    return texelFetch(u_hard_rock, cell, 0).r;
+    return clamp(value, 0.0, 1.0);
 }
 
 void main() {

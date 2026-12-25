@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <utility>
 
 #include "detail/tile.hpp"
 #include "io/preview.hpp"
@@ -24,14 +23,18 @@ constexpr double shore_margin_m = 1e-3;
 // ridge, or the other way round.
 constexpr double edge_margin_px = 1.0 / 128.0;
 
-using Rgb = std::array<double, 3>;
+using lm::Rgb;
+
+Rgb between(const Rgb& a, const Rgb& b, double t) {
+    return {std::lerp(a[0], b[0], t), std::lerp(a[1], b[1], t), std::lerp(a[2], b[2], t)};
+}
 
 void mark(Shows& shows, Branch branch) {
     shows.set(static_cast<std::size_t>(branch));
 }
 
-}  // namespace
-
+// The value of a cell on the scale of a ground colour other than natural, from its drainage
+// area, uplift factor, sediment thickness or k factor.
 double scale_value(lm::GroundColour ground, double of_cell, double cell_area_m2,
                    double largest_area_m2) {
     double value = of_cell;
@@ -48,6 +51,7 @@ double scale_value(lm::GroundColour ground, double of_cell, double cell_area_m2,
     return std::clamp(value, 0.0, 1.0);
 }
 
+// The same of every cell of a scene.
 lm::Field2D<double> scale_values(const Scene& scene, lm::GroundColour ground) {
     lm::Field2D<double> values = ground == lm::GroundColour::area       ? scene.area_m2
                                  : ground == lm::GroundColour::uplift   ? scene.uplift_factor
@@ -60,6 +64,8 @@ lm::Field2D<double> scale_values(const Scene& scene, lm::GroundColour ground) {
     return values;
 }
 
+}  // namespace
+
 FlatPicture flat_picture(const Scene& scene, lm::Layers layers) {
     using lm::GroundColour;
     // The 2D map's own blues.
@@ -69,13 +75,11 @@ FlatPicture flat_picture(const Scene& scene, lm::Layers layers) {
     constexpr double half_deep_m = 20.0;
     constexpr Rgb small_river_colour = {0.30, 0.62, 0.95};
     constexpr Rgb large_river_colour = {0.02, 0.10, 0.55};
-    const auto between = [](const Rgb& a, const Rgb& b, double t) {
-        return Rgb{std::lerp(a[0], b[0], t), std::lerp(a[1], b[1], t), std::lerp(a[2], b[2], t)};
-    };
     const bool natural = layers.ground == GroundColour::natural;
     const lm::Field2D<double> shade = lm::hillshade(scene.z);
-    const lm::Field2D<double> sizes = scale_values(scene, GroundColour::area);
-    const lm::Field2D<double> values = natural ? sizes : scale_values(scene, layers.ground);
+    // Over natural ground a river's own size gives its colour.
+    const lm::Field2D<double> values =
+        scale_values(scene, natural ? GroundColour::area : layers.ground);
     const lm::HeightRange heights = lm::height_range(scene.z);
     const double low = layers.water ? lm::sea_level_m : heights.min_m;
 
@@ -89,20 +93,20 @@ FlatPicture flat_picture(const Scene& scene, lm::Layers layers) {
             if (layers.water && water != 0.0) {
                 colour = sea ? sea_colour
                              : between(shallow_colour, deep_colour, water / (water + half_deep_m));
-                ++picture.water;
+                ++picture.cells[FlatPicture::water];
             } else if (layers.rivers && !sea && layers.ground != GroundColour::area &&
                        scene.area_m2(i, j) >= scene_river_threshold_m2) {
-                colour = natural ? between(small_river_colour, large_river_colour, sizes(i, j))
+                colour = natural ? between(small_river_colour, large_river_colour, values(i, j))
                                  : lm::river_over(layers.ground, values(i, j));
-                ++picture.rivers;
+                ++picture.cells[FlatPicture::river];
             } else if (!natural && !(layers.ground == GroundColour::area && sea)) {
                 colour = lm::scale_colour(values(i, j));
                 light = 1.0 - lm::ground_light_share + lm::ground_light_share * shade(i, j);
-                ++picture.scale;
+                ++picture.cells[FlatPicture::scale];
             } else {
                 colour = lm::ramp_colour((scene.z(i, j) - low) / (heights.max_m - low));
                 light = shade(i, j);
-                ++picture.natural;
+                ++picture.cells[FlatPicture::natural];
             }
             for (const double channel : colour) {
                 picture.rgb.push_back(static_cast<std::uint8_t>(
@@ -409,9 +413,19 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     const lm::vec3 position = position_at(triangle, b);
     const auto depth_of = [](const Vertex& v) { return v.ground.water_depth_m; };
     const double water_depth = value(depth_of);
-    // Whether a point a margin away is on the other side of the shoreline.
-    const auto shore_beside = [&](double dx, double dy) {
-        const auto beside = weights(triangle, x + 0.5 + dx, y + 0.5 + dy);
+    // Whether is(px, py) holds at one of the four points a margin away.
+    const auto any_beside = [&](auto is) {
+        for (const double dx : {-edge_margin_px, edge_margin_px}) {
+            for (const double dy : {-edge_margin_px, edge_margin_px}) {
+                if (is(x + 0.5 + dx, y + 0.5 + dy)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    const auto beyond_shore = [&](double px, double py) {
+        const auto beside = weights(triangle, px, py);
         return beside && (mix(triangle, *beside, depth_of) > 0.0) != (water_depth > 0.0);
     };
     const auto any_corner = [&](auto is) {
@@ -422,11 +436,7 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     Pixel pixel;
     pixel.covered = true;
     pixel.on_shore = any_corner([](const lm::PatchVertex& v) { return v.water_depth_m > 0.0; }) &&
-                     (std::abs(water_depth) < shore_margin_m ||
-                      shore_beside(-edge_margin_px, -edge_margin_px) ||
-                      shore_beside(-edge_margin_px, edge_margin_px) ||
-                      shore_beside(edge_margin_px, -edge_margin_px) ||
-                      shore_beside(edge_margin_px, edge_margin_px));
+                     (std::abs(water_depth) < shore_margin_m || any_beside(beyond_shore));
 
     const lm::SunDirection sun = lm::sun_direction(lm::hillshade_default_azimuth_deg,
                                                    lm::hillshade_default_altitude_deg);
@@ -456,14 +466,8 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
     // Whether is(point) is not the same a margin away.
     const auto jumps = [&](auto is) {
         const auto here = is(at);
-        for (const double dx : {-edge_margin_px, edge_margin_px}) {
-            for (const double dy : {-edge_margin_px, edge_margin_px}) {
-                if (is(cells_at(triangle, x + 0.5 + dx, y + 0.5 + dy)) != here) {
-                    return true;
-                }
-            }
-        }
-        return false;
+        return any_beside(
+            [&](double px, double py) { return is(cells_at(triangle, px, py)) != here; });
     };
     Rgb albedo = lm::terrain_water_colour;
     double light_share = 1.0;
@@ -482,27 +486,17 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         const Rgb rock = lm::ramp_colour(0.8);  // the ramp's grey, its fifth stop
         const double sand = value([](const Vertex& v) { return v.ground.sand; });
         const double gravel = value([](const Vertex& v) { return v.ground.gravel; });
-        for (std::size_t c = 0; c < 3; ++c) {
-            const double sandy =
-                std::lerp(std::lerp(by_height[c], rock[c], bare), lm::sand_colour[c], sand);
-            albedo[c] = std::lerp(sandy, lm::gravel_colour[c], gravel);
-        }
         if (coloured) {
-            albedo = colour_of == GroundColour::hardness ? Rgb{} : lm::scale_colour(ground_at);
-            if (colour_of == GroundColour::hardness) {
-                for (std::size_t c = 0; c < 3; ++c) {
-                    albedo[c] =
-                        std::lerp(lm::area_ramp.front()[c], lm::area_ramp.back()[c], ground_at);
-                }
-                pixel.on_hard_edge = ground_at > 0.0 && ground_at < 1.0;
-            }
+            albedo = colour_of == GroundColour::hardness
+                         ? between(lm::area_ramp.front(), lm::area_ramp.back(), ground_at)
+                         : lm::scale_colour(ground_at);
             light_share = lm::ground_light_share;
+        } else {
+            const Rgb sandy = between(between(by_height, rock, bare), lm::sand_colour, sand);
+            albedo = between(sandy, lm::gravel_colour, gravel);
         }
         if (colour_of == GroundColour::area) {
-            pixel.on_jump = jumps([&](lm::vec2 point) {
-                const lm::CellIndex beside = nearest_cell(point);
-                return std::pair{beside.i, beside.j};
-            });
+            pixel.on_jump = jumps([&](lm::vec2 point) { return nearest_cell(point); });
         }
         normal = lm::normalize(
             lm::vec3{-view_.exaggeration * p, -view_.exaggeration * q, 1.0});
@@ -512,7 +506,7 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
             constexpr std::array on = {Branch::on_area, Branch::on_uplift, Branch::on_sediment,
                                        Branch::on_hardness};
             mark(pixel.shows, on[static_cast<std::size_t>(colour_of) - 1]);
-            if (pixel.on_hard_edge) {
+            if (colour_of == GroundColour::hardness && ground_at > 0.0 && ground_at < 1.0) {
                 mark(pixel.shows, Branch::hard_edge);
             }
         } else if (colour_of == GroundColour::area) {
@@ -583,11 +577,7 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
 
     const double haze = lm::haze_amount(lm::length(eye_ - position), eye_.z, position.z);
     const double ground_light = 1.0 - light_share + light_share * lit(normal);
-    Rgb river_colour{};
-    for (std::size_t c = 0; c < 3; ++c) {
-        river_colour[c] =
-            std::lerp(lm::river_small_colour[c], lm::river_large_colour[c], river.shade);
-    }
+    Rgb river_colour = between(lm::river_small_colour, lm::river_large_colour, river.shade);
     if (coloured && river.coverage > 0.0) {
         river_colour = lm::river_over(colour_of, ground_at);
         if (colour_of == GroundColour::hardness) {

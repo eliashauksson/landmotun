@@ -68,17 +68,19 @@
 
 namespace lm {
 
-// What the 2D map draws over natural ground.
+// What is drawn over bare natural ground. The 3D view always draws the water.
 struct Layers {
     bool water = false;
     bool rivers = false;
     GroundColour ground = GroundColour::natural;
+    bool operator==(const Layers&) const = default;
 };
 
-// Sets what both views' shaders know of the colour scales (core/colour_scales.hpp): their
-// ends, with the drainage area's from one cell to the map's largest, the light's share and
-// the rivers' colours.
-void set_colour_scales(unsigned program, double cell_area_m2, double largest_area_m2);
+// Sets what both views' shaders know of the colour scales (core/colour_scales.hpp) and is the
+// same for every map: the sediment's ends, the light's share and the rivers' colours.
+void set_colour_scales(unsigned program);
+// Sets the ends of the drainage area's scale: one cell and the map's largest.
+void set_area_scale(unsigned program, double cell_area_m2, double largest_area_m2);
 
 // Must be destroyed while its GL context is still current.
 class MapRenderer {
@@ -98,8 +100,8 @@ public:
     // Leaves the default framebuffer bound. Throws std::invalid_argument for an
     // empty field, grids of different sizes, a value that is not finite as a
     // float or a receiver that is not the cell or a neighbour (checked only if
-    // the area texture is made), and std::runtime_error if the map is too large for the GPU. After a
-    // throw the earlier map is still there. A water or drainage texture that
+    // the area texture is made), and std::runtime_error if the map is too large for the
+    // GPU. After a throw the earlier map is still there. A water or drainage texture that
     // cannot be made is not an error (see WATER and DRAINAGE).
     // uplift_factor is the world's map, on the same grid, or empty. sediment is
     // the thickness in metres, on the same grid. k_factor is rock_k_factor of the
@@ -121,22 +123,30 @@ public:
     bool has_sediment_overlay() const { return sediment_texture_ != 0; }
     bool has_hardness_overlay() const { return hardness_texture_ != 0; }
 
-    // What draw() shows: at first natural ground with water, and rivers from 1 km^2. All four
-    // are kept across uploads. The 3D view takes the ground's colour, the rivers and their
-    // threshold from here too. A ground colour whose texture is missing is drawn as natural,
-    // and rivers without the area are not. A change that alters the picture rebuilds the
+    // What to show: at first natural ground with water, and rivers from 1 km^2. All four
+    // are kept across uploads. A change that alters the picture rebuilds the
     // coloured copy. If that fails, the map is drawn with one cell per pixel at
     // every zoom, so it never shows the old setting. These leave the default
     // framebuffer bound. The threshold must be above 0, else
     // std::invalid_argument.
     void set_show_water(bool show);
-    bool show_water() const { return show_water_; }
+    bool show_water() const { return wanted_.water; }
     void set_ground_colour(GroundColour ground);
-    GroundColour ground_colour() const { return ground_; }
+    GroundColour ground_colour() const { return wanted_.ground; }
     void set_show_rivers(bool show);
-    bool show_rivers() const { return show_rivers_; }
+    bool show_rivers() const { return wanted_.rivers; }
     void set_river_threshold_m2(double area_m2);
     double river_threshold_m2() const { return river_threshold_m2_; }
+
+    // What of this both views draw: no layer whose texture is missing, a ground colour then
+    // being natural, and no rivers over the drainage area (see DRAINAGE).
+    Layers drawn_layers() const { return drawn(current(), wanted_); }
+    // The GL name of the texture that this ground colour shows: the drainage area in m^2, the
+    // uplift map, the sediment's thickness in metres or 1 on hard rock and else 0. R32F, texel
+    // (i, j) = cell (i, j). 0 if it is missing, and for natural ground.
+    unsigned ground_texture(GroundColour ground) const {
+        return ground_texture(current(), ground);
+    }
 
     // The uploaded map's largest drainage area, m^2. 0 before upload().
     double max_drainage_area_m2() const { return area_max_; }
@@ -166,10 +176,6 @@ public:
     unsigned flow_texture() const { return flow_texture_; }
     // The sediment thickness in metres, R32F, same layout; 0 if there is none.
     unsigned sediment_texture() const { return sediment_texture_; }
-    // The uplift map, 0 to 1, R32F, same layout; 0 if there is none.
-    unsigned uplift_texture() const { return uplift_texture_; }
-    // 1 on hard rock, else 0, R32F, same layout; 0 if there is none.
-    unsigned hardness_texture() const { return hardness_texture_; }
     // The share of the gravel tint, R8, same layout, all 0 on a map without gravel; 0 if
     // the GPU could not hold it.
     unsigned gravel_texture() const { return gravel_texture_; }
@@ -205,6 +211,9 @@ private:
         double area_max = 0.0;  // largest drainage area, m^2
     };
 
+    static unsigned ground_texture(const Source& source, GroundColour ground);
+    static Layers drawn(const Source& source, Layers wanted);
+
     // Draws into the bound framebuffer. With use_colour_texture false the
     // shader computes each cell's colour and source.colour is not used; only
     // then do layers matter, as the coloured copy has them built in.
@@ -213,13 +222,13 @@ private:
                    float background_g, float background_b) const;
 
     Source current() const;
-    Layers layers() const { return {show_water_, show_rivers_, ground_}; }
 
     // The coloured copy of source's map with the chosen layers, or 0 if the GPU
     // cannot make it. source.colour is not used. Leaves the default framebuffer
     // bound.
     unsigned make_colour_texture(const Source& source) const;
-    // After a change of what is shown.
+    void set_wanted(Layers wanted);
+    // After a change of what is drawn.
     void remake_colour_texture();
 
     ShaderProgram program_;
@@ -233,9 +242,7 @@ private:
     unsigned sediment_texture_ = 0;  // 0 if the GPU could not make it
     unsigned hardness_texture_ = 0;  // 0 on uniform rock or if the GPU could not make it
     unsigned gravel_texture_ = 0;    // 0 if the GPU could not make it
-    bool show_water_ = true;
-    bool show_rivers_ = true;
-    GroundColour ground_ = GroundColour::natural;
+    Layers wanted_{.water = true, .rivers = true, .ground = GroundColour::natural};
     double river_threshold_m2_ = 1e6;
     MapExtent extent_;
     double z_min_ = 0.0;

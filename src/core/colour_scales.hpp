@@ -12,8 +12,10 @@
 
 namespace lm {
 
+using Rgb = std::array<double, 3>;
+
 // Evenly spaced stops from low to high ground.
-inline constexpr std::array<std::array<double, 3>, 6> height_ramp{{
+inline constexpr std::array<Rgb, 6> height_ramp{{
     {0.20, 0.38, 0.24},  // dark green
     {0.45, 0.60, 0.31},  // green
     {0.80, 0.76, 0.47},  // sand
@@ -24,7 +26,7 @@ inline constexpr std::array<std::array<double, 3>, 6> height_ramp{{
 
 // The scale of every ground colour but the natural one: stops of matplotlib's viridis, from
 // purple to yellow, which gets steadily lighter, unlike the ramp used for height.
-inline constexpr std::array<std::array<double, 3>, 6> area_ramp{{
+inline constexpr std::array<Rgb, 6> area_ramp{{
     {0.267, 0.005, 0.329},
     {0.254, 0.265, 0.530},
     {0.164, 0.471, 0.558},
@@ -34,12 +36,11 @@ inline constexpr std::array<std::array<double, 3>, 6> area_ramp{{
 }};
 
 // The colour at t on a table of stops: 0 is the first and 1 the last; t is clamped.
-inline std::array<double, 3> colour_on(const std::array<std::array<double, 3>, 6>& stops,
-                                       double t) {
+inline Rgb colour_on(const std::array<Rgb, 6>& stops, double t) {
     const double position = std::clamp(t, 0.0, 1.0) * static_cast<double>(stops.size() - 1);
     const std::size_t below = std::min(static_cast<std::size_t>(position), stops.size() - 2);
     const double f = position - static_cast<double>(below);
-    std::array<double, 3> colour{};
+    Rgb colour{};
     for (std::size_t c = 0; c < colour.size(); ++c) {
         colour[c] = stops[below][c] + f * (stops[below + 1][c] - stops[below][c]);
     }
@@ -47,12 +48,15 @@ inline std::array<double, 3> colour_on(const std::array<std::array<double, 3>, 6
 }
 
 // The colour of a value from 0 to 1 on area_ramp.
-inline std::array<double, 3> scale_colour(double t) { return colour_on(area_ramp, t); }
+inline Rgb scale_colour(double t) { return colour_on(area_ramp, t); }
 
 // What colours the ground, in 2D and in 3D: its height (natural), the logarithm of the
 // drainage area, the uplift map, the logarithm of the sediment's thickness or whether the
 // rock is hard. The shaders read these as numbers (u_ground), in this order from 0.
 enum class GroundColour { natural, area, uplift, sediment, hardness };
+inline constexpr std::array ground_colours = {GroundColour::natural, GroundColour::area,
+                                              GroundColour::uplift, GroundColour::sediment,
+                                              GroundColour::hardness};
 
 // The ends of the sediment's scale, metres. Thinner takes the first colour, thicker the last.
 inline constexpr double sediment_scale_low_m = 0.01;
@@ -66,15 +70,15 @@ inline constexpr double ground_light_share = 0.5;
 // cut and dark blue from it on, and one blue over the rock's hardness, whose two colours it
 // is far from. The value decides and not the shaded colour, so a river does not change with
 // the hills' shadows.
-inline constexpr std::array<double, 3> river_on_dark_colour = {0.95, 0.97, 1.0};
-inline constexpr std::array<double, 3> river_on_light_colour = {0.04, 0.07, 0.24};
-inline constexpr std::array<double, 3> river_on_rock_colour = {0.16, 0.51, 1.0};
+inline constexpr Rgb river_on_dark_colour = {0.95, 0.97, 1.0};
+inline constexpr Rgb river_on_light_colour = {0.04, 0.07, 0.24};
+inline constexpr Rgb river_on_rock_colour = {0.16, 0.51, 1.0};
 inline constexpr double river_colour_cut = 0.5;
 
 // THE RIVER'S COLOUR where the scale's value is t. Throws std::invalid_argument for the
 // natural ground, whose rivers are coloured by their size, and for the drainage area, over
 // which none are drawn.
-inline std::array<double, 3> river_over(GroundColour ground, double t) {
+inline Rgb river_over(GroundColour ground, double t) {
     switch (ground) {
         case GroundColour::uplift:
         case GroundColour::sediment:
