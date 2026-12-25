@@ -15,7 +15,7 @@ Off in every session since 2026-12-19 (the user's choice). Fable advised Opus wh
 
 ## Baselines
 
-Both are in `HISTORY.md`: S29 to S44 (opusplan), and S45 to S47c (planned on Fable, built on Opus in a second session). Since S52 one Opus session plans a step and has subagents build and review it. S57 was done under the rules of 2026-12-24, by which Codex also wrote the plan and the records.
+Both are in `HISTORY.md`: S29 to S44 (opusplan), and S45 to S47c (planned on Fable, built on Opus in a second session). Since S52 one Opus session plans a step and has subagents build and review it. S57 was done under the rules of 2026-12-24, by which Codex writes everything people read; it reached its usage limit twice, so Claude wrote the plan and the records.
 
 ## Trial and decision
 
