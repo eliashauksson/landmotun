@@ -364,5 +364,5 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
     map.set_ground_colour(previous_ground_);
     map.set_show_rivers(previous_rivers_);
     screenshots_.clear();
-    return pass("5 colours, 5 different pictures");
+    return pass(std::to_string(lm::ground_colours.size()) + " colours, all different pictures");
 }

@@ -543,11 +543,14 @@ Scene layers_scene() {
     scene.k_factor = lm::Field2D<double>(n, n, 10.0);
     for (int j = 0; j < n; ++j) {
         for (int i = 0; i < n; ++i) {
-            // Every fourth row a river, that runs on under the lake and into the sea.
+            // Every fourth row a river, that runs on under the lake and into the sea. Its first
+            // cell has just the threshold's area.
             const bool river = j % 4 == 1;
             scene.area_m2(i, j) = (river ? 2000.0 : 110.0) * std::pow(1.15, n - i);
             if (!river) {
                 scene.area_m2(i, j) = std::min(scene.area_m2(i, j), 900.0);
+            } else if (i == n - 1) {
+                scene.area_m2(i, j) = scene_river_threshold_m2;
             }
             scene.uplift_factor(i, j) = 0.5 + 0.5 * std::sin(0.21 * i + 0.17 * j);
             // From none to 200 m, beyond both ends of the scale.

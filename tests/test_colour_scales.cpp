@@ -30,12 +30,21 @@ TEST_CASE("the colour scale runs from its first stop to its last") {
     check_colour(lm::scale_colour(2.0), {0.993, 0.906, 0.144});
 }
 
+// The pictures' check takes these from here for both sides, so it cannot tell a changed one.
+TEST_CASE("the ground has five colours and half of the light's shades on four of them") {
+    CHECK(lm::ground_colours == std::array{GroundColour::natural, GroundColour::area,
+                                           GroundColour::uplift, GroundColour::sediment,
+                                           GroundColour::hardness});
+    CHECK(lm::ground_light_share == 0.5);
+}
+
 TEST_CASE("a river's colour stands out from the ground's") {
     constexpr std::array<double, 3> near_white = {0.95, 0.97, 1.0};
     constexpr std::array<double, 3> dark_blue = {0.04, 0.07, 0.24};
     constexpr std::array<double, 3> blue = {0.16, 0.51, 1.0};
     for (const GroundColour ground : {GroundColour::sediment, GroundColour::uplift}) {
         CHECK(lm::river_over(ground, 0.49) == near_white);
+        CHECK(lm::river_over(ground, 0.5) == dark_blue);
         CHECK(lm::river_over(ground, 0.51) == dark_blue);
     }
     CHECK(lm::river_over(GroundColour::hardness, 0.49) == blue);

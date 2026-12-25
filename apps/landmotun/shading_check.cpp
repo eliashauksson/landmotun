@@ -60,10 +60,12 @@ int channel_difference(const std::uint8_t* a, const std::uint8_t* b) {
 }
 
 struct Largest {
-    int difference = 0;    // of a channel
-    std::size_t over = 0;  // pixels that differ by more than the limit
+    int difference = 0;         // of a channel
+    std::size_t differing = 0;  // pixels that differ at all
+    std::size_t over = 0;       // and by more than the limit
     void add(int of_pixel, int limit) {
         difference = std::max(difference, of_pixel);
+        differing += of_pixel > 0 ? 1u : 0u;
         over += of_pixel > limit ? 1u : 0u;
     }
 };
@@ -95,6 +97,7 @@ bool check_map(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
                 z.nx(), z.ny());
     std::printf("  largest channel difference: %d (limit %d), over it: %zu of %zu pixels\n",
                 largest->difference, channel_limit, largest->over, cpu.size() / 3);
+    std::printf("  pixels differing at all: %zu\n", largest->differing);
     std::printf("%s\n", passed ? "OK" : "FAILED");
     return passed;
 }
