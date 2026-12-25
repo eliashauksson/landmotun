@@ -170,7 +170,7 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-**Plan S60, measures and baseline** (`IMPLEMENTATION.md`, M4f): one command that gives M4f's check and the table beside the Marlborough Sounds, and today's figures. No change to the simulation. Read first: M4f's check and its rules for all steps, and `out/sinking/RESUME.md` (the trials, their scripts and worlds, not committed). Two things wait on M4f's worlds and are measured again in S65: S47a (braided beds) and M4c (meanders), which needs rivers that merge on plains.
+**Plan S60, measures and baseline** (`IMPLEMENTATION.md`, M4f): one command that gives M4f's check and the table beside the Marlborough Sounds, and today's figures. No change to the simulation. Read first: M4f's check and its rules for all steps, `docs/research/sinking-ground.md` (sections 5 and 7), and `out/sinking/RESUME.md` (the trials, their scripts and worlds, not committed). Two things wait on M4f's worlds and are measured again in S65: S47a (braided beds) and M4c (meanders), which needs rivers that merge on plains.
 
 S59's look page (`out/s59/look.html`) with its pictures, its three worlds (`out/s59/worlds/`, 1.4 GB: uplift 0.003 m/yr, cells of 400 and of 25 m), scripts, logs, reviews (`reviews/`), the times of step 6 (`times/`) and the measuring programs as patches (`camera-program.patch` and `camera-program-before-s58.patch`) are in `out/s59/` (not committed). The builds and the comparisons' output were deleted on 2026-12-25 (`out/deleted/2026-12-25-s59.txt`).
 
