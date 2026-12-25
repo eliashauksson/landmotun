@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-#include <imgui.h>
+#include <imgui_internal.h>  // ClearActiveID
 
 #include "bar.hpp"
 #include "core/view3d.hpp"
@@ -170,11 +170,10 @@ void handle_keys(ControlsState& state, ViewState& views, ViewDrags& drags,
     }
     // F1 types nothing, so it also works from the help's search box.
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
-        // While the controls are hidden it shows them, and the help with them.
-        if (!state.hidden || state.open_panel != Panel::help) {
-            toggle_panel(state, Panel::help);
-        }
-        state.hidden = false;
+        // A number being typed counts, as when its field is left in any other way: its panel
+        // sees that once more before the help takes its place.
+        ImGui::ClearActiveID();
+        state.help_wanted = true;
     }
 }
 

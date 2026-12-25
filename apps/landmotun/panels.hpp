@@ -34,6 +34,10 @@ void open_panel(ControlsState& state);
 
 const char* panel_name(Panel panel);  // not of Panel::none
 
+// Opens the help, or closes it, if F1 was pressed; while the controls are hidden it shows them,
+// and the help with them. After the panels are drawn.
+void show_wanted_help(ControlsState& state);
+
 // Where the open panel was drawn in the last frame; nothing if there was none.
 std::optional<Box> open_panel_box(const ControlsState& state);
 

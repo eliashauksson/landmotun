@@ -14,6 +14,7 @@ TEST_CASE("numbers in words", "[core][number_text]") {
 TEST_CASE("two digits are the number written with them", "[core][number_text]") {
     CHECK(lm::two_digits(3412.0) == 3400.0);
     CHECK(lm::two_digits(12750.0) == 13000.0);
+    CHECK(lm::two_digits(1250.0) == 1200.0);  // a tie, to the even digit
     CHECK(lm::two_digits(0.0) == 0.0);
     // Dividing and rounding gives the double beside it.
     CHECK(lm::two_digits(1.4999e-5) == 1.5e-5);

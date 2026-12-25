@@ -173,6 +173,7 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
         top_buttons(controls);
         open_panel(controls);
     }
+    show_wanted_help(controls);
     message_box(controls);
     // A new grid is refitted. The same grid keeps the view, so that two seeds
     // can be compared in place.

@@ -40,7 +40,8 @@ void explain_setting(const ProcessSetting& setting) {
     explain(std::string(setting.section).c_str(), std::string(setting.key).c_str());
 }
 
-// Takes next, in which setting has a new value, or leaves the value refused in its field.
+// Takes next, in which setting has a new value, or leaves the text in its field, with why
+// it is refused.
 void take(ControlsState& state, const ProcessSetting& setting, NumberField& field,
           const lm::Config& next) {
     // With the defaults for all else, so that a wrong value of the map does no harm here.
@@ -49,7 +50,6 @@ void take(ControlsState& state, const ProcessSetting& setting, NumberField& fiel
         problem = change_processes(state, next);
     }
     if (problem) {
-        field.typed = lm::number_text(lm::shown_value(setting, next));
         field.problem = *problem;
     }
 }
@@ -106,6 +106,7 @@ void number_and_unit(ControlsState& state, const ProcessSetting& setting, Number
         if (reset) {
             lm::Config next = state.settings;
             lm::set_to_default(setting, next, state.defaults);
+            field.typed = lm::number_text(lm::shown_value(setting, next));
             take(state, setting, field, next);
         }
     }

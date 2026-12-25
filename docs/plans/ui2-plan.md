@@ -201,3 +201,33 @@ Must not change: every other test, and what the earlier checks expect, but for t
 - Plain names for the other settings (UI 6 and UI 8).
 
 ## Execute notes
+
+Built 2026-12-25 by the `executor`, with one power-off of the laptop in between. As built:
+
+- `number_field.hpp` and `.cpp` hold the field that keeps a refused text and the "let go" rule of the sliders, for both panels.
+- `process_settings.hpp` also has `find_process_setting`, `set_to_default`, `allowed_values` and `unit_text`.
+- The explanation of a panel's button does not show while its panel is open, which it would cover. A panel forgets a refused value when it is closed or hidden.
+- UI 1 had 46 window checks, not 45, so there are 55. "An open list lies over the message" now uses the pace list, since the wider bar moved the step sizes' list away from the message.
+- The help on the two floor rates says that a 0 for one sets the other to 0 too.
+
+From `/simplify` (four readings, about 1,950 added lines):
+
+- `order_windows` (`places.cpp`) says once what lies over what. The flag `NoBringToFrontOnFocus` and three calls that raised or lowered single windows went.
+- The panels come from one table in `panels.cpp`; `begin_panel` and `end_panel` are no longer called by the panels. `panel_button` opens, marks and explains.
+- `change_run` (`run_controls.hpp`) is the one way to change a running world's settings, for the step size and the processes. It asks `config_problem`, which now stands beside `check_config`. `change_processes` returns why a run cannot take the values.
+- `core/number_text.*` has `number_text`, `typed_number` (UI 1's `typed_years`) and `two_digits`, which now goes by the digits and rounds an exact tie to the even one. A reason below a field now writes "1e-6" like the field.
+- "Help" got an explanation of its own.
+- Left for UI 6, whose page is the next user: one shared row of slider, number, unit and reason, and handing the unit and range to `explain` in place of its look-up.
+
+From the code reviews (Codex ten points, five of them fixed; `/code-review` one, which cannot happen today):
+
+- F1 lost a number that was still being typed. It now takes the field's focus away first, and the help opens once the panels are drawn (`show_wanted_help`).
+- A value changed in the same frame as Pause could have played on, since `playing` was still that of the last picture. Pause sets it at once.
+- A refused text stays as it was typed, not rounded to ten digits.
+- A click on the grab of the uplift or rain slider chooses its stop when the value lies beside it, such as 1.1.
+- Found by the new window check: the panel "Uplift and rain" changed its height when a value began or stopped waiting, so its sliders moved under the mouse. Both texts now take the same room.
+- One more window check, "what was typed or dragged is not lost", which makes 56.
+- Not changed: a panel keeps at least 4 font sizes of height in a window too low for any; the check of the list over the message uses one of the two lists, which share their code; the slider's check does not count how often the run is handed the same value; the button's number of changes is not read from the picture; the two values in "Uplift and rain" have their explanation below them and none at the mouse.
+- The review's slider case (a refused value of a main slider would lose its reason): no value of a main slider can be refused, as only cut sediment and the two floor rates can clash with another value.
+
+`tools/codex-review.sh` takes `REVIEW_BASE`, the branch of the step below, so that Codex reads one step and not all since `main`. It has 7 checks of its own in `tools/codex-review-test.sh`.

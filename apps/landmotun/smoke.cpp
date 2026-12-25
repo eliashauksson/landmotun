@@ -74,6 +74,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"reset", &Smoke::check_process_reset},
         {"uplift and rain while playing", &Smoke::check_forcing_playing},
         {"a slider counts when let go", &Smoke::check_slider},
+        {"what was typed or dragged is not lost", &Smoke::check_edits_kept},
         {"F1 while hidden", &Smoke::check_help_while_hidden},
         {"2D wheel zooms", &Smoke::check_wheel_2d},
         {"2D wheel zooms to the closest scale", &Smoke::check_closest_2d},

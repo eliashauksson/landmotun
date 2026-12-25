@@ -48,6 +48,7 @@ struct ControlsState {
     // or 3D view is drawn (save_screenshot).
     bool screenshot_requested = false;
     Panel open_panel = Panel::none;
+    bool help_wanted = false;  // F1 was pressed; show_wanted_help answers it
     ProcessPanelState process_panel;
     ForcingPanelState forcing_panel;
     HelpState help;

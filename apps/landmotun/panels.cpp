@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <utility>
 
 #include "controls.hpp"
 #include "forcing_panel.hpp"
@@ -146,6 +147,16 @@ void open_panel(ControlsState& state) {
     begin_panel(state, form);
     form.content(state);
     end_place(state.places, form.name);
+}
+
+void show_wanted_help(ControlsState& state) {
+    if (!std::exchange(state.help_wanted, false)) {
+        return;
+    }
+    if (!state.hidden || state.open_panel != Panel::help) {
+        toggle_panel(state, Panel::help);
+    }
+    state.hidden = false;
 }
 
 std::optional<Box> open_panel_box(const ControlsState& state) {

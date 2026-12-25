@@ -11,6 +11,7 @@
 #include "panels.hpp"
 #include "process_panel.hpp"
 #include "run_controls.hpp"
+#include "session/process_settings.hpp"
 
 // The smoke run's checks of the panels at the right: which one is open, and what is changed in
 // "Processes" and in "Uplift and rain" while a run plays.
@@ -256,9 +257,12 @@ Smoke::Verdict Smoke::check_forcing_playing() {
         case 0:
             kept_forcing_ = forcing;
             run_with_panel("bar/forcing");
-            enter_number("forcing/uplift", "2", expect([&run] {
-                             return run.waiting_uplift == 0.002 && !run.waiting_rain;
-                         }, "2 mm/yr does not wait for the next step"));
+            enter_number("forcing/uplift", "2", expect([&state, &run] {
+                             const Box& last = state.places.last.at("forcing/uplift/slider");
+                             const Box& now = state.places.now.at("forcing/uplift/slider");
+                             return run.waiting_uplift == 0.002 && !run.waiting_rain &&
+                                    last.min.y == now.min.y;
+                         }, "2 mm/yr does not wait for the next step, or moved the slider"));
             phase_ = 1;
             return wait("the events");
         case 1:
@@ -292,10 +296,27 @@ Smoke::Verdict Smoke::check_forcing_playing() {
             if (!nothing_waits) {
                 return wait("a picture with the old values");
             }
+            // The slider's middle is the stop at 0.5, where the grab stands for 0.6 too.
+            enter_number("forcing/rain", "0.6", expect([&run] { return run.waiting_rain == 0.6; },
+                                                       "0.6 m/yr was not taken"));
+            click_control("forcing/rain/slider", expect([&state, &run] {
+                              return run.waiting_rain.value_or(
+                                         state.map.world.forcing.rain_m_per_yr) == 0.5;
+                          }, "a click on the slider's grab did not choose its stop"));
             phase_ = 4;
+            return wait("the click on the slider");
+        case 4:
+            change_forcing(state, lm::CommandKind::set_rain, kept_forcing_.rain_m_per_yr);
+            phase_ = 5;
+            return wait("the old rain");
+        case 5:
+            if (!nothing_waits) {
+                return wait("a picture with the old rain");
+            }
+            phase_ = 6;
             [[fallthrough]];
         default:
-            return put_back_and_pass("uplift 2 mm/yr, then rain 3 m/yr");
+            return put_back_and_pass("uplift 2 mm/yr, rain 3 m/yr, a stop clicked");
     }
 }
 
@@ -361,14 +382,67 @@ Smoke::Verdict Smoke::check_help_while_hidden() {
                 },
                 std::string(after) + " left the wrong controls");
         };
-        press(SDLK_F1, SDL_SCANCODE_F1, shown(true, true, "F1"));
+        // F1 is answered once the panels are drawn, so what it did shows one frame later.
+        const auto press_f1 = [this](Seen after) {
+            press(SDLK_F1, SDL_SCANCODE_F1);
+            queue(move_by(1.0f, 0.0f, std::move(after)));
+        };
+        press_f1(shown(true, true, "F1"));
         press(SDLK_H, SDL_SCANCODE_H, shown(false, false, "H"));
-        press(SDLK_F1, SDL_SCANCODE_F1, shown(true, true, "F1 while hidden"));
+        press_f1(shown(true, true, "F1 while hidden"));
         press(SDLK_H, SDL_SCANCODE_H, shown(false, false, "the second H"));
         press(SDLK_H, SDL_SCANCODE_H, shown(true, true, "the third H"));
-        press(SDLK_F1, SDL_SCANCODE_F1, shown(true, false, "the last F1"));
+        press_f1(shown(true, false, "the last F1"));
         phase_ = 1;
         return wait("the key events");
     }
     return pass("the controls came back with the help");
+}
+
+// What was typed or dragged and what became of it, in the cases that are easy to lose.
+Smoke::Verdict Smoke::check_edits_kept() {
+    ControlsState& state = controls();
+    switch (phase_) {
+        case 0:
+            run_with_panel("top/processes");
+            click_control(k_field);
+            queue(text_step("2e-5", {}));
+            press(SDLK_F1, SDL_SCANCODE_F1, expect([&state] {
+                      return state.settings.erosion.k == 2e-5 && state.open_panel == Panel::help;
+                  }, "F1 lost the number being typed, or did not open the help"));
+            click_control("top/processes");
+            click_control("processes/Rivers/more");
+            enter_number("processes/erosion.n", "4.0000000001", {});
+            phase_ = 1;
+            return wait("the events");
+        case 1: {
+            const auto index =
+                lm::find_process_setting("erosion", "n") - lm::process_settings().data();
+            const NumberField& n = state.process_panel.fields.at(static_cast<std::size_t>(index));
+            if (n.typed != "4.0000000001" || n.problem.empty()) {
+                return fail("the refused text became \"" + n.typed + "\"");
+            }
+            phase_ = 2;
+            return wait("the run to play");
+        }
+        case 2: {
+            if (!state.run.status.playing) {
+                return wait("the run to play");
+            }
+            toggle_run(state);  // as Space does, and in the same frame a change
+            lm::Config next = state.settings;
+            next.erosion.k = 3e-5;
+            change_processes(state, next);
+            phase_ = 3;
+            return wait("the run to stop");
+        }
+        case 3:
+            if (state.run.status.playing) {
+                return fail("a change in the frame of Pause made the run play on");
+            }
+            phase_ = 4;
+            [[fallthrough]];
+        default:
+            return put_back_and_pass("F1 while typing, a refused text, a change with Pause");
+    }
 }

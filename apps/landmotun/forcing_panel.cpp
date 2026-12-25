@@ -81,7 +81,9 @@ void rate_rows(ControlsState& state, const Rate& rate, NumberField& field) {
                                         ImGuiSliderFlags_NoInput);
     mark(state.places, (place + "/slider").c_str());
     const auto shown_at = [&rate](float at) { return rate.stops[static_cast<std::size_t>(at)]; };
-    const std::optional<float> chosen = slider_let_go(field, static_cast<float>(stop), moved);
+    // Also a click on the stop where the grab stands: the value can lie beside it.
+    const std::optional<float> chosen =
+        slider_let_go(field, static_cast<float>(stop), moved || ImGui::IsItemActivated());
     if (chosen) {
         change_forcing(state, rate.kind, shown_at(*chosen) / rate.per_world_unit);
     }
@@ -99,10 +101,16 @@ void rate_rows(ControlsState& state, const Rate& rate, NumberField& field) {
     ImGui::SameLine();
     ImGui::TextUnformatted(rate.unit);
     number_problem(state.places, field, place);
+    // The same room for both texts, so that nothing moves under the mouse.
+    const float top = ImGui::GetCursorPosY();
+    const ImVec2 room(0.0f, ImGui::CalcTextSize(rate.text, nullptr, false,
+                                                ImGui::GetContentRegionAvail().x).y);
     ImGui::PushTextWrapPos(0.0f);  // at the window's edge
     if (next) {
         ImGui::TextColored(changed_colour, "from the next step, now %s",
                            with_unit(rate, now).c_str());
+        ImGui::SetCursorPosY(top);
+        ImGui::Dummy(room);
     } else {
         ImGui::TextDisabled("%s", rate.text);
     }

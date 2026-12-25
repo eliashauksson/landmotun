@@ -71,6 +71,27 @@ test_review() {
     nothing_left
 }
 
+# --- A step on top of another ------------------------------------------------
+
+test_base() {
+    git checkout -q -b below
+    git add -A
+    git commit -qm "The step below"
+    git checkout -q -b above
+    echo "added above" >>src/same.txt
+    REVIEW_BASE=below run s1 "$plan"
+    check "with a base the review succeeds" [ "$status" -eq 0 ]
+    check "the diff has the step's own change" has "$seen/review/step.diff" "+added above"
+    check "and not the step below" not has "$seen/review/step.diff" "+changed line"
+    check "nor has the prompt" not has "$seen/prompt" "+changed line"
+    check "the prompt has the step's own change" has_line "$seen/prompt" "+added above"
+    run s1 "$plan"
+    check "without one it is against main" has "$seen/review/step.diff" "+changed line"
+    REVIEW_BASE=no-such-branch run s1 "$plan"
+    check "a base that doesn't exist stops it" stopped_before_codex "diff against no-such-branch"
+    nothing_left
+}
+
 # --- What Codex gets ---------------------------------------------------------
 
 test_prompt() {
@@ -638,4 +659,4 @@ test_fence_rest() {
     nothing_left
 }
 
-run_groups review prompt limits failures login relay export fence_paths fence_rest
+run_groups review base prompt limits failures login relay export fence_paths fence_rest

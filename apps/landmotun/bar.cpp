@@ -206,6 +206,8 @@ void toggle_run(ControlsState& state) {
     }
     if (state.run.status.playing) {
         state.sim.pause();
+        // At once, or a value changed in this same frame would play on (change_run).
+        state.run.status.playing = false;
     } else {
         start_run(state);
     }

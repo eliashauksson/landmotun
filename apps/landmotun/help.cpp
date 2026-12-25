@@ -72,8 +72,8 @@ bool matches(const ImGuiTextFilter& filter, const lm::SettingHelp& entry) {
         return true;  // spares building the text each frame
     }
     const std::string searched = title(entry) + " " + heading(entry.section) + " " +
-                                 std::string(entry.key) + " " + std::string(entry.unit) + " " + lm::describe(entry.allowed) +
-                                 " " + std::string(entry.text);
+                                 std::string(entry.key) + " " + std::string(entry.unit) + " " +
+                                 lm::describe(entry.allowed) + " " + std::string(entry.text);
     return filter.PassFilter(searched.c_str());
 }
 

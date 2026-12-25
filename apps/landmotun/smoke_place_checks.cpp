@@ -206,12 +206,13 @@ Smoke::Verdict Smoke::check_hide() {
             return fail("a problem is not shown while the controls are hidden");
         }
         end_expected_error();
-        press(SDLK_F1, SDL_SCANCODE_F1, expect(
-                                            [this, &state] {
-                                                return drawn("bar") && drawn("panel") &&
-                                                       state.open_panel == Panel::help;
-                                            },
-                                            "F1 did not bring the controls back with the help"));
+        press(SDLK_F1, SDL_SCANCODE_F1);  // what it shows is drawn one frame later
+        queue(move_by(1.0f, 0.0f, expect(
+                                      [this, &state] {
+                                          return drawn("bar") && drawn("panel") &&
+                                                 state.open_panel == Panel::help;
+                                      },
+                                      "F1 did not bring the controls back with the help")));
         press(SDLK_F1, SDL_SCANCODE_F1,
               expect([&state] { return state.open_panel != Panel::help; },
                      "a second F1 left the help"));

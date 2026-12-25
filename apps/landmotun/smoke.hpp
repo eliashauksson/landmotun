@@ -214,6 +214,7 @@ private:
     Verdict check_forcing_playing();
     Verdict check_slider();
     Verdict check_help_while_hidden();
+    Verdict check_edits_kept();
     Verdict check_wheel_2d();
     Verdict check_closest_2d();
     Verdict check_drag_2d();
