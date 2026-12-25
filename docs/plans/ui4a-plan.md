@@ -75,10 +75,13 @@ White or dark wins on uplift and sediment, and hardly ever changes along a river
 // each. Interpolated, for the drainage area the nearest cell's. For hardness not yet cut.
 double ground_value(GroundColour colour, const std::array<double, 4>& corners, vec2 within);
 // Hard rock's share of a pixel: the value cut at one half, with an edge one pixel wide.
-// change is how much the value changes over the pixel (|d/dx| + |d/dy|).
+// change is how much the value changes over the pixel (value_change).
 double hard_share(double value, double change);
+// |d/dx| + |d/dy| of the interpolated value: its slope at the point in the cell times the
+// pixel's steps across and up, in cells.
+double value_change(const std::array<double, 4>& corners, vec2 within, vec2 across, vec2 up);
 ```
-In the shader `change` is `fwidthFine`, taken before the branch on water like the other derivatives: with the coarse one the river scene was up to 8 bytes off on this GPU (`shading_check.hpp`).
+In the shader `across` and `up` are the ones the rivers use already (`dFdxFine(at)`, `dFdyFine(at)`); see "Second round".
 
 ### 3. `src/render/map_view.hpp`, `map_view.cpp`, `shaders/map.frag`
 - `set_ground_colour`, `ground_colour`, `set_show_rivers`, `show_rivers` (at first natural and true) in place of `Overlay`. `Layers` is `{bool water; bool rivers; GroundColour ground;}` and public. `has_..._overlay` keep their names. `uplift_texture()` and `hardness_texture()` as the others.
@@ -143,3 +146,10 @@ None. The pictures are for display only.
 - A colour for the floors' width (S58 decided against it); other colour scales.
 
 ## Execute notes
+
+**Second round, 2026-12-25** (decided by Claude under the user's go-ahead: what is shown does not change). The `executor` built the hardness and area colours and the reference first, as step 6 asks, and stopped: in "finer ground, hardness" 5 of 14,062 pixels on hard rock's edge were over the limit of 3 bytes, the worst by 14. Everything off the edge was within 1, the other scenes within their limits. The width of the edge came from `fwidthFine` of the finished value. Seen from 10 km a pixel crosses 0.3 to 0.4 cells, the value rises and falls again between two pixels, the difference nearly cancels and the edge becomes far sharper than a pixel; from 60 and 400 m a difference of two nearly equal floats is less exact than what it is made of.
+
+- The change over the pixel is worked out from the value's slope in the cell and the pixel's steps instead (`value_change`, step 2), in the shader and in the reference.
+- The limit of 3 bytes on the edge stays. If single pixels are still over it, up to 1 in 1,000 of a scene's edge pixels may be, and none by more than 20 bytes; the check prints how many and how far. That allowance is only taken if it is needed, and then a wrong rule must still fail: an edge twice as wide, and one half as wide.
+- What the first round built stays. Test 3 also gets `value_change`: corners 0, 1, 0.2, 0.6 at (0.25, 0.4), across (0.1, 0), up (0, 0.2): slope east 0.6 x 1 + 0.4 x 0.4 = 0.76, slope north 0.75 x 0.2 + 0.25 x (-0.4) = 0.05, so 0.076 + 0.01 = 0.086, by hand. Broken by: the two slopes exchanged.
+- "finer ground" is also drawn over the drainage area, in one view of the shore, for the land in sea cells.
