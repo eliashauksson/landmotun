@@ -156,6 +156,7 @@ The accuracy review (between S46e and speed step 2) is done and merged (approved
 - Codex as reviewer and writer (between S56 and S57, workflow documents, scripts and local settings only): Codex reviews every step beside the `reviewer` and `/code-review` and writes the texts (`model-workflow.md`); five more rules in `CLAUDE.md`. Both script checks passed. 754 tests (not run again). Approved 2026-12-24.
 - README rewrite (between S56 and S57, documents only), approved 2026-12-24. Codex grouped “Accuracy and limits” by topic and split the Roadmap into work in progress, completed work, paused work and what comes next. Claude corrected the shoreline explanation, which the old README and rewrite tied to river mouths.
 - S57: the rules of S53 to S56 on by default, with `k`, `k_sediment` and the soft rock's widening rate set again; all four parts of M4e's check pass (`docs/studies/s57-values.md`). Part 2 is a mean over time and leaves out drawn lakes. A 4096² step takes about 59 % longer. 754 tests. Approved 2026-12-25.
+- New workflow (between S57 and S58; documents, scripts and settings only): shorter `CLAUDE.md`, skills, Codex scripts that use less, and `.claude/` in git. 754 tests. Approved 2026-12-25.
 
 ## Not yet checked
 
