@@ -19,6 +19,7 @@ add_library(lm_io STATIC
     settings_help.hpp
     snapshot.cpp
     snapshot.hpp
+    stored_config.cpp
     toml_subset.cpp
     toml_subset.hpp
     toml_write.cpp

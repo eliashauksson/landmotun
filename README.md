@@ -355,11 +355,11 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 
 ### Memory and disk
 
-App memory and playback figures below use the pre-S57 default and haven’t been remeasured.
+The app’s figures at 4096² are for today’s default on an evolved world. Its 16384² estimate is from before S57.
 
 | Grid | Measured use and estimates |
 |---|---|
-| 4096² | About 6.5 GiB peak playing in 3D (a picture every 3 to 4 s), formerly about 3.2 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
+| 4096² | About 8.8 GiB peak playing in 3D (a picture about every 12 s), about 3.6 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
 | 16384² | Generation worked in 4 minutes at 18 GiB peak, with an 8.6 GB snapshot. Estimates for loading and stepping reach about 45 GiB, or about 78 GiB in the app. A machine with 31 GB can't step this map in memory. |
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
@@ -383,9 +383,11 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 | 512² steps per second | 7 | 12 |
 | 512² pictures per second | 1.2 | 12 |
 | 512² window stall per picture | 0.15 s | 0.02 s |
-| 4096² interval between pictures | 5.5 s | 4.8 s |
+| 4096² interval between pictures | about 12 s | about 12 s |
 
-At 4096² the step and water calculations dominate. For drawing alone in scenic mode on Intel Iris Xe at 4096² (1920 × 1200 pixels, on mains), two to five of eight measured cameras missed 60 frames per second (17 to 21 ms).
+The 512² rows are from before S57.
+
+At 4096² the step and water calculations dominate. Drawing alone with detail on (Intel Iris Xe, 1920 × 1200 pixels, on mains), an evolved 4096² world missed 60 frames per second in six of eight measured cameras in scenic mode (21 to 33 ms) and in five in accurate mode (20 to 25 ms). At 2048² only one camera missed it (27 and 17 ms).
 
 For the process definitions read the model cards on [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md) and [valley floors](docs/models/valley-floors.md).
 
@@ -471,18 +473,21 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-**In progress — M4e, rivers that build plains and valley floors.** Seven of eight steps are complete. S52 established the measures, S53 put hillside material into river loads, S54 added lake fans, S55 added gravel and S56 added valley floors. S57 enabled them and retuned the defaults. S58 shows floors and gravel in 3D. Only S59, the review of M4e, remains.
+**Next** (all await planning and development) — subsidence and changing sea level, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
 
 **Completed work**
 
 - M4 (materials and sediment) added river deposition, lake filling, mapped uplift, deltas, hardness and slope collapse. It compared results with real terrain and corrected time-step sensitivity. Later settings brought some [sensitivity](#choosing-a-cell-size-and-time-step) back.
 - E1 (engine check) reviewed the [library interface](docs/engine-api.md) and demonstrated driving a world from Python without the app.
-- M4b (rivers and hillslopes) brought hillside slopes closer to real ones. Rivers on plains still fail to combine into a few large rivers.
+- M4b (rivers and hillslopes) brought hillside slopes closer to real ones.
+- M4e (rivers that build plains and valley floors) finished. Hillsides feed river loads, fans fill lakes from inlets, bed gravel slows bedrock erosion and rivers widen flat valley floors. Defaults were tuned.
 
-**Paused — M4d, close-up terrain.** The first work added finer ground, shores and discharge-based river widths. A [simulation accuracy review](docs/studies/accuracy-review.md) led to separate river and hillside cells, recalibration and sediment export at sea. Large-map steps now take about half the previous time with identical results. Rendering fixes removed false mounds on flat delta fronts and straight lake edges. The finer ground now follows valleys and includes river channels.
+**Results** on three maps (100 m cells, 1000-year steps) met all targets. Larger rivers’ floors ≥100 m wide accounted for 47–58% (target 30–60%). Dead-straight runs ≥1 km affected 3–4% of larger lowland rivers and 3% of dried-lake river cells (target at most 5% each). Slope, gravel and floor width allowed braiding in 19–25% of larger river cells (target ≥15%).
 
-The large time steps need to produce suitable terrain before more detail is built on it. Braided gravel beds were deferred because steep rivers ran on bare rock in narrow valleys and the plains were too flat. Gullies, surface materials, rocks, trees and plants also await further work.
+One map passes at 50 m but misses at 200 m and 500- and 5000-year steps. Parallel plains rivers don’t merge into a few large rivers, delaying large meanders (M4c).
 
-**After M4e**, the planned order is subsidence and changing sea level, then more rock types, faults and granite bodies, then climate, snow and glaciers. Large meandering rivers (M4c) depend on rivers merging. Later plans include editing brushes and flowing water in a local window.
+**Paused — M4d, close-up terrain.** The first work added finer ground, shores and discharge-based river widths. A [simulation accuracy review](docs/studies/accuracy-review.md) led to separate river and hillside cells, recalibration and sediment export at sea. Large-map steps were made about twice as fast with identical results; M4e has since made them slower again. Rendering fixes removed false mounds on flat delta fronts and straight lake edges. The finer ground now follows valleys and includes river channels.
+
+Steep rivers now have gravel and floors, visible in 3D. Most of these floors are narrower than a 100 m cell, about 40 m, and are drawn between the cells. Gullies, surface materials, rocks, trees and plants await suitable terrain at large time steps.
 
 [Current state](STATUS.md) · [Implementation steps](IMPLEMENTATION.md) · [Decisions](PLAN.md) · [Third-party code](THIRD_PARTY.md)

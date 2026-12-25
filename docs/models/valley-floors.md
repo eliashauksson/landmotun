@@ -8,11 +8,11 @@ A river does more than cut down: it swings from side to side, wears its valley w
 
 ## The law
 
-Turowski, Bufe & Tofelde 2024. A river moves rock sideways at the capacity `q_L` (m² a year for each metre of valley), and a wall of height `H` steps back at `q_L / H`. While the river sweeps the floor, the ground rises beside it, or the bed sinks, at the rate `U`. The width settles where both balance (their Eq. 15, with nothing coming off the walls):
+Turowski, Bufe & Tofelde 2024. A river moves rock sideways at the capacity `q_L` (m² a year for each metre of valley), and a wall of height `H` steps back at `q_L / H`. While the river sweeps the floor, the ground rises beside it, or the bed sinks, at the rate `U`. The width settles where both balance (their Eq. 11, which is their Eq. 15 with nothing coming off the walls):
 
     W = W_C + (q_L / U) ln(1 + U (W_0 - W_C) / q_L)
 
-`W_C` is the river's own width and `W_0` the width of the belt it would sweep on open ground, with no walls. So a river that cuts down fast has a narrow floor, and one that does not cut down has the whole belt.
+`W_C` is the river's own width and `W_0` the width of the belt it would sweep on open ground, with no walls: `W_0 - W_C` is a fixed number of depths of the full river (2025, Eq. 4). So a river that cuts down fast has a narrow floor, and one that does not cut down has the whole belt.
 
 The floor grows towards that width as in Turowski et al. 2025 (Eqs. 11 to 13), with the time
 

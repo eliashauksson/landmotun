@@ -543,3 +543,7 @@ add_test(NAME "${test}"
     COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} "${lm_python}"
         "${PROJECT_SOURCE_DIR}/tools/python/check_valleys.py"
         --lmcli $<TARGET_FILE:lmcli> --out "${lm_py_tmp}/valleys")
+
+# The configs that the study scripts make from today's default. It starts no program.
+add_test(NAME "python: check_studies.py"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_studies.py")

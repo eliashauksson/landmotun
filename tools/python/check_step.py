@@ -29,11 +29,11 @@ exactly one step later and no command changed the forcing. Prints OK and exits w
 bit, else prints the first
 differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
-The code is in six files in this folder: this one (diffusion, the hand-over, the
-step, the comparison, main), step_case.py (what it reads, the water at the start, the
-river cells and lakes it finds), step_erosion.py (the rivers and what enters each lake
-cell), step_fills.py (lakes filling, the deltas and the fans of both),
-step_landslides.py and step_floors.py.
+The code is in seven files in this folder: this one (the step, the comparison, main),
+step_case.py (what it reads, the water at the start, the river cells and lakes it
+finds), step_erosion.py (the rivers and what enters each lake cell), step_creep.py
+(diffusion, and the hand-over going down the rivers), step_fills.py (lakes filling, the
+deltas and the fans of both), step_landslides.py and step_floors.py.
 
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
@@ -101,7 +101,6 @@ the cuts of the valley floors from BEFORE's fields, if it has them; the edges,
 from __future__ import annotations
 
 import argparse
-import math
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -115,7 +114,6 @@ from check_routing import (
 from step_case import (
     Case,
     CompensatedSum,
-    Lakes,
     Refusal,
     Water,
     cell_rises,
@@ -127,9 +125,12 @@ from step_case import (
     split_into_layers,
     water_at_start,
 )
+from step_creep import (
+    diffuse,
+    pass_down,
+)
 from step_erosion import (
     erode,
-    flux,
     lake_inflow,
     river_flux,
 )
@@ -148,80 +149,6 @@ from step_floors import (
 from step_landslides import (
     Slopes,
 )
-
-
-def diffuse(
-    heights: list[float],
-    wet: list[bool],
-    filled: list[float],
-    nx: int,
-    ny: int,
-    r_total: float,
-    lake_exit: dict[int, int],
-    arrival: dict[int, float],
-    rivers: list[bool] | None,
-    handed: list[float],
-    stats: dict,
-) -> tuple[int, dict[int, CompensatedSum]]:
-    """ONE DIFFUSION, in place. Returns the substeps and the creep into each lake
-    (by exit cell), which CREEP of lakes.hpp adds up in the order of the contacts.
-    What moves into a mouth cell is also added to its arrival (SOURCES of deltas.hpp),
-    and what moves into a river cell to handed (THE HAND-OVER of channels.hpp)."""
-    river = [False] * (nx * ny) if rivers is None else rivers
-    substeps = max(1, math.ceil(4.0 * r_total))
-    r = r_total / substeps
-    creep: dict[int, CompensatedSum] = {}
-    for _ in range(substeps):
-        old = list(heights)
-        value = [filled[c] if wet[c] else old[c] for c in range(nx * ny)]
-        for j in range(ny):
-            for i in range(nx):
-                c = j * nx + i
-                if wet[c] or river[c]:
-                    continue
-
-                def contact(nb: int) -> float:
-                    f = r * (value[nb] - value[c])
-                    if river[nb]:
-                        if f > 0.0:
-                            stats["contacts with a river cell above"] += 1
-                            return 0.0
-                        if f < 0.0:
-                            stats["contacts that creep into a river cell"] += 1
-                            handed[nb] = handed[nb] + -f
-                        return f
-                    if nb in lake_exit and f < 0.0:
-                        creep.setdefault(lake_exit[nb], CompensatedSum()).add(-f)
-                    if nb in arrival and f < 0.0:
-                        arrival[nb] += -f
-                    return f
-
-                west = contact(c - 1) if i > 0 else 0.0
-                east = contact(c + 1) if i + 1 < nx else 0.0
-                south = contact(c - nx) if j > 0 else 0.0
-                north = contact(c + nx) if j + 1 < ny else 0.0
-                heights[c] = value[c] + ((west + east) + (south + north))
-    return substeps, creep
-
-
-def pass_down(
-    water: Water,
-    lakes: Lakes,
-    handed: list[float],
-    river: dict[int, float],
-    arrival: dict[int, float],
-    stats: dict,
-) -> None:
-    """PASSING DOWN of channels.hpp: adds to river (what each lake took, by exit cell)
-    and to arrival."""
-    left = {x: lakes.capacity[x] - river.get(x, 0.0) for x in lakes.capacity}
-    q_in, taken = flux(water, lakes, handed, left)
-    for x, took in taken.items():
-        stats["lakes that took handed rock"] += took > 0.0
-        river[x] = min(lakes.capacity[x], river.get(x, 0.0) + took)
-    for c in arrival:
-        stats["mouths that handed rock reached"] += q_in[c] != 0.0
-        arrival[c] = arrival[c] + q_in[c]
 
 
 STATS = (

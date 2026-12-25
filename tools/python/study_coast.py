@@ -73,7 +73,10 @@ ADDED_SINCE = ("kept_share", "lake_topset_slope", "gravel_scale_m")
 
 def as_before(config: str) -> str:
     """A config as BEFORE reads it, without the keys of ADDED_SINCE and [valley_floors] (S56)."""
-    config, found = re.subn(r"^\[valley_floors\]\n(?:[^\[\n].*\n)*", "", config, flags=re.MULTILINE)
+    # Up to its last key, blank lines and comments between the keys included. What stands
+    # before the next header stays, so that the text is that of the runs already made.
+    config, found = re.subn(r"^\[valley_floors\].*\n(?:(?:[ \t]*(?:#.*)?\n)*[ \t]*[^\s#\[].*\n)*",
+                            "", config, flags=re.MULTILINE)  # fmt: skip
     if found != 1:
         raise SystemExit("the config needs exactly one [valley_floors]")
     for key in ADDED_SINCE:
