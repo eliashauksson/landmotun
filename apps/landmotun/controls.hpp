@@ -137,7 +137,8 @@ void open_world(ControlsState& state, const std::string& path);
 void load_action(ControlsState& state);
 // Opens the file dialog; take_picked_file opens what is chosen.
 void browse_action(ControlsState& state);
-// To a new folder of export_dir, with the name that a save would take.
+// To a new folder of export_dir, with the name of the saved world or, if it is not saved or
+// another name is typed, the one that a save would take.
 void export_action(ControlsState& state);
 
 // Takes what the file dialog has left: a chosen file goes into the path field and is opened, once

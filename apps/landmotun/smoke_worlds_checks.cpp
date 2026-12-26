@@ -11,6 +11,7 @@
 
 #include <imgui_internal.h>  // ScrollMax
 
+#include "io/snapshot.hpp"
 #include "message_box.hpp"
 #include "page.hpp"
 #include "replace_world.hpp"
@@ -107,9 +108,9 @@ void Smoke::use_page_buttons() {
     click_control("worlds/picture", pictures(3));
     click_control("worlds/export", expect(
         [&state] {
-            return is_file(fs::path(state.export_dir) / name_to_save(state) / "ground.pgm");
+            return is_file(fs::path(state.export_dir) / "found" / "ground.pgm");
         },
-        "\"Export heights\" wrote no heights"));
+        "\"Export heights\" wrote no heights under the saved world's name"));
     click_control("worlds/path", [this, &state] {
         replace_path(state.snapshot_path, world_path("found").string(), state.snapshot_field);
         return std::optional<std::string>();
@@ -359,9 +360,16 @@ Smoke::Verdict Smoke::check_world_asked() {
         state.open_page != Page::none) {
         return wait("the other world, and the page to close");
     }
-    if (is_file(world_path(kept_text_)) != (asked_round_ == 1)) {
-        return fail(asked_round_ == 1 ? "\"Save first\" did not save " + kept_text_
-                                      : "\"Don't save\" saved " + kept_text_);
+    if (asked_round_ == 0 && is_file(world_path(kept_text_))) {
+        return fail("\"Don't save\" saved " + kept_text_);
+    }
+    if (asked_round_ == 1) {  // save_behind has written the first file of this name
+        const fs::path saved = world_path(kept_text_ + "-2");
+        if (!is_file(saved) ||
+            lm::world_difference(saved_world_,
+                                 lm::world_from_snapshot(lm::read_snapshot(saved), {}).world)) {
+            return fail("\"Save first\" did not save the world to " + saved.string());
+        }
     }
     ++asked_round_;
     phase_ = 0;

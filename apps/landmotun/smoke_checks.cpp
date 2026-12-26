@@ -184,9 +184,11 @@ Smoke::Verdict Smoke::check_load() {
 
 Smoke::Verdict Smoke::check_export() {
     ControlsState& state = controls();
-    const std::string world = name_to_save(state);
+    const std::string world = "exported";
+    set_name("exported");
     export_action(state);
     export_action(state);
+    state.worlds.typed = false;
     if (state.status_is_error) {
         return fail(state.status);
     }

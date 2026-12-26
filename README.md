@@ -112,7 +112,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | 2D drag, wheel | Drag to pan. Use the wheel to zoom to the mouse, up to 256 pixels per cell. |
 | 3D drag, right-drag, wheel | Drag to orbit or right-drag to pan. Use the wheel to zoom to the mouse. |
 
-While typing in a field, only `F1`, `F3` and `Ctrl+S` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
+While typing in a field, only `F1`, `F3`, `F12` and `Ctrl+S` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
 
 The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”. The button at the right end shows the current uplift and rain and opens the panel **Uplift and rain**.
 
@@ -466,7 +466,7 @@ tools/.venv/bin/python tools/python/speed_compare.py bits --old out/speed2/main/
 Plot the bedrock from the quick start snapshot.
 
 ```sh
-tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
+tools/.venv/bin/python tools/python/inspect_snapshot.py out/worlds/seed-1-500kyr.lmsnap --plot out/bedrock.png
 ```
 
 These release-build commands run the [sediment, real-land and river comparisons](docs/studies/s43-study.md) starting from today’s defaults, with `study_sediment.py` testing `g` and `g_sediment` together at 0 and 1. At 0, today’s `k` and `k_sediment` apply without gravel cover, lake fans or valley floors, matching neither the current nor the previous default. Historical results reflect the settings and code at the time. The first command runs many long simulations. The last two download elevation tiles under `out/`.
