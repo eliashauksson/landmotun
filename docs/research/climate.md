@@ -418,7 +418,8 @@ These recommendations are the writer's inferences. **Decided so far:** on
 the recommendation, a main wind with adjustable spread (2) and an
 adjustable even share fitted to Puerto Rico's gauges (3) and, against the
 recommendation, that mountains raise the total (4). M6 also gets
-temperature and evaporation as recommended (5). The other two are open.
+temperature and evaporation as recommended (5), and as its last step a
+climate that follows the sea-level cycle (6). Only (7) is open.
 
 For (4) the writer measured the mean rain on land over the rain without
 mountains, with section 2's settings on S57's worlds (three seeds). All
