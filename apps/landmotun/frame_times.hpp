@@ -1,14 +1,14 @@
 // `landmotun --frame-times`: how long the 3D view of the loaded map takes to draw,
-// from fixed cameras, so that two versions of the renderer can be compared.
+// from fixed cameras and in flight, so that two versions of the renderer can be compared.
 //
 // It measures drawing the sky and the terrain into an offscreen picture of 1920 x
 // 1200 pixels, whatever the window's size, until the GPU has finished. Not in it:
 // the copy to the window, Dear ImGui, the swap and vsync, so the app's own frame
 // takes longer. Needs a GPU; compare figures of a release build only.
 //
-// Each camera is measured in both looks (lm::Look), with the cells alone and with the
-// ground between them, whose tiles are made anew for it. Then what those tiles cost: the time of a frame's, and
-// how turning and the wheel keep up.
+// Each fixed camera is measured in both looks (lm::Look), with the cells alone and with the
+// ground between them, whose tiles are made anew for it. Then what those tiles cost: the time
+// of a frame's, and how turning and the wheel keep up.
 //
 // "In flight": the same for the free camera on four movements of 10 s, in the scenic look with
 // the app's own number of tiles a frame: how long each frame takes, and how much of it is drawn
