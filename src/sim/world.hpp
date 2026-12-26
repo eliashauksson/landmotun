@@ -60,7 +60,7 @@ inline constexpr const char* seed_high_name = "seed_high32";
 struct World {
     Field2D<double> bedrock;   // top of the rock, metres
     Field2D<double> sediment;  // thickness of loose material on the rock, metres, >= 0
-    // The uplift map (sim/uplift.hpp), each value in [0, 1], on the same grid,
+    // The uplift map (sim/uplift.hpp), each value in [-1, 1], on the same grid,
     // or empty: the world of a snapshot saved before S31, which rises by M3's
     // rule (every cell that is not base level, at the forcing's rate).
     Field2D<double> uplift_factor;
@@ -136,7 +136,7 @@ struct LoadedWorld {
 
 // The state saved in a snapshot. Needs the fields "bedrock" and "sediment", on
 // the snapshot's grid; "uplift_factor" is read if there is one (finite values
-// in [0, 1], else std::invalid_argument) and else left empty; the valley floors' two fields
+// in [-1, 1], else std::invalid_argument) and else left empty; the valley floors' two fields
 // are read if both are there, are left empty if neither is, and are std::invalid_argument for
 // one alone or for values check_floor_fields refuses; the rock layers are read if all their
 // names are there, are uniform rock if none is, and are std::invalid_argument for only some or for values check_geology refuses (or a

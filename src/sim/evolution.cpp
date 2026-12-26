@@ -224,8 +224,8 @@ void solve_erosion(PreparedStep& step, const World& world, std::span<const doubl
     report.iterations = eroded.iterations;
 }
 
-// Raises every cell by its rise, lowering the offsets of any rock layers with it
-// (UPLIFT, sim/geology.hpp), and enters the uplift in report.
+// Moves every cell by its rise, up or down, and the offsets of any rock layers against
+// it (UPLIFT, sim/geology.hpp), and enters the uplift and the sinking in report.
 void apply_uplift(Field2D<double>& bedrock, Geology& geology, const CellRise& rise,
                   StepReport& report) {
     if (rise.largest() == 0.0) {
@@ -233,8 +233,10 @@ void apply_uplift(Field2D<double>& bedrock, Geology& geology, const CellRise& ri
     }
     const auto heights = bedrock.values();
     const auto offsets = geology.offset_m.values();  // empty on uniform rock
-    // The intended input: the rises, summed apart from the heights they raise.
-    CompensatedSum intended_m;
+    // The intended input and output: the rises above and below 0, summed apart from the
+    // heights they move.
+    CompensatedSum rising_m;
+    CompensatedSum sinking_m;
     CompensatedSum rounding_m;
     for (std::size_t k = 0; k < heights.size(); ++k) {
         const double r = rise(k);
@@ -243,12 +245,17 @@ void apply_uplift(Field2D<double>& bedrock, Geology& geology, const CellRise& ri
             if (!offsets.empty()) {
                 offsets[k] -= r;
             }
-            intended_m.add(r);
+            if (r > 0.0) {
+                rising_m.add(r);
+            } else {
+                sinking_m.add(-r);
+            }
             rounding_m.add(half_spacing(heights[k]));
         }
     }
     const double dx2 = bedrock.dx() * bedrock.dx();
-    report.uplift_m3 = intended_m.value() * dx2;
+    report.uplift_m3 = rising_m.value() * dx2;
+    report.sinking_m3 = sinking_m.value() * dx2;
     report.rounding_m3 += rounding_m.value() * dx2;
 }
 

@@ -19,6 +19,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-gravel-log] [--expect-gravel-log-cover]
            [--expect-floors] [--expect-floor-owners] [--expect-floor-closure]
            [--expect-floor-hard] [--expect-floor-narrowing]
+           [--expect-sinking-outlet] [--expect-sinking-exit]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -90,8 +91,8 @@ What it reads: the layers from BEFORE; the step length from [time] dt_yr in AFTE
 config text, which is the run's config, checked against the two times; the uplift
 and the rain from AFTER's saved forcing (no command can have changed them in a
 one-step run); the uplift map from BEFORE's field "uplift_factor" (it is not made
-again here: only the step has a second version; a file without it rises by M3's
-rule); the rock layers from BEFORE's field "geology_offset_m" and geology_*
+again here: check_uplift_map.py does that for the map of ground that sinks; a file
+without it rises by M3's rule); the rock layers from BEFORE's field "geology_offset_m" and geology_*
 scalars (not from [geology], which only Generate reads; a file without them has
 uniform rock), with the offsets that uplift moved also checked in AFTER; the widths and
 the cuts of the valley floors from BEFORE's fields, if it has them; the edges,
@@ -215,6 +216,8 @@ STATS = (
     "lakes with rock no fan had room for",
     "sea cells raised by the map",
     "lake cells that rise unlike their exit",
+    "dry outlet cells that sink",
+    "lakes whose base-level exit sinks",
     "delta sources",
     "delta fans with an outlet cell",
     "delta fans held back at an outlet cell",
@@ -264,10 +267,16 @@ def one_step(case: Case, water: Water) -> Result:
         stats["river cells"] = sum(rivers)
         stats["hillside cells"] = water.wet.count(False) - sum(rivers)
     stats["sea cells raised by the map"] = sum(
-        1 for c in range(count) if water.sea[c] and rises[c] != 0.0
+        1 for c in range(count) if water.sea[c] and rises[c] > 0.0
     )
     stats["lake cells that rise unlike their exit"] = sum(
         1 for c, x in lakes.exit.items() if not water.base[x] and rises[c] != rises[x]
+    )
+    stats["dry outlet cells that sink"] = sum(
+        1 for c in range(count) if water.base[c] and not water.sea[c] and rises[c] < 0.0
+    )
+    stats["lakes whose base-level exit sinks"] = sum(
+        1 for x, room in lakes.capacity.items() if water.base[x] and rises[x] < 0.0 < room
     )
     neighbours = neighbour_lists(case.nx, case.ny)
     outlet = outlet_cells(case.nx, case.ny, case.boundary)
@@ -495,6 +504,12 @@ EXPECTATIONS = {
         "lake cells that rise unlike their exit",
         1,
         "no lake cell that rises differently from its exit",
+    ),
+    "sinking_outlet": ("dry outlet cells that sink", 1, "no dry outlet cell that sinks"),
+    "sinking_exit": (
+        "lakes whose base-level exit sinks",
+        1,
+        "no lake whose base-level exit sinks",
     ),
 }
 

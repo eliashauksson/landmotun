@@ -158,8 +158,7 @@ def fill_lakes(
             to = top[c]
             exit_ground = bedrock[x] + sediment[x]
             if (
-                not water.base[x]
-                and exit_ground > to
+                exit_ground > to
                 and exit_ground - to <= EXIT_NUDGE_ULPS * (math.nextafter(to, math.inf) - to)
             ):
                 to = exit_ground  # a lake is not left a rounding below its exit

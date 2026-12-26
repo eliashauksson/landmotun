@@ -21,10 +21,11 @@ LEDGER = (
     ("diffusion_out", r"out:\s+diffusion"),
     ("slides_out", r"out:\s+landslides"),
     ("handed_out", r"out:\s+handed to rivers"),
+    ("sinking_out", r"out:\s+sinking"),
     ("deltas_kept", r"less: kept by deltas"),
 )
-# Lines that older logs lack: 0 there. handed_out came with AF1.
-ADDED_LATER = ("handed_out",)
+# Lines that older logs lack: 0 there. handed_out came with AF1, sinking_out with S61.
+ADDED_LATER = ("handed_out", "sinking_out")
 
 
 def lmcli(program: Path, *args: object) -> str:
@@ -110,14 +111,16 @@ def segment_ledger(path: Path) -> dict[str, float]:
 
 
 def exported(volumes: dict[str, float]) -> float:
-    """What left the map: all that is out, less what the deltas kept."""
+    """What left the map: all that is out, less what the deltas kept. What sank is not in
+    it: it leaves the rock volume downwards, not over the map's edge."""
     return (volumes["rivers_out"] + volumes["diffusion_out"] + volumes["slides_out"]
             + volumes["handed_out"] - volumes["deltas_kept"])  # fmt: skip
 
 
 def balance(volumes: dict[str, float]) -> float:
-    """Rock out over rock in; 1 means the rock volume has stopped changing."""
-    return exported(volumes) / (volumes["uplift_in"] + volumes["diffusion_in"])
+    """Rock out, by sinking too, over rock in; 1 means the rock volume has stopped changing."""
+    out = exported(volumes) + volumes["sinking_out"]
+    return out / (volumes["uplift_in"] + volumes["diffusion_in"])
 
 
 def table(head: list[str], rows: list[list[str]]) -> str:

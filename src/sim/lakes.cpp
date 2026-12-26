@@ -30,7 +30,6 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
     // Receivers come before their donors in the stack, so the exit of a lake
     // cell is known when its turn comes.
     const auto receiver = routing.receiver.values();
-    const auto base = fill.base_level.values();
     groups.slot.assign(ground.size(), LakeGroups::none);
     auto& slot = groups.slot;
     for (std::uint32_t at = 0; at < routing.stack.size(); ++at) {
@@ -46,7 +45,6 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
         if (slot[r] == LakeGroups::none) {
             slot[r] = -2 - static_cast<std::int32_t>(groups.exit.size());
             groups.exit.push_back(r);
-            groups.exit_is_base.push_back(base[r] != 0 ? 1 : 0);
             groups.first_at.push_back(at);
         }
         slot[c] = static_cast<std::int32_t>(groups.group_of_exit(r));
@@ -61,8 +59,7 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
             continue;
         }
         const auto g = static_cast<std::size_t>(slot[c]);
-        const double top =
-            groups.exit_is_base[g] != 0 ? filled[c] : filled[c] + rise(groups.exit[g]);
+        const double top = filled[c] + rise(groups.exit[g]);
         const double room = std::max(0.0, top - (z[c] + rise(c)));
         groups.cells.push_back(static_cast<std::uint32_t>(c));
         groups.room.push_back(room);
@@ -186,7 +183,7 @@ void raise_cells(const LakeGroups& groups, std::span<const double> fraction, boo
             // below its exit, or it would be a pit the next fill finds, for ever.
             const std::size_t x = groups.exit[g];
             const double exit_ground = bedrock[x] + sediment[x];
-            if (groups.exit_is_base[g] == 0 && exit_ground > top &&
+            if (exit_ground > top &&
                 exit_ground - top <= exit_nudge_ulps * (std::nextafter(top, inf) - top)) {
                 top = exit_ground;
             }

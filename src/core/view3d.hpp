@@ -409,8 +409,9 @@ HeightRange shown_heights(HeightRange elevations, double exaggeration);
 // finite.
 
 // THE CUT: the 3D view leaves out the outermost hidden_edge_m of ground on each side.
-// Dry cells of an outlet edge never rise (RISE, sim/uplift.hpp), so the land beside
-// them ends in a steep wall down to the edge, which no real land has. The cells are
+// Dry cells of an outlet edge never rise (RISE, sim/uplift.hpp), so rising land beside
+// them ends in a steep wall down to the edge, which no real land has. Where the edge
+// sinks, the land beside it sinks too and has no such wall; the cut is the same. The cells are
 // simulated, probed, saved and drawn in 2D as before. At most 1/32 of the shorter side
 // is left out, so small maps keep their ground. shaders/terrain.vert clips there.
 inline constexpr double hidden_edge_m = 1000.0;

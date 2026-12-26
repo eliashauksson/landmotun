@@ -39,7 +39,8 @@
 // (THE COLUMN, sim/erosion.hpp).
 //
 // UPLIFT. Where a step raises a cell's bedrock by its rise (CellRise,
-// sim/uplift.hpp), it lowers the cell's offset by the same, after the factors
+// sim/uplift.hpp), it lowers the cell's offset by the same (a rise below 0 lowers the
+// bedrock and raises the offset), after the factors
 // of the step were found and after its erosion was solved. So uplift moves a cell's rock and its layers
 // together (zr stays, to rounding), whatever raised or did not raise it in
 // earlier steps, and only erosion brings other layers to the top.

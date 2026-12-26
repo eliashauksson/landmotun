@@ -249,6 +249,7 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  out: diffusion           " << result.diffusion_out_m3.value() << '\n'
               << "  out: landslides          " << result.slide_out_m3.value() << '\n'
               << "  out: handed to rivers    " << result.handed_out_m3.value() << '\n'
+              << "  out: sinking             " << result.sinking_m3.value() << '\n'
               << "  less: kept by deltas     " << result.delta_m3.value() << '\n'
               << "  (fans off the map edge   " << result.delta_export_m3.value() << ")\n"
               << "  (share the sea lets go   " << result.delta_bypass_m3.value() << ")\n"
@@ -345,8 +346,10 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
               << (world.uplift_factor.empty()
                       ? "none (the snapshot has none: ground that is not base level rises at the "
                         "rate, the sea does not)\n"
-                  : from ? "from the snapshot; the config's fade is not used\n"
-                         : "made from the config's fade\n");
+                  : from ? "from the snapshot; the config's fade and pattern are not used\n"
+                  : config.uplift.sinks()
+                      ? "made from the config's broad pattern\n"
+                      : "made from the config's fade\n");
     print_rock_ledger(result);
     std::cout << "time per stage (s), all steps; fill runs beside routing and order\n";
     print_timings(result.timings);

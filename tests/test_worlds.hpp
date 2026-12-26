@@ -29,18 +29,36 @@ inline double total(std::span<const double> values) {
 }
 inline double total(const lm::Field2D<double>& z) { return total(z.values()); }
 
-// The cell that (i, j) goes to under one of the 8 symmetries of a square grid.
-inline std::size_t turned(int i, int j, int cells, int symmetry) {
+// The cell that (i, j) of nx x ny cells goes to under one of the 8 symmetries of a grid.
+inline std::size_t turned(int i, int j, int nx, int ny, int symmetry) {
     if ((symmetry & 1) != 0) {
-        i = cells - 1 - i;
+        i = nx - 1 - i;
     }
     if ((symmetry & 2) != 0) {
-        j = cells - 1 - j;
+        j = ny - 1 - j;
     }
     if ((symmetry & 4) != 0) {
         std::swap(i, j);
+        nx = ny;
     }
-    return static_cast<std::size_t>(j * cells + i);
+    return static_cast<std::size_t>(j * nx + i);
+}
+// The same of a square grid.
+inline std::size_t turned(int i, int j, int cells, int symmetry) {
+    return turned(i, j, cells, cells, symmetry);
+}
+
+inline lm::Field2D<double> turned_field(const lm::Field2D<double>& field, int symmetry) {
+    const int nx = field.nx();
+    const int ny = field.ny();
+    const bool swapped = (symmetry & 4) != 0;
+    lm::Field2D<double> out(swapped ? ny : nx, swapped ? nx : ny, field.dx());
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            out.values()[turned(i, j, nx, ny, symmetry)] = field(i, j);
+        }
+    }
+    return out;
 }
 
 // The world with its two layers and any valley floors turned so, on a square grid.

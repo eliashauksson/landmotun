@@ -182,6 +182,36 @@ TEST_CASE("the card's title says what water stands on a cell", "[session][cell_c
     CHECK(card(outlet).rows.at(6).at(1) == "0 mm/yr");
 }
 
+TEST_CASE("the card says how fast ground sinks", "[session][cell_card]") {
+    lm::MapData map = made_map(true);
+    map.world.uplift_factor(river.i, river.j) = -0.5;
+    map.world.uplift_factor(outlet.i, outlet.j) = -0.5;  // dry, and it sinks as well
+    const auto moves = [&map](lm::CellIndex cell) {
+        return lm::cell_card(map, cell, {}).rows.at(6);
+    };
+    const auto exact = [&map](lm::CellIndex cell) {
+        for (const auto& [name, value] : values_of(lm::exact_values(map, cell))) {
+            if (name == "uplift_m_per_yr") {
+                return value;
+            }
+        }
+        return std::string("missing");
+    };
+    const std::array<std::string, 2> half{"sinks", "0.50 mm/yr"};
+    CHECK(moves(river) == half);
+    CHECK(moves(outlet) == half);
+    CHECK(moves(bare).at(0) == "rises");
+    CHECK(exact(river) == "-0.0005");
+
+    // Without uplift nothing sinks, and nothing reads "-0".
+    map.world.forcing.uplift_m_per_yr = 0.0;
+    const std::array<std::string, 2> still{"rises", "0 mm/yr"};
+    CHECK(moves(river) == still);
+    CHECK(moves(outlet) == still);
+    CHECK(exact(river) == "0.0");
+    CHECK(exact(outlet) == "0.0");
+}
+
 TEST_CASE("a world without layers has a shorter card", "[session][cell_card]") {
     const lm::MapData map = made_map(false);
     const lm::CellCard card = lm::cell_card(map, river, {20650.0, 30350.0});

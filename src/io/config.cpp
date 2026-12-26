@@ -29,7 +29,9 @@ constexpr std::array<std::string_view, 6> terrain_keys = {
 constexpr std::array<std::string_view, 4> boundary_keys = {"west", "east", "south", "north"};
 constexpr std::array<std::string_view, 1> climate_keys = {"rain_m_per_yr"};
 constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
-constexpr std::array<std::string_view, 3> uplift_keys = {"rate_m_per_yr", "fade_inland_m", "fade_offshore_m"};
+constexpr std::array<std::string_view, 7> uplift_keys = {
+    "rate_m_per_yr", "fade_inland_m",      "fade_offshore_m",     "sinking_share",
+    "smoothing_m",   "full_rise_height_m", "full_sinking_depth_m"};
 constexpr std::array<std::string_view, 8> erosion_keys = {
     "k",          "m",          "n",               "g",
     "k_sediment", "g_sediment", "channel_area_m2", "gravel_scale_m"};
@@ -335,6 +337,10 @@ std::string format_config(const Config& config, std::string_view header_comment)
     write.number("rate_m_per_yr", config.uplift.rate_m_per_yr);
     write.number("fade_inland_m", config.uplift.fade_inland_m);
     write.number("fade_offshore_m", config.uplift.fade_offshore_m);
+    write.number("sinking_share", config.uplift.sinking_share);
+    write.number("smoothing_m", config.uplift.smoothing_m);
+    write.number("full_rise_height_m", config.uplift.full_rise_height_m);
+    write.number("full_sinking_depth_m", config.uplift.full_sinking_depth_m);
     write.section("erosion");
     write.number("k", config.erosion.k);
     write.number("m", config.erosion.m);
@@ -439,6 +445,10 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.uplift.rate_m_per_yr = uplift.non_negative("rate_m_per_yr");
     config.uplift.fade_inland_m = uplift.non_negative("fade_inland_m");
     config.uplift.fade_offshore_m = uplift.non_negative("fade_offshore_m");
+    config.uplift.sinking_share = uplift.between("sinking_share", 0.0, 1.0);
+    config.uplift.smoothing_m = uplift.non_negative("smoothing_m");
+    config.uplift.full_rise_height_m = uplift.positive("full_rise_height_m");
+    config.uplift.full_sinking_depth_m = uplift.positive("full_sinking_depth_m");
 
     const TableReader erosion(doc, "erosion", source);
     config.erosion.k = erosion.non_negative("k");

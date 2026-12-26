@@ -32,11 +32,12 @@
 // out, a river one cell wide is averaged with its surroundings and fades.
 //
 // THE OTHER GROUND COLOURS lie on every cell, sea included, on the drainage area's colour scale
-// from purple to yellow (area_ramp), and take 4 bytes per cell each. All of them, the area too,
-// take only a share of the hillshade (ground_light_share). The 3D view reads the same textures
-// (THE GROUND'S COLOUR, core/view3d.hpp).
-// UPLIFT: the world's uplift map (sim/uplift.hpp) from 0 to 1. There is none if the world has no
-// map (a file saved before S31) or the GPU cannot hold it.
+// from purple to yellow (area_ramp), the uplift on its own (uplift_ramp), and take 4 bytes per
+// cell each. All of them, the area too, take only a share of the hillshade
+// (ground_light_share). The 3D view reads the same textures (THE GROUND'S COLOUR,
+// core/view3d.hpp).
+// UPLIFT: the world's uplift map (sim/uplift.hpp) from -1 to 1, on a scale whose middle is 0.
+// There is none if the world has no map (a file saved before S31) or the GPU cannot hold it.
 // SEDIMENT: the logarithm of the sediment's thickness from sediment_scale_low_m, and anything
 // thinner, to sediment_scale_high_m, and anything thicker. If the GPU cannot hold it, there is
 // no such colour and no tint in 3D.

@@ -63,7 +63,7 @@ build/release/bin/landmotun
 
 **Follow the water.** Choose the map width, cell counts and which edges drain. The same settings and seed give the same terrain. The model fills depressions to their spills and routes water across the filled surface to the sea or an outlet. Each flowing cell sends its water to one of eight neighbours (D8). Its drainage area includes the cell itself and every cell upstream. Multiply that area by the uniform rainfall rate to get discharge, the volume of water passing through per unit time. A water ledger checks the balance.
 
-**Follow the rock.** Uplift raises the land and some shallow seabed. Rivers cut down through tilted, folded layers, more slowly in hard rock. The model solves the stream power law implicitly, using drainage area and slope. On hillsides, soil creeps downhill by linear diffusion. Hillsides above their material's slope limit collapse and debris runs downhill and settles as sediment. Hard rock can stand steeper than soft rock or loose debris.
+**Follow the rock.** Uplift raises the land and some shallow seabed. New maps can also have sinking ground, off by default. Rivers cut down through tilted, folded layers, more slowly in hard rock. The model solves the stream power law implicitly, using drainage area and slope. On hillsides, soil creeps downhill by linear diffusion. Hillsides above their material's slope limit collapse and debris runs downhill and settles as sediment. Hard rock can stand steeper than soft rock or loose debris.
 
 Drainage area normally separates river cells from hillsides. Wide floors can add neighbouring cells to a river. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material and deltas grow around river mouths. A rock ledger accounts for inputs and losses within a stated rounding limit.
 
@@ -139,8 +139,8 @@ These views show the same world at 500 000 years. The button at the top left cho
 | ![Blue rivers over ground colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
 | Blue lines mark rivers draining at least 1 km². | Purple marks one cell (0.01 km²), yellow the largest rivers (340 km²). |
 | **Uplift** | **Sediment** |
-| ![Uplift fading from yellow inland to purple offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
-| Yellow is the full uplift of 1 mm a year, purple zero. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
+| ![Orange inland fading to light grey offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
+| Orange inland shows full uplift of 1 mm a year, light grey offshore none. Nothing sinks here. Sinking ground would be purple. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
 | **Rock hardness** | **In 3D** |
 | ![Folded bands of hard and soft rock](docs/images/overlay-hardness.jpg) | ![3D landscape coloured by sediment with rivers and the sea over it](docs/images/overlay-3d.jpg) |
 | Yellow marks hard rock and purple soft rock at the top of the bedrock, even under sediment or water. | The same colours for sediment, with rivers and the sea over them. |
@@ -151,7 +151,7 @@ These views show the same world at 500 000 years. The button at the top left cho
 
 Click the first tile in **Worlds** to start with your world's settings. Each change updates the preview. It uses the map's formula on up to 200 × 200 of its cells, and shows the land before rivers cut into it, without the hard rock. Use the edge buttons to choose where water leaves. Keep one or more edges open. Fix any red borders before creating the map.
 
-Open **more settings** for exact cell counts, rock layers, folds and how uplift fades across the coast. You can set rock layers and the fade only here. **default values** restores this page from `configs/default.toml`. Neither that nor **Create** changes the values under **Processes**.
+Open **more settings** for exact cell counts, rock layers, folds and how uplift fades across the coast. You can set rock layers, the fade and sinking ground only here. **default values** restores this page from `configs/default.toml`. Neither that nor **Create** changes the values under **Processes**.
 
 **Back**, × or `Esc` keeps your world. **Create** replaces it and asks first if it isn't saved. The same settings and seed give the same world as `lmcli generate`.
 
@@ -159,7 +159,7 @@ Open **more settings** for exact cell counts, rock layers, folds and how uplift 
 
 **Play** and **Step** check the settings against the world on screen. Changing the step size or **Processes** during play preserves the other settings you started play with.
 
-New map sets the starting uplift and rain. The button at the right end of the bar shows both values and opens **Uplift and rain**. Release a slider, press `Enter` or leave a number field to apply a change from the next step, even during play. Until then the new value appears in yellow beside the old one. The uplift map stays fixed.
+New map sets the starting uplift and rain. The button at the right end of the bar shows both values and opens **Uplift and rain**. Release a slider, press `Enter` or leave a number field to apply a change from the next step, even during play. Until then the new value appears in yellow beside the old one. Sinking scales with uplift. At zero both stop. The uplift map stays fixed.
 
 **Processes** changes rivers, valley floors, hillsides, landslides and deltas from the next step. Each group has one main slider. Buttons like “7 more” reveal the rest. Yellow marks values that differ from `configs/default.toml`. Use **reset** or **all defaults** to bring those back. Invalid entries stay outlined in red with a reason, and the world keeps the previous value. A saved world keeps the settings of its last step and omits pending changes.
 
@@ -287,7 +287,7 @@ Copy the annotated [default TOML file](configs/default.toml) and edit it. Every 
 | `[boundary]` | `outlet` or `closed` for `west`, `east`, `south` and `north`. Leave at least one outlet. |
 | `[climate]` | Uniform `rain_m_per_yr`. All rain runs off. |
 | `[time]` | Years per step (`dt_yr`). |
-| `[uplift]` | `rate_m_per_yr`, `fade_inland_m` and `fade_offshore_m` relative to the initial coast. |
+| `[uplift]` | `rate_m_per_yr`, `fade_inland_m` and `fade_offshore_m` relative to the initial coast. For sinking ground use `sinking_share`, `smoothing_m`, `full_rise_height_m` and `full_sinking_depth_m`. |
 | `[geology]` | `layer_thickness_m`, the hard rock multiplier on `k` (`hard_k_factor`), `dip_deg`, `dip_direction_deg`, `fold_amplitude_m` and `fold_wavelength_m`. Set the hard share `hard_fraction` to 0 for uniform rock. |
 | `[erosion]` | Area exponent `m` and slope exponent `n` (0.5 to 4), material coefficients, river threshold and gravel scale. |
 | `[hillslope]` | Soil creep diffusivity in `diffusivity_m2_per_yr`. |
@@ -346,11 +346,15 @@ Submerged lake cells never erode. With level filling and an unchanged spill, the
 
 **Deltas.** The model places sediment geometrically, with no waves, currents or compaction. The default front slope has no source. By default half the incoming material bypasses each mouth and leaves the map, as fine mud can on real coasts. Real coasts retain a quarter to four fifths. Material reaching an outlet edge, landing there during delta formation or left over when a delta runs out of sea also leaves.
 
-The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20.1 % after 100 000 years, 3.1 % after 500 000 and 0.2 % (edges only) after 600 000. Real coasts can subside. No ground here undergoes tectonic subsidence.
+The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20.1 % after 100 000 years, 3.1 % after 500 000 and 0.2 % (edges only) after 600 000. Real coasts can subside. Here ground sinks only if `sinking_share` is above 0.
 
-**Uplift.** The initial coastline fixes the uplift map for the entire run. By default uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
+**Uplift.** The uplift pattern stays fixed throughout a run. It ignores faults, crustal bending and compaction. At `sinking_share` 0 (default), nothing sinks and uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
 
-**Edges.** Dry outlet cells never rise. A steep wall can develop beside them, and land within a few kilometres of an edge remains somewhat lower and steeper than it would be inland. The 3D view hides the outermost 1 km on each side, capped at 1/32 of the shorter side. The 2D map and files include the full grid.
+Above 0, smoothed starting heights replace both coast distances. Low ground sinks even inland. Creating a 4096 × 4096 cell map with sinking takes about 10 s extra at 51.2 km wide or 4 s at 102.4 km wide (8 threads). Steps take as long as before.
+
+Sinking sand plains have ragged coasts with tiny islands and many ponds (39 ponds up to 1 km² per 100 km of coast after 500,000 years versus 2 without sinking, seed 1, 200 m cells). Rivers likely deposit sediment only along their own cells while neighbouring cells sink.
+
+**Edges.** Dry outlet cells never rise but can sink. A steep wall can develop beside them, and land within a few kilometres of an edge remains somewhat lower and steeper than it would be inland. The 3D view hides the outermost 1 km on each side, capped at 1/32 of the shorter side. The 2D map and files include the full grid.
 
 ### Rivers on plains and valley floors
 
@@ -408,6 +412,8 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 *The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with true river widths.*
 
 ### Older snapshots
+
+Older versions refuse snapshots with sinking ground and report an uplift map value outside 0 to 1.
 
 - The world retains its original rock layers. Snapshots predating layers have uniform rock. The app restores saved erosion and creep settings from a usable stored config.
 - Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes the uplift and rain that the world open before it began with, and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
@@ -533,7 +539,7 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f, all await development) — subsidence and changing sea level, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
+**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — a changing sea level and the rest of the work on sinking ground, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
 
 **Completed work**
 

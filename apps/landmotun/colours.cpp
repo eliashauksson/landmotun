@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 
 #include <imgui.h>
@@ -69,7 +70,7 @@ ImU32 colour_u32(const lm::Rgb& colour) {
                                      static_cast<float>(colour[2]), 1.0f));
 }
 
-void gradient(ImDrawList& draw, const Box& box, const std::array<lm::Rgb, 6>& stops) {
+void gradient(ImDrawList& draw, const Box& box, std::span<const lm::Rgb> stops) {
     const float step = (box.max.x - box.min.x) / static_cast<float>(stops.size() - 1);
     for (std::size_t k = 0; k + 1 < stops.size(); ++k) {
         const float left = box.min.x + step * static_cast<float>(k);
@@ -95,8 +96,7 @@ void sample(ImDrawList& draw, lm::GroundColour colour, ImVec2 at) {
         draw.AddRectFilled(box.min, ImVec2(middle, box.max.y), colour_u32(hard_and_soft[0]));
         draw.AddRectFilled(ImVec2(middle, box.min.y), box.max, colour_u32(hard_and_soft[1]));
     } else {
-        gradient(draw, box,
-                 colour == lm::GroundColour::natural ? lm::height_ramp : lm::area_ramp);
+        gradient(draw, box, lm::scale_of(colour));
     }
     edge(draw, box);
 }
@@ -254,10 +254,11 @@ void two_kinds(ImDrawList& draw, const Box& box, const lm::Legend& legend) {
     }
 }
 
-// The bar, and each value below its place on it.
-void bar_with_values(ImDrawList& draw, const Box& box, const lm::Legend& legend) {
+// The bar of a scale, and each value below its place on it.
+void bar_with_values(ImDrawList& draw, const Box& box, std::span<const lm::Rgb> stops,
+                     const lm::Legend& legend) {
     const Box bar{box.min, ImVec2(box.max.x, box.min.y + font_sizes(bar_height))};
-    gradient(draw, bar, legend.height ? lm::height_ramp : lm::area_ramp);
+    gradient(draw, bar, stops);
     edge(draw, bar);
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * legend_text);
     const float width = box.max.x - box.min.x;
@@ -298,7 +299,7 @@ void colour_group(ControlsState& state, lm::MapRenderer& renderer, const ViewSta
     if (legend.two_kinds) {
         two_kinds(draw, box, legend);
     } else {
-        bar_with_values(draw, box, legend);
+        bar_with_values(draw, box, lm::scale_of(renderer.ground_colour()), legend);
     }
     explain("view", choice_of(renderer.ground_colour()).key);
     end_place(state.places, "legend");

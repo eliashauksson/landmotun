@@ -221,8 +221,8 @@ def read_case(before_path: Path, after_path: Path) -> Case:
     sediment = before.fields["sediment"].reshape(-1).tolist()
     factor = before.fields.get("uplift_factor")
     factor = None if factor is None else factor.reshape(-1).tolist()
-    if factor is not None and not all(0.0 <= f <= 1.0 for f in factor):
-        raise Refusal("the uplift map has a value outside 0 to 1")
+    if factor is not None and not all(-1.0 <= f <= 1.0 for f in factor):
+        raise Refusal("the uplift map has a value outside -1 to 1")
     if any(s < 0.0 for s in sediment):
         raise Refusal("sediment is negative")
     floor_fields = [before.fields.get(n) for n in ("floor_width_m", "river_cut_m_per_yr")]
@@ -321,13 +321,13 @@ class Lakes:
 
 
 def cell_rises(case: Case, water: Water, rise: float) -> list[float]:
-    """RISE of uplift.hpp: what each cell rises in the step."""
+    """RISE of uplift.hpp: what each cell moves up by in the step, below 0 where it sinks."""
     rises = []
     for c in range(len(water.base)):
-        if water.base[c] and (case.factor is None or not water.sea[c]):
-            rises.append(0.0)
-        elif case.factor is None:
-            rises.append(rise)
+        if case.factor is None:
+            rises.append(0.0 if water.base[c] else rise)
+        elif water.base[c] and not water.sea[c] and case.factor[c] >= 0.0:
+            rises.append(0.0)  # a dry outlet cell never rises
         else:
             rises.append(rise * case.factor[c])
     return rises
@@ -348,7 +348,7 @@ def find_lakes(water: Water, start: list[float], rises: list[float]) -> Lakes:
         if c not in exit_of:
             continue
         x = exit_of[c]
-        top[c] = water.filled[c] if water.base[x] else water.filled[c] + rises[x]
+        top[c] = water.filled[c] + rises[x]
         room[c] = max(0.0, top[c] - (start[c] + rises[c]))
         sums.setdefault(x, CompensatedSum()).add(room[c])
     return Lakes(exit_of, top, room, {x: total.value() for x, total in sums.items()})

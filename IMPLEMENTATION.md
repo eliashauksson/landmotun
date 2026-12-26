@@ -1392,7 +1392,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - You review the whole milestone, then tag `m4e`. Next in the order: ground that sinks and a sea level that changes.
 - **Found:** the check is met on all three seeds (table above). S47a comes after the next milestone (its section), M4c goes on waiting (its start condition below).
 
-## M4f: Ground that sinks, and a sea level that changes (6 steps)
+## M4f: Ground that sinks, and a sea level that changes (7 steps)
 
 Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-25). The user made each decision below that day, on worlds from a throwaway patch, and approved the draft. What the draft rests on, with the trials, is in `docs/research/sinking-ground.md`; the notes, scripts, worlds and pictures are in `out/sinking/` (not committed; `RESUME.md` there says what is where).
 
@@ -1444,7 +1444,7 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
 - Each step gives its cost for a default step at 4096² (10.3 s at S57). More than a tenth longer is put to the user.
 - The UI refactor is merged since 2026-12-26. S61 to S63 change files that it changed too, so a branch cut before it takes `main` in first.
 
-**Not in this milestone:** valleys wide enough for the sea to flood (an open question of its own); faults that move, half-grabens and a pattern that changes during a run; bending of the crust and compaction; waves, cliffs and beaches (M10); slides under water; a river's deposit spread over the cells beside it (the shallow lakes that sinking alone leaves nearly vanish once the sea level changes); a measured sea-level curve; glaciers.
+**Not in this milestone:** valleys wide enough for the sea to flood (an open question of its own); faults that move, half-grabens and a pattern that changes during a run; bending of the crust and compaction; waves, cliffs and beaches (M10); slides under water; a measured sea-level curve; glaciers.
 
 ### S60: Measures and baseline
 - **Goal:** one command gives the check and the table beside Marlborough for a run, and today's figures are written down.
@@ -1467,7 +1467,7 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
   - The second version in `step_case.py` and `check_step.py`, with a `ctest` case that has a sinking edge on dry land.
   - The overlay of the uplift map and its help text, for values below 0. A model card for what moves the ground.
 - **For the plan session:** whether the speed of sinking is a rate of its own or follows the uplift rate, which the app can change during a run; and what an older program should do with a world whose map goes below 0 (today's refuses it).
-- **Watch out for:** a mirrored or transposed map must give the mirrored or transposed factors bit for bit, so the smoothing's sums need a fixed order. Sinking alone leaves shallow lakes on 2 to 4 % of the map, which S62 takes away again; they are not worked on here.
+- **Watch out for:** a mirrored or transposed map must give the mirrored or transposed factors bit for bit, so the smoothing's sums need a fixed order. Sinking alone leaves shallow lakes on 2 to 4 % of the map and a ragged coast. S62 takes them away while the sea falls and at low sea, but not at high sea: S63a works on them, not this step.
 - **Tests:** ground without rivers sinks by speed times time; the ledger closes; save and load; symmetric under rotations and mirrors; the edge sinks with the ground beside it.
 - **Done when:** the trial's world comes out again (seed 1 at 200 m, fixed sea: 30.6 % sea at 500 kyr), and the user has seen one in the app. The review is `/code-review high`.
 
@@ -1492,12 +1492,37 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
 - **Tests:** `--check-shading` with a sea that is not at 0; the same world with level and ground moved together gives the same picture; no seams at shores.
 - **Done when:** the user has watched a full cycle in the app, in 2D and 3D, and the frame times are within the target.
 
+### S63a: The coast of plains that sink (between S63 and S64)
+Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit weird". The user chose to finish S61 as built and to have this step before S64, which switches the sinking on.
+
+- **Goal:** a sand plain that sinks ends in a coast about as closed as one that does not.
+- **What is wrong:** the plain lies within decimetres of the sea and sinks by up to 0.5 m in a step of 1000 yr. The likely cause of the holes is that a river leaves its sediment only in its own line of cells, so the cells beside it go under (`docs/research/sinking-ground.md`, 5.10; not proven). Ponds of at most 1 km² within 2 km of the sea, for every 100 km of coast:
+
+| | Ponds | Islands of at most 1 km² |
+|---|---|---|
+| Seed 1, 200 m, no sinking, 500 kyr | 1.7 | 2.0 |
+| Sinking, fixed sea (S61), 500 kyr | 38.9 | 22.1 |
+| Sinking and changing sea (trial), falling and low sea, 440 and 480 kyr | 1.2 and 0.8 | 1.7 and 1.1 |
+| The same, high sea, 497 and 500 kyr | 12.6 and 16.6 | 9.7 and 12.2 |
+| Seeds 2 and 3, 100 m, changing sea, wider valley floors, 497 kyr | 35.6 and 24.2 | 22.4 and 19.3 |
+
+- **Tasks**
+  - A trial first, with a throwaway patch: does the cause hold, and does the first idea below help? If not, the step stops and the user chooses again.
+  - The first idea: where a river leaves sediment, part of it goes to the lower cells beside it, up to the river's own level. The water keeps its one receiver (decided 2026-12-10, after S38). This is S41's method 3, which was never tried.
+  - The count above moves from `out/s61/coast/coast.py` into `tools/python`, beside `study_sea.py`'s measures.
+  - The rule in a header, its second version in `check_step.py`, and the ledger.
+- **For the plan session:** whether the rule holds on all low ground or only near the sea; what is asked at high sea on seeds 1 to 3 (my suggestion: at most 5 ponds for every 100 km of coast); whether it also applies where nothing sinks, which would change today's worlds and their pinned hashes, or only where the uplift map is below 0.
+- **Watch out for:** the result must not depend on the order of the cells or on a mirrored map; no new pits; rivers that lose sediment to their sides build less further down, so M4e's check and the crossings are measured again; steps of 500 and 5000 yr; the ragged river mouths on flat deltas accepted on 2026-12-20 may change too.
+- **Tests:** a river along a plain that sinks keeps the cells beside it over the water; the ledger closes; symmetric under rotations and mirrors; without a deposit nothing changes.
+- **Done when:** the number that was asked is met on seeds 1 to 3 at high sea, and the user has looked at the coast in the app. The review is `/code-review high`.
+
 ### S64: The values set again, both on by default
 - **Goal:** the check is met with one set of values, and new worlds use it.
 - **Tasks**
   - Start from the trials' values and from valley floors that widen twice as fast (`soft_rate_per_yr` and `hard_rate_per_yr` times 2). At 497 kyr that brought part 1 of M4e's check (30 to 60 % asked) from 3 to 39 % on seed 2 and from 8 to 35 % on seed 3 at 100 m, and part 4 (15 % asked) from 13 to 24 % and from 9 to 19 %, with the same sea. Times 4 is too much (80 % for part 1 on seed 1 at 200 m).
   - Seeds 1 to 3 at 50, 100 and 200 m, steps of 500 and 5000 yr on seed 1, and one run to 2 Myr, since a sea that deepens or shrinks slowly shows only then. AF2's targets for hillsides, steepness and mean height beside them, as in S57.
   - `docs/studies/s64-values.md`, `configs/default.toml`, the model cards, Known limits, and the pictures and text of the README. `check-64.toml` keeps both off.
+  - The time to make a new map: the smoothing of S61 adds 10 s once at 4096² on 51.2 km and 4 s on 102.4 km, and more on a smaller map with the same cells (one to two minutes on 10 km, scaled). Measure it before the sinking goes on.
 - **Why the floors need it:** a falling sea makes rivers cut about twice as fast (median 0.9 to 1.15 against 0.5 mm a year on seed 1), and a river that cuts fast has a narrow floor (THE NEW WIDTHS, `sim/floors.hpp`).
 - **Watch out for:** part 2 of M4e's check, the straight rivers. The mean over time was about 5.2 % on seed 2 and 4.6 % on seed 3 with the wider floors, 4.3 and 4.0 % without, against 5 % asked (100 m; read at 240, 340 and 440 kyr in place of 250, 350 and 450). It is 2 to 5 % at high sea and 5 to 8 % while the sea is low. Part 3 was not measured.
 - **Done when:** the study is written, the check is met or the user has accepted what is missed, and the user has chosen the set on a look page.

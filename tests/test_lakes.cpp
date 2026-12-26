@@ -1,6 +1,7 @@
 // Lakes fill (S30): the groups and what FILLING does to them, from sim/lakes.hpp, and the
 // fans that rivers build into them (S54).
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 
 #include "core/field2d.hpp"
 #include "core/ledger.hpp"
+#include "core/rng.hpp"
 #include "sim/channels.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
@@ -39,7 +41,11 @@ struct Basin {
 
     Basin(const std::vector<double>& profile, const lm::BoundaryConfig& boundary,
           double rise_m = 0.0)
-        : world(profile_world(profile)),
+        : Basin(profile_world(profile), boundary, rise_m) {}
+
+    // With the world's own sediment and uplift map.
+    Basin(World start, const lm::BoundaryConfig& boundary, double rise_m)
+        : world(std::move(start)),
           fill(lm::fill_depressions(world.elevation(), boundary)),
           routing(lm::route_flow(world.elevation(), fill)),
           groups(lm::find_lake_groups(world.elevation(), fill, routing,
@@ -157,7 +163,7 @@ TEST_CASE("the lake cells with one exit are one group, with the room of their de
     CHECK(b.groups.slot[b.cell(3)] == b.groups.slot[b.cell(2)]);
     CHECK(b.groups.exit[g] == b.cell(1));
     CHECK(b.groups.is_exit(b.cell(1)));
-    CHECK(b.groups.exit_is_base[g] == 0);
+    CHECK(b.fill.base_level.values()[b.groups.exit[g]] == 0);
     CHECK(b.groups.capacity[g] == 60.0);  // 30 m in each of the two cells of the row
     CHECK_FALSE(b.groups.is_lake(b.cell(4)));
 }
@@ -230,9 +236,84 @@ TEST_CASE("a lake spilling to an outlet cell keeps its level while its bed rises
     Basin b({100, 90, 90, 150, 200}, west_outlet, rise);
     REQUIRE_FALSE(b.groups.empty());
     const std::size_t g = static_cast<std::size_t>(b.groups.slot[b.cell(1)]);
-    CHECK(b.groups.exit_is_base[g] == 1);
+    CHECK(b.fill.base_level.values()[b.groups.exit[g]] == 1);
     CHECK(b.groups.exit[g] == b.cell(0));
     CHECK(b.groups.capacity[g] == Approx(2.0 * 5.0).epsilon(1e-14));  // 100 - (90 + 5)
+}
+
+TEST_CASE("a lake sinks with the outlet cell it spills to", "[sim][lakes]") {
+    World world = profile_world({100, 90, 90, 150, 200});
+    world.uplift_factor = Field2D<double>(5, 3, 100.0);
+    for (int j = 0; j < 3; ++j) {
+        world.uplift_factor(0, j) = -0.4;
+        world.uplift_factor(1, j) = -0.2;
+        world.uplift_factor(2, j) = -0.2;
+    }
+    const auto lake = [&](double rise_m) {
+        Basin b(world, west_outlet, rise_m);
+        REQUIRE(b.groups.exit.size() == 3);  // one a row
+        const auto g = static_cast<std::size_t>(b.groups.slot[b.cell(1)]);
+        CHECK(b.groups.exit[g] == b.cell(0));
+        CHECK(b.fill.base_level.values()[b.cell(0)] == 1);
+        double level = 0.0;
+        double least_room = 1e9;
+        for (std::size_t k = 0; k < b.groups.cells.size(); ++k) {
+            if (b.groups.cells[k] == b.cell(1) || b.groups.cells[k] == b.cell(2)) {
+                level = b.groups.top[k];
+                least_room = std::min(least_room, b.groups.room[k]);
+            }
+        }
+        return std::array{level, least_room, b.groups.capacity[g]};
+    };
+    // The exit sinks by 2 m to 98 and the beds by 1 m to 89.
+    const auto slow = lake(5.0);
+    CHECK(slow[0] == Approx(98.0).epsilon(1e-14));
+    CHECK(slow[1] == Approx(9.0).epsilon(1e-13));
+    CHECK(slow[2] == Approx(18.0).epsilon(1e-13));
+    // By 20 m to 80 and by 10 m to 80: the beds come up to the water.
+    const auto fast = lake(50.0);
+    CHECK(fast[0] == Approx(80.0).epsilon(1e-14));
+    CHECK(fast[1] == 0.0);
+    CHECK(fast[2] == 0.0);
+}
+
+TEST_CASE("a lake that sinks with its outlet cell is not left a rounding deep", "[sim][lakes]") {
+    // Shallow pools that spill onto an outlet cell with sediment. As in a step, the groups
+    // are made first, then the bedrock moves by RISE and the lake gets all it has room for.
+    // The exit's ground is then (b + rise) + s, and the level that ROOM gave (b + s) + rise.
+    lm::Xoshiro256ss random(8);
+    const auto between = [&](double low, double high) {
+        return low + (high - low) * random.uniform01();
+    };
+    int below = 0;
+    int needed = 0;
+    for (int n = 0; n < 2000; ++n) {
+        const double level = between(6.0, 7.0);
+        World world = profile_world({level, level - 0.002, level - 0.002, 150, 200});
+        const double cover = between(0.5, 3.0);
+        for (int j = 0; j < 3; ++j) {
+            world.sediment(0, j) = cover;
+            world.bedrock(0, j) = level - cover;
+        }
+        world.uplift_factor = Field2D<double>(5, 3, 100.0);
+        world.uplift_factor.fill(-1.0);
+        const double rise_m = between(0.3, 0.4);
+        Basin b(world, west_outlet, rise_m);
+        REQUIRE(b.groups.exit.size() == 3);
+        const double ground_before = b.ground(0);
+        const lm::CellRise rise(rise_m, b.world.uplift_factor, b.fill);
+        for (std::size_t c = 0; c < b.world.bedrock.size(); ++c) {
+            b.world.bedrock.values()[c] += rise(c);
+        }
+        for (std::size_t g = 0; g < b.groups.exit.size(); ++g) {
+            b.groups.river[g] = b.groups.capacity[g];
+        }
+        CHECK(b.fill_up().full_groups == 3);
+        below += b.ground(1) < b.ground(0) || b.ground(2) < b.ground(0) ? 1 : 0;
+        needed += b.ground(0) > ground_before + rise(b.cell(0)) ? 1 : 0;
+    }
+    CHECK(below == 0);
+    CHECK(needed >= 50);  // the level alone would be too low there
 }
 
 TEST_CASE("a lake whose exit rises keeps its depth as room", "[sim][lakes]") {

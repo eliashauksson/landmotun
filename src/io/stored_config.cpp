@@ -32,11 +32,17 @@ Config parse_stored_config(const std::string& text, std::string_view source,
     // Before S31 there were no fade keys, and the world had no uplift map: no fade.
     const std::string faded =
         with_keys(text, "\n[uplift]\n", "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
+    // Before S61 no ground sank. Any valid values for the three others, as for [delta].
+    const std::string unsunk = with_keys(
+        faded, "\n[uplift]\n",
+        "sinking_share = 0.0\nsmoothing_m = 0.0\nfull_rise_height_m = 1.0\n"
+        "full_sinking_depth_m = 1.0\n");
+    const bool without_sinking = unsunk != faded;
     // Before S33 sediment was eroded as bedrock. Zeros hold the places, so that
     // the rest of the record is read.
     const std::string layered =
-        with_keys(faded, "\n[erosion]\n", "k_sediment = 0.0\ng_sediment = 0.0\n");
-    const bool one_material = layered != faded;
+        with_keys(unsunk, "\n[erosion]\n", "k_sediment = 0.0\ng_sediment = 0.0\n");
+    const bool one_material = layered != unsunk;
     // Before AF1 creep, slides and the river law acted on every dry cell.
     const std::string together = with_keys(layered, "\n[erosion]\n", "channel_area_m2 = 0.0\n");
     // Before S55 rivers cut rock only once all sediment was gone.
@@ -73,6 +79,11 @@ Config parse_stored_config(const std::string& text, std::string_view source,
             "fold_amplitude_m = 0.0\nfold_wavelength_m = 10000.0\n";
     }
     Config config = parse_config(record, source);
+    if (without_sinking) {  // with the share at 0
+        config.uplift.smoothing_m = fallback.uplift.smoothing_m;
+        config.uplift.full_rise_height_m = fallback.uplift.full_rise_height_m;
+        config.uplift.full_sinking_depth_m = fallback.uplift.full_sinking_depth_m;
+    }
     if (!has_delta) {
         config.delta = fallback.delta;
     }

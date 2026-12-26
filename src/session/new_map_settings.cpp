@@ -53,6 +53,14 @@ constexpr std::array more_numbers = {
                   [](Config& c) -> double& { return c.uplift.fade_inland_m; }, {}, m_per_km},
     NumberSetting{"uplift", "fade_offshore_m", "Where the land rises", "km",
                   [](Config& c) -> double& { return c.uplift.fade_offshore_m; }, {}, m_per_km},
+    NumberSetting{"uplift", "sinking_share", "Where the land rises", "%",
+                  [](Config& c) -> double& { return c.uplift.sinking_share; }, {}, 1.0, 100.0},
+    NumberSetting{"uplift", "smoothing_m", "Where the land rises", "km",
+                  [](Config& c) -> double& { return c.uplift.smoothing_m; }, {}, m_per_km},
+    NumberSetting{"uplift", "full_rise_height_m", "Where the land rises", "m",
+                  [](Config& c) -> double& { return c.uplift.full_rise_height_m; }},
+    NumberSetting{"uplift", "full_sinking_depth_m", "Where the land rises", "m",
+                  [](Config& c) -> double& { return c.uplift.full_sinking_depth_m; }},
 };
 
 constexpr std::array whole_numbers = {

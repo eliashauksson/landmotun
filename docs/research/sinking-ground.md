@@ -201,7 +201,16 @@ Sinking alone dotted a fifth to a third of the sinking plain with lakes. Shorten
 | First world | 33 % | 31 % | 30 % |
 | Second world | 21 % | 21 % | 17 % |
 
-**Inference.** The persistent coverage points to routing through one receiver per cell. Changing sea level nearly eliminated the lakes.
+**Inference.** The persistent coverage points to routing through one receiver per cell. Most vanish as seas fall. Fewer return at high sea.
+
+S61 (2026-12-26). Ponds ≤1 km² within 2 km of sea per 100 km of coast (seed 1, 200 m cells, kyr):
+
+| Sinking | Fixed(500) | Falling(440) | Low(480) | High(497/500) |
+|---|---|---|---|---|
+| Off | 1.7 ||||
+| On | 38.9 | 1.2 | 0.8 | 12.6/16.6 |
+
+100 m cells, doubled valley floor widening rate, seeds 2/3: high(497) 35.6/24.2, low 0.8/1.5. Lake coverage (nonmarine land): 1.2% → 0.2–0.3% at high sea.
 
 ## 6 What was decided, and what was left out
 
