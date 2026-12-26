@@ -25,6 +25,10 @@ std::string Smoke::num(double value) {
     return text;
 }
 
+std::string Smoke::cell_text(lm::CellIndex cell) {
+    return "cell (" + std::to_string(cell.i) + ", " + std::to_string(cell.j) + ")";
+}
+
 Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) {
     // remove_all below: only ever out/smoke.
     if (folder.filename() != "smoke" || folder.parent_path().filename() != "out") {
@@ -54,9 +58,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"uplift overlay draws", &Smoke::check_uplift_overlay},
         {"sediment overlay draws", &Smoke::check_sediment_overlay},
         {"rock hardness overlay draws", &Smoke::check_hardness_overlay},
-        {"F1 opens and closes the help", &Smoke::check_help_key},
         {"the help's search", &Smoke::check_help_search},
-        {"F12 takes a screenshot", &Smoke::check_screenshot_key},
         {"the bar's buttons play and pause", &Smoke::check_bar_play},
         {"Space plays and pauses", &Smoke::check_space},
         {"one step", &Smoke::check_one_step},
@@ -65,17 +67,19 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a step size chosen while playing", &Smoke::check_step_size_playing},
         {"a step size typed in", &Smoke::check_step_size_typed},
         {"a step size that is refused", &Smoke::check_step_size_refused},
-        {"a message goes, a problem stays", &Smoke::check_message},
+        {"a message goes", &Smoke::check_message_goes},
+        {"a problem stays", &Smoke::check_problem_stays},
         {"Esc closes one thing at a time", &Smoke::check_escape},
         {"an open list lies over the message", &Smoke::check_list_in_front},
         {"one panel at a time", &Smoke::check_one_panel},
-        {"a process changed while playing", &Smoke::check_process_playing},
-        {"a wrong value elsewhere does no harm", &Smoke::check_process_beside_wrong_value},
+        {"a process changed beside a wrong value", &Smoke::check_process_beside_wrong_value},
         {"a process value that is refused", &Smoke::check_process_refused},
         {"reset", &Smoke::check_process_reset},
         {"uplift and rain while playing", &Smoke::check_forcing_playing},
+        {"a click on a slider's stop", &Smoke::check_forcing_stop},
         {"a slider counts when let go", &Smoke::check_slider},
-        {"what was typed or dragged is not lost", &Smoke::check_edits_kept},
+        {"what was typed is not lost", &Smoke::check_edits_kept},
+        {"a change in the frame of Pause or Play", &Smoke::check_change_with_pause},
         {"F1 while hidden", &Smoke::check_help_while_hidden},
         {"a click pins the card in 2D", &Smoke::check_pin_2d},
         {"copy exact values", &Smoke::check_card_copy},
@@ -86,8 +90,8 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"2D wheel zooms to the closest scale", &Smoke::check_closest_2d},
         {"2D drag pans", &Smoke::check_drag_2d},
         {"2D Home fits the map", &Smoke::check_home_2d},
-        {"the switch keeps the place", &Smoke::check_switch_keeps_place},
-        {"V switches to 3D", &Smoke::check_key_v_to_3d},
+        {"a switch from 2D keeps the place", &Smoke::check_place_kept_from_2d},
+        {"a switch from 3D keeps the place", &Smoke::check_place_kept_from_3d},
         {"H hides the controls", &Smoke::check_hide},
         {"the groups keep clear", &Smoke::check_groups_clear},
         {"the groups keep clear with a panel open", &Smoke::check_groups_clear_with_panel},
@@ -96,6 +100,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a pin behind a hill", &Smoke::check_pin_behind_hill},
         {"3D wheel zooms to the mouse", &Smoke::check_wheel_3d},
         {"a drag after the wheel", &Smoke::check_drag_after_wheel},
+        {"the wheel follows the mouse", &Smoke::check_wheel_follows_mouse},
         {"a turn after the wheel", &Smoke::check_turn_after_wheel},
         {"V and the heights after the wheel", &Smoke::check_middle_after_wheel},
         {"the card stays above the notice", &Smoke::check_card_over_notice},
@@ -113,16 +118,19 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"right-drag against the map edge during a run", &Smoke::check_edge_drag_during_run},
         {"the target's height at a switch", &Smoke::check_target_level_at_switch},
         {"north up", &Smoke::check_north_up},
-        {"V switches to 2D", &Smoke::check_key_v_to_2d},
         {"whole map", &Smoke::check_whole_map},
+        {"the corner's text", &Smoke::check_corner_text},
         {"the corner button", &Smoke::check_corner_button},
         {"a ground colour chosen", &Smoke::check_colour_chosen},
-        {"rivers and water", &Smoke::check_rivers_and_water},
+        {"rivers", &Smoke::check_rivers},
+        {"water", &Smoke::check_water},
         {"the New map page opens, Esc keeps the world", &Smoke::check_page_keeps_world},
+        {"keys on the New map page", &Smoke::check_page_keys},
         {"the preview follows", &Smoke::check_preview_follows},
         {"the edges of a new map", &Smoke::check_page_edges},
         {"a refused number of a new map", &Smoke::check_page_refused},
         {"the New map page's other buttons", &Smoke::check_page_buttons},
+        {"a map that cannot be made", &Smoke::check_page_cannot_create},
         {"create", &Smoke::check_page_create},
         {"the page says what is not saved", &Smoke::check_page_not_saved},
         {"the New map page fits", &Smoke::check_page_fits},
@@ -191,7 +199,7 @@ Smoke::Verdict Smoke::advance() {
         }
     }
     if (!script_.empty() && !script_.front().control.empty()) {
-        if (const std::optional<Verdict> verdict = aim_at_control()) {
+        if (const std::optional<Verdict> verdict = find_control()) {
             return *verdict;
         }
     }
@@ -347,13 +355,26 @@ void Smoke::click(ImVec2 point, bool over_panel, Seen after_up) {
     queue(button_step(SDL_BUTTON_LEFT, false, std::move(after_up)));
 }
 
-void Smoke::click_control(const char* name, Seen after_up) {
-    queue({SDL_Event{}, {}, name});
+void Smoke::aim_at(const char* control) { queue({SDL_Event{}, {}, control}); }
+
+void Smoke::click_control(const char* control, Seen after_up) {
+    aim_at(control);
     queue(button_step(SDL_BUTTON_LEFT, true));
     queue(button_step(SDL_BUTTON_LEFT, false, std::move(after_up)));
 }
 
-std::optional<Smoke::Verdict> Smoke::aim_at_control() {
+void Smoke::click_then(const char* control, Seen seen) {
+    click_control(control);
+    queue_frame(std::move(seen));
+}
+
+void Smoke::queue_frames(int count) {
+    for (int k = 0; k < count; ++k) {
+        queue_frame();
+    }
+}
+
+std::optional<Smoke::Verdict> Smoke::find_control() {
     const std::string& name = script_.front().control;
     const Places& places = controls().places;
     const auto last = places.last.find(name);
@@ -444,7 +465,8 @@ Smoke::Seen Smoke::pan_flat_by_seen_motion() {
     return [this]() -> std::optional<std::string> {
         const ImGuiIO& io = ImGui::GetIO();
         const FrameSize& size = f_->size;
-        lm::pan_by_pixels(shadow_flat_, static_cast<double>(io.MouseDelta.x) * size.pixels_per_unit_x,
+        lm::pan_by_pixels(shadow_flat_,
+                          static_cast<double>(io.MouseDelta.x) * size.pixels_per_unit_x,
                           -static_cast<double>(io.MouseDelta.y) * size.pixels_per_unit_y);
         return std::nullopt;
     };

@@ -153,8 +153,7 @@ Smoke::Verdict Smoke::check_world_saved() {
         queue_frame();
         queue_frame(expect([this] { return drawn("world button") && !drawn("page"); },
                            "the page did not close"));
-        phase_ = 2;
-        return wait("the events");
+        return go_on(2, "the events");
     }
     if (phase_ == 2) {
         if (title(state) != "found") {
@@ -165,8 +164,7 @@ Smoke::Verdict Smoke::check_world_saved() {
         }
         screenshots_.clear();
         use_page_buttons();
-        phase_ = 3;
-        return wait("the events");
+        return go_on(3, "the events");
     }
     if (state.run.status.busy || state.run.last || state.open_page != Page::none) {
         return wait("the file opened with Enter, and the page to close");
@@ -226,8 +224,7 @@ Smoke::Verdict Smoke::check_world_save_key() {
             type_name("typed here");
             save_key(expect([&state] { return state.world_name == "typed here"; },
                             "Ctrl+S in the name's field did not save under what is typed"));
-            phase_ = 2;
-            return wait("the keys");
+            return go_on(2, "the keys");
         case 2:
             show_page(state, Page::none);
             counted_files_ = count_files(state.worlds_dir, ".lmsnap");
@@ -240,8 +237,7 @@ Smoke::Verdict Smoke::check_world_save_key() {
                            state.world_name == "typed here";
                 },
                 "a name with a / was taken, or the message does not say why not"));
-            phase_ = 3;
-            return wait("the key");
+            return go_on(3, "the key");
         default:
             end_expected_error();
             state.worlds.typed = false;
@@ -270,8 +266,7 @@ std::optional<std::string> Smoke::replaced_too_early() {
 // The page is open, and the world was stepped: a click on the tile asks. Cancel keeps all.
 void Smoke::ask_and_cancel(const std::string& tile) {
     ControlsState& state = controls();
-    click_control(tile.c_str());
-    queue_frame(expect(
+    click_then(tile.c_str(), expect(
         [this, &state] {
             return drawn("worlds/question") && world_kept() &&
                    state.question.text.ends_with(
@@ -309,8 +304,7 @@ void Smoke::save_behind(const std::string& tile) {
         --state.run.last->steps;
         return std::optional<std::string>();
     });
-    click_control("worlds/save first");
-    queue_frame(expect(
+    click_then("worlds/save first", expect(
         [this, &state] {
             const bool asks = is_file(world_path(kept_text_)) && drawn("worlds/question") &&
                               !state.run.status.busy && world_would_be_lost(state);
@@ -372,8 +366,7 @@ Smoke::Verdict Smoke::check_world_asked() {
         }
     }
     ++asked_round_;
-    phase_ = 0;
-    return wait("the next round");
+    return go_on(0, "the next round");
 }
 
 Smoke::Verdict Smoke::check_world_save_fails() {
@@ -389,8 +382,7 @@ Smoke::Verdict Smoke::check_world_save_fails() {
             state.worlds_dir = world_path("found").string();
             return std::optional<std::string>();
         });
-        click_control("worlds/save first");
-        queue_frame(expect(
+        click_then("worlds/save first", expect(
             [this, &state] {
                 return state.status.starts_with("Save failed: ") && drawn("message") &&
                        drawn("worlds/question") && world_kept();
@@ -399,8 +391,7 @@ Smoke::Verdict Smoke::check_world_save_fails() {
         click_control("worlds/cancel", expect(
             [this, &state] { return state.open_page == Page::worlds && world_kept(); },
             "Cancel did not keep the world and the page"));
-        phase_ = 2;
-        return wait("the clicks");
+        return go_on(2, "the clicks");
     }
     state.worlds_dir = worlds_folder().string();
     end_expected_error();
@@ -419,18 +410,17 @@ Smoke::Verdict Smoke::check_world_load_fails() {
         expects_error_ = true;
         open_worlds(state);
         click_control(tile_of(world_path("half")).c_str());
-        phase_ = 1;
-        return wait("the click on the tile");
+        return go_on(1, "the click on the tile");
     }
     if (phase_ == 1) {
         if (state.run.status.busy || !state.status_is_error) {
             return wait("the message");
         }
         queue_frame();
-        phase_ = 2;
-        return wait("a frame");
+        return go_on(2, "a frame");
     }
-    if (!state.status.starts_with("Opening the saved world failed: ") || !drawn("message") || !drawn("page")) {
+    if (!state.status.starts_with("Opening the saved world failed: ") || !drawn("message") ||
+        !drawn("page")) {
         return fail("the message is \"" + state.status + "\", or the page closed");
     }
     if (state.world_name != "kept" || !world_saved(state)) {
@@ -461,9 +451,9 @@ Smoke::Verdict Smoke::check_new_map_asks() {
                 kept_corner_ = state.places.now.at("page/create").min;
                 return std::optional<std::string>();
             });
-            click_control("page/create");
-            queue_frame(expect([this] { return drawn("worlds/question") && world_kept(); },
-                               "Create replaced the world or did not ask"));
+            click_then("page/create",
+                       expect([this] { return drawn("worlds/question") && world_kept(); },
+                              "Create replaced the world or did not ask"));
             queue_frame(expect(
                 [this, &state] {
                     const ImVec2 now = state.places.now.at("page/create").min;
@@ -479,8 +469,7 @@ Smoke::Verdict Smoke::check_new_map_asks() {
             queue_frame();  // the foot is lower without the question
             click_control("page/create");
             click_control("worlds/don't save");
-            phase_ = 2;
-            return wait("the clicks");
+            return go_on(2, "the clicks");
         default:
             if (state.run.status.busy || state.map.world.seed != 11) {
                 return wait("the new map");
@@ -529,8 +518,7 @@ Smoke::Verdict Smoke::check_card_and_numbers() {
     if (phase_ == 1) {
         const lm::MapExtent& extent = f_->map.extent();
         pin_at({extent.origin_x + 0.1 * extent.nx * extent.dx, state.pin->spot.y});
-        phase_ = 2;
-        return wait("the pin in the west");
+        return go_on(2, "the pin in the west");
     }
     pin_middle();
     phase_ = 1;

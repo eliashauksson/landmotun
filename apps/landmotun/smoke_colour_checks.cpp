@@ -1,5 +1,6 @@
 #include "smoke.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -7,8 +8,10 @@
 #include <vector>
 
 #include "colours.hpp"
+#include "sim/geology.hpp"
 
-// The smoke run's checks of the button for the ground's colours, its list and the legend.
+// The smoke run's checks of the ground's colours: that each has its data, the button, its list and
+// the legend.
 
 namespace {
 
@@ -16,6 +19,64 @@ constexpr const char* button = "colours/button";
 const std::vector<std::string> sediment_values{"1 cm", "10 cm", "1 m", "10 m", "100 m"};
 
 }  // namespace
+
+bool Smoke::drawn_for_one_frame(lm::GroundColour ground) {
+    lm::MapRenderer& map = f_->map;
+    if (phase_ == 0) {
+        previous_ground_ = map.ground_colour();
+        map.set_ground_colour(ground);  // colours the map again, then drawn by this frame
+        phase_ = 1;
+        return false;
+    }
+    map.set_ground_colour(previous_ground_);
+    return true;
+}
+
+Smoke::Verdict Smoke::check_uplift_overlay() {
+    const lm::World& world = controls().map.world;
+    if (world.uplift_factor.empty()) {
+        return fail("the generated world has no uplift map");
+    }
+    if (f_->map.ground_texture(lm::GroundColour::uplift) == 0) {
+        return fail("the renderer holds no uplift map");
+    }
+    if (!drawn_for_one_frame(lm::GroundColour::uplift)) {
+        return wait("a frame with the uplift overlay");
+    }
+    const auto [low, high] = std::minmax_element(world.uplift_factor.values().begin(),
+                                                 world.uplift_factor.values().end());
+    return pass("map from " + num(*low) + " to " + num(*high) + ", drawn for one frame");
+}
+
+Smoke::Verdict Smoke::check_sediment_overlay() {
+    if (f_->map.ground_texture(lm::GroundColour::sediment) == 0) {
+        return fail("the renderer holds no sediment");
+    }
+    if (!drawn_for_one_frame(lm::GroundColour::sediment)) {
+        return wait("a frame with the sediment overlay");
+    }
+    const auto values = controls().map.world.sediment.values();
+    const double most = *std::max_element(values.begin(), values.end());
+    return pass("up to " + num(most) + " m of sediment, drawn for one frame");
+}
+
+Smoke::Verdict Smoke::check_hardness_overlay() {
+    const lm::World& world = controls().map.world;
+    const lm::Field2D<double> factor = lm::rock_k_factor(world.bedrock, world.geology);
+    if (factor.empty()) {
+        return fail("the generated world has uniform rock");
+    }
+    if (f_->map.ground_texture(lm::GroundColour::hardness) == 0) {
+        return fail("the renderer holds no rock hardness");
+    }
+    if (!drawn_for_one_frame(lm::GroundColour::hardness)) {
+        return wait("a frame with the rock hardness overlay");
+    }
+    const auto values = factor.values();
+    const auto hard = std::count_if(values.begin(), values.end(), lm::is_hard_rock);
+    return pass(std::to_string(hard) + " of " + std::to_string(values.size()) +
+                " cells on hard rock, drawn for one frame");
+}
 
 void Smoke::choose_colour(lm::GroundColour colour, Seen after) {
     click_control(button, expect([this] { return controls().list_was_open; },
@@ -48,7 +109,7 @@ Smoke::Verdict Smoke::check_colour_chosen() {
             return views().mode == mode ? std::nullopt
                                         : std::optional<std::string>("V did not switch the view");
         });
-        choose_colour(lm::GroundColour::sediment, [this, mode, where]() -> std::optional<std::string> {
+        const auto sediment_shown = [this, mode, where]() -> std::optional<std::string> {
             const ControlsState& state = controls();
             const lm::MapRenderer& shown = f_->map;
             if (shown.ground_colour() != lm::GroundColour::sediment) {
@@ -68,35 +129,32 @@ Smoke::Verdict Smoke::check_colour_chosen() {
                 return "a choice changed the view" + where;
             }
             return std::nullopt;
-        });
+        };
+        choose_colour(lm::GroundColour::sediment, sediment_shown);
         choose_colour(lm::GroundColour::natural,
                       natural_shown("\"Natural\" did not bring the natural ground back" + where));
         press(SDLK_V, SDL_SCANCODE_V);
     }
-    phase_ = 1;
-    return wait("the clicks");
+    return go_on(1, "the clicks");
 }
 
-// From 2D, and back to it. The boxes and the slider leave the list open.
-Smoke::Verdict Smoke::check_rivers_and_water() {
-    lm::MapRenderer& map = f_->map;
+// In 2D. The boxes and the slider leave the list open.
+Smoke::Verdict Smoke::check_rivers() {
     if (phase_ == 1) {
-        map.set_river_threshold_m2(kept_value_);
+        f_->map.set_river_threshold_m2(kept_value_);
         return pass(counts_);
     }
-    kept_value_ = map.river_threshold_m2();
-    if (std::abs(map.min_elevation_m()) < 1.0) {
-        return fail("the lowest ground is at sea level; the script is void");
-    }
+    kept_value_ = f_->map.river_threshold_m2();
     const auto rivers_shown = [this](const char* otherwise) {
         return expect([this] { return f_->map.show_rivers(); }, otherwise);
     };
     click_control(button);
     click_control("colours/rivers", expect([this] {
-                       return !f_->map.show_rivers() && !drawn("colours/smallest river");
-                   }, "the box did not switch the rivers off, or the slider stays without them"));
+                      return !f_->map.show_rivers() && !drawn("colours/smallest river");
+                  }, "the box did not switch the rivers off, or the slider stays without them"));
     click_control("colours/rivers", rivers_shown("the box did not switch the rivers on"));
-    click_control("colours/smallest river", [this]() -> std::optional<std::string> {
+    // The slider lets go one frame after the mouse. Until then Esc is for it and not for the list.
+    click_then("colours/smallest river", [this]() -> std::optional<std::string> {
         // The middle of a logarithmic scale is the geometric mean. Two digits are up to 5 % off,
         // and a pixel of about 225 is 5 % on a scale of five powers of ten.
         const double cell_m2 = f_->map.extent().dx * f_->map.extent().dx;
@@ -108,15 +166,6 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
                    : std::optional<std::string>("the slider's middle gave " + num(chosen) +
                                                 " m^2, not about " + num(middle));
     });
-    const auto water_is = [this](bool on, const char* otherwise) {
-        return expect([this, on] {
-            const bool from_sea = controls().legend_shown.front() == "0 m";
-            return f_->map.show_water() == on && from_sea == on;
-        }, otherwise);
-    };
-    click_control("colours/water",
-                   water_is(false, "the box did not switch the water and the legend's 0 m off"));
-    click_control("colours/water", water_is(true, "the box did not switch the water on"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
 
     choose_colour(lm::GroundColour::area, expect([this] {
@@ -124,9 +173,31 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
                   }, "\"Drainage area\" did not colour the ground"));
     click_control(button);
     click_control("colours/rivers",
-                   rivers_shown("the rivers' box is not grey over the drainage area"));
+                  rivers_shown("the rivers' box is not grey over the drainage area"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     choose_colour(lm::GroundColour::natural, {});
+    return go_on(1, "the clicks");
+}
+
+// From 2D, and back to it.
+Smoke::Verdict Smoke::check_water() {
+    if (phase_ == 1) {
+        return pass("hidden and shown in 2D, always shown in 3D");
+    }
+    if (std::abs(f_->map.min_elevation_m()) < 1.0) {
+        return fail("the lowest ground is at sea level; the script is void");
+    }
+    const auto water_is = [this](bool on, const char* otherwise) {
+        return expect([this, on] {
+            const bool from_sea = controls().legend_shown.front() == "0 m";
+            return f_->map.show_water() == on && from_sea == on;
+        }, otherwise);
+    };
+    click_control(button);
+    click_control("colours/water",
+                  water_is(false, "the box did not switch the water and the legend's 0 m off"));
+    click_control("colours/water", water_is(true, "the box did not switch the water on"));
+    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
 
     press(SDLK_V, SDL_SCANCODE_V);
     click_control(button);
@@ -148,11 +219,10 @@ Smoke::Verdict Smoke::check_rivers_and_water() {
     click_control(button);
     click_control("colours/water", water_is(true, "the water did not come back in 2D"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
-    phase_ = 1;
-    return wait("the clicks");
+    return go_on(1, "the clicks");
 }
 
-// The last check: it leaves a world without rock layers.
+// It leaves a world without rock layers.
 Smoke::Verdict Smoke::check_world_without_layers() {
     ControlsState& state = controls();
     switch (phase_) {
@@ -162,13 +232,11 @@ Smoke::Verdict Smoke::check_world_without_layers() {
                                      controls().legend_shown ==
                                          std::vector<std::string>{"hard", "soft"};
                           }, "\"Rock hardness\" did not colour the ground"));
-            phase_ = 1;
-            return wait("the clicks");
+            return go_on(1, "the clicks");
         case 1:
             state.settings.geology.hard_fraction = 0.0;
             generate_action(state);
-            phase_ = 2;
-            return wait("the new map");
+            return go_on(2, "the new map");
         case 2: {
             if (!state.map.world.geology.uniform()) {
                 return wait("the new map");
@@ -180,8 +248,7 @@ Smoke::Verdict Smoke::check_world_without_layers() {
             choose_colour(lm::GroundColour::hardness,
                           natural_shown("\"Rock hardness\" is not grey"));
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
-            phase_ = 3;
-            return wait("the clicks");
+            return go_on(3, "the clicks");
         }
         default: return pass("natural ground, and rock hardness is grey");
     }

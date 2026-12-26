@@ -1,20 +1,16 @@
 #include "smoke.hpp"
 
-#include <algorithm>
 #include <cmath>
-#include <cstdio>
 #include <fstream>
 #include <iterator>
 #include <string_view>
 #include <system_error>
-#include <utility>
 
 #include "core/config.hpp"
 #include "core/units.hpp"
 #include "run_controls.hpp"
-#include "sim/geology.hpp"
 
-// The checks of the smoke run (smoke.hpp), in the order of Smoke::entries.
+// The smoke run's checks of the run and its files, and of Home, the wheel and drags in both views.
 
 namespace {
 
@@ -117,24 +113,22 @@ Smoke::Verdict Smoke::check_pause() {
     if (!settled()) {
         return wait("the run to stop");
     }
-    baseline_steps_ = shown_steps();
-    return pass("stopped at step " + std::to_string(baseline_steps_));
+    return pass("stopped at step " + std::to_string(shown_steps()));
 }
 
 Smoke::Verdict Smoke::check_step() {
     ControlsState& state = controls();
     if (phase_ == 0) {
         time_before_s_ = state.map.world.time_s;
-        step_action(state);
+        one_more_step();
         phase_ = 1;
     }
-    if (!settled() || shown_steps() != baseline_steps_ + 1) {
+    if (!step_done()) {
         return wait("one more step");
     }
     if (!(state.map.world.time_s > time_before_s_)) {
         return fail("the step did not advance the time");
     }
-    ++baseline_steps_;
     return pass("step " + std::to_string(baseline_steps_) + ", " +
                 num(state.map.world.time_s / lm::seconds_per_year) + " yr");
 }
@@ -158,11 +152,11 @@ Smoke::Verdict Smoke::check_save() {
 Smoke::Verdict Smoke::check_load() {
     ControlsState& state = controls();
     if (phase_ == 0) {
-        step_action(state);  // so that Load has something to undo
+        one_more_step();  // so that Load has something to undo
         phase_ = 1;
     }
     if (phase_ == 1) {
-        if (!settled() || shown_steps() != baseline_steps_ + 1) {
+        if (!step_done()) {
             return wait("one more step");
         }
         const std::optional<std::string> part = lm::world_difference(saved_world_, state.map.world);
@@ -172,14 +166,13 @@ Smoke::Verdict Smoke::check_load() {
         state.snapshot_path = world_path("world").string();
         load_action(state);
         click_control("worlds/don't save");
-        phase_ = 2;
-        return wait("the answer to the question");
+        return go_on(2, "the answer to the question");
     }
     if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
         return wait("the saved world back, bit for bit");
     }
-    return pass("equal to what was saved, at " + num(state.map.world.time_s / lm::seconds_per_year) +
-                " yr");
+    return pass("equal to what was saved, at " +
+                num(state.map.world.time_s / lm::seconds_per_year) + " yr");
 }
 
 Smoke::Verdict Smoke::check_export() {
@@ -206,101 +199,6 @@ Smoke::Verdict Smoke::check_export() {
     return pass("7 files in " + folder.string());
 }
 
-bool Smoke::drawn_for_one_frame(lm::GroundColour ground) {
-    lm::MapRenderer& map = f_->map;
-    if (phase_ == 0) {
-        previous_ground_ = map.ground_colour();
-        map.set_ground_colour(ground);  // colours the map again, then drawn by this frame
-        phase_ = 1;
-        return false;
-    }
-    map.set_ground_colour(previous_ground_);
-    return true;
-}
-
-Smoke::Verdict Smoke::check_uplift_overlay() {
-    const lm::World& world = controls().map.world;
-    if (world.uplift_factor.empty()) {
-        return fail("the generated world has no uplift map");
-    }
-    if (f_->map.ground_texture(lm::GroundColour::uplift) == 0) {
-        return fail("the renderer holds no uplift map");
-    }
-    if (!drawn_for_one_frame(lm::GroundColour::uplift)) {
-        return wait("a frame with the uplift overlay");
-    }
-    const auto [low, high] = std::minmax_element(world.uplift_factor.values().begin(),
-                                                 world.uplift_factor.values().end());
-    return pass("map from " + num(*low) + " to " + num(*high) + ", drawn for one frame");
-}
-
-Smoke::Verdict Smoke::check_sediment_overlay() {
-    if (f_->map.ground_texture(lm::GroundColour::sediment) == 0) {
-        return fail("the renderer holds no sediment");
-    }
-    if (!drawn_for_one_frame(lm::GroundColour::sediment)) {
-        return wait("a frame with the sediment overlay");
-    }
-    const auto values = controls().map.world.sediment.values();
-    const double most = *std::max_element(values.begin(), values.end());
-    return pass("up to " + num(most) + " m of sediment, drawn for one frame");
-}
-
-Smoke::Verdict Smoke::check_hardness_overlay() {
-    const lm::World& world = controls().map.world;
-    const lm::Field2D<double> factor = lm::rock_k_factor(world.bedrock, world.geology);
-    if (factor.empty()) {
-        return fail("the generated world has uniform rock");
-    }
-    if (f_->map.ground_texture(lm::GroundColour::hardness) == 0) {
-        return fail("the renderer holds no rock hardness");
-    }
-    if (!drawn_for_one_frame(lm::GroundColour::hardness)) {
-        return wait("a frame with the rock hardness overlay");
-    }
-    const auto values = factor.values();
-    const auto hard = std::count_if(values.begin(), values.end(), lm::is_hard_rock);
-    return pass(std::to_string(hard) + " of " + std::to_string(values.size()) +
-                " cells on hard rock, drawn for one frame");
-}
-
-// ---- the checks: keys ------------------------------------------------------
-
-Smoke::Verdict Smoke::check_help_key() {
-    if (phase_ == 0) {
-        press(SDLK_F1, SDL_SCANCODE_F1, [this]() -> std::optional<std::string> {
-            return controls().open_panel == Panel::help
-                       ? std::nullopt
-                       : std::optional<std::string>("F1 did not open the help");
-        });
-        press(SDLK_F1, SDL_SCANCODE_F1, [this]() -> std::optional<std::string> {
-            return controls().open_panel == Panel::help
-                       ? std::optional<std::string>("a second F1 did not close it")
-                       : std::nullopt;
-        });
-        phase_ = 1;
-        return wait("the key events");
-    }
-    return pass("opened, then closed");
-}
-
-Smoke::Verdict Smoke::check_screenshot_key() {
-    if (phase_ == 0) {
-        press(SDLK_F12, SDL_SCANCODE_F12, [this]() -> std::optional<std::string> {
-            if (last_screenshot().empty()) {
-                return "F12 left the status \"" + controls().status + "\"";
-            }
-            const std::size_t files = count_files(controls().screenshot_dir, ".png");
-            return files == 1 ? std::nullopt
-                              : std::optional<std::string>(std::to_string(files) +
-                                                           " PNG files in the screenshot folder");
-        });
-        phase_ = 1;
-        return wait("the key events");
-    }
-    return pass(controls().status);
-}
-
 // ---- the checks: the 2D view -----------------------------------------------
 
 Smoke::Verdict Smoke::check_wheel_2d() {
@@ -322,8 +220,7 @@ Smoke::Verdict Smoke::check_wheel_2d() {
                        ? std::nullopt
                        : std::optional<std::string>("the view is not what zoom_about gives");
         }));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     return pass(num(start_flat_.metres_per_pixel) + " to " + num(views().flat.metres_per_pixel) +
                 " m per pixel");
@@ -345,8 +242,7 @@ Smoke::Verdict Smoke::check_closest_2d() {
                              "the view is at " + num(views().flat.metres_per_pixel) +
                              " m per pixel, not at the closest, " + num(closest));
         }));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     return pass(num(views().flat.metres_per_pixel) + " m per pixel, " +
                 num(f_->map.extent().dx / views().flat.metres_per_pixel) + " pixels per cell");
@@ -368,8 +264,7 @@ Smoke::Verdict Smoke::check_drag_2d() {
                        ? std::nullopt
                        : std::optional<std::string>("the view is not what pan_by_pixels gives");
         }));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     return pass("centre moved " + num(views().flat.centre_x - start_flat_.centre_x) + ", " +
                 num(views().flat.centre_y - start_flat_.centre_y) + " m");
@@ -383,28 +278,12 @@ Smoke::Verdict Smoke::check_home_2d() {
         press(SDLK_HOME, SDL_SCANCODE_HOME,
               expect([this] { return whole_map_shown(ViewMode::map_2d); },
                      "Home did not fit the view"));
-        phase_ = 1;
-        return wait("the key events");
+        return go_on(1, "the key events");
     }
     return pass("fitted");
 }
 
 // ---- the checks: the 3D view -----------------------------------------------
-
-Smoke::Verdict Smoke::check_key_v_to_3d() {
-    if (phase_ == 0) {
-        press(SDLK_V, SDL_SCANCODE_V, [this]() -> std::optional<std::string> {
-            return views().mode == ViewMode::terrain_3d
-                       ? std::nullopt
-                       : std::optional<std::string>("V did not switch to 3D");
-        });
-        phase_ = 1;
-    }
-    if (!script_.empty() || !views().camera_fitted) {
-        return wait("the 3D camera to be fitted");
-    }
-    return pass("camera at " + num(views().camera.distance_m / 1000.0) + " km");
-}
 
 Smoke::Verdict Smoke::check_drag_3d() {
     if (phase_ == 0) {
@@ -422,8 +301,7 @@ Smoke::Verdict Smoke::check_drag_3d() {
                        ? std::nullopt
                        : std::optional<std::string>("the camera is not what orbit_by_pixels gives");
         }));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     return pass("azimuth " + num(start_camera_.azimuth_deg) + " to " +
                 num(views().camera.azimuth_deg) + ", elevation " +
@@ -446,8 +324,7 @@ Smoke::Verdict Smoke::check_closest_3d() {
                                                     num(views().camera.distance_m) +
                                                     " m, not at the closest, " + num(closest));
         }));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     return pass(num(views().camera.distance_m) + " m from the target, " +
                 num(views().camera.distance_m / f_->map.extent().dx) + " cells");
@@ -474,11 +351,10 @@ Smoke::Verdict Smoke::check_right_drag_3d() {
                                                     num(views().target_level_m) +
                                                     ", not the ground's " + num(expected));
         }));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
-    return pass("target moved to cell (" + std::to_string(target_cell().i) + ", " +
-                std::to_string(target_cell().j) + "), at " + num(views().target_level_m) + " m");
+    return pass("target moved to " + cell_text(target_cell()) + ", at " +
+                num(views().target_level_m) + " m");
 }
 
 Smoke::Verdict Smoke::check_home_3d() {
@@ -486,8 +362,7 @@ Smoke::Verdict Smoke::check_home_3d() {
         press(SDLK_HOME, SDL_SCANCODE_HOME,
               expect([this] { return whole_map_shown(ViewMode::terrain_3d); },
                      "Home did not fit the camera"));
-        phase_ = 1;
-        return wait("the key events");
+        return go_on(1, "the key events");
     }
     return pass("fitted");
 }
@@ -508,18 +383,16 @@ Smoke::Verdict Smoke::check_edge_drag_during_run() {
             edge_moves_ = 0;
             edge_still_frames_ = 0;
             edge_moved_ = false;
-            phase_ = 1;
-            return wait("the events");
+            return go_on(1, "the events");
         case 1:
             return edge_approach(target);
         case 2:
             return edge_push_on(target);
         default:
-            if (!script_.empty() || !settled()) {
+            if (!settled()) {
                 return wait("the run to stop");
             }
-            return pass("cell (" + std::to_string(edge_cell_.i) + ", " +
-                        std::to_string(edge_cell_.j) + ") rose from " + num(edge_height_) + " to " +
+            return pass(cell_text(edge_cell_) + " rose from " + num(edge_height_) + " to " +
                         num(filled_at(edge_cell_)) + " m, the target stayed at " +
                         num(edge_level_) + " m");
     }
@@ -547,8 +420,8 @@ Smoke::Verdict Smoke::edge_approach(const lm::vec3& target) {
     const lm::MapExtent& extent = f_->map.extent();
     const double west = lm::anchor_position(lm::shown_extent(extent), {0, 0}).x;
     if (edge_cell_.i != lm::anchor_cell(extent, {west, 0.0}).i) {
-        return fail("the drag ended at cell (" + std::to_string(edge_cell_.i) + ", " +
-                    std::to_string(edge_cell_.j) + "), not at the shown ground's west edge");
+        return fail("the drag ended at " + cell_text(edge_cell_) +
+                    ", not at the shown ground's west edge");
     }
     edge_clamped_ = target;
     edge_level_ = views().target_level_m;
@@ -579,25 +452,10 @@ Smoke::Verdict Smoke::edge_push_on(const lm::vec3& target) {
     }
     if (filled_at(edge_cell_) == edge_height_) {
         const bool sea = controls().map.water->fill.sea.at(edge_cell_.i, edge_cell_.j) != 0;
-        return fail("the ground under the target did not change over 3 pictures (cell (" +
-                    std::to_string(edge_cell_.i) + ", " + std::to_string(edge_cell_.j) +
-                    (sea ? ", sea" : "") + ")); the script is void");
+        return fail("the ground under the target did not change over 3 pictures (" +
+                    cell_text(edge_cell_) + (sea ? ", sea" : "") + "); the script is void");
     }
     queue(button_step(SDL_BUTTON_RIGHT, false));
     controls().sim.pause();
-    phase_ = 3;
-    return wait("the run to stop");
-}
-
-Smoke::Verdict Smoke::check_key_v_to_2d() {
-    if (phase_ == 0) {
-        press(SDLK_V, SDL_SCANCODE_V, [this]() -> std::optional<std::string> {
-            return views().mode == ViewMode::map_2d
-                       ? std::nullopt
-                       : std::optional<std::string>("V did not switch back to 2D");
-        });
-        phase_ = 1;
-        return wait("the key events");
-    }
-    return pass("back in 2D");
+    return go_on(3, "the run to stop");
 }

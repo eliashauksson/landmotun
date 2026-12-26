@@ -98,8 +98,8 @@ constexpr std::array table = {
                 "cells. The app makes this detail afresh for each picture, so pictures come less "
                 "often near the ground. The pinned card always shows cell values."},
     SettingHelp{"view", "natural", "", control, looking, "",
-                "Ground colours show height above sea level. In 2D, hide \"sea and lakes\" to "
-                "start the colours at the lowest ground.",
+                "Ground colours show height above sea level. To start them at the lowest ground "
+                "in 2D, hide \"sea and lakes\".",
                 "In 3D, sediment gives bare rock a sandy colour. The full colour appears at 1 m "
                 "of sediment. Pale gravel patches on valley floors reach full colour at 0.3 m of "
                 "sediment. From afar or with \"detail between cells\" off, the whole floor takes "
@@ -164,7 +164,7 @@ constexpr std::array table = {
                 "if \"gravel shield\" is at least 0.01 m.",
                 "Without a gravel shield, the river cuts through the cell's sediment at this rate "
                 "before cutting rock, even within one step. With a shield it cuts both at once. "
-                "The default \"gravel shield\" is 1 m. Counts from the next step."},
+                "\"gravel shield\" is 1 m by default. Counts from the next step."},
     SettingHelp{"erosion", "m", "", RealRange{0.0, false, 2.0}, processes, "power of drainage area",
                 "How much faster a river cuts as more land drains through it. This is m in E = k "
                 "* A^m * S^n.",
@@ -271,8 +271,8 @@ constexpr std::array table = {
                 "step."},
     SettingHelp{"landslides", "hard_rock_slope", "",
                 RealRange{0.0, false, max_landslide_slope}, processes, "steepest hard rock",
-                "The steepest slope bare hard rock can hold. Set it above \"steepest soft rock\" "
-                "to let hard rock layers form cliffs.",
+                "The steepest slope bare hard rock can hold. Hard rock layers form cliffs if it "
+                "is above \"steepest soft rock\".",
                 "The app raises any lower value to \"steepest sediment\". Counts from the next "
                 "step."},
     SettingHelp{"delta", "kept_share", "",

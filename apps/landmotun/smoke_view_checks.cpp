@@ -44,11 +44,10 @@ bool Smoke::whole_map_shown(ViewMode mode) const {
     return views().camera == fitted.camera && views().target_level_m == fitted.target_level_m;
 }
 
-// Starts and ends with the whole map in 2D. The camera has not been fitted before.
-Smoke::Verdict Smoke::check_switch_keeps_place() {
+// From the whole map in 2D, and back to 2D. The camera has not been fitted before.
+Smoke::Verdict Smoke::check_place_kept_from_2d() {
     if (phase_ != 0) {
-        return pass("from " + num(start_flat_.metres_per_pixel) + " m per pixel, and from " +
-                    num(start_camera_.distance_m) + " m away");
+        return pass("from " + num(start_flat_.metres_per_pixel) + " m per pixel");
     }
     queue_drag(SDL_BUTTON_LEFT, -60.0f, 20.0f);
     queue(wheel_step(3.0f, [this]() -> std::optional<std::string> {
@@ -76,7 +75,14 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
     press(SDLK_V, SDL_SCANCODE_V, expect([this] {
               return views().mode == ViewMode::map_2d && nearly(views().flat, start_flat_);
           }, "V did not bring back the 2D view"));
-    // From closer than the wheel goes in 2D.
+    return go_on(1, "the events");
+}
+
+// From closer than the wheel goes in 2D. It begins in 2D and ends in 3D with the whole map.
+Smoke::Verdict Smoke::check_place_kept_from_3d() {
+    if (phase_ != 0) {
+        return pass("from " + num(start_camera_.distance_m) + " m away");
+    }
     press(SDLK_V, SDL_SCANCODE_V);
     queue(move_to(map_point()));
     queue(wheel_step(wheel_to_limit, expect([this] {
@@ -111,8 +117,8 @@ Smoke::Verdict Smoke::check_switch_keeps_place() {
                                     lm::flat_from_orbit(start_camera_, f_->size.viewport));
                   }, "\"2D\" did not show the 3D view's place at its size"));
     press(SDLK_HOME, SDL_SCANCODE_HOME);
-    phase_ = 1;
-    return wait("the events");
+    press(SDLK_V, SDL_SCANCODE_V);
+    return go_on(1, "the events");
 }
 
 // In 3D, with the target on land that rises.
@@ -130,8 +136,7 @@ Smoke::Verdict Smoke::check_target_level_at_switch() {
             kept_value_ = views().target_level_m;
             baseline_steps_ = shown_steps();
             start_run(controls());
-            phase_ = 1;
-            return wait("the run");
+            return go_on(1, "the run");
         }
         case 1: {
             if (!controls().run.status.playing || shown_steps() == baseline_steps_ ||
@@ -155,13 +160,11 @@ Smoke::Verdict Smoke::check_target_level_at_switch() {
                              !same_ground_position(views().camera.target, start_camera_.target) &&
                              views().target_level_m == ground_at_target();
                   }, "after a pan in 2D the target's height is not the ground's at its place"));
-            phase_ = 2;
-            return wait("the events");
+            return go_on(2, "the events");
         }
         case 2:
             controls().sim.pause();
-            phase_ = 3;
-            return wait("the run to stop");
+            return go_on(3, "the run to stop");
         default:
             if (!settled()) {
                 return wait("the run to stop");
@@ -185,7 +188,8 @@ Smoke::Verdict Smoke::check_north_up() {
     const auto only_turned = [this](const std::string& what) {
         return expect([this] {
             const lm::OrbitCamera& camera = views().camera;
-            return camera.azimuth_deg == 0.0 && same_ground_position(camera.target, start_camera_.target) &&
+            return camera.azimuth_deg == 0.0 &&
+                   same_ground_position(camera.target, start_camera_.target) &&
                    camera.distance_m == start_camera_.distance_m &&
                    camera.elevation_deg == start_camera_.elevation_deg &&
                    views().target_level_m == kept_value_;
@@ -195,22 +199,23 @@ Smoke::Verdict Smoke::check_north_up() {
     press(SDLK_N, SDL_SCANCODE_N, only_turned("N"));
     turn();
     click_control("view/north", only_turned("the compass"));
-    phase_ = 1;
-    return wait("the events");
+    return go_on(1, "the events");
 }
 
-// From 2D to 3D.
+// From 3D to 2D, and back to it.
 Smoke::Verdict Smoke::check_whole_map() {
     if (phase_ != 0) {
         return pass("by Home and by the button, in 2D and in 3D");
     }
+    press(SDLK_V, SDL_SCANCODE_V);
     for (const bool flat : {true, false}) {
         const std::string where = flat ? " in 2D" : " in 3D";
         const ViewMode mode = flat ? ViewMode::map_2d : ViewMode::terrain_3d;
         const auto pan = [this, flat, mode] {
             queue_drag(flat ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT, -60.0f, 20.0f,
-                       expect([this, mode] { return views().mode == mode && !whole_map_shown(mode); },
-                              "the drag did not move the view; the script is void"));
+                       expect([this, mode] {
+                           return views().mode == mode && !whole_map_shown(mode);
+                       }, "the drag did not move the view; the script is void"));
         };
         const auto fitted = [this, &where, mode](const char* what) {
             return expect([this, mode] { return whole_map_shown(mode); },
@@ -226,100 +231,98 @@ Smoke::Verdict Smoke::check_whole_map() {
                   }, "V did not switch to 3D"));
         }
     }
-    phase_ = 1;
-    return wait("the events");
+    return go_on(1, "the events");
 }
 
-// From 3D to 2D. The rivers are those of the last frame, so what is chosen shows in the text
-// one frame later.
-Smoke::Verdict Smoke::check_corner_button() {
+// In 3D. The rivers are those of the last frame, so what is chosen shows in the text one frame
+// later.
+Smoke::Verdict Smoke::check_corner_text() {
     ControlsState& state = controls();
     ViewState& view = views();
-    const auto click_and_wait = [this](const char* control, Seen after) {
-        click_control(control);
-        queue_frame(std::move(after));
-    };
     const auto says = [this, &state](std::string text) {
         return expect([this, &state, text] { return drawn("notice") && state.corner_text == text; },
                       "the corner does not say \"" + text + "\"");
     };
-    switch (phase_) {
-        case 0:
-            previous_rivers_ = f_->map.show_rivers();
-            f_->map.set_show_rivers(true);
-            view.look = lm::Look::scenic;
-            view.exaggeration = 2.0;
-            queue_frame();
-            queue_frame(says("heights 2x, rivers wider"));
-            click_and_wait("notice/look", expect([this, &state] {
-                               return state.open_panel == Panel::look && drawn("look");
-                           }, "the corner button did not open the 3D look"));
-            // The middle of 1 to 20 on a logarithmic scale is 4.47.
-            click_and_wait("look/heights", expect([&state, &view] {
-                               return view.exaggeration == 4.5 &&
-                                      state.corner_text == "heights 4.5x, rivers wider";
-                           }, "the slider's middle is not 4.5x, or the corner does not say so"));
-            click_and_wait("look/true scale", expect([&state, &view] {
-                               return view.exaggeration == 1.0 &&
-                                      state.corner_text == "rivers wider";
-                           }, "\"true scale\" did not change the heights and the corner's text"));
-            click_and_wait("look/true width", expect([&state, &view] {
-                               return view.look == lm::Look::accurate &&
-                                      state.corner_text == "true to scale";
-                           }, "\"true\" did not change the rivers and the corner's text"));
-            click_and_wait("look/wider", expect([&state, &view] {
-                               return view.look == lm::Look::scenic &&
-                                      state.corner_text == "rivers wider";
-                           }, "\"wider from afar\" did not change the rivers and the corner's text"));
-            click_control("look/detail", expect([&view] { return !view.detail; },
-                                                "the detail switch did not turn it off"));
-            click_control("look/detail", expect([&view] { return view.detail; },
-                                                "the detail switch did not turn it on"));
-            phase_ = 1;
-            return wait("the clicks");
-        case 1:
-            f_->map.set_show_rivers(false);
-            queue_frame();
-            queue_frame(says("true to scale"));
-            phase_ = 2;
-            return wait("frames without rivers");
-        case 2:
-            close_message(state);  // Esc would close that first
-            f_->map.set_show_rivers(previous_rivers_);
-            view.exaggeration = 2.0;
-            press(SDLK_H, SDL_SCANCODE_H, expect([this, &state] {
-                      return drawn("notice") && !drawn("notice/look") && !drawn("look") &&
-                             state.corner_text.starts_with("heights 2x");
-                  }, "hidden, the corner's text does not stand there alone"));
-            press(SDLK_H, SDL_SCANCODE_H);
-            click_control("notice/look", expect([&state] {
-                              return state.open_panel == Panel::none;
-                          }, "the corner button did not close the 3D look"));
-            click_and_wait("notice/look", expect([this] { return drawn("look"); },
-                                                 "the corner button did not open it again"));
-            click_and_wait("look/close", expect([this, &state] {
-                               return state.open_panel == Panel::none && !drawn("look");
-                           }, "the x did not close the 3D look"));
-            click_control("notice/look");
-            press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([&state] {
-                      return state.open_panel == Panel::none;
-                  }, "Esc did not close the 3D look"));
-            click_control("notice/look");
-            click_and_wait("top/processes", expect([this, &state] {
-                               return state.open_panel == Panel::processes && !drawn("look");
-                           }, "Processes did not take the 3D look's place"));
-            click_and_wait("notice/look", expect([this, &state] {
-                               return state.open_panel == Panel::look && !drawn("processes");
-                           }, "the 3D look did not take the place of Processes"));
-            click_control("view/2D", expect([this, &state] {
-                              return state.open_panel == Panel::none && !drawn("look") &&
-                                     !drawn("notice");
-                          }, "the 3D look or the corner button stayed in 2D"));
-            phase_ = 3;
-            return wait("the events");
-        default:
-            return pass("its text followed the heights and the rivers");
+    if (phase_ == 0) {
+        previous_rivers_ = f_->map.show_rivers();
+        f_->map.set_show_rivers(true);
+        view.look = lm::Look::scenic;
+        view.exaggeration = 2.0;
+        state.open_panel = Panel::look;
+        queue_frame();
+        queue_frame(says("heights 2x, rivers wider"));
+        // The middle of 1 to 20 on a logarithmic scale is 4.47.
+        click_then("look/heights", expect([&state, &view] {
+                       return view.exaggeration == 4.5 &&
+                              state.corner_text == "heights 4.5x, rivers wider";
+                   }, "the slider's middle is not 4.5x, or the corner does not say so"));
+        click_then("look/true scale", expect([&state, &view] {
+                       return view.exaggeration == 1.0 && state.corner_text == "rivers wider";
+                   }, "\"true scale\" did not change the heights and the corner's text"));
+        click_then("look/true width", expect([&state, &view] {
+                       return view.look == lm::Look::accurate &&
+                              state.corner_text == "true to scale";
+                   }, "\"true\" did not change the rivers and the corner's text"));
+        click_then("look/wider", expect([&state, &view] {
+                       return view.look == lm::Look::scenic &&
+                              state.corner_text == "rivers wider";
+                   }, "\"wider from afar\" did not change the rivers and the corner's text"));
+        click_control("look/detail", expect([&view] { return !view.detail; },
+                                            "the detail switch did not turn it off"));
+        click_control("look/detail", expect([&view] { return view.detail; },
+                                            "the detail switch did not turn it on"));
+        return go_on(1, "the clicks");
     }
+    if (phase_ == 1) {
+        f_->map.set_show_rivers(false);
+        queue_frame();
+        queue_frame(says("true to scale"));
+        return go_on(2, "frames without rivers");
+    }
+    f_->map.set_show_rivers(previous_rivers_);
+    view.exaggeration = 2.0;
+    state.open_panel = Panel::none;
+    return pass("its text followed the heights and the rivers");
+}
+
+// From 3D to 2D. What opens and closes the 3D look.
+Smoke::Verdict Smoke::check_corner_button() {
+    if (phase_ != 0) {
+        return pass("opened and closed the 3D look, which gave way to Processes and to 2D");
+    }
+    ControlsState& state = controls();
+    close_message(state);  // Esc would close that first
+    views().exaggeration = 2.0;
+    click_then("notice/look", expect([this, &state] {
+                   return state.open_panel == Panel::look && drawn("look");
+               }, "the corner button did not open the 3D look"));
+    press(SDLK_H, SDL_SCANCODE_H, expect([this, &state] {
+              return drawn("notice") && !drawn("notice/look") && !drawn("look") &&
+                     state.corner_text.starts_with("heights 2x");
+          }, "hidden, the corner's text does not stand there alone"));
+    press(SDLK_H, SDL_SCANCODE_H);
+    click_control("notice/look", expect([&state] { return state.open_panel == Panel::none; },
+                                        "the corner button did not close the 3D look"));
+    click_then("notice/look", expect([this] { return drawn("look"); },
+                                     "the corner button did not open it again"));
+    click_then("look/close", expect([this, &state] {
+                   return state.open_panel == Panel::none && !drawn("look");
+               }, "the x did not close the 3D look"));
+    click_control("notice/look");
+    press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([&state] {
+              return state.open_panel == Panel::none;
+          }, "Esc did not close the 3D look"));
+    click_control("notice/look");
+    click_then("top/processes", expect([this, &state] {
+                   return state.open_panel == Panel::processes && !drawn("look");
+               }, "Processes did not take the 3D look's place"));
+    click_then("notice/look", expect([this, &state] {
+                   return state.open_panel == Panel::look && !drawn("processes");
+               }, "the 3D look did not take the place of Processes"));
+    click_control("view/2D", expect([this, &state] {
+                      return state.open_panel == Panel::none && !drawn("look") && !drawn("notice");
+                  }, "the 3D look or the corner button stayed in 2D"));
+    return go_on(1, "the events");
 }
 
 // Over the whole map, so that the pictures hold more than one value of each scale. Without
@@ -332,8 +335,7 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
         previous_rivers_ = map.show_rivers();
         map.set_show_rivers(false);
         screenshots_.clear();
-        phase_ = 1;
-        return wait("a frame without rivers");
+        return go_on(1, "a frame without rivers");
     }
     if (views().mode != ViewMode::terrain_3d) {
         return fail("the view is not 3D");
@@ -347,13 +349,11 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
                           return f_->map.ground_colour() ==
                                  lm::ground_colours[screenshots_.size()];
                       }, "the entry did not colour the ground"));
-        phase_ = 2;
-        return wait("the clicks");
+        return go_on(2, "the clicks");
     }
     if (phase_ == 2) {
         state.screenshot_requested = true;  // as F12 does
-        phase_ = 3;
-        return wait("the screenshot");
+        return go_on(3, "the screenshot");
     }
     std::string picture = last_screenshot();
     if (picture.empty()) {
@@ -366,8 +366,7 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
     }
     screenshots_.push_back(std::move(picture));
     if (screenshots_.size() < lm::ground_colours.size()) {
-        phase_ = 1;
-        return wait("the next colour");
+        return go_on(1, "the next colour");
     }
     map.set_ground_colour(previous_ground_);
     map.set_show_rivers(previous_rivers_);

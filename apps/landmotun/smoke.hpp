@@ -1,24 +1,18 @@
 // `landmotun --smoke`: a scripted run of the app's main paths in the real window.
 //
-// It generates a small map, plays, pauses, steps, saves, loads, exports, and
-// pushes keys, the wheel and drags into SDL's event queue, so that the app's own
-// event loop, Dear ImGui's SDL backend and the handlers (view_input.cpp) run as
-// they do for a person. The bar's buttons and lists and the message's x are clicked, at the
-// place where they were drawn (Places, places.hpp). Where a check is not about a button, it calls
-// the function that the button does (generate_action, save_world, ...). The path field and its
-// list are clicked. The desktop's file dialog is not
-// opened: its callback is called as SDL would. A check passes or fails on the
+// It generates a small map, plays, pauses, steps, saves, loads, exports, and pushes keys, the
+// wheel, clicks and drags into SDL's event queue, so that the app's own event loop, Dear ImGui's
+// SDL backend and the handlers (view_input.cpp) run as they do for a person. Controls are clicked
+// by the name they were drawn with (click_control; Places, places.hpp). Where a check is not about
+// a control, it calls the function behind it (generate_action, save_world, ...). The desktop's
+// file dialog is not opened: its callback is called as SDL would. A check passes or fails on the
 // app's state, not on how anything looks.
 //
-// The script is a list of named checks, listed in Smoke::entries and written in
-// smoke_checks.cpp, smoke_bar_checks.cpp, smoke_colour_checks.cpp, smoke_detail_checks.cpp,
-// smoke_file_checks.cpp, smoke_help_checks.cpp, smoke_page_checks.cpp, smoke_panel_checks.cpp,
-// smoke_place_checks.cpp, smoke_probe_checks.cpp, smoke_view_checks.cpp and
-// smoke_worlds_checks.cpp; the engine and the events are in smoke.cpp.
-// Each is called once per frame, after the frame is drawn. It queues events, which are pushed
-// one per frame, as Dear ImGui trickles them in, and each event's `seen`
-// function runs after the frame that handled it. A check ends passed, or failed
-// with a reason, or fails by name after check_timeout_s.
+// The script is a list of named checks (Smoke::entries), written in smoke*_checks.cpp; the engine
+// and the events are in smoke.cpp. Each is called once per frame, after the frame is drawn. It
+// queues events, which are pushed one per frame, as Dear ImGui trickles them in, and each event's
+// `seen` function runs after the frame that handled it. A check ends passed, or failed with a
+// reason, or fails by name after check_timeout_s.
 //
 // Expected views are worked out from what Dear ImGui saw (the pointer and its
 // movement in each frame; the wheel is what was pushed, since Dear ImGui clears
@@ -62,6 +56,7 @@ struct SmokeFrame {
 
 // More notches than any zoom range has: 1.1 to this power is above 10^8.
 inline constexpr float wheel_to_limit = 200.0f;
+inline constexpr float short_drag_px = 5.0f;  // just a drag (drag_starts_px)
 
 bool same(const lm::View2D& a, const lm::View2D& b);
 // Whether there is a file and it holds something, what it holds, and how many files with this
@@ -94,7 +89,7 @@ private:
     struct Step {
         SDL_Event event;
         Seen seen;
-        // Not empty: a move to the middle of the control of this name (click_control).
+        // Not empty: a move to the middle of the control of this name (aim_at).
         std::string control = {};
     };
     struct Entry {
@@ -105,9 +100,15 @@ private:
 
     Verdict advance();
     static std::string num(double value);  // for messages
+    static std::string cell_text(lm::CellIndex cell);
     static Verdict wait(std::string what) { return {Verdict::Kind::waiting, std::move(what)}; }
     static Verdict pass(std::string detail) { return {Verdict::Kind::passed, std::move(detail)}; }
     static Verdict fail(std::string why) { return {Verdict::Kind::failed, std::move(why)}; }
+    // The check's next phase, and what it then waits for.
+    Verdict go_on(int phase, std::string what) {
+        phase_ = phase;
+        return wait(std::move(what));
+    }
 
     ControlsState& controls() const { return f_->controls; }
     ViewState& views() const { return f_->views; }
@@ -140,11 +141,15 @@ private:
     // over_panel: whether the point is meant to be on a panel or on the map.
     Step move_to(ImVec2 point, bool over_panel = false);
     void click(ImVec2 point, bool over_panel, Seen after_up = {});
-    // Queues a click on the middle of the control or group drawn under this name (Places),
+    // Queues a move to the middle of the control or group drawn under this name (Places),
     // looked up once it stands still. Fails with the name if it is not drawn.
-    void click_control(const char* name, Seen after_up = {});
+    void aim_at(const char* control);
+    // The same with a click.
+    void click_control(const char* control, Seen after_up = {});
+    // And with one more frame, for what shows one frame after the click.
+    void click_then(const char* control, Seen seen);
     // Gives the next step, a move to a control, its place; until then, what it waits for.
-    std::optional<Verdict> aim_at_control();
+    std::optional<Verdict> find_control();
     bool drawn(const char* name) const;  // in the last frame
     // Fails with otherwise unless holds() is true.
     static Seen expect(std::function<bool()> holds, std::string otherwise);
@@ -157,11 +162,15 @@ private:
     // steps shown in them, or fails if it is not from least to most.
     Verdict count_steps(double seconds, std::int64_t least, std::int64_t most) const;
     Step text_step(const char* text, Seen seen);  // text must outlive the run
-    // Clicks a panel's number field, types text over what it holds, and Enter.
+    // Clicks a number field, types text over what it holds, and Enter.
     void enter_number(const char* control, const char* text, Seen after_enter);
     // Waits a frame, then fails unless the New map page's foot warns, or not, that the world is
     // not saved.
     std::optional<Verdict> foot_warns(bool warns, const char* when);
+    std::optional<std::string> change_world_under_page();
+    // Whether the world, its steps or the settings are not those of saved_world_,
+    // baseline_steps_ and kept_settings_.
+    std::optional<std::string> world_or_settings_changed() const;
     // Whether the picture's record of the run has this line.
     bool run_has(const std::string& key, double value) const;
     // Keeps the settings, starts a run and clicks the button of a panel.
@@ -187,6 +196,7 @@ private:
     void pin_low();
     // What is wrong with these groups: one is missing, goes beyond the window or covers another.
     std::optional<std::string> crowded(std::span<const char* const> names) const;
+    std::optional<std::string> crowded_beside(const char* panel) const;
     // Opens the page of worlds, then puts path in its path field and queues a click on that; true
     // once that is queued.
     bool click_path_field(const std::string& path);
@@ -222,6 +232,7 @@ private:
     Step move_by(float dx, float dy, Seen seen = {});
     // Lets one more frame be drawn, for what shows one frame after its event.
     void queue_frame(Seen after = {}) { queue(move_by(1.0f, 0.0f, std::move(after))); }
+    void queue_frames(int count);
     Step button_step(std::uint8_t button, bool down, Seen seen = {});
     Step wheel_step(float y, Seen seen);
     // Queues a drag of (dx, dy) on the map.
@@ -240,8 +251,9 @@ private:
     Seen pin_kept(std::string otherwise);
     // Queues what must leave the pin at this point: a drag and a click on a button.
     void queue_not_pinning(ImVec2 pinned);
-    // Queues this many notches of the wheel; false if there is no ground under the mouse.
-    bool queue_notches(int count);
+    // Queues this many notches of the wheel and goes on to the next phase. Fails if there is no
+    // ground under the mouse.
+    Verdict turn_wheel(int count);
     // Slides the target along the line of sight to 9/10 of the way to the ground in the middle of
     // the screen, as a zoom can leave it, and gives that ground. Nothing without any, or if no
     // zoom came before.
@@ -268,7 +280,7 @@ private:
     // count of frames. Fails after too many.
     Verdict wait_for_finest();
 
-    // The checks, in order.
+    // The checks. entries() has their order.
     Verdict check_generate();
     Verdict check_play();
     Verdict check_pause();
@@ -282,10 +294,8 @@ private:
     Verdict check_uplift_overlay();
     Verdict check_sediment_overlay();
     Verdict check_hardness_overlay();
-    Verdict check_help_key();
     Verdict check_help_search();
     Verdict check_every_key();
-    Verdict check_screenshot_key();
     Verdict check_bar_play();
     Verdict check_space();
     Verdict check_one_step();
@@ -294,7 +304,8 @@ private:
     Verdict check_step_size_playing();
     Verdict check_step_size_typed();
     Verdict check_step_size_refused();
-    Verdict check_message();
+    Verdict check_message_goes();
+    Verdict check_problem_stays();
     Verdict check_escape();
     Verdict check_list_in_front();
     Verdict check_hide();
@@ -308,24 +319,25 @@ private:
     Verdict check_groups_clear();
     Verdict check_groups_clear_with_panel();
     Verdict check_one_panel();
-    Verdict check_process_playing();
     Verdict check_process_beside_wrong_value();
-    Verdict process_typed_while_playing(double hard_fraction);
     Verdict check_process_refused();
     Verdict check_process_reset();
     Verdict check_forcing_playing();
+    Verdict check_forcing_stop();
     Verdict check_slider();
     Verdict check_help_while_hidden();
     Verdict check_edits_kept();
+    Verdict check_change_with_pause();
     Verdict check_wheel_2d();
     Verdict check_closest_2d();
     Verdict check_drag_2d();
     Verdict check_home_2d();
-    Verdict check_switch_keeps_place();
-    Verdict check_key_v_to_3d();
+    Verdict check_place_kept_from_2d();
+    Verdict check_place_kept_from_3d();
     Verdict check_drag_3d();
     Verdict check_wheel_3d();
     Verdict check_drag_after_wheel();
+    Verdict check_wheel_follows_mouse();
     Verdict check_turn_after_wheel();
     Verdict check_middle_after_wheel();
     Verdict check_pin_in_cut();
@@ -336,6 +348,7 @@ private:
     Verdict check_detail_switch();
     Verdict check_look_switch();
     Verdict check_detail_during_run();
+    Verdict run_without_tiles(bool new_picture);
     Verdict check_detail_of_new_map();
     Verdict check_right_drag_3d();
     Verdict check_home_3d();
@@ -345,16 +358,19 @@ private:
     Verdict edge_push_on(const lm::vec3& target);
     Verdict check_target_level_at_switch();
     Verdict check_north_up();
-    Verdict check_key_v_to_2d();
     Verdict check_whole_map();
+    Verdict check_corner_text();
     Verdict check_corner_button();
     Verdict check_colour_chosen();
-    Verdict check_rivers_and_water();
+    Verdict check_rivers();
+    Verdict check_water();
     Verdict check_page_keeps_world();
+    Verdict check_page_keys();
     Verdict check_preview_follows();
     Verdict check_page_edges();
     Verdict check_page_refused();
     Verdict check_page_buttons();
+    Verdict check_page_cannot_create();
     Verdict check_page_create();
     Verdict check_page_not_saved();
     Verdict check_page_fits();

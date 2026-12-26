@@ -33,30 +33,32 @@ ImRect rect(const Box& box) { return {box.min, box.max}; }
 
 }  // namespace
 
-Smoke::Verdict Smoke::check_message() {
+Smoke::Verdict Smoke::check_message_goes() {
+    ControlsState& state = controls();
+    if (phase_ == 0) {
+        save_world(state);
+        return go_on(1, "the message");
+    }
+    if (phase_ == 1) {
+        if (!drawn("message")) {
+            return fail("the good news was not shown");
+        }
+        state.status_since -= past_good_news;
+        return go_on(2, "a frame 5 s later");
+    }
+    return drawn("message") ? fail("the good news still shows after 5 s")
+                            : pass("the good news, after 5 s");
+}
+
+Smoke::Verdict Smoke::check_problem_stays() {
     ControlsState& state = controls();
     switch (phase_) {
         case 0:
-            save_world(state);
-            phase_ = 1;
-            return wait("the message");
-        case 1:
-            if (!drawn("message")) {
-                return fail("the good news was not shown");
-            }
-            state.status_since -= past_good_news;
-            phase_ = 2;
-            return wait("a frame 5 s later");
-        case 2:
-            if (drawn("message")) {
-                return fail("the good news still shows after 5 s");
-            }
             expects_error_ = true;
             kept_value_ = std::exchange(state.settings.erosion.k, 1e305);
             step_action(state);
-            phase_ = 3;
-            return wait("the refused step");
-        case 3:
+            return go_on(1, "the refused step");
+        case 1:
             if (!state.status_is_error) {
                 return wait("the refused step");
             }
@@ -67,9 +69,8 @@ Smoke::Verdict Smoke::check_message() {
             state.status_since -= past_good_news;
             pin_low();
             still_frames_ = 0;
-            phase_ = 4;
-            return wait("frames 5 s later");
-        case 4: {
+            return go_on(2, "frames 5 s later");
+        case 2: {
             if (++still_frames_ < settle_frames) {
                 return wait("frames 5 s later");
             }
@@ -85,18 +86,16 @@ Smoke::Verdict Smoke::check_message() {
             ImRect both = card;
             both.ClipWith(message);
             queue(move_to(ImFloor(both.GetCenter()), true));
-            phase_ = 5;
-            return wait("the click in the card");
+            return go_on(3, "the click in the card");
         }
-        case 5: {
+        case 3: {
             const ImGuiWindow* hovered = ImGui::GetCurrentContext()->HoveredWindow;
             const std::string name = hovered != nullptr ? hovered->Name : "nothing";
             if (name != "message") {
                 return fail("over the message lies \"" + name + "\"");
             }
             click_control("message/close");
-            phase_ = 6;
-            return wait("the click on its x");
+            return go_on(4, "the click on its x");
         }
         default:
             if (drawn("message") || !state.status.empty()) {
@@ -104,7 +103,7 @@ Smoke::Verdict Smoke::check_message() {
             }
             end_expected_error();
             state.pin.reset();
-            return pass("the news went, the problem stayed in front until closed");
+            return pass("in front until closed");
     }
 }
 
@@ -114,8 +113,7 @@ Smoke::Verdict Smoke::check_escape() {
         show_expected_error();
         state.open_panel = Panel::help;
         click_control("bar/pace");
-        phase_ = 1;
-        return wait("the click on the list");
+        return go_on(1, "the click on the list");
     }
     if (phase_ == 1) {
         if (!state.list_was_open) {
@@ -132,8 +130,7 @@ Smoke::Verdict Smoke::check_escape() {
         press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, true, true, "first"));
         press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, false, true, "second"));
         press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, left(false, false, false, "third"));
-        phase_ = 2;
-        return wait("the key events");
+        return go_on(2, "the key events");
     }
     end_expected_error();
     return pass("the list, the message, the help");
@@ -148,8 +145,7 @@ Smoke::Verdict Smoke::check_list_in_front() {
         show_expected_error(long_problem);
         click_control("bar/pace");
         still_frames_ = 0;
-        phase_ = 1;
-        return wait("the click on the list");
+        return go_on(1, "the click on the list");
     }
     if (phase_ == 1) {
         if (!state.list_was_open || !drawn("message") || !drawn(entry)) {
@@ -168,8 +164,7 @@ Smoke::Verdict Smoke::check_list_in_front() {
         }
         ImGui::BringWindowToDisplayFront(ImGui::FindWindowByName("message"));
         click_control(entry);
-        phase_ = 2;
-        return wait("the click on the entry");
+        return go_on(2, "the click on the entry");
     }
     const double pace = state.run.pace_yr_per_s;
     set_pace(state, kept_value_);
@@ -196,13 +191,11 @@ Smoke::Verdict Smoke::check_hide() {
         press(SDLK_H, SDL_SCANCODE_H, shown(false));
         press(SDLK_H, SDL_SCANCODE_H, shown(true));
         press(SDLK_H, SDL_SCANCODE_H, shown(false));
-        phase_ = 1;
-        return wait("the key events");
+        return go_on(1, "the key events");
     }
     if (phase_ == 1) {
         show_expected_error();
-        phase_ = 2;
-        return wait("a frame with a problem");
+        return go_on(2, "a frame with a problem");
     }
     if (phase_ == 2) {
         if (!drawn("message")) {
@@ -218,8 +211,7 @@ Smoke::Verdict Smoke::check_hide() {
         press(SDLK_F1, SDL_SCANCODE_F1,
               expect([&state] { return state.open_panel != Panel::help; },
                      "a second F1 left the help"));
-        phase_ = 3;
-        return wait("the key events");
+        return go_on(3, "the key events");
     }
     return pass("the notice and a problem stay; F1 brings all back");
 }
@@ -366,15 +358,59 @@ std::optional<Smoke::Verdict> Smoke::card_gives_way() {
         press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([&state] {
                   return state.open_panel == Panel::none && state.pin.has_value();
               }, "Esc did not close the help, or closed the card that is not drawn"));
-        phase_ = 3;
-        return wait("Esc");
+        return go_on(3, "Esc");
     }
     return settle_at(check_size(window_size_));
 }
 
-// UI 1's check with each panel open and all of its values shown, in 3D and in 2D, where there
-// is no notice and the 3D look closes. Help leaves too little beside it in the narrow window for
-// the numbers, and the message lies over it there. In a still narrower one the card goes too.
+// What is wrong with the groups, the card and the message while this panel is open, or closed as
+// the 3D look is in 2D. The numbers and the card give way where a panel leaves too little room, the
+// numbers first.
+std::optional<std::string> Smoke::crowded_beside(const char* panel) const {
+    const ControlsState& state = controls();
+    const bool open = state.open_panel != Panel::none;
+    std::vector<const char*> apart{"bar", "top", "view", "colours", "legend"};
+    if (views().mode == ViewMode::terrain_3d) {
+        apart.push_back("notice");
+    }
+    std::vector<const char*> with_message = apart;
+    with_message.push_back("message");
+    if (open) {
+        apart.push_back(panel);
+    }
+    const bool narrow = window_size_ == narrow_size;
+    const bool narrow_help = narrow && state.open_panel == Panel::help;
+    if (narrow_help && drawn("numbers")) {
+        return "the numbers do not give way to the help";
+    }
+    if (!state.pin || (!narrow && !drawn("numbers"))) {
+        return "the pin or the numbers went";
+    }
+    if (drawn("numbers")) {
+        apart.push_back("numbers");
+    }
+    apart.push_back("card");
+    if (const auto problem = crowded(apart)) {
+        return problem;
+    }
+    if (const auto problem = crowded(with_message)) {
+        return problem;
+    }
+    if (open) {
+        const bool over = rect(state.places.now.at("message"))
+                              .Overlaps(rect(state.places.now.at(panel)));
+        if (over != narrow_help) {
+            return std::string("the message ") + (over ? "covers" : "does not lie over") +
+                   " the panel at " + size_text(window_size());
+        }
+    }
+    return std::nullopt;
+}
+
+// check_groups_clear with each panel open and all of its values shown, in 3D and in 2D, where
+// there is no notice and the 3D look closes. Help leaves too little beside it in the narrow
+// window for the numbers, and the message lies over it there. In a still narrower one the card
+// goes too (card_gives_way).
 Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     constexpr std::array panels{Panel::processes, Panel::forcing, Panel::help, Panel::look};
     ControlsState& state = controls();
@@ -408,44 +444,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
     if (closes != (state.open_panel == Panel::none)) {
         return fail(std::string("the panel ") + open + (closes ? " stays in 2D" : " closed"));
     }
-    std::vector<const char*> apart{"bar", "top", "view", "colours", "legend"};
-    if (!flat) {
-        apart.push_back("notice");
-    }
-    std::vector<const char*> with_message = apart;
-    with_message.push_back("message");
-    if (!closes) {
-        apart.push_back(open);
-    }
-    // They give way where an open panel leaves too little room, the numbers first.
-    const bool narrow = window_size_ == narrow_size;
-    if (narrow && state.open_panel == Panel::help && drawn("numbers")) {
-        return fail("the numbers do not give way to the help");
-    }
-    if (!state.pin || (!narrow && !drawn("numbers"))) {
-        return fail("the pin or the numbers went");
-    }
-    if (drawn("numbers")) {
-        apart.push_back("numbers");
-    }
-    if (!drawn("card")) {
-        return fail("no card at " + size_text(window_size()) + " with " + open);
-    }
-    apart.push_back("card");
-    std::optional<std::string> problem = crowded(apart);
-    if (!problem) {
-        problem = crowded(with_message);
-    }
-    if (!problem && !closes) {
-        const bool narrow_help = narrow && state.open_panel == Panel::help;
-        const bool over = rect(state.places.now.at("message"))
-                              .Overlaps(rect(state.places.now.at(open)));
-        if (over != narrow_help) {
-            problem = std::string("the message ") + (over ? "covers" : "does not lie over") +
-                      " the panel " + open + " at " + size_text(window_size());
-        }
-    }
-    if (problem) {
+    if (const auto problem = crowded_beside(open)) {
         return fail(*problem + (flat ? ", in 2D" : ", in 3D") + " with " + open + " open");
     }
     // 3D, then 2D, then the next panel, then the next size.

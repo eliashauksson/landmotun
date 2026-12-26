@@ -42,15 +42,13 @@ Smoke::Verdict Smoke::check_bar_play() {
     switch (phase_) {
         case 0:
             click_control("bar/play");
-            phase_ = 1;
-            return wait("the click on Play");
+            return go_on(1, "the click on Play");
         case 1:
             if (!controls().run.status.playing || shown_steps() < 1) {
                 return wait("a step shown while playing");
             }
             click_control("bar/play");
-            phase_ = 2;
-            return wait("the click on Pause");
+            return go_on(2, "the click on Pause");
         default:
             if (!settled()) {
                 return wait("the run to stop");
@@ -73,8 +71,7 @@ Smoke::Verdict Smoke::check_space() {
     switch (phase_) {
         case 0:
             click_control("bar/play");
-            phase_ = 1;
-            return wait("the click on Play");
+            return go_on(1, "the click on Play");
         case 1:
             if (!state.run.status.playing) {
                 return wait("the run to play");
@@ -82,8 +79,7 @@ Smoke::Verdict Smoke::check_space() {
             press_arrow();
             press(SDLK_SPACE, SDL_SCANCODE_SPACE);
             still_frames_ = 0;
-            phase_ = 2;
-            return wait("the key events");
+            return go_on(2, "the key events");
         case 2:
             if (++still_frames_ <= 3) {
                 return wait("three frames");
@@ -98,8 +94,7 @@ Smoke::Verdict Smoke::check_space() {
             click_control("bar/faster");
             press_arrow();
             press(SDLK_SPACE, SDL_SCANCODE_SPACE);
-            phase_ = 3;
-            return wait("the key events");
+            return go_on(3, "the key events");
         case 3:
             if (!state.run.status.playing) {
                 return wait("Space to play");
@@ -109,8 +104,7 @@ Smoke::Verdict Smoke::check_space() {
                             num(state.run.pace_yr_per_s));
             }
             press(SDLK_SPACE, SDL_SCANCODE_SPACE);
-            phase_ = 4;
-            return wait("the key events");
+            return go_on(4, "the key events");
         default:
             if (!settled()) {
                 return wait("Space to pause");
@@ -129,8 +123,7 @@ Smoke::Verdict Smoke::check_one_step() {
         } else {
             click_control("bar/step");
         }
-        ++phase_;
-        return wait("the events");
+        return go_on(phase_ + 1, "the events");
     }
     if (!settled() || shown_steps() == baseline_steps_) {
         return wait("one more step");
@@ -158,8 +151,7 @@ Smoke::Verdict Smoke::check_pace_places() {
         type('-', pace_is(5000.0, "the typed -"));
         click_control("bar/faster", pace_is(10000.0, "the button +"));
         click_control("bar/slower", pace_is(5000.0, "the button -"));
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     if (phase_ == 1) {
         // Both in one frame, at the slowest pace, where the - does nothing. In the other
@@ -174,8 +166,7 @@ Smoke::Verdict Smoke::check_pace_places() {
             SDL_PushEvent(&up.event);
         }
         typed_with_ = typed_with;
-        phase_ = 2;
-        return wait("two keys in one frame");
+        return go_on(2, "two keys in one frame");
     }
     if (state.run.pace_yr_per_s != 2000.0) {
         return fail("- and then + in one frame made the pace " + num(state.run.pace_yr_per_s) +
@@ -196,8 +187,7 @@ Smoke::Verdict Smoke::check_pace_holds() {
             state.run.pace_yr_per_s = 0.0;
             start_run(state);
             baseline_steps_ = shown_steps();
-            phase_ = 1;
-            return wait("the run to play");
+            return go_on(1, "the run to play");
         case 1:
             if (!state.run.status.playing || shown_steps() < baseline_steps_ + 3) {
                 return wait("3 steps without a limit");
@@ -206,13 +196,11 @@ Smoke::Verdict Smoke::check_pace_holds() {
             click_control("bar/pace/2000",
                           expect([&state] { return state.run.pace_yr_per_s == 2000.0; },
                                  "the list did not set the pace"));
-            phase_ = 2;
-            return wait("the clicks");
+            return go_on(2, "the clicks");
         case 2:
         case 5:
             count_from_now();
-            ++phase_;
-            return wait("the count to begin");
+            return go_on(phase_ + 1, "the count to begin");
         case 3:
         case 6: {
             const Verdict count = count_steps(hold_s, 3, 8);
@@ -225,8 +213,7 @@ Smoke::Verdict Smoke::check_pace_holds() {
             }
             counts_ = (phase_ == 3 ? "" : counts_ + ", then ") + count.text;
             state.sim.pause();
-            ++phase_;
-            return wait("the run to stop");
+            return go_on(phase_ + 1, "the run to stop");
         }
         case 4:
             if (!settled()) {
@@ -235,8 +222,7 @@ Smoke::Verdict Smoke::check_pace_holds() {
             // The worker would still hold the old limit, so Play proves nothing without this.
             state.sim.set_max_steps_per_second(0.0);
             click_control("bar/play");
-            phase_ = 5;
-            return wait("the click on Play");
+            return go_on(5, "the click on Play");
         default:
             if (!settled()) {
                 return wait("the run to stop");
@@ -256,8 +242,7 @@ Smoke::Verdict Smoke::check_step_size_playing() {
             state.run.pace_yr_per_s = 2000.0;
             start_run(state);
             baseline_steps_ = shown_steps();
-            phase_ = 1;
-            return wait("the run to play");
+            return go_on(1, "the run to play");
         case 1:
             if (!state.run.status.playing || shown_steps() == baseline_steps_) {
                 return wait("a step of the run");
@@ -267,13 +252,11 @@ Smoke::Verdict Smoke::check_step_size_playing() {
             click_control("bar/step size/2000",
                           expect([&state] { return state.settings.time.dt_yr == 2000.0; },
                                  "the list did not set the step size"));
-            phase_ = 2;
-            return wait("the clicks");
+            return go_on(2, "the clicks");
         case 2:
             count_from_now();
             first_steps_.reset();
-            phase_ = 3;
-            return wait("the count to begin");
+            return go_on(3, "the count to begin");
         case 3: {
             const std::int64_t steps = shown_steps();
             // The first may have been under way at the old size.
@@ -295,8 +278,7 @@ Smoke::Verdict Smoke::check_step_size_playing() {
             }
             counts_ = count.text;
             state.sim.pause();
-            phase_ = 4;
-            return wait("the run to stop");
+            return go_on(4, "the run to stop");
         }
         default:
             if (!settled()) {
@@ -318,15 +300,13 @@ Smoke::Verdict Smoke::check_step_size_typed() {
             kept_value_ = std::exchange(state.settings.time.dt_yr, long_number);
             click_control("bar/step size");
             click_control("bar/step size/other");
-            phase_ = 1;
-            return wait("the clicks");
+            return go_on(1, "the clicks");
         case 1:
             if (!ImGui::GetIO().WantTextInput) {
                 return wait("the field to take the keys");
             }
             press(SDLK_RETURN, SDL_SCANCODE_RETURN);
-            phase_ = 2;
-            return wait("the key events");
+            return go_on(2, "the key events");
         case 2:
             if (state.list_was_open) {
                 return wait("Enter to close the list");
@@ -337,16 +317,14 @@ Smoke::Verdict Smoke::check_step_size_typed() {
             }
             click_control("bar/step size");
             click_control("bar/step size/other");
-            phase_ = 3;
-            return wait("the clicks");
+            return go_on(3, "the clicks");
         case 3:
             if (!ImGui::GetIO().WantTextInput) {
                 return wait("the field to take the keys");
             }
             queue(text_step("2,500", {}));
             press(SDLK_RETURN, SDL_SCANCODE_RETURN);
-            phase_ = 4;
-            return wait("the key events");
+            return go_on(4, "the key events");
         default: {
             if (state.list_was_open) {
                 return wait("Enter to close the list");
@@ -367,16 +345,14 @@ Smoke::Verdict Smoke::check_step_size_refused() {
             kept_value_ = state.settings.time.dt_yr;
             click_control("bar/step size");
             click_control("bar/step size/other");
-            phase_ = 1;
-            return wait("the clicks");
+            return go_on(1, "the clicks");
         case 1:
             if (!ImGui::GetIO().WantTextInput) {
                 return wait("the field to take the keys");
             }
             queue(text_step("0", {}));
             press(SDLK_RETURN, SDL_SCANCODE_RETURN);
-            phase_ = 2;
-            return wait("the key events");
+            return go_on(2, "the key events");
         case 2:
             if (state.settings.time.dt_yr != kept_value_) {
                 return fail("the step size became " + num(state.settings.time.dt_yr));
@@ -388,8 +364,7 @@ Smoke::Verdict Smoke::check_step_size_refused() {
             // The field has the keyboard again: one Esc leaves it, one closes the list.
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
-            phase_ = 3;
-            return wait("the key events");
+            return go_on(3, "the key events");
         default:
             if (state.list_was_open) {
                 return fail("two Esc did not close the list");

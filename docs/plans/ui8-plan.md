@@ -140,3 +140,18 @@ None.
 - A tour for the first start.
 
 ## Execute notes
+
+**Built** 2026-12-26 on `step/ui8-help`, on top of UI 7: steps 1 to 3 by the `executor`, the texts and the clean-up by Claude. The `executor`'s report names these deviations:
+- The check of the New map page's other buttons expects the foot to begin with "cut rock must be", where it was "[erosion] k". It follows from step 1: a problem names a setting as the app does.
+- The message of a Play or Step that a wrong setting stops doesn't begin with "settings: " any more.
+- The search is a plain search for the words as typed, not Dear ImGui's filter, in which a comma and a minus have a meaning.
+- The numbers of a new map that are shown both at first and behind "more settings" stand once in the help, each under its group.
+- At the mouse, the config key stays, and the shortcut stands only there.
+- A test that asked for the words "locked while playing" and "Apply" is replaced by one that asks for every name and length.
+
+**The texts** (step 4): Codex wrote them from one list of all entries, messages and README parts. Claude corrected ten statements against the code before they went in, and put facts back into the README that had been lost. An error now says what was being tried ("Making the new map failed: ..."), an opened world says at which edges water leaves, and entries in the help have a thin line between them. Three texts were changed again after the pictures, because Dear ImGui breaks a line after an opening quotation mark.
+
+**The clean-up** (step 5), from two readings of all eight steps' code:
+- The app: one function each for a control with its explanation, a button in another colour, a config key's name, the world's age and the room beside the panels; colours and coloured text in `places.*`; the tour of the files stands only in `main.cpp`; a question that waits is an empty function or not.
+- The window checks: 100 now, where "Done when" has 2 more than UI 7's 94. Five that later ones covered went (F1, F12, V twice, a process while playing), nine did two things and are two each, and the wheel's have a file of their own. `path_field` no longer keeps the entries' places for them. One old question proved nothing (F12 on the New map page) and now counts files.
+- Not taken: a type of its own for the status and its colour, other names for some places, and another order of two tables, which a test pins.

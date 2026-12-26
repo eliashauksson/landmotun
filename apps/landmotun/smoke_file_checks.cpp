@@ -21,21 +21,18 @@ Smoke::Verdict Smoke::check_picked_file() {
     const std::string saved = world_path("world").string();
     const std::string typed = (folder_ / "not-picked").string();
     if (phase_ == 0) {
-        time_before_s_ = state.map.world.time_s;
-        step_action(state);  // so that loading has something to undo
+        one_more_step();  // so that loading has something to undo
         phase_ = 1;
     }
     if (phase_ == 1) {
-        if (!settled() || !(state.map.world.time_s > time_before_s_) || !click_path_field(typed)) {
+        if (!step_done() || !click_path_field(typed)) {
             return wait("one more step, and the path field in view");
         }
-        phase_ = 2;
-        return wait("the click on the path field");
+        return go_on(2, "the click on the path field");
     }
     if (phase_ == 2) {
         pick_file("");
-        phase_ = 3;
-        return wait("a frame with the cancelled dialog");
+        return go_on(3, "a frame with the cancelled dialog");
     }
     if (phase_ == 3) {
         if (state.snapshot_path != typed) {
@@ -43,16 +40,14 @@ Smoke::Verdict Smoke::check_picked_file() {
         }
         pick_file(saved);
         click_control("worlds/don't save");
-        phase_ = 4;
-        return wait("the answer to the question");
+        return go_on(4, "the answer to the question");
     }
     if (phase_ == 4) {
         if (state.run.status.busy || lm::world_difference(saved_world_, state.map.world)) {
             return wait("the chosen file's world");
         }
         queue_frame(expect([this] { return !drawn("page"); }, "the page stayed open"));
-        phase_ = 5;
-        return wait("the events");
+        return go_on(5, "the events");
     }
     if (state.snapshot_path != saved) {
         return fail("the path field holds " + state.snapshot_path);
@@ -62,26 +57,23 @@ Smoke::Verdict Smoke::check_picked_file() {
 
 // A folder clicked in the list becomes the path, and typing goes on after it.
 Smoke::Verdict Smoke::check_path_list() {
-    ControlsState& state = controls();
     const std::string folder = folder_.string() + "/export/";
     if (phase_ == 0) {
         if (!click_path_field(folder_.string() + "/exp")) {
             return wait("the page with the path field");
         }
-        phase_ = 1;
-        return wait("the click on the path field");
+        return go_on(1, "the click on the path field");
     }
     if (phase_ == 1) {
-        if (state.snapshot_field.entry_centres.size() != 1) {
+        if (!drawn("worlds/match/0") || drawn("worlds/match/1")) {
             return wait("the list with one folder");
         }
-        if (state.snapshot_field.entry_centres.front().y >
-            state.places.now.at("worlds/path").min.y) {
+        const Places& places = controls().places;
+        if (places.now.at("worlds/match/0").max.y > places.now.at("worlds/path").min.y) {
             return fail("the list is not above the field");
         }
-        click(state.snapshot_field.entry_centres.front(), true, path_is(folder, "the click"));
-        phase_ = 2;
-        return wait("the click on the entry");
+        click_control("worlds/match/0", path_is(folder, "the click"));
+        return go_on(2, "the click on the entry");
     }
     if (phase_ == 2) {
         if (!ImGui::GetIO().WantTextInput) {
@@ -89,8 +81,7 @@ Smoke::Verdict Smoke::check_path_list() {
         }
         queue(text_step("x", path_is(folder + "x", "typing after the click")));
         leave_field();
-        phase_ = 3;
-        return wait("the events");
+        return go_on(3, "the events");
     }
     return pass("took the folder, and typing went on after it");
 }
@@ -103,8 +94,7 @@ Smoke::Verdict Smoke::check_path_tab() {
         press(SDLK_TAB, SDL_SCANCODE_TAB,
               path_is(world_path("world").string(), "Tab"));
         leave_field();  // so that keys are keys again
-        phase_ = 1;
-        return wait("the events");
+        return go_on(1, "the events");
     }
     show_page(controls(), Page::none);
     return pass("completed to world.lmsnap");

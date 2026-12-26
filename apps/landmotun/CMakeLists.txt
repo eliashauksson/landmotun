@@ -20,7 +20,7 @@ add_executable(landmotun
     smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_colour_checks.cpp
     smoke_detail_checks.cpp smoke_file_checks.cpp smoke_help_checks.cpp
     smoke_page_checks.cpp smoke_panel_checks.cpp smoke_place_checks.cpp smoke_probe_checks.cpp
-    smoke_view_checks.cpp smoke_worlds_checks.cpp smoke.hpp
+    smoke_view_checks.cpp smoke_wheel_checks.cpp smoke_worlds_checks.cpp smoke.hpp
     view_camera.cpp view_camera.hpp view_group.cpp view_group.hpp view_input.cpp view_input.hpp
     worlds_page.cpp worlds_page.hpp)
 target_link_libraries(landmotun PRIVATE

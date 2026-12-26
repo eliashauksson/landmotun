@@ -23,6 +23,8 @@ constexpr const char* k_field = "processes/erosion.k";
 constexpr const char* creep_field = "processes/hillslope.diffusivity_m2_per_yr";
 constexpr const char* creep_slider = "processes/hillslope.diffusivity_m2_per_yr/slider";
 
+bool nothing_waits(const RunState& run) { return !run.waiting_uplift && !run.waiting_rain; }
+
 }  // namespace
 
 void Smoke::enter_number(const char* control, const char* text, Seen after_enter) {
@@ -96,28 +98,19 @@ Smoke::Verdict Smoke::check_one_panel() {
             click_control(way.button);
             click_control(way.button, only(Panel::none, "the button of " + name + " again"));
             click_control(way.button);
-            click_control((name + "/close").c_str());
             // The x is drawn in the panel that it closes, which is gone one frame later.
-            queue_frame(only(Panel::none, "the x of " + name));
+            click_then((name + "/close").c_str(), only(Panel::none, "the x of " + name));
             click_control(way.button);
             press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, only(Panel::none, "Esc on " + name));
         }
-        phase_ = 1;
-        return wait("the clicks");
+        return go_on(1, "the clicks");
     }
     return pass("three panels, closed by their button, their x and Esc");
 }
 
-Smoke::Verdict Smoke::check_process_playing() {
-    return process_typed_while_playing(controls().settings.geology.hard_fraction);
-}
-
+// "cut rock" typed in while playing, with a hard_fraction in the settings of a new map that no
+// run would take.
 Smoke::Verdict Smoke::check_process_beside_wrong_value() {
-    return process_typed_while_playing(2.0);
-}
-
-// "cut rock" typed in while playing, with this hard_fraction in the settings of a new map.
-Smoke::Verdict Smoke::process_typed_while_playing(double hard_fraction) {
     ControlsState& state = controls();
     const auto button_width = [&state] {
         const Box& box = state.places.now.at("top/processes");
@@ -127,18 +120,16 @@ Smoke::Verdict Smoke::process_typed_while_playing(double hard_fraction) {
         case 0:
             button_width_ = button_width();
             run_with_panel("top/processes");
-            phase_ = 1;
-            return wait("the click on Processes");
+            return go_on(1, "the click on Processes");
         case 1:
             if (!state.run.status.playing || shown_steps() == baseline_steps_) {
                 return wait("a step of the run");
             }
-            state.settings.geology.hard_fraction = hard_fraction;
+            state.settings.geology.hard_fraction = 2.0;
             enter_number(k_field, "2e-5", expect([&state] {
                              return state.settings.erosion.k == 2e-5;
                          }, "the number typed was not taken"));
-            phase_ = 2;
-            return wait("the events");
+            return go_on(2, "the events");
         case 2:
             if (!run_has("k", 2e-5)) {
                 return wait("a picture of the run with the new value");
@@ -150,8 +141,7 @@ Smoke::Verdict Smoke::process_typed_while_playing(double hard_fraction) {
                 return fail("the button does not say that 1 value is changed");
             }
             baseline_steps_ = shown_steps();
-            phase_ = 3;
-            return wait("the run to go on");
+            return go_on(3, "the run to go on");
         case 3:
             if (const Verdict on = run_goes_on(); on.kind != Verdict::Kind::passed) {
                 return on;
@@ -171,8 +161,7 @@ Smoke::Verdict Smoke::check_process_refused() {
             run_with_panel("top/processes");
             click_control("processes/Rivers/more");
             enter_number("processes/erosion.n", "9", {});
-            phase_ = 1;
-            return wait("the events");
+            return go_on(1, "the events");
         case 1:
             if (state.settings.erosion.n != kept_settings_.erosion.n) {
                 return fail("the value became " + num(state.settings.erosion.n));
@@ -190,8 +179,7 @@ Smoke::Verdict Smoke::check_process_refused() {
                 return fail("the panel holds: " + counts_);
             }
             baseline_steps_ = shown_steps();
-            phase_ = 2;
-            return wait("the run to go on");
+            return go_on(2, "the run to go on");
         case 2:
             if (const Verdict on = run_goes_on(); on.kind != Verdict::Kind::passed) {
                 return on;
@@ -214,8 +202,7 @@ Smoke::Verdict Smoke::check_process_reset() {
             run_with_panel("top/processes");
             enter_number(k_field, "2e-5", {});
             enter_number(creep_field, "1", {});
-            phase_ = 1;
-            return wait("the events");
+            return go_on(1, "the events");
         case 1:
             if (!run_has("k", 2e-5) || !run_has("diffusivity_m2_per_yr", 1.0)) {
                 return wait("a picture with both values");
@@ -224,8 +211,7 @@ Smoke::Verdict Smoke::check_process_reset() {
                               return state.settings.erosion.k == usual.erosion.k &&
                                      changed_processes(state) == 1;
                           }, "\"reset\" did not bring back the default of one value"));
-            phase_ = 2;
-            return wait("the click on reset");
+            return go_on(2, "the click on reset");
         case 2:
             if (!run_has("k", usual.erosion.k)) {
                 return wait("a picture with the default of cut rock");
@@ -236,8 +222,7 @@ Smoke::Verdict Smoke::check_process_reset() {
             click_control("processes/all defaults", expect([&state] {
                               return changed_processes(state) == 0;
                           }, "\"all defaults\" left a changed value"));
-            phase_ = 3;
-            return wait("the click on all defaults");
+            return go_on(3, "the click on all defaults");
         case 3:
             if (!run_has("diffusivity_m2_per_yr", usual.hillslope.diffusivity_m2_per_yr)) {
                 return wait("a picture with the defaults");
@@ -253,7 +238,6 @@ Smoke::Verdict Smoke::check_forcing_playing() {
     ControlsState& state = controls();
     const lm::Forcing& forcing = state.map.world.forcing;
     const RunState& run = state.run;
-    const bool nothing_waits = !run.waiting_uplift && !run.waiting_rain;
     switch (phase_) {
         case 0:
             kept_forcing_ = forcing;
@@ -264,10 +248,9 @@ Smoke::Verdict Smoke::check_forcing_playing() {
                              return run.waiting_uplift == 0.002 && !run.waiting_rain &&
                                     last.min.y == now.min.y;
                          }, "2 mm/yr does not wait for the next step, or moved the slider"));
-            phase_ = 1;
-            return wait("the events");
+            return go_on(1, "the events");
         case 1:
-            if (!nothing_waits || forcing.uplift_m_per_yr != 0.002) {
+            if (!nothing_waits(run) || forcing.uplift_m_per_yr != 0.002) {
                 return wait("a picture with the uplift, and nothing waiting");
             }
             if (forcing.rain_m_per_yr != kept_forcing_.rain_m_per_yr) {
@@ -276,10 +259,9 @@ Smoke::Verdict Smoke::check_forcing_playing() {
             enter_number("forcing/rain", "3", expect([&run] {
                              return run.waiting_rain == 3.0 && !run.waiting_uplift;
                          }, "3 m/yr does not wait for the next step"));
-            phase_ = 2;
-            return wait("the events");
+            return go_on(2, "the events");
         case 2:
-            if (!nothing_waits || forcing.rain_m_per_yr != 3.0) {
+            if (!nothing_waits(run) || forcing.rain_m_per_yr != 3.0) {
                 return wait("a picture with the rain, and nothing waiting");
             }
             if (forcing.uplift_m_per_yr != 0.002) {
@@ -291,33 +273,44 @@ Smoke::Verdict Smoke::check_forcing_playing() {
             change_forcing(state, lm::CommandKind::set_uplift_rate,
                            kept_forcing_.uplift_m_per_yr);
             change_forcing(state, lm::CommandKind::set_rain, kept_forcing_.rain_m_per_yr);
-            phase_ = 3;
-            return wait("the old values");
+            return go_on(3, "the old values");
         case 3:
-            if (!nothing_waits) {
+            if (!nothing_waits(run)) {
                 return wait("a picture with the old values");
             }
-            // The slider's middle is the stop at 0.5, where the grab stands for 0.6 too.
+            phase_ = 4;
+            [[fallthrough]];
+        default:
+            return put_back_and_pass("uplift 2 mm/yr, rain 3 m/yr");
+    }
+}
+
+// The slider's middle is the stop at 0.5, where the grab stands for 0.6 too.
+Smoke::Verdict Smoke::check_forcing_stop() {
+    ControlsState& state = controls();
+    const RunState& run = state.run;
+    switch (phase_) {
+        case 0:
+            kept_forcing_ = state.map.world.forcing;
+            run_with_panel("bar/forcing");
             enter_number("forcing/rain", "0.6", expect([&run] { return run.waiting_rain == 0.6; },
                                                        "0.6 m/yr was not taken"));
             click_control("forcing/rain/slider", expect([&state, &run] {
                               return run.waiting_rain.value_or(
                                          state.map.world.forcing.rain_m_per_yr) == 0.5;
                           }, "a click on the slider's grab did not choose its stop"));
-            phase_ = 4;
-            return wait("the click on the slider");
-        case 4:
+            return go_on(1, "the click on the slider");
+        case 1:
             change_forcing(state, lm::CommandKind::set_rain, kept_forcing_.rain_m_per_yr);
-            phase_ = 5;
-            return wait("the old rain");
-        case 5:
-            if (!nothing_waits) {
+            return go_on(2, "the old rain");
+        case 2:
+            if (!nothing_waits(run)) {
                 return wait("a picture with the old rain");
             }
-            phase_ = 6;
+            phase_ = 3;
             [[fallthrough]];
         default:
-            return put_back_and_pass("uplift 2 mm/yr, rain 3 m/yr, a stop clicked");
+            return put_back_and_pass("rain 0.5 m/yr by a click where 0.6 stood");
     }
 }
 
@@ -327,15 +320,13 @@ Smoke::Verdict Smoke::check_slider() {
     switch (phase_) {
         case 0:
             run_with_panel("top/processes");
-            phase_ = 1;
-            return wait("the click on Processes");
+            return go_on(1, "the click on Processes");
         case 1:
             if (!state.run.status.playing) {
                 return wait("the run to play");
             }
-            queue({SDL_Event{}, {}, creep_slider});  // the moves below begin where this ends
-            phase_ = 2;
-            return wait("the pointer on the slider");
+            aim_at(creep_slider);  // the moves below begin where this ends
+            return go_on(2, "the pointer on the slider");
         case 2: {
             const auto held = [&state, before] {
                 return expect(
@@ -344,7 +335,8 @@ Smoke::Verdict Smoke::check_slider() {
                         for (const NumberField& field : state.process_panel.fields) {
                             dragged = dragged || field.held.has_value();
                         }
-                        return dragged && state.settings.hillslope.diffusivity_m2_per_yr == before &&
+                        return dragged &&
+                               state.settings.hillslope.diffusivity_m2_per_yr == before &&
                                state.run.started_with->hillslope.diffusivity_m2_per_yr == before;
                     },
                     "the slider is not held, or its value counted before it was let go");
@@ -358,8 +350,7 @@ Smoke::Verdict Smoke::check_slider() {
                 return after > before &&
                        state.run.started_with->hillslope.diffusivity_m2_per_yr == after;
             }, "the slider was let go and its value does not count")));
-            phase_ = 3;
-            return wait("the drag");
+            return go_on(3, "the drag");
         }
         case 3:
             kept_value_ = state.settings.hillslope.diffusivity_m2_per_yr;
@@ -394,13 +385,12 @@ Smoke::Verdict Smoke::check_help_while_hidden() {
         press(SDLK_H, SDL_SCANCODE_H, shown(false, false, "the second H"));
         press(SDLK_H, SDL_SCANCODE_H, shown(true, true, "the third H"));
         press_f1(shown(true, false, "the last F1"));
-        phase_ = 1;
-        return wait("the key events");
+        return go_on(1, "the key events");
     }
     return pass("the controls came back with the help");
 }
 
-// What was typed or dragged and what became of it, in the cases that are easy to lose.
+// What was typed and what became of it, in the cases that are easy to lose.
 Smoke::Verdict Smoke::check_edits_kept() {
     ControlsState& state = controls();
     switch (phase_) {
@@ -414,8 +404,7 @@ Smoke::Verdict Smoke::check_edits_kept() {
             click_control("top/processes");
             click_control("processes/Rivers/more");
             enter_number("processes/erosion.n", "4.0000000001", {});
-            phase_ = 1;
-            return wait("the events");
+            return go_on(1, "the events");
         case 1: {
             const auto index =
                 std::ranges::find(lm::process_settings(), "n", &lm::NumberSetting::key) -
@@ -423,38 +412,6 @@ Smoke::Verdict Smoke::check_edits_kept() {
             const NumberField& n = state.process_panel.fields.at(static_cast<std::size_t>(index));
             if (n.typed != "4.0000000001" || n.problem.empty()) {
                 return fail("the refused text became \"" + n.typed + "\"");
-            }
-            phase_ = 2;
-            return wait("the run to play");
-        }
-        case 2: {
-            if (!state.run.status.playing) {
-                return wait("the run to play");
-            }
-            toggle_run(state);  // as Space does, and in the same frame a change
-            lm::Config next = state.settings;
-            next.erosion.k = 3e-5;
-            change_processes(state, next);
-            phase_ = 3;
-            return wait("the run to stop");
-        }
-        case 3: {
-            if (state.run.status.playing) {
-                return fail("a change in the frame of Pause made the run play on");
-            }
-            if (!settled()) {
-                return wait("the run to stop");
-            }
-            toggle_run(state);  // and the same with Play
-            lm::Config next = state.settings;
-            next.erosion.k = 4e-5;
-            change_processes(state, next);
-            phase_ = 4;
-            return wait("the run to play");
-        }
-        case 4:
-            if (!run_has("k", 4e-5)) {
-                return wait("a picture with the value changed in the frame of Play");
             }
             // 0 is refused as long as gravel shields the rivers' beds.
             enter_number("processes/erosion.k_sediment", "0", expect([&state] {
@@ -464,15 +421,55 @@ Smoke::Verdict Smoke::check_edits_kept() {
             enter_number("processes/erosion.k_sediment", "0", expect([&state] {
                              return state.settings.erosion.k_sediment == 0.0;
                          }, "a refusal that no longer holds kept its value out"));
-            phase_ = 5;
-            return wait("the events");
-        case 5:
+            return go_on(2, "the events");
+        }
+        case 2:
             if (!run_has("k_sediment", 0.0)) {
                 return wait("a picture with cut sediment 0");
             }
-            phase_ = 6;
+            phase_ = 3;
             [[fallthrough]];
         default:
-            return put_back_and_pass("F1 while typing, refused texts, changes with Pause and Play");
+            return put_back_and_pass("F1 while typing, and refused texts");
+    }
+}
+
+// Space and a changed process value in one frame.
+Smoke::Verdict Smoke::check_change_with_pause() {
+    ControlsState& state = controls();
+    const auto toggle_and_change = [&state](double k) {
+        toggle_run(state);  // as Space does
+        lm::Config next = state.settings;
+        next.erosion.k = k;
+        change_processes(state, next);
+    };
+    switch (phase_) {
+        case 0:
+            kept_settings_ = state.settings;
+            start_run(state);
+            return go_on(1, "the run to play");
+        case 1:
+            if (!state.run.status.playing) {
+                return wait("the run to play");
+            }
+            toggle_and_change(3e-5);
+            return go_on(2, "the run to stop");
+        case 2:
+            if (state.run.status.playing) {
+                return fail("a change in the frame of Pause made the run play on");
+            }
+            if (!settled()) {
+                return wait("the run to stop");
+            }
+            toggle_and_change(4e-5);
+            return go_on(3, "the run to play");
+        case 3:
+            if (!run_has("k", 4e-5)) {
+                return wait("a picture with the value changed in the frame of Play");
+            }
+            phase_ = 4;
+            [[fallthrough]];
+        default:
+            return put_back_and_pass("a change with Pause and one with Play");
     }
 }

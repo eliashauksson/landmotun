@@ -79,8 +79,7 @@ Smoke::Verdict Smoke::check_help_search() {
                     const float rows = static_cast<float>(lm::key_help().size());
                     return shown.empty() && next - keys > rows * ImGui::GetTextLineHeight();
                 }, "without a search the keys are not first and open, or another topic is open"));
-    phase_ = 1;
-    return wait("the searches");
+    return go_on(1, "the searches");
 }
 
 // A line for each key of lm::key_help(), in any order. before makes what the key changes not so
@@ -171,8 +170,7 @@ Smoke::Verdict Smoke::check_every_key() {
             if (line->before) {
                 line->before();
             }
-            phase_ = 1;
-            return wait("a frame before " + name);
+            return go_on(1, "a frame before " + name);
         case 1:
             if (!state.run.status.idle || shown_steps() != state.run.status.steps) {
                 return wait("the run to stop before " + name);
@@ -183,8 +181,7 @@ Smoke::Verdict Smoke::check_every_key() {
             }
             line->press();
             counted_from_ = std::chrono::steady_clock::now();
-            phase_ = 2;
-            return wait(name);
+            return go_on(2, name);
         default:
             if (!line->changed()) {
                 return lm::seconds_since(counted_from_) > key_timeout_s
@@ -193,7 +190,6 @@ Smoke::Verdict Smoke::check_every_key() {
             }
             ++key_row_;
             ++keys_pressed_;
-            phase_ = 0;
-            return wait("the next key");
+            return go_on(0, "the next key");
     }
 }

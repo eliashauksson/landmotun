@@ -4,7 +4,7 @@
 #include <filesystem>
 #include <system_error>
 
-#include <imgui_internal.h>  // BringWindowToDisplayFront
+#include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include "io/path_complete.hpp"
@@ -42,7 +42,8 @@ int edit_path(ImGuiInputTextCallbackData* data) {
 }
 
 // The matches, on top of the field, which stands at the window's lower edge.
-void match_list(std::string& path, PathField& field, ImVec2 field_corner, float width) {
+void match_list(Places& places, std::string& path, PathField& field, ImVec2 field_corner,
+                float width) {
     const std::size_t shown = std::min(field.matches.size(), listed_entries);
     ImGui::SetNextWindowPos(field_corner, ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
@@ -56,9 +57,7 @@ void match_list(std::string& path, PathField& field, ImVec2 field_corner, float 
             if (ImGui::Selectable("##match")) {
                 clicked = field.matches[k];
             }
-            const ImVec2 low = ImGui::GetItemRectMin();
-            const ImVec2 high = ImGui::GetItemRectMax();
-            field.entry_centres.emplace_back(0.5f * (low.x + high.x), 0.5f * (low.y + high.y));
+            mark(places, ("worlds/match/" + std::to_string(k)).c_str());
             // Not the label: "##" in a file's name would hide the rest of it.
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::TextUnformatted(field.matches[k].c_str() + folder);
@@ -113,14 +112,13 @@ bool path_field(Places& places, std::string& path, PathField& field) {
     const bool open = !dismissed &&
                       (ImGui::IsItemActive() || field.list_hovered || field.cursor_to_end);
     field.list_hovered = false;  // match_list says again
-    field.entry_centres.clear();
     if (!open) {
         return entered;
     }
     find_matches(field, path);
     // Nothing to offer if the text is already the only match.
     if (!field.matches.empty() && (field.matches.size() > 1 || field.matches.front() != path)) {
-        match_list(path, field, corner, width);
+        match_list(places, path, field, corner, width);
     }
     return false;
 }
