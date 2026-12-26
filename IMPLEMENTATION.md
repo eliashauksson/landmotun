@@ -783,7 +783,7 @@ Split 2026-12-19 at S47's plan session: the river line, the valley bottom on the
 
 A step added 2026-12-20 after the user's last look at S47: the surface near rivers needs a step of its own (S47c). It comes between S47 and S47a, since braided beds and gullies both lie on the ground it replaces. Its plan session showed four surfaces at three places; the user chose flow facets with soft rounding and gave up the cells' mean for it (the rule below; `docs/plans/s47c-plan.md`).
 
-S47a postponed 2026-12-20 at its plan session, which measured where a river would get a braided bed before designing one: almost nowhere. On the default map the rivers with room beside them are on plains too flat to braid, and the rivers steep enough run on bare rock in V valleys with a few metres of room; both hold for about 1 % of the river cells (figures under S47a). The user chose to let S47a wait until the simulation makes gravel valley floors (`PLAN.md`, decision log). It keeps its name and its draft, has no place in the order until then, and M4d has 19 steps to build. After S47c the order is S47b, S48, ...
+S47a postponed 2026-12-20 at its plan session, which measured where a river would get a braided bed before designing one: almost nowhere. On the default map the rivers with room beside them are on plains too flat to braid, and the rivers steep enough run on bare rock in V valleys with a few metres of room; both hold for about 1 % of the river cells (figures under S47a). The user chose to let S47a wait until the simulation makes gravel valley floors (`PLAN.md`, decision log). It keeps its name and its draft, has no place in the order until then, and M4d has 19 steps to build. After S47c the order is S47b, S48, ... Since 2026-12-25 its place is right after the milestone on ground that sinks.
 
 Paused 2026-12-20, the same day, after S47c and S47a's plan session: the user chose to work on the simulation in large steps first (`PLAN.md`, decision log; "Large scale first" under Later milestones). S47b, S48, S49, S49b, S49c, S50 and S51 keep their names and drafts and wait, as S47a does. What is built stays in use: the patches, the finer ground, its shores and the channels. Not settled: whether a short buffer step closes the built part first (`STATUS.md`, Open questions).
 
@@ -1098,11 +1098,23 @@ A short buffer step without a number, chosen by the user on 2026-12-20 when M4d 
 - **Tasks:** the user tries the by-eye entries of "Not yet checked" in three sittings, and decides what becomes a fix and what a known limit; three refactors with the same bits (the figures of `lmcli detail` and the detail's source in files of their own, two small leftovers); Conventions and Open questions tidied; a row in `PLAN.md`'s decision log for what M4d accepted against its rules and budgets; "Fixes needed after merge" filled in for S45 to S47c.
 - **Done when:** `lmcli detail` and `lmcli tile` print and write the same before and after; `ctest --preset tsan` passes without `setarch` around it; "Not yet checked" is empty or each entry left has its reason.
 
-### S47a: Braided gravel beds (waiting since 2026-12-20)
+### S47a: Braided gravel beds (after the milestone on ground that sinks; waiting since 2026-12-20)
 Split off S47 at its plan session (2026-12-19); added to S47 on 2026-12-15 at the user's request. Its own plan session (2026-12-20) measured, before any design, where a bed would lie, found next to nothing, and the user postponed the step (`PLAN.md`, decision log). No plan file was written. The draft below is as it stood, for when the step starts; two of its statements no longer hold and are marked.
 
-**Start condition:** the simulation makes river reaches that are steep enough to braid, lie on sediment and have room beside them for a bed several water widths wide, in more than a handful of places on the default map. It is measured as below, and the step's plan session then also chooses the line: by the later ones the map's rivers are too small as well.
+**Its place** (the user, 2026-12-25, at S59; `PLAN.md`, decision log): right after the milestone on ground that sinks and a changing sea level. The plan session measures the condition below again on the worlds of that milestone and chooses the line; the bed may lie on the floors that the 3D view draws between the cells.
 
+**Start condition** (as it stood until then): the simulation makes river reaches that are steep enough to braid, lie on sediment and have room beside them for a bed several water widths wide, in more than a handful of places on the default map. It is measured as below, and the step's plan session then also chooses the line: by the later ones the map's rivers are too small as well.
+
+- **Measured again at S59** (2026-12-25), on S57's worlds at 500 kyr, with Leopold & Wolman's line at 5 times the mean flow, room for a bed of four water widths and 0.3 m of gravel, on river cells from 10 km². Whether the condition is met depends on what counts as room: the floor's width that the simulation stores since S56, as in part 4 of M4e's check, or the ground.
+
+  | World | Room as stored | Room on the ground | Reaches from 1 km, as stored | From 3 km | Longest |
+  |---|---|---|---|---|---|
+  | Default map (512², seed 1) | 20.4 % | 0.8 % | 43 | 8 | 10.3 km |
+  | 1024², seed 1 | 21.4 % | 1.0 % | 149 | 44 | 13.2 km |
+  | 1024², seed 2 | 25.3 % | 0.9 % | 140 | 69 | 16.2 km |
+  | 1024², seed 3 | 19.1 % | 0.8 % | 130 | 42 | 8.1 km |
+
+  Without gravel, slope and room on the ground hold for 1.0 to 1.9 % of the cells, so the ground has hardly more room than in 2026-12-20's table; what M4e brought is the gravel and the stored floor. 90 to 93 % of the cells that qualify have a floor narrower than a cell, about 40 m in the median and 5.6 to 5.9 times the water's width. So a bed would lie on the floors that the 3D view draws between the cells since S58. By the later lines (van den Berg at 20 and 40 mm, 4 kW/m) still only 0 to 3 cells a map qualify (median bankfull flow 3.2 to 3.5 m³/s). Scripts: `out/s59/braid_start.py` and `braid_room.py` (not committed).
 - **Measured at the plan session (2026-12-20;** throwaway scripts in `out/s47a/`, not committed). Worlds: the default map at 1024², 100 m cells, at 501 kyr (`out/s47/w1024.lmsnap`) and at 208 kyr; river cells with a channel piece that drain at least 10 km², 21 348 and 15 553 of them. The line: Leopold & Wolman's `S = 0.0125 Q^-0.44`, `S` the drop of the bed to the receiver over the distance, with 1, 5 and 20 times the mean discharge taken as the bankfull flow, since the line is meant for that. Room: how far to the side, at right angles to the cell's flow link, the straight line between the cells' heights stays within 1 m of the cell's bed, up to three cells out; the narrower of the two sides.
 
   | River cells from 10 km² (501 kyr) | Share | Median slope | Over the line at 1, 5, 20 Q | Sediment over 1 m |
@@ -1218,13 +1230,14 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 
 **The check** (`PLAN.md`'s check for M4e). The default config on a 102.4 km map at 1024² (100 m cells), steps of 1000 yr, seeds 1, 2 and 3. Each part was agreed with the user:
 
-| | Measured on | Asked | S52 | Real land |
-|---|---|---|---|---|
-| 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1.8, 1.9, 2.0 % | 8 to 51 % |
-| 2. Straight rivers on low ground | river cells from 10 km², water depth <0.5 m, every 50 kyr from 200 to 500 kyr | mean of at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % (500 kyr alone, all depths) | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
-| 3. Straight rivers on dried lakes | straight reaches ≥1 km among river cells draining ≥10 km² on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % averaged over qualifying seed/time pairs | 17.4 % (9 to 55 %, 11 pairs of seed and time) | not found |
-| 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | 0.03, 0, 0 %; slope and room alone 0.8, 0.4, 0.7 % | slope and room alone: 5, 43, 2, 29, 9 % (gravel not known) |
+| | Measured on | Asked | S52 | S57, the end of M4e | Real land |
+|---|---|---|---|---|---|
+| 1. Valley floors | rivers of 100 to 300 km² in valleys, 500 kyr | 30 to 60 % of the floors are 100 m wide or more, on each seed | 1.8, 1.9, 2.0 % | **met:** 48.8, 57.6, 46.7 % | 8 to 51 % |
+| 2. Straight rivers on low ground | river cells from 10 km², water depth <0.5 m, every 50 kyr from 200 to 500 kyr | mean of at most 5 % on a dead straight reach of 1 km or more, on each seed | 10.8, 13.5, 15.7 % (500 kyr alone, all depths) | **met:** 3.2, 4.0, 3.7 % | 4 % Texas, 0 % Kansas, 14 % Yazoo; 5 % on our own hills |
+| 3. Straight rivers on dried lakes | straight reaches ≥1 km among river cells draining ≥10 km² on dried lake beds, every 50 kyr from 200 to 500 kyr at which a seed has 50 km² or more of them | at most 5 % averaged over qualifying seed/time pairs | 17.4 % (9 to 55 %, 11 pairs of seed and time) | **met:** 3.1 %, 13 pairs | not found |
+| 4. Rivers that could braid | river cells from 10 km², 500 kyr | at least 15 % are over Leopold & Wolman's line at 5 times the mean flow, have a floor of four water widths or more, and have 0.3 m or more of gravel, on each seed | 0.03, 0, 0 %; slope and room alone 0.8, 0.4, 0.7 % | **met:** 21.4, 25.3, 19.1 %; with the room read from the ground 1.0, 0.9, 0.8 % | slope and room alone: 5, 43, 2, 29, 9 % (gravel not known) |
 
+- **All four parts are met** (S57, `docs/studies/s57-values.md`; written down part by part at S59). That holds at 100 m cells and steps of 1000 yr. On seed 1 it misses at 200 m cells and at steps of 500 and 5000 yr, and passes at 50 m.
 - S52 gives the baseline for seeds 1, 2 and 3 (`docs/studies/s52-valleys.md`). `tools/python/study_valleys.py` prints the table with pass or fail.
 - **The stored width decides from S56 on** (the user, S52): part 1 counts it, and part 4's floor of four water widths is it. The width read from the ground is printed beside it. Until S56 the ground stands in; for part 4 it has to stay within 1 m of the bed for two water widths on the narrower side.
 - The crossings per 10 km are reported beside part 2 and neither pass nor fail: S39 found them the weaker measure.
@@ -1377,12 +1390,129 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
   - **S47a** (braided beds): part 4.
   - **M4c** (meanders): rivers on the plains that merge into single large ones. None of the four parts asks for that. The crossings and the largest river's share, reported beside them, tell.
 - You review the whole milestone, then tag `m4e`. Next in the order: ground that sinks and a sea level that changes.
+- **Found:** the check is met on all three seeds (table above). S47a comes after the next milestone (its section), M4c goes on waiting (its start condition below).
+
+## M4f: Ground that sinks, and a sea level that changes (6 steps)
+
+Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-25). The user made each decision below that day, on worlds from a throwaway patch, and approved the draft. What the draft rests on, with the trials, is in `docs/research/sinking-ground.md`; the notes, scripts, worlds and pictures are in `out/sinking/` (not committed; `RESUME.md` there says what is where).
+
+**What the user saw before M4f.** The sea and the lakes fill up and disappear. At 500 kyr 5 to 9 % of the map is sea, 46 to 56 % at the start.
+
+**Causes**
+- The uplift map has factors from 0 to 1 only (UPLIFT MAP, `sim/uplift.hpp`), and a saved world with one below 0 is refused (`sim/world.cpp`). So no ground sinks, and the sea floor near the coast rises. Two thirds of the filling is sediment, one third that rise (`STATUS.md`, Known limits).
+- The height of the sea is a constant of the program (`core/sea_level.hpp`). The simulation, the finer ground, both views and the shaders use it, and the 3D view asks for 0 when it is compiled (`core/view3d.hpp`).
+
+**Decided for the draft** (the user, 2026-12-25)
+1. **Both parts belong to it.** Sea at 500 kyr on seed 1 (200 m cells): 5 % today; 31 % with the sinking below alone, still falling slowly (39 % at 100 kyr); 15 % with a changing sea alone; 41 % with both as below, and nearly the same at every high sea.
+2. **Where ground sinks: a broad pattern.** The starting ground is smoothed over 6 km. Where that is 100 m or higher the ground rises in full, at 0 m it stays, and from 200 m under the sea down it sinks in full, by 0.5 mm a year. The speed is a setting. Not chosen: a pattern that follows the starting coast, which brings the same coast back at every high sea, and 1 mm a year, by which the deepest sea floor goes down 400 m in 400 kyr (75 m with 0.5).
+3. **The sea level** falls by 120 m over 80 kyr, rises again in 10 kyr, stays high for 10 kyr, and starts over. A run begins at high sea.
+4. **The map's edge** sinks with the ground beside it and still does not rise. Under today's rule it stays behind as a wall, up to 390 m high at 500 kyr. Hills on the edge that no river wears down stay a known limit.
+5. **On by default at the end** (S64), off until then. Saved worlds go on without sinking and with a fixed sea.
+6. **The hills beside the coast do not sink.** Four trials with sinking hills gave 0 or 1 arms of the sea of 5 km or longer (Marlborough has 7 at the same 200 m cells), a sea that grows, and in two of them one more rule.
+7. **The coast is reported beside a real place, not asked for** (Marlborough Sounds, New Zealand). Our valleys are too narrow to drown into long bays: 20 m above the river they are 200 m wide in the median at 100 m cells, the least such cells can show, and 1000 m there.
+8. **M4e's check holds for the new default too,** all four parts, with its numbers and times.
+
+**The check** (`PLAN.md`'s check for M4f). The default config on a 102.4 km map at 1024² (100 m cells), steps of 1000 yr, seeds 1, 2 and 3. High sea means 7 kyr after the sea has stopped rising, about as long as the real sea has stood high by now: 97, 197, 297, 397 and 497 kyr.
+
+| | Measured on | Asked | Before M4f | Trial |
+|---|---|---|---|---|
+| 1. The sea lasts | the sea's share of the map at each high sea | from 197 kyr on 80 to 120 % of the share at 97 kyr, on each seed | 18, 26 and 34 % at 497 kyr, the lowest of each seed (S60) | 95, 102 and 102 % at 497 kyr (seed 1 at 200 m cells) |
+| 2. M4e's check | as in M4e's table | all four parts, as in M4e's table | met | with floors that widen twice as fast, seeds 2 and 3 at 500 kyr: part 1 42 and 44 %, part 4 25 and 20 %. Part 2 about 5.2 and 4.6 % (5 asked), close to the limit; part 3 not measured |
+| 3. The ledger | every run of the check | closes, and `check_step.py` matches | met | not looked at |
+
+Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neither pass nor fail:
+
+| At high sea, 100 m cells | Marlborough | Trial, seeds 2 and 3 |
+|---|---|---|
+| Sea, % of the square | 52 | 50 and 55 |
+| Crook: the coast's length in steps of 200 m over that in steps of 6.4 km | 3.0 | 1.48 and 1.45 |
+| Arms of the sea, 5 km or longer | 7 | 0 and 1 |
+| River cells from 10 km² with slope and room to braid on the ground | 27 % | 0.3 and 0.5 % (5 % halfway down) |
+| Rivers per 10 km of low ground | 3.7 | 4.3 and 3.0 |
+
+- The 80 to 120 % is a judgement: a sea that keeps its size, with room for one bay that closes or opens. Part 1 hardly depends on the step: 41.1, 41.2, 41.4 and 40.8 % at 497 kyr with steps of 500, 1000, 2000 and 5000 yr (seed 1, 200 m; the last two read at 496 and 495 kyr).
+- M4e's end time, 500 kyr, is at high sea. That is the hardest moment for its floors, since the flat lower rivers are drowned. Its figures at low sea are printed beside it.
+- Also reported: the sea at low sea, the deepest ground, and land with more than 10 m of sediment.
+
+**What the user will notice.** The coast moves by kilometres during a run, and what a world looks like depends on when it is stopped: wide plains with rivers at low sea, a coast against the hills at high sea. At high sea the coast is about as smooth as before M4f.
+
+**Rules for all steps**
+- With the speed of sinking and the fall of the sea at 0, every bit stays as it is, so the pinned hashes stay. None of the frozen definitions changes.
+- Each new rule is written out in a header and has its second version in `check_step.py`. It is tested at two or more cell sizes and at steps of 500 and 5000 yr. Lengths in the pattern are metres, never cells.
+- GPL code (FastScape, goSPL, Badlands) is read for ideas only.
+- The routing definition stays as it is (`sim/flow.hpp`), with one receiver per cell.
+- Each step gives its cost for a default step at 4096² (10.3 s at S57). More than a tenth longer is put to the user.
+- The UI refactor is merged since 2026-12-26. S61 to S63 change files that it changed too, so a branch cut before it takes `main` in first.
+
+**Not in this milestone:** valleys wide enough for the sea to flood (an open question of its own); faults that move, half-grabens and a pattern that changes during a run; bending of the crust and compaction; waves, cliffs and beaches (M10); slides under water; a river's deposit spread over the cells beside it (the shallow lakes that sinking alone leaves nearly vanish once the sea level changes); a measured sea-level curve; glaciers.
+
+### S60: Measures and baseline
+- **Goal:** one command gives the check and the table beside Marlborough for a run, and today's figures are written down.
+- **Tasks**
+  - Move the trials' throwaway measures (`out/sinking/scripts/`: `measure_worlds.py` with the parts it takes from `q4_coast.py` and `q4_ground.py`, `crossings.py`, `valley_width.py`) into `tools/python`.
+  - A study script that runs the check's worlds, or reads finished ones, and prints both tables with pass or fail. M4e's four parts come from `study_valleys.py`, whose part 3 needs a snapshot every 10 kyr.
+  - Marlborough as a square of the study script's own, not among those of `compare_real_land.py`: that table's squares are 51.2 km wide and set the "real range" of earlier studies. Its four tiles are in `out/sinking/real/`.
+  - The baseline in `docs/studies/s60-sea.md`: seeds 1 to 3 at 100 m, seed 1 at 50 and 200 m, seed 1 at steps of 500 and 5000 yr.
+- **Watch out for:** crook grows as cells get smaller (Marlborough 2.7 at 200 m and 3.0 at 100 m), so it is compared at equal cells only. S57's worlds can serve as the baseline if their snapshots are close enough in time.
+- **Tests:** hand-made ground for each measure: a straight coast, a round bay, an arm of known length, a basin under the sea that land cuts off.
+- **Done when:** the command gives the trials' figures again, and the baseline is written. No change to the simulation.
+
+### S61: Ground that sinks
+- **Goal:** part of the map sinks by the broad pattern, off by default.
+- **Tasks**
+  - UPLIFT MAP: the broad pattern as a second way to make the map, with config keys for the speed, the smoothing and the two heights. Today's fade stays for a speed of 0.
+  - RISE: an outlet cell on dry land sinks where the map sinks and does not rise where it rises.
+  - The check of a loaded world's map, and PASSES' tolerance (`sim/erosion.hpp`), which takes `rise_m` as the most that any cell moves.
+  - The ledger books rise and sinking on their own lines.
+  - The second version in `step_case.py` and `check_step.py`, with a `ctest` case that has a sinking edge on dry land.
+  - The overlay of the uplift map and its help text, for values below 0. A model card for what moves the ground.
+- **For the plan session:** whether the speed of sinking is a rate of its own or follows the uplift rate, which the app can change during a run; and what an older program should do with a world whose map goes below 0 (today's refuses it).
+- **Watch out for:** a mirrored or transposed map must give the mirrored or transposed factors bit for bit, so the smoothing's sums need a fixed order. Sinking alone leaves shallow lakes on 2 to 4 % of the map, which S62 takes away again; they are not worked on here.
+- **Tests:** ground without rivers sinks by speed times time; the ledger closes; save and load; symmetric under rotations and mirrors; the edge sinks with the ground beside it.
+- **Done when:** the trial's world comes out again (seed 1 at 200 m, fixed sea: 30.6 % sea at 500 kyr), and the user has seen one in the app. The review is `/code-review high`.
+
+### S62: The sea level in the simulation
+- **Goal:** the height of the sea is part of the world and follows a curve, off by default.
+- **Tasks**
+  - The level and the place in the cycle become world state, saved with the world. Everything in `sim/` that reads `sea_level_m` takes the world's: SEA and the flood (`depressions`), `flow`, `neighbours`, the fans of deltas (`fan`).
+  - The curve, written out in a header: fall, length of the fall, of the rise and of the pause. Config keys, with a fall of 0 for a fixed sea.
+  - The second versions in `check_step.py` and `check_routing.py`, with a level that is not 0.
+- **For the plan session:** whether the level moves and heights stay, or the ground moves the other way as in the trial. My recommendation is the first: saved heights keep their meaning, and a step adds no rounding to every cell. Also which moment of a step's level counts, and how an older program is kept from reading such a world as if the sea were at 0 (a new snapshot version, or a refusal).
+- **Watch out for:** a step of 5000 yr has to meet the curve's corners. A falling sea leaves thin terraces, a rising one drowned flats and walls of 20 to 40 m under water, as deltas leave some today. By the reader's estimate steps of 1000 yr lose 28 % of a fall's signal on its way up the rivers, steps of 5000 yr 67 %. Until S63 the views draw the sea at 0, so S63 follows at once and nobody is shown such a world in the app before it.
+- **Tests:** a level that is moved together with all the ground gives the same world to rounding; a sea that falls and rises over ground without rivers gives the starting sea again; a delta's front follows the level; the ledger closes over a full cycle; a run stopped and gone on with equals one in one go.
+- **Done when:** the trial's shares come out again within a few points (seeds 1, 2 and 3: 41, 50 and 55 % at 497 kyr with S61's sinking). The review is `/code-review high`.
+
+### S63: The sea level in the views
+- **Goal:** the app, the pictures and `lmcli` show the sea where it is.
+- **Tasks**
+  - The 2D map, the 3D view and its shaders, the finer ground with its shores and river mouths (`detail/tile.cpp`, HELD, THE MOVED LINE), and the shading reference and scenes.
+  - The level and the part of the cycle where the app shows the time, and in `lmcli info`. Interface text by Codex.
+- **For the plan session:** whether the views count heights from the sea of the moment, which keeps `shown_height`'s rule that the sea is at 0, or take the level as a number of its own; and whether the probe gives heights over today's 0 or over the sea.
+- **Watch out for:** the rules that exist twice (colour ramp, mesh vertices, haze). A coast that moves by kilometres remakes tiles over a large area at once, so the frame times are measured while the sea rises.
+- **Tests:** `--check-shading` with a sea that is not at 0; the same world with level and ground moved together gives the same picture; no seams at shores.
+- **Done when:** the user has watched a full cycle in the app, in 2D and 3D, and the frame times are within the target.
+
+### S64: The values set again, both on by default
+- **Goal:** the check is met with one set of values, and new worlds use it.
+- **Tasks**
+  - Start from the trials' values and from valley floors that widen twice as fast (`soft_rate_per_yr` and `hard_rate_per_yr` times 2). At 497 kyr that brought part 1 of M4e's check (30 to 60 % asked) from 3 to 39 % on seed 2 and from 8 to 35 % on seed 3 at 100 m, and part 4 (15 % asked) from 13 to 24 % and from 9 to 19 %, with the same sea. Times 4 is too much (80 % for part 1 on seed 1 at 200 m).
+  - Seeds 1 to 3 at 50, 100 and 200 m, steps of 500 and 5000 yr on seed 1, and one run to 2 Myr, since a sea that deepens or shrinks slowly shows only then. AF2's targets for hillsides, steepness and mean height beside them, as in S57.
+  - `docs/studies/s64-values.md`, `configs/default.toml`, the model cards, Known limits, and the pictures and text of the README. `check-64.toml` keeps both off.
+- **Why the floors need it:** a falling sea makes rivers cut about twice as fast (median 0.9 to 1.15 against 0.5 mm a year on seed 1), and a river that cuts fast has a narrow floor (THE NEW WIDTHS, `sim/floors.hpp`).
+- **Watch out for:** part 2 of M4e's check, the straight rivers. The mean over time was about 5.2 % on seed 2 and 4.6 % on seed 3 with the wider floors, 4.3 and 4.0 % without, against 5 % asked (100 m; read at 240, 340 and 440 kyr in place of 250, 350 and 450). It is 2 to 5 % at high sea and 5 to 8 % while the sea is low. Part 3 was not measured.
+- **Done when:** the study is written, the check is met or the user has accepted what is missed, and the user has chosen the set on a look page.
+
+### S65: Buffer and M4f review
+- The skill `buffer-step`. Finish any overruns and tidy up.
+- The check's table, part by part: met, or not met and recorded with the reason.
+- The start conditions of the waiting pieces are measured on the new worlds: **S47a** (braided beds; at which moment of the cycle its beds are judged is part of it) and **M4c** (rivers that merge).
+- You review the whole milestone, then tag `m4f`. Next in the order: S47a.
 
 ## M4c: Meanders (waiting; 5 coarse drafts)
 
 Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed when it starts, with what S38's research found on meanders. It waits since S44 (`PLAN.md`, decision log, 2026-12-11), and has no place in the order and no step numbers until then. PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
 
-**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43). M4e measures it again at its end (S59), though none of its checks asks for it.
+**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43). **Not met at M4e's end either** (S59): 4.28, 4.17 and 3.32 rivers cross every 10 km of plain on seeds 1, 2 and 3 (3.47, 3.33 and 3.03 at S52), where real plains have 1.0 to 1.9. The largest river's share of a crossing, 65 to 71 %, is inside the real range (47 to 83 %), as it was before. So M4c goes on waiting.
 
 **At its start:** decide proposals 9 to 13 of `docs/research/m4b-m4c-methods.md` (river widths first, centreline or channel belt, C1's defaults and growth test, two steps for C2). The research also found that `PLAN.md` §3.4, cited below, lists grid lateral erosion as one approach and names no fallback.
 
@@ -1410,13 +1540,13 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed w
 
 ## Later milestones (steps written when the milestone before is done)
 
-**Large scale first** (decided by the user, 2026-12-20; `PLAN.md`, decision log). M4d is paused after S47c. The simulation in steps of about 1000 years comes next, in this order. The first is M4e above. The second and third have no name, check or steps yet: each is drafted in a plan session of its own when its turn comes.
-1. **Rivers that build valley floors and plains:** M4e, drafted 2026-12-21. M4c (meanders) and S47a (braided beds) wait on it.
-2. **Ground that sinks, and a sea level that changes.** The sea and the lakes fill up and disappear, since nothing makes new room (`STATUS.md`, Open questions, asked at S38; AF3). First idea: an uplift map that can be negative.
+**Large scale first** (decided by the user, 2026-12-20; `PLAN.md`, decision log). M4d is paused after S47c. The simulation in steps of about 1000 years comes next, in this order. The first is M4e above. The second is M4f. The third has no name, check or steps yet: it is drafted in a plan session of its own when its turn comes.
+1. **Rivers that build valley floors and plains:** M4e, drafted 2026-12-21. M4c (meanders) waits on rivers that merge, which it did not give.
+2. **Ground that sinks, and a sea level that changes:** M4f, drafted 2026-12-25. **S47a** (braided gravel beds) comes right after it (the user, 2026-12-25).
 3. **More kinds of rock, faults and granite bodies** (asked 2026-12-19; `STATUS.md`, Open questions, has the four steps proposed then). They were to be M4d steps between S47 and S47b.
 4. **Climate, then snow and glaciers:** M6, M7 and M7b, as `PLAN.md` §4 has them.
 
-M5 (the sandbox) and G1 are not placed in this order. The UI refactor below runs beside it.
+M5 (the sandbox) and G1 are not placed in this order. The UI refactor below ran beside it and is done.
 
 PLAN.md §4 covers these:
 - **M5:** sandbox brushes.
@@ -1426,7 +1556,7 @@ PLAN.md §4 covers these:
 - **M7b:** glaciers.
 - **M8 and later.**
 
-**UI refactor, eight steps UI 1 to UI 8** (asked for by the user on 2026-12-20, drafted and approved 2026-12-25): the app's one long panel is taken apart into a bar with the time controls, groups with fixed places over the land, and pages of their own for a new map and the saved worlds. The draft with the 13 decisions behind it is `docs/plans/ui-refactor-draft.md`, its mockups are in `docs/plans/ui/`; each step has a plan of its own (`ui1-plan.md` and so on). It changes neither the simulation nor `lmcli`, and runs beside the large-scale work. All eight steps are built (2026-12-25 and 26); the draft's last part says what came out differently. M5 comes after UI 8: its play, pause and speed are UI 1, and its brushes need the places.
+**UI refactor, eight steps UI 1 to UI 8** (asked for by the user on 2026-12-20, drafted and approved 2026-12-25): the app's one long panel is taken apart into a bar with the time controls, groups with fixed places over the land, and pages of their own for a new map and the saved worlds. The draft with the 13 decisions behind it is `docs/plans/ui-refactor-draft.md`, its mockups are in `docs/plans/ui/`; each step has a plan of its own (`ui1-plan.md` and so on). It changes neither the simulation nor `lmcli`, and ran beside the large-scale work. All eight steps are built (2026-12-25 and 26), approved and merged (2026-12-26); the draft's last part says what came out differently. M5 comes after UI 8: its play, pause and speed are UI 1, and its brushes need the places.
 
 Later sediment work with no step yet: depth-dependent marine diffusion, sea level change, and sinking under a delta's weight. Rivers that widen their valleys, floor them with gravel and go on building plains are M4e. Waves are M10.
 
@@ -1444,6 +1574,7 @@ Later sediment work with no step yet: depth-dependent marine diffusion, sea leve
 | M4b | Measured against real land before and after; fewer rivers side by side on plains; hillslope slopes within a number set at the start; ledger closes | S39 and S43: the tables. S41b and S42: ledger and `check_step.py`. S42: the number. **Not met:** fewer rivers side by side on plains (S43); closed without it (S44). |
 | M4d | Every cell seen up close at 4096²; refined ground follows the cells and their flow directions (S47c: a plane stays a plane, it stays within the heights around, streams run straight between the cells' heights; the mean is not kept); same seed, same detail, no seams; 30 frames a second or more | S45b: every cell. S47c: the rules of the base, with how far the cells' means are off as a known limit (until S47c: the mean, in S46, S46b and S47). S46 (S46a and S46c as drawn), S47b, S49 and S49b: same seed, no seams. S45 to S49c: frame rate, measured in each; S50: the table. |
 | M4e | On seeds 1, 2 and 3 at 500 kyr for floors and braiding: 30 to 60 % of the floors under rivers of 100 to 300 km² are 100 m wide or more; straight shares (≥10 km² drainage, ≥1 km reaches, every 50 kyr from 200 to 500 kyr) average ≤5 % per seed on low ground excluding water ≥0.5 m deep and ≤5 % across qualifying dried lake pairs; at least 15 % of the river cells from 10 km² have the slope, room and gravel to braid; ledger closes | S52: the measures and baseline. S53: straight rivers. S54: dried lakes. S55 and S56: gravel and floors. S57: all four passed together, ledger closed. S53 to S56: ledger and `check_step.py`. |
+| M4f | On seeds 1, 2 and 3: at each high sea from 197 to 497 kyr the sea has 80 to 120 % of its share at 97 kyr; M4e's four parts still hold; ledger closes | S60: the command and the baseline. S61 and S62: ledger and `check_step.py`. S64: the check with the new default. |
 | M4c | Small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; ledger closes; the views draw the line | Waiting. C1: linear growth test. C4: the comparison. C2: ledger. C3: the views. |
 
 Throughout: nothing is merged into `main` until all tests pass in the debug preset (with AddressSanitizer and UBSan) and you have approved the review.

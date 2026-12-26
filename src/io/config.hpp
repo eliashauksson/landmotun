@@ -36,8 +36,8 @@ Config load_config(const std::filesystem::path& path);
 // a "#" comment; it must be valid UTF-8 without other control characters.
 // The cell size is added as a comment too, since it is derived, not a key.
 // The values must be ones parse_config accepts; only what cannot be written at
-// all (a non-finite number, a seed above 2^63-1) throws
-// std::invalid_argument.
+// all throws std::invalid_argument, whose message begins with "[table] key": a
+// seed above 2^63-1, or a number that is not finite.
 std::string format_config(const Config& config, std::string_view header_comment);
 
 // The header_comment for the resolved config of a generated map, naming this

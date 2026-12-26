@@ -4,6 +4,7 @@
 #include <array>
 #include <cassert>
 #include <cmath>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -11,7 +12,6 @@
 #include <span>
 #include <stdexcept>
 #include <string>
-#include <utility>
 #include <variant>
 
 #include "core/version.hpp"
@@ -252,14 +252,48 @@ private:
     std::string_view source_;
 };
 
+// Appends the tables and keys of a config to a text.
+class ConfigWriter {
+public:
+    explicit ConfigWriter(std::string& out) : out_(out) {}
+
+    void section(std::string_view name) {
+        section_ = "[" + std::string(name) + "]";
+        out_ += "\n" + section_ + "\n";
+    }
+
+    // Throws std::invalid_argument, which names the key, for a value that is not finite.
+    void number(std::string_view key, double value) {
+        if (!std::isfinite(value)) {
+            throw std::invalid_argument(section_ + " " + std::string(key) + " must be finite");
+        }
+        line(key, toml_float(value));
+    }
+
+    void integer(std::string_view key, std::integral auto value) {
+        line(key, std::to_string(value));
+    }
+
+    void text(std::string_view key, std::string_view value) { line(key, toml_string(value)); }
+
+private:
+    void line(std::string_view key, const std::string& value) {
+        out_ += std::string(key) + " = " + value + "\n";
+    }
+
+    std::string& out_;
+    std::string section_;
+};
+
 }  // namespace
 
 std::string format_config(const Config& config, std::string_view header_comment) {
     const MapConfig& map = config.map;
     const TerrainConfig& terrain = config.terrain;
-    if (terrain.seed >
-        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max())) {
-        throw std::invalid_argument("format_config: seed is too large for a TOML integer");
+    constexpr auto max_seed =
+        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
+    if (terrain.seed > max_seed) {
+        throw std::invalid_argument("[terrain] seed must be at most " + std::to_string(max_seed));
     }
 
     std::string out;
@@ -274,69 +308,67 @@ std::string format_config(const Config& config, std::string_view header_comment)
         out += "# cell size dx = " + toml_float(map.dx_m()) + " m\n";
     }
 
+    ConfigWriter write(out);
     // A new key must be added here, to the schema above, to parse_config and to
     // the help table (io/settings_help.cpp).
-    out += "\n[map]\n";
-    out += "width_m = " + toml_float(map.width_m) + "\n";
-    out += "nx = " + std::to_string(map.nx) + "\n";
-    out += "ny = " + std::to_string(map.ny) + "\n";
-    out += "\n[terrain]\n";
-    out += "seed = " + std::to_string(terrain.seed) + "\n";
-    out += "base_wavelength_m = " + toml_float(terrain.base_wavelength_m) + "\n";
-    out += "relief_m = " + toml_float(terrain.relief_m) + "\n";
-    out += "octaves = " + std::to_string(terrain.octaves) + "\n";
-    out += "lacunarity = " + toml_float(terrain.lacunarity) + "\n";
-    out += "gain = " + toml_float(terrain.gain) + "\n";
-    out += "\n[boundary]\n";
-    const auto edge = [&out](const char* key, EdgeKind kind) {
-        out += std::string(key) + " = " + toml_string(edge_kind_name(kind)) + "\n";
-    };
-    edge("west", config.boundary.west);
-    edge("east", config.boundary.east);
-    edge("south", config.boundary.south);
-    edge("north", config.boundary.north);
-    out += "\n[climate]\n";
-    out += "rain_m_per_yr = " + toml_float(config.climate.rain_m_per_yr) + "\n";
-    out += "\n[time]\n";
-    out += "dt_yr = " + toml_float(config.time.dt_yr) + "\n";
-    out += "\n[uplift]\n";
-    out += "rate_m_per_yr = " + toml_float(config.uplift.rate_m_per_yr) + "\n";
-    out += "fade_inland_m = " + toml_float(config.uplift.fade_inland_m) + "\n";
-    out += "fade_offshore_m = " + toml_float(config.uplift.fade_offshore_m) + "\n";
-    out += "\n[erosion]\n";
-    out += "k = " + toml_float(config.erosion.k) + "\n";
-    out += "m = " + toml_float(config.erosion.m) + "\n";
-    out += "n = " + toml_float(config.erosion.n) + "\n";
-    out += "g = " + toml_float(config.erosion.g) + "\n";
-    out += "k_sediment = " + toml_float(config.erosion.k_sediment) + "\n";
-    out += "g_sediment = " + toml_float(config.erosion.g_sediment) + "\n";
-    out += "channel_area_m2 = " + toml_float(config.erosion.channel_area_m2) + "\n";
-    out += "gravel_scale_m = " + toml_float(config.erosion.gravel_scale_m) + "\n";
-    out += "\n[valley_floors]\n";
-    out += "soft_rate_per_yr = " + toml_float(config.floors.soft_rate_per_yr) + "\n";
-    out += "hard_rate_per_yr = " + toml_float(config.floors.hard_rate_per_yr) + "\n";
-    out += "belt_depths = " + toml_float(config.floors.belt_depths) + "\n";
-    out += "\n[hillslope]\n";
-    out += "diffusivity_m2_per_yr = " + toml_float(config.hillslope.diffusivity_m2_per_yr) + "\n";
-    out += "\n[delta]\n";
-    out += "topset_slope = " + toml_float(config.delta.topset_slope) + "\n";
-    out += "foreset_slope = " + toml_float(config.delta.foreset_slope) + "\n";
-    out += "roughness = " + toml_float(config.delta.roughness) + "\n";
-    out += "kept_share = " + toml_float(config.delta.kept_share) + "\n";
-    out += "lake_topset_slope = " + toml_float(config.delta.lake_topset_slope) + "\n";
-    out += "\n[landslides]\n";
-    out += "sediment_slope = " + toml_float(config.landslides.sediment_slope) + "\n";
-    out += "soft_rock_slope = " + toml_float(config.landslides.soft_rock_slope) + "\n";
-    out += "hard_rock_slope = " + toml_float(config.landslides.hard_rock_slope) + "\n";
-    out += "\n[geology]\n";
+    write.section("map");
+    write.number("width_m", map.width_m);
+    write.integer("nx", map.nx);
+    write.integer("ny", map.ny);
+    write.section("terrain");
+    write.integer("seed", terrain.seed);
+    write.number("base_wavelength_m", terrain.base_wavelength_m);
+    write.number("relief_m", terrain.relief_m);
+    write.integer("octaves", terrain.octaves);
+    write.number("lacunarity", terrain.lacunarity);
+    write.number("gain", terrain.gain);
+    write.section("boundary");
+    write.text("west", edge_kind_name(config.boundary.west));
+    write.text("east", edge_kind_name(config.boundary.east));
+    write.text("south", edge_kind_name(config.boundary.south));
+    write.text("north", edge_kind_name(config.boundary.north));
+    write.section("climate");
+    write.number("rain_m_per_yr", config.climate.rain_m_per_yr);
+    write.section("time");
+    write.number("dt_yr", config.time.dt_yr);
+    write.section("uplift");
+    write.number("rate_m_per_yr", config.uplift.rate_m_per_yr);
+    write.number("fade_inland_m", config.uplift.fade_inland_m);
+    write.number("fade_offshore_m", config.uplift.fade_offshore_m);
+    write.section("erosion");
+    write.number("k", config.erosion.k);
+    write.number("m", config.erosion.m);
+    write.number("n", config.erosion.n);
+    write.number("g", config.erosion.g);
+    write.number("k_sediment", config.erosion.k_sediment);
+    write.number("g_sediment", config.erosion.g_sediment);
+    write.number("channel_area_m2", config.erosion.channel_area_m2);
+    write.number("gravel_scale_m", config.erosion.gravel_scale_m);
+    write.section("valley_floors");
+    write.number("soft_rate_per_yr", config.floors.soft_rate_per_yr);
+    write.number("hard_rate_per_yr", config.floors.hard_rate_per_yr);
+    write.number("belt_depths", config.floors.belt_depths);
+    write.section("hillslope");
+    write.number("diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr);
+    write.section("delta");
+    write.number("topset_slope", config.delta.topset_slope);
+    write.number("foreset_slope", config.delta.foreset_slope);
+    write.number("roughness", config.delta.roughness);
+    write.number("kept_share", config.delta.kept_share);
+    write.number("lake_topset_slope", config.delta.lake_topset_slope);
+    write.section("landslides");
+    write.number("sediment_slope", config.landslides.sediment_slope);
+    write.number("soft_rock_slope", config.landslides.soft_rock_slope);
+    write.number("hard_rock_slope", config.landslides.hard_rock_slope);
+    write.section("geology");
     const GeologyConfig& geology = config.geology;
-    out += "layer_thickness_m = " + toml_float(geology.layer_thickness_m) + "\n";
-    out += "hard_fraction = " + toml_float(geology.hard_fraction) + "\n";
-    out += "hard_k_factor = " + toml_float(geology.hard_k_factor) + "\n";
-    out += "dip_deg = " + toml_float(geology.dip_deg) + "\n";
-    out += "dip_direction_deg = " + toml_float(geology.dip_direction_deg) + "\n";
-    out += "fold_amplitude_m = " + toml_float(geology.fold_amplitude_m) + "\n";
-    out += "fold_wavelength_m = " + toml_float(geology.fold_wavelength_m) + "\n";
+    write.number("layer_thickness_m", geology.layer_thickness_m);
+    write.number("hard_fraction", geology.hard_fraction);
+    write.number("hard_k_factor", geology.hard_k_factor);
+    write.number("dip_deg", geology.dip_deg);
+    write.number("dip_direction_deg", geology.dip_direction_deg);
+    write.number("fold_amplitude_m", geology.fold_amplitude_m);
+    write.number("fold_wavelength_m", geology.fold_wavelength_m);
     return out;
 }
 
@@ -346,59 +378,10 @@ std::string resolved_config_header() {
 
 void check_config(const Config& config) {
     constexpr std::string_view source = "settings";
-    // What format_config cannot write at all, checked here to name the key.
-    const std::array<std::pair<const char*, double>, 37> numbers = {{
-        {"[map] width_m", config.map.width_m},
-        {"[terrain] base_wavelength_m", config.terrain.base_wavelength_m},
-        {"[terrain] relief_m", config.terrain.relief_m},
-        {"[terrain] lacunarity", config.terrain.lacunarity},
-        {"[terrain] gain", config.terrain.gain},
-        {"[climate] rain_m_per_yr", config.climate.rain_m_per_yr},
-        {"[time] dt_yr", config.time.dt_yr},
-        {"[uplift] rate_m_per_yr", config.uplift.rate_m_per_yr},
-        {"[uplift] fade_inland_m", config.uplift.fade_inland_m},
-        {"[uplift] fade_offshore_m", config.uplift.fade_offshore_m},
-        {"[erosion] k", config.erosion.k},
-        {"[erosion] m", config.erosion.m},
-        {"[erosion] n", config.erosion.n},
-        {"[erosion] g", config.erosion.g},
-        {"[erosion] k_sediment", config.erosion.k_sediment},
-        {"[erosion] g_sediment", config.erosion.g_sediment},
-        {"[erosion] channel_area_m2", config.erosion.channel_area_m2},
-        {"[erosion] gravel_scale_m", config.erosion.gravel_scale_m},
-        {"[valley_floors] soft_rate_per_yr", config.floors.soft_rate_per_yr},
-        {"[valley_floors] hard_rate_per_yr", config.floors.hard_rate_per_yr},
-        {"[valley_floors] belt_depths", config.floors.belt_depths},
-        {"[hillslope] diffusivity_m2_per_yr", config.hillslope.diffusivity_m2_per_yr},
-        {"[delta] topset_slope", config.delta.topset_slope},
-        {"[delta] foreset_slope", config.delta.foreset_slope},
-        {"[delta] roughness", config.delta.roughness},
-        {"[delta] kept_share", config.delta.kept_share},
-        {"[delta] lake_topset_slope", config.delta.lake_topset_slope},
-        {"[landslides] sediment_slope", config.landslides.sediment_slope},
-        {"[landslides] soft_rock_slope", config.landslides.soft_rock_slope},
-        {"[landslides] hard_rock_slope", config.landslides.hard_rock_slope},
-        {"[geology] layer_thickness_m", config.geology.layer_thickness_m},
-        {"[geology] hard_fraction", config.geology.hard_fraction},
-        {"[geology] hard_k_factor", config.geology.hard_k_factor},
-        {"[geology] dip_deg", config.geology.dip_deg},
-        {"[geology] dip_direction_deg", config.geology.dip_direction_deg},
-        {"[geology] fold_amplitude_m", config.geology.fold_amplitude_m},
-        {"[geology] fold_wavelength_m", config.geology.fold_wavelength_m},
-    }};
-    for (const auto& [key, value] : numbers) {
-        if (!std::isfinite(value)) {
-            throw ConfigError(source, 0, std::string(key) + " must be finite");
-        }
-    }
-    constexpr auto max_seed =
-        static_cast<std::uint64_t>(std::numeric_limits<std::int64_t>::max());
-    if (config.terrain.seed > max_seed) {
-        throw ConfigError(source, 0,
-                          "[terrain] seed must be at most " + std::to_string(max_seed));
-    }
     try {
         parse_config(format_config(config, ""), source);
+    } catch (const std::invalid_argument& error) {
+        throw ConfigError(source, 0, error.what());  // what cannot be written at all
     } catch (const ConfigError& error) {
         // Its line number is in text the user never saw.
         throw ConfigError(source, 0, error.message());
@@ -412,108 +395,6 @@ std::optional<std::string> config_problem(const Config& config) {
         return error.message();
     }
     return std::nullopt;
-}
-
-namespace {
-
-// text with lines, which begin with key, put right after the header of their
-// section, if text has that section and not the key. format_config writes a
-// header on a line of its own. For records older than a key.
-std::string with_keys(const std::string& text, std::string_view header, std::string_view lines) {
-    const std::string_view key = lines.substr(0, lines.find(' '));
-    const std::size_t at = text.find(header);
-    if (at == std::string::npos || text.find(key) != std::string::npos) {
-        return text;
-    }
-    std::string out = text;
-    out.insert(at + header.size(), lines);
-    return out;
-}
-
-}  // namespace
-
-Config parse_stored_config(const std::string& text, std::string_view source,
-                           const Config& fallback) {
-    // Before S31 there were no fade keys, and the world had no uplift map: no fade.
-    const std::string faded =
-        with_keys(text, "\n[uplift]\n", "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
-    // Before S33 sediment was eroded as bedrock. Zeros hold the places, so that
-    // the rest of the record is read.
-    const std::string layered =
-        with_keys(faded, "\n[erosion]\n", "k_sediment = 0.0\ng_sediment = 0.0\n");
-    const bool one_material = layered != faded;
-    // Before AF1 creep, slides and the river law acted on every dry cell.
-    const std::string together = with_keys(layered, "\n[erosion]\n", "channel_area_m2 = 0.0\n");
-    // Before S55 rivers cut rock only once all sediment was gone.
-    const std::string bare = with_keys(together, "\n[erosion]\n", "gravel_scale_m = 0.0\n");
-    // Before S32 there were no deltas: any valid values, so that the rest is read.
-    const bool has_delta = bare.find("\n[delta]\n") != std::string::npos;
-    const std::string sloped =
-        has_delta ? bare : bare + "\n[delta]\ntopset_slope = 1.0\nforeset_slope = 1.0\n";
-    // Before S41b the fans were smooth.
-    const std::string smooth = with_keys(sloped, "\n[delta]\n", "roughness = 0.0\n");
-    // Before AF3 the sea kept all that its fans could hold.
-    const std::string kept = with_keys(smooth, "\n[delta]\n", "kept_share = 1.0\n");
-    // Before S54 lakes filled level.
-    std::string record = with_keys(kept, "\n[delta]\n", "lake_topset_slope = 0.0\n");
-    // Before S35 there were no landslides.
-    if (record.find("\n[landslides]\n") == std::string::npos) {
-        record += "\n[landslides]\nsediment_slope = 0.0\nsoft_rock_slope = 0.0\n"
-                  "hard_rock_slope = 0.0\n";
-    }
-    // Before S56 valleys had no floors.
-    const bool has_floors = record.find("\n[valley_floors]\n") != std::string::npos;
-    if (!has_floors) {
-        // Any valid belt, as for [delta].
-        record += "\n[valley_floors]\nsoft_rate_per_yr = 0.0\nhard_rate_per_yr = 0.0\n"
-                  "belt_depths = 1.0\n";
-    }
-    // Before S34 the rock was uniform.
-    const bool has_geology = record.find("\n[geology]\n") != std::string::npos;
-    if (!has_geology) {
-        // Any valid values, as for [delta].
-        record +=
-            "\n[geology]\nlayer_thickness_m = 100.0\nhard_fraction = 0.0\n"
-            "hard_k_factor = 1.0\ndip_deg = 0.0\ndip_direction_deg = 0.0\n"
-            "fold_amplitude_m = 0.0\nfold_wavelength_m = 10000.0\n";
-    }
-    Config config = parse_config(record, source);
-    if (!has_delta) {
-        config.delta = fallback.delta;
-    }
-    if (!has_floors) {
-        config.floors.belt_depths = fallback.floors.belt_depths;  // with the rates at 0
-    }
-    if (!has_geology) {
-        // Uniform, but with the rest kept: raising hard_fraction then gives layers.
-        config.geology = fallback.geology;
-        config.geology.hard_fraction = 0.0;
-    }
-    if (one_material) {
-        config.erosion.k_sediment = config.erosion.k;
-        config.erosion.g_sediment = config.erosion.g;
-    }
-    return config;
-}
-
-SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& fallback) {
-    std::string problem;
-    try {
-        const Config stored =
-            parse_stored_config(snapshot.config_text, "snapshot config", fallback);
-        if (stored.map.nx == snapshot.nx && stored.map.ny == snapshot.ny &&
-            stored.map.dx_m() == snapshot.dx_m) {
-            return {stored, ""};
-        }
-        problem = "its grid differs from the world's";
-    } catch (const ConfigError& error) {
-        problem = error.what();
-    }
-    Config config = fallback;
-    config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
-    return {config,
-            "The settings saved with this world were not used (" + problem +
-                "). The app keeps its own, except for the size of the map"};
 }
 
 Config parse_config(std::string_view text, std::string_view source) {

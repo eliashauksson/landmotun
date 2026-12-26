@@ -43,6 +43,8 @@ add_library(lm_sim STATIC
     noise.cpp
     noise.hpp
     run.cpp
+    step_checks.cpp
+    step_checks.hpp
     terrain.cpp
     terrain.hpp
     uplift.cpp

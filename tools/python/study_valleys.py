@@ -44,6 +44,8 @@ step; 20 GB more for the one of 50 m cells. --real adds real land at the map of 
 config itself: the squares of compare_real_land.py at 100 and 50 m cells and the plains
 of study_plains.py at 100 m, whose tiles are downloaded to OUT/dem (never committed).
 
+study_sea.py makes the same worlds and uses this check as part of M4f's (S60).
+
 Writes OUT/tables.md. The measures are defined in landform.py and landform_valleys.py.
 """
 
@@ -165,12 +167,14 @@ PLAIN = (
 )
 
 
-def run_world(args, name: str) -> None:
+def run_world(args, name: str) -> Path:
+    """Makes the world unless it is there, and returns its folder."""
     cells, seed, dt_yr = WORLDS[name]
     changes = {"width_m": f"{WIDTH_M}", "seed": f"{seed}"}
     text = case_config(args.config.read_text(), changes, cells, dt_yr)
-    run_segments(args.lmcli, args.out / "runs" / name, text, SEGMENT_YR,
-                 END_KYR * 1000 // SEGMENT_YR)  # fmt: skip
+    folder = args.out / "runs" / name
+    run_segments(args.lmcli, folder, text, SEGMENT_YR, END_KYR * 1000 // SEGMENT_YR)
+    return folder
 
 
 def river_reaches(cells) -> np.ndarray:
@@ -289,10 +293,17 @@ def floor_mark(result: dict) -> str:
     return " (not readable)" if result["dx_m"] > READABLE_DX_M else ""
 
 
+def checked_floors(result: dict) -> tuple[float, str]:
+    """Part 1's figure of a map, read from the ground if it stores no floors, and how the
+    tables show it."""
+    share = (result["stored_floors"] or result["ground_floors"])["all"][CHECKED_BIN][2]
+    return share, cell(share, ".1f") + ("" if result["stored_floors"] else floor_mark(result))
+
+
 def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]]:
     """The four parts: name, what is asked, each world's figure, and the verdict."""
     each = list(results.values())
-    floors = [(r["stored_floors"] or r["ground_floors"])["all"][CHECKED_BIN][2] for r in each]
+    floors = [checked_floors(r) for r in each]
     straight = [mean_straight(r) for r in each]
     pairs = [counted_shares(r) for r in each]
     counted = [share for shares in pairs for share in shares]
@@ -304,8 +315,7 @@ def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]
     return [
         ("1. Floors of 100 m or more, rivers of 100 to 300 km2, %",
          f"{low:g} to {high:g}, each",
-         [cell(v, ".1f") + ("" if r["stored_floors"] else floor_mark(r)) for v, r in zip(floors, each)],
-         verdict(floors, low, high)),
+         [shown for _, shown in floors], verdict([share for share, _ in floors], low, high)),
         ("2. Straight reaches on low ground, mean over times, %",
          f"at most {STRAIGHT_AT_MOST:g}, each",
          [cell(v, ".1f") for v in straight], verdict(straight, 0.0, STRAIGHT_AT_MOST)),
@@ -317,10 +327,15 @@ def check_rows(results: dict[str, dict]) -> list[tuple[str, str, list[str], str]
     ]  # fmt: skip
 
 
-def check_table(results: dict[str, dict], judged: bool) -> str:
-    head = ["part", "asked", *results] + ["result"] * judged
+def judged_table(names, rows: list[tuple[str, str, list[str], str]], judged: bool) -> str:
+    """Rows like those of check_rows, a column per name, and the verdicts if `judged`."""
+    head = ["part", "asked", *names] + ["result"] * judged
     return table(head, [[part, asked, *values] + [result] * judged
-                        for part, asked, values, result in check_rows(results)])  # fmt: skip
+                        for part, asked, values, result in rows])  # fmt: skip
+
+
+def check_table(results: dict[str, dict], judged: bool) -> str:
+    return judged_table(results, check_rows(results), judged)
 
 
 def floor_bins(bins) -> list[str]:
@@ -427,10 +442,10 @@ def report(args) -> str:
     # The longest first, so that it does not go on alone at the end.
     names.sort(key=lambda name: -WORLDS[name][0])
     with ThreadPoolExecutor(args.jobs) as pool:
-        list(pool.map(lambda name: run_world(args, name), names))
+        folders = list(pool.map(lambda name: run_world(args, name), names))
     squares, plains, notes = {}, {}, []
     with ProcessPoolExecutor(args.jobs) as pool:
-        worlds = pool.map(measure_world, [args.out / "runs" / name for name in names])
+        worlds = pool.map(measure_world, folders)
         # One process per region: its cell sizes share the tiles to download.
         real = [(squares, pool.submit(measure_square, args, name)) for name in SQUARES if args.real]
         real += [(plains, pool.submit(measure_plain, args, name)) for name in PLAINS if args.real]
