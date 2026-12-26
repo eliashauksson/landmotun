@@ -62,7 +62,7 @@ namespace {
 constexpr const char* options_usage =
     "usage: landmotun [--config <file>] [--play] [--check-shading] [--smoke]\n"
     "                 [--frame-times] [--allow-software-renderer] [--help]\n"
-    "  --config <file>            terrain config to show\n"
+    "  --config <file>            map config to start from\n"
     "                             (default: the project's configs/default.toml)\n"
     "  --play                     start stepping the map at once\n"
     "  --check-shading            compare the map and 3D shaders with the same pictures\n"

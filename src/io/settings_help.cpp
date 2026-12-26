@@ -140,7 +140,7 @@ constexpr std::array table = {
     SettingHelp{"view", "card", "", control, looking, "pinned card",
                 "Click the land in 2D or 3D to pin a card showing that cell's values. Click "
                 "another spot to move it.",
-                "The values update as the world changes. Press Esc or click × on the card to "
+                "The values update as the world changes. Press Esc or click x on the card to "
                 "close it. A ring without a red dot means a hill hides the spot."},
     SettingHelp{"view", "copy exact values", "", control, looking, "",
                 "Copies all the cell's values with every digit so you can paste them into a "

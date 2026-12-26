@@ -59,6 +59,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"sediment overlay draws", &Smoke::check_sediment_overlay},
         {"rock hardness overlay draws", &Smoke::check_hardness_overlay},
         {"the help's search", &Smoke::check_help_search},
+        {"the help's topics", &Smoke::check_help_topics},
         {"the bar's buttons play and pause", &Smoke::check_bar_play},
         {"Space plays and pauses", &Smoke::check_space},
         {"one step", &Smoke::check_one_step},

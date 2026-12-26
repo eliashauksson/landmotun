@@ -14,12 +14,14 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/parallel.hpp"
 #include "core/view3d.hpp"
 #include "io/config.hpp"
 #include "io/preview.hpp"
 #include "io/snapshot.hpp"
+#include "io/toml_write.hpp"
 #include "same_world.hpp"
 #include "session/sim_thread.hpp"
 #include "session/world_files.hpp"
@@ -30,6 +32,7 @@ namespace {
 
 namespace fs = std::filesystem;
 
+using Catch::Matchers::ContainsSubstring;
 using Pixel = std::array<int, 3>;
 
 // An empty folder of this name.
@@ -291,6 +294,15 @@ TEST_CASE("a saved world is the snapshot of its map", "[session][world_files]") 
     // West is closed in that file.
     CHECK(loaded.message.starts_with("opened " + first.string() +
                                      "\nedges where water leaves: east, south, north\n"));
+
+    // Settings that parse_config refuses are named as on screen.
+    const std::string k = "\nk = " + lm::toml_float(config.erosion.k) + "\n";
+    REQUIRE(snapshot.config_text.find(k) != std::string::npos);
+    snapshot.config_text.replace(snapshot.config_text.find(k), k.size(), "\nk = -1.0\n");
+    lm::write_snapshot(folder / "refused", snapshot);
+    const std::string message = lm::load_map(folder / "refused", config).message;
+    CHECK_THAT(message, ContainsSubstring("\nThe settings saved with this world were not used ("));
+    CHECK_THAT(message, ContainsSubstring(": cut rock must be"));
 
     CHECK(lm::write_world(map, folder, "seed-1-1.25Myr") == folder / "seed-1-1.25Myr-2.lmsnap");
     CHECK((file_bytes(first) == bytes));

@@ -163,4 +163,9 @@ None.
 - Four checks were too weak: "Counts from the next step." is asked of each process and not counted, the words that are gone are looked for in the keys' own column too, a line of `--help` has nothing but spaces between its two columns, and all six topics have to be there when nothing is searched. "how fast" is one more search, for the groups' order. Each was seen to fail.
 - Not taken: units and ranges in the search. Step 2 lists what it matches, and "m" or "2" would find nearly everything.
 
+The `reviewer` found no bug. Of its four points the entry in `HISTORY.md` was to be written last anyway, and three are taken:
+- The window checks search by the longer text, topic, group and key as well, and a new one opens and closes a topic (101 checks).
+- When the settings saved with a world can't be used, the message says so in plain words, names a setting as the screen does, and no longer lists the config's tables.
+- `--help` says "map config" as the README does, and the help calls the card's button x as it looks.
+
 **Speed** ("Done when" 4): F3 shows 16.7 ms a frame in 3D on the default map without a panel, with Help and all six topics open, during a search that finds most entries, and with the 3D look open.

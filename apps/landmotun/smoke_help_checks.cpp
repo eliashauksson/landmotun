@@ -4,6 +4,7 @@
 #include <cctype>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -48,7 +49,7 @@ Smoke::Verdict Smoke::check_help_search() {
     ControlsState& state = controls();
     if (phase_ != 0) {
         state.open_panel = Panel::none;
-        return pass("by config key and by name, large and small; nothing for \"zzz\"");
+        return pass("by config key, name, text, topic, group and key; nothing for \"zzz\"");
     }
     const std::vector<const lm::SettingHelp*>& shown = state.help.shown;
     const lm::SettingHelp* river = lm::find_setting_help("erosion", "channel_area_m2");
@@ -69,6 +70,17 @@ Smoke::Verdict Smoke::check_help_search() {
         search_help(name.c_str(), expect(found, "\"" + name + "\" did not find its entry, or "
                                                                "found \"north up\" too"));
     }
+    const lm::SettingHelp* rain = lm::find_setting_help("climate", "rain_m_per_yr");
+    for (const auto& [text, wanted, in] :
+         {std::tuple{"red half", north, "its longer text"}, std::tuple{"looking", north, "its topic"},
+          std::tuple{"at the start (can", rain, "its group"}}) {
+        search_help(text, expect([&shown, wanted, river] {
+                        return contains(shown, wanted) && !contains(shown, river);
+                    }, "\"" + std::string(text) + "\" did not find an entry by " + in));
+    }
+    search_help("hide or show the controls", expect([this, &shown] {
+                    return shown.empty() && drawn("help/Keys and mouse") && !drawn("help/Looking");
+                }, "what a key does did not find the key alone"));
     // Uplift is found before it, but its group stands below that of the rock.
     search_help("how fast", expect([&shown, rock, uplift] {
                     const auto at = std::ranges::find(shown, rock);
@@ -91,6 +103,35 @@ Smoke::Verdict Smoke::check_help_search() {
                 }, "without a search a topic is missing, the keys are not first and open, or another "
                    "topic is open"));
     return go_on(1, "the searches");
+}
+
+Smoke::Verdict Smoke::check_help_topics() {
+    ControlsState& state = controls();
+    if (phase_ != 0) {
+        state.open_panel = Panel::none;
+        return pass("Looking opened, stayed open and closed; so did the keys");
+    }
+    const lm::SettingHelp* north = lm::find_setting_help("view", "north up");
+    const auto looking = [&state, north](bool open, const char* otherwise) {
+        return expect([&state, north, open] {
+            return contains(state.help.shown, north) == open;
+        }, otherwise);
+    };
+    // Whether the first topic stands right below the keys' line.
+    const auto keys_closed = [this] {
+        const Places& places = controls().places;
+        return places.now.at("help/Running").min.y - places.now.at("help/Keys and mouse").max.y <
+               ImGui::GetTextLineHeight();
+    };
+    state.open_panel = Panel::help;
+    click_then("help/Keys and mouse", expect(keys_closed, "a click did not close the keys"));
+    click_then("help/Looking", looking(true, "a click did not open the topic"));
+    queue_frames(3);
+    queue_frame(looking(true, "the topic did not stay open"));
+    click_then("help/Looking", looking(false, "a second click did not close the topic"));
+    click_then("help/Keys and mouse", expect([keys_closed] { return !keys_closed(); },
+                                             "a second click did not open the keys again"));
+    return go_on(1, "the clicks");
 }
 
 // A line for each key of lm::key_help(), in any order. before makes what the key changes not so

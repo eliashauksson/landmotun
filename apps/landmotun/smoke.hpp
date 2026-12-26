@@ -295,6 +295,7 @@ private:
     Verdict check_sediment_overlay();
     Verdict check_hardness_overlay();
     Verdict check_help_search();
+    Verdict check_help_topics();
     Verdict check_every_key();
     Verdict check_bar_play();
     Verdict check_space();

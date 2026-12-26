@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "io/config.hpp"
+#include "io/settings_help.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
 
@@ -76,6 +77,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& app_settings
             throw std::runtime_error(path.string() + ": " + *problem);
         }
         settings = settings_from_snapshot(snapshot, app_settings);
+        settings.note = with_names(settings.note);
         // Only possible with the app's edges, used when the stored config is
         // not: parse_config accepts no config with all four closed.
         if (settings.config.boundary == BoundaryConfig{}) {
