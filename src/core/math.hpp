@@ -129,6 +129,10 @@ mat4 perspective_reversed(double fovy_rad, double aspect, double near_dist);
 // argument is not finite.
 mat4 look_at(vec3 eye, vec3 target, vec3 up);
 
+// The same matrix for a camera at eye with these axes, which must be unit vectors at right
+// angles to one another, with cross(right, forward) = up. Never throws.
+mat4 view_from_axes(vec3 eye, vec3 forward, vec3 right, vec3 up);
+
 // The same 16 values in the same order, as floats for glUniformMatrix4fv with
 // transpose = GL_FALSE. Combine matrices in double first and convert the
 // product: world coordinates reach 1e5 m, where floats are 8 mm apart.

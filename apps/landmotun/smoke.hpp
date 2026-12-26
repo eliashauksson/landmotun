@@ -266,6 +266,29 @@ private:
     // Types text over what the help's search field holds, which has the keyboard; empty: clears it.
     // text must outlive the check. after runs a frame later.
     void search_help(const char* text, Seen after);
+
+    // Shows all of the map in this view, without a pin.
+    void show_all_of_map(ViewMode mode);
+    std::optional<double> ground_under(const lm::vec3& at) const;
+    // What is wrong with a plane that has just been put in the air with this heading.
+    std::optional<std::string> not_at_start(double heading_deg) const;
+    // What is wrong just after the click on the land while a run plays, which must wait for the
+    // step in progress. Asks for more steps to wait for.
+    std::optional<std::string> not_waiting_there();
+    // What is wrong with the view after a flight.
+    std::optional<std::string> not_over_land_ahead() const;
+    // Queues the clicks on Fly and on the land.
+    void click_flight_start();
+    // What is wrong unless the plane still flies as kept_flight_ does and the mouse did nothing.
+    std::optional<std::string> flight_changed() const;
+    // Queues a motion of the mouse, a click and a turn of the wheel, which must do nothing.
+    void use_mouse_in_flight();
+    // What is wrong with the level plane in the last picture saved.
+    std::optional<std::string> plane_not_in_picture() const;
+    // Queues F12 in flight, which must show the plane, Esc, and F12 again, which must not.
+    void take_flight_pictures();
+    // Queues Esc, which must end the flight; then seen.
+    void end_flight(Seen seen = {});
     struct KeyLine {
         std::string_view keys;  // of lm::KeyHelp
         std::function<void()> before;  // may be empty
@@ -385,6 +408,14 @@ private:
     Verdict check_new_map_asks();
     Verdict check_card_and_numbers();
     Verdict check_worlds_page_fits();
+    Verdict check_fly_given_up();
+    Verdict check_fly_sky();
+    Verdict check_fly_start();
+    Verdict check_fly_steering();
+    Verdict check_fly_screen();
+    Verdict check_fly_crash();
+    Verdict check_fly_edge();
+    Verdict check_fly_small_window();
 
     std::filesystem::path folder_;
     const SmokeFrame* f_ = nullptr;  // the frame being handled
@@ -412,6 +443,8 @@ private:
     std::size_t panel_case_ = 0;
     int cards_shown_ = 0;
     int asked_round_ = 0;  // of check_world_asked
+    std::size_t flight_key_ = 0;  // of check_fly_steering
+    lm::Flight kept_flight_;
     std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;

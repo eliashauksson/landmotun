@@ -40,8 +40,7 @@ lm::OrbitCamera low_camera(const DetailMap& map) {
 }
 
 lm::DetailView view_of(const DetailMap& map, const lm::OrbitCamera& camera) {
-    return lm::detail_view({.camera = camera, .viewport = viewport, .exaggeration = 1.0},
-                           map.extent(), lm::height_range(map.ground));
+    return lm::detail_view(camera, viewport, 1.0, map.extent(), lm::height_range(map.ground));
 }
 
 lm::LodView down_to(lm::LodView lod, int floor) {
@@ -203,6 +202,44 @@ std::vector<Key> keys_of(const lm::DetailFrame& frame) {
 }
 
 }  // namespace
+
+TEST_CASE("an eye far outside the map still gives a picture's levels, anchor and matrix") {
+    const lm::MapExtent map{
+        .nx = 300, .ny = 200, .dx = 25.0, .origin_x = 1000.0, .origin_y = -500.0};
+    const lm::WorldPoint centre = lm::map_centre(map);
+    constexpr double far_m = 1.0e6;
+    for (const lm::vec3 off :
+         {lm::vec3{far_m, 0.0, -50000.0}, lm::vec3{-far_m, 0.0, -50000.0},
+          lm::vec3{0.0, far_m, -50000.0}, lm::vec3{far_m, -far_m, 50000.0}}) {
+        CAPTURE(off.x, off.y, off.z);
+        const lm::FreeCamera camera{.eye = {centre.x + off.x, centre.y + off.y, off.z},
+                                    .heading_deg = 30.0,
+                                    .pitch_deg = 20.0};
+        const lm::DetailView view = lm::detail_view(camera, viewport, 2.0, map, {-100.0, 600.0});
+        CHECK((view.anchor_cell.i >= 0 && view.anchor_cell.i < map.nx));
+        CHECK((view.anchor_cell.j >= 0 && view.anchor_cell.j < map.ny));
+        CHECK(std::ranges::all_of(view.view_projection.m,
+                                  [](double value) { return std::isfinite(value); }));
+        const double haze =
+            lm::haze_amount(lm::length(off), camera.eye.z, 2.0 * view.elevations.max_m);
+        CHECK((haze >= 0.0 && haze <= 1.0));
+
+        // Every quad between cell centres lies in one patch.
+        std::vector<int> covered(static_cast<std::size_t>((map.nx - 1) * (map.ny - 1)));
+        for (const lm::PatchId patch :
+             lm::choose_patches(down_to(view.lod, lm::detail_finest_level(map.dx)), map)) {
+            REQUIRE(patch.level >= 0);  // too far for finer ground
+            const int side = lm::patch_quads << patch.level;
+            for (int j = patch.y * side; j < std::min((patch.y + 1) * side, map.ny - 1); ++j) {
+                for (int i = patch.x * side; i < std::min((patch.x + 1) * side, map.nx - 1);
+                     ++i) {
+                    ++covered[static_cast<std::size_t>(j * (map.nx - 1) + i)];
+                }
+            }
+        }
+        CHECK(std::ranges::all_of(covered, [](int times) { return times == 1; }));
+    }
+}
 
 TEST_CASE("without a source, or a tile made, the cells alone are drawn", "[detail][cache]") {
     const DetailMap map = wet_map(24, 24, 100.0);

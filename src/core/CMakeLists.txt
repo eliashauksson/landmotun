@@ -2,6 +2,8 @@ add_library(lm_core STATIC
     colour_scales.hpp
     config.hpp
     field2d.hpp
+    flight.cpp
+    flight.hpp
     hash.cpp
     hash.hpp
     ledger.hpp
@@ -11,6 +13,8 @@ add_library(lm_core STATIC
     number_text.hpp
     parallel.cpp
     parallel.hpp
+    plane_shape.cpp
+    plane_shape.hpp
     river_shape.cpp
     river_shape.hpp
     rng.hpp

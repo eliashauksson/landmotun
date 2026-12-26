@@ -206,7 +206,7 @@ HeightRange drawn_heights(const MapRenderer& map, double exaggeration) {
     return shown_heights({map.min_elevation_m(), map.max_elevation_m()}, exaggeration);
 }
 
-DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
+DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
                                 ViewportPx viewport, double exaggeration,
                                 const DetailSource* detail, Look look) {
     if (map.elevation_texture() == 0) {
@@ -225,8 +225,8 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
     const DetailView view =
-        detail_view({.camera = camera, .viewport = viewport, .exaggeration = exaggeration},
-                    extent, {map.min_elevation_m(), map.max_elevation_m()});
+        detail_view(eye, viewport, exaggeration, extent,
+                    {map.min_elevation_m(), map.max_elevation_m()});
     const vec3 anchor = view.anchor;
     const LodView& lod = view.lod;
     const auto mvp = to_float_array(view.view_projection);
@@ -245,7 +245,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         GL_STREAM_DRAW);
 
     const GLuint sky = sky_program_.id();
-    const CameraBasis basis = camera_basis(camera);
+    const CameraBasis& basis = eye.basis;
     const double half_height = std::tan(orbit_fovy_deg * std::numbers::pi / 360.0);
     set_vec3(sky, "u_forward", basis.forward);
     set_vec3(sky, "u_right", basis.right * (half_height * aspect));
@@ -305,7 +305,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
                        static_cast<float>(sun.north), static_cast<float>(sun.up));
 
     // Relative to the anchor, as the vertices are.
-    set_vec3(program, "u_eye", eye_position(camera) - anchor);
+    set_vec3(program, "u_eye", eye.position - anchor);
     glProgramUniform1f(program, uniform("u_haze_distance"), static_cast<float>(haze_distance_m));
     glProgramUniform1f(program, uniform("u_haze_scale_height"),
                        static_cast<float>(haze_scale_height_m));
@@ -321,13 +321,9 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
     glUseProgram(sky);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
-    // Reversed depth (core/math.hpp, NDC). The clear needs the depth mask on.
-    glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
-    glEnable(GL_DEPTH_TEST);
-    glDepthMask(GL_TRUE);
+    begin_reversed_depth();  // also for the clear, which needs the depth mask
     const float infinitely_far = 0.0f;
     glClearBufferfv(GL_DEPTH, 0, &infinitely_far);
-    glDepthFunc(GL_GREATER);
     // terrain.vert's four sides of THE CUT. Off again below: nothing else sets them.
     for (GLenum side = 0; side < 4; ++side) {
         glEnable(GL_CLIP_DISTANCE0 + side);
@@ -347,14 +343,10 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
                             static_cast<GLsizei>(drawn_.size()));
     glBindVertexArray(0);
     glUseProgram(0);
-    // The 2D map and ImGui are drawn after this, without depth and with OpenGL's
-    // own clip space.
     for (GLenum side = 0; side < 4; ++side) {
         glDisable(GL_CLIP_DISTANCE0 + side);
     }
-    glDisable(GL_DEPTH_TEST);
-    glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
-    glDepthFunc(GL_LESS);
+    end_reversed_depth();
     return {.patches = static_cast<int>(drawn_.size()),
             .detail = frame.stats,
             .tiles_cached = tiles_.size(),

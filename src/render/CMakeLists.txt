@@ -6,6 +6,8 @@ add_library(lm_render STATIC
     gl_context.hpp
     map_view.cpp
     map_view.hpp
+    plane_view.cpp
+    plane_view.hpp
     shader.cpp
     shader.hpp
     terrain_view.cpp

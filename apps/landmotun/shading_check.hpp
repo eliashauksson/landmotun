@@ -20,10 +20,12 @@
 // (With dFdx and dFdy, which Intel Iris Xe takes as coarse, scenic rivers some 60 pixels
 // wide were off by up to 8 at their edges.)
 //
-// Not compared: the sky (sky.frag); the drawing without a water, sediment or gravel texture; the
-// 2D map zoomed out, from its coloured copy; and the haze's branch
-// for ground within 2 m of the eye's height, which no picture can show to a byte, such ground
-// being near.
+// Two views are the free camera's, as in flight; the rest are the orbit camera's.
+//
+// Not compared: the sky (sky.frag); the plane that is seen in flight (render/plane_view.hpp);
+// the drawing without a water, sediment or gravel texture; the 2D map zoomed out, from its
+// coloured copy; and the haze's branch for ground within 2 m of the eye's height, which no
+// picture can show to a byte, such ground being near.
 #pragma once
 
 #include "core/field2d.hpp"

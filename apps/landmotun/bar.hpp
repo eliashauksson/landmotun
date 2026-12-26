@@ -18,7 +18,7 @@ struct OtherStepSize {
 // Draws the bar and carries out its buttons.
 void bar(ControlsState& state);
 
-// Plays, or pauses what plays; nothing while a map is made.
+// Plays, or pauses what plays; nothing while a map is made or the run is held.
 void toggle_run(ControlsState& state);
 
 // For a run under way from its next step.

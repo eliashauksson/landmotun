@@ -72,6 +72,17 @@ void check_box_in_view(const lm::OrbitCamera& camera, const lm::MapExtent& exten
     }
 }
 
+// Random orbit cameras over the map above.
+lm::OrbitCamera random_camera(std::mt19937_64& random) {
+    const auto between = [&random](double low, double high) {
+        return std::uniform_real_distribution<double>(low, high)(random);
+    };
+    return {.target = {between(1000.0, 5000.0), between(-500.0, 1500.0), between(-100.0, 900.0)},
+            .azimuth_deg = between(0.0, 360.0),
+            .elevation_deg = between(1.0, 89.0),
+            .distance_m = between(500.0, 20000.0)};
+}
+
 }  // namespace
 
 TEST_CASE("the mesh runs from the first cell to the last without longer gaps") {
@@ -128,6 +139,77 @@ TEST_CASE("the target is at the middle of the screen, east is right when facing 
     CHECK_THAT(middle.w, WithinRel(2500.0, 1e-12));
     CHECK(project(m, camera.target + lm::vec3{100.0, 0.0, 0.0}).x > 0.0);
     CHECK(project(m, camera.target + lm::vec3{0.0, 100.0, 0.0}).y > 0.0);  // north is up screen
+}
+
+TEST_CASE("an orbit camera's matrix is that of look_at, bit for bit") {
+    std::mt19937_64 random(49);
+    for (int k = 0; k < 200; ++k) {
+        const lm::OrbitCamera camera = random_camera(random);
+        const lm::vec3 anchor = lm::anchor_position(
+            map, lm::anchor_cell(map, {camera.target.x, camera.target.y}));
+        const double aspect = 0.5 + 0.01 * k;
+        const lm::mat4 expected =
+            lm::perspective_reversed(45.0 * std::numbers::pi / 180.0, aspect,
+                                     lm::near_distance(camera)) *
+            lm::look_at(lm::eye_position(camera), camera.target, {0.0, 0.0, 1.0}) *
+            lm::translation(anchor);
+        CHECK(lm::view_projection(lm::EyeView(camera), aspect, anchor) == expected);
+    }
+}
+
+TEST_CASE("a free camera in an orbit camera's place sees the same") {
+    std::mt19937_64 random(50);
+    for (int k = 0; k < 200; ++k) {
+        const lm::OrbitCamera orbit = random_camera(random);
+        const lm::FreeCamera free{.eye = lm::eye_position(orbit),
+                                  .heading_deg = orbit.azimuth_deg,
+                                  .pitch_deg = -orbit.elevation_deg};
+        const lm::vec3 anchor{orbit.target.x, orbit.target.y, 0.0};
+        const lm::mat4 expected = lm::view_projection(orbit, 1.6, anchor);
+        const lm::mat4 actual = lm::view_projection(free, 1.6, anchor);
+        double furthest = 0.0;
+        for (int row = 0; row < 4; ++row) {
+            for (int column = 0; column < 4; ++column) {
+                if (row != 2 || column != 3) {  // the near plane's
+                    furthest = std::max(furthest, std::abs(actual.at(row, column) -
+                                                           expected.at(row, column)));
+                }
+            }
+        }
+        CHECK(furthest <= 1e-9);
+        CHECK_THAT(actual.at(2, 3), WithinAbs(lm::free_near_m, 1e-12));
+    }
+}
+
+TEST_CASE("a free camera shows what is ahead, to the right and above") {
+    const lm::vec3 eye{3000.0, 500.0, 300.0};
+    const auto check = [&eye](double heading_deg, lm::vec3 point) {
+        const lm::FreeCamera camera{.eye = eye, .heading_deg = heading_deg, .pitch_deg = 0.0};
+        const Ndc at = project(lm::view_projection(camera, 1.6, {}), eye + point);
+        CHECK_THAT(at.x, WithinAbs(0.3018, 5e-5));
+        CHECK_THAT(at.y, WithinAbs(0.2414, 5e-5));
+        CHECK_THAT(at.w, WithinAbs(1000.0, 1e-9));
+    };
+    check(0.0, {200.0, 1000.0, 100.0});    // north: east is right
+    check(90.0, {1000.0, -200.0, 100.0});  // east: south is right
+}
+
+TEST_CASE("a free camera's axes are unit vectors at right angles") {
+    for (int heading = 0; heading < 360; heading += 5) {
+        for (int pitch = -90; pitch <= 90; pitch += 5) {
+            CAPTURE(heading, pitch);
+            const lm::CameraBasis axes =
+                lm::EyeView(lm::FreeCamera{.eye = {},
+                                           .heading_deg = static_cast<double>(heading),
+                                           .pitch_deg = static_cast<double>(pitch)})
+                    .basis;
+            CHECK_THAT(lm::length(axes.forward), WithinAbs(1.0, 1e-12));
+            CHECK_THAT(lm::length(axes.right), WithinAbs(1.0, 1e-12));
+            CHECK_THAT(lm::dot(axes.forward, axes.right), WithinAbs(0.0, 1e-12));
+            check_vec(lm::cross(axes.right, axes.forward), axes.up, 1e-12);
+            CHECK(axes.right.z == 0.0);  // the horizon is level
+        }
+    }
 }
 
 TEST_CASE("a fitted camera keeps the whole map in view from any angle") {

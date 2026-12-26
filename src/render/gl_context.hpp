@@ -45,6 +45,13 @@ void install_debug_callback();
 // colour.
 void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
 
+// Depth as the 3D view has it, reversed (core/math.hpp, NDC): OpenGL's clip space and depth
+// compare are set for it, and the depth test and writing are on. It clears nothing. After
+// end_reversed_depth the depth test is off, and clip space and compare are OpenGL's own, which
+// the 2D map and ImGui are drawn with.
+void begin_reversed_depth();
+void end_reversed_depth();
+
 // Clears the GL error flags, so that the next glGetError() is about what follows.
 void clear_gl_errors();
 

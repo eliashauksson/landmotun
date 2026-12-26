@@ -171,7 +171,7 @@ struct LodView {
 // With the floor at level 0. drawn_heights is the range of drawn heights on the map
 // (shown_heights). The finer ground can leave it, and d is then a little more than the
 // true distance; NO CRACKS does not mind.
-LodView lod_view(const OrbitCamera& camera, const MapExtent& map, HeightRange drawn_heights,
+LodView lod_view(const EyeView& eye, const MapExtent& map, HeightRange drawn_heights,
                  ViewportPx viewport);
 
 // d, at a ground point, and at the nearest one of a patch that has quads.

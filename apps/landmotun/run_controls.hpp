@@ -48,6 +48,9 @@ struct RunState {
     lm::SimStatus status;  // as of the last apply_sim_update
     double pace_yr_per_s = lm::start_pace_yr_per_s;  // one of lm::paces_yr_per_s
     lm::PaceMeter meter;                             // of the pictures while playing
+    // A flight waits for the step in progress, or is under way (flight_view.hpp): Play and Step do
+    // nothing.
+    bool held = false;
     // What play_with last gave the worker; unset for a map not yet played.
     std::optional<lm::Config> started_with;
     // Queued by change_forcing (forcing_panel.hpp) and not yet in the picture shown, in the
@@ -79,8 +82,8 @@ void start_run(ControlsState& state);
 // Stops a run after the step in progress.
 void pause_run(ControlsState& state);
 
-// One more step, as the Step button does it, or says why not. Nothing while playing or while
-// a map is made.
+// One more step, as the Step button does it, or says why not. Nothing while playing, while
+// a map is made or while the run is held.
 void step_action(ControlsState& state);
 
 // Takes what the worker has made and puts it on screen: a picture's map goes to renderer

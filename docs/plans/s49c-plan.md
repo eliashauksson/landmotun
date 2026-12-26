@@ -13,7 +13,7 @@ The user presses "Fly", clicks a place, and flies over the land in a small plane
 
 Each was chosen on a page with real views (`out/s49c/look-1-plane.html` to `look-7-end.html`).
 
-1. **Controls:** the mouse steers; A and D turn, W dives, S climbs; `Esc` ends the flight and gives the mouse back.
+1. **Controls:** the mouse steers; A and D turn, W dives, S climbs; `Esc` ends the flight and gives the mouse back. (Replaced after the first flight: Round 1b.)
 2. **The plane is seen:** a small one ahead of the eye that banks as it turns. It is the first thing to go if time runs out.
 3. **The screen in flight:** one line at the bottom, in the place of the time bar: motor, speed, height above the ground, north, "Esc ends the flight". The other controls go away and come back afterwards. No map.
 4. **A playing run** is paused by the start and stays paused. Space does nothing in flight.
@@ -249,7 +249,7 @@ The script of test 8 (seconds: aim's heading, aim's climb in degrees, motor), fr
 ## Risks
 
 - **How it feels** cannot be tested. So the user flies after round 1, and only the numbers of THE AIM should change then. If the kind of steering is wrong, that is a second round of this plan.
-- **The mouse on the real desktop** (Wayland) may be taken or given back differently than in the unseen window. The user's first flight shows it. If relative mode fails, the flight still works with the keys, and the app says so.
+- **The mouse on the real desktop** (Wayland) may be taken or given back differently than in the unseen window. The user's first flight shows it. If relative mode fails, the flight still works with the keys, and the app says so. (Gone with round 1b: the mouse does nothing in flight.)
 - **The sea that moves (S62)** is not drawn until S63, and the app refuses such worlds. The flight asks only for drawn levels, so S63 needs no change here. If S63 is built at the same time, take `main` in before the reviews.
 - **Frames too slow at 4096²:** fewer tiles a frame in flight, since the plane needs 2 to 4 of 48 when it flies level and at most 23 on average in its wildest turns.
 - **Heavy jobs** wait for those of other sessions: say so when it happens.
@@ -259,3 +259,82 @@ The script of test 8 (seconds: aim's heading, aim's climb in degrees, motor), fr
 Rocks, trees and shadows; sound; other planes; stall and spin; a tilting horizon; a view from inside; a map in flight; recording flights; a gamepad; playing the world in flight; choosing the numbers in the app.
 
 ## Execute notes
+
+**Round 1 (steps 1 to 4), built 2026-12-26 in 48 minutes, 15 of them waiting for another session's tests.** Debug and release pass (935 tests), `--smoke` in both and `--check-shading`. All 21 rules broken in tests 1 to 14 were caught, and all 30 in the smoke checks after two checks were made stricter. `tsan` waits for the end of round 2.
+
+Details that the plan left open:
+
+- `RunState::held` is true from the click to the end of the flight; Play, Step, Space and `.` ask it.
+- The first frame of a flight, and the first after a crash, does not move the plane, so it starts exactly 300 m up.
+- If the window cannot take the mouse, an error says so and the keys steer.
+- The help's column of keys is wider (17 for 15 font sizes), for the longer text.
+- No check covers: the pause without focus, a page or a new map that ends a flight, the error about the mouse, and Space and Play while a start waits.
+
+First frame times (a scripted flight in a throwaway copy, 1920 x 1200, unseen window, `glFinish` after each frame, not step 7's table): the 500 kyr world of 512² median 15.1 ms, 95 % 21.3; 4096² median 23.2, 95 % 32.0, against a limit of 33. No patch was coarser.
+
+## Round 1b: flying by keyboard, and nothing changes by itself
+
+Asked for by the user after the first flight, 2026-12-26: "its smooth. Can we make it keyboard based and not mouse based?", and, asked what the nose should do when W or S is let go: "make it realistic. No user input makes no plane change". This replaces decision 1, THE AIM and tests 6 to 10 and 13 above.
+Estimated time: building 50 minutes with step 5, checks 15, waits for other sessions not counted.
+Approved by user: 2026-12-26, with the sentence above in place of a nose that levels out by itself.
+
+**Goal.** The keys alone fly the plane. Without a key its bank, its climb and its motor stay as they are, so a banked plane goes on turning until it is rolled back. The mouse does nothing in flight. Only when the plane is too slow to hold its nose or its bank do they give way, as before.
+
+**Step 5 (the plane that is seen) is built in the same go:** the horizon stays level, so only the plane shows the bank, and without it nobody can judge this steering.
+
+### What changes
+
+- **THE KEYS** in `core/flight.hpp` take the place of THE AIM. `Flight` gets `bank_rate_rad_s`, `climb_rate_rad_s` and `motor`; `HeldKeys` gets `more` and `less`. `FlightAim`, `aim_by_mouse` and `aim_by_keys` go. `bool fly(Flight&, HeldKeys, double seconds, const TrueGround&)`.
+
+```
+side, up    = 1, 0 or -1 for D and A, for S and W; opposite keys are none
+most_bank   = min(60 deg, acos((24 / v)^2)),  top_climb = min(25 deg, (v - 30) * 1.6 deg)
+climb_speed = min(20 deg/s, 2.5 g / v)
+wanted bank rate  = side * 45 deg/s,   held within (-most_bank - bank) / 0.6 s and (most_bank - bank) / 0.6 s, then within +-45 deg/s
+wanted climb rate = up * climb_speed,  held within (-40 deg - climb) / 0.6 s and (top_climb - climb) / 0.6 s, then within +-climb_speed
+rate  += step * (wanted rate - rate) / 0.15 s        for both
+bank  += step * (old rate + new rate) / 2            and the climb in the same way
+motor += step * 0.25 a second for E, less for Q, within 0 .. 1
+```
+
+  THE FLIGHT then takes the mean of the old and the new bank and climb. A key held for T seconds turns the plane by exactly rate x T, as long as it stays 0.6 s x rate away from a limit. The limits only ever slow a rate or, where they pass the plane, push it back.
+- **`flight_view`:** W, A, S, D, E and Q are read in `handle_flight_keys`. The start and the time after a crash are level, without rates, at 75 %.
+- **The mouse** is no longer taken, so the pointer can leave the window; over the picture it is hidden (`ImGuiMouseCursor_None`). Motion, clicks and the wheel do nothing. `take_mouse` with its error, the sums of motion in `process_events`, `motor_per_notch` and `mouse_turn_rad` go, and with them the risk about the mouse on the real desktop.
+- **Texts:** the help for "Fly"; in `key_help()` and README's table `in flight: A, D` "roll left, right: a banked plane turns", `in flight: W, S` "nose down, up", `in flight: E, Q` "more, less motor".
+
+### What was tried
+
+`out/s49c/model/hold.py`, `hold_script.py`, a writing of these rules in Python. 1,000 random pilots over 120 s stay between 26.9 and 149 m/s, never above 60 degrees of bank or 25 of climb. After a scripted minute 30, 60 and 144 frames a second are 0.03 m from steps of 1/1920 s.
+
+### Tests
+
+| # | What | Expected, and from where | Broken on purpose |
+|---|---|---|---|
+| 6 | The seven steady speeds: the climb set, no key, 300 s | the same roots, to 0.05 m/s; the climb is the same number at the end | the lift's drag left out; the weight left out |
+| 7 | D held, and A, at full motor | bank 60°, 59.34 m/s to 0.1, 16.41 degrees a second to 0.05, as before | `load` left out |
+| 8 | The scripted minute (below) at 30, 60 and 144 frames a second | (516.41, 3270.81, -2.63) to 0.3 m, 59.70 m/s to 0.02: the model in steps of 1/1920 s | one step a frame (0.95 m off); the new rate in place of the mean (3.5 m off) |
+| 8b | One step: way and turn, by hand from the mean of the old and the new bank and climb | see the test | the new bank, the new climb |
+| 9 | S held without motor for 120 s, alone and with D | never below 25.0 m/s (the model: 26.24 and 25.28), below 30 at some time | the climb's limit by speed left out |
+| 10a | No key for 60 s, from a bank of 20° and a climb of 4° at 75 % | bank, climb and motor are the same numbers | bank or climb that goes back to level |
+| 10b | A key for T, then none for 1.5 s | by hand, rate x T, to 0.01°: D 0.5 s 22.5°, A 0.5 s -22.5°, S 0.5 s 10°, W 1 s -20° | signs; a rate that is not let go |
+| 10c | D held | never above 60.01°; 57° after 1.7 to 1.95 s (the model: 1.83) | the easing left out |
+| 13 | Both of two opposite keys; E and Q | nothing changes; by hand 0.4 s: 85 and 65 %, 5 s: 100 and 0 % | exchanged; no limit |
+| 11, 12, 14 | as they are, with the climb set in place of an aim | | as before |
+| 15, 16 | step 5's, as above | | |
+
+The script of test 8, from `start_flight` at (0, 0, 0), heading 0 (from second: keys, motor set at that moment): 0: none, 0.75; 3: D; 3.5: none; 12: A; 12.5: none; 15: W; 15.5: none; 22: S, 1.0; 23: none; 30: A; 31: none; 36: D; 37: none; 40: W, 0.5; 41: none; 50: D and S; 50.5: none.
+
+`--smoke`: each of D, A, W, S, E and Q does what it says; with the key let go, bank, climb and motor stay for 30 frames; motion of the mouse, a click and the wheel change nothing, and the window has not taken the mouse; the plane is drawn (the picture differs where it stands, and `F12` shows it). The mouse's checks go.
+
+**Out of scope:** the arrow keys, a key that levels the plane, a choice between mouse and keys, a gamepad, looking around, a tilting horizon.
+
+### Execute notes of round 1b
+
+Built 2026-12-26 in 39 minutes with step 5. Debug (hook) and release pass, 942 tests; `--smoke` in both, 109 checks; `--check-shading`. 34 breaks in the tests and 36 in the smoke checks were caught, each by its own check.
+
+- Test 8 did not catch "the new bank in place of the mean" (0.2 m off): the figure in the plan belonged to the rate. The table is corrected, and 8b was added for the bank and the climb.
+- The plane has 158 triangles, not about 100. Test 15 checks the volume of each of its five parts, since one part inside out would pass a check of the total.
+- `line_of_flight` in `core/flight` is used by the camera and the plane.
+- The pointer shows over the message of a problem, which has a button.
+- No check covers the ridge that hides the plane; `out/s49c/round1b/sheet.png` shows it.
+- A scripted flight by keys in the throwaway copy (1920 x 1200, unseen, `glFinish` after each frame, not step 7's table): 512² median 11.1 ms, 95 % 16.5, slowest 22.5; 4096² median 8.6, 95 % 31.3, 99 % 33.1, slowest 52. No patch was coarser.

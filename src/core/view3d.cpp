@@ -392,6 +392,23 @@ double haze_amount(double distance_m, double height_a_m, double height_b_m) {
     return -std::expm1(-depth);
 }
 
+EyeView::EyeView(const OrbitCamera& camera)
+    : position(eye_position(camera)),
+      basis(camera_basis(camera)),
+      near_m(near_distance(camera)),
+      anchor_at{camera.target.x, camera.target.y} {}
+
+EyeView::EyeView(const FreeCamera& camera)
+    : position(camera.eye), near_m(free_near_m), anchor_at{camera.eye.x, camera.eye.y} {
+    const double heading = radians(camera.heading_deg);
+    const double pitch = radians(camera.pitch_deg);
+    const double s = std::sin(heading);
+    const double c = std::cos(heading);
+    basis = {.forward = {s * std::cos(pitch), c * std::cos(pitch), std::sin(pitch)},
+             .right = {c, -s, 0.0},
+             .up = {-s * std::sin(pitch), -c * std::sin(pitch), std::cos(pitch)}};
+}
+
 OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
                       double aspect) {
     const WorldPoint centre = map_centre(map);
@@ -609,10 +626,10 @@ vec3 anchor_position(const MapExtent& map, CellIndex cell) {
     return {map.origin_x + (cell.i + 0.5) * map.dx, map.origin_y + (cell.j + 0.5) * map.dx, 0.0};
 }
 
-mat4 view_projection(const OrbitCamera& camera, double aspect, vec3 anchor) {
-    const mat4 projection =
-        perspective_reversed(radians(orbit_fovy_deg), aspect, near_distance(camera));
-    const mat4 view = look_at(eye_position(camera), camera.target, {0.0, 0.0, 1.0});
+mat4 view_projection(const EyeView& eye, double aspect, vec3 anchor) {
+    const mat4 projection = perspective_reversed(radians(orbit_fovy_deg), aspect, eye.near_m);
+    const mat4 view =
+        view_from_axes(eye.position, eye.basis.forward, eye.basis.right, eye.basis.up);
     return projection * view * translation(anchor);
 }
 

@@ -1,15 +1,17 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
-// with an orbit camera, and has a bar (bar.hpp) to step it through time, a button for
-// what colours the ground with its legend (colours.hpp), panels (panels.hpp)
-// to change how it does, a card pinned to the ground by a click (probe_card.hpp), the technical
-// numbers (numbers.hpp), a page to make a new map (new_map_page.hpp), and one of the saved
-// worlds, to save, open and export them (worlds_page.hpp). The stepping runs on a worker thread
-// (session/sim_thread.hpp). Start-up is in app_window.hpp, keys and mouse in view_input.hpp.
+// with an orbit camera or from a plane in flight (flight_view.hpp), and has a bar (bar.hpp)
+// to step it through time, a button for what colours the ground with its legend
+// (colours.hpp), panels (panels.hpp) to change how it does, a card pinned to the ground by a
+// click (probe_card.hpp), the technical numbers (numbers.hpp), a page to make a new map
+// (new_map_page.hpp), and one of the saved worlds, to save, open and export them
+// (worlds_page.hpp). The stepping runs on a worker thread (session/sim_thread.hpp). Start-up is
+// in app_window.hpp, keys and mouse in view_input.hpp.
 
 #include "app_window.hpp"
 #include "colours.hpp"
 #include "controls.hpp"
 #include "core/view2d.hpp"
+#include "flight_view.hpp"
 #include "frame_times.hpp"
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
@@ -24,6 +26,7 @@
 #include "replace_world.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
+#include "render/plane_view.hpp"
 #include "render/terrain_view.hpp"
 #include "run_controls.hpp"
 #include "shading_check.hpp"
@@ -136,10 +139,26 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
     return frame;
 }
 
+// The groups of controls over the picture, and the open panel.
+void draw_groups(ControlsState& controls, lm::MapRenderer& map, ViewState& views,
+                 lm::ViewportPx viewport) {
+    colour_group(controls, map, views);
+    numbers(controls, views, map, viewport);
+    bar(controls);
+    top_buttons(controls);
+    view_group(controls, views, map, viewport);
+    const double exaggeration = views.exaggeration;
+    open_panel(controls, views);
+    if (views.exaggeration != exaggeration) {
+        anchor_before_heights(views, exaggeration, controls.map, map, viewport);
+    }
+    flight_tooltip(views);
+}
+
 // Takes the frame's input and the worker's pictures, and builds the controls.
-void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
-              Pictures& pictures, ViewState& views, ViewDrags& drags,
-              const std::string& typed, const FrameSize& frame) {
+void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
+              lm::TerrainRenderer& terrain, Pictures& pictures, ViewState& views,
+              ViewDrags& drags, const std::string& typed, const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -151,30 +170,27 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     if (apply_sim_update(controls, map, terrain)) {
         seat_target(views, controls.map);
         drags.wheel.reset();
+        leave_flight(controls, views, map, frame.viewport);
     }
     take_picked_file(controls);
     go_on_when_settled(controls);
     handle_keys(controls, views, map, frame.viewport, typed);
+    fly_on(controls, views, map, frame.viewport, window);
     handle_view_input(views, drags, controls, map, frame);
     // What was open when the frame began, so that it is not drawn over a button just pressed.
     const Page page = controls.open_page;
     if (page != Page::none) {
         page == Page::new_map ? new_map_page(controls, pictures) : worlds_page(controls, pictures);
         open_panel(controls, views);
+    } else if (in_flight(views)) {
+        flight_line(controls, views, map);
     } else if (!controls.hidden) {
-        colour_group(controls, map, views);
-        numbers(controls, views, map, frame.viewport);
-        bar(controls);
-        top_buttons(controls);
-        view_group(controls, views, map, frame.viewport);
-        const double exaggeration = views.exaggeration;
-        open_panel(controls, views);
-        if (views.exaggeration != exaggeration) {
-            anchor_before_heights(views, exaggeration, controls.map, map, frame.viewport);
-        }
+        draw_groups(controls, map, views, frame.viewport);
     }
     show_wanted_help(controls);
-    message_box(controls);
+    if (!in_flight(views) || controls.status_is_error) {
+        message_box(controls);
+    }
     // A new grid is refitted. The same grid keeps the view, so that two seeds
     // can be compared in place.
     if (!same_grid(shown, map.extent())) {
@@ -184,7 +200,9 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     }
     update_camera(views, controls.map, map, frame.viewport);
     if (page == Page::none) {
-        probe_card(controls, views, map, frame);
+        if (!in_flight(views)) {
+            probe_card(controls, views, map, frame);
+        }
         corner_button(controls, views);
     }
     controls.list_was_open = ImGui::IsPopupOpen(
@@ -196,17 +214,23 @@ void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer
     ImGui::Render();
 }
 
-// Draws the 2D map, or the 3D view by way of scene, and asks the worker for the detail it needs.
+// Draws the 2D map, or by way of scene the 3D view, in flight with the plane, and asks the worker
+// for the detail it needs.
 void draw_view(ControlsState& controls, const lm::MapRenderer& map,
-               lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
-               lm::ViewportPx viewport) {
+               lm::TerrainRenderer& terrain, lm::PlaneRenderer& plane, lm::SceneTarget& scene,
+               ViewState& views, lm::ViewportPx viewport) {
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
     } else {
         scene.bind(viewport);
         const lm::DetailSource detail = lm::detail_of(controls.map);
-        views.drawn = terrain.draw(map, views.camera, viewport, views.exaggeration,
+        const lm::EyeView eye = in_flight(views) ? lm::EyeView(views.flight.camera)
+                                                 : lm::EyeView(views.camera);
+        views.drawn = terrain.draw(map, eye, viewport, views.exaggeration,
                                    views.detail ? &detail : nullptr, views.look);
+        if (in_flight(views)) {
+            plane.draw(views.flight.plane, eye, viewport, views.exaggeration);
+        }
         scene.copy_to_window();
     }
     controls.sim.want_detail(wanted_detail(views, viewport));
@@ -215,13 +239,13 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
 // Draws the view and the built UI into the back buffer, taking a screenshot that
 // was asked for. scene is where the 3D view is drawn first.
 void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
-                lm::ViewportPx viewport) {
+                lm::TerrainRenderer& terrain, lm::PlaneRenderer& plane, lm::SceneTarget& scene,
+                ViewState& views, lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
     // A page covers the window, but a picture can be asked for on it.
     if (!controls.places.now.contains("page") || controls.screenshot_requested) {
-        draw_view(controls, map, terrain, scene, views, viewport);
+        draw_view(controls, map, terrain, plane, scene, views, viewport);
     }
     // Before ImGui draws: the picture has none of the controls.
     if (controls.screenshot_requested) {
@@ -233,8 +257,8 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, lm::SceneTarget& scene, Pictures& pictures,
-              ViewState& views, Smoke* smoke) {
+              lm::TerrainRenderer& terrain, lm::PlaneRenderer& plane, lm::SceneTarget& scene,
+              Pictures& pictures, ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
     std::string typed;
@@ -260,9 +284,9 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(controls, map, terrain, pictures, views, drags, typed, *frame);
+        build_ui(window, controls, map, terrain, pictures, views, drags, typed, *frame);
         typed.clear();
-        draw_frame(controls, map, terrain, scene, views, frame->viewport);
+        draw_frame(controls, map, terrain, plane, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");
         }
@@ -306,6 +330,7 @@ int run(const Options& options) {
     // Declared after the window, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     lm::TerrainRenderer terrain(LM_SHADER_DIR);
+    lm::PlaneRenderer plane(LM_SHADER_DIR);
     lm::SceneTarget scene;
     Pictures pictures;
     upload_map(map, controls.map);
@@ -336,8 +361,8 @@ int run(const Options& options) {
     }
 
     ViewState views;
-    const int status = main_loop(app.window.get(), controls, map, terrain, scene, pictures,
-                                 views, smoke ? &*smoke : nullptr);
+    const int status = main_loop(app.window.get(), controls, map, terrain, plane, scene,
+                                 pictures, views, smoke ? &*smoke : nullptr);
     if (status == 0) {
         print_picture_stats(controls.run.stats);
     }

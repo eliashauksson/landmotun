@@ -1,4 +1,4 @@
-// The 3D view: the map's elevation as a surface, seen by an orbit camera, lit by
+// The 3D view: the map's elevation as a surface, seen by any camera, lit by
 // the 2D hillshade's sun and coloured by elevation, slope, sediment and gravel, with the sea and
 // lakes at their water surfaces and, if chosen, rivers, against a sky, with distant
 // ground fading into haze. Drawn by shaders/terrain.vert and terrain.frag, and sky.vert
@@ -72,15 +72,14 @@ public:
     // draw_offscreen, render/gl_context.hpp): the depth is reversed (core/math.hpp,
     // NDC), and fixed-point depth would show far ground through near. The sky covers
     // every pixel and the depth is cleared here, so the caller clears nothing.
-    // Heights are drawn times exaggeration (> 0), and camera.target.z must be such
-    // a drawn height (core/view3d.hpp). Leaves the depth test off and the clip
-    // control and depth compare at OpenGL's defaults. Draws nothing before
-    // map.upload().
+    // Heights are drawn times exaggeration (> 0), and the eye's height must be such
+    // a drawn height (core/view3d.hpp). Leaves the ground's depth in the framebuffer, and
+    // OpenGL as end_reversed_depth does. Draws nothing before map.upload().
     //
     // detail is what the uploaded map's finer ground is made from, or null to draw the
     // cells alone (also drawn alone: DrawStats::no_room_on_gpu). look is how wide the
     // rivers are drawn.
-    DrawStats draw(const MapRenderer& map, const OrbitCamera& camera, ViewportPx viewport,
+    DrawStats draw(const MapRenderer& map, const EyeView& eye, ViewportPx viewport,
                    double exaggeration, const DetailSource* detail, Look look);
 
     // Takes over the tiles made for the map just uploaded (FILLED in detail/tile_cache.hpp)

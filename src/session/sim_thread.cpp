@@ -257,7 +257,8 @@ void SimThread::add_detail(Picture& picture) {
     seen.camera = lifted(seen.camera, source, wanted->near_level, seen.exaggeration);
     PictureDetail detail;
     detail.tiles = detail.cache.fill(
-        source, detail_view(seen, map_extent(map.elevation), height_range(map.elevation)));
+        source, detail_view(seen.camera, seen.viewport, seen.exaggeration,
+                            map_extent(map.elevation), height_range(map.elevation)));
     picture.detail = std::move(detail);
     picture.detail_s = seconds_since(start);
 }

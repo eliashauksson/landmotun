@@ -191,10 +191,13 @@ mat4 look_at(vec3 eye, vec3 target, vec3 up) {
     }
     const vec3 right = normalize(side);
     const vec3 true_up = cross(right, forward);  // unit length: both are, at right angles
+    return view_from_axes(eye, forward, right, true_up);
+}
 
-    // The rows are the eye axes x = right, y = true_up and z = -forward. The
+mat4 view_from_axes(vec3 eye, vec3 forward, vec3 right, vec3 up) {
+    // The rows are the eye axes x = right, y = up and z = -forward. The
     // last column moves the eye to the origin.
-    const vec3 rows[3] = {right, true_up, forward * -1.0};
+    const vec3 rows[3] = {right, up, forward * -1.0};
     mat4 result = identity();
     for (int r = 0; r < 3; ++r) {
         result.at(r, 0) = rows[r].x;

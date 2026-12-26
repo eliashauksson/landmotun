@@ -8,7 +8,15 @@
 //
 // Each camera is measured in both looks (lm::Look), with the cells alone and with the
 // ground between them, whose tiles are made anew for it. Then what those tiles cost: the time of a frame's, and
-// how turning and the wheel keep up. Last, how fast the map plays (run_times.hpp).
+// how turning and the wheel keep up.
+//
+// "In flight": the same for the free camera on four movements of 10 s, in the scenic look with
+// the app's own number of tiles a frame: how long each frame takes, and how much of it is drawn
+// coarser than wanted. The camera goes over the land by itself, 100 m (drawn) over the highest
+// ground of the next 600 m of its way, and moves on by 1/30 s a frame, however long the frame
+// took. Not in it: the rules of flight (core/flight.hpp) and the plane.
+//
+// Last, how fast the map plays (run_times.hpp).
 #pragma once
 
 #include <vector>

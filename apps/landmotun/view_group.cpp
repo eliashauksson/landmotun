@@ -6,6 +6,7 @@
 
 #include "controls.hpp"
 #include "core/view3d.hpp"
+#include "flight_view.hpp"
 #include "help.hpp"
 #include "places.hpp"
 #include "view_camera.hpp"
@@ -34,6 +35,13 @@ bool compass(double azimuth_deg, float column) {
                                              : ImGui::IsItemHovered() ? ImGuiCol_ButtonHovered
                                                                       : ImGuiCol_FrameBg));
     draw->AddCircle(centre, radius, ImGui::GetColorU32(ImGuiCol_Border));
+    compass_needle(draw, centre, radius, azimuth_deg);
+    return pressed;
+}
+
+}  // namespace
+
+void compass_needle(ImDrawList* draw, ImVec2 centre, float radius, double azimuth_deg) {
     const lm::vec2 north = lm::north_on_screen(azimuth_deg);
     // From the centre, along the needle and across it, on a screen with y down.
     const auto point = [&](float along, float across) {
@@ -47,10 +55,7 @@ bool compass(double azimuth_deg, float column) {
                             ImGui::GetColorU32(north_colour));
     draw->AddTriangleFilled(right, point(-needle_length, 0.0f), left,
                             ImGui::GetColorU32(south_colour));
-    return pressed;
 }
-
-}  // namespace
 
 void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                 lm::ViewportPx viewport) {
@@ -77,6 +82,11 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
     mode_button("2D", "view/2D", ViewMode::map_2d);
     ImGui::SameLine(0.0f, between);
     mode_button("3D", "view/3D", ViewMode::terrain_3d);
+
+    if (lit_button("Fly", views.flight.phase != FlightPhase::off, ImVec2(column, 0.0f))) {
+        toggle_flight_choice(state, views);
+    }
+    mark_explained(state.places, "view/fly", "view", "fly");
 
     // The space puts the shorter word in the middle: every letter has the same width.
     if (ImGui::Button("whole\n map", ImVec2(column, 0.0f))) {

@@ -145,8 +145,9 @@ bool has_own_detail(const lm::Picture& picture, const lm::WantedDetail& wanted) 
                                camera.exaggeration);
     lm::TileCache cache;
     const std::vector<lm::DetailFrame::Made> expected =
-        cache.fill(lm::detail_of(map), lm::detail_view(camera, lm::map_extent(map.elevation),
-                                                       lm::height_range(map.elevation)));
+        cache.fill(lm::detail_of(map),
+                   lm::detail_view(camera.camera, camera.viewport, camera.exaggeration,
+                                   lm::map_extent(map.elevation), lm::height_range(map.elevation)));
     REQUIRE(!expected.empty());
     return picture.detail && picture.detail->cache.size() == expected.size() &&
            std::ranges::equal(picture.detail->tiles, expected,

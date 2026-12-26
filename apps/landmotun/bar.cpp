@@ -178,7 +178,7 @@ void step_size_list(ControlsState& state) {
 }  // namespace
 
 void toggle_run(ControlsState& state) {
-    if (state.run.status.busy) {
+    if (state.run.status.busy || state.run.held) {
         return;
     }
     if (state.run.status.playing) {
@@ -209,7 +209,7 @@ void bar(ControlsState& state) {
                        window->WorkPos.y + window->WorkSize.y - place_gap()),
                 ImVec2(0.5f, 1.0f));
     const lm::SimStatus& status = state.run.status;
-    ImGui::BeginDisabled(status.busy);
+    ImGui::BeginDisabled(status.busy || state.run.held);
     // The buttons stand at the middle of the clock's height.
     const float top = ImGui::GetCursorPosY();
     ImGui::SetCursorPosY(top + 0.5f * (clock_height() - ImGui::GetFrameHeight()));

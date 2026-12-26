@@ -19,6 +19,7 @@ add_executable(lm_tests
     test_drainage.cpp
     test_evolution.cpp
     test_field2d.cpp
+    test_flight.cpp
     test_floors.cpp
     test_flow.cpp
     test_landslides.cpp
@@ -40,6 +41,7 @@ add_executable(lm_tests
     test_parallel.cpp
     test_path_complete.cpp
     test_pgm16.cpp
+    test_plane_shape.cpp
     test_png.cpp
     test_preview.cpp
     test_process_settings.cpp

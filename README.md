@@ -90,6 +90,7 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 | `V` | switch between 2D and 3D |
 | `N` | turn the 3D view north |
 | `Home` | show the whole map |
+| `F` | fly: click where to start |
 | `Ctrl+S` | save the world |
 | `F12` | save a picture without the controls |
 | `F1` | open or close the help |
@@ -99,6 +100,9 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 | 2D: drag, wheel | move, zoom |
 | 3D: drag, right drag, wheel | turn, move, zoom |
 | click | pin a spot and read its values |
+| in flight: `A`, `D` | roll left, right: a banked plane turns |
+| in flight: `W`, `S` | nose down, up |
+| in flight: `E`, `Q` | more, less motor |
 
 - `Space` works even when a button has the keyboard's focus. `Enter` presses that button.
 - `+` and `-` move by one place in the pace list.

@@ -226,7 +226,7 @@ lm::OffscreenImage draw_once(const SceneView& view, const lm::MapRenderer& map,
                              lm::TerrainRenderer& terrain, const lm::DetailSource* detail,
                              lm::DrawStats& stats) {
     return lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
-        stats = terrain.draw(map, view.camera, view.viewport, view.exaggeration, detail, view.look);
+        stats = terrain.draw(map, view.eye(), view.viewport, view.exaggeration, detail, view.look);
     });
 }
 
@@ -252,7 +252,7 @@ std::optional<lm::OffscreenImage> draw_settled(const SceneView& view,
 std::vector<lm::ChosenPatch> settled_patches(const SceneView& view, const lm::MapRenderer& map,
                                              const lm::DetailSource* detail) {
     const lm::MapExtent& extent = map.extent();
-    lm::LodView lod = lm::lod_view(view.camera, extent,
+    lm::LodView lod = lm::lod_view(view.eye(), extent,
                                    lm::drawn_heights(map, view.exaggeration), view.viewport);
     lod.floor_level = detail != nullptr ? lm::detail_finest_level(extent.dx) : 0;
     std::vector<lm::ChosenPatch> patches;
@@ -298,9 +298,7 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
                     SceneResult& result) {
     lm::TileCache cache;
     const std::vector<lm::DetailFrame::Made> tiles = cache.fill(
-        detail, lm::detail_view({.camera = view.camera,
-                                 .viewport = view.viewport,
-                                 .exaggeration = view.exaggeration},
+        detail, lm::detail_view(view.eye(), view.viewport, view.exaggeration,
                                 lm::map_extent(scene.z), lm::height_range(scene.z)));
     terrain.adopt(map, std::move(cache), tiles);
     lm::DrawStats stats;
