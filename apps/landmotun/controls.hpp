@@ -78,6 +78,7 @@ struct ControlsState {
     // What colour_group (colours.hpp) drew last: the button's name and the legend's values.
     std::string colour_shown;
     std::vector<std::string> legend_shown;
+    std::string sea_shown;       // the level that the bar drew last; empty: none
     lm::CellCard card_shown;     // what probe_card drew last
     std::string corner_text;     // what corner_button (look_panel.hpp) drew last
     bool hidden = false;         // H: all controls but the corner's text and a problem's message

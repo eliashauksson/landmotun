@@ -80,15 +80,18 @@ struct DetailView {
     LodView lod;  // its floor is not read
     MapExtent map;
     HeightRange elevations;  // of the map's ground, true metres
+    double sea_level_m = 0.0;  // of the map's sea, true metres
     double exaggeration = 1.0;
     mat4 view_projection;  // takes positions relative to anchor (core/view3d.hpp)
     CellIndex anchor_cell;
     vec3 anchor;  // its centre
 };
 
-// That picture of a map whose ground spans elevations (height_range). The renderer draws
+// That picture of a map whose ground spans elevations (height_range) and whose sea stands at
+// sea_m, the level of the source that the tiles are made from. The renderer draws
 // with it and the simulation's worker makes tiles for it, so both ask for the same ones.
-DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRange elevations);
+DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRange elevations,
+                       double sea_m);
 
 // The numbers of a frame.
 struct DetailStats {

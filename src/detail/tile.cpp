@@ -197,7 +197,7 @@ HeightRange level_bound_without_channels(const DetailSource& source, PatchId pat
             include(heights, cell.ground_m);
             include(second, cell.second_m);
             if (cell.water != 0.0) {
-                include(levels, drawn_level(cell.ground_m, cell.water));
+                include(levels, cell.level_m);
             }
         }
     }
@@ -230,11 +230,11 @@ HeightRange tile_level_bound(const DetailSource& source, PatchId patch) {
     return with_channels(level_bound_without_channels(source, patch), source, patch);
 }
 
-HeightRange map_level_bound(HeightRange elevations, double dx_m, int level) {
+HeightRange map_level_bound(HeightRange elevations, double dx_m, int level, double sea_m) {
     // A lake's surface is between the lowest and the highest ground, and the sea's is at
-    // sea level. A second height is between a cell's own and its water's level.
+    // sea_m. A second height is between a cell's own and its water's level.
     HeightRange levels = elevations;
-    include(levels, sea_level_m);
+    include(levels, sea_m);
     HeightRange ground = with_octaves(levels, dx_m, level);
     // What a channel brings the ground to is a bed or the base's height beside it, both between the
     // same levels, and the channel is cut below that.

@@ -231,9 +231,11 @@ void colour_button(ControlsState& state, lm::MapRenderer& renderer, bool flat) {
 
 lm::Legend shown_legend(const ControlsState& state, const lm::MapRenderer& renderer, bool flat) {
     const double dx = renderer.extent().dx;
+    const bool with_water = !flat || renderer.drawn_layers().water;
     return lm::legend_of(renderer.ground_colour(),
-                         {.heights_m = {renderer.min_elevation_m(), renderer.max_elevation_m()},
-                          .from_sea_level = !flat || renderer.drawn_layers().water,
+                         {.colours_from_m = with_water ? renderer.colours_from_m()
+                                                       : renderer.min_elevation_m(),
+                          .highest_m = renderer.max_elevation_m(),
                           .areas_m2 = {dx * dx, renderer.max_drainage_area_m2()},
                           .uplift_m_per_yr = state.map.world.forcing.uplift_m_per_yr});
 }

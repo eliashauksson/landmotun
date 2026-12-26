@@ -145,6 +145,11 @@ World generate_world(const Config& config);
 // the seed must be below 2^63, else std::invalid_argument.
 Snapshot to_snapshot(const World& world, std::string config_text);
 
+// The curve of the sea saved in a snapshot: its four scalars, or SeaCurve{} if it has none of
+// them. Throws std::invalid_argument for only some, for a fall of 0 and for values
+// check_sea_curve refuses.
+SeaCurve sea_of_snapshot(const Snapshot& snapshot);
+
 struct LoadedWorld {
     World world;
     // The snapshot held no forcing, so world.forcing is the fallback.
@@ -159,9 +164,8 @@ struct LoadedWorld {
 // are read if both are there, are left empty if neither is, and are std::invalid_argument for
 // one alone or for values check_floor_fields refuses; the rock layers are read if all their
 // names are there, are uniform rock if none is, and are std::invalid_argument for only some or for values check_geology refuses (or a
-// salt that is not a 32-bit integer); the sea's curve is read if its four scalars are there, is
-// SeaCurve{} if none is, and is std::invalid_argument for only some, for values
-// check_sea_curve refuses, for a fall of 0 and for a time below 0; other fields and scalars
+// salt that is not a 32-bit integer); the sea's curve is read as sea_of_snapshot does, and a
+// sea that moves with a time below 0 is std::invalid_argument too; other fields and scalars
 // are ignored.
 // config_text is not read.
 //
@@ -175,9 +179,5 @@ struct LoadedWorld {
 // below 2^31. A snapshot with neither gets seed 0 and seed_from_fallback; one
 // without the other, or another value, is std::invalid_argument.
 LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallback_forcing);
-
-// Throws std::runtime_error if the world's sea moves: until S63 everything that draws takes
-// the sea to be at 0. S63 removes this.
-void refuse_moving_sea(const World& world);
 
 }  // namespace lm

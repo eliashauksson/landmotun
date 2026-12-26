@@ -144,6 +144,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"Create asks too", &Smoke::check_new_map_asks},
         {"the card, the numbers and the bar", &Smoke::check_card_and_numbers},
         {"the page of worlds fits", &Smoke::check_worlds_page_fits},
+        {"the sea in the bar", &Smoke::check_sea_in_bar},
         {"a world without layers", &Smoke::check_world_without_layers},
         {"every key once", &Smoke::check_every_key},
     };

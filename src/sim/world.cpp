@@ -164,8 +164,18 @@ Geology read_geology(const Snapshot& snapshot) {
     return geology;
 }
 
-// The curve of the sea of a snapshot: all its scalars, or none.
-SeaCurve read_sea(const Snapshot& snapshot) {
+// The curve of a sea that moves, which older programs would run as a fixed one.
+void add_sea(Snapshot& snapshot, const SeaCurve& sea) {
+    snapshot.scalars.insert(snapshot.scalars.end(), {{sea_fall_name, sea.fall_m},
+                                                     {sea_fall_years_name, sea.fall_yr},
+                                                     {sea_rise_years_name, sea.rise_yr},
+                                                     {sea_high_years_name, sea.high_yr}});
+    snapshot.least_version = 3;
+}
+
+}  // namespace
+
+SeaCurve sea_of_snapshot(const Snapshot& snapshot) {
     SeaCurve sea;
     const std::pair<const char*, double*> scalars[] = {{sea_fall_name, &sea.fall_m},
                                                        {sea_fall_years_name, &sea.fall_yr},
@@ -182,19 +192,9 @@ SeaCurve read_sea(const Snapshot& snapshot) {
         throw std::invalid_argument(std::string("snapshot scalar '") + sea_fall_name +
                                     "' must be above 0: a fixed sea is saved without its curve");
     }
+    check_sea_curve(sea);
     return sea;
 }
-
-// The curve of a sea that moves, which older programs would run as a fixed one.
-void add_sea(Snapshot& snapshot, const SeaCurve& sea) {
-    snapshot.scalars.insert(snapshot.scalars.end(), {{sea_fall_name, sea.fall_m},
-                                                     {sea_fall_years_name, sea.fall_yr},
-                                                     {sea_rise_years_name, sea.rise_yr},
-                                                     {sea_high_years_name, sea.high_yr}});
-    snapshot.least_version = 3;
-}
-
-}  // namespace
 
 void check_floor_fields(const World& world) {
     const Field2D<double>& width = world.floor_width_m;
@@ -331,7 +331,7 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
     world.geology = read_geology(snapshot);
     check_geology(world.geology, world.bedrock);
     world.time_s = snapshot.time_s;
-    world.sea = read_sea(snapshot);
+    world.sea = sea_of_snapshot(snapshot);
     check_sea(world);
     const std::optional<std::uint64_t> seed = read_seed(snapshot);
     world.seed = seed.value_or(0);
@@ -358,14 +358,6 @@ World world_on_ground(const Config& config, Field2D<double> bedrock) {
 
 World generate_world(const Config& config) {
     return world_on_ground(config, generate_bedrock(config));
-}
-
-void refuse_moving_sea(const World& world) {
-    if (world.sea.moves()) {
-        throw std::runtime_error(
-            "This world's sea level changes over time. The program cannot draw it yet. You can "
-            "use lmcli run and info with this world.");
-    }
 }
 
 }  // namespace lm

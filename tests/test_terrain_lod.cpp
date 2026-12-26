@@ -169,7 +169,8 @@ struct Ground {
 
     lm::PatchVertex vertex(const lm::LodView& view, lm::PatchId patch, int column,
                            int row) const {
-        return lm::patch_vertex(z, water, sediment, gravel, view, patch, column, row);
+        return lm::patch_vertex(z, water, sediment, gravel, view, patch, column, row,
+                                0.0);
     }
 
     // The vertex of the fixed mesh with this stride, from the rules of core/view3d.hpp.
@@ -180,8 +181,8 @@ struct Ground {
         lm::PatchVertex v;
         v.cell = {static_cast<double>(i), static_cast<double>(j)};
         v.elevation_m = z(i, j);
-        v.level_m = lm::drawn_level(z(i, j), water(i, j));
-        v.water_depth_m = lm::vertex_water_depth(z, water, column, row, stride);
+        v.level_m = lm::drawn_level(z(i, j), water(i, j), 0.0);
+        v.water_depth_m = lm::vertex_water_depth(z, water, column, row, stride, 0.0);
         v.slope_x = -normal.x / normal.z;
         v.slope_y = -normal.y / normal.z;
         v.sand = std::min(sediment(i, j) / lm::sand_full_m, 1.0);
@@ -814,7 +815,7 @@ TEST_CASE("a culled patch has every vertex outside one clip plane") {
     constexpr double exaggeration = 2.0;
     const lm::MapExtent map = extent_of(300, 200);
     const Ground ground(map);
-    const lm::HeightRange drawn = lm::shown_heights({-100.0, 625.0}, exaggeration);
+    const lm::HeightRange drawn = lm::shown_heights({-100.0, 625.0}, exaggeration, 0.0);
     lm::Xoshiro256ss rng(5);
     std::size_t culled = 0;
     std::size_t kept = 0;

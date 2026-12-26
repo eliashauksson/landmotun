@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/sea_level.hpp"
 #include "core/units.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
@@ -87,7 +88,8 @@ void upload_map(lm::MapRenderer& renderer, const lm::MapData& map) {
     renderer.upload(map.elevation, map.water->fill, map.water->drainage.area_m2,
                     map.water->routing.receiver, map.world.uplift_factor, map.world.sediment,
                     lm::rock_k_factor(map.world.bedrock, map.world.geology),
-                    map.water->discharge_per_m2(), lm::cell_gravels(detail_of(map)));
+                    map.water->discharge_per_m2(), lm::cell_gravels(detail_of(map)),
+                    lm::lowest_sea_level(map.world.sea));
 }
 
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next) {

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <exception>
 #include <filesystem>
+#include <format>
 #include <iomanip>
 #include <iostream>
 #include <numbers>
@@ -16,6 +17,7 @@
 
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
+#include "core/number_text.hpp"
 #include "core/sea_level.hpp"
 #include "core/timer.hpp"
 #include "core/units.hpp"
@@ -332,17 +334,29 @@ std::string hex64(std::uint64_t value) {
     return out.str();
 }
 
+// "-60 m, falling for 40000 yr more", the level with one decimal at most.
+std::string sea_line(const lm::SeaCurve& sea, double time_s) {
+    const double level_m = std::round(10.0 * lm::sea_level_at(sea, time_s)) / 10.0;
+    const lm::SeaMoment moment = lm::sea_moment_at(sea, time_s);
+    return std::format("{} m, {} for {:.0f} yr more", lm::number_text(level_m),
+                       lm::sea_part_name(moment.part), std::round(moment.left_yr));
+}
+
 int cmd_info(const fs::path& path) {
     // Reading verifies every checksum; anything wrong throws.
     const lm::Snapshot s = lm::read_snapshot(path);
+    const lm::SeaCurve sea = lm::sea_of_snapshot(s);
 
     std::cout << "format version  " << s.format_version << '\n'
               << "written by      " << s.program_version << '\n'
               << "grid            " << s.nx << " x " << s.ny << ", dx " << s.dx_m << " m, map "
               << s.nx * s.dx_m / 1000.0 << " x " << s.ny * s.dx_m / 1000.0 << " km\n"
               << "origin          (" << s.origin_x_m << ", " << s.origin_y_m << ") m\n"
-              << "time            " << s.time_s << " s\n"
-              << "rng state      ";
+              << "time            " << s.time_s << " s\n";
+    if (sea.moves()) {
+        std::cout << "sea level       " << sea_line(sea, s.time_s) << '\n';
+    }
+    std::cout << "rng state      ";
     for (const std::uint64_t word : s.rng_state) {
         std::cout << ' ' << hex64(word);
     }

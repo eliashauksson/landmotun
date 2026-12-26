@@ -160,7 +160,8 @@ WorldPicture world_picture(const MapData& map, int most_pixels) {
         }
     });
     const Field2D<double> shade = hillshade(ground);
-    const double above_sea_m = *std::ranges::max_element(z.values()) - sea_level_m;
+    const double low_m = lowest_sea_level(map.world.sea);
+    const double span_m = *std::ranges::max_element(z.values()) - low_m;
     picture.rgb.reserve(3 * ground.size());
     for (int y = picture.height - 1; y >= 0; --y) {
         for (int x = 0; x < picture.width; ++x) {
@@ -170,9 +171,8 @@ WorldPicture world_picture(const MapData& map, int most_pixels) {
             } else if (block.drains_m2 >= river_m2) {
                 add_pixel(picture.rgb, river, 1.0);
             } else {
-                const double height_m = ground(x, y) - sea_level_m;
                 add_pixel(picture.rgb,
-                          ramp_colour(above_sea_m > 0.0 ? height_m / above_sea_m : 0.0),
+                          ramp_colour(span_m > 0.0 ? (ground(x, y) - low_m) / span_m : 0.0),
                           picture_light(shade(x, y)));
             }
         }

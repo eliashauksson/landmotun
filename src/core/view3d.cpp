@@ -114,17 +114,17 @@ vec2 mesh_slopes(const Field2D<double>& z, int i, int j, int stride) {
 
 double water_value(double lake_depth_m, bool sea) { return sea ? water_sea : lake_depth_m; }
 
-double drawn_level(double z_m, double water) {
-    return water < 0.0 ? sea_level_m : z_m + water;
+double drawn_level(double z_m, double water, double sea_m) {
+    return water < 0.0 ? sea_m : z_m + water;
 }
 
 double vertex_water_depth(const Field2D<double>& z, const Field2D<double>& water, int column,
-                          int row, int stride) {
+                          int row, int stride, double sea_m) {
     const int i = mesh_vertex_cell(column, z.nx(), stride);
     const int j = mesh_vertex_cell(row, z.ny(), stride);
     const double ground = z(i, j);
     if (water(i, j) != 0.0) {
-        return drawn_level(ground, water(i, j)) - ground;
+        return drawn_level(ground, water(i, j), sea_m) - ground;
     }
     double level = ground;
     for (int dr = -1; dr <= 1; ++dr) {
@@ -137,7 +137,7 @@ double vertex_water_depth(const Field2D<double>& z, const Field2D<double>& water
             // Only water pulls the level down: dry ground falling away, as
             // beyond a lake's rim, does not.
             if (water(ni, nj) != 0.0) {
-                level = std::min(level, drawn_level(z(ni, nj), water(ni, nj)));
+                level = std::min(level, drawn_level(z(ni, nj), water(ni, nj), sea_m));
             }
         }
     }
@@ -310,8 +310,8 @@ RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up) {
     return paint;
 }
 
-double shown_height(double z_m, double exaggeration) {
-    return std::max(z_m, sea_level_m) * exaggeration;
+double shown_height(double z_m, double exaggeration, double sea_m) {
+    return std::max(z_m, sea_m) * exaggeration;
 }
 
 HeightRange height_range(const Field2D<double>& z) {
@@ -319,9 +319,9 @@ HeightRange height_range(const Field2D<double>& z) {
     return {*low, *high};
 }
 
-HeightRange shown_heights(HeightRange elevations, double exaggeration) {
-    return {shown_height(elevations.min_m, exaggeration),
-            shown_height(elevations.max_m, exaggeration)};
+HeightRange shown_heights(HeightRange elevations, double exaggeration, double sea_m) {
+    return {shown_height(elevations.min_m, exaggeration, sea_m),
+            shown_height(elevations.max_m, exaggeration, sea_m)};
 }
 
 MapExtent shown_extent(const MapExtent& map) {

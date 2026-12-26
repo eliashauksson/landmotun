@@ -12,18 +12,24 @@ using Labels = std::vector<std::string>;
 }  // namespace
 
 TEST_CASE("the natural ground's legend has its heights in whole metres", "[session][legend]") {
-    lm::LegendInput input{.heights_m = {-300.0, 1234.6}, .from_sea_level = true};
+    lm::LegendInput input{.colours_from_m = 0.0, .highest_m = 1234.6};
     const lm::Legend legend = lm::legend_of(lm::GroundColour::natural, input);
     CHECK_FALSE(legend.two_kinds);
     CHECK(legend.labels == Labels{"0 m", "1,235 m"});
 
-    input.from_sea_level = false;
+    // The lowest ground, where 2D hides the water.
+    input.colours_from_m = -300.0;
     CHECK(lm::legend_of(lm::GroundColour::natural, input).labels == Labels{"-300 m", "1,235 m"});
-    input.heights_m.low = -0.3;
+    input.colours_from_m = -0.3;
     CHECK(lm::legend_of(lm::GroundColour::natural, input).labels.front() == "0 m");
 
+    // A sea that falls to -120 m.
+    input.colours_from_m = -120.0;
+    CHECK(lm::legend_of(lm::GroundColour::natural, input).labels ==
+          Labels{"-120 m", "1,235 m"});
+
     // A map under the sea.
-    input = {.heights_m = {-300.0, -50.0}, .from_sea_level = true};
+    input = {.colours_from_m = 0.0, .highest_m = -50.0};
     CHECK(lm::legend_of(lm::GroundColour::natural, input).labels == Labels{"0 m", "0 m"});
 }
 

@@ -203,7 +203,8 @@ void TerrainRenderer::adopt(const MapRenderer& map, TileCache&& filled,
 }
 
 HeightRange drawn_heights(const MapRenderer& map, double exaggeration) {
-    return shown_heights({map.min_elevation_m(), map.max_elevation_m()}, exaggeration);
+    return shown_heights({map.min_elevation_m(), map.max_elevation_m()}, exaggeration,
+                         map.sea_level_m());
 }
 
 DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camera,
@@ -226,7 +227,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
     const DetailView view =
         detail_view({.camera = camera, .viewport = viewport, .exaggeration = exaggeration},
-                    extent, {map.min_elevation_m(), map.max_elevation_m()});
+                    extent, {map.min_elevation_m(), map.max_elevation_m()}, map.sea_level_m());
     const vec3 anchor = view.anchor;
     const LodView& lod = view.lod;
     const auto mvp = to_float_array(view.view_projection);
@@ -273,9 +274,11 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const OrbitCamera& camer
                        static_cast<float>(lod.eye.y - anchor.y));
     glProgramUniform1f(program, uniform("u_lod_height"), static_cast<float>(lod.height_m));
     glProgramUniform1f(program, uniform("u_lod_range0"), static_cast<float>(lod.range0_m));
-    glProgramUniform1f(program, uniform("u_sea_level"), static_cast<float>(sea_level_m));
+    glProgramUniform1f(program, uniform("u_sea_level"), static_cast<float>(map.sea_level_m()));
+    glProgramUniform1f(program, uniform("u_ramp_low"),
+                       static_cast<float>(map.colours_from_m()));
     glProgramUniform1f(program, uniform("u_exaggeration"), static_cast<float>(exaggeration));
-    const double land_height = map.max_elevation_m() - sea_level_m;
+    const double land_height = map.max_elevation_m() - map.colours_from_m();
     glProgramUniform1f(program, uniform("u_inverse_land_height"),
                        land_height > 0.0 ? static_cast<float>(1.0 / land_height) : 0.0f);
     glProgramUniform1i(program, uniform("u_has_water"), map.water_texture() != 0 ? 1 : 0);

@@ -23,6 +23,8 @@ add_library(lm_session STATIC
     pace.hpp
     process_settings.cpp
     process_settings.hpp
+    sea_text.cpp
+    sea_text.hpp
     sim_thread.cpp
     sim_thread.hpp
     world_files.cpp

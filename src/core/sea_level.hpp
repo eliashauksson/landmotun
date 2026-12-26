@@ -3,9 +3,10 @@
 namespace lm {
 
 // The height that the sea stands at when it does not move, and the highest that it
-// reaches when it does: metres. The starting ground is made with it (sim/uplift.cpp),
-// and until S63 everything that draws takes it for the sea's level. A step, and all
-// that asks which cells are sea, takes the level of the moment: sea_level_at.
+// reaches when it does: metres. Heights are counted from it. Only the starting ground is
+// made with it (sim/uplift.cpp). A step, and all that asks which cells are sea, takes the
+// level of the moment, sea_level_at, and all that draws takes the one that the map's water was
+// found with, DepressionFill::sea_level_m.
 inline constexpr double sea_level_m = 0.0;
 
 // The curve of the sea, [sea] of a config and part of a world (sim/world.hpp).
@@ -37,6 +38,22 @@ struct SeaCurve {
 // THE CURVE, metres. The curve must pass check_sea_curve, and time_s must not be
 // negative if it moves.
 double sea_level_at(const SeaCurve& curve, double time_s);
+
+// The lowest level that the sea reaches, metres: 0.0 - fall_m, so 0 and not -0 for a fixed sea.
+double lowest_sea_level(const SeaCurve& curve);
+
+enum class SeaPart { falling, rising, high };
+const char* sea_part_name(SeaPart part);  // "falling", "rising", "high"
+
+// What the sea does at a time, and for how many years more. With t of THE CURVE: falling while
+// t < fall_yr, rising while t < fall_yr + rise_yr, else high; at a corner the part that begins.
+struct SeaMoment {
+    SeaPart part;
+    double left_yr;
+};
+
+// The curve must move and pass check_sea_curve, and time_s must not be negative.
+SeaMoment sea_moment_at(const SeaCurve& curve, double time_s);
 
 // Throws std::invalid_argument for a number that is negative or not finite, and, if the
 // curve moves, for a fall or a rise of length 0. SeaCurve{} passes.

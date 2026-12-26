@@ -17,8 +17,8 @@
 // painted, is RIVERS in src/core/view3d.hpp (river_link_byte, river_piece and river_paint);
 // change both together. The 2D view (shaders/map.frag) colours whole cells instead.
 //
-// Land is coloured by true elevation, from sea level to the map's highest
-// point, with steep ground turning to bare rock and ground under sediment to
+// Land is coloured by true elevation, from the lowest level that the sea reaches to the map's
+// highest point, with steep ground turning to bare rock and ground under sediment to
 // sand, with pale gravel over both on the valley floors (SEDIMENT TINT and GRAVEL TINT in
 // src/core/view3d.hpp). The light is the 2D
 // hillshade's sun, as Lambert plus ambient; there are no cast shadows.
@@ -52,8 +52,9 @@ uniform float u_dx;                   // cell size, metres
 
 uniform vec3 u_sun;                   // unit vector towards the sun: east, north, up
 uniform float u_sea_level;            // metres
+uniform float u_ramp_low;             // metres: where the heights' colours start
 uniform float u_exaggeration;         // drawn height / true height
-uniform float u_inverse_land_height;  // 1 / (highest - sea level), or 0 if no land
+uniform float u_inverse_land_height;  // 1 / (highest - u_ramp_low), or 0 if not above 0
 uniform vec3 u_eye;                   // as drawn, relative to the anchor
 uniform float u_haze_distance;        // metres, along level ground at sea level
 uniform float u_haze_scale_height;    // metres over which the air thins by 1/e
@@ -111,7 +112,7 @@ uniform vec3 u_river_small_colour;
 uniform vec3 u_river_large_colour;
 
 // The 2D map's colour stops, as in src/core/colour_scales.hpp and shaders/map.frag, here
-// from sea level to the map's highest point. Change all three together.
+// from u_ramp_low to the map's highest point. Change all three together.
 const vec3 ramp[6] = vec3[6](
     vec3(0.20, 0.38, 0.24),   // dark green
     vec3(0.45, 0.60, 0.31),   // green
@@ -277,9 +278,10 @@ float lit(vec3 normal) {
     return u_ambient + (1.0 - u_ambient) * max(dot(normal, u_sun), 0.0);
 }
 
-// The share of the colour replaced by haze, between the eye and this fragment.
+// The share of the colour replaced by haze, between the eye and this fragment. The air thins
+// with the height over the drawn sea.
 float haze_amount() {
-    float low = min(u_eye.z, v_position.z);
+    float low = min(u_eye.z, v_position.z) - u_sea_level * u_exaggeration;
     float x = abs(u_eye.z - v_position.z) / u_haze_scale_height;
     // (1 - exp(-x)) / x loses its precision in float near 0.
     float mean = x > 1e-3 ? (1.0 - exp(-x)) / x : 1.0 - 0.5 * x;
@@ -335,7 +337,7 @@ void main() {
             // How steep the ground really is, whatever the exaggeration.
             float cos_slope = inversesqrt(dot(v_slope, v_slope) + 1.0);
             float bare = 1.0 - smoothstep(u_all_rock_cos, u_rock_starts_cos, cos_slope);
-            float t = (v_elevation - u_sea_level) * u_inverse_land_height;
+            float t = (v_elevation - u_ramp_low) * u_inverse_land_height;
             albedo = mix(mix(ramp_colour(t), ramp[4], bare), u_sand_colour, v_sand);
             albedo = mix(albedo, u_gravel_colour, v_gravel);
         }

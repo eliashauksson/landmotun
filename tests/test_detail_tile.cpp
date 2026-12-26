@@ -23,6 +23,7 @@
 #include "detail/tile.hpp"
 #include "detail_maps.hpp"
 #include "detail_rivers.hpp"
+#include "detail_shores.hpp"
 #include "io/heights.hpp"
 #include "io/snapshot.hpp"
 #include "patch_edges.hpp"
@@ -80,7 +81,7 @@ struct Drawn {
     lm::PatchVertex operator()(lm::PatchId patch, int column, int row) const {
         if (patch.level >= 0) {
             return lm::patch_vertex(map.ground, water, map.world.sediment, gravel, view, patch,
-                                    column, row);
+                                    column, row, map.fill.sea_level_m);
         }
         const auto bits = coarser.find(patch);
         return lm::tile_vertex(tiles.at({patch.level, patch.x, patch.y}), view, extent,
@@ -100,6 +101,8 @@ std::vector<DetailMap> maps() {
     for (RiverMap& one : channel_and_floor_maps()) {
         all.push_back(std::move(one.map));
     }
+    all.push_back(moved(wet_map(24, 24, 100.0), -60.0));  // with a low sea
+    all.push_back(moved(delta_front_map(25.0, 55.0), -60.0));
     return all;
 }
 
@@ -259,7 +262,7 @@ TEST_CASE("above level -1 comes level 0's vertex", "[detail][tile]") {
                     }
                     const lm::PatchVertex cell = lm::patch_vertex(
                         map.ground, water, map.world.sediment, gravel, still, {0, 0, 0}, i / 2,
-                        j / 2);
+                        j / 2, map.fill.sea_level_m);
                     REQUIRE(same_values(vertex(tile, column, row).next,
                                         {cell.elevation_m, cell.level_m, cell.water_depth_m,
                                          cell.sand, cell.gravel, cell.slope_x, cell.slope_y}));
@@ -572,13 +575,87 @@ TEST_CASE("a tile culled by its range or its bound has every vertex outside one 
     CHECK(kept > 100);
 }
 
+TEST_CASE("the map's bound moves with the ground and the sea", "[detail][tile]") {
+    for (const double dx_m : {12.5, 100.0, 200.0}) {
+        for (int level = -1; level >= lm::detail_finest_level(dx_m); --level) {
+            CAPTURE(dx_m, level);
+            const lm::HeightRange low = lm::map_level_bound({-300.0, -100.0}, dx_m, level, -60.0);
+            const lm::HeightRange high = lm::map_level_bound({-240.0, -40.0}, dx_m, level, 0.0);
+            CHECK_THAT(low.min_m, WithinAbs(high.min_m - 60.0, 1e-9));
+            CHECK_THAT(low.max_m, WithinAbs(high.max_m - 60.0, 1e-9));
+        }
+    }
+}
+
+TEST_CASE("the finer ground is the same with the ground and the sea 60 m lower",
+          "[detail][tile]") {
+    std::vector<DetailMap> all = shore_maps();
+    all.push_back(gorge_map());
+    all.push_back(outlet_map());
+    all.push_back(mouth_map());
+    all.push_back(steep_coast_map());
+    all.push_back(wide_river_map());
+    // Those of the list that are moved ones themselves.
+    std::erase_if(all, [](const DetailMap& map) { return map.fill.sea_level_m != 0.0; });
+    REQUIRE(all.size() == 15);
+    lm::Xoshiro256ss rng(63);
+    for (std::size_t n = 0; n < all.size(); ++n) {
+        const DetailMap& map = all[n];
+        const DetailMap low = moved(map, -60.0);
+        const lm::DetailSource source = map.source();
+        const lm::DetailSource low_source = low.source();
+        const int finest = lm::detail_finest_level(map.ground.dx());
+        // No difference in metres or a slope over 1e-9, and none that is not a number.
+        const auto same = [](const lm::TileValues& a, const lm::TileValues& b) {
+            const auto close = [](double x, double y) { return std::abs(x - y) <= 1e-9; };
+            return close(b.ground_m + 60.0, a.ground_m) && close(b.level_m + 60.0, a.level_m) &&
+                   close(b.water_depth_m, a.water_depth_m) && close(b.slope_x, a.slope_x) &&
+                   close(b.slope_y, a.slope_y) && a.sand == b.sand && a.gravel == b.gravel;
+        };
+        for (const int level : {-1, -3, finest}) {
+            CAPTURE(n, level);
+            std::size_t others = 0;
+            for (const lm::PatchId patch : some_patches(map, level)) {
+                const lm::Tile tile = lm::make_tile(source, patch);
+                const lm::Tile low_tile = lm::make_tile(low_source, patch);
+                for (int row = 0; row <= patch_quads; ++row) {
+                    for (int column = 0; column <= patch_quads; ++column) {
+                        const lm::TileVertex& a = vertex(tile, column, row);
+                        const lm::TileVertex& b = vertex(low_tile, column, row);
+                        others += same(a.own, b.own) ? 0u : 1u;
+                        // Only every second vertex has a next level's.
+                        if (held(patch.x, column, map.ground.nx(), level) % 2 == 0 &&
+                            held(patch.y, row, map.ground.ny(), level) % 2 == 0) {
+                            others += same(a.next, b.next) ? 0u : 1u;
+                        }
+                    }
+                }
+            }
+            CHECK(others == 0);
+        }
+        const lm::MapExtent extent = map.extent();
+        std::size_t others_at = 0;
+        for (int k = 0; k < 200; ++k) {
+            const lm::WorldPoint place = lm::cell_place(extent, random_place(map, rng));
+            for (const int level : {0, finest}) {
+                const double difference = lm::drawn_level_at(low_source, level, place) + 60.0 -
+                                          lm::drawn_level_at(source, level, place);
+                others_at += std::abs(difference) <= 1e-9 ? 0u : 1u;
+            }
+        }
+        CAPTURE(n);
+        CHECK(others_at == 0);
+    }
+}
+
 TEST_CASE("the map's bound holds every tile's bound", "[detail][tile]") {
     for (const DetailMap& map : bound_maps()) {
         const auto [low, high] =
             std::minmax_element(map.ground.values().begin(), map.ground.values().end());
         const double dx_m = map.ground.dx();
         for (int level = -1; level >= lm::detail_finest_level(dx_m); --level) {
-            const lm::HeightRange of_map = lm::map_level_bound({*low, *high}, dx_m, level);
+            const lm::HeightRange of_map = lm::map_level_bound(
+                {*low, *high}, dx_m, level, map.fill.sea_level_m);
             for (const lm::PatchId patch : some_patches(map, level)) {
                 const lm::HeightRange bound = lm::tile_level_bound(map.source(), patch);
                 REQUIRE(of_map.min_m <= bound.min_m);

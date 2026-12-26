@@ -70,7 +70,7 @@ HeightRange level_bound_without_channels(const DetailSource& source, PatchId pat
 HeightRange with_channels(HeightRange bound, const DetailSource& source, PatchId patch);
 
 // A range that holds that bound for every patch of this level or a coarser one, on a map
-// of cells dx_m wide whose ground spans elevations.
-HeightRange map_level_bound(HeightRange elevations, double dx_m, int level);
+// of cells dx_m wide whose ground spans elevations and whose sea stands at sea_m.
+HeightRange map_level_bound(HeightRange elevations, double dx_m, int level, double sea_m);
 
 }  // namespace lm

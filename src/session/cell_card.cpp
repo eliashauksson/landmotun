@@ -8,7 +8,6 @@
 #include <utility>
 
 #include "core/number_text.hpp"
-#include "core/sea_level.hpp"
 #include "io/toml_write.hpp"
 #include "sim/flow.hpp"
 #include "sim/geology.hpp"
@@ -51,17 +50,19 @@ bool in_hard_rock(const World& world, std::size_t k) {
     return is_hard_rock(rock_k_factor_at(world.bedrock, world.geology, k));
 }
 
-std::string title(const MapData& map, CellIndex cell) {
-    const double z = map.elevation.at(cell.i, cell.j);
-    const double lake_m = map.water->fill.lake_depth.at(cell.i, cell.j);
-    if (map.water->fill.sea.at(cell.i, cell.j) != 0) {
-        return "sea, " + metres(sea_level_m - z) + " m deep";
+std::string height_text(double z_m) {
+    const std::string size = metres(std::abs(z_m));
+    return z_m < 0.0 && size != "0.0" ? "-" + size : size;  // no "-0.0"
+}
+
+std::string title(double z, bool sea, double sea_m, double lake_m) {
+    if (sea) {
+        return "sea, " + metres(sea_m - z) + " m deep";
     }
     if (lake_m > 0.0) {
         return "lake, " + metres(lake_m) + " m deep";
     }
-    return z < sea_level_m ? metres(sea_level_m - z) + " m below the sea, dry"
-                           : metres(z) + " m high";
+    return z < sea_m ? metres(sea_m - z) + " m below the sea, dry" : height_text(z) + " m high";
 }
 
 std::string water_text(double discharge_m3_s) {
@@ -75,10 +76,17 @@ CellCard cell_card(const MapData& map, CellIndex cell, WorldPoint spot) {
     const auto [i, j] = cell;
     const World& world = map.world;
     const std::size_t k = map.elevation.index(i, j);
-    CellCard card{.title = title(map, cell), .rows = {}};
+    const double z = map.elevation.at(i, j);
+    const bool sea = map.water->fill.sea.at(i, j) != 0;
+    const double sea_m = map.water->fill.sea_level_m;
+    const double lake_m = map.water->fill.lake_depth.at(i, j);
+    CellCard card{.title = title(z, sea, sea_m, lake_m), .rows = {}};
     const auto row = [&card](const char* what, std::string value) {
         card.rows.push_back({what, std::move(value)});
     };
+    if (world.sea.moves() && !sea && !(lake_m > 0.0) && z >= sea_m) {
+        row("over the sea", metres(z - sea_m) + " m");
+    }
     const double sediment = world.sediment.at(i, j);
     row("ground", sediment < bare_below_m ? "bare rock" : metres(sediment) + " m of sediment");
     if (!world.geology.uniform()) {
@@ -87,7 +95,6 @@ CellCard cell_card(const MapData& map, CellIndex cell, WorldPoint spot) {
     row("drains", with_two_digits(map.water->drainage.area_m2.at(i, j) / 1e6) + " km²");
     row("water", water_text(map.water->drainage.discharge_m3_s.at(i, j)));
     const FlowDirection flow = flow_direction(map.water->routing.receiver, i, j);
-    const bool sea = map.water->fill.sea.at(i, j) != 0;
     row("flows", flow != FlowDirection::none ? std::string("to the ") + flow_direction_name(flow)
                  : sea                       ? "ends in the sea"
                                              : "leaves the map");

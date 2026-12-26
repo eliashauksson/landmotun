@@ -2,7 +2,7 @@
 // shaders/map.frag. At one cell per pixel or closer, each pixel shows its
 // cell's colour, which with water and drainage off matches the CPU preview
 // colour.png (io/preview.hpp). With water shown, the height colours start at
-// sea level instead of at the lowest ground.
+// the height given to upload() instead of at the lowest ground.
 // Zoomed out further, each pixel shows an average of the nearby cells'
 // colours, taken from downscaled copies of the coloured map (mipmaps). Without
 // that, panning changes which single cell a pixel picks, and the map shimmers.
@@ -111,11 +111,14 @@ public:
     // world's rain (DISCHARGE in sim/drainage.hpp), m^3/s: finite and not negative, else
     // std::invalid_argument. gravel is every cell's share of the gravel tint, 0 to 1
     // (cell_gravels, detail/channels.hpp), on the same grid, or empty for none.
+    // colours_from_m is the height that the heights' colours start at, in 3D and where 2D
+    // shows water: finite, lowest_sea_level of the world (core/sea_level.hpp), so that a
+    // place keeps its colour while the sea moves.
     void upload(const Field2D<double>& z, const DepressionFill& fill,
                 const Field2D<double>& drainage_area_m2,
                 const Field2D<std::uint32_t>& receiver, const Field2D<double>& uplift_factor,
                 const Field2D<double>& sediment, const Field2D<double>& k_factor,
-                double discharge_per_m2, const Field2D<double>& gravel);
+                double discharge_per_m2, const Field2D<double>& gravel, double colours_from_m);
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return water_texture_ != 0; }
@@ -155,6 +158,9 @@ public:
     const MapExtent& extent() const { return extent_; }
     double min_elevation_m() const { return z_min_; }
     double max_elevation_m() const { return z_max_; }
+    // The level of its sea, fill's, and the height its heights' colours start at.
+    double sea_level_m() const { return sea_level_m_; }
+    double colours_from_m() const { return colours_from_m_; }
 
     // Grows with every upload(), so that others can tell that the map has changed. 0
     // before the first.
@@ -207,6 +213,7 @@ private:
         double z_min = 0.0;
         double z_max = 0.0;
         double area_max = 0.0;  // largest drainage area, m^2
+        double colours_from = 0.0;  // colours_from_m of upload()
     };
 
     static unsigned ground_texture(const Source& source, GroundColour ground);
@@ -246,6 +253,8 @@ private:
     double z_min_ = 0.0;
     double z_max_ = 0.0;
     double area_max_ = 0.0;
+    double sea_level_m_ = 0.0;
+    double colours_from_m_ = 0.0;
     double discharge_per_m2_ = 0.0;
     std::uint64_t generation_ = 0;
 };

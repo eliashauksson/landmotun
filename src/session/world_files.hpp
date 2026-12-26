@@ -58,8 +58,9 @@ struct WorldPicture {
 //   water (sea or a lake that is drawn, core/view3d.hpp) if more than half of its cells are;
 //   else a river if one of its dry cells drains at least 1 km2 and at least the area of 100 blocks,
 //   so that a wide map is not all rivers;
-//   else land: the height of its south-west cell on ramp_colour, from sea level to the map's
-//   highest cell, in THE LIGHT ON A SMALL PICTURE (map_preview.hpp).
+//   else land: the height of its south-west cell on ramp_colour, from the lowest level that the
+//   world's sea reaches (lowest_sea_level) to the map's highest cell, in THE LIGHT ON A SMALL
+//   PICTURE (map_preview.hpp).
 WorldPicture world_picture(const MapData& map, int most_pixels = 256);
 
 // Writes folder/name.lmsnap, or name-2.lmsnap and so on if that or its picture's file exists,
