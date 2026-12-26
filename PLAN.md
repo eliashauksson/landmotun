@@ -76,7 +76,8 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-26 | **The climate follows the sea-level cycle, as M6's last step,** with settings for the cooling and for the rain, and it can be switched off | Chosen by the user as recommended (`docs/research/climate.md`, sections 5 and 8). Everything before it is built and checked with a steady climate, so that the rain shadow and the ice ages can be told apart. A falling sea makes rivers cut faster and a drier climate slower, so M4f's checks are measured again with the cycle on |
 | 2026-12-26 | **What M6 must pass:** rain on a ridge with a known answer; rain over real mountains against rain gauges; the same hills under opposite winds, where more rain must give gentler rivers. This replaces "rain shadows visibly reshape valleys" | Chosen by the user as recommended (`docs/research/climate.md`, sections 6.3, 7 and 8). In the trials the valleys look nearly the same from above. The even share is fitted to Puerto Rico's gauges, so the test takes other places: Oregon (weak shadow) and Santa Lucia, California (strong). The limits come from new trials with the choices above |
 | 2026-12-26 | **M4f gets a seventh step, S63a, for the coast of plains that sink** (`IMPLEMENTATION.md`), before S64 switches the sinking on | On S61's world the user found the coast a bit weird. It has 39 small ponds for every 100 km of coast, 2 without sinking, and trial worlds with a changing sea still have 13 to 36 at high sea. Not chosen: working on it inside S61, since a rule for how rivers leave their sediment is a step of its own, and leaving it as a known limit |
-| 2026-12-26 | **M11, moving weather and clouds, is planned** and no longer an optional step | Decided by the user. It keeps its row in §4: check, rough size and what it depends on. It has no place in the order yet, and its method (§3.5) is chosen in its own plan session. The risk stays: believable moving storms are much harder than believable climate (§5), so M6 comes first |
+| 2026-12-26 | **M11, moving weather and clouds, is planned** and no longer an optional step | Decided by the user. It keeps its row in §4: check, rough size and what it depends on. It comes after the planet (M10b, next entry), and its method (§3.5) is chosen in its own plan session. The risk stays: believable moving storms are much harder than believable climate (§5), so M6 comes first |
+| 2026-12-26 | **The planet becomes a milestone, M10b,** after glaciers (M7b) and before moving weather (M11). It is a coarse globe above the flat maps; the maps themselves do not become a sphere | Wished by the user (first 2026-12-13, §4.1), placed as Claude recommended. After M7b, since a planet needs rock kinds, climate and glaciers, which are easier to build and check on a flat map. Before M11, since most weather on a small map comes from outside, and a globe can supply it. M8, M9 and M10 can come before or after it. Not a sphere throughout: 4096² cells spread over an Earth-sized planet are about 5.5 km wide, too coarse for our hillslopes and valley floors, and routing and erosion assume square cells on a flat grid. It starts with a research step. Open: the grid on the sphere, the planet's size, and how regions pass water and sediment to each other and to the globe, which reopens D1 (no nested grids) |
 
 ---
 
@@ -575,7 +576,8 @@ The order follows the decision log: regional first, terrain before general engin
 | **M8** | **Live water** in a local window of a large map, or on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1); M4d's finer ground |
 | **M9** | **Local erosion and wandering rivers:** sediment transport and bank erosion with live water, at the local scale; braiding and avulsion where water is resolved | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8; M4c's centreline |
 | **M10** | **Coasts:** wave exposure, cliff retreat, longshore transport | Headlands retreat and beaches form; one-line test passes | 8–15 | D11; regional or local variant |
-| **M11** | **Dynamic weather and clouds** (planned since 2026-12-26, optional before; no place in the order yet) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8 |
+| **M10b** | **Planet:** a coarse globe above the flat maps, with continents, plate movement, sea level and climate by latitude; a detailed region stays a flat map and takes its start from the globe | Not set; written in its plan session, after a research step | not estimated | the rock kinds milestone, M6, M7b; D1 looked at again |
+| **M11** | **Dynamic weather and clouds** (planned since 2026-12-26, optional before; after M10b) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8, M10b |
 | **M12+** | Biomes, vegetation, wildlife | — | open | — |
 
 Flexibility:
@@ -593,7 +595,7 @@ Flexibility:
 
 ### 4.1 Big picture (long term)
 
-Wished by the user (2026-12-13). A direction, not a milestone: nothing here has steps, and nothing is built for it ahead of time.
+Wished by the user (2026-12-13). A direction: nothing here has steps, and nothing is built for it ahead of time. Its globe is a milestone since 2026-12-26 (M10b).
 
 **Goal.** Look at a whole planet and zoom fluently down to a patch of about 100 × 100 m with simulated water, vegetation and animals. A time control goes from 1× (real time) to many thousands of years a step. Zoom and time speed are chosen independently.
 
@@ -611,7 +613,7 @@ Wished by the user (2026-12-13). A direction, not a milestone: nothing here has 
 - Planet: a coarse globe (grid on a sphere, continents, climate by latitude). Regions and patches take their starting state from the level above. An Earth-sized planet cannot be simulated everywhere at fine cells (about 510 million 1 km cells); a smaller planet is one way out.
 - Biomes follow from temperature and precipitation (§3.7), not painted areas: rainforest, desert, snow and ice.
 
-**Partly or not in the milestones yet:** the planet, plate tectonics, animals and the two-way switch between individuals and statistics. Also sand dunes (wind moving sand), and lakes that never overflow with their salt flats (evaporation; Fill–Spill–Merge).
+**Partly or not in the milestones yet:** animals and the two-way switch between individuals and statistics. Also sand dunes (wind moving sand), and lakes that never overflow with their salt flats (evaporation; Fill–Spill–Merge).
 
 **Open, to decide when the work is close:**
 - Do local changes persist, such as a dam after 1000 years, and do they reach the coarser levels?
