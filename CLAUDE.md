@@ -50,7 +50,7 @@ If a script fails later (expiry, exhausted quota), do the same.
 ## This project
 
 - **Build and test:** `cmake --preset debug && cmake --build --preset debug && ctest --preset debug --output-on-failure` (sanitizers)
-- **Other presets:** `release` and `tsan`, built and tested in full, one after the other, and again after fixes to the code
+- **Other presets:** `release` and `tsan`, built and tested in full, side by side, and again after fixes to the code
 - **Stop hook's log:** `build/debug/claude-stop-hook.log`
 - **Program code:** `src apps shaders tools`
 - **Reviewed at `high`:** numerics: fill, routing, drainage, erosion, diffusion, time stepping, ledger
