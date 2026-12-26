@@ -37,7 +37,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 **The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S49c, S50 and S51 wait, and the detail is not frozen.
 
-**How a step runs** is in `CLAUDE.md` and the skills in `.claude/skills/` since 2026-12-25; `development-workflow.md` has the reasons. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it.
+**How a step runs** is in `CLAUDE.md` and the skills in `.claude/skills/` since 2026-12-25; `development-workflow.md` has the reasons. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it. The same holds for the branch guard on branches cut before it was merged, S63's and S49c's among them.
 
 ## Done
 
