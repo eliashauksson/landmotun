@@ -1569,7 +1569,7 @@ Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed w
 1. **Rivers that build valley floors and plains:** M4e, drafted 2026-12-21. M4c (meanders) waits on rivers that merge, which it did not give.
 2. **Ground that sinks, and a sea level that changes:** M4f, drafted 2026-12-25. **S47a** (braided gravel beds) comes right after it (the user, 2026-12-25).
 3. **More kinds of rock, faults and granite bodies** (asked 2026-12-19). What it must do was settled with the user on 2026-12-26 (`PLAN.md`, decision log), and `docs/research/rock-kinds.md` has the research, a proposal and five tests to run first. `STATUS.md`, Open questions, says what is not decided. It was to be M4d steps between S47 and S47b.
-4. **Climate, then snow and glaciers:** M6, M7 and M7b, as `PLAN.md` §4 has them.
+4. **Climate, then snow and glaciers:** M6, M7 and M7b, as `PLAN.md` §4 has them. `docs/research/climate.md` (2026-12-26) has the research and trials for M6 and the decisions it needs; no check or steps yet.
 
 M5 (the sandbox) and G1 are not placed in this order. The UI refactor below ran beside it and is done.
 
