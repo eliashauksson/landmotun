@@ -1272,6 +1272,7 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Size:** 2,345 lines of program code added, 1,939 removed, more than half of both in the window checks, 194 lines of tests. All eight steps together: 13,211 added, 2,283 removed, 2,299 lines of tests. No function over 60 lines in the app but the plain list of the window checks; `settings_help.cpp` has 603 lines, nearly all texts.
   - Models: plan Opus 5.6, executor Opus 5.6/medium, reviewer Opus 5.6/high
   - Time, estimated / actual: building 35 / about 25 min, texts, pictures and clean-up 45 / about 50 min, checks 60 / about 55 min
+  - **Merged** 2026-12-26, all eight steps at once, after `main` (S59, M4f's draft, S60, one heavy job at a time) had been taken into the branch. Six files conflicted, one of them code: S59 had moved `settings_from_snapshot` out of `config.cpp`, and the refactor's new words went along. The merged version passed from a clean checkout: 856 tests in all three presets, no warnings in our code, no data races; `--smoke` with 101 checks in `debug` and `release`; `--check-shading`.
   - Review rounds before approval: 1
   - Plan changes while building: small ones, none to a rule (Execute notes).
   - Fixes needed after merge (filled in later):
