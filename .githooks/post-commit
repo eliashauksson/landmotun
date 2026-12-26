@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Pushes the branch to origin after every commit, as a backup of work that is not
+# merged yet. Never main, which is pushed once a merge is approved, and nothing on
+# a detached checkout. The commit stays whatever happens here: a push that fails
+# says so, and the next commit tries again with everything that is missing.
+#
+# - Without -u: with an upstream, "git branch -d" compares with GitHub's copy and
+#   deletes a branch that is not merged into main.
+# - Without force: after an amend or a rebase of pushed commits it is refused.
+# - git runs this for no merge without conflicts: the next commit pushes that too.
+#
+# Switched on with .githooks/pre-commit. Test: tools/post-commit-test.sh
+branch=$(git symbolic-ref -q --short HEAD) || exit 0
+[ "$branch" != main ] || exit 0
+
+if ! message=$(GIT_TERMINAL_PROMPT=0 timeout 30 git push origin "HEAD:refs/heads/$branch" 2>&1); then
+    echo "Not pushed: the commit on $branch is only on this computer. The next commit tries again."
+    echo "If you amended or rebased pushed commits, keep the version here with: git fetch origin && git merge --no-edit -s ours origin/$branch"
+    echo "$message"
+fi
+exit 0
