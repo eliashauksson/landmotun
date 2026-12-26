@@ -57,7 +57,7 @@ E1 and M0 to M4b are complete, M4d in part (S45 to S47c). `HISTORY.md` has every
 
 ## Not yet checked
 
-- S49c: the flight on another graphics card or screen, with a sea that moves (tests and the picture check cover it, nobody has flown there), and without room for finer ground on the GPU (a check, not a flight). The user has not flown over a 4096² world.
+- S49c: the flight on another graphics card or screen, with a sea that moves (tests and the picture check cover it, nobody has flown there), and without room for finer ground on the GPU (a check, not a flight). The user has not flown over a 4096² world. The pause while the window has no focus, and a page or a new map that ends a flight, have no check of their own.
 - S63: nobody has watched a moving coast from low down with finer ground; the user's run (2026-12-26, judged right) drew none. The user did not say whether they saw a full cycle in both 2D and 3D. The frame times are from before the clean-up of the code.
 - UI 1 to UI 8: the user ran the whole app and approved it (2026-12-26), without a word on single points. Open is the drainage area in 3D from afar on a 4096 x 4096 map, which is fine speckle and may flicker while the view turns.
 - UI 1 to UI 8, not tried: a display with a scale other than 1, and a keyboard layout other than this laptop's.
@@ -246,7 +246,7 @@ The scripts, runs, pictures, the four agents' notes and the source texts of M4e'
 
 ## Open questions
 
-- S49c, long functions for the next buffer step, longer by one line and long before: `run` in `main.cpp` (61) and `Reference::Reference` (81). New over 600 lines: `smoke_flight_checks.cpp` (621, one check after the other) and `view3d.hpp` (605). Longer: `shading_scenes.cpp` (647), `view3d.cpp` (640), `shading_reference.cpp` (627), `settings_help.cpp` (662).
+- S49c, long functions for the next buffer step, longer by one line and long before: `run` in `main.cpp` (61) and `Reference::Reference` (81). New over 600 lines: `smoke_flight_checks.cpp` (624, one check after the other) and `view3d.hpp` (605). Longer: `shading_scenes.cpp` (647), `view3d.cpp` (640), `shading_reference.cpp` (627), `settings_help.cpp` (662).
 - S63, long functions for the next buffer step: `Smoke::check_sea_in_bar` is new over 60 lines (83, one phase after the other). Longer and long before: `check_layers` (82, 14 more), `MapRenderer::upload` (132, 6 more), `Reference::shade` (200) and `TerrainRenderer::draw` (158), 2 more each, `Reference::Reference` (80) and `Smoke::entries` (107), 1 more each. New over 600 lines: `shading_scenes.cpp` (620) and `src/detail/ground.cpp` (604).
 - S62, long functions for the next buffer step, longer by up to 10 lines and long before: `parse_stored_config` (84), `parse_config` (108), `format_config` (93), `write_snapshot` (86), `read_snapshot` (107), `prepare_step` (75), in Python `check_routing.py`'s `main` (98), `check_coasts` (80), `read_case` (100), `one_step` (119). `src/io/settings_help.cpp` has 648 lines, nearly all texts.
 - UI refactor, long on purpose or for the next buffer step: `Reference::shade` 196 lines, the whole of `terrain.frag`'s `main` in C++ with the same marks, so that the two can be read side by side (`shading_reference.cpp` has 619 lines through it); `Smoke::entries` in `smoke.cpp`, the plain list of the window checks; `check_layers` 68. `src/core/view3d.cpp` has 619 lines and `src/io/settings_help.cpp` 603, nearly all of it the help's texts. The other long ones are older and stand under S59.

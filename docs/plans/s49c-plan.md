@@ -368,3 +368,12 @@ Measured on ed3a6f9 (`--frame-times`, Iris Xe, 1920 x 1200, alone on the compute
 - In flight, 95 % of the frames, straight / turning / nose swinging / fast: 18.8 / 26.9 / 20.0 / 23.2 ms at 1024² (the slower of two runs), 24.4 / 30.6 / 27.0 / 27.0 ms at 4096². The limit is 33 ms. The slowest single frame took 37.7 ms. No patch was drawn coarser than wanted.
 - Orbit cameras, the 32 medians added up: 231.7 ms and `main` 232.3 at 1024² (the lesser of two runs each), 311.9 and 311.4 at 4096² (one run each). Four orbit pictures have the same bytes as `main`'s.
 - Six rules broken on purpose after the reviews' fixes. One was missed, the ground of the cells in place of the finest, as both were equal where the flight began. The check now compares them at 199 places, and all six are caught.
+
+Review of the whole step by the `reviewer`: no wrong result in flight, drawing or the run. Where the code differs from the plan and these notes did not say so:
+
+- A waiting start asks only that the worker is idle, not also that `shown_steps` is `status.steps`. The worker counts as idle only when no picture is due, and after a picture that failed the plan's rule would wait for ever.
+- `ground_shown` takes the level of the cells while the GPU has no room for the finer ground, since that is what is drawn then.
+- `FreeCamera` has no `operator==`; nothing compares two of them.
+- Codex's wording of the tooltips and keys replaced the plan's. The bar and the button Fly name the same wait differently ("finishing step...", "waiting for the time step to finish").
+- Fixed after it: the help said that the wings level out when the plane is too slow, but it only tilts less (about 26 degrees are left at the slowest). The check of the crash message now has limits on both sides, 1.3 and 2.0 s, and a check sees that the run stays held while a start waits. All three rules were broken on purpose and caught.
+- Still without a check: the pause while the window has no focus, and a page or a new map that ends a flight.

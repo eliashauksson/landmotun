@@ -71,9 +71,9 @@ constexpr std::array table = {
                 "A rolls the plane left and D rolls it right. The plane keeps turning that way "
                 "until you roll it back. W lowers the nose and S raises it. E gives the motor "
                 "more power and Q gives it less. Release the keys and the plane keeps its tilt, "
-                "climb and motor power. If it gets too slow, the wings level out and the nose "
-                "drops until it gains speed. Diving speeds you up. Climbing slows you down. Esc "
-                "ends the flight.",
+                "climb and motor power. If it gets too slow, it tilts less and the nose drops "
+                "until it gains speed. Diving speeds you up. Climbing slows you down. Esc ends "
+                "the flight.",
                 "F"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",

@@ -187,6 +187,9 @@ std::optional<std::string> Smoke::not_waiting_there() {
         controls().pin) {
         return "the click did not pause the run for a start, or pinned the card";
     }
+    if (!controls().run.held) {
+        return "the run can be played again while the start waits";
+    }
     const lm::ViewportPx viewport = f_->size.viewport;
     const lm::WorldPoint& at = views().flight.start;
     const auto drawn_at = lm::pixel_of(
@@ -526,7 +529,7 @@ Smoke::Verdict Smoke::check_fly_crash() {
                 return fail("the message is still drawn");
             }
             kept_value_ = lm::seconds_since(counted_from_);
-            if (kept_value_ < 1.0) {
+            if (kept_value_ < 1.3 || kept_value_ > 2.0) {  // 1.5 s, give or take a few frames
                 return fail("the message stood for " + num(kept_value_) + " s");
             }
             end_flight();
