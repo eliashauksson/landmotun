@@ -76,6 +76,7 @@ How to use it: **the decision log below is authoritative.** §1 and §2 keep the
 | 2026-12-26 | **The climate follows the sea-level cycle, as M6's last step,** with settings for the cooling and for the rain, and it can be switched off | Chosen by the user as recommended (`docs/research/climate.md`, sections 5 and 8). Everything before it is built and checked with a steady climate, so that the rain shadow and the ice ages can be told apart. A falling sea makes rivers cut faster and a drier climate slower, so M4f's checks are measured again with the cycle on |
 | 2026-12-26 | **What M6 must pass:** rain on a ridge with a known answer; rain over real mountains against rain gauges; the same hills under opposite winds, where more rain must give gentler rivers. This replaces "rain shadows visibly reshape valleys" | Chosen by the user as recommended (`docs/research/climate.md`, sections 6.3, 7 and 8). In the trials the valleys look nearly the same from above. The even share is fitted to Puerto Rico's gauges, so the test takes other places: Oregon (weak shadow) and Santa Lucia, California (strong). The limits come from new trials with the choices above |
 | 2026-12-26 | **M4f gets a seventh step, S63a, for the coast of plains that sink** (`IMPLEMENTATION.md`), before S64 switches the sinking on | On S61's world the user found the coast a bit weird. It has 39 small ponds for every 100 km of coast, 2 without sinking, and trial worlds with a changing sea still have 13 to 36 at high sea. Not chosen: working on it inside S61, since a rule for how rivers leave their sediment is a step of its own, and leaving it as a known limit |
+| 2026-12-26 | **M11, moving weather and clouds, is planned** and no longer an optional step | Decided by the user. It keeps its row in §4: check, rough size and what it depends on. It has no place in the order yet, and its method (§3.5) is chosen in its own plan session. The risk stays: believable moving storms are much harder than believable climate (§5), so M6 comes first |
 
 ---
 
@@ -528,7 +529,7 @@ A centreline model costs about O(channel points) plus neighbour searches. The di
 
 Evaporation can start as a temperature-based formula, or Priestley–Taylor 1972 with a radiation estimate.
 
-Suggested ladder: parametric → linear orographic → stochastic variability → (optional) dynamic atmosphere.
+Suggested ladder: parametric → linear orographic → stochastic variability → dynamic atmosphere (M11; planned since 2026-12-26, optional before).
 
 ### 3.6 Snow
 
@@ -574,7 +575,7 @@ The order follows the decision log: regional first, terrain before general engin
 | **M8** | **Live water** in a local window of a large map, or on small maps: pour, rain, flood | Lake-at-rest, dam-break and bowl tests pass; stable over wet/dry fronts | 8–15 | D7, D8; local-scale support (D1); M4d's finer ground |
 | **M9** | **Local erosion and wandering rivers:** sediment transport and bank erosion with live water, at the local scale; braiding and avulsion where water is resolved | Channels migrate; sediment ledger closes | 10–20+ | D1, D6, M8; M4c's centreline |
 | **M10** | **Coasts:** wave exposure, cliff retreat, longshore transport | Headlands retreat and beaches form; one-line test passes | 8–15 | D11; regional or local variant |
-| **M11** | **Dynamic weather and clouds** (optional ladder step) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8 |
+| **M11** | **Dynamic weather and clouds** (planned since 2026-12-26, optional before; no place in the order yet) | Moving cloud and rain fields consistent with the climate summary | 10–20+ | D6, D8 |
 | **M12+** | Biomes, vegetation, wildlife | — | open | — |
 
 Flexibility:
@@ -633,7 +634,7 @@ Wished by the user (2026-12-13). A direction, not a milestone: nothing here has 
 | **Precision loss** | Small increments silently vanish; the ledger drifts | D10; ledger tolerances catch it |
 | **Boundary artefacts** | Edges can dictate drainage; FFT methods wrap rain around the map | Padding; boundary tests; crop margins if needed |
 | **Time-scale compression** | Acceleration or averaged climate can erase flood-driven behaviour | Compare accelerated and unaccelerated runs on short cases; keep forcing distributions |
-| **Weather expectations** | Believable moving storms are much harder than believable *climate*. On small maps, most weather comes from outside. | Climate first; stochastic generator; treat dynamic atmosphere as optional |
+| **Weather expectations** | Believable moving storms are much harder than believable *climate*. On small maps, most weather comes from outside. | Climate first; stochastic generator; dynamic atmosphere last, as M11 |
 | **Snow that never melts** | Above the permanent snow line it grows without limit unless slides or glaciers move it | Avalanche redistribution; documented cap or sink in the ledger until glaciers (M7b) move it |
 | **Coasts** | Wave refraction, sheltering and a moving, branching shoreline are hard on a grid; long-term validation is thin | Scope as qualitative; start with exposure and retreat |
 | **Calibration and "does it look right?"** | Many interacting, weakly constrained parameters; correct code can still look dull | Dimensionally consistent presets; parameter sweeps in Python; compare with real DEMs |
