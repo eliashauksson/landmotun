@@ -58,6 +58,7 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 | `tools/codex-fence.sh`, `tools/codex-test-setup.sh` | The fence, the settings (models, efforts, limits) and the test setup that both Codex scripts need | Rarely |
 | `tools/codex-review.sh`, `tools/codex-review-relay.js` and their test `tools/codex-review-test.sh` | The Codex review: copies the files git knows, puts Codex behind a fence, tests the fence, runs the review (check 5 in `checks.md`) | Rarely |
 | `tools/python/check_docs.py` and its test `tools/python/test_check_docs.py` | Finds names of files in the documents that don't exist (check 7) | Rarely |
+| `tools/python/run_hidden.py` and its test `tools/python/test_run_hidden.py` | Runs a program that opens windows without showing them, for the checks and pictures of the app ("Windows" in `CLAUDE.md`) | Rarely |
 | `.claude/settings.json`, `.claude/hooks/test-on-stop.sh` | The default model and effort, and the hook that builds and tests before Claude stops | Rarely |
 | `~/.claude/tools/heavy.sh`, and `heavy-names.sh` beside it | Runs one heavy job at a time on the whole computer, whichever session, project or folder starts it, and says what it waits for and about how long; the hook uses it too. The second file has the names of this computer's own heavy programs. The script and its test are in `dot-claude/tools/` of the workflow's repository | Rarely; one copy for all projects |
 | `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s12/`, `out/<topic>/`) | Any session; Claude cleans it up at the end of every step |
@@ -266,7 +267,7 @@ These are for projects whose results are numerical or visual. Use what fits.
 
 ## 14. Keeping it working
 
-- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/`, run its own test (`codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
+- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/`, run its own test (`codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`, `test_run_hidden.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
 - Measure the workflow too: the model lines in `HISTORY.md` show whether a change (another model, another split of the work, earlier looks) gave fewer review rounds, fewer plan changes and fewer later fixes. Before a decision such as a plan renewal, fill in the open "Fixes needed after merge" lines and compare the steps since the change with a baseline. Record the decision in `PLAN.md`'s decision log.
 - Look for lost time in the session logs now and then. A slow stop hook can take a large share of a session; running the tests in parallel and building debug at `-O1` can make it many times faster.
 - Keep the stop hook fast. A slow hook makes every stop expensive; speed up the debug build before cutting tests.
