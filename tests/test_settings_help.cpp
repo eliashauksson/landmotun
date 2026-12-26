@@ -215,15 +215,16 @@ TEST_CASE("the keys for --help stand on one line each") {
     for (const lm::KeyHelp& key : lm::key_help()) {
         INFO(key.keys);
         const std::string start = "  " + std::string(key.keys) + "  ";
-        const std::string end = "  " + std::string(key.does);
-        CHECK(std::ranges::count_if(lines, [&](const std::string& line) {
-                  return line.starts_with(start) && line.ends_with(end);
-              }) == 1);
+        const std::string end(key.does);
+        std::size_t found = 0;
         for (const std::string& line : lines) {
-            if (line.starts_with(start) && line.ends_with(end)) {
-                columns.insert(line.size() - key.does.size());
+            if (line.starts_with(start) && line.ends_with(end) &&
+                line.find_first_not_of(' ', start.size()) == line.size() - end.size()) {
+                ++found;
+                columns.insert(line.size() - end.size());
             }
         }
+        CHECK(found == 1);
     }
     CHECK(columns.size() == 1);
 }
@@ -236,6 +237,7 @@ TEST_CASE("the help names nothing that is gone") {
         texts.emplace_back(entry.name);
     }
     for (const lm::KeyHelp& key : lm::key_help()) {
+        texts.emplace_back(key.keys);
         texts.emplace_back(key.does);
     }
     for (const std::string& text : texts) {
@@ -305,12 +307,12 @@ TEST_CASE("settings help has one complete entry per setting") {
 }
 
 TEST_CASE("the help says that process values count while playing") {
-    int next_step = 0;
-    for (const lm::SettingHelp& entry : lm::settings_help()) {
-        INFO(entry.section << " " << entry.key);
-        next_step += both_texts(entry).ends_with("Counts from the next step.") ? 1 : 0;
+    for (const lm::NumberSetting& setting : lm::process_settings()) {
+        INFO(setting.section << " " << setting.key);
+        const lm::SettingHelp* help = lm::find_setting_help(setting.section, setting.key);
+        REQUIRE(help != nullptr);
+        CHECK(both_texts(*help).ends_with("Counts from the next step."));
     }
-    CHECK(next_step == 20);
 }
 
 TEST_CASE("settings help ranges match parse_config") {

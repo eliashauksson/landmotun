@@ -151,20 +151,30 @@ constexpr std::array table = {
                 "The numbers disappear when space is tight.",
                 "F3"},
 
+    SettingHelp{"run", "reset", "", control, processes, "",
+                "Sets this value back to its default. The button is there while the value "
+                "differs from it.",
+                "Counts from the next step, even during play."},
+    SettingHelp{"run", "all defaults", "", control, processes, "",
+                "Sets every value under Processes back to its default. The button is there while "
+                "any of them differs.",
+                "Counts from the next step, even during play. Uplift and rain, the step size and "
+                "the settings of a new map stay as they are."},
     SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative, processes, "cut rock",
                 "How easily a river cuts solid rock. Set both this and \"cut sediment\" to 0 to "
                 "stop river erosion.",
                 "This is k in the stream power law E = k * A^m * S^n. E is how fast the river "
-                "cuts down, A is the area draining through the cell in m² and S is the slope. At "
-                "m = 0.5 the unit is 1/yr for any n. Rivers leave sea, outlet and lake cells "
-                "intact. Counts from the next step."},
+                "cuts down, A is the area draining through the cell in m² and S is the slope. The "
+                "unit is m^(1 - 2m) per year, which is 1/yr at m = 0.5. Rivers leave sea, outlet "
+                "and lake cells intact. Counts from the next step."},
     SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year",
                 non_negative, processes, "cut sediment",
                 "How easily a river cuts through loose material on the rock. Use a value above 0 "
                 "if \"gravel shield\" is at least 0.01 m.",
                 "Without a gravel shield, the river cuts through the cell's sediment at this rate "
                 "before cutting rock, even within one step. With a shield it cuts both at once. "
-                "\"gravel shield\" is 1 m by default. Counts from the next step."},
+                "\"gravel shield\" is 1 m by default. The unit is that of \"cut rock\". Counts "
+                "from the next step."},
     SettingHelp{"erosion", "m", "", RealRange{0.0, false, 2.0}, processes, "power of drainage area",
                 "How much faster a river cuts as more land drains through it. This is m in E = k "
                 "* A^m * S^n.",

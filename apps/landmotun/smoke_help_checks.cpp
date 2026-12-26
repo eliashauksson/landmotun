@@ -53,6 +53,8 @@ Smoke::Verdict Smoke::check_help_search() {
     const std::vector<const lm::SettingHelp*>& shown = state.help.shown;
     const lm::SettingHelp* river = lm::find_setting_help("erosion", "channel_area_m2");
     const lm::SettingHelp* north = lm::find_setting_help("view", "north up");
+    const lm::SettingHelp* rock = lm::find_setting_help("geology", "hard_k_factor");
+    const lm::SettingHelp* uplift = lm::find_setting_help("uplift", "rate_m_per_yr");
     help_searches_ = {in_case(lm::shown_name(*river), std::tolower),
                       in_case(lm::shown_name(*river), std::toupper)};
     const auto found = [&shown, river, north] {
@@ -67,18 +69,27 @@ Smoke::Verdict Smoke::check_help_search() {
         search_help(name.c_str(), expect(found, "\"" + name + "\" did not find its entry, or "
                                                                "found \"north up\" too"));
     }
+    // Uplift is found before it, but its group stands below that of the rock.
+    search_help("how fast", expect([&shown, rock, uplift] {
+                    const auto at = std::ranges::find(shown, rock);
+                    return at != shown.end() && std::find(at, shown.end(), uplift) != shown.end();
+                }, "\"how fast\" shows the groups of a new map in another order"));
     search_help("zzz", expect([this, &shown] {
                     return shown.empty() && drawn("help/nothing") && !drawn("help/Looking");
                 }, "\"zzz\" found something, or the panel does not say that nothing is found"));
     search_help("", expect([this, &state, &shown] {
-                    if (!drawn("help/Keys and mouse") || !drawn("help/Running")) {
-                        return false;
+                    for (const char* topic : {"Keys and mouse", "Running", "Looking", "Processes",
+                                              "A new map", "Worlds"}) {
+                        if (!drawn((std::string("help/") + topic).c_str())) {
+                            return false;
+                        }
                     }
                     const float keys = state.places.now.at("help/Keys and mouse").max.y;
                     const float next = state.places.now.at("help/Running").min.y;
                     const float rows = static_cast<float>(lm::key_help().size());
                     return shown.empty() && next - keys > rows * ImGui::GetTextLineHeight();
-                }, "without a search the keys are not first and open, or another topic is open"));
+                }, "without a search a topic is missing, the keys are not first and open, or another "
+                   "topic is open"));
     return go_on(1, "the searches");
 }
 

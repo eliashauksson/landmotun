@@ -92,7 +92,7 @@ void setting_row(ControlsState& state, const NumberSetting& setting, NumberField
         ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, font_sizes(reset_pad));
         const bool reset = ImGui::Button("reset");
         ImGui::PopStyleVar();
-        mark(state.places, control_name(setting, "/reset").c_str());
+        mark_explained(state.places, control_name(setting, "/reset").c_str(), "run", "reset");
         if (reset) {
             lm::Config next = state.settings;
             lm::set_to_default(setting, next, state.defaults);
@@ -195,7 +195,7 @@ void process_panel(ControlsState& state) {
             change_processes(state, state.defaults);
             fields.assign(settings.size(), {});
         }
-        mark(state.places, "processes/all defaults");
+        mark_explained(state.places, "processes/all defaults", "run", "all defaults");
     }
     ImGui::EndDisabled();
 }

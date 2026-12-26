@@ -1,10 +1,10 @@
 #pragma once
 
 // What each setting means, for the app's panel "Help" and at the mouse: every
-// config key, and the app's view controls and run settings. A world's tile and the answers to
-// the question before a world is replaced have no entry. And the app's keys, for the same
-// panel and `landmotun --help`. Plain data, here and not in the app so that the tests can
-// read it.
+// config key, and the app's view controls and run settings. A world's tile, the answers to
+// the question before a world is replaced, an x that closes, and what opens a group or a topic
+// ("7 more") have no entry. And the app's keys, for the same panel and `landmotun --help`.
+// Plain data, here and not in the app so that the tests can read it.
 //
 // A config key's entry restates the values parse_config (io/config.hpp) accepts.
 // tests/test_settings_help.cpp checks that every key has an entry and that

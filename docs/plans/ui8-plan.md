@@ -155,3 +155,12 @@ None.
 - The app: one function each for a control with its explanation, a button in another colour, a config key's name, the world's age and the room beside the panels; colours and coloured text in `places.*`; the tour of the files stands only in `main.cpp`; a question that waits is an empty function or not.
 - The window checks: 100 now, where "Done when" has 2 more than UI 7's 94. Five that later ones covered went (F1, F12, V twice, a process while playing), nine did two things and are two each, and the wheel's have a file of their own. `path_field` no longer keeps the entries' places for them. One old question proved nothing (F12 on the New map page) and now counts files.
 - Not taken: a type of its own for the status and its colour, other names for some places, and another order of two tables, which a test pins.
+
+**After the reviews:** `/code-review medium` found no important issues. Codex (eight points, seven taken):
+- The help says of "cut rock" and "cut sediment" that their unit is m^(1 - 2m) per year. Beside the name stands "/yr", which holds only at m = 0.5.
+- "reset" and "all defaults" have entries, shown at the mouse too. `settings_help.hpp` names all that has none.
+- A topic's groups keep their order while something is searched.
+- Four checks were too weak: "Counts from the next step." is asked of each process and not counted, the words that are gone are looked for in the keys' own column too, a line of `--help` has nothing but spaces between its two columns, and all six topics have to be there when nothing is searched. "how fast" is one more search, for the groups' order. Each was seen to fail.
+- Not taken: units and ranges in the search. Step 2 lists what it matches, and "m" or "2" would find nearly everything.
+
+**Speed** ("Done when" 4): F3 shows 16.7 ms a frame in 3D on the default map without a panel, with Help and all six topics open, during a search that finds most entries, and with the 3D look open.

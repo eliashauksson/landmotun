@@ -138,19 +138,10 @@ void show_entry(HelpState& help, const Found& found) {
     help.shown.push_back(&entry);
 }
 
-// First the entries without a group, then group by group, in the order of the groups' first
-// entries: a new map's numbers come back to a group.
-void show_groups(HelpState& help, const std::vector<Found>& found) {
-    std::vector<std::string_view> groups{""};
-    for (const Found& one : found) {
-        if (std::ranges::find(groups, one.group()) == groups.end()) {
-            groups.push_back(one.group());
-        }
-    }
+// Group by group: a new map's numbers come back to a group.
+void show_groups(HelpState& help, const std::vector<Found>& found,
+                 const std::vector<std::string_view>& groups) {
     for (const std::string_view group : groups) {
-        if (!group.empty()) {
-            ImGui::TextColored(group_colour, "%s", std::string(group).c_str());
-        }
         bool first = true;
         for (const Found& one : found) {
             if (one.group() != group) {
@@ -158,6 +149,8 @@ void show_groups(HelpState& help, const std::vector<Found>& found) {
             }
             if (!std::exchange(first, false)) {
                 ImGui::Separator();
+            } else if (!group.empty()) {
+                ImGui::TextColored(group_colour, "%s", std::string(group).c_str());
             }
             show_entry(help, one);
         }
@@ -169,11 +162,17 @@ bool settings_topic(ControlsState& state, std::size_t topic) {
     HelpState& help = state.help;
     const char* title = topic_titles.at(topic);
     std::vector<Found> found;
+    // First the entries without one, then in the order of the groups' first entries, whether
+    // those are found or not.
+    std::vector<std::string_view> groups{""};
     for (const lm::SettingHelp& entry : lm::settings_help()) {
         if (static_cast<std::size_t>(entry.topic) != topic) {
             continue;
         }
         const Found one{&entry, number_of(entry)};
+        if (std::ranges::find(groups, one.group()) == groups.end()) {
+            groups.push_back(one.group());
+        }
         if (matches(one, title, help.searched)) {
             found.push_back(one);
         }
@@ -182,7 +181,7 @@ bool settings_topic(ControlsState& state, std::size_t topic) {
         return false;
     }
     if (topic_line(state, title, help.open.at(topic + 1))) {
-        show_groups(help, found);
+        show_groups(help, found, groups);
     }
     return true;
 }
