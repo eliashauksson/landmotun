@@ -26,6 +26,8 @@ reverse the winds and compare river steepness in the same places.
 The approved plan puts rain in both cutting and deposition. In strong rain
 shadows (dry areas downwind of mountains), the river solver then failed.
 Using rain in cutting alone worked and came closer to measured rivers.
+A gentler solver took every failed world to 500 kyr with a few lines
+in the trial copy.
 Evaporation will strengthen the contrast and calls for a new default rain.
 
 ## 1 The program today
@@ -282,7 +284,7 @@ these settings unless specified.
 | Wind, delays, background | 15 m/s, 1000 s each, 1 mm/h |
 | Scaled annual land mean and relative minimum | 1 m/year, 0.2 |
 
-### 6.1 Rain in both terms breaks the river solver
+### 6.1 With both terms today's solver fails but gentler passes work
 
 | Rain and relative minimum | Both terms | Cutting only |
 |---|---|---|
@@ -295,8 +297,14 @@ these settings unless specified.
 The solver repeats until heights settle, reporting failure after 100
 passes. **Inference.** The paper proves convergence for deposition factor
 `g` up to 1. Here `g` divided by relative rain exceeds 1 wherever rain
-falls below average. Both terms would require shorter steps or a new
-solver. The program allows up to 5000 yr.
+falls below average. The program allows up to 5000 yr.
+
+Shorter steps failed too. Today's solver failed between 410 and 420 kyr
+at 5000 yr and between 440 and 450 kyr at 500 yr despite settling within
+22 passes throughout the first 10 kyr tried at 500 yr. Traces showed
+incoming sediment alternating between excess and deficit in small dry
+streams. In the slowest, draining 3 cells, swings shrank only 1.6 % per
+pass.
 
 | Logged 10 kyr stretches | Maximum passes |
 |---|---|
@@ -309,6 +317,36 @@ solver. The program allows up to 5000 yr.
 | Both, 500 yr | 43 |
 | Both, 250 yr | 13 |
 | Cutting only, 1000 yr | 7 |
+
+On 2026-12-26 the gentler solver took all runs with both terms to
+500 kyr, at 200 m from the last save before failure. Each pass halved the
+incoming sediment update.
+Convergence remains unproven.
+
+|Winds, minimum|Cells (m), seed|Step (yr)|Span (kyr)|Passes/step (mean, max)|
+|---|---|---|---|---|
+|West,0.4|200,1|1000|400–500|8.5,11|
+|West,0.2|200,1|1000|400–500|11.3,13|
+|West,0.02|200,1|1000|200–500|13.3–18.9,22|
+|One,0.2|200,1|1000|300–500|11.8–11.9,14|
+|West,0.2|100,2/3|1000|400–500|9.3/10.9,13|
+|One,0.2|100,2|1000|400–500|9.5,11|
+|West,0.02|100,3|1000|400–500|13.4,16|
+|West,0.2|200,1 / 100,3|5000|400–500|12.3/11.8,13|
+
+At 100 m both seeds resumed cutting-only worlds. Today's solver failed
+within 10 kyr on both.
+
+At 70 % seed 3 (100 m) failed between 440 and 450 kyr. Each full pass
+multiplied that stream's error by -1.8, requiring a share w below
+2 / (1 + 1.8), about 0.7. **Inference.** The factor may grow with
+`g`/relative rain, requiring smaller shares on drier land.
+
+Uniform rain took 9.1 versus 6.3 passes/step. After one step heights
+differed from today's by up to 10 cm in individual cells (0.4 mm rms).
+**Inference for M6 planning.** Gentler passes need stricter stopping
+criteria and change bits. Limiting them to uneven rain preserves today's
+worlds.
 
 ### 6.2 What uneven rain does to the hills (cutting only)
 
@@ -332,6 +370,17 @@ results.
 
 Half even with both terms strengthened the effect somewhat. Wet hills
 averaged 438 against 499 m and the peak reached 892 m.
+
+Both terms strengthened the effect more than cutting alone. From above,
+worlds still looked nearly alike. Heights differed from uniform by
+56 m rms with west winds and 66 m with one wind. The same comparison used seed 1, 200 m cells
+and 500 kyr. Today's solver ran the first 300 to 400 kyr, then the
+gentler solver took over.
+
+|Rain, both terms|Wet height|Dry height|Wet steepness|Dry steepness|Peak|
+|---|---|---|---|---|---|
+|West winds|-19 %|+8 %|-27 %|+2 %|815 m (1005)|
+|One wind|-22 %|+21 %|-23 %|+18 %|903 m (1005)|
 
 **From above the worlds look nearly alike.** Heights differ by 32 to
 55 m rms. Main valleys, plains and coastline keep their positions.
@@ -437,6 +486,7 @@ It falls through a run because land spreads to drier places.
 1. **Should rain affect cutting alone or also deposition?** Choose cutting
    alone for current steps, solver and closer agreement with measurements.
    This departs from Yuan and the approved default in `IMPLEMENTATION.md`.
+   The later test in section 6.1 removes the solver as a reason against both terms.
    The effect is about two thirds as strong and deposition ignores rain.
 2. **How many winds?** Give the main wind adjustable spread. One direction
    gives the clearest shadow (wet hills 17 % lower, dry 17 % higher) but
