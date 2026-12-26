@@ -71,15 +71,14 @@ class RunHidden(unittest.TestCase):
         self.assertEqual([name for name in shown if name == "bus" or name.startswith("wayland-")], [])
 
     def test_output_comes_while_it_runs(self) -> None:
+        # Counted from the first line, as KWin takes long to start on a busy computer.
         run = subprocess.Popen(
             [sys.executable, SCRIPT, "sh", "-c", "echo first; sleep 5"], cwd=self.root, stdout=subprocess.PIPE
         )
-        begun = time.monotonic()
         self.assertEqual(run.stdout.readline(), b"first\n")
-        self.assertLess(time.monotonic() - begun, 4)
-        run.terminate()
-        run.wait(timeout=20)
-        run.stdout.close()
+        shown = time.monotonic()
+        self.assertEqual(run.communicate(timeout=60)[0], b"")
+        self.assertGreater(time.monotonic() - shown, 2)
 
     def test_nothing_stays_behind(self) -> None:
         # A service that leaves its session, as those of D-Bus do.

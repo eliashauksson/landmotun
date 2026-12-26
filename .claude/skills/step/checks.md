@@ -2,6 +2,10 @@
 
 The numbers are for the summary, not a queue: "Order" below says what waits for what. The presets, paths and parts of this project are in `CLAUDE.md`, under "This project". An entry that is missing there doesn't apply.
 
+For a step on top of one that is not merged yet, that step's branch takes the place of `main` in every diff here and in `SKILL.md`: for `/code-review`, for the `reviewer`, for the size that decides on `/simplify`, and in what the user reads.
+
+Before the first diff, bring the local `main` up to date with `git fetch origin main:main`. It lies behind if another session has merged since, and every diff against it would then show that session's work as part of this step. If git refuses because `main` is checked out in another folder, `origin/main` takes its place in the diffs, for Codex with `REVIEW_BASE=origin/main`. If it refuses because the local `main` has commits of its own, or there is no remote, the local `main` is right.
+
 1. **Build and tests.** Run the stop hook by hand (`echo '{}' | .claude/hooks/test-on-stop.sh`: build and tests) and show the end of its log. Every full run of these tests goes through this script, also the `executor`'s and the clean checkout's: it records the pass for exactly this code, so that nobody repeats it. If it says that the code has passed, that is the result: show the line. Also build and test the other presets that `CLAUDE.md` names, as heavy jobs. A run by hand may have to wait for a timing or for another build in its build folder, so start it in the background, read its output, and if it waits, tell the user for what and about how long. Run the plan's "done when" commands and show their output. Programs that open a window are started as `CLAUDE.md` says.
    - What only the screen shows also gets a check the program runs itself where one can see it (for example a test scene whose picture it checks, or a check in a smoke run).
    - The record says which rules were broken on purpose and that each was caught. A change without code (documents, settings) has no new tests and says so.

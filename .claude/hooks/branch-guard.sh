@@ -18,13 +18,26 @@
 # A merge or rebase that stopped on a conflict may be finished where it is.
 # git runs no pre-commit for a merge, a cherry-pick or a revert without conflicts.
 #
-# Exit 0 allows, exit 2 refuses with the reason on stderr, which Claude is shown.
+# In a repository without a commit everything is allowed, the first commit on main
+# too, as there is no main yet to branch from.
+#
+# Exit 0 allows, exit 2 refuses with the reason on stderr, which Claude is shown,
+# and with the command that opens a branch: from origin/main, or from the local main
+# if there is no origin or main is not pushed.
+#
+# The same in every project: it comes from project-claude/ of the workflow's
+# repository, and a newer version replaces it as a whole.
 # Test: tools/branch-guard-test.sh
 set -uo pipefail
 
-# From origin/main: the local main stays behind when a worktree session merges.
+# From origin/main, as the local main stays behind when a worktree session merges. From
+# the local one if there is no origin, or if it has commits that are not pushed.
 refuse() {
-    echo "Branch guard: $1 Open a branch for this work first: git fetch origin && git switch --no-track -c <step|fix|docs|chore|plan>/<name> origin/main. If git status shows changes that are not yours, leave this folder as it is and use a worktree: git worktree add --no-track -b <branch> <folder> origin/main." >&2
+    local fetch= from=main
+    if git rev-parse -q --verify origin/main >/dev/null && [ -z "$(git rev-list -n 1 origin/main..main 2>/dev/null)" ]; then
+        fetch="git fetch origin && " from=origin/main
+    fi
+    echo "Branch guard: $1 Open a branch for this work first: ${fetch}git switch --no-track -c <step|fix|docs|chore|plan>/<name> $from. If git status shows changes that are not yours, leave this folder as it is and use a worktree: git worktree add --no-track -b <branch> <folder> $from." >&2
     exit 2
 }
 
@@ -48,6 +61,7 @@ fi
 git_dir=$(git rev-parse --absolute-git-dir) || exit 0
 [ -e "$git_dir/MERGE_HEAD" ] || [ -d "$git_dir/rebase-merge" ] && exit 0
 
+git rev-parse -q --verify HEAD >/dev/null || exit 0   # no commit yet, so no main to branch from
 if ! branch=$(git symbolic-ref -q --short HEAD); then
     [ "$what" = "no edits" ] && [[ $(git rev-parse --show-toplevel) = */out/* ]] && exit 0
     refuse "$what on a detached checkout."

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Test for .claude/hooks/branch-guard.sh and .githooks/pre-commit, in a made-up
-# repository with a worktree. Takes a few seconds. Needs jq.
+# Test for the branch guard and for its line in .githooks/pre-commit, in made-up
+# repositories, one with a worktree. It takes the guard from .claude/hooks/, or in the
+# workflow's own repository from project-claude/hooks/. Takes a few seconds. Needs jq.
 set -uo pipefail
 
 source_dir=$(dirname "$(readlink -f "$0")")/..
@@ -31,7 +32,7 @@ edit() {
 commit() {
     local expected=$1 name=$2 before status
     shift 2
-    before=$(git rev-parse HEAD)
+    before=$(git rev-parse -q --verify HEAD)
     "$@" >"$root/message" 2>&1
     status=$?
     if [ "$expected" = allowed ]; then
@@ -41,15 +42,29 @@ commit() {
     fi
 }
 change() { echo "$1" >file.txt && git add file.txt; }
+# new_repository <folder>: with the guard, not switched on yet and without a commit.
+new_repository() {
+    repo=$1
+    git init -q -b main "$repo" && cd "$repo" || exit 1
+    mkdir -p .claude/hooks .githooks out
+    cp "$source_dir"/{.claude,project-claude}/hooks/branch-guard.sh .claude/hooks/ 2>/dev/null
+    # Only the guard's line: a project's own checks in that file are not this test's.
+    { echo "#!/bin/sh"; grep "branch-guard.sh --commit" "$source_dir/.githooks/pre-commit"; } >.githooks/pre-commit
+    chmod +x .githooks/pre-commit
+    echo "out/" >.gitignore
+    echo first >file.txt
+    git add -A
+}
+# follow <new branch>: does what the guard's last refusal advises.
+follow() {
+    local advice
+    advice=$(sed -n 's/.*first: \(git .*\)\. If git status.*/\1/p' "$root/message" | sed "s|<[^>]*>/<name>|$1|")
+    eval "$advice" >"$root/message" 2>&1
+    [ "$(git symbolic-ref --short HEAD)" = "$1" ]
+}
 
-repo=$root/repo
-git init -q -b main "$repo" && cd "$repo" || exit 1
-mkdir -p .claude/hooks .githooks out
-cp "$source_dir/.claude/hooks/branch-guard.sh" .claude/hooks/
-cp "$source_dir/.githooks/pre-commit" .githooks/
-echo "out/" >.gitignore
-echo first >file.txt
-git add -A && git commit -qm first
+new_repository "$root/repo"
+git commit -qm first
 git config core.hooksPath .githooks
 
 # --- On main -----------------------------------------------------------------
@@ -110,10 +125,27 @@ commit allowed "main: a revert" git revert --no-edit HEAD
 git clone -q --bare "$repo" "$root/origin.git" && git remote add origin "$root/origin.git"
 git switch -q -c fix/five && git commit -q --allow-empty -m five && git push -q origin fix/five:main && git switch -q main
 edit "no edits on main" "$repo/file.txt" "main behind origin: an edit"
-advice=$(sed -n 's/.*first: \(git fetch .*\)\. If git status.*/\1/p' "$root/message" | sed 's|<[^>]*>/<name>|fix/six|')
-eval "$advice" >"$root/message" 2>&1
-[ "$(git symbolic-ref --short HEAD)" = fix/six ] && [ "$(git rev-parse HEAD)" = "$(git rev-parse fix/five)" ] &&
+follow fix/six && [ "$(git rev-parse HEAD)" = "$(git rev-parse fix/five)" ] &&
     report ok "the advice opens a branch from origin's main" || report no "the advice opens a branch from origin's main"
+
+# --- And with a local main that has a commit origin lacks ----------------------
+git switch -q main && git merge -q --ff-only origin/main
+git -c core.hooksPath=/dev/null commit -q --allow-empty -m "not pushed"
+edit "no edits on main" "$repo/file.txt" "main ahead of origin: an edit"
+follow fix/seven && [ "$(git rev-parse HEAD)" = "$(git rev-parse main)" ] && [ "$(git rev-parse main)" != "$(git rev-parse origin/main)" ] &&
+    report ok "the advice opens a branch from the local main" || report no "the advice opens a branch from the local main"
+
+# --- A repository without a commit, and without a remote -----------------------
+new_repository "$root/new"
+git config core.hooksPath .githooks
+commit allowed "the first commit, on main" git commit -m first
+change second
+commit "no commits on main" "the second one" git commit -m second
+git reset -q --hard
+git switch -q -c claude/ahead && git -c core.hooksPath=/dev/null commit -q --allow-empty -m ahead
+edit "no edits on claude/ahead" "$repo/file.txt" "no remote: an edit"
+follow fix/one && [ "$(git rev-parse HEAD)" = "$(git rev-parse main)" ] && [ "$(git rev-parse main)" != "$(git rev-parse claude/ahead)" ] &&
+    report ok "the advice opens a branch from main, not from the open one" || report no "the advice opens a branch from main, not from the open one"
 
 [ $failed -eq 0 ] && echo "All cases as expected." || echo "Some cases FAILED."
 exit $failed
