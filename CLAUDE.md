@@ -37,7 +37,7 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 - **You write** plans, records, conventions, model cards, commit messages, the workflow's files, prompts, model inputs, comments, docstrings and isolated version, date or count updates. Codex writes the texts for readers.
 - **Reports.** Start with the result and what it means for the user, then what they need to decide. Use plain, full sentences, explain terms and step numbers the first time, and leave side details to the records. Show a chart where figures are compared or change over time, a table for exact values.
 - **Time.** Give a rough time, based on similar steps, with every plan (building and checks separately), trial and long run. Say when it takes much longer, and the actual time at the end.
-- **Slow commands,** for the `executor` too: drop none. Run independent ones together, except heavy jobs, and make checking or measuring scripts finish in about a minute, unless accuracy needs longer.
+- **Slow commands,** for the `executor` too: drop none. Run independent ones together, except timings, and make checking or measuring scripts finish in about a minute, unless accuracy needs longer.
 
 ## Without Codex
 
@@ -63,7 +63,7 @@ If a script fails later (expiry, exhausted quota), do the same.
 - **Windows:** run `--smoke`, `--check-shading` and screenshots unseen, with `python3 tools/python/run_hidden.py <program> ...`; only `--frame-times` with `run_beside.py`, behind the user's windows.
 - **Clean-up:** worlds count as output of trials, and elevation tiles as downloaded data. Keep the worlds of the last finished step, of the milestone's start and behind today's default values. Pasted screenshots go to `pictures/screenshots/`.
 - **Remote:** `origin` (private), pushed.
-- **Heavy jobs** (full builds, tests, studies, timings): one at a time on this computer. Start in the background with `~/.claude/tools/heavy.sh <command>`; if its output says it waits, tell the user for what and how long.
+- **Heavy jobs** (full builds, tests, studies): start in the background with `~/.claude/tools/heavy.sh <command>`; timings with `--timing` before the command, to run alone. If it says it waits, tell the user for what and how long.
 - **The trial of the Max plan** and its baselines: `model-workflow.md`.
 
 ## As the project grows
