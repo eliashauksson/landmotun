@@ -72,6 +72,7 @@ The M4d check-up closed the entries of S45 to S47c.
   - A feeling of flight, not a simulator: no stall, no rudder, no loops. Bank stops at 60 degrees, the climb at 25 up and 40 down (S49d).
   - With heights at 2x a climb of 12 degrees or more shows only sky, as the eye looks along the drawn flight.
   - The wing is a few pixels thin when seen from straight behind.
+  - Turning at full bank takes at most 30.6 ms in 95 % of the frames at 4096² (limit 33, Iris Xe, 1920 x 1200, drawing alone) and 26.9 at 1024²; single frames take up to 38 ms. No patch is drawn coarser than wanted. A steeper bank, as in S49d, turns faster and has to be measured again.
   - `--check-shading` compares neither the sky nor the plane with a second version.
   - Below the sea beside the map the haze thickens as its rule says: with heights at 20x and 1 km under the sea it hides the plane.
 - On the page Worlds, while the path field's match list is open it covers what lies under it, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
@@ -245,6 +246,7 @@ The scripts, runs, pictures, the four agents' notes and the source texts of M4e'
 
 ## Open questions
 
+- S49c, long functions for the next buffer step, longer by one line and long before: `run` in `main.cpp` (61) and `Reference::Reference` (81). New over 600 lines: `smoke_flight_checks.cpp` (621, one check after the other) and `view3d.hpp` (605). Longer: `shading_scenes.cpp` (647), `view3d.cpp` (640), `shading_reference.cpp` (627), `settings_help.cpp` (662).
 - S63, long functions for the next buffer step: `Smoke::check_sea_in_bar` is new over 60 lines (83, one phase after the other). Longer and long before: `check_layers` (82, 14 more), `MapRenderer::upload` (132, 6 more), `Reference::shade` (200) and `TerrainRenderer::draw` (158), 2 more each, `Reference::Reference` (80) and `Smoke::entries` (107), 1 more each. New over 600 lines: `shading_scenes.cpp` (620) and `src/detail/ground.cpp` (604).
 - S62, long functions for the next buffer step, longer by up to 10 lines and long before: `parse_stored_config` (84), `parse_config` (108), `format_config` (93), `write_snapshot` (86), `read_snapshot` (107), `prepare_step` (75), in Python `check_routing.py`'s `main` (98), `check_coasts` (80), `read_case` (100), `one_step` (119). `src/io/settings_help.cpp` has 648 lines, nearly all texts.
 - UI refactor, long on purpose or for the next buffer step: `Reference::shade` 196 lines, the whole of `terrain.frag`'s `main` in C++ with the same marks, so that the two can be read side by side (`shading_reference.cpp` has 619 lines through it); `Smoke::entries` in `smoke.cpp`, the plain list of the window checks; `check_layers` 68. `src/core/view3d.cpp` has 619 lines and `src/io/settings_help.cpp` 603, nearly all of it the help's texts. The other long ones are older and stand under S59.

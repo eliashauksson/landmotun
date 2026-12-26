@@ -362,3 +362,9 @@ Reviews of 9680c2f (`/code-review` and Codex), where the code differs from the p
 - `ground_shown` has its own rectangle, from the same cell centres as `place_ahead`, and does not share that of `spot_at`. They can differ in the last bit of a double, at the edge itself.
 - The haze on the plane follows the rule of the ground also far below the sea. Beside the map, at heights 20x and 1 km under the sea, it hides the plane; at 2x it stays under 1 %.
 - `--frame-times` doesn't say when the GPU has no room for tiles, but then "tiles a frame" is 0.
+
+Measured on ed3a6f9 (`--frame-times`, Iris Xe, 1920 x 1200, alone on the computer, the branch and `main` in turn):
+
+- In flight, 95 % of the frames, straight / turning / nose swinging / fast: 18.8 / 26.9 / 20.0 / 23.2 ms at 1024² (the slower of two runs), 24.4 / 30.6 / 27.0 / 27.0 ms at 4096². The limit is 33 ms. The slowest single frame took 37.7 ms. No patch was drawn coarser than wanted.
+- Orbit cameras, the 32 medians added up: 231.7 ms and `main` 232.3 at 1024² (the lesser of two runs each), 311.9 and 311.4 at 4096² (one run each). Four orbit pictures have the same bytes as `main`'s.
+- Six rules broken on purpose after the reviews' fixes. One was missed, the ground of the cells in place of the finest, as both were equal where the flight began. The check now compares them at 199 places, and all six are caught.

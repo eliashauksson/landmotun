@@ -518,9 +518,9 @@ For `--frame-times` (requires a screen), use `tools/python/run_beside.py`. On KD
 
 ### Measure performance
 
-Use `build/release/bin/landmotun --frame-times` for eight fixed 3D cameras at 1920 × 1200 regardless of window size, in both river looks, with and without detail. Drawing alone takes less than a full app frame. On Intel Iris Xe the slowest camera took about 15 ms at 1024² and 21 ms at 4096². Cells alone took 2 to 14 ms.
+Use `build/release/bin/landmotun --frame-times` for eight fixed 3D cameras at 1920 × 1200 regardless of window size, in both river looks, with and without detail. Drawing alone takes less than a full app frame. On Intel Iris Xe the slowest camera took about 17 ms at 1024² and 24 ms at 4096². Cells alone took 2 to 14 ms.
 
-The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
+The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. The table “in flight” moves a camera over the land for 10 seconds in each of four ways: straight on, turning, with the nose swinging, and fast. In the slowest of them, turning, 95 % of the frames took at most 27 ms at 1024² and 31 ms at 4096², and no frame lost detail. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
 
 To compare `lmcli` builds, keep the older executable at the path below. Both builds must accept the current config keys.
 
