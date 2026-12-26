@@ -48,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import accuracy_cells  # noqa: E402
 import lmio  # noqa: E402
 from landform import cells_of, sea_of  # noqa: E402
-from landform_coast import touching  # noqa: E402
+from landform_coast import sea_share, touching  # noqa: E402
 from study_accuracy import MYR, case_config  # noqa: E402
 from study_runs import (  # noqa: E402
     SEGMENTS,
@@ -74,13 +74,16 @@ ADDED_SINCE = ("kept_share", "lake_topset_slope", "gravel_scale_m", "sinking_sha
 
 
 def as_before(config: str) -> str:
-    """A config as BEFORE reads it, without the keys of ADDED_SINCE and [valley_floors] (S56)."""
+    """A config as BEFORE reads it, without the keys of ADDED_SINCE, [valley_floors] (S56) and
+    [sea] (S62)."""
     # Up to its last key, blank lines and comments between the keys included. What stands
     # before the next header stays, so that the text is that of the runs already made.
-    config, found = re.subn(r"^\[valley_floors\].*\n(?:(?:[ \t]*(?:#.*)?\n)*[ \t]*[^\s#\[].*\n)*",
-                            "", config, flags=re.MULTILINE)  # fmt: skip
-    if found != 1:
-        raise SystemExit("the config needs exactly one [valley_floors]")
+    for table_name in ("valley_floors", "sea"):
+        config, found = re.subn(rf"^\[{table_name}\].*\n"
+                                r"(?:(?:[ \t]*(?:#.*)?\n)*[ \t]*[^\s#\[].*\n)*",
+                                "", config, flags=re.MULTILINE)  # fmt: skip
+        if found != 1:
+            raise SystemExit(f"the config needs exactly one [{table_name}]")
     for key in ADDED_SINCE:
         config, found = re.subn(rf"^{key} = .*\n", "", config, flags=re.MULTILINE)
         if found != 1:
@@ -133,7 +136,9 @@ def heaps(before: Path, after: Path) -> list[dict]:
     _, _, z, _, _, _ = cells_of(after)
     nx, ny = start.nx, start.ny
     found = []
-    for group in touching(np.flatnonzero(sea_of(z_start, base) & (z > HEAP_M)), nx):
+    # Of two times, so for a sea that stays at 0.
+    heaped = sea_of(z_start, base, start.sea_level_m) & (z > HEAP_M)
+    for group in touching(np.flatnonzero(heaped), nx):
         i, j = group % nx, group // nx
         edge = np.minimum(np.minimum(i, nx - 1 - i), np.minimum(j, ny - 1 - j))
         found.append({"cells": len(group), "top_m": float(z[group].max()), "from_edge": int(edge.min())})
@@ -307,8 +312,8 @@ class Study:
             name = [f"{build.share:g}", f"{seed}", f"{cells}"]
             row = []
             for i in SEA_SHOWN:
-                _, _, z, _, base, _ = cells_of(folder(build, seed, cells) / f"t{i}.lmsnap")
-                row.append(f"{100.0 * sea_of(z, base).mean():.1f}")
+                cells_then = cells_of(folder(build, seed, cells) / f"t{i}.lmsnap")
+                row.append(f"{sea_share(cells_then):.1f}")
             areas.append(name + row)
             kept = off = let_go = fans = 0.0
             for i in range(1, SEA_SEGMENTS + 1):

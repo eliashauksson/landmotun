@@ -34,8 +34,6 @@
 #include <stdexcept>
 #include <vector>
 
-#include "core/sea_level.hpp"
-
 namespace lm::detail {
 
 // A cell waiting in a Priority-Flood queue, with its water surface.
@@ -142,13 +140,14 @@ void for_neighbours(std::uint32_t index, int nx, int ny, Visit visit) {
 }
 
 // Seeds a flood (FLOODS above). Every base-level cell is done from the start, its level
-// sea_level_m on sea and its ground elsewhere. Only those with something to
+// sea_m on sea and its ground elsewhere. Only those with something to
 // spread to go into the queue: the whole sea away from its shore stays out,
 // which keeps the queue small when much of the map is sea. Returns whether
 // there is a base-level cell.
 inline bool seed_flood(int nx, int ny, std::span<const double> height,
                        std::span<const std::uint8_t> sea, std::span<const std::uint8_t> base,
-                       std::span<double> level, std::span<std::uint8_t> done, FloodQueue& queue) {
+                       double sea_m, std::span<double> level, std::span<std::uint8_t> done,
+                       FloodQueue& queue) {
     bool any_base = false;
     const auto count = static_cast<std::uint32_t>(base.size());
     for (std::uint32_t k = 0; k < count; ++k) {
@@ -157,7 +156,7 @@ inline bool seed_flood(int nx, int ny, std::span<const double> height,
         }
         any_base = true;
         done[k] = 1;
-        level[k] = sea[k] != 0 ? sea_level_m : height[k];
+        level[k] = sea[k] != 0 ? sea_m : height[k];
         bool shore = sea[k] == 0;
         if (!shore) {
             for_neighbours(k, nx, ny, [&](std::uint32_t n) { shore = shore || sea[n] == 0; });
@@ -169,16 +168,17 @@ inline bool seed_flood(int nx, int ny, std::span<const double> height,
     return any_base;
 }
 
-// FLOODS above: sets level on every cell that is joined to base level. lift(L) is
-// the level of a neighbour whose ground is not above L: L itself, and the cell is
-// spread from at once, or more, and it is queued. Returns whether there is a
+// FLOODS above: sets level on every cell that is joined to base level, with the sea at
+// sea_m. lift(L) is the level of a neighbour whose ground is not above L: L itself, and
+// the cell is spread from at once, or more, and it is queued. Returns whether there is a
 // base-level cell.
 template <typename Lift>
 bool flood(int nx, int ny, std::span<const double> height, std::span<const std::uint8_t> sea,
-           std::span<const std::uint8_t> base, std::span<double> level, Lift lift) {
+           std::span<const std::uint8_t> base, double sea_m, std::span<double> level,
+           Lift lift) {
     std::vector<std::uint8_t> done(height.size(), 0);  // 1 once a cell's level is set
     FloodQueue queue;
-    if (!seed_flood(nx, ny, height, sea, base, level, done, queue)) {
+    if (!seed_flood(nx, ny, height, sea, base, sea_m, level, done, queue)) {
         return false;
     }
     // Lists and not recursion, which would overflow the call stack on a long slope.

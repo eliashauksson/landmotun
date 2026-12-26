@@ -78,6 +78,12 @@ Config parse_stored_config(const std::string& text, std::string_view source,
             "hard_k_factor = 1.0\ndip_deg = 0.0\ndip_direction_deg = 0.0\n"
             "fold_amplitude_m = 0.0\nfold_wavelength_m = 10000.0\n";
     }
+    // Before S62 the sea stood still.
+    const bool has_sea = record.find("\n[sea]\n") != std::string::npos;
+    if (!has_sea) {
+        // Any valid lengths, as for [delta].
+        record += "\n[sea]\nfall_m = 0.0\nfall_yr = 1.0\nrise_yr = 1.0\nhigh_yr = 0.0\n";
+    }
     Config config = parse_config(record, source);
     if (without_sinking) {  // with the share at 0
         config.uplift.smoothing_m = fallback.uplift.smoothing_m;
@@ -94,6 +100,10 @@ Config parse_stored_config(const std::string& text, std::string_view source,
         // Uniform, but with the rest kept: raising hard_fraction then gives layers.
         config.geology = fallback.geology;
         config.geology.hard_fraction = 0.0;
+    }
+    if (!has_sea) {
+        config.sea = fallback.sea;
+        config.sea.fall_m = 0.0;
     }
     if (one_material) {
         config.erosion.k_sediment = config.erosion.k;

@@ -386,7 +386,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         Results made{lm::generate_bedrock(large), {}, {}, {}, {}};
         made.smoothed = lm::smoothed_ground(made.bedrock, 3000.0);
         std::vector<lm::Timing> timings;
-        made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
+        made.together = lm::fill_and_route(made.bedrock, large.boundary, 0.0, timings);
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
         const lm::World start = lm::generate_world(large);
@@ -446,7 +446,7 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
         const double dt_s = 1000.0 * lm::seconds_per_year;
         const lm::World start = lm::generate_world(config);
         std::vector<lm::Timing> timings;
-        lm::GroundWater pieces = lm::ground_water(start.elevation(), config.boundary,
+        lm::GroundWater pieces = lm::ground_water(start.elevation(), config.boundary, 0.0,
                                                   start.forcing.rain_m_per_yr, timings);
         if (every_tree) {
             pieces.routing = cut_at_every_root(std::move(pieces.routing));
@@ -495,7 +495,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
     const lm::Config config = large_terrain_config();
     const lm::Field2D<double> ground = lm::generate_world(config).elevation();
     std::vector<lm::Timing> timings;
-    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 1.0, timings);
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 0.0, 1.0, timings);
     // Areas of many magnitudes, so that the fluxes are too: a term of ROUNDING is two
     // powers of two, and a sum of terms of like size is the same in any order.
     lm::Field2D<double> area = ground;

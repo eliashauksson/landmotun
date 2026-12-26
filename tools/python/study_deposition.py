@@ -237,7 +237,7 @@ def plot_group(
         shape = shade_map(axis, data, 1.0)
         for index, colour in enumerate(COLOURS):
             overlay(axis, shape, classes == index, colour, 0.75)
-        overlay(axis, shape, sea_of(data[2], data[4]), SEA_COLOUR)
+        overlay(axis, shape, sea_of(data[2], data[4], data[0].sea_level_m), SEA_COLOUR)
         overlay(axis, shape, rivers_of(data, RIVER_AREA_M2), "black")
     figure.suptitle(title)
     figure.savefig(path, dpi=110)

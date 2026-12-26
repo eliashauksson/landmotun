@@ -46,13 +46,9 @@ std::optional<std::string> grid_problem(int nx, int ny);
 // What the map's finer ground is made from; it points into the map.
 DetailSource detail_of(const MapData& map);
 
-// Puts water on the map: sets water, with the unused parts of its routing
-// freed, and lakes. water must be ground_water of map.elevation with
-// map.world's rain.
-void show_water(MapData& map, GroundWater water);
-
-// Computes the map's water from map.elevation and map.world's rain, with the
-// edges boundary, and shows it.
+// Computes the map's water from map.elevation, map.world's rain and its sea's level at its
+// time, with the edges boundary, and puts it on the map: sets water, with the unused parts
+// of its routing freed, and lakes.
 void hydrology_map(MapData& map, const BoundaryConfig& boundary);
 
 // The same world and config text as `lmcli generate`, with its water computed.

@@ -260,7 +260,7 @@ TEST_CASE("sim thread: a picture's water is its ground's, and no step changes it
 
     std::vector<lm::Timing> timings;
     const lm::GroundWater expected = lm::ground_water(
-        first.elevation, config.boundary, first.world.forcing.rain_m_per_yr, timings);
+        first.elevation, config.boundary, 0.0, first.world.forcing.rain_m_per_yr, timings);
     const lm::GroundWater& water = *first.water;
     REQUIRE(water.boundary == expected.boundary);
     REQUIRE(water.rain_m_per_yr == expected.rain_m_per_yr);

@@ -139,8 +139,8 @@ def beside_measures(cells) -> dict:
 
 
 def ground_measures(cells) -> dict[str, float]:
-    _, f, z, _, base, lake = cells
-    deep = ~sea_of(z, base) & ~lake & (f["sediment"] > DEEP_SEDIMENT_M)
+    snapshot, f, z, _, base, lake = cells
+    deep = ~sea_of(z, base, snapshot.sea_level_m) & ~lake & (f["sediment"] > DEEP_SEDIMENT_M)
     return {"lowest_m": float(z.min()), "deep_pct": 100.0 * float(deep.mean())}
 
 

@@ -14,7 +14,7 @@
 // on the same ground that rises by at least a little on each step away from the
 // drain (Priority-Flood+epsilon, Barnes, Lehman & Mulla 2014). It is the
 // solution of
-//   s[k] = sea_level_m on sea, z[k] on other outlet cells;
+//   s[k] = the fill's sea level on sea, z[k] on other outlet cells;
 //   s[k] = z[k] if z[k] > L, else L + routing_epsilon_m (rounded to a double),
 //          on every other cell, where L is the lowest s among its neighbours,
 // which has exactly one solution (tools/python/check_routing.py says why). So a
@@ -116,13 +116,13 @@ struct FilledAndRouted {
     FlowRouting routing;
 };
 
-// fill_depressions and then route_flow of the same ground, with the fill's flood
-// beside the routing on two threads. The results are those of the two calls.
+// fill_depressions and then route_flow of the same ground, the sea at level_m, with the
+// fill's flood beside the routing on two threads. The results are those of the two calls.
 // Appends the wall-clock times of "fill", "routing" (the routing surface) and
 // "order" (receivers, donors and stack) to timings; the fill runs beside the other
 // two, so their sum is more than the call took.
 FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
-                               std::vector<Timing>& timings);
+                               double level_m, std::vector<Timing>& timings);
 
 // Appends the fields "filled_m", "routing_surface_m" and "receiver_index" to a
 // snapshot of the same grid as both fill and routing, else

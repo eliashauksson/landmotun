@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "core/sea_level.hpp"
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
 #include "io/snapshot.hpp"
@@ -39,7 +40,11 @@ DetailSource detail_of(const MapData& map) {
     return detail_source(map.world, map.elevation, *map.water);
 }
 
-void show_water(MapData& map, GroundWater water) {
+void hydrology_map(MapData& map, const BoundaryConfig& boundary) {
+    std::vector<Timing> timings;
+    GroundWater water =
+        ground_water(map.elevation, boundary, sea_level_at(map.world.sea, map.world.time_s),
+                     map.world.forcing.rain_m_per_yr, timings);
     // Move-assigned from new ones, which frees the memory.
     water.routing.surface = Field2D<double>();
     water.routing.donor_start = std::vector<std::uint32_t>();
@@ -48,15 +53,10 @@ void show_water(MapData& map, GroundWater water) {
     map.lakes = summarise_lakes(map.water->fill);
 }
 
-void hydrology_map(MapData& map, const BoundaryConfig& boundary) {
-    std::vector<Timing> timings;
-    show_water(map,
-               ground_water(map.elevation, boundary, map.world.forcing.rain_m_per_yr, timings));
-}
-
 MapData generate_map(const Config& config) {
     MapData map;
     map.world = generate_world(config);
+    refuse_moving_sea(map.world);
     map.elevation = map.world.elevation();
     map.config_text = format_config(config, resolved_config_header());
     hydrology_map(map, config.boundary);
@@ -87,6 +87,11 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& app_settings
         // The fallback is for a version 1 file, which holds no forcing.
         LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(app_settings));
         next.world = std::move(loaded.world);
+        try {
+            refuse_moving_sea(next.world);
+        } catch (const std::runtime_error& error) {
+            throw std::runtime_error(path.string() + ": " + error.what());
+        }
         forcing_from_app = loaded.forcing_from_fallback;
         no_seed = loaded.seed_from_fallback;
         next.config_text = std::move(snapshot.config_text);
@@ -97,6 +102,10 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& app_settings
     // config's need not be once commands have changed it.
     hydrology_map(next, settings.config.boundary);
     result.settings = settings.config;
+    // The config that a world with a fixed sea was run with may move it. New maps are made
+    // from these settings, and the page for them has no row for the sea. S63 removes this
+    // together with refuse_moving_sea.
+    result.settings.sea.fall_m = 0.0;
     const Forcing& forcing = next.world.forcing;
     result.message = "opened " + path.string() +
                      "\nedges where water leaves: " + open_edges(next.water->boundary) +

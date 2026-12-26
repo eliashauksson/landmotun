@@ -6,6 +6,7 @@ independent check of what the C++ side writes.
 
 from __future__ import annotations
 
+import math
 import struct
 import zlib
 from dataclasses import dataclass
@@ -90,8 +91,9 @@ def read_pgm16(path: str | Path) -> np.ndarray:
 
 
 _SNAPSHOT_MAGIC = b"\x89LMSNAP\n"
-_SNAPSHOT_VERSION = 2  # the newest; version 1 is read too
+_SNAPSHOT_VERSION = 3  # the newest; versions 1 and 2 are read too
 _TYPE_F64 = 1
+SECONDS_PER_YEAR = 31557600.0
 
 
 @dataclass
@@ -115,6 +117,29 @@ class Snapshot:
     config_text: str
     scalars: dict[str, float]  # in file order; empty in a version 1 file
     fields: dict[str, np.ndarray]  # float64, in file order
+
+    def sea_level_at(self, time_s: float) -> float:
+        """The height of the sea at a time, metres: THE CURVE of src/core/sea_level.hpp from
+        the scalars sea_*; 0.0 in a file without them, whose sea does not move."""
+        names = ("sea_fall_m", "sea_fall_yr", "sea_rise_yr", "sea_high_yr")
+        found = [self.scalars[name] for name in names if name in self.scalars]
+        if not found:
+            return 0.0
+        if len(found) != len(names):
+            raise ValueError("the snapshot has only part of the sea's curve (sea_*)")
+        fall_m, fall_yr, rise_yr, high_yr = found
+        years = time_s / SECONDS_PER_YEAR
+        t = math.fmod(years, fall_yr + rise_yr + high_yr)
+        if t <= fall_yr:
+            return 0.0 - fall_m * (t / fall_yr)
+        if t < fall_yr + rise_yr:
+            return 0.0 - fall_m * ((fall_yr + rise_yr - t) / rise_yr)
+        return 0.0
+
+    @property
+    def sea_level_m(self) -> float:
+        """The level at the snapshot's own time, at which its water is found."""
+        return self.sea_level_at(self.time_s)
 
 
 class _HeaderReader:
@@ -142,7 +167,7 @@ class _HeaderReader:
 
 
 def read_snapshot(path: str | Path) -> Snapshot:
-    """Read a .lmsnap snapshot (format version 1 or 2), verifying its checksums.
+    """Read a .lmsnap snapshot (format version 1 to 3), verifying its checksums.
 
     Written from the format specification at the top of src/io/snapshot.hpp.
     See the Snapshot class for the array orientation.

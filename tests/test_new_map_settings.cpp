@@ -123,7 +123,7 @@ TEST_CASE("the settings of a new map are those of the help table", "[session][ne
     CHECK(shown.size() == 28);
 }
 
-TEST_CASE("only the six tables of a new map are taken over", "[session][new_map]") {
+TEST_CASE("only the seven tables of a new map are taken over", "[session][new_map]") {
     lm::Config base = defaults();
     base.erosion.k = 2e-5;
     base.time.dt_yr = 500.0;
@@ -133,6 +133,7 @@ TEST_CASE("only the six tables of a new map are taken over", "[session][new_map]
     from.boundary.west = lm::EdgeKind::closed;
     from.climate.rain_m_per_yr = 2.0;
     from.uplift.rate_m_per_yr = 0.002;
+    from.sea = {120.0, 70000.0, 20000.0, 5000.0};
     from.geology.dip_deg = 10.0;
     lm::Config expected = from;
     from.erosion.k = 3e-5;

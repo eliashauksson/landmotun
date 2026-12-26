@@ -10,6 +10,7 @@ How the clients of the library create, step, edit, save and read a world, as rev
 |---|---|---|
 | State, with the seed the world was made from (`World::seed`) | `World` (`sim/world.hpp`) | the snapshot |
 | Forcing: uplift rate, rain | `World::forcing` | the snapshot; changed by commands |
+| The sea's curve | `World::sea` (`core/sea_level.hpp`) | the snapshot; the level follows from the time |
 | Edges | `BoundaryConfig` | the run's config |
 | Processes: erosion, creep, deltas, landslides | `Processes` (`core/config.hpp`, `Config::processes()`) | the run's config |
 | Step length | seconds | the run's config |

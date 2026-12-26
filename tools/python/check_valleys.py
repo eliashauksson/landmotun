@@ -48,6 +48,7 @@ from landform_valleys import (
     valley_widths,
     water_measures,
 )
+from lmio import SECONDS_PER_YEAR
 from study_plains import classify
 from study_runs import lmcli, replace_key
 from study_valleys import (
@@ -109,6 +110,17 @@ def routed(args, name: str, dx: float, heights: np.ndarray):
     return cells_of(snapshot), (np.minimum(i, j) > EDGE) & (np.maximum(i, j) < n - 1 - EDGE)
 
 
+def moved_down(cells):
+    """The same cells 60 m lower, in a snapshot whose sea has fallen to -60 m: 40 of the
+    80 kyr in which it falls by 120 m."""
+    snapshot, f, z, receiver, base, lake = cells
+    curve = {"sea_fall_m": 120.0, "sea_fall_yr": 80_000.0, "sea_rise_yr": 10_000.0,
+             "sea_high_yr": 10_000.0}  # fmt: skip
+    moved = dataclasses.replace(snapshot, scalars={**snapshot.scalars, **curve},
+                                time_s=40_000.0 * SECONDS_PER_YEAR)  # fmt: skip
+    return moved, {**f, "filled_m": f["filled_m"] - 60.0}, z - 60.0, receiver, base, lake
+
+
 def check_floors(args) -> None:
     # Cell size, true floor, lowest and highest median reading.
     for dx, floor, low, high in ((50.0, 0, 0, 50), (50.0, 200, 160, 185), (50.0, 300, 260, 285),
@@ -139,7 +151,7 @@ def check_room() -> None:
             receiver[middle] = middle + di + n * dj
             f = {"filled_m": z, "lake_depth_m": np.zeros(n * n)}
             base = receiver == np.arange(n * n)
-            snapshot = SimpleNamespace(nx=n, ny=n, dx_m=dx)
+            snapshot = SimpleNamespace(nx=n, ny=n, dx_m=dx, sea_level_m=0.0)
             cells = (snapshot, f, z, receiver, base, np.zeros(n * n, bool))
             want = links * dx * math.hypot(di, dj)
             got = float(room_beside(cells, np.array([middle]))[0])
@@ -441,6 +453,19 @@ def check_widths(args) -> None:
         expect_width(case, got, up, 0.01)
     expect(f"{case}: open 80 m up, %", got[80][1], 100, 100)
     expect(f"{case}: no width 80 m up", math.isnan(got[80][0]), 1, 1)
+    # The same valley with its lowest river cell at 10 m, and then 60 m lower with the sea,
+    # which has all its rivers between the sea's level and 0.
+    snapshot, fields, z, receiver, base, lake = cells
+    down = 10.0 - math.floor(z[river & ~base].min())
+    low = (snapshot, {**fields, "filled_m": fields["filled_m"] + down}, z + down, receiver, base,
+           lake)  # fmt: skip
+    moved = moved_down(low)
+    heights = moved[2][river & ~base]
+    expect(f"{case}, the sea at -60 m: the lowest river cell, m", heights.min(), -50.0, -49.0)
+    expect(f"{case}, the sea at -60 m: the highest, m", heights.max(), -50.0, 0.0)
+    same = [np.array_equal(list(valley_widths(c).values()), list(got.values()), equal_nan=True)
+            for c in (low, moved)]  # fmt: skip
+    expect(f"{case}, the sea at -60 m: widths as at 0 m", all(same), 1, 1)
     # The same cells, so large that the farther side 40 m up is just over 5 km away.
     farther = math.ceil(got[40][0] / 200.0)
     large = dataclasses.replace(cells[0], dx_m=5000.0 / (farther - 0.4))

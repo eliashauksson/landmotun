@@ -219,9 +219,7 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
         map.config_text = stepped_with_.config_text;
         picture.copy_s = seconds_since(start);
         const auto water = Clock::now();
-        std::vector<Timing> timings;
-        show_water(map, ground_water(map.elevation, stepped_with_.boundary,
-                                     map.world.forcing.rain_m_per_yr, timings));
+        hydrology_map(map, stepped_with_.boundary);
         water_ = map.water;
         picture.water_s = seconds_since(water);
     });

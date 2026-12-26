@@ -8,6 +8,7 @@
 #include <string>
 
 #include "core/field2d.hpp"
+#include "core/sea_level.hpp"
 #include "core/units.hpp"
 #include "io/config.hpp"
 #include "io/snapshot.hpp"
@@ -94,7 +95,8 @@ bool save_run(const lm::World& world, const lm::Config& config, const fs::path& 
         const lm::Field2D<double> z = world.elevation();
         std::vector<lm::Timing> timings;
         const lm::GroundWater water =
-            lm::ground_water(z, config.boundary, world.forcing.rain_m_per_yr, timings);
+            lm::ground_water(z, config.boundary, lm::sea_level_at(world.sea, world.time_s),
+                             world.forcing.rain_m_per_yr, timings);
         water_balanced = water_balances(water.drainage);
         add_water_fields(snapshot, water.fill, water.routing, water.drainage, true);
     }
@@ -239,6 +241,22 @@ void print_processes(const lm::Forcing& forcing, const lm::Config& config,
     }
 }
 
+// The sea, if the world's moves or only the config's does.
+void print_sea(const lm::World& world, const lm::Config& config, double start_s) {
+    const lm::SeaCurve& sea = world.sea;
+    if (sea.moves()) {
+        std::cout << std::setprecision(15) << "Sea level starts at "
+                  << lm::sea_level_at(sea, start_s) << " m and ends at "
+                  << lm::sea_level_at(sea, world.time_s) << " m. Each cycle it falls "
+                  << sea.fall_m << " m in " << sea.fall_yr << " yr, rises in " << sea.rise_yr
+                  << " yr and stays high for " << sea.high_yr << " yr.\n"
+                  << std::setprecision(3);
+    } else if (config.sea.moves()) {
+        std::cout << "The snapshot fixes sea level at 0 m. The [sea] section of the config "
+                     "applies only to new worlds.\n";
+    }
+}
+
 void print_rock_ledger(const lm::RunResult& result) {
     const lm::Ledger& rock = result.rock;
     std::cout << std::setprecision(15) << "rock ledger (m3)\n"
@@ -350,6 +368,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
                   : config.uplift.sinks()
                       ? "made from the config's broad pattern\n"
                       : "made from the config's fade\n");
+    print_sea(world, config, start_s);
     print_rock_ledger(result);
     std::cout << "time per stage (s), all steps; fill runs beside routing and order\n";
     print_timings(result.timings);

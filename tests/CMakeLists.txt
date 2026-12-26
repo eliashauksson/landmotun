@@ -45,6 +45,7 @@ add_executable(lm_tests
     test_process_settings.cpp
     test_rng.cpp
     test_screenshot.cpp
+    test_sea_level.cpp
     test_settings_help.cpp
     test_shader_copies.cpp
     test_python_copies.cpp
@@ -433,6 +434,32 @@ write_check_variant(channel_area_m2 ${channel_area} channel_deposit_config "${de
 add_step_check_from("river cells, g = 1" "${channel_deposit_config}" "${deposited}"
     lm_py_deposited --expect-deposits --expect-handover-creep --expect-load
     --expect-lake-river --expect-delta)
+# A sea that moves (S62, THE CURVE of core/sea_level.hpp and THE LEVEL OF A STEP of
+# sim/evolution.hpp): check-64 after 10 kyr of its curve, at -75 m and falling, and after
+# 20 kyr, at -60 m and rising; its water at both times, and one step from each.
+write_check_variant(fall_m 120.0 sea_config)
+write_check_variant(fall_m 120.0 sea_step_config "${channel_deposit_config}")
+foreach(kyr 10 20)
+    set(sea_moved "${lm_py_tmp}/sea-${kyr}-kyr.lmsnap")
+    set(test "python: a run of check-64 with a moving sea to ${kyr} kyr")
+    add_test(NAME "${test}"
+        COMMAND lmcli run "${sea_config}" --years ${kyr}000 --save "${sea_moved}" --routing)
+    set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP "lm_py_sea_${kyr}")
+    set(test "python: check_routing.py with a moving sea at ${kyr} kyr")
+    add_test(NAME "${test}"
+        COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py"
+            --expect-moved-sea "${sea_moved}")
+    set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_sea_${kyr}")
+    add_step_check_from("a moving sea at ${kyr} kyr" "${sea_step_config}" "${sea_moved}"
+        "lm_py_sea_${kyr}" --expect-moved-sea --expect-lake-river --expect-delta
+        --expect-delta-land)
+endforeach()
+# Until S63 the finer ground is not made of such a world: refuse_moving_sea (sim/world.hpp).
+set(test "lmcli tile refuses a world whose sea moves")
+add_test(NAME "${test}"
+    COMMAND lmcli tile "${sea_config}" --level -1 --x 0 --y 0 --out "${lm_py_tmp}/sea-tile.f64")
+set_tests_properties("${test}" PROPERTIES
+    PASS_REGULAR_EXPRESSION "This world's sea level changes over time")
 write_check_variant(n 2.0 channel_deposit_square_config "${channel_deposit_config}")
 add_step_check_from("river cells, g = 1, n = 2" "${channel_deposit_square_config}"
     "${deposited}" lm_py_deposited --expect-load)

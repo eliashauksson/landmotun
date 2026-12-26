@@ -37,7 +37,8 @@ struct Start {
 
     Start(const World& world, const lm::BoundaryConfig& boundary, double channel_area_m2) {
         std::vector<lm::Timing> timings;
-        water = lm::ground_water(world.elevation(), boundary, world.forcing.rain_m_per_yr, timings);
+        water = lm::ground_water(world.elevation(), boundary, 0.0, world.forcing.rain_m_per_yr,
+                                 timings);
         river = lm::find_river_cells(water.fill, water.drainage.area_m2, channel_area_m2).river;
     }
     bool hillside(std::size_t c) const { return river[c] == 0 && !water.fill.holds_level(c); }

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "core/parallel.hpp"
+#include "core/sea_level.hpp"
 
 namespace lm {
 
@@ -90,7 +91,7 @@ Field2D<std::int64_t> squared_distance_to(const Field2D<std::uint8_t>& source) {
 
 namespace {
 
-// 1 where the cell is sea (as mark_base_level finds it), else 0.
+// 1 where the cell is sea (as mark_base_level finds it) at time 0, else 0.
 Field2D<std::uint8_t> sea_of(const Field2D<double>& ground, const BoundaryConfig& boundary) {
     if (boundary == BoundaryConfig{}) {  // every edge closed
         // No outlet, so no sea and no base level. parse_config refuses such a
@@ -98,7 +99,7 @@ Field2D<std::uint8_t> sea_of(const Field2D<double>& ground, const BoundaryConfig
         return Field2D<std::uint8_t>(ground.nx(), ground.ny(), ground.dx(), ground.origin_x(),
                                      ground.origin_y());
     }
-    return detail::mark_base_level(ground, boundary).sea;
+    return detail::mark_base_level(ground, boundary, sea_level_m).sea;
 }
 
 Field2D<double> factor_from_sea(const Field2D<std::uint8_t>& sea, double inland_m,

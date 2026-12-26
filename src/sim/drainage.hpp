@@ -64,7 +64,7 @@ Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& f
 // All the water of one ground: its fill, routing and drainage.
 struct GroundWater {
     BoundaryConfig boundary;     // the edges it was computed with
-    double rain_m_per_yr = 0.0;  // and the rain
+    double rain_m_per_yr = 0.0;  // and the rain; the sea's level is fill.sea_level_m
     DepressionFill fill;
     FlowRouting routing;
     Drainage drainage;
@@ -73,11 +73,11 @@ struct GroundWater {
     double discharge_per_m2() const { return rain_m_per_yr / seconds_per_year; }
 };
 
-// fill_and_route and accumulate_drainage of ground (metres), which throw what
-// those do. Appends the times of "fill", "routing", "order" and "drainage" to
+// fill_and_route and accumulate_drainage of ground (metres) with the sea at level_m, which
+// throw what those do. Appends the times of "fill", "routing", "order" and "drainage" to
 // timings; the first runs beside the next two.
 GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& boundary,
-                         double rain_m_per_yr, std::vector<Timing>& timings);
+                         double level_m, double rain_m_per_yr, std::vector<Timing>& timings);
 
 // Appends the fields "drainage_area_m2" and "discharge_m3_s" to a snapshot of
 // the same grid, else std::invalid_argument. They are records, for tools that

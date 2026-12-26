@@ -3,8 +3,8 @@
 // A fan (M4, S32): the rock that arrives at one cell of a BASIN, laid down around it
 // with a gently sloping top and a steeper front. The basin is a set of cells and a
 // water level L. For the deltas (sim/deltas.hpp) it is the cells that were sea at the
-// start of the step, with L = sea_level_m; some of them are outlet cells. For the fans
-// in lakes (FANS, sim/lakes.hpp) it is the cells of one group, with L their top; none
+// start of the step, with L the level of the fill's sea; some of them are outlet cells. For
+// the fans in lakes (FANS, sim/lakes.hpp) it is the cells of one group, with L their top; none
 // of them is an outlet cell. All with the rules of IEEE double arithmetic (no fused
 // multiply-add).
 // tools/python/check_step.py is the second version.
@@ -105,7 +105,6 @@
 #include "core/config.hpp"
 #include "core/field2d.hpp"
 #include "core/ledger.hpp"
-#include "core/sea_level.hpp"
 #include "sim/depressions.hpp"
 
 namespace lm {
@@ -191,7 +190,7 @@ private:
     const BoundaryConfig* boundary_ = nullptr;
     std::span<const std::int32_t> slot_;  // empty: the basin is the sea
     std::int32_t group_ = 0;
-    double level_m_ = sea_level_m;  // the L of SHAPE
+    double level_m_ = 0.0;  // the L of SHAPE
 
     const DeltaConfig& delta_;
     const Field2D<double>& bedrock_;

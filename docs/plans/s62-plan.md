@@ -239,3 +239,31 @@ The review is `/code-review high`, then Codex at `high` (numerics), then the `re
 - **Test 1** has a second curve (120 m, 16, 8 and 4 kyr). In the default the rise and the high part are equally long, so a program that swaps them would pass.
 - **Test 7** takes the processes of `configs/default.toml`, with the topset 1e-6 and no roughness. Its limit of 0.1 m is not a bound by hand after all: fans that are shut in can stack. If only that limit is missed, by centimetres, stop and report it.
 - **Messages** that the plan did not give: for a bad curve "sea: the fall and the three lengths must be finite and at least 0" and "sea: a sea that moves needs a fall and a rise of more than 0 years"; for the time "a world whose sea moves needs a time of at least 0", with the function's name in front where its other messages have it.
+
+**The build, 2026-12-26** (`executor`, 39 minutes). Steps 1 to 6 as planned. The tester's tests passed at the first run, with no expected value, limit or grid changed; test 4 met no tie. Every broken rule of the table was caught. Differences and additions:
+
+- **Test 16:** none of the valleys of `check_valleys.py` has a river below 0 when it is lowered by 60 m. So the valley first goes to where its lowest river stands at 10 m, and then 60 m down with the sea. In its first form it missed `z > 0.0`; it now uses the gentle valley, with all rivers below 0, and catches it.
+- **`lmcli tile` and `detail`** refuse a moving sea by hand; no automatic test starts them. With the refusal left out, both drew the world.
+- **Existing tests that changed but were not in the list:** `test_config.cpp` (the required `[sea]` moves the line numbers in messages by 6) and the header text in `check_studies.py`. `test_python_copies.cpp` also compares the seconds of a year, which `lmio.py` now has.
+- **`--expect-moved-sea`** of `check_step.py` asks for sea cells of a sea below 0 m, by a new count that the script prints.
+- **Done when 2 to 5 hold** (`out/s62/scripts/donewhen.py`, `steps_built.py`): the trial's four worlds and S61's come out bit for bit; 9 of 9 second versions match; the older program refuses version 3. `route configs/default.toml` gives a file with the same version, scalars and fields, compared by content, since the longer config text moves the data.
+
+**After the four clean-up reviews, 2026-12-26.** No result changes.
+
+- One `check_sea(const World&)` in `world.hpp` holds both rules for a world's sea (the curve, and a time of at least 0 if it moves). `advance`, `to_snapshot` and `world_from_snapshot` call it, so its messages no longer name the function.
+- `show_water` is gone: `hydrology_map` was its only other caller, and the app's pictures now use that.
+- `SECONDS_PER_YEAR` is defined once for the Python tools, in `lmio.py`.
+- `lmcli detail` and `tile` find their water at the world's level, which is 0 while `refuse_moving_sea` stands.
+- The check runs with a moving sea start from the config, without a snapshot in between.
+- The units of the three `[sea]` times in the help are "years", like `dt_yr`'s.
+
+**After the three reviews, 2026-12-26.** No result changes.
+
+- **`refuse_moving_sea`** names only `lmcli run` and `info`. The plan's text also named `route`, which opens no saved world.
+- **The wording of the messages** is Codex's, as for all interface text. The two lines of `lmcli run` therefore start with "Sea level starts at" and "The snapshot fixes sea level at 0 m", and not with the plan's `sea level:`. No script reads them.
+- **Tests made stricter:** 8 compares with a fixed sea at both step lengths, 11 checks every message, and 15 requires lakes that take river sediment (both worlds have 3). New: a test in `ctest` that `lmcli tile` refuses a moving sea; `detail` makes its world with the same code.
+- **Documents beyond the plan's list:** `docs/models/uplift.md`, and two more places in `stream-power.md`, still said that the sea stays at 0 m.
+- **`study_coast.py`'s heaps** compare two moments, so they hold only for a sea that stays at 0; a comment says so, as for the two other measures of that kind.
+- **Not changed,** since the program writes none of these: a stored config whose first line is `[sea]`; a time near 1e308 s; a damaged curve that the Python reader is given (it stops with an error, or takes a time below 0).
+
+**Done when, on the finished code, 2026-12-26.** All seven hold. The tests pass in `debug`, `release` and `tsan` (920 each); the trial's four worlds and S61's come out bit for bit; 9 of 9 steps match the second versions; S61's reader refuses version 3; `--smoke` (101 checks) and `--check-shading` pass. A step at 4096² takes 9.69 s with a fixed sea against S61's 10.04 (three runs each, S61's first one slower than its others), and 10.85 s with a sea that moves (12 % more).

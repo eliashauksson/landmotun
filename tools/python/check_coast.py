@@ -22,7 +22,7 @@ from unittest import mock
 import numpy as np
 
 import study_runs
-from check_valleys import expect, failures, routed
+from check_valleys import expect, failures, moved_down, routed
 from landform import sea_of
 from landform_coast import arm_lengths_m, coast_measures, shore_length_m, shore_of
 from study_sea import high_sea_run, ledger_ratio, ledger_verdict, sea_verdict
@@ -31,15 +31,20 @@ N = 256
 COAST_M = 8000.0
 
 
-def coast(args, name: str, dx: float, water, basin=False) -> dict:
-    """The measures of the coast with sea on the cells `water`, and a basin at -50 m on the
-    cells `basin`; with the sea's area, the length in boxes of 200 m and the number of parts
-    that are not open water."""
+def coast_cells(args, name: str, dx: float, water, basin=False):
+    """The cells of a coast with sea on the cells `water`, and a basin at -50 m on the cells
+    `basin`."""
     x = (np.arange(N) + 0.5) * dx
     land = 10.0 + 0.001 * np.maximum(x - COAST_M, 0.0)
     heights = np.where(basin, -50.0, np.where(water, -10.0, land))
-    cells, _ = routed(args, f"{name}-{dx:g}", dx, heights)
-    sea = sea_of(cells[2], cells[4]).reshape(N, N)
+    return routed(args, f"{name}-{dx:g}", dx, heights)[0]
+
+
+def measured(cells) -> dict:
+    """The measures of a coast, with the sea's area, the length in boxes of 200 m and the
+    number of parts that are not open water."""
+    dx = cells[0].dx_m
+    sea = sea_of(cells[2], cells[4], cells[0].sea_level_m).reshape(N, N)
     measures = coast_measures(cells)
     return {
         **measures,
@@ -47,6 +52,10 @@ def coast(args, name: str, dx: float, water, basin=False) -> dict:
         "fine_km": shore_length_m(shore_of(sea), dx, 200.0) / 1000.0,
         "parts": len(arm_lengths_m(sea, dx)),
     }
+
+
+def coast(args, name: str, dx: float, water, basin=False) -> dict:
+    return measured(coast_cells(args, name, dx, water, basin))
 
 
 def expect_no_arm(case: str, got: dict) -> None:
@@ -76,12 +85,16 @@ def check_coasts(args, dx: float) -> None:
            inlets["crook"] / straight["crook"], 1.9, 2.05)  # fmt: skip
 
     # A half circle crosses 4 R of rows and columns in place of 2 R.
-    bay = coast(args, "bay", dx, sea | (np.hypot(x - COAST_M, y - middle) < 5000.0))
+    cells = coast_cells(args, "bay", dx, sea | (np.hypot(x - COAST_M, y - middle) < 5000.0))
+    bay = measured(cells)
     area = math.pi * 5.0**2 / 2.0
     expect(case("round bay: km2 more"), bay["sea_km2"] - straight["sea_km2"],
            0.99 * area, 1.01 * area)  # fmt: skip
     expect(case("round bay: km of coast more"), bay["fine_km"] - straight["fine_km"], 9.8, 10.2)
     expect_no_arm(case("round bay"), bay)
+
+    expect(case("round bay, 60 m lower with the sea at -60 m: as at 0 m"),
+           measured(moved_down(cells)) == bay, 1, 1)  # fmt: skip
 
     # The disc of open water is 3 km across.
     long = x < COAST_M + 10_000.0
@@ -138,7 +151,7 @@ def check_cells() -> None:
     base = np.tile(np.arange(n) < n // 2, (n, 1)).reshape(-1)
     z = np.where(base, -10.0, 10.0)
     for dx, reads in ((50.0, True), (200.0, True), (150.0, False), (400.0, False)):
-        cells = (SimpleNamespace(nx=n, ny=n, dx_m=dx), None, z, None, base, None)
+        cells = (SimpleNamespace(nx=n, ny=n, dx_m=dx, sea_level_m=0.0), None, z, None, base, None)
         read = not math.isnan(coast_measures(cells)["crook"])
         expect(f"crook at {dx:g} m cells {'is' if reads else 'is not'} read", read == reads, 1, 1)
 

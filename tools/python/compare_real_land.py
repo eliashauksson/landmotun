@@ -324,7 +324,7 @@ def plot_hillshades(maps: dict[str, Path], path: Path) -> None:
         # Row 0 is south, which the negative dy tells LightSource.
         axis.imshow(shade, cmap="gray", vmin=0.0, vmax=1.0, origin="lower")
         deep = snapshot.fields["lake_depth_m"] > DRAWN_DEPTH_M
-        water = sea_of(ground, base).reshape(z.shape) | deep
+        water = sea_of(ground, base, snapshot.sea_level_m).reshape(z.shape) | deep
         axis.imshow(np.where(water, 1.0, np.nan), cmap="Blues", vmin=0.0, vmax=1.5, origin="lower")
         axis.set_title(f"{name}\n{z.min():.0f} to {z.max():.0f} m")
     for axis in axes.flat:

@@ -6,12 +6,20 @@
 // of valleys (sim/floors.hpp),
 // the filling of lakes (sim/lakes.hpp) and deltas in the sea (sim/deltas.hpp).
 //
+// THE LEVEL OF A STEP is that of the curve of the sea (core/sea_level.hpp) at the step's
+// end, sea_level_at(world.sea, time_s + dt_s) with the sum of step 5, and it counts for the
+// whole step: for which cells are sea, the filled surface, the routing, the lakes, the
+// rivers' base and the deltas. So the water of a saved world, found at
+// sea_level_at(world.sea, world.time_s), has the level that its last step was shaped by.
+// Moving the sea moves no rock, so the ledger has no line for it. The second version is in
+// tools/python/step_case.py.
+//
 // ONE STEP of length dt_s seconds, with the rules of IEEE double arithmetic
 // (no fused multiply-add):
 //   0. Everything that can be refused is checked before any height changes, so
-//      a refused step leaves the world as it was: dt_s, the forcing, the rise
-//      (below), the grids, erosion.k and k_sediment finite and >= 0, erosion.m
-//      in 0..2, erosion.n in 0.5..4, erosion.g and g_sediment in
+//      a refused step leaves the world as it was: dt_s, the forcing, the sea
+//      (check_sea), the rise (below), the grids, erosion.k and k_sediment finite
+//      and >= 0, erosion.m in 0..2, erosion.n in 0.5..4, erosion.g and g_sediment in
 //      0..max_deposition_g, erosion.channel_area_m2 finite and >= 0,
 //      erosion.gravel_scale_m in 0..max_gravel_scale_m and, where the step would have a
 //      cover (step 3), k_sediment above 0, both k_dt
@@ -39,9 +47,9 @@
 //      all before it is done to a copy of the layers.
 //   1. Base level is found from the ground (bedrock + sediment) at the start of
 //      the step: the base_level cells of fill_depressions(world.elevation(),
-//      boundary) (sim/depressions.hpp), which are the sea cells and the outlet
-//      cells. If erosion runs (either k_dt != 0), that ground is also routed
-//      (sim/flow.hpp) and its drainage area and cell counts found
+//      boundary, level) (sim/depressions.hpp) at THE LEVEL OF A STEP, which are the
+//      sea cells and the outlet cells. If erosion runs (either k_dt != 0), that ground
+//      is also routed (sim/flow.hpp) and its drainage area and cell counts found
 //      (sim/drainage.hpp, from the world's rain). With both k_dt 0 the drainage is
 //      not found, and the ground is routed only if diffusion or landslides run
 //      (step 4a). If erosion, diffusion or landslides run, the lake cells of
@@ -129,7 +137,8 @@
 // rounding, or with a very large F, since the formula stays above its base) is
 // sea from the next step on, and a sea cell that uplift raised above sea level
 // becomes land. Land that sinks to sea level becomes sea in the same way, if water
-// reaches it.
+// reaches it. Where the sea itself moves, ground that it leaves is land from that step on,
+// and ground that it covers is sea, with the rock that lies there.
 //
 // A RUN of n steps: before each step, the commands due then are applied to the
 // forcing (sim/commands.hpp), and the step follows. Nothing is applied after
@@ -276,8 +285,8 @@ struct StepReport {
 // lake) to timings.
 // Throws std::invalid_argument, and leaves the world as it was, for what step 0
 // lists: a dt_s that is not finite and positive, a forcing
-// that fails check_forcing, a rise that is not finite, layers on different
-// grids, an erosion config that is out of range or would overflow, a
+// that fails check_forcing, a sea that fails check_sea, a rise that is not finite,
+// layers on different grids, an erosion config that is out of range or would overflow, a
 // diffusivity that is out of range, would need too many substeps or would
 // overflow, a landslide slope out of range, sediment that is negative or not
 // finite while erosion, diffusion or landslides run, and ground or edges that
@@ -286,9 +295,9 @@ struct StepReport {
 // fail.
 //
 // water, if not null, is used in place of computing step 1's, and must be
-// ground_water of world.elevation() as it is now: only its edges and grid are
-// checked, and water that fails that check is not used, nor is its drainage if
-// its rain is not the world's; the step then computes its own. What is used has
+// ground_water of world.elevation() as it is now: only its edges, its grid and that it was
+// found at THE LEVEL OF A STEP are checked, and water that fails that check is not used, nor
+// is its drainage if its rain is not the world's; the step then computes its own. What is used has
 // no time. water is only read, and only fill, drainage and the routing's receiver,
 // stack and stack_cuts (so the rest of the routing may have been dropped); it
 // must not change during the call.

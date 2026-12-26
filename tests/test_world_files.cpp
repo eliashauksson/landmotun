@@ -9,11 +9,13 @@
 #include <iterator>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_exception.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/parallel.hpp"
@@ -33,6 +35,7 @@ namespace {
 namespace fs = std::filesystem;
 
 using Catch::Matchers::ContainsSubstring;
+using Catch::Matchers::Message;
 using Pixel = std::array<int, 3>;
 
 // An empty folder of this name.
@@ -263,6 +266,32 @@ TEST_CASE("threads do not change a world's picture", "[session][world_files]") {
     const lm::WorldPicture shared = lm::world_picture(map, 32);
     lm::set_thread_count(0);
     CHECK((alone.rgb == shared.rgb));
+}
+
+TEST_CASE("the app opens and makes no world whose sea moves", "[session][world_files]") {
+    // What refuse_moving_sea says (sim/world.hpp).
+    const std::string message = "This world's sea level changes over time. The program cannot "
+                                "draw it yet. You can use lmcli run and info with this world.";
+    const lm::Config still = lm::load_config(LM_SOURCE_DIR "/configs/check-64.toml");
+    lm::Config moving = still;
+    moving.sea.fall_m = 120.0;
+    const std::string moving_text = lm::format_config(moving, "");
+    const fs::path folder = new_folder("world_files_sea");
+
+    const fs::path moves = folder / "moves.lmsnap";
+    lm::write_snapshot(moves, lm::to_snapshot(lm::generate_world(moving), moving_text));
+    CHECK_THROWS_MATCHES(lm::load_map(moves, still), std::runtime_error,
+                         Message(moves.string() + ": " + message));
+    CHECK_THROWS_MATCHES(lm::generate_map(moving), std::runtime_error, Message(message));
+
+    // A world with a fixed sea that was run with a config that moves it opens, and new maps
+    // can be made from its settings.
+    const fs::path fixed = folder / "fixed.lmsnap";
+    lm::write_snapshot(fixed, lm::to_snapshot(lm::generate_world(still), moving_text));
+    const lm::LoadedMap loaded = lm::load_map(fixed, still);
+    CHECK((loaded.map.config_text == moving_text));
+    CHECK(loaded.settings == still);
+    CHECK_NOTHROW(lm::generate_map(loaded.settings));
 }
 
 TEST_CASE("a saved world is the snapshot of its map", "[session][world_files]") {

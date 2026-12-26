@@ -103,6 +103,7 @@ StepAmounts check_step_amounts(const World& world, const Processes& processes, d
         throw std::invalid_argument("advance: the step length must be finite and positive");
     }
     check_forcing(world.forcing);
+    check_sea(world);
     StepAmounts amounts;
     amounts.rise_m = world.forcing.uplift_m_per_yr * (dt_s / seconds_per_year);
     if (!std::isfinite(amounts.rise_m)) {

@@ -64,7 +64,8 @@ std::optional<std::string> config_problem(const Config& config);
 // gravel_scale_m (before S55) with 0. A text without [valley_floors] (before S56) is read
 // with both rates 0, which is no floors, and fallback's belt, unchecked. An [uplift] without
 // sinking_share (before S61) is read with 0, which is no sinking, and fallback's smoothing,
-// full rise height and full sinking depth, unchecked.
+// full rise height and full sinking depth, unchecked. A text without [sea] (before S62) is
+// read with a fall of 0, which is a sea that stays at 0, and fallback's three lengths, unchecked.
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const Config& fallback);
 

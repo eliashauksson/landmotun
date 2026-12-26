@@ -188,8 +188,8 @@ inline DetailMap routed_map(double years) {
     const lm::Config config =
         lm::load_config(std::filesystem::path(LM_SOURCE_DIR) / "configs" / "check-64.toml");
     std::vector<lm::Timing> timings;
-    map.rivers = lm::ground_water(map.ground, config.boundary, map.world.forcing.rain_m_per_yr,
-                                  timings);
+    map.rivers = lm::ground_water(map.ground, config.boundary, 0.0,
+                                  map.world.forcing.rain_m_per_yr, timings);
     return map;
 }
 

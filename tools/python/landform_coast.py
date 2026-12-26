@@ -130,8 +130,8 @@ def arm_lengths_m(sea, dx_m: float) -> list[float]:
 
 def sea_share(cells) -> float:
     """The sea's share of the map in %."""
-    _, _, z, _, base, _ = cells
-    return 100.0 * float(sea_of(z, base).mean())
+    snapshot, _, z, _, base, _ = cells
+    return 100.0 * float(sea_of(z, base, snapshot.sea_level_m).mean())
 
 
 def coast_measures(cells) -> dict[str, float]:
@@ -139,7 +139,7 @@ def coast_measures(cells) -> dict[str, float]:
     fill FINE_M), the arms of ARM_LEAST_M or longer, and the longest arm (0 without)."""
     snapshot, _, z, _, base, _ = cells
     dx = snapshot.dx_m
-    sea = sea_of(z, base).reshape(snapshot.ny, snapshot.nx)
+    sea = sea_of(z, base, snapshot.sea_level_m).reshape(snapshot.ny, snapshot.nx)
     shore = shore_of(sea)
     crook = math.nan
     if shore.any() and (FINE_M / dx).is_integer():

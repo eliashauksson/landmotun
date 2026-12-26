@@ -45,6 +45,17 @@ smoothing_m = 6000.0
 full_rise_height_m = 100.0
 full_sinking_depth_m = 200.0
 
+# The height of the sea (S62, core/sea_level.hpp): over fall_yr years it falls by fall_m
+# metres, over rise_yr years it rises back to 0, stays there for high_yr years, and starts
+# over. 120 m is about the fall of an ice age. fall_m = 0: the sea stays at 0, and the three
+# others do nothing. Only a new world takes these; a saved one keeps its own.
+# Off here; ctest cases of tests/CMakeLists.txt turn it on. The cycle is short enough for them.
+[sea]
+fall_m = 0.0
+fall_yr = 16000.0
+rise_yr = 8000.0
+high_yr = 4000.0
+
 # The values of [erosion] to [geology] are the tests' own and do not follow
 # configs/default.toml.
 [erosion]

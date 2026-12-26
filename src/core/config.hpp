@@ -7,6 +7,8 @@
 
 #include <cstdint>
 
+#include "core/sea_level.hpp"
+
 namespace lm {
 
 // [map]. Cells are square.
@@ -254,6 +256,7 @@ struct Config {
     ClimateConfig climate;
     TimeConfig time;
     UpliftConfig uplift;
+    SeaCurve sea;  // [sea], what a new world starts with (core/sea_level.hpp)
     ErosionConfig erosion;
     ValleyFloorConfig floors;
     HillslopeConfig hillslope;

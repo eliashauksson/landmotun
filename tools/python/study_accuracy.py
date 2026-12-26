@@ -25,8 +25,8 @@ with rivers and hillsides on the same cells. Since AF2 the default has the chann
 of the `channels` variant and more creep, so `default` is another case now: give that
 file as --config to repeat the review, with `kept_share = 1.0` added under [delta]
 since AF3 (and shut-in fans still end lower than they did) and `lake_topset_slope = 0.0`
-since S54, `gravel_scale_m = 0.0` under [erosion] since S55 and the [valley_floors] of
-configs/check-64.toml since S56.
+since S54, `gravel_scale_m = 0.0` under [erosion] since S55, the [valley_floors] of
+configs/check-64.toml since S56 and its [sea], which stays at 0, since S62.
 
   rate out         what left the map in the last segment (study_runs.py,
                    `exported`), as a thickness over the dry land of its end, in

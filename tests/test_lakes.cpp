@@ -618,7 +618,7 @@ TEST_CASE("INFLOW adds up to what each lake took while it has room", "[sim][lake
     const Field2D<double> start = world.elevation();
     const double dx = start.dx();
     std::vector<lm::Timing> timings;
-    const lm::GroundWater water = lm::ground_water(start, west_closed, 1.0, timings);
+    const lm::GroundWater water = lm::ground_water(start, west_closed, 0.0, 1.0, timings);
     const std::vector<std::uint8_t> river =
         lm::find_river_cells(water.fill, water.drainage.area_m2, 5.0 * dx * dx).river;
     std::vector<double> handed(start.size(), 0.0);
@@ -668,7 +668,7 @@ TEST_CASE("a lake that spills into another lake brings it its rest", "[sim][lake
     const World world = profile_world({0, 1200, 1000, 1300, 1280, 1400, 1500});
     const Field2D<double> start = world.elevation();
     std::vector<lm::Timing> timings;
-    const lm::GroundWater water = lm::ground_water(start, west_outlet, 1.0, timings);
+    const lm::GroundWater water = lm::ground_water(start, west_outlet, 0.0, 1.0, timings);
     lm::LakeGroups lakes = lm::find_lake_groups(start, water.fill, water.routing,
                                                 lm::CellRise(0.0, {}, water.fill));
     REQUIRE(lakes.cells.size() == 6);

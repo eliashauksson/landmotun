@@ -1,11 +1,14 @@
 """Check the C++ fill, D8 routing and drainage of a snapshot against a naive Python version.
 
-Usage: tools/.venv/bin/python tools/python/check_routing.py FILE
+Usage: tools/.venv/bin/python tools/python/check_routing.py [--expect-moved-sea] FILE
 
 FILE must come from `lmcli route <config> --save FILE --routing` or
 `lmcli run ... --save FILE --routing`. The rain is the snapshot's rain_m_per_yr
 scalar, or the config text's in a file without it; the edges are the config
-text's. Prints OK and exits with 0 if every compared value matches bit for bit, else prints the first
+text's. The sea is at the level that the curve in the file has at the file's time, which is
+that of its last step (THE LEVEL OF A STEP, src/sim/evolution.hpp).
+
+Prints OK and exits with 0 if every compared value matches bit for bit, else prints the first
 differences and exits with 1. Pure Python, meant for small grids such as 64 x 64.
 
 This is a second implementation, written from the header comments of
@@ -41,11 +44,9 @@ from pathlib import Path
 
 import numpy as np
 
-from lmio import read_snapshot
+from lmio import SECONDS_PER_YEAR, read_snapshot
 
-SEA_LEVEL_M = 0.0
 EPSILON_M = 1e-6
-SECONDS_PER_YEAR = 31557600.0
 
 NEEDED = ("bedrock", "sediment")
 COMPARED = (
@@ -84,13 +85,13 @@ def outlet_cells(nx: int, ny: int, boundary: dict[str, str]) -> list[bool]:
     ]
 
 
-def find_sea(z: list[float], outlet: list[bool], neighbours) -> list[bool]:
-    sea = [outlet[k] and z[k] <= SEA_LEVEL_M for k in range(len(z))]
+def find_sea(z: list[float], outlet: list[bool], neighbours, level: float) -> list[bool]:
+    sea = [outlet[k] and z[k] <= level for k in range(len(z))]
     waiting = deque(k for k in range(len(z)) if sea[k])
     while waiting:
         k = waiting.popleft()
         for n, _ in neighbours[k]:
-            if not sea[n] and z[n] <= SEA_LEVEL_M:
+            if not sea[n] and z[n] <= level:
                 sea[n] = True
                 waiting.append(n)
     return sea
@@ -166,6 +167,11 @@ def compare(name: str, expected: list[float], saved: np.ndarray, nx: int) -> int
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("file", type=Path)
+    parser.add_argument(
+        "--expect-moved-sea",
+        action="store_true",
+        help="also fail with a sea at 0 or without sea, for a case meant to check another level",
+    )
     args = parser.parse_args()
 
     try:
@@ -177,6 +183,7 @@ def main() -> int:
         rain = snapshot.scalars.get("rain_m_per_yr")
         if rain is None:
             rain = float(config["climate"]["rain_m_per_yr"])
+        level = snapshot.sea_level_m
     except (OSError, ValueError, KeyError) as e:
         print(f"FAIL: {args.file}: cannot read the snapshot or its settings: {e!r}", file=sys.stderr)
         return 1
@@ -196,9 +203,9 @@ def main() -> int:
 
     neighbours = neighbour_lists(nx, ny)
     outlet = outlet_cells(nx, ny, boundary)
-    sea = find_sea(z, outlet, neighbours)
+    sea = find_sea(z, outlet, neighbours, level)
     base = [sea[k] or outlet[k] for k in range(count)]
-    fixed = {k: SEA_LEVEL_M if sea[k] else z[k] for k in range(count) if base[k]}
+    fixed = {k: level if sea[k] else z[k] for k in range(count) if base[k]}
     if not fixed:
         print("FAIL: there is no base-level cell", file=sys.stderr)
         return 1
@@ -229,11 +236,12 @@ def main() -> int:
         + (", ".join(side for side, kind in boundary.items() if kind == "outlet") or "none")
     )
     coverage = (
+        ("sea level, m", level),
         ("sea cells", sum(sea)),
         ("other outlet cells", sum(outlet[k] and not sea[k] for k in range(count))),
         ("closed edge cells", sum(edge[k] and not outlet[k] for k in range(count))),
         ("cells at or below sea level, not sea",
-         sum(z[k] <= SEA_LEVEL_M and not sea[k] for k in range(count))),
+         sum(z[k] <= level and not sea[k] for k in range(count))),
         ("lake cells", sum(not sea[k] and filled[k] > z[k] for k in range(count))),
         ("cells raised above the fill by epsilon",
          sum(surface[k] > filled[k] for k in range(count))),
@@ -248,6 +256,9 @@ def main() -> int:
     )
     if wrong:
         print(f"FAIL: {wrong} of {len(COMPARED)} fields differ")
+        return 1
+    if args.expect_moved_sea and (level == 0.0 or not any(sea)):
+        print("FAIL: the fields match, but with the sea at 0 or no sea, so that was not checked")
         return 1
     print(f"OK: {len(COMPARED)} fields match bit for bit")
     return 0

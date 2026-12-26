@@ -38,6 +38,7 @@ Fan::Fan(const DepressionFill& fill, const BoundaryConfig& boundary, const Delta
     : Fan(delta, bedrock, sediment, space) {
     fill_ = &fill;
     boundary_ = &boundary;
+    level_m_ = fill.sea_level_m;
     offsets_ = offsets;
 }
 

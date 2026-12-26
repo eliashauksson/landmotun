@@ -7,7 +7,7 @@ size are compared.
   river cell       drains at least a given area and has a channel piece: it has a
                    receiver, and neither of the two is sea or under DRAWN_DEPTH_M
                    of lake or more
-  water surface    the filled height, which is 0 on sea: the bed of a river cell,
+  water surface    the filled height, on sea the sea's level: the bed of a river cell,
                    and what the ground is measured as where there is water
   section          the line at right angles to the direction from a river cell to
                    the cell AHEAD steps down, sampled every half cell (bilinear) out
@@ -44,7 +44,7 @@ size are compared.
                    both sides, at right angles to the line; its length is its cells
                    times their distance (S54)
   valley width     how far apart the valley's sides are some metres above a river that
-                   drains WIDTH_AREAS_M2 and is dry land over 0 m: at right angles to the
+                   drains WIDTH_AREAS_M2 and is dry land above the sea: at right angles to the
                    direction to the cell WIDTH_AHEAD steps down (or to its path's end), the
                    distances to the first cell on each side that is that much above the
                    river's ground, added. Looked at is the nearest cell at each whole number
@@ -114,8 +114,8 @@ def river_width_m(discharge):
 
 def valley_rivers(cells, area_m2: float) -> np.ndarray:
     """The index of each river cell that drains at least this area."""
-    _, f, z, receiver, base, _ = cells
-    wet = sea_of(z, base) | (f["lake_depth_m"] >= DRAWN_DEPTH_M)
+    snapshot, f, z, receiver, base, _ = cells
+    wet = sea_of(z, base, snapshot.sea_level_m) | (f["lake_depth_m"] >= DRAWN_DEPTH_M)
     return np.flatnonzero(rivers_of(cells, area_m2) & ~wet & ~wet[receiver])
 
 
@@ -179,7 +179,8 @@ def valley_widths(cells) -> dict[int, tuple[float, float]]:
     nx, ny, dx = snapshot.nx, snapshot.ny, snapshot.dx_m
     area = f["drainage_area_m2"]
     least, most = WIDTH_AREAS_M2
-    index = np.flatnonzero((area >= least) & (area <= most) & ~base & (z > 0.0) & ~lake)
+    above_sea = z > snapshot.sea_level_m
+    index = np.flatnonzero((area >= least) & (area <= most) & ~base & above_sea & ~lake)
     di, dj = direction_down(snapshot, receiver, index, WIDTH_AHEAD)
     distance = np.arange(1, int(WIDTH_FAR_M / dx) + 1)
     rises = []

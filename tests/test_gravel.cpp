@@ -293,7 +293,7 @@ TEST_CASE("the rock ledger closes with gravel on river beds, at two cell sizes",
         const auto bare_rivers = [&](World& of, double scale_m) {
             std::vector<lm::Timing> timings;
             const lm::GroundWater water =
-                lm::ground_water(of.elevation(), config.boundary, 1.0, timings);
+                lm::ground_water(of.elevation(), config.boundary, 0.0, 1.0, timings);
             const std::vector<std::uint8_t> river =
                 lm::find_river_cells(water.fill, water.drainage.area_m2, area).river;
             lm::advance(of, config.boundary, all_with_gravel(scale_m, 1.0, area), 700.0 * year,
@@ -371,7 +371,7 @@ TEST_CASE("a law with a gravel cover that lacks what it needs is refused before 
           "[sim][gravel]") {
     const lm::Field2D<double> ground = profile_world({0.5, 20.0, 40.0, 60.0}).elevation();
     std::vector<lm::Timing> timings;
-    const lm::GroundWater water = lm::ground_water(ground, west_outlet, 1.0, timings);
+    const lm::GroundWater water = lm::ground_water(ground, west_outlet, 0.0, 1.0, timings);
     const std::vector<std::uint8_t> river(ground.size(), 1);
     const std::vector<double> handed(ground.size(), 0.1);
     std::vector<double> cut(ground.size(), -1.0);
