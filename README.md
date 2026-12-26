@@ -467,13 +467,13 @@ ctest --preset debug
 
 The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `Ctrl+S`, `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, opens the New map page, types and clicks there to make a map, and opens **Worlds**, saves, opens a world and answers the question there. It searches the help. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
-On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
+Use `tools/python/run_hidden.py` for `--smoke` and `--check-shading`. Its screenless KWin uses the GPU with separate settings, clipboard, pointer and keyboard. Your pointer can’t disturb smoke testing. Nothing appears. Frame times are meaningless. It forwards the exit status and all output, errors included, to standard output. Stopping it stops the program. Before the program, `--out FOLDER` replaces `out/` for concurrent checks. Missing `kwin_wayland` (Plasma 6), `dbus-run-session` or `bwrap`? It explains, exits 125 and launches nothing. No desktop fallback.
 
 ```sh
-python3 tools/python/run_beside.py build/release/bin/landmotun --smoke
+python3 tools/python/run_hidden.py build/release/bin/landmotun --smoke
 ```
 
-The wrapper accepts any program and options. On other desktops it warns and runs the command normally.
+For `--frame-times` (requires a screen), use `tools/python/run_beside.py`. On KDE Plasma 6 with `gdbus`, it opens the app on the terminal’s workspace even when viewing another, below all other windows until closed. The previously focused window gets keyboard focus back. It accepts any program and options. Elsewhere it warns and runs normally. To watch `--smoke`, run directly.
 
 ### Measure performance
 
