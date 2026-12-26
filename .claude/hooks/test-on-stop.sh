@@ -22,8 +22,8 @@
 # named by a fingerprint of this script and of every file the build and tests read.
 #
 # The build and tests are a heavy job (~/.claude/tools/heavy.sh): they run beside
-# others, but wait for a timing, which has the computer to itself, and for another
-# run in the same checkout, which builds in the same folder. The automatic run
+# others, but wait for a timing, which has the computer to itself, and for whatever
+# else builds or tests in the same build folder. The automatic run
 # doesn't wait in silence: it exits 2, so that Claude tells the user what the tests
 # wait for and starts them by hand. A run by hand waits as long as it takes, so
 # start it in the background.
@@ -93,16 +93,33 @@ by_hand=true
 [ "$(jq -r '.hook_event_name // ""' <<<"$input" 2>/dev/null)" = "Stop" ] && by_hand=false
 
 mkdir -p "$build_dir"
-# One run at a time in this checkout. Before the fingerprint: whoever waited here
-# then finds what the other run recorded.
+# One build at a time in this build folder: a lock for runs of this script, a look at
+# the processes for a build or test that was started without it. Before the
+# fingerprint: whoever waited here then finds what the other run recorded.
+build_program() {   # the program that builds or tests in the build folder, if any
+    local pid folder
+    folder=$(readlink -f "$build_dir")
+    for pid in $(pgrep -r R,S,D -x 'cmake|ctest|ninja|make'); do
+        [[ $(readlink "/proc/$pid/cwd")/ == "$folder"/* ]] && cat "/proc/$pid/comm" 2>/dev/null && return
+    done
+    return 1
+}
 if [ "${CLAUDE_HEAVY_JOB:-}" = 1 ]; then
     exec 9>"$build_dir/.claude-tests-lock"
-    if ! flock -n 9; then
-        other="another run of these tests in the same folder, $PWD"
+    told=
+    while true; do
+        if ! flock -n 9; then
+            other="another run of these tests in the same folder, $PWD"
+        elif program=$(build_program); then
+            other="$program, which already runs in $PWD/$build_dir"
+        else
+            break
+        fi
         $by_hand || { echo "$other"; exit 75; }   # 75: as heavy.sh --now says that it would wait
-        echo "Waiting for: $other" >&2
-        flock 9
-    fi
+        [ "$other" = "$told" ] || echo "Waiting for: $other" >&2
+        told=$other
+        sleep 1 9>&-
+    done
 fi
 code=$(fingerprint)
 
