@@ -6,6 +6,7 @@
 
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "flight_view.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
 #include "session/map_data.hpp"
@@ -14,7 +15,8 @@
 enum class ViewMode { map_2d, terrain_3d };
 
 // What is looked at, and from where. Of the 2D view and the 3D camera only the one shown
-// moves; switch_view gives its place and size to the other.
+// moves; switch_view gives its place and size to the other. In flight 3D is seen from
+// flight.camera, and neither moves.
 struct ViewState {
     ViewMode mode = ViewMode::map_2d;
     lm::View2D flat;
@@ -33,7 +35,11 @@ struct ViewState {
     double target_over_ground_m = 0.0;
     bool zoomed = false;  // about a spot, and THE ANCHOR (anchor_target) has not followed yet
     bool camera_fitted = false;  // false until camera shows the current grid
+    FlightView flight;
 };
+
+// What the 3D view is drawn from.
+lm::EyeView shown_eye(const ViewState& views);
 
 // lm::drawn_level_at of the map: in true metres, on this level below 0, or of the cells
 // from 0 up.
@@ -57,6 +63,12 @@ double drawn_height(const ViewState& views, const lm::MapData& map,
 std::optional<lm::vec3> spot_at(const ViewState& views, const lm::MapData& map,
                                 const lm::MapRenderer& renderer, lm::ViewportPx viewport,
                                 double px, double py);
+
+// The drawn level of the ground at a place, in true metres, at the finest level there is with
+// views.detail, else of the cells, as also for want of room on the GPU; nothing beside the
+// ground that 3D draws. It does not depend on the camera.
+std::optional<double> ground_shown(const ViewState& views, const lm::MapData& map,
+                                   const lm::MapRenderer& renderer, lm::WorldPoint place);
 
 // Zooms the 3D camera, as drawn, by factor: about the spot (THE ZOOM, core/view3d.hpp), or to
 // its target without one.
@@ -87,6 +99,11 @@ void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer&
 void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
                  const lm::MapRenderer& renderer, lm::ViewportPx viewport);
 
+// Points the camera at the ground at a place, looking along azimuth_deg from 25 degrees up and
+// 2.5 km away, or as near that as the wheel can go.
+void show_place(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
+                lm::ViewportPx viewport, lm::WorldPoint place, double azimuth_deg);
+
 // To be called when views.exaggeration has just changed from before: other heights grow or sink
 // about the ground in the middle of the screen (THE ANCHOR), as it was in the last picture.
 void anchor_before_heights(ViewState& views, double before, const lm::MapData& map,
@@ -110,11 +127,11 @@ lm::OrbitLimits camera_limits(const ViewState& views, const lm::MapRenderer& ren
 // target's height (views.target_level_m) with the exaggeration, and lifts it as far as
 // its eye needs to stay above the ground (lm::lifted). That is the ground at the level
 // of the patch drawn nearest to the eye in the last frame (views.drawn), which can be
-// metres above the finest while tiles are missing.
+// metres above the finest while tiles are missing. Nothing in 2D and in flight.
 void update_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
                    lm::ViewportPx viewport);
 
 // What the next pictures of a run are to bring detail for (lm::SimThread::want_detail):
 // the view of the frame just drawn, or nothing if it drew the cells alone by choice, in 2D
-// or for want of room on the GPU.
+// or for want of room on the GPU. Nothing in flight, where no picture comes.
 std::optional<lm::WantedDetail> wanted_detail(const ViewState& views, lm::ViewportPx viewport);

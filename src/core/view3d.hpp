@@ -1,7 +1,7 @@
 #pragma once
 
 // The 3D view's plain math: which cells become mesh vertices, how the surface
-// is lit, hazed and where it is drawn, and the orbit camera. No GL here, so the
+// is lit, hazed and where it is drawn, and the cameras. No GL here, so the
 // tests cover it. World coordinates are metres with
 // x east, y north and z up, as in core/view2d.hpp and core/math.hpp.
 
@@ -441,6 +441,27 @@ struct CameraBasis {
 
 CameraBasis camera_basis(const OrbitCamera& camera);
 
+// THE FREE CAMERA stands anywhere and looks anywhere. The horizon is level: it has no roll.
+// Its axes come from the angles, so it also looks straight up and down.
+struct FreeCamera {
+    vec3 eye;                  // z is a drawn height
+    double heading_deg = 0.0;  // compass bearing, clockwise from north
+    double pitch_deg = 0.0;    // above the horizontal, within -90 .. 90
+};
+
+// THE EYE: all that drawing needs of a camera: the renderer, the choice of patches and the
+// tiles. Made from any camera, implicitly on purpose, so that a camera is given where an eye
+// is asked for.
+struct EyeView {
+    EyeView(const OrbitCamera& camera);
+    EyeView(const FreeCamera& camera);
+
+    vec3 position;
+    CameraBasis basis;
+    double near_m;
+    WorldPoint anchor_at;  // its cell is the ANCHOR: the orbit's target, the free eye itself
+};
+
 // The whole map in view: the target at the map's centre, at height ground_z_m,
 // looking north from 35 degrees up. The distance is large enough that the box
 // around the map stays in view from every azimuth and elevation, so it leaves
@@ -510,9 +531,12 @@ double deepest_target(const OrbitCamera& camera, double ground_under_eye_m);
 void zoom_orbit_about(OrbitCamera& camera, OrbitLimits limits, double factor, vec3 spot,
                       double deepest_m);
 
+// The same compass bearing within [0, 360).
+double wrapped_azimuth(double azimuth_deg);
+
 // Turns the camera for a mouse drag of (dx_px, dy_px) pixels, y up, so that
 // the near side of the map follows the mouse. The viewport's width turns the
-// azimuth once round (kept in [0, 360)); its height changes the elevation by
+// azimuth once round (wrapped_azimuth); its height changes the elevation by
 // 180 degrees, within the elevation limits.
 void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px);
 
@@ -522,10 +546,12 @@ void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, dou
 // is still whole.
 inline constexpr double eye_clearance_m = 2.0;
 inline constexpr double eye_clearance_of_near = 4.0;
+// So this is how near the free camera's near plane is.
+inline constexpr double free_near_m = eye_clearance_m / eye_clearance_of_near;
 
-// How far the whole camera must rise for that: 0 if it is clear already. The target is
+// How far the whole camera must rise for that: 0 if it is clear already. An orbit's target is
 // at or near the ground, but the eye can stand behind a ridge, or in it.
-double eye_lift(const OrbitCamera& camera, double ground_under_eye_m);
+double eye_lift(const EyeView& eye, double ground_under_eye_m);
 
 // The size on the ground, seen face on at this distance from the eye, of a pixel.
 double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);
@@ -561,8 +587,9 @@ vec2 north_on_screen(double azimuth_deg);
 double near_distance(const OrbitCamera& camera);
 
 // ANCHOR: large world coordinates would lose precision in the shader's floats.
-// Vertices are therefore given relative to a point near the target, the centre
-// of the cell under it, and the large offset goes into the matrix, in double.
+// Vertices are therefore given relative to a point near the target, or near the
+// free camera's eye, the centre of the cell under it, and the large offset goes into the
+// matrix, in double.
 
 // The cell under a point, or the nearest cell for a point outside the map.
 CellIndex anchor_cell(const MapExtent& map, WorldPoint point);
@@ -571,8 +598,8 @@ CellIndex anchor_cell(const MapExtent& map, WorldPoint point);
 vec3 anchor_position(const MapExtent& map, CellIndex cell);
 
 // Takes positions relative to anchor (world minus anchor) to clip coordinates:
-// perspective_reversed * look_at * translation(anchor). anchor = {0, 0, 0} takes world
+// perspective_reversed * view_from_axes * translation(anchor). anchor = {0, 0, 0} takes world
 // positions.
-mat4 view_projection(const OrbitCamera& camera, double aspect, vec3 anchor);
+mat4 view_projection(const EyeView& eye, double aspect, vec3 anchor);
 
 }  // namespace lm

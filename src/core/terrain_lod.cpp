@@ -194,13 +194,13 @@ int top_level(int nx, int ny) {
     return level;
 }
 
-LodView lod_view(const OrbitCamera& camera, const MapExtent& map, HeightRange drawn_heights,
+LodView lod_view(const EyeView& eye, const MapExtent& map, HeightRange drawn_heights,
                  ViewportPx viewport) {
-    const vec3 eye = eye_position(camera);
+    const vec3 at = eye.position;
     const double quads = std::max(
         lod_min_range_quads, 1.0 / (orbit_metres_per_pixel(1.0, viewport) * lod_quad_pixels));
-    return {.eye = {eye.x, eye.y},
-            .height_m = std::max({eye.z - drawn_heights.max_m, drawn_heights.min_m - eye.z, 0.0}),
+    return {.eye = {at.x, at.y},
+            .height_m = std::max({at.z - drawn_heights.max_m, drawn_heights.min_m - at.z, 0.0}),
             .range0_m = quads * map.dx,
             .top_level = top_level(map.nx, map.ny)};
 }

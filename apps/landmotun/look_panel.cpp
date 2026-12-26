@@ -92,7 +92,7 @@ void corner_button(ControlsState& state, const ViewState& views) {
     }
     state.corner_text = lm::scale_text(views.exaggeration, views.drawn.rivers);
     const ImVec2 low_right(right_edge(), edge_above(state.places, "bar"));
-    if (state.hidden) {
+    if (state.hidden || in_flight(views)) {
         text_alone(state.places, state.corner_text.c_str(), low_right);
         return;
     }

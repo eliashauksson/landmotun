@@ -22,7 +22,9 @@
 //   the picture culled.
 // - "finer ground", the levels below 0: the parent's slopes taken as the vertex's own, level
 //   -1's parent taken from the tile, a tile read a texel off or from a wrong slot, a tile's
-//   water depth worked out from its level and ground and not read, a cull range too small.
+//   water depth worked out from its level and ground and not read, a cull range too small. Its
+//   last two views, of the free camera low over the ground: a near plane too far away for that
+//   (the level one), the pitch left out (the one that looks up).
 // - "tiles missing", frames drawn before all tiles are made: a vertex beside a coarser patch,
 //   or one that touches it with its corner alone, not forced; level -1's forced parent taken
 //   from the tile.
@@ -104,9 +106,12 @@ enum class SceneTiles {
 
 struct SceneView {
     lm::OrbitCamera camera;  // target.z is a drawn height
+    std::optional<lm::FreeCamera> free;  // in its place, as in flight
     double exaggeration = 1.0;
     lm::ViewportPx viewport{400, 300};
     lm::Look look = lm::Look::accurate;
+
+    lm::EyeView eye() const { return free ? lm::EyeView(*free) : lm::EyeView(camera); }
 };
 
 struct Scene {

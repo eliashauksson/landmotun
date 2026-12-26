@@ -157,7 +157,7 @@ void pause_run(ControlsState& state) {
 }
 
 void step_action(ControlsState& state) {
-    if (state.run.status.busy || state.run.status.playing) {
+    if (state.run.status.busy || state.run.status.playing || state.run.held) {
         return;  // it would only clear the message
     }
     run_action(state, "Step", [&] {

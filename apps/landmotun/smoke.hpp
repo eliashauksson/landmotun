@@ -266,6 +266,33 @@ private:
     // Types text over what the help's search field holds, which has the keyboard; empty: clears it.
     // text must outlive the check. after runs a frame later.
     void search_help(const char* text, Seen after);
+
+    // Shows all of the map in this view, without a pin.
+    void show_all_of_map(ViewMode mode);
+    std::optional<double> ground_under(const lm::vec3& at) const;
+    // What is wrong with ground_shown, compared along the middle of the map with the levels it
+    // should have.
+    std::optional<std::string> wrong_ground() const;
+    // What is wrong with a plane that has just been put in the air with this heading.
+    std::optional<std::string> not_at_start(double heading_deg) const;
+    // What is wrong just after the click on the land while a run plays, which must wait for the
+    // step in progress. Asks for more steps to wait for.
+    std::optional<std::string> not_waiting_there();
+    // What is wrong with the view after a flight.
+    std::optional<std::string> not_over_land_ahead() const;
+    // Phases 0 and 1: shows all of the map in 3D and starts a flight there. Nothing once the
+    // plane is in the air.
+    std::optional<Verdict> after_take_off();
+    // What is wrong unless the plane still flies as kept_flight_ does and the mouse did nothing.
+    std::optional<std::string> flight_changed() const;
+    // Queues a motion of the mouse, a click and a turn of the wheel, which must do nothing.
+    void use_mouse_in_flight();
+    // What is wrong with the level plane in the last picture saved.
+    std::optional<std::string> plane_not_in_picture() const;
+    // Queues F12 in flight, which must show the plane, Esc, and F12 again, which must not.
+    void take_flight_pictures();
+    // Queues Esc, which must end the flight; then seen.
+    void end_flight(Seen seen = {});
     struct KeyLine {
         std::string_view keys;  // of lm::KeyHelp
         std::function<void()> before;  // may be empty
@@ -385,6 +412,15 @@ private:
     Verdict check_new_map_asks();
     Verdict check_card_and_numbers();
     Verdict check_worlds_page_fits();
+    Verdict check_fly_given_up();
+    Verdict check_fly_sky();
+    Verdict check_fly_start();
+    Verdict check_fly_after_failed_picture();
+    Verdict check_fly_steering();
+    Verdict check_fly_screen();
+    Verdict check_fly_crash();
+    Verdict check_fly_edge();
+    Verdict check_fly_small_window();
     // What is wrong with the bar of a world whose sea moves, or not, in this window.
     std::optional<std::string> bar_wrong(bool with_sea, bool two_rows) const;
     Verdict check_sea_in_bar();
@@ -407,7 +443,7 @@ private:
     std::chrono::steady_clock::time_point counted_from_;
     std::optional<std::int64_t> first_steps_;  // of the first picture after a change
     double first_time_s_ = 0.0;
-    double kept_value_ = 0.0;  // a setting to put back
+    double kept_value_ = 0.0;  // a setting to put back, or a figure for the end
     std::string counts_;       // for the check's line
     std::size_t window_size_ = 0;
     ImVec2 start_window_{0.0f, 0.0f};
@@ -415,6 +451,8 @@ private:
     std::size_t panel_case_ = 0;
     int cards_shown_ = 0;
     int asked_round_ = 0;  // of check_world_asked
+    std::size_t flight_key_ = 0;  // of check_fly_steering
+    lm::Flight kept_flight_;
     std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;
@@ -435,7 +473,7 @@ private:
     lm::OrbitCamera shadow_camera_;
     std::optional<Pin> kept_pin_;
     lm::CellCard kept_card_;
-    lm::vec3 spot_;  // under the mouse when the wheel began to turn
+    lm::vec3 spot_;  // under the mouse when the wheel began to turn, or where a flight began
     lm::vec2 spot_pixel_;
     double over_ground_m_ = 0.0;
     std::string kept_text_;

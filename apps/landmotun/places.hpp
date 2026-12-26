@@ -73,9 +73,10 @@ float right_edge();
 
 // A fixed window that sizes itself to its content; width 0: as wide as that needs. Its
 // point pivot, from (0, 0) for the upper left corner to (1, 1), is put at at. With a
-// most_height it scrolls instead of becoming higher; it then needs a width.
+// most_height it scrolls instead of becoming higher; it then needs a width. more: further flags
+// of the window.
 void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width = 0.0f,
-                 float most_height = 0.0f);
+                 float most_height = 0.0f, ImGuiWindowFlags more = 0);
 void end_place(Places& places, const char* name);
 
 void mark(Places& places, const char* name);  // the last item drawn
@@ -114,7 +115,7 @@ void value_row(const char* name, const std::string& value);
 void end_rows();
 
 // What lies over what, whichever was shown or clicked last: the numbers at the back, then the
-// pinned card, a page, the panels at the right, the groups, the corner button, the message, and
-// in front the open lists. A new window gets its line in places.cpp. Call
-// it once all windows of a frame are built.
+// pinned card, a page, the panels at the right, the groups, the corner button, the message, that
+// of a crash, and in front the open lists. A new window gets its line in places.cpp. Call it once
+// all windows of a frame are built.
 void order_windows();

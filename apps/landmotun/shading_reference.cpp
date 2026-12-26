@@ -124,12 +124,13 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     : scene_(scene),
       view_(view),
       dx_(map.extent().dx),
-      anchor_(lm::anchor_cell(map.extent(), {view.camera.target.x, view.camera.target.y})),
+      anchor_(lm::anchor_cell(map.extent(), view.eye().anchor_at)),
       water_(scene.z),
       links_(map.extent().nx, map.extent().ny, map.extent().dx) {
     const lm::MapExtent& extent = map.extent();
     const lm::vec3 anchor = lm::anchor_position(extent, anchor_);
-    eye_ = lm::eye_position(view.camera) - anchor;
+    const lm::EyeView eye = view.eye();
+    eye_ = eye.position - anchor;
     const lm::MapExtent shown = lm::shown_extent(extent);
     shown_south_west_ = lm::anchor_position(shown, {0, 0}) - anchor;
     shown_north_east_ = lm::anchor_position(shown, {shown.nx - 1, shown.ny - 1}) - anchor;
@@ -153,8 +154,8 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     }
     const double aspect = static_cast<double>(view.viewport.width) /
                           static_cast<double>(view.viewport.height);
-    const lm::mat4 mvp = lm::view_projection(view.camera, aspect, anchor);
-    const lm::LodView lod = lm::lod_view(view.camera, extent,
+    const lm::mat4 mvp = lm::view_projection(eye, aspect, anchor);
+    const lm::LodView lod = lm::lod_view(eye, extent,
                                          lm::drawn_heights(map, view.exaggeration),
                                          view.viewport);
     if (detail != nullptr) {
