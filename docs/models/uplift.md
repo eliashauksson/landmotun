@@ -44,7 +44,7 @@ The trials, the measured rates and their sources are in [`sinking-ground.md`](..
 
 ## What it gives
 
-Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of the map sinks. The sea covers 39 % of the map at 100 kyr and 30.5 % at 500 kyr, where the same world without sinking keeps 5 %.
+Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of the map sinks. The sea covers 39 % of the map at 100 kyr and 27 % at 500 kyr (30.5 % before S63a's marshes), where the same world without sinking keeps 5 %.
 
 - **Cell size and step.** The pattern is in metres. A wave of 3.2 km keeps the same share of its height at 100 and 400 m cells to within 0.6 %. In the trials with a changing sea steps from 500 to 5000 yr gave the same sea within half a percent of the map.
 - **Its bits.** A mirrored or turned map gives the mirrored or turned factors bit for bit, since both ways of making the map have a fixed order of adding.
@@ -57,7 +57,7 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **The ground doesn't answer to weight.** Neither sediment nor erosion bends the crust, and sediment isn't pressed together under its own load.
 - **Sinking follows the uplift rate.** It has no rate of its own: a world with less uplift also sinks less.
 - **Hills on the map's edge** that no river wears down stay, since they never rise and hardly erode (up to 288 m above the ground beside them in the trials).
-- **The coast of plains that sink is ragged,** with small ponds and islands: 39 ponds of at most 1 km² for every 100 km of coast at 500 kyr, 2 without sinking (seed 1, 200 m cells). Likely because a river leaves its sediment only in its own line of cells while the cells beside it go under. Step S63a is to work on it (`IMPLEMENTATION.md`).
+- **The coast of plains that sink has more small ponds and islands** than one that stays. Marshes (S63a; `stream-power.md`, Marshes) hold most of it closed: with a sea that moves 11 to 13 ponds of at most 1 km² are left for every 100 km of coast at 497 kyr, 30 to 37 without marshes and 2 to 5 without sinking (three seeds, 100 m cells). With a fixed sea it is 3, 39 and 2 (seed 1, 200 m cells, 500 kyr).
 - **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² would take one to two minutes (scaled, not measured).
 
 ## Tests

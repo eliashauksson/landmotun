@@ -1,6 +1,6 @@
-# Model card: landscape evolution (uplift, stream power, deposition, hillslope diffusion, lakes and deltas)
+# Model card: landscape evolution (uplift, stream power, deposition, hillslope diffusion, lakes, deltas and marshes)
 
-Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/channels.hpp` (rivers and hillsides on separate cells), `src/sim/lakes.hpp`, `src/sim/deltas.hpp`, `src/sim/fan.hpp` (the fans of both) and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`; slope collapse, and what S36 measured of the whole model, are in `sediment.md`.
+Code: `src/sim/evolution.hpp` (the step, the two layers, the rock ledger), `src/sim/erosion.hpp` (stream power and deposition), `src/sim/diffusion.hpp`, `src/sim/geology.hpp` (rock layers), `src/sim/channels.hpp` (rivers and hillsides on separate cells), `src/sim/lakes.hpp`, `src/sim/deltas.hpp`, `src/sim/fan.hpp` (the fans of both), `src/sim/marshes.hpp` and `src/sim/commands.hpp`. The headers hold the exact definitions. This card summarises them. Routing and drainage have their own card, `flow-routing.md`; slope collapse, and what S36 measured of the whole model, are in `sediment.md`.
 
 ## Purpose
 
@@ -8,11 +8,11 @@ How the ground changes over thousands to millions of years: uniform uplift, rive
 
     dz/dt = U - K * A^m * S^n + (g / N) * Q + D * lap(z)
 
-`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, plus what the hillsides handed to the rivers there (Rivers and hillsides), in metres of height over one cell. With `g = 0` (both materials') the law is detachment-limited: nothing is put down. Bedrock and sediment have their own `K` and `g` (below), and bedrock's `K` changes with its rock layer (Rock layers). Lakes and the sea keep what is brought to them (steps 6 and 7). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
+`Q` is the sum of `U - dz/dt` by rivers over the `N` cells of a cell's catchment, the cell included, plus what the hillsides handed to the rivers there (Rivers and hillsides), in metres of height over one cell. With `g = 0` (both materials') the law is detachment-limited: nothing is put down. Bedrock and sediment have their own `K` and `g` (below), and bedrock's `K` changes with its rock layer (Rock layers). Lakes and the sea keep what is brought to them (steps 6 to 8). There is no moving water and no time shorter than a step. Uplift, rivers and creep are applied one after another within a step, not solved together.
 
 ## One step
 
-This is the order with both `g` at 0, or without river cells. A step with river cells and either `g` above 0 takes creep and landslides before the rivers (Rivers and hillsides): 1, 2, 5, 3, 4, 6, 7.
+This is the order with both `g` at 0, or without river cells. A step with river cells and either `g` above 0 takes creep and landslides before the rivers (Rivers and hillsides): 1, 2, 5, 3, 4, 6, 7, 8.
 
 1. **Base level** (sea and outlet cells) is found from the ground at the start of the step and the sea's level at its end ([`sea-level.md`](sea-level.md)). If erosion runs, that ground is also filled, routed (D8) and its drainage area found.
 2. **Uplift:** every cell moves by `U * dt` times its factor in the uplift map (`uplift.md`), down where that is below 0. Outlet cells that are not sea do not rise, but they sink. A world with no map (a file saved before S31) rises by `U * dt` on every cell that is not base level, sea included.
@@ -28,6 +28,7 @@ This is the order with both `g` at 0, or without river cells. A step with river 
 5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge. Creep into a lake cell is added to the lake's volume, and what does not fit leaves.
 6. **Lakes fill:** after diffusion, each lake takes what the rivers brought it and what creep gave it, up to its room, and every cell of it rises by the same fraction of its depth (`sim/lakes.hpp`). With `lake_topset_slope` ≥1e-6 and THE LOAD the rivers build fans into it first (Fans in lakes).
 7. **Deltas:** what rivers and creep brought to the sea is placed around each river mouth (below).
+8. **Marshes:** where low ground sank in step 2, some of the mud that the deltas let go makes up for it (below). Off by default, since nothing sinks.
 
 Commands that change uplift or rain act between steps.
 
@@ -76,13 +77,36 @@ This is a geometric picture, not a geological history: there are two kinds of ro
 
 ## Deltas
 
-A mouth is a sea cell, not an outlet cell, next to a cell that is not sea; what arrives straight at an outlet cell leaves the map. Its volume is what the rivers delivered there plus what creep and slides moved into it. **Of that volume a fan keeps the share `kept_share`, 0.5 by default, and the rest leaves the map in the same step** (AF3), as the mud does that a real sea carries away. Real coasts keep a quarter to four fifths of a river's load near its mouth, and those off fast ranges of weak rock a fifth to a half (`docs/studies/accuracy-review.md`, Results 11). The share is of everything that reaches the mouth, creep and debris from the shore beside it included. Mouths are filled one at a time, the largest first. Each fan is a surface of revolution around its mouth, in straight-line distance: inside the shoreline radius `R` it rises inland at `topset_slope`, outside it falls at `foreset_slope` to meet the sea floor. `R` is the one at which the volume between that surface and the ground equals the volume that is kept. The fan covers only sea cells reached from the mouth through cells it already covers, the last one partly. Outlet cells join a fan like other sea cells, but the fan does not spread onward from them, and what its surface holds over them leaves the map; they keep their ground. An edge cell counts as no deeper than the cell the fan reached it from (the first to reach it, not always the one straight inside): the sea floor is taken as flat there, since the edge cells never fill. A cell raised above sea level is land at the next step, and sea cut off by a delta is then a lake.
+A mouth is a sea cell, not an outlet cell, next to a cell that is not sea; what arrives straight at an outlet cell leaves the map. Its volume is what the rivers delivered there plus what creep and slides moved into it. **Of that volume a fan keeps the share `kept_share`, 0.5 by default, and the rest leaves the map in the same step** (AF3), as the mud does that a real sea carries away, but for what marshes take of it on ground that sinks (Marshes). Real coasts keep a quarter to four fifths of a river's load near its mouth, and those off fast ranges of weak rock a fifth to a half (`docs/studies/accuracy-review.md`, Results 11). The share is of everything that reaches the mouth, creep and debris from the shore beside it included. Mouths are filled one at a time, the largest first. Each fan is a surface of revolution around its mouth, in straight-line distance: inside the shoreline radius `R` it rises inland at `topset_slope`, outside it falls at `foreset_slope` to meet the sea floor. `R` is the one at which the volume between that surface and the ground equals the volume that is kept. The fan covers only sea cells reached from the mouth through cells it already covers, the last one partly. Outlet cells join a fan like other sea cells, but the fan does not spread onward from them, and what its surface holds over them leaves the map; they keep their ground. An edge cell counts as no deeper than the cell the fan reached it from (the first to reach it, not always the one straight inside): the sea floor is taken as flat there, since the edge cells never fill. A cell raised above sea level is land at the next step, and sea cut off by a delta is then a lake.
 
 **A fan that is shut in ends** (AF3). Where deltas and the map's edge close a bay in, a fan can cover all the sea it can reach before its volume is used up, with only edge cells ahead. It then ends at its flat top, at most `topset_slope` times its length above the sea, plus the roughness, and what it could not place leaves the map. This holds at every share and needs no height in metres. Before AF3 that volume raised all the bay's cells together without limit: towers of up to 13 km on single cells and rows of sand mounds along the coast (`docs/studies/af3-coast.md`).
 
 **Rough surfaces** (S41b). A smooth cone leads the rivers on the new land straight down it, side by side. So the fans see every cell lowered by a fixed offset of its own, uniform within `±roughness * topset_slope * dx` (±0.3 m at the defaults and 100 m cells), from a hash of the cell index (ROUGHNESS, `sim/fan.hpp`). A filled cell lies at the cone plus its offset; the volume is unchanged, the offsets do not add up over the steps, and nothing new is saved. The pattern is the same on every map of the same size. On the default map of S41b (before S42) at 100 m, 1 Myr, it cut the river cells on low ground on straight 1 km reaches from 39 to 6 % at 100 yr steps and from 15 to 8 % at 1000 yr, but rivers do not merge more for it (at 5000 yr it is 10.3 %). Lakes can differ much: at 600 kyr and 1000 yr steps there were 2.6 km2 of them against 27.8 km2 with smooth fans, little changed at 100 and 500 yr steps (`docs/studies/s41-experiments.md`). Part of that measure's drop may be the cell-sized noise itself, which forces changes of direction. **The offset's size has no source**: 3 was the ratio checked across time steps and cell sizes.
 
 This is a geometric rule, not a transport model: there are no waves, currents, tides, compaction or sinking under a delta's weight, one grain size, and the whole volume of a step settles at once. The topset slope 0.001 is near the delta-plain slope used as a default in the Sequence model (8e-4; from background research, not re-checked). **The foreset slope 0.05 has no source**: it was chosen to be much steeper than the topset and still resolved by 100 m cells (5 m of drop a cell). Against published deltas (Patruno et al. 2015, read for the accuracy review) both slopes are those of gravelly deltas: foresets of sandy deltas reach 2.7 degrees and ours is 2.9, and the plains of large deltas are some 60 times flatter than our 0.06 degrees.
+
+## Marshes
+
+On ground that sinks (`[uplift] sinking_share` above 0; off by default) the plains that deltas build sink too, by up to 0.5 m in a step of 1000 yr, and lie within decimetres of the sea. Rivers and fans lay sediment down only where they pass. About half of the plain drains only itself (48 % in the trial), so nothing makes up for its sinking, and every cell that goes under is a pond. Since S63a the mud does it (MARSHES, `sim/marshes.hpp`): after the deltas, every cell that is not base level and has at least 1 m of sediment is raised by what it sank in this step, but never to more than 0.5 m above the sea.
+
+- **The mud** is what the deltas let go in the same step, `1 - kept_share` of what reaches the mouths. What the marshes don't need leaves the map as before, and nothing is kept for the next step. If there is too little, every cell gets the same part of its need. So at `kept_share = 1`, or without a river that reaches the sea, there are no marshes.
+- **They keep up with any sinking,** at any step length, and do no more: a pond that is already deep stays as deep as it is. They follow the level of a sea that moves.
+- **Two constants, both chosen:** 0.5 m above the sea and 1 m of sediment. A top of 1 m gives nearly the same coast, and a least sediment from nothing to 10 m changes the count by about one pond for every 100 km. Real salt marshes keep up with several mm a year if the water carries enough mud (Kirwan et al. 2010, known from its summary only). Sinking here is at most 0.5 mm a year with the default uplift and a share of 0.5.
+
+**What it does** (102.4 km, 100 m cells, `sinking_share` 0.5, a sea that falls by 120 m, valley floors that widen twice as fast; for every 100 km of coast at 497 kyr, 7000 years after the sea has risen; ponds and islands of at most 1 km², ponds within 2 km of the sea):
+
+| Seeds 1, 2, 3 | Ponds | Of them 0.5 m deep or more | Islands |
+|---|---|---|---|
+| Nothing sinks | 3.3, 4.5, 1.8 | 0.3, 0.6, 0.1 | 5.3, 10.1, 4.8 |
+| Without marshes | 36.8, 36.2, 30.0 | 2.0, 4.6, 4.3 | 18.6, 19.9, 20.7 |
+| With marshes | 12.5, 12.3, 10.5 | 1.3, 2.9, 2.8 | 13.6, 11.0, 8.7 |
+
+The Marlborough Sounds have 11 ponds at the same cell size, but they are drowned hills and not a plain. With a sea that stays at 0 (seed 1, 200 m cells, 500 kyr) 39 ponds become 3, and the sea covers 27 % of the map and not 30.5. The marshes take about 1 % of the mud, 2.5 % in the hungriest step. The rule costs 0.06 s of a step of 5.4 s at 4096².
+
+**Limits.** It is a rule for the result and not for how a marsh grows: no tides, waves, plants or peat, and no pressing together.
+- **The mud goes anywhere.** It is shared over the whole map, so low ground far from the sea, or a lake below the sea's level, gets mud that no tide would bring. In the worlds above at most 1 % of the cells it raises lie more than 5 km from the sea.
+- **Right after the sea has risen there are more ponds,** 12 to 23 for every 100 km. Rivers and deltas fill nearly all of them within 7000 years, with marshes or without.
+- **Longer steps help less:** at 5000 yr 20 ponds become 18, as the moment that is counted is one step after the rise (seed 1, 200 m cells). At 500 and 1000 yr it is 10 to 6 and 12 to 8.
 
 ## Fans in lakes
 
@@ -106,7 +130,7 @@ Which share of the uplift each cell gets, and where ground sinks, is in [`uplift
 | Height | m | `bedrock` and `sediment`; `sediment` is never negative. No porosity: a volume of sediment is the volume of rock it came from |
 | Drainage area `A` | m² | The river law uses area, not discharge. Since S56 rain acts on erosion all the same, through valley floors: it sets the rivers' width and depth, from which floors grow, and the cells under a floor are cut with the big river's area. With both `[valley_floors]` rates at 0 rain has no effect on it until M6 |
 | Slope `S` | none | Drop to the receiver's base over the D8 distance |
-| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: sinking, what rivers deliver to base level, diffusion into fixed cells, and what hillsides handed to rivers that reached base level, less what lakes and deltas keep |
+| Rock ledger | m³ | Storage: both layers. In: uplift, diffusion from fixed cells. Out: sinking, what rivers deliver to base level, diffusion into fixed cells, and what hillsides handed to rivers that reached base level, less what lakes, deltas and marshes keep |
 
 | Key | Accepted | Default config | Effect |
 |---|---|---|---|
@@ -129,7 +153,7 @@ Which share of the uplift each cell gets, and where ground sinks, is in [`uplift
 | `[delta] topset_slope` | 1e-6 to 1 | 0.001 | Rise inland of a delta's surface above its shoreline |
 | `[delta] foreset_slope` | 1e-6 to 10 | 0.05 | Fall of a delta's front beyond its shoreline |
 | `[delta] roughness` | 0 to 10 | 3 | Offsets of the surface a delta is laid to, in units of `topset_slope * dx`; 0 gives smooth cones |
-| `[delta] kept_share` | 0 to 1 | 0.5 | Share of what reaches a mouth that its delta is built with; the rest leaves the map. 1 keeps all that the deltas have room for |
+| `[delta] kept_share` | 0 to 1 | 0.5 | Share of what reaches a mouth that its delta is built with; the rest leaves the map, or builds marshes where ground sinks. 1 keeps all that the deltas have room for |
 | `[delta] lake_topset_slope` | 0 to 1 | 0.001 | Slope of the top of the fans that rivers build into lakes. 0, and anything below 1e-6: lakes fill level. Only acts with river cells and `g` or `g_sediment` above 0 |
 | `[geology] layer_thickness_m` | finite, > 0 | 100 | Thickness of a layer's bin, m |
 | `[geology] hard_fraction` | 0 to 1 | 0.4 | Share of the bins that are hard; 0 gives uniform rock |
@@ -192,6 +216,7 @@ On seed 1 at 200 and 100 m, 500 yr steps changed mean height by at most 0.4 %, 5
 | Gravel on river beds: one cell against 100 000 short steps of SPACE's equations, through up to three rock layers; the steady slope and gravel on soft and hard rock, at two cell sizes, n = 1 and 2 and steps of 500 and 5000 yr; next to no gravel as `g` goes to 0; thick sediment as without the rule; a step through a layer boundary against 1000 short ones; ledger at two cell sizes, symmetry, split run, threads, refusals, the same bits when off | `tests/test_gravel.cpp`; `check_step.py` on `check-64` |
 | Two layers: rivers and creep take sediment first; at g = 0 the ground with creep agrees with the one-layer step of M3 within rounding | `tests/test_deposition.cpp` |
 | Deltas: area of a fan on a flat floor against volume over depth, and a coast turned 45° (area, shoreline length), at 100 and 50 m cells; volume kept and what leaves at edge cells; the share at two cell sizes; fans shut in on one cell, in a bay and among scattered sea cells, at two cell sizes; order of mouths; with roughness, the cone plus the offsets at two cell sizes, turning with the ground and not adding up; islands and cut-off sea; ledger on a terrain map | `tests/test_deltas.cpp`; `check_step.py` on `check-64` |
+| Marshes: ten single cells by hand at two sea levels and with too little mud; a plain that sinks for 10 kyr, by hand at two cell sizes and three step lengths; the grid's 8 symmetries; none without mud or sinking; the ledger in every step, with mud that runs short and a sea that moves; split run, threads | `tests/test_marshes.cpp`, `tests/test_parallel.cpp`; `check_step.py` on `check-64` |
 | Fans in lakes: the cone of one inlet under the grid's 8 symmetries; two equal inlets that meet halfway; the volume, at two cell sizes; two pools with one exit; creep that fills level after fans; what enters each lake cell; ledger at two cell sizes, split run, the same bits at slope 0 and without the load; no lake left a rounding deep | `tests/test_lakes.cpp`, `tests/test_channels.cpp`; `check_step.py` on `check-64` |
 | Diffusion: decay of a sine hill (discrete factor; continuum rate at second order in `dx`), steady parabola `U x (L - x) / (2D)` under uplift, symmetry bit for bit, closed edges, lakes, sea, ledger | `tests/test_diffusion.cpp` |
 | Two materials: a step that stays in a cover or cuts through it, by hand at n = 1 and 2; one step through a cover or a layer boundary against 1000 short ones; the steady slope of each, sediment softer and harder, cells of 100 and 50 m; ledger and split runs with differing values; equal values keep the bits of one material (the earlier tests) | `tests/test_materials.cpp`, `tests/test_geology.cpp` |
@@ -211,6 +236,7 @@ On seed 1 at 200 and 100 m, 500 yr steps changed mean height by at most 0.4 %, 5
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth, or as fans (Fans in lakes); a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
 - Outlet cells that are not sea are neither uplifted nor eroded: a dry cell of the map's edge keeps the height the noise gave it, or sinks where the map is below 0 (off by default), and is base level for the rivers that reach it (3 to 7 % of the default map's area drains to such cells). Sea cells are moved by the map and not eroded. So an edge cell under the sea rises, where the map's factor is above 0, until it is above the sea's level, and then stands still. Where the sea moves (`sea-level.md`), an edge cell also falls dry when the sea drops below it, and moves with the map again once the sea is back. The coast moves out through uplift and through deltas.
 - Landslides are described in `sediment.md`. Outlet cells take no sediment: what rivers or creep bring to them is gone.
+- Marshes have their limits in their section.
 - Deltas (above): besides the share, only what a fan puts on the one row of edge cells, or has no sea left for, leaves the map; nothing is counted for ground beyond it. On the default map (seeds 1 to 3, 100 m, 1 Myr; `docs/studies/af3-coast.md`) the sea lets go 50 % of what reaches its mouths, loses another 3 to 8 % over the edge, and keeps the rest. More leaves late in a run, when most fans are shut in: with a share of 1 the fans keep 71 to 79 % over 1 Myr.
 - A world saved before AF3 keeps the towers and sand mounds it was saved with; slides and creep lower them slowly.
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
@@ -244,6 +270,7 @@ Gravel on river beds (S55; M4e's rules, two steps at 4096² from an evolved worl
 
 ## References
 
+- M. L. Kirwan et al., *Geophys. Res. Lett.* 37, 2010, doi 10.1029/2010GL045489: how fast a sea salt marshes can keep up with (its summary only, for S63a).
 - J. Braun and S. D. Willett, *Geomorphology* 180–181, 2013: the implicit solver and the stack.
 - C. M. Shobe, G. E. Tucker and K. R. Barnhart, *Geosci. Model Dev.* 10, 4577–4604, 2017, doi 10.5194/gmd-10-4577-2017: SPACE, gravel over rock (read for S55).
 - X. P. Yuan, J. Braun, L. Guerit, D. Rouby and G. Cordonnier, *J. Geophys. Res. Earth Surface* 124, 2019, doi 10.1029/2018JF004867: deposition and its solver (read for S29).

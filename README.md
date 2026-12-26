@@ -65,7 +65,7 @@ build/release/bin/landmotun
 
 **Follow the rock.** Uplift raises the land and some shallow seabed. New maps can also have sinking ground, off by default. Rivers cut down through tilted, folded layers, more slowly in hard rock. The model solves the stream power law implicitly, using drainage area and slope. On hillsides, soil creeps downhill by linear diffusion. Hillsides above their material's slope limit collapse and debris runs downhill and settles as sediment. Hard rock can stand steeper than soft rock or loose debris.
 
-Drainage area normally separates river cells from hillsides. Wide floors can add neighbouring cells to a river. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material and deltas grow around river mouths. A rock ledger accounts for inputs and losses within a stated rounding limit.
+Drainage area normally separates river cells from hillsides. Wide floors can add neighbouring cells to a river. In the same step, rivers carry away the rock that creep and landslides deliver to them. Lakes trap material, deltas grow around river mouths and marshes form only on sinking ground. A rock ledger accounts for inputs and losses within a stated rounding limit.
 
 **Watch rivers build valley floors.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **on by default**. Close up, the 3D view shows the floors and the gravel on them. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
 
@@ -347,13 +347,13 @@ Larger cells make the same limits less effective. Debris runout depends on the n
 
 Submerged lake cells never erode. With level filling and an unchanged spill, the bed becomes dry and eligible for erosion on the step after it fills. Changes to the spill during the step can delay that transition. Fans can also leave a rounding error's worth of water for another step. Small pits can appear and disappear on the flat bed, diverting the downstream river from step to step. Deltas don't fix this. The views hide lake depths below 0.5 m. Maps with lakes give different heights from milestone 3.
 
-**Deltas.** The model places sediment geometrically, with no waves, currents or compaction. The default front slope has no source. By default half the incoming material bypasses each mouth and leaves the map, as fine mud can on real coasts. Real coasts retain a quarter to four fifths. Material reaching an outlet edge, landing there during delta formation or left over when a delta runs out of sea also leaves.
+**Deltas.** The model places sediment geometrically, with no waves, currents or compaction. The default front slope has no source. By default half the incoming material bypasses each mouth as fine mud. It leaves the map except what marshes take on sinking ground. Real coasts retain a quarter to four fifths. Material reaching an outlet edge, landing there during delta formation or left over when a delta runs out of sea also leaves.
 
 The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20.1 % after 100 000 years, 3.1 % after 500 000 and 0.2 % (edges only) after 600 000. Real coasts can subside. Here ground sinks only if `sinking_share` is above 0.
 
 **Sea level.** By default the sea stays at 0 m, preserving results bit for bit. With positive `fall_m`, it starts at its maximum (0 m), falls evenly, rises evenly, holds high and repeats. Each step uses its final level throughout. This invented curve ignores tides, waves and crustal bending under water weight.
 
-Rivers cut into exposed seabed and build deltas at the shifting coast, which leaves thin terraces. Dry edge outlets stop following the retreating sea. Flooding leaves submerged flats with 20 to 40 m walls. Less of the sea fills up. At high sea after 497,000 years (seed 1, 102.4 km wide, 200 m cells, `sinking_share = 0.5`), sea covered 41 % with a 120 m fall against 31 % with fixed sea.
+Rivers cut into exposed seabed and build deltas at the shifting coast, which leaves thin terraces. Dry edge outlets stop following the retreating sea. Flooding leaves submerged flats with 20 to 40 m walls. Less of the sea fills up. At high sea after 497,000 years (seed 1, 102.4 km wide, 200 m cells, `sinking_share = 0.5`), sea covered 41 % with a 120 m fall against 27 % with fixed sea.
 
 The shore jumps between steps, by up to 12 m vertically per 1000 years for a 120 m rise in 10,000 years. Each picture needs fresh water calculations. From afar on 1024 × 1024 cells, playback drops from 3.0 to about 2.2 pictures a second.
 
@@ -361,7 +361,7 @@ The shore jumps between steps, by up to 12 m vertically per 1000 years for a 120
 
 Above 0, smoothed starting heights replace both coast distances. Low ground sinks even inland. Creating a 4096 × 4096 cell map with sinking takes about 10 s extra at 51.2 km wide or 4 s at 102.4 km wide (8 threads). Steps take as long as before.
 
-Sinking sand plains have ragged coasts with tiny islands and many ponds (39 ponds up to 1 km² per 100 km of coast after 500,000 years versus 2 without sinking, seed 1, 200 m cells). Rivers likely deposit sediment only along their own cells while neighbouring cells sink.
+Sinking sand plains used to break into ponds and islands where rivers left no sediment. Marshes now replace each step’s sinking up to 0.5 m above sea level wherever sediment is at least 1 m thick, however far inland. Counts per 100 km of coast include ponds within 2 km of the sea and islands, each at most 1 km². With fixed sea (seed 1, 200 m cells, 500,000 years), ponds fell from 39 to 3 versus 2 without sinking. After a 120 m fall and recovery (three seeds, 100 m cells, high sea at 497,000 years), ponds fell from 30–37 to 11–13 and islands from about 20 to 9–14. For several thousand years after sea rise, 12–23 ponds remain until rivers and deltas fill them, which they do with or without marshes.
 
 **Edges.** Dry outlet cells never rise but can sink. A steep wall can develop beside them, and land within a few kilometres of an edge remains somewhat lower and steeper than it would be inland. The 3D view hides the outermost 1 km on each side, capped at 1/32 of the shorter side. The 2D map and files include the full grid.
 

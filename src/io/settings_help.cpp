@@ -287,11 +287,13 @@ constexpr std::array table = {
                 "step."},
     SettingHelp{"delta", "kept_share", "",
                 RealRange{0.0, false, 1.0}, processes, "sediment that stays",
-                "How much sediment stays at a river mouth to build a delta. The rest leaves the "
-                "map like mud carried away by the sea.",
+                "How much sediment stays at a river mouth to build a delta. The rest flows on "
+                "as mud. Some can build marshes. The rest leaves the map.",
                 "Real coasts keep a quarter to four fifths. Lower values keep the sea open "
                 "longer. At the full share, deltas keep all the sediment they have room for. "
-                "Counts from the next step."},
+                "Counts from the next step. Where \"fastest sinking\" makes ground sink, some "
+                "mud that would leave the map builds marshes that keep low land by the sea "
+                "above water. At the full share, no mud is left for marshes."},
     SettingHelp{"delta", "topset_slope", "",
                 RealRange{min_delta_slope, false, max_topset_slope}, processes, "slope of the top",
                 "The slope of a delta's top, rising inland from the new shoreline.",

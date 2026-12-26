@@ -4,7 +4,7 @@ How high the sea stands at each moment. Exact definition: `src/core/sea_level.hp
 
 ## Purpose
 
-For the last 800 000 years the sea has gone down by about 120 m and up again in cycles of about 100 000 years, as ice sheets grew and melted. While it is low, rivers run out over the dry shelf, cut into it and carry their sediment to the deep edge. While it comes back, it floods what they built. A sea that never moves is filled in from the coast instead: on seed 1 with sinking ground it shrinks from 39 to 31 % of the map in 400 000 years, while a sea that moves keeps 41 to 43 %.
+For the last 800 000 years the sea has gone down by about 120 m and up again in cycles of about 100 000 years, as ice sheets grew and melted. While it is low, rivers run out over the dry shelf, cut into it and carry their sediment to the deep edge. While it comes back, it floods what they built. A sea that never moves is filled in from the coast instead: on seed 1 with sinking ground it shrinks from 39 to 27 % of the map in 400 000 years, while a sea that moves keeps 41 to 43 %.
 
 ## The rule
 
@@ -34,18 +34,19 @@ The records, the trials and their sources are in [`sinking-ground.md`](../resear
 
 ## What it gives
 
-Sea in % of the map, 7000 years after each rise (S62, 102.4 km, steps of 1000 yr, `sinking_share` 0.5, a fall of 120 m):
+Sea in % of the map, 7000 years after each rise (measured again with S63a's marshes, 102.4 km, steps of 1000 yr, `sinking_share` 0.5, a fall of 120 m):
 
 | kyr | 97 | 197 | 297 | 397 | 497 |
 |---|---|---|---|---|---|
-| Seed 1, 200 m cells | 43.4 | 42.2 | 41.6 | 41.3 | 41.1 |
+| Seed 1, 200 m cells | 43.3 | 42.3 | 41.6 | 41.4 | 41.1 |
 | Seed 2, 100 m cells | 48.4 | 48.8 | 49.4 | 49.7 | 49.6 |
 | Seed 3, 100 m cells | 54.3 | 54.6 | 55.0 | 55.3 | 55.5 |
-| Seed 1, a fixed sea | 39.3 | 36.5 | 34.9 | 33.5 | 30.9 |
+| Seed 1, a fixed sea | 38.7 | 34.8 | 32.5 | 30.2 | 27.1 |
 
 At its lowest the sea covers 20 to 22 % on seed 1, 32 to 33 on seed 2 and 38 to 39 on seed 3.
 
-- **The step's length** hardly matters: 41.0 % at 497 kyr with 500 years and 41.1 at 495 kyr with 5000, on seed 1. Steps that divide the three lengths meet the curve's corners exactly. Others turn up to one step late: with 3000 years the sea stays at most 4 m above its lowest level.
+- **Marshes** (S63a, `stream-power.md`) hardly change it where the sea moves: 41.1 % on seed 1 at 497 kyr with and without them. In a fixed sea plains grow out further, since they don't sink away: 27.1 and not 30.9 %.
+- **The step's length** hardly matters: 41.0 % at 497 kyr with 500 years and 41.1 at 495 kyr with 5000, on seed 1 (S62, before the marshes). Steps that divide the three lengths meet the curve's corners exactly. Others turn up to one step late: with 3000 years the sea stays at most 4 m above its lowest level.
 - **Cost.** With a fixed sea none. At 4096², a sea that had just dropped made a step 11 to 17 % longer in the trial and 12 % in the finished program, all of it in the rivers' passes. Over 500 kyr seed 1 took 3 % longer.
 
 ## How it is shown

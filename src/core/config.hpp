@@ -193,7 +193,8 @@ struct DeltaConfig {
     // sim/fan.hpp). 0 gives smooth cones.
     double roughness = 0.0;
     // The share of what reaches a river mouth that the sea keeps, no unit, 0..1; the
-    // rest leaves the map (THE SHARE, sim/deltas.hpp).
+    // rest leaves the map (THE SHARE, sim/deltas.hpp), but for what marshes take of it on
+    // ground that sinks (sim/marshes.hpp).
     double kept_share = 1.0;
     // The topset slope of the fans that rivers build into lakes, no unit,
     // 0..max_topset_slope; their front takes foreset_slope (FANS, sim/lakes.hpp). Below
