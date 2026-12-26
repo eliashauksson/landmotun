@@ -92,7 +92,8 @@ float right_edge() {
     return window->WorkPos.x + window->WorkSize.x - place_gap();
 }
 
-void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width, float most_height) {
+void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width, float most_height,
+                 ImGuiWindowFlags more) {
     ImGui::SetNextWindowPos(at, ImGuiCond_Always, pivot);
     const bool scrolls = most_height > 0.0f;
     if (width > 0.0f) {
@@ -100,7 +101,7 @@ void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width, float m
                                             ImVec2(width, scrolls ? most_height : FLT_MAX));
     }
     ImGui::Begin(name, nullptr,
-                 scrolls ? fixed_window & ~ImGuiWindowFlags_NoScrollbar : fixed_window);
+                 (scrolls ? fixed_window & ~ImGuiWindowFlags_NoScrollbar : fixed_window) | more);
 }
 
 void end_place(Places& places, const char* name) {
@@ -204,6 +205,7 @@ void order_windows() {
     constexpr std::array back_to_front{"numbers", "card", "page",    "processes", "forcing",
                                        "help",    "look", "bar",     "top",       "view",
                                        "colours", "legend", "notice", "message",
+                                       "crash",
                                        "##path matches"};
     for (const char* name : back_to_front) {
         if (ImGuiWindow* window = ImGui::FindWindowByName(name)) {

@@ -5,13 +5,16 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <numbers>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "core/math.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/timer.hpp"
 #include "core/view3d.hpp"
+#include "detail/ground.hpp"
 #include "detail/tile_cache.hpp"
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
@@ -48,13 +51,24 @@ public:
         views_.camera = camera;
         seat_target(views_, data_);
     }
+    // From here on in flight, without a plane.
+    void look(const lm::FreeCamera& camera) {
+        views_.flight.phase = FlightPhase::flying;
+        views_.flight.camera = camera;
+    }
+    // The drawn height of the finest ground there is at a place.
+    double ground(lm::WorldPoint place) const {
+        const int finest = lm::detail_finest_level(data_.elevation.dx());
+        return views_.exaggeration * lm::drawn_level_at(source_, finest, place);
+    }
     lm::OrbitCamera& camera() { return views_.camera; }
 
     // Draws a frame and returns the milliseconds until the GPU has finished.
     double draw() {
         update_camera(views_, data_, map_, picture);
+        const lm::EyeView eye = shown_eye(views_);
         const auto start = std::chrono::steady_clock::now();
-        views_.drawn = terrain_.draw(map_, views_.camera, picture, views_.exaggeration,
+        views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
                                      views_.detail ? &source_ : nullptr, views_.look);
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
@@ -190,16 +204,17 @@ public:
         most_levels_ = std::max(most_levels_, drawn.coarsest_by);
         coarser_frames_ += drawn.coarser_patches > 0 ? 1 : 0;
     }
-    static void print_heading() {
-        std::printf("%-16s %13s %11s %12s %12s %12s %14s\n", "movement", "tiles a frame",
+    static void print_heading(const char* more = "") {
+        std::printf("%-16s %13s %11s %12s %12s %12s %14s%s\n", "movement", "tiles a frame",
                     "coarser, %", "worst frame", "levels, mean", "levels, most",
-                    "coarser frames");
+                    "coarser frames", more);
     }
-    void print(const std::string& movement) const {
-        std::printf("%-16s %13.1f %11.2f %12.2f %12.2f %12d %7d of %3d\n", movement.c_str(),
+    // A line under the heading; more follows in it.
+    void print(const std::string& movement, const std::string& more = "") const {
+        std::printf("%-16s %13.1f %11.2f %12.2f %12.2f %12d %7d of %3d%s\n", movement.c_str(),
                     made_ / frames_, shares_ / frames_, worst_share_,
                     patches_ > 0.0 ? levels_ / patches_ : 0.0, most_levels_, coarser_frames_,
-                    frames_);
+                    frames_, more.c_str());
         std::fflush(stdout);
     }
 
@@ -215,7 +230,8 @@ private:
 };
 
 // Settles on a camera, and the tiles outside the view.
-void settle_around(Stage& stage, const lm::OrbitCamera& camera) {
+template <typename Camera>
+void settle_around(Stage& stage, const Camera& camera) {
     stage.look(camera);
     stage.settle();
     for (int frame = 0; frame < warm_up_frames; ++frame) {
@@ -292,6 +308,82 @@ void measure_wheel(const lm::MapRenderer& map, const lm::MapData& data,
                 camera.distance_m, closest.distance_m, notches, slowest, at_m);
 }
 
+// A movement of the free camera over the land, at a steady speed and turn.
+struct Way {
+    const char* name;
+    double speed_m_s;
+    double turn_deg_s;
+    bool nose_swings;
+};
+// 61 m/s is the plane's cruising speed, 120 m/s that of a long dive, 16.4 degrees a second its
+// turn at full bank and motor, and the nose swings as far as it dives and climbs, seen at heights
+// 2x (docs/plans/s49c-plan.md).
+constexpr std::array<Way, 4> ways = {{{"61 m/s straight", 61.0, 0.0, false},
+                                      {"61 m/s turning", 61.0, 16.4, false},
+                                      {"61 m/s swinging", 61.0, 0.0, true},
+                                      {"120 m/s straight", 120.0, 0.0, false}}};
+
+struct OnWay {
+    lm::WorldPoint place;
+    double heading_deg = 0.0;
+};
+
+OnWay moved_on(const OnWay& at, const Way& way, double seconds) {
+    const double turn_deg = seconds * way.turn_deg_s;
+    const double heading = (at.heading_deg + 0.5 * turn_deg) * lm::radians_per_degree;
+    const double metres = seconds * way.speed_m_s;
+    return {.place = {at.place.x + metres * std::sin(heading),
+                      at.place.y + metres * std::cos(heading)},
+            .heading_deg = at.heading_deg + turn_deg};
+}
+
+// Over the highest ground of the next 600 m of the way.
+lm::FreeCamera camera_on(const Stage& stage, const OnWay& at, const Way& way, double seconds) {
+    constexpr double over_ground_m = 100.0;
+    constexpr double ahead_m = 600.0;
+    constexpr double step_m = 10.0;
+    double highest = stage.ground(at.place);
+    OnWay ahead = at;
+    for (double metres = step_m; metres <= ahead_m; metres += step_m) {
+        ahead = moved_on(ahead, way, step_m / way.speed_m_s);
+        highest = std::max(highest, stage.ground(ahead.place));
+    }
+    // From -59 to 43 degrees in 3 s, and back.
+    const double pitch_deg =
+        way.nose_swings ? -8.0 + 51.0 * std::sin(std::numbers::pi * seconds / 3.0) : 0.0;
+    return {.eye = {at.place.x, at.place.y, highest + over_ground_m},
+            .heading_deg = at.heading_deg,
+            .pitch_deg = pitch_deg};
+}
+
+void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
+    constexpr double frames_per_second = 30.0;
+    constexpr int flight_frames = 300;
+    std::printf("\nin flight, %d tiles a frame, %d frames of 1/%g s\n", lm::detail_tiles_per_frame,
+                flight_frames, frames_per_second);
+    char more[64];
+    std::snprintf(more, sizeof more, " %10s %10s %10s", "median ms", "95 % ms", "slowest ms");
+    Coarseness::print_heading(more);
+    for (const Way& way : ways) {
+        Stage stage(map, data, true, lm::detail_tiles_per_frame);
+        OnWay at{.place = lm::map_centre(map.extent()), .heading_deg = 35.0};
+        settle_around(stage, camera_on(stage, at, way, 0.0));
+        Coarseness coarseness;
+        std::vector<double> ms;
+        for (int frame = 1; frame <= flight_frames; ++frame) {
+            at = moved_on(at, way, 1.0 / frames_per_second);
+            stage.look(camera_on(stage, at, way, frame / frames_per_second));
+            ms.push_back(stage.draw());
+            coarseness.add(stage.drawn().detail);
+        }
+        const double middle = median(ms);
+        // 95 % of the frames took no longer.
+        const double most = ms[(95 * ms.size() + 99) / 100 - 1];
+        std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, most, ms.back());
+        coarseness.print(way.name, more);
+    }
+}
+
 }  // namespace
 
 double median(std::vector<double>& values) {
@@ -343,6 +435,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
         measure_zoom(map, data, closest_low, tiles_per_frame);
         measure_wheel(map, data, closest_low, tiles_per_frame);
     }
+    measure_flight(map, data);
     run_times(settings, data, picture, named("whole map"), closest_low);
     return 0;
 }

@@ -6,6 +6,7 @@
 
 #include "bar.hpp"
 #include "core/view3d.hpp"
+#include "flight_view.hpp"
 #include "message_box.hpp"
 #include "page.hpp"
 #include "panels.hpp"
@@ -61,13 +62,24 @@ void pin(ControlsState& state, const lm::MapExtent& extent, lm::WorldPoint spot)
     }
 }
 
+// A click on the ground: where a flight starts while that is being chosen, else the card's place.
+void click_ground(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
+                  lm::WorldPoint spot) {
+    if (views.flight.phase == FlightPhase::off) {
+        pin(state, map.extent(), spot);
+    } else {
+        choose_start(state, views, map, spot);
+    }
+}
+
 bool pressed_outside_text(ImGuiKey key) {
     return !ImGui::GetIO().WantTextInput && ImGui::IsKeyPressed(key, false);
 }
 
 // The mouse on the 2D map.
-void handle_map_input(lm::View2D& view, ControlsState& state, const lm::MapExtent& extent,
+void handle_map_input(ViewState& views, ControlsState& state, const lm::MapRenderer& map,
                       const FrameSize& frame, Press& press) {
+    lm::View2D& view = views.flat;
     const ImGuiIO& io = ImGui::GetIO();
     const Followed left = follow(press, ImGuiMouseButton_Left, frame);
     if (left.dragged()) {
@@ -75,10 +87,11 @@ void handle_map_input(lm::View2D& view, ControlsState& state, const lm::MapExten
     }
     const std::optional<lm::vec2> mouse = mouse_pixel(frame);
     if (left.clicked && !state.hidden && mouse) {
-        pin(state, extent, lm::pixel_to_world(view, frame.viewport, mouse->x, mouse->y));
+        click_ground(state, views, map,
+                     lm::pixel_to_world(view, frame.viewport, mouse->x, mouse->y));
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && mouse) {
-        lm::zoom_about(view, extent, frame.viewport, mouse->x, mouse->y,
+        lm::zoom_about(view, map.extent(), frame.viewport, mouse->x, mouse->y,
                        std::pow(wheel_zoom_ratio, static_cast<double>(io.MouseWheel)));
     }
 }
@@ -116,7 +129,7 @@ void handle_orbit_input(ViewState& views, ControlsState& state, const lm::MapRen
     const std::optional<lm::vec2> mouse = mouse_pixel(frame);
     if (left.clicked && !state.hidden && mouse) {
         if (const auto spot = spot_at(views, state.map, map, viewport, mouse->x, mouse->y)) {
-            pin(state, map.extent(), {spot->x, spot->y});
+            click_ground(state, views, map, {spot->x, spot->y});
         }
     }
     if (!io.WantCaptureMouse && io.MouseWheel != 0.0f && mouse) {
@@ -139,11 +152,15 @@ void handle_typed(ControlsState& state, const std::string& typed) {
     }
 }
 
-// Closes one thing: a list, which Dear ImGui has done by now, else the message, else the pinned
-// card, else the open panel; on a page the help, else the question, else the page. A card that
-// gives way to the panel (probe_card.hpp) comes after it.
-void handle_escape(ControlsState& state) {
+// Closes one thing: a list, which Dear ImGui has done by now, else the choice of a flight's
+// start, else the message, else the pinned card, else the open panel; on a page the help, else the
+// question, else the page. A card that gives way to the panel (probe_card.hpp) comes after it.
+void handle_escape(ControlsState& state, ViewState& views) {
     if (state.list_was_open) {
+        return;
+    }
+    if (views.flight.phase != FlightPhase::off) {
+        give_up_start(state, views);
         return;
     }
     const bool page = state.open_page != Page::none;
@@ -160,6 +177,23 @@ void handle_escape(ControlsState& state) {
     } else if (!state.hidden) {
         state.open_panel = Panel::none;
     }
+}
+
+void handle_flight_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
+                        lm::ViewportPx viewport) {
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
+        leave_flight(state, views, map, viewport);
+        return;
+    }
+    if (ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
+        state.screenshot_requested = true;
+    }
+    views.flight.keys = {.left = ImGui::IsKeyDown(ImGuiKey_A),
+                         .right = ImGui::IsKeyDown(ImGuiKey_D),
+                         .down = ImGui::IsKeyDown(ImGuiKey_W),
+                         .up = ImGui::IsKeyDown(ImGuiKey_S),
+                         .more = ImGui::IsKeyDown(ImGuiKey_E),
+                         .less = ImGui::IsKeyDown(ImGuiKey_Q)};
 }
 
 // The character that a key press types on the user's keyboard, such as '+', which Dear
@@ -201,8 +235,12 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
 
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                  lm::ViewportPx viewport, const std::string& typed) {
+    if (in_flight(views)) {
+        handle_flight_keys(state, views, map, viewport);
+        return;
+    }
     if (pressed_outside_text(ImGuiKey_Escape)) {
-        handle_escape(state);
+        handle_escape(state, views);
     }
     // F1, F3 and F12 type nothing, so they also work from a text field.
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
@@ -231,6 +269,7 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     }
     if (ImGui::Shortcut(ImGuiKey_H, ImGuiInputFlags_RouteGlobal)) {
         state.hidden = !state.hidden;
+        give_up_start(state, views);
     }
     handle_typed(state, typed);
     if (pressed_outside_text(ImGuiKey_V)) {
@@ -244,6 +283,9 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     if (pressed_outside_text(ImGuiKey_Home)) {
         whole_map(views, state.map, map, viewport);
     }
+    if (!state.hidden && pressed_outside_text(ImGuiKey_F)) {
+        toggle_flight_choice(state, views);
+    }
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
         state.show_numbers = !state.show_numbers;
     }
@@ -255,10 +297,18 @@ void handle_view_input(ViewState& views, ViewDrags& drags, ControlsState& state,
         drags = {};
         return;
     }
+    if (in_flight(views)) {
+        drags = {};
+        // Over the picture; the message of a problem has a button.
+        if (!ImGui::GetIO().WantCaptureMouse) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_None);
+        }
+        return;
+    }
     if (views.mode == ViewMode::map_2d) {
         drags.orbit = {};
         drags.pan = {};
-        handle_map_input(views.flat, state, map.extent(), frame, drags.flat);
+        handle_map_input(views, state, map, frame, drags.flat);
         return;
     }
     drags.flat = {};

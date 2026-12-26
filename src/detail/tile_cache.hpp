@@ -61,7 +61,7 @@ inline constexpr int detail_cache_tiles = 4096;
 inline constexpr int detail_tiles_per_frame = 48;
 inline constexpr double margin_widening = 1.25;
 
-// What a 3D picture is drawn with, whatever the map.
+// What a 3D picture of the orbit camera is drawn with, whatever the map.
 struct DetailCamera {
     OrbitCamera camera;  // target.z is a drawn height, times exaggeration
     ViewportPx viewport;
@@ -90,8 +90,8 @@ struct DetailView {
 // That picture of a map whose ground spans elevations (height_range) and whose sea stands at
 // sea_m, the level of the source that the tiles are made from. The renderer draws
 // with it and the simulation's worker makes tiles for it, so both ask for the same ones.
-DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRange elevations,
-                       double sea_m);
+DetailView detail_view(const EyeView& eye, ViewportPx viewport, double exaggeration,
+                       const MapExtent& map, HeightRange elevations, double sea_m);
 
 // The numbers of a frame.
 struct DetailStats {

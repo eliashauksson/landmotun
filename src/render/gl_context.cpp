@@ -123,6 +123,19 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b) {
     glClear(GL_COLOR_BUFFER_BIT);
 }
 
+void begin_reversed_depth() {
+    glClipControl(GL_LOWER_LEFT, GL_ZERO_TO_ONE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDepthFunc(GL_GREATER);
+}
+
+void end_reversed_depth() {
+    glDisable(GL_DEPTH_TEST);
+    glClipControl(GL_LOWER_LEFT, GL_NEGATIVE_ONE_TO_ONE);
+    glDepthFunc(GL_LESS);
+}
+
 void clear_gl_errors() {
     while (glGetError() != GL_NO_ERROR) {
     }

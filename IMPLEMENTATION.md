@@ -749,7 +749,7 @@ Added 2026-12-10, after S41's experiments. Fans come to rest at their cone plus 
 - Look again at M4c's draft below with what M4b found, and detail its steps for your approval.
 - **Decided** (user, 2026-12-11): rivers on plains do not merge, so M4c's start condition is not met and M4c waits; its steps are not detailed. M4d goes next and its steps are drafted here, then M5. The dependence on the time step and cell size stays a known limit.
 
-## M4d: Zoom into detail (19 steps and one that waits, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c added 2026-12-19; S47 split 2026-12-19; S47c added 2026-12-20; S47a postponed 2026-12-20; paused after S47c 2026-12-20)
+## M4d: Zoom into detail (19 steps and one that waits, and an accuracy review, three accuracy fixes and a speed step between them; drafted at S44, approved 2026-12-11; revised 2026-12-13; four steps added 2026-12-14; three fixes added 2026-12-15; S46f and S46g added 2026-12-16; the speed step split into three 2026-12-17; S49c added 2026-12-19; S47 split 2026-12-19; S47c added 2026-12-20; S47a postponed 2026-12-20; paused after S47c 2026-12-20; S49c built and S49d added 2026-12-26)
 
 Decided 2026-12-11 (`PLAN.md`, decision log). It comes right after M4b and before M5; M4c waits, so channels follow the grid's drainage. A large map as now, which can be zoomed far into, with more detail the closer one gets, down to rocks, trees and other plants.
 
@@ -786,6 +786,8 @@ A step added 2026-12-20 after the user's last look at S47: the surface near rive
 S47a postponed 2026-12-20 at its plan session, which measured where a river would get a braided bed before designing one: almost nowhere. On the default map the rivers with room beside them are on plains too flat to braid, and the rivers steep enough run on bare rock in V valleys with a few metres of room; both hold for about 1 % of the river cells (figures under S47a). The user chose to let S47a wait until the simulation makes gravel valley floors (`PLAN.md`, decision log). It keeps its name and its draft, has no place in the order until then, and M4d has 19 steps to build. After S47c the order is S47b, S48, ... Since 2026-12-25 its place is right after the milestone on ground that sinks.
 
 Paused 2026-12-20, the same day, after S47c and S47a's plan session: the user chose to work on the simulation in large steps first (`PLAN.md`, decision log; "Large scale first" under Later milestones). S47b, S48, S49, S49b, S49c, S50 and S51 keep their names and drafts and wait, as S47a does. What is built stays in use: the patches, the finer ground, its shores and the channels. Not settled: whether a short buffer step closes the built part first (`STATUS.md`, Open questions).
+
+S49c moved forward and built 2026-12-26, at the user's request, beside M4f: it needs only what is built, and no other step of M4d needs it. S50 still measures it, with rocks and trees in view. The same day the user asked for better flight mechanics as a step of its own (S49d, a draft right after S49c). Its place in the order is not decided.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1178,32 +1180,39 @@ Added 2026-12-14 after the user tried S46a: up close the detail is plainly noise
 - **Tests:** same seed, same objects; density follows its fields; no seams between tiles; the tint and the objects come from one density.
 - **Done when:** the tests pass and it runs at 30 frames a second or more on this GPU at 4096² (D10).
 
-### S49c: Flying through the land
-Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to discover it. Accurate flight is not wanted. It comes after S49b, so that there are rocks, trees and channels to find, and before S50, which can then measure it. It needs only S46a to S46d and can be moved forward. It changes the app and the 3D camera, not the simulation.
+### S49c: Flying through the land (moved forward; built beside M4f)
+Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to discover it. Accurate flight was not wanted then. Planned and built 2026-12-26 (`docs/plans/s49c-plan.md`), before the rocks and trees that it was to come after. It changes the app and the 3D camera, not the simulation.
+- **Tasks:** one description of the eye for the orbit camera and a free one (THE EYE, `core/view3d.hpp`); a small plane with a motor, drag and weight (THE FLIGHT, `core/flight.hpp`), steered by keys (THE KEYS); "Fly" and what the screen shows in flight; the plane drawn ahead of the eye; checks in `--smoke` and `--check-shading` and a table in `--frame-times`.
+- **Decided (the user, 2026-12-26):**
+  - The keys alone steer: `A` and `D` roll, `W` and `S` move the nose, `E` and `Q` set the motor. First it was the mouse; after the first flight the user asked for keys, and for "no user input makes no plane change": without a key bank, climb and motor stay.
+  - The speed follows from the motor, drag and climbing or diving, so there is no fixed speed and none that grows with the height, as the draft had it.
+  - The plane can crash, and is then in the air again 300 m above the same place. The draft had it climb by itself.
+  - It can fly out over the map's edge, where there is only sky. The draft had it turned back.
+  - The start is a click after "Fly" or `F`, 300 m above that place. `Esc` ends the flight with the normal view of the land ahead.
+  - A playing run is paused and stays paused. One line at the bottom takes the place of the controls. No map.
+  - The plane is seen from behind and banks; the horizon stays level.
+- **Measured at the plan session:** the ground stays as sharp as wanted up to 500 m/s straight ahead and in turns of 30 degrees a second at 200 m/s; the plane reaches 149 m/s at most.
+- **Done when:** the tests pass; `--frame-times` has the flight, and it runs at 30 frames a second or more on this GPU at 4096² (D10); README has the controls and a picture; the user has flown and accepts how it feels.
+
+### S49d: Flight mechanics like a simulator's (draft)
+Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Its place in the order is not decided.
 - **Tasks:**
-  - First measure, with a camera moved by `--frame-times` along a fixed path, how much of the picture is drawn coarser than wanted (S46c's measure) at several speeds and heights above the ground, at 1024² and 4096². 48 tiles a frame were enough for a turn of 1 degree a frame, not of 2 (`docs/plans/s46c-plan.md`); a camera that moves forward without stopping has not been measured.
-  - A free camera: an eye with a heading, a pitch and a roll. Today's looks down at a target on the ground, by 1 degree at least, so it cannot look level along a valley or up at a ridge.
-  - Flying: a key starts it from where the camera is; the plane always moves forward, steers, banks in turns and changes speed. It cannot stall or crash: over rising ground it climbs by itself. The key again, or `Esc`, gives the normal camera back.
+  - Research first, from sources: how flight simulators work out a plane's motion, from simple to full (forces and moments with six degrees of freedom, as in JSBSim; blade elements, as in X-Plane; the simpler models of games), how they turn keys, which are only on or off, into rudder, ailerons and elevator, and what they do about stalls. It ends in two or three models to choose from, each with what it adds in the air and what it costs.
+  - Yaw, roll and pitch as three controls. The plane's attitude is kept apart from its direction of flight, so that it can slip sideways and fly with its nose higher than its path.
+  - No limit to the angle up or down: steep climbs and dives, loops and flying upside down, as far as the speed carries the plane. S49c holds the climb within -40 and 25 degrees and the bank within 60.
 - **Decide at the start:**
-  - Whether the plane is seen (recommended: yes, a small one from behind, its shape made in code and drawn as S49's objects are; it is the first thing to go if time runs out, since flying works without it).
-  - The controls (recommended: the mouse steers and the wheel sets the speed; with the keyboard, `A` and `D` turn, `W` and `S` dive and climb).
-  - The speeds (recommended: from 50 m/s, and faster the higher the plane is, with the limit near the ground taken from the first task; at 300 m/s the default map's 51 km take about 3 minutes), and whether they are true metres or drawn ones, since heights are drawn exaggerated.
-  - The least height above the ground, and how far ahead it looks for rising ground (recommended: the ground only; it may fly through trees).
-  - The map's edge, beyond which there is only sky (recommended: the plane is turned back gently).
-  - A playing run (recommended: starting to fly pauses it, since each of its pictures stops the window for about 90 to 165 ms (S46d) and moves the ground under the plane).
-  - Where the normal camera is afterwards (recommended: looking at the ground ahead of the plane; where it was before, if there is only sky ahead).
+  - Which model (recommended after the research, not before it).
+  - Whether the horizon tilts with the plane. S49c's stays level, and a view that follows a loop cannot keep it so.
+  - Whether the plane can stall and spin, and how it is caught again by keys.
+  - The keys for the rudder. `Q` and `E`, usual for it in games, set the motor now.
+  - What happens without a key. In S49c nothing changes; a real plane goes back to its trimmed speed by itself.
 - **Watch out for:**
-  - The orbit camera is in the signatures of the matrices, the choice of patches (`lod_view`), the tiles (`DetailCamera`, `lifted`), `TerrainRenderer::draw` and the shading check. Both cameras should give one common description of the eye, not a second path through the renderer; the orbit camera's pictures stay the same bit for bit.
-  - The near plane and the anchor follow the target and its distance, which a plane does not have: the near plane must come from the height above the ground, the anchor from the eye.
-  - `look_at` throws when looking straight up or down, and an exception ends the app, so the pitch has limits.
-  - `eye_lift` raises the camera at once, which would jerk in flight; the climb has to begin before the ground rises. The lift stays as the last safeguard, by the ground as drawn, which changes when a tile arrives.
-  - Movement goes by the time passed, not by frames, and one long frame must not throw the plane across a valley.
-  - Dear ImGui's keyboard navigation is on (`app_window.cpp`), so keys can also act on the panel. A captured mouse is let go on `Esc`, when the window loses focus and when the settings help opens.
-  - Generate and Load replace the map under the plane.
-  - Seen level, far more ground is in view than from above, with its tiles, rocks and trees; the tiles must still fit in the 4096 of the cache. The haze applies to the plane as to everything drawn in 3D.
-- **Tests:** `ctest` for the free camera (an orbit camera turned into it gives the same matrix; every pitch and roll within the limits works), for the movement (the same path at 30 and at 60 frames a second, within a stated distance; never below the least height over a steep ridge; turned back at the edge) and for returning to the normal camera; a `--check-shading` scene looking level and one looking up, shown to fail when broken; a `--smoke` flight that starts, crosses a ridge, reaches the edge and ends.
-- **Done when:** the tests pass; `--frame-times` has a flight with the share drawn coarser, and it runs at 30 frames a second or more on this GPU at 4096² (D10); README has the controls and a picture; you have flown over a mountain range and down a river valley, and accept how it feels.
-- **Time:** two execute sessions at most (recommended): the camera and the movement, then the plane and the polish.
+  - `FreeCamera` has a heading and a pitch and no roll, and headings have no meaning straight up: the attitude needs a rotation (a matrix or a quaternion). `EyeView` takes any axes, so the renderer and the tiles need no change.
+  - Heights are drawn exaggerated, so angles in the picture are not the true ones. A loop is a circle in true metres and stretched on screen.
+  - How fast the ground must be made: S49c measured turns of 30 degrees a second at 200 m/s as sharp and of 45 as not. Fast rolls and loops with a tilting horizon were not tried.
+  - S49c's tests hold its limits and its rule for the keys; which of them go is part of the plan.
+- **Tests:** steady flight and turns against values worked out by hand or by a second version in Python; the energy without motor and drag; a full loop and a full roll end in the attitude they began with; the same flight at 30 and 144 frames a second.
+- **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to S49c's limit, and the user has flown and accepts how it feels.
 
 ### S50: Study and model card
 - **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.

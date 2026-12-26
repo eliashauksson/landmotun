@@ -25,8 +25,11 @@
 // throw and do not check their input.
 
 #include <array>
+#include <numbers>
 
 namespace lm {
+
+inline constexpr double radians_per_degree = std::numbers::pi / 180.0;
 
 struct vec2 {
     double x = 0.0;
@@ -128,6 +131,10 @@ mat4 perspective_reversed(double fovy_rad, double aspect, double near_dist);
 // direction is below 1e-9 (looking straight down with up = {0, 0, 1}), or if an
 // argument is not finite.
 mat4 look_at(vec3 eye, vec3 target, vec3 up);
+
+// The same matrix for a camera at eye with these axes, which must be unit vectors at right
+// angles to one another, with cross(right, forward) = up. Never throws.
+mat4 view_from_axes(vec3 eye, vec3 forward, vec3 right, vec3 up);
 
 // The same 16 values in the same order, as floats for glUniformMatrix4fv with
 // transpose = GL_FALSE. Combine matrices in double first and convert the

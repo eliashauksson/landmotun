@@ -4,6 +4,13 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
+**S49c, flying through the land, is done** (`docs/plans/s49c-plan.md`; THE FLIGHT and THE KEYS in `core/flight.hpp`), moved forward from M4d and built beside M4f. **Fly** or `F`, then a click on the land, starts a flight in a small plane 300 m above that place; `Esc` ends it. No simulation code, config key or file format changed, and the orbit camera's pictures are the same. What the next steps need to know:
+- What draws takes THE EYE (`EyeView`, `core/view3d.hpp`), made from any camera, and has to work far outside the map.
+- The keys alone fly the plane, and without a key bank, climb and motor stay as they are. After a crash it goes on 300 m above the place, and the edge of the map doesn't stop it (all the user, 2026-12-26).
+- A run is paused by the start and held until the end (`RunState::held`), so no new picture moves the ground in flight. What plays a world in flight has to change that first.
+- `--frame-times` has a table "in flight", and `--check-shading` sees the finer ground from the free camera too.
+- Better flight mechanics, with loops, are a step of their own (S49d, `IMPLEMENTATION.md`, drafted), and its place in the order is open.
+
 **S63, the sea level in the views, is done** (`docs/plans/s63-plan.md`; `docs/models/sea-level.md`, How it is shown), the fourth of M4f's seven steps: the app, its pictures, `lmcli tile`, `detail` and `info` show the sea at its level of the moment, and the New map page has the four settings of `[sea]`. No simulation code, config key or snapshot field changed, and with a fixed sea every picture is the same. What the next steps need to know:
 - The land stays and the sea moves (the user, 2026-12-26). Heights are counted from 0 m, and what draws takes the level of the water it draws, `DepressionFill::sea_level_m`, as a parameter without a default. Members that carry it (`DetailSource`, `DetailView`) are 0 if forgotten.
 - The heights' colours start at `lowest_sea_level(world.sea)`, not at the level of the moment.
@@ -40,9 +47,9 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 - Gravel at `H*` = 1 m and the belt of 321 depths are the user's choices (2026-12-24).
 - Rivers on plains still don't merge, so M4c, meanders, waits.
 
-**The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S49c, S50 and S51 wait, and the detail is not frozen.
+**The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c was moved forward (the user, 2026-12-26); S49d, better flight mechanics, is drafted and has no place in the order yet.
 
-**How a step runs** is in `CLAUDE.md` and the skills in `.claude/skills/` since 2026-12-25; `development-workflow.md` has the reasons. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it. The same holds for the branch guard on branches cut before it was merged, S63's and S49c's among them.
+**How a step runs** is in `CLAUDE.md` and the skills in `.claude/skills/` since 2026-12-25; `development-workflow.md` has the reasons. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it.
 
 ## Done
 
@@ -50,6 +57,7 @@ E1 and M0 to M4b are complete, M4d in part (S45 to S47c). `HISTORY.md` has every
 
 ## Not yet checked
 
+- S49c: the flight on another graphics card or screen, with a sea that moves (tests and the picture check cover it, nobody has flown there), and without room for finer ground on the GPU (a check, not a flight). The user has not flown over a 4096² world. The pause while the window has no focus, and a page or a new map that ends a flight, have no check of their own.
 - S63: nobody has watched a moving coast from low down with finer ground; the user's run (2026-12-26, judged right) drew none. The user did not say whether they saw a full cycle in both 2D and 3D. The frame times are from before the clean-up of the code.
 - UI 1 to UI 8: the user ran the whole app and approved it (2026-12-26), without a word on single points. Open is the drainage area in 3D from afar on a 4096 x 4096 map, which is fine speckle and may flicker while the view turns.
 - UI 1 to UI 8, not tried: a display with a scale other than 1, and a keyboard layout other than this laptop's.
@@ -60,6 +68,13 @@ The M4d check-up closed the entries of S45 to S47c.
 
 ## Known limits
 
+- Flying (S49c):
+  - A feeling of flight, not a simulator: no stall, no rudder, no loops. Bank stops at 60 degrees, the climb at 25 up and 40 down (S49d).
+  - With heights at 2x a climb of 12 degrees or more shows only sky, as the eye looks along the drawn flight.
+  - The wing is a few pixels thin when seen from straight behind.
+  - Turning at full bank takes at most 30.6 ms in 95 % of the frames at 4096² (limit 33, Iris Xe, 1920 x 1200, drawing alone) and 26.9 at 1024²; single frames take up to 38 ms. No patch is drawn coarser than wanted. A steeper bank, as in S49d, turns faster and has to be measured again.
+  - `--check-shading` compares neither the sky nor the plane with a second version.
+  - Below the sea beside the map the haze thickens as its rule says: with heights at 20x and 1 km under the sea it hides the plane.
 - On the page Worlds, while the path field's match list is open it covers what lies under it, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
 - The path field reads its folder on the UI thread when the typed text changes, so a folder with very many files or a hung network mount would stall the app (file picker, not measured).
 - Today's default at other cell sizes and steps (S57, `docs/studies/s57-values.md`):
@@ -205,6 +220,8 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 **Plan S63a, the coast of plains that sink** (`IMPLEMENTATION.md`, M4f): a sand plain that sinks shall end in a coast about as closed as one that does not. It starts with a trial that can stop the step. Read first: M4f's rules for all steps and S63a's text, `docs/research/sinking-ground.md`, 5.10, `docs/models/stream-power.md` (deposition), and the groups of `docs/conventions.md` on stepping, erosion and the ledger. The app shows a sea that moves since S63, so the coast can be watched over a cycle. Two things wait on M4f's worlds and are measured again in S65: S47a (braided beds) and M4c (meanders), which needs rivers that merge on plains.
 
+S49c's look pages with the user's choices, the flight model in Python (`model/`), the trials of speed and physics (`flight/`, `physics/`), the picture driver (`shots/shots.patch` with its scripts, `readme.txt` for the README's two pictures), the frame times (`measure/`), logs and reviews (`codex/`) are in `out/s49c/` of its own worktree, `.claude/worktrees/flying` (not committed). Copies of the source, builds and trial pictures were deleted there on 2026-12-26 (`out/deleted/2026-12-26-s49c.txt`).
+
 S63 made two worlds for timings, `out/s63/worlds/n1024-k180.lmsnap` (1024², 100 m, `sinking_share` 0.5, 180 kyr, the sea at -120 m and about to rise) and `n1024-high.lmsnap` (the same land, the sea fixed at 0). The page on which the user chose (`look.html`), the trial (`trial.patch`), the switches that take pictures and measure from a saved world (`measure.patch`, `scripts/shoot_cmp.sh`, `scripts/built_times.sh`), logs and reviews (`codex/`) are in `out/s63/` (not committed). `out/worlds/sea-cycle-from-200kyr.lmsnap` is the world of the user's look. Copies of the source, builds and compared pictures were deleted on 2026-12-26 (`out/deleted/2026-12-26-s63.txt`).
 
 S62's worlds are in `out/s62/built/end/` (seed 1, 200 m cells, `sinking_share` 0.5, a fall of 120 m, with routing: `k80.lmsnap`, `k180.lmsnap` and so on at the lowest sea, `k97.lmsnap` to `k497.lmsnap` at high sea; `config.toml`). The trial's patch (`level.patch`), its tables (`runs/`), the tester's files (`tests/`), scripts, logs and reviews (`codex/`) are in `out/s62/` (not committed). The trial's worlds and the older programs were deleted on 2026-12-26 (`out/deleted/2026-12-26-s62.txt`); the finished program makes the worlds again. `n4096-moving.lmsnap` for timings comes from `scripts/make_moving_start.py`.
@@ -231,6 +248,7 @@ The scripts, runs, pictures, the four agents' notes and the source texts of M4e'
 
 ## Open questions
 
+- S49c, long functions for the next buffer step, longer by one line and long before: `run` in `main.cpp` (61) and `Reference::Reference` (81). New over 600 lines: `smoke_flight_checks.cpp` (624, one check after the other) and `view3d.hpp` (605). Longer: `shading_scenes.cpp` (647), `view3d.cpp` (640), `shading_reference.cpp` (627), `settings_help.cpp` (662).
 - S63, long functions for the next buffer step: `Smoke::check_sea_in_bar` is new over 60 lines (83, one phase after the other). Longer and long before: `check_layers` (82, 14 more), `MapRenderer::upload` (132, 6 more), `Reference::shade` (200) and `TerrainRenderer::draw` (158), 2 more each, `Reference::Reference` (80) and `Smoke::entries` (107), 1 more each. New over 600 lines: `shading_scenes.cpp` (620) and `src/detail/ground.cpp` (604).
 - S62, long functions for the next buffer step, longer by up to 10 lines and long before: `parse_stored_config` (84), `parse_config` (108), `format_config` (93), `write_snapshot` (86), `read_snapshot` (107), `prepare_step` (75), in Python `check_routing.py`'s `main` (98), `check_coasts` (80), `read_case` (100), `one_step` (119). `src/io/settings_help.cpp` has 648 lines, nearly all texts.
 - UI refactor, long on purpose or for the next buffer step: `Reference::shade` 196 lines, the whole of `terrain.frag`'s `main` in C++ with the same marks, so that the two can be read side by side (`shading_reference.cpp` has 619 lines through it); `Smoke::entries` in `smoke.cpp`, the plain list of the window checks; `check_layers` 68. `src/core/view3d.cpp` has 619 lines and `src/io/settings_help.cpp` 603, nearly all of it the help's texts. The other long ones are older and stand under S59.

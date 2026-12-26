@@ -180,6 +180,8 @@ std::vector<Smoke::KeyLine> Smoke::key_lines() {
              lm::pan_by_pixels(views().flat, 50.0, 0.0);
          },
          key(SDLK_HOME, SDL_SCANCODE_HOME), [this] { return whole_map_shown(ViewMode::map_2d); }},
+        {"F", {}, key(SDLK_F, SDL_SCANCODE_F),
+         [this] { return views().flight.phase == FlightPhase::choosing; }},
         {"Ctrl+S", count(state.worlds_dir, ".lmsnap"),
          key(SDLK_S, SDL_SCANCODE_S, SDL_KMOD_CTRL), one_more(state.worlds_dir, ".lmsnap")},
         {"F12", count(state.screenshot_dir, ".png"), key(SDLK_F12, SDL_SCANCODE_F12),
@@ -219,6 +221,7 @@ Smoke::Verdict Smoke::check_every_key() {
             state.open_panel = Panel::none;
             state.hidden = false;
             state.pin.reset();
+            give_up_start(state, views());
             if (line->before) {
                 line->before();
             }

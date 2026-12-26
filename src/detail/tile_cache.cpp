@@ -67,20 +67,18 @@ OrbitCamera lifted(OrbitCamera camera, const DetailSource& source, int level,
     return camera;
 }
 
-DetailView detail_view(const DetailCamera& seen, const MapExtent& map, HeightRange elevations,
-                       double sea_m) {
-    const OrbitCamera& camera = seen.camera;
+DetailView detail_view(const EyeView& eye, ViewportPx viewport, double exaggeration,
+                       const MapExtent& map, HeightRange elevations, double sea_m) {
     const double aspect =
-        static_cast<double>(seen.viewport.width) / static_cast<double>(seen.viewport.height);
-    const CellIndex cell = anchor_cell(map, {camera.target.x, camera.target.y});
+        static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
+    const CellIndex cell = anchor_cell(map, eye.anchor_at);
     const vec3 anchor = anchor_position(map, cell);
-    return {.lod = lod_view(camera, map, shown_heights(elevations, seen.exaggeration, sea_m),
-                            seen.viewport),
+    return {.lod = lod_view(eye, map, shown_heights(elevations, exaggeration, sea_m), viewport),
             .map = map,
             .elevations = elevations,
             .sea_level_m = sea_m,
-            .exaggeration = seen.exaggeration,
-            .view_projection = view_projection(camera, aspect, anchor),
+            .exaggeration = exaggeration,
+            .view_projection = view_projection(eye, aspect, anchor),
             .anchor_cell = cell,
             .anchor = anchor};
 }

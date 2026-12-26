@@ -96,6 +96,21 @@ SceneView seated_view(const Scene& scene, double i, double j, double azimuth_deg
     return view;
 }
 
+// A view of the free camera, as in flight, from this drawn height over the finest ground at (i, j)
+// of a scene with a world.
+SceneView flying_view(const Scene& scene, double i, double j, double over_ground_m,
+                      double heading_deg, double pitch_deg, double exaggeration) {
+    const lm::WorldPoint place{(i + 0.5) * scene.z.dx(), (j + 0.5) * scene.z.dx()};
+    const double ground_m = lm::drawn_level_at(
+        detail_of(scene), lm::detail_finest_level(scene.z.dx()), place);
+    SceneView view;
+    view.free = {.eye = {place.x, place.y, exaggeration * ground_m + over_ground_m},
+                 .heading_deg = heading_deg,
+                 .pitch_deg = pitch_deg};
+    view.exaggeration = exaggeration;
+    return view;
+}
+
 // The lighting normal, the colour ramp, the bare rock and the sun: a round hill
 // with slopes from 0 to 56 degrees on every side, with ripples so that
 // neighbouring normals differ.
@@ -376,6 +391,15 @@ Scene fine_scene() {
     return scene;
 }
 
+// The same, seen in flight too: low over the ground along the strip, level and looking up.
+Scene flown_over_scene() {
+    Scene scene = fine_scene();
+    for (const double pitch_deg : {0.0, 10.0}) {
+        scene.views.push_back(flying_view(scene, 30.0, 18.0, 8.0, 80.0, pitch_deg, 2.0));
+    }
+    return scene;
+}
+
 // The finer ground coloured by the hardness of its rock, by its sediment, or, seen at the sea's
 // shore, by the drainage area, whose colour ends there where the cells are sea.
 Scene coloured_fine_scene(const char* name, lm::GroundColour ground, std::vector<Branch> needs) {
@@ -520,9 +544,9 @@ Scene low_water_scene() {
     return scene;
 }
 
-// The sea at its lowest.
+// The sea at its lowest, seen from orbits and in flight.
 Scene low_fine_scene() {
-    Scene scene = moved_by(fine_scene(), -60.0);
+    Scene scene = moved_by(flown_over_scene(), -60.0);
     scene.name = "finer ground, low sea";
     return scene;
 }
@@ -555,6 +579,9 @@ Scene moved_by(Scene scene, double metres) {
     }
     for (SceneView& view : scene.views) {
         view.camera.target.z += metres * view.exaggeration;
+        if (view.free) {
+            view.free->eye.z += metres * view.exaggeration;
+        }
     }
     return scene;
 }
@@ -562,7 +589,7 @@ Scene moved_by(Scene scene, double metres) {
 std::vector<Scene> shading_scenes() {
     return {slopes_scene(),   water_scene(),  river_scene(), scenic_far_scene(), scenic_lines_scene(),
             large_river_scene(),
-            haze_scene(),     mesh_scene(),   sediment_scene(), fine_scene(),
+            haze_scene(),     mesh_scene(),   sediment_scene(), flown_over_scene(),
             missing_scene(),  filled_scene(), floor_scene(), depth_scene(),
             coloured_river_scene("river paint, hardness", lm::GroundColour::hardness,
                                  {Branch::on_hardness, Branch::hard_edge, Branch::river_on_rock,
