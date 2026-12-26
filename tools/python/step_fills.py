@@ -370,7 +370,7 @@ def fill_marshes(
     top = water.level + MARSH_HEIGHT_M
     needs: dict[int, float] = {}
     for c in range(len(bedrock)):
-        if water.base[c] or sediment[c] < MARSH_LEAST_SEDIMENT_M:
+        if water.base[c] or not sediment[c] >= MARSH_LEAST_SEDIMENT_M:
             continue
         need = min(-rises[c], top - (bedrock[c] + sediment[c]))
         if need > 0.0:
@@ -381,9 +381,13 @@ def fill_marshes(
     if not (mud > 0.0 and wanted.value() > 0.0):
         return
     part = min(1.0, mud / wanted.value())
+    raised = []
     for c, need in needs.items():
-        sediment[c] = sediment[c] + part * need
-    stats["marsh cells"] = len(needs)
-    stats["marsh cells short of mud"] = len(needs) if part < 1.0 else 0
-    stats["marsh cells under a lake"] = sum(water.lake_depth[c] > 0.0 for c in needs)
-    stats["marsh cells up to the top"] = sum(need < -rises[c] for c, need in needs.items())
+        d = part * need
+        if d > 0.0:
+            sediment[c] = sediment[c] + d
+            raised.append(c)
+    stats["marsh cells"] = len(raised)
+    stats["marsh cells short of mud"] = len(raised) if part < 1.0 else 0
+    stats["marsh cells under a lake"] = sum(water.lake_depth[c] > 0.0 for c in raised)
+    stats["marsh cells up to the top"] = sum(needs[c] < -rises[c] for c in raised)

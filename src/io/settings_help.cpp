@@ -288,7 +288,7 @@ constexpr std::array table = {
     SettingHelp{"delta", "kept_share", "",
                 RealRange{0.0, false, 1.0}, processes, "sediment that stays",
                 "How much sediment stays at a river mouth to build a delta. The rest flows on "
-                "as mud. Some can build marshes. The rest leaves the map.",
+                "as mud. It leaves the map, but for what builds marshes where ground sinks.",
                 "Real coasts keep a quarter to four fifths. Lower values keep the sea open "
                 "longer. At the full share, deltas keep all the sediment they have room for. "
                 "Where \"fastest sinking\" makes ground sink, some mud that would leave the map "

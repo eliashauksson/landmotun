@@ -226,3 +226,10 @@ Open for the reviews:
 - `apply_step` calls `apply_marshes` only if something sank in the step, so worlds where nothing sinks don't walk over the cells for it. They can then not meet its refusal of mud that isn't finite either.
 - Test 7 has no run more: the last one, with valley floors, is now the one on sinking ground with a `kept_share` of 0.5. It was the longest test of all.
 - Left as they are: `moving_config` and `every_process` of `test_sea_level.cpp`, nearly the same as the helpers that moved to `test_worlds.hpp` (for the buffer step S65); the tester's own `Ground` in `test_marshes.cpp`.
+
+**2026-12-27, the reviews.** `/code-review high` found nothing important. The `reviewer` found no bug in the rule, the ledger, the order of a step or the second version, and Codex none in the program. Fixed, none of it in `src/sim`:
+- Codex: `step_fills.py` counted a marsh whose deposit rounds to 0, and read sediment that is NaN differently from the header. `largest_difference` of the tests passed over NaN, so the symmetry test did too. A new test sees ROUNDING taken from the old sediment, and `check_coast.py` has a pond of exactly 0.5 m. The accounts of rock in the texts of `study_sediment.py` and `study_stream_power.py` lacked handed rock and what sank.
+- The `reviewer`: the short help of `kept_share` now says that marshes need ground that sinks (step 8 named only the longer help, but the old short text said that all the rest leaves the map); `docs/models/sediment.md`, on debris that reaches the sea.
+- Each strengthened test was seen to fail with its rule broken (`out/s63a-break/reviews.log`, `reviews-nan.log`).
+- Beyond step 9: `docs/models/sea-level.md` and the README's paragraph on the sea were measured again, as marshes change the fixed sea's share (30.9 to 27.1 %).
+- `STATUS.md`'s older statements are changed here; its record of this step, its Next action and `HISTORY.md` follow with the merge, as the skill `step` has it.

@@ -79,10 +79,15 @@ inline lm::World turned_world(const lm::World& world, int symmetry) {
     return out;
 }
 
+// NaN if any difference is, which no comparison with a limit passes.
 inline double largest_difference(const lm::Field2D<double>& a, const lm::Field2D<double>& b) {
     double largest = 0.0;
     for (std::size_t c = 0; c < a.size(); ++c) {
-        largest = std::max(largest, std::abs(a.values()[c] - b.values()[c]));
+        const double difference = std::abs(a.values()[c] - b.values()[c]);
+        if (std::isnan(difference)) {
+            return difference;
+        }
+        largest = std::max(largest, difference);
     }
     return largest;
 }

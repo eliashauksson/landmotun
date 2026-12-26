@@ -163,6 +163,9 @@ def check_ponds(args, dx: float) -> None:
     heights[square(1000.0, 12_000.0)] = -1.0
     heights[square(1400.0, 12_400.0)] = -1.0
     heights[square(1000.0, 20_800.0)] = -0.1
+    # Exactly 0.5 m deep, on a raised square above the sea's level: drawn, but no pond.
+    heights[square(400.0, 15_000.0, 1200.0)] = 16.0
+    heights[square(800.0, 15_400.0)] = 15.5
     # No ponds: too large, too far from the sea, and too shallow above the sea's level.
     heights[square(400.0, 3000.0, 1200.0)] = -1.0
     heights[square(3000.0, 6000.0)] = -1.0
@@ -178,7 +181,7 @@ def check_ponds(args, dx: float) -> None:
     # The straight coast's 256 cells and the rims of the islands: three of 4 x 4 cells and one
     # of 12 x 12 at 100 m, three of 2 x 2 and one of 6 x 6 at 200 m.
     coast_km = (256 + 3 * 12 + 44) * 0.1 if dx == 100.0 else (256 + 3 * 4 + 20) * 0.2
-    for name, count in (("ponds", 4), ("drawn_ponds", 3), ("islands", 3)):
+    for name, count in (("ponds", 4), ("drawn_ponds", 4), ("islands", 3)):
         want = 100.0 * count / coast_km
         expect(f"{name} for every 100 km of coast, {dx:g} m cells", got[name],
                want - 1e-9, want + 1e-9)  # fmt: skip

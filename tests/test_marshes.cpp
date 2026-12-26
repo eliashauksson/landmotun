@@ -177,6 +177,20 @@ TEST_CASE("a marsh makes up for what low ground sank, to at most half a metre ab
     }
 }
 
+TEST_CASE("the rounding of a marsh is that of its new sediment", "[sim][marsh]") {
+    // One cell 0.5 m under the sea, behind dry edges, goes from 1.75 to 2.25 m of sediment.
+    // Half the spacing of doubles is 2^-53 from 1 to 2 and 2^-52 from 2 to 4.
+    Ground start(3, 3, 100.0);
+    start.bedrock.fill(0.25);
+    start.bedrock(1, 1) = -2.25;
+    start.sediment(1, 1) = 1.75;
+    start.factor(1, 1) = -0.5;
+    const Raised raised = raise(start, 0.0, 8.0);
+    CHECK(raised.sediment(1, 1) == 2.25);
+    CHECK(raised.marshes.placed_m3 == 0.5 * 1e4);
+    CHECK(raised.marshes.rounding_m3 == 0x1p-52 * 1e4);
+}
+
 TEST_CASE("a plain that sinks stays above the sea while there is mud",
           "[sim][marsh][evolution]") {
     // From the west: 4 columns of sea floor, 12 of plain at 0.25, 0.5, ... 3 m that sink at

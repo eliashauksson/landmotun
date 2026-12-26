@@ -13,7 +13,7 @@ Each step, after creep and before lakes fill:
 
 **Debris that reaches a river cell goes down the river within the step** (by default, `[erosion] channel_area_m2` above 0): river cells take no debris and do not fail (`stream-power.md`, Rivers and hillsides). With `g` above 0 it is part of the river's load and can be laid down on the way; landslides then come before the rivers in a step. With the channel area at 0 it comes to rest on the first river cell it reaches. The rule looks at slopes only and knows no river: at a river's slope a cell keeps over 99 % of what arrives, and the river must cut it again, as it must cut what creep lays on its bed (`stream-power.md`, Limits). Then, and without creep, at 50 m cells, slides move a third of the uplifted rock, 4 m of debris lie on the river cells and they cut 2.4 times their uplift once steady (`docs/studies/accuracy-review.md`).
 
-Debris reaching a lake adds to its volume, reaching the sea to what its mouth shares out between its delta and what leaves the map, and an outlet cell takes it off the map. Volume is conserved and counted in the rock ledger. The stage is symmetric under the grid's 8 symmetries bit for bit; `tools/python/check_step.py` is its second version.
+Debris reaching a lake adds to its volume, reaching the sea to what its mouth shares out between its delta, the marshes (only where ground sinks) and what leaves the map, and an outlet cell takes it off the map. Volume is conserved and counted in the rock ledger. The stage is symmetric under the grid's 8 symmetries bit for bit; `tools/python/check_step.py` is its second version.
 
 | Key | Accepted | Default | Effect |
 |---|---|---|---|
