@@ -332,32 +332,35 @@ std::optional<lm::DetailSource> show(const Scene& scene, lm::MapRenderer& map) {
     return scene.world ? std::optional(detail_of(scene)) : std::nullopt;
 }
 
-// The settled picture of a scene's first view.
-std::optional<lm::OffscreenImage> first_picture(const Scene& scene, lm::MapRenderer& map,
-                                                lm::TerrainRenderer& terrain) {
+// The settled picture of one of a scene's views.
+std::optional<lm::OffscreenImage> settled_picture(const Scene& scene, std::size_t view,
+                                                  lm::MapRenderer& map,
+                                                  lm::TerrainRenderer& terrain) {
     const std::optional<lm::DetailSource> detail = show(scene, map);
-    return draw_settled(scene.views.front(), map, terrain, detail ? &*detail : nullptr);
+    return draw_settled(scene.views.at(view), map, terrain, detail ? &*detail : nullptr);
 }
 
-// Draws a scene's first view, and the same with everything 60 m lower: the pictures may differ
+// Draws one of a scene's views, and the same with everything 60 m lower: the pictures may differ
 // by the rounding of the shader's floats alone. As measured, at most 13 of 120000 pixels differ
 // at all, and 1 by more than one step.
-bool check_moved(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
+bool check_moved(const Scene& scene, std::size_t view, lm::MapRenderer& map,
+                 lm::TerrainRenderer& terrain) {
     constexpr std::size_t pixels_per_differing = 2000;
     constexpr std::size_t pixels_per_over = 10000;
-    const auto here = first_picture(scene, map, terrain);
-    const auto lower = first_picture(moved_by(scene, -60.0), map, terrain);
+    const char* const seen = scene.views.at(view).free ? ", in flight" : "";
+    const auto here = settled_picture(scene, view, map, terrain);
+    const auto lower = settled_picture(moved_by(scene, -60.0), view, map, terrain);
     const std::optional<Largest> largest =
         here && lower ? compare_flat(here->rgb, lower->rgb) : std::nullopt;
     if (!largest) {
-        std::printf("  %-22s 60 m lower: no pictures  FAILED\n", scene.name);
+        std::printf("  %-22s 60 m lower%s: no pictures  FAILED\n", scene.name, seen);
         return false;
     }
     const std::size_t pixels = here->rgb.size() / 3;
     const bool passed = largest->differing * pixels_per_differing <= pixels &&
                         largest->over * pixels_per_over <= pixels;
-    std::printf("  %-22s 60 m lower: of %zu pixels %zu differ, %zu by more than %d  %s\n",
-                scene.name, pixels, largest->differing, largest->over, channel_limit,
+    std::printf("  %-22s 60 m lower%s: of %zu pixels %zu differ, %zu by more than %d  %s\n",
+                scene.name, seen, pixels, largest->differing, largest->over, channel_limit,
                 passed ? "OK" : "FAILED");
     return passed;
 }
@@ -430,7 +433,10 @@ int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
     std::printf("shading check, 3D scenes, shader against CPU (bytes, 0..255):\n");
     for (const Scene& scene : shading_scenes()) {
         passed = report(scene, draw_scene(scene, scene_map, terrain)) && passed;
-        passed = check_moved(scene, scene_map, terrain) && passed;
+        passed = check_moved(scene, 0, scene_map, terrain) && passed;
+        if (scene.views.back().free) {
+            passed = check_moved(scene, scene.views.size() - 1, scene_map, terrain) && passed;
+        }
     }
     std::printf("%s\n", passed ? "OK" : "FAILED");
     return passed ? 0 : 1;

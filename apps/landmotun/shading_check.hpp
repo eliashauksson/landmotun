@@ -20,7 +20,8 @@
 // (With dFdx and dFdy, which Intel Iris Xe takes as coarse, scenic rivers some 60 pixels
 // wide were off by up to 8 at their edges.)
 //
-// Two views are the free camera's, as in flight; the rest are the orbit camera's.
+// The finer ground is seen by the free camera too, as in flight, also with its sea lower; the
+// other views are the orbit camera's.
 //
 // Not compared: the sky (sky.frag); the plane that is seen in flight (render/plane_view.hpp);
 // the drawing without a water, sediment or gravel texture; the 2D map zoomed out, from its
