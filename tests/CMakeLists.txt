@@ -473,13 +473,12 @@ add_step_check_from("marshes short of mud" "${marsh_short_config}"
 add_step_check_from("marshes, river cells" "${marsh_load_config}"
     "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-load --expect-marsh-top)
 write_check_variant(fall_m 120.0 marsh_sea_config "${marsh_deposit_config}")
-write_check_variant(fall_m 120.0 marsh_sea_step_config "${marsh_load_config}")
 set(marsh_sea "${lm_py_tmp}/marshes-sea.lmsnap")
 set(test "python: a run of check-64 with marshes and a moving sea")
 add_test(NAME "${test}"
     COMMAND lmcli run "${marsh_sea_config}" --years 20000 --save "${marsh_sea}")
 set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_marshes_sea)
-add_step_check_from("marshes with a moving sea" "${marsh_sea_step_config}" "${marsh_sea}"
+add_step_check_from("marshes with a moving sea" "${marsh_load_config}" "${marsh_sea}"
     lm_py_marshes_sea --expect-moved-sea --expect-marsh)
 # What lmcli says of these worlds, and that it makes their finer ground.
 function(add_sea_info_test kyr says)

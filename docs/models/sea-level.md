@@ -39,8 +39,8 @@ Sea in % of the map, 7000 years after each rise (measured again with S63a's mars
 | kyr | 97 | 197 | 297 | 397 | 497 |
 |---|---|---|---|---|---|
 | Seed 1, 200 m cells | 43.3 | 42.3 | 41.6 | 41.4 | 41.1 |
-| Seed 2, 100 m cells | 48.4 | 48.8 | 49.4 | 49.7 | 49.6 |
-| Seed 3, 100 m cells | 54.3 | 54.6 | 55.0 | 55.3 | 55.5 |
+| Seed 2, 100 m cells | 48.4 | 48.7 | 49.2 | 49.5 | 49.5 |
+| Seed 3, 100 m cells | 54.3 | 54.5 | 54.9 | 55.2 | 55.5 |
 | Seed 1, a fixed sea | 38.7 | 34.8 | 32.5 | 30.2 | 27.1 |
 
 At its lowest the sea covers 20 to 22 % on seed 1, 32 to 33 on seed 2 and 38 to 39 on seed 3.

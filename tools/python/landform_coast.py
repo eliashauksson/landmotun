@@ -50,7 +50,8 @@ OPEN_M = 1500.0
 ARM_LEAST_M = 5000.0
 SMALL_M2 = 1e6
 NEAR_M = 2000.0
-AROUND = ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1))
+SIDES = ((0, 1), (0, -1), (1, 0), (-1, 0))
+AROUND = SIDES + ((1, 1), (1, -1), (-1, 1), (-1, -1))
 
 
 def beside(mask) -> np.ndarray:
@@ -102,7 +103,7 @@ def open_water(sea, dx_m: float) -> np.ndarray:
 
 def touching(index: np.ndarray, nx: int, corners: bool = True) -> list[np.ndarray]:
     """The cells of `index` in groups that touch, at corners too or only along a side."""
-    around = AROUND if corners else AROUND[:4]
+    around = AROUND if corners else SIDES
     left = set(index.tolist())
     groups = []
     while left:

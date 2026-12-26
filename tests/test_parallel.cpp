@@ -374,7 +374,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         // The world after a run and its report: every cell a river's, then rivers
         // and hillsides apart; both without deposition, then with it; then the last
         // again, which carries THE LOAD, with fans in the lakes; then with gravel on the
-        // river beds too, and with valley floors. The last is of another world, on ground
+        // river beds too. The last, with valley floors too, is of another world, on ground
         // that sinks, with a share that the sea lets go, so that marshes grow.
         std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
@@ -390,13 +390,12 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         made.together = lm::fill_and_route(made.bedrock, large.boundary, 0.0, timings);
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
-        const lm::World start = lm::generate_world(large);
-        const auto run_from = [&](const lm::World& first) {
+        lm::World start = lm::generate_world(large);
+        const auto run = [&] {
             lm::CommandQueue commands;
-            auto& [world, report] = made.runs.emplace_back(first, lm::RunResult{});
+            auto& [world, report] = made.runs.emplace_back(start, lm::RunResult{});
             report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
         };
-        const auto run = [&] { run_from(start); };
         for (const double g : {0.0, 0.5}) {
             for (const double channel_area_m2 : {0.0, 50000.0}) {
                 large.erosion.g = g;
@@ -410,10 +409,10 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.erosion.gravel_scale_m = 1.0;
         run();
         large.floors = {1e-6, 3e-7, 5000.0};
-        run();
         large.uplift.sinking_share = 0.5;
         large.delta.kept_share = 0.5;
-        run_from(lm::generate_world(large));
+        start = lm::generate_world(large);
+        run();
         return made;
     };
     const Results one = results(1);
@@ -430,7 +429,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     CHECK(lm::world_difference(one.runs[4].first, one.runs[3].first).has_value());
     CHECK(lm::world_difference(one.runs[5].first, one.runs[4].first).has_value());
     CHECK(one.runs[6].second.floor_cells > 0);
-    CHECK(one.runs[7].second.marsh_m3.value() > 0.0);
+    CHECK(one.runs[6].second.marsh_m3.value() > 0.0);
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));

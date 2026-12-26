@@ -391,8 +391,11 @@ void apply_marshes(World& world, const PreparedStep& step, const CellRise& rise,
         fill_marshes(rise, step.fill(), mud_m, world.bedrock, world.sediment);
     report.marsh_m3 = filled.placed_m3;
     report.rounding_m3 += filled.rounding_m3;
-    // The ledger takes what fans and marshes keep off its outputs, so its terms there
-    // no longer all have one sign: their own rounding is added here.
+}
+
+// The ledger takes what fans and marshes keep off its outputs, so its terms there no
+// longer all have one sign: their own rounding (ITS LIMIT, sim/evolution.hpp).
+void add_output_rounding(StepReport& report) {
     if (report.delta_m3 != 0.0 || report.marsh_m3 != 0.0) {
         report.rounding_m3 +=
             4.0 * unit_roundoff *
@@ -525,7 +528,10 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
     if (step.amounts.moves()) {
         const ScopedTimer timer("deltas", timings);
         const double mud_m = apply_deltas(world, step, boundary, delta, report);
-        apply_marshes(world, step, rise, mud_m, report);
+        if (report.sinking_m3 > 0.0) {  // else no cell has a need
+            apply_marshes(world, step, rise, mud_m, report);
+        }
+        add_output_rounding(report);
     }
     return report;
 }

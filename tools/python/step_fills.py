@@ -319,7 +319,7 @@ def fill_deltas(
     stats,
     outlet: list[bool],
     neighbours,
-) -> CompensatedSum:
+) -> float:
     """ORDER of deltas.hpp, then THE SHARE and each source's fan. Returns the mud of
     marshes.hpp: the B of all sources."""
     sources = sorted((c for c in arrival if arrival[c] > 0.0), key=lambda c: (-arrival[c], c))
@@ -355,13 +355,13 @@ def fill_deltas(
     stats["sea cells raised above sea level"] = sum(
         1 for c in was_below if bedrock[c] + sediment[c] > water.level
     )
-    return mud
+    return mud.value()
 
 
 def fill_marshes(
     water: Water,
     rises: list[float],
-    mud: CompensatedSum,
+    mud: float,
     bedrock: list[float],
     sediment: list[float],
     stats,
@@ -369,24 +369,21 @@ def fill_marshes(
     """MARSHES of marshes.hpp, on the ground as the deltas left it."""
     top = water.level + MARSH_HEIGHT_M
     needs: dict[int, float] = {}
-    up_to_top = 0
     for c in range(len(bedrock)):
         if water.base[c] or sediment[c] < MARSH_LEAST_SEDIMENT_M:
             continue
-        below_top = top - (bedrock[c] + sediment[c])
-        need = min(-rises[c], below_top)
+        need = min(-rises[c], top - (bedrock[c] + sediment[c]))
         if need > 0.0:
             needs[c] = need
-            up_to_top += below_top < -rises[c]
     wanted = CompensatedSum()
     for need in needs.values():  # in increasing cell index
         wanted.add(need)
-    if not (mud.value() > 0.0 and wanted.value() > 0.0):
+    if not (mud > 0.0 and wanted.value() > 0.0):
         return
-    part = min(1.0, mud.value() / wanted.value())
+    part = min(1.0, mud / wanted.value())
     for c, need in needs.items():
         sediment[c] = sediment[c] + part * need
     stats["marsh cells"] = len(needs)
     stats["marsh cells short of mud"] = len(needs) if part < 1.0 else 0
     stats["marsh cells under a lake"] = sum(water.lake_depth[c] > 0.0 for c in needs)
-    stats["marsh cells up to the top"] = up_to_top
+    stats["marsh cells up to the top"] = sum(need < -rises[c] for c, need in needs.items())

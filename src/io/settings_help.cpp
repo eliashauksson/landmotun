@@ -291,9 +291,9 @@ constexpr std::array table = {
                 "as mud. Some can build marshes. The rest leaves the map.",
                 "Real coasts keep a quarter to four fifths. Lower values keep the sea open "
                 "longer. At the full share, deltas keep all the sediment they have room for. "
-                "Counts from the next step. Where \"fastest sinking\" makes ground sink, some "
-                "mud that would leave the map builds marshes that keep low land by the sea "
-                "above water. At the full share, no mud is left for marshes."},
+                "Where \"fastest sinking\" makes ground sink, some mud that would leave the map "
+                "builds marshes that keep low land by the sea above water. At the full share, "
+                "no mud is left for marshes. Counts from the next step."},
     SettingHelp{"delta", "topset_slope", "",
                 RealRange{min_delta_slope, false, max_topset_slope}, processes, "slope of the top",
                 "The slope of a delta's top, rising inland from the new shoreline.",

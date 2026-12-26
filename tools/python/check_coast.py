@@ -149,14 +149,13 @@ def check_ponds(args, dx: float) -> None:
     c = (np.arange(N) + 0.5) * dx
     y, x = np.meshgrid(c, c, indexing="ij")
     inland = x - COAST_M
-    heights = np.where(inland < 0.0, -10.0, 10.0 + 0.001 * np.maximum(inland, 0.0))
+    heights = np.where(inland < 0.0, -10.0, 10.0 + 0.001 * inland)
 
     def square(from_shore: float, south: float, side: float = 400.0):
         return ((inland > from_shore) & (inland < from_shore + side)
                 & (y > south) & (y < south + side))  # fmt: skip
 
-    strip = square(0.0, 20_000.0, 2000.0)
-    heights[strip] = 0.2
+    heights[square(0.0, 20_000.0, 2000.0)] = 0.2  # the strip
     # Ponds: one alone, one above the sea's level, a pair that touch at a corner, and one in
     # the strip, 0.3 m deep and so not drawn.
     heights[square(1000.0, 1000.0)] = -1.0
@@ -188,7 +187,8 @@ def check_ponds(args, dx: float) -> None:
 
 
 def check_cells() -> None:
-    """The crook is read only where 200 m is a whole number of cells."""
+    """The crook is read only where 200 m is a whole number of cells, and ponds and islands
+    only where there is a coast."""
     n = 64
     base = np.tile(np.arange(n) < n // 2, (n, 1)).reshape(-1)
     z = np.where(base, -10.0, 10.0)
