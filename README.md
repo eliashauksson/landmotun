@@ -96,21 +96,31 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 | Input | Action |
 |---|---|
-| `V` | Switch between 2D and 3D. Both show the same place at the same size. |
-| `Home` | Show the whole map, in 2D or 3D. In 3D it also turns north up. |
-| `N` | Turn the 3D view so that you look north. Place, height and distance stay. |
-| `Space` | Play or pause, even when a button has the keyboard's focus. `Enter` presses that button. |
-| `.` (full stop) | Take one step. |
-| `Ctrl+S` | Save the world in `out/worlds/` under a new name. |
-| `+`, `-` | Play faster or slower, by one place in the pace list. |
-| `H` | Hide or restore all controls. Scale warnings and problems stay visible. |
-| `Esc` | Close one thing at a time: an open list, then the message, then the card, then an open panel, then the question about an unsaved world and finally the New map or Worlds page. |
-| `F12` | Save the view without the controls in `out/screenshots/` |
-| `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, in a panel or on a page, or over a button at the top, for its explanation. |
-| `F3` | Show or hide the technical numbers at the left, such as drawing speed and step times. |
-| Click the land | Pin a card with the values of that cell, in 2D or 3D. |
-| 2D drag, wheel | Drag to pan. Use the wheel to zoom to the mouse, up to 256 pixels per cell. |
-| 3D drag, right-drag, wheel | Drag to orbit or right-drag to pan. Use the wheel to zoom to the mouse. |
+| `Space` | play or pause |
+| `.` (full stop) | take one step |
+| `+` and `-` | play faster or slower |
+| `V` | switch between 2D and 3D |
+| `N` | turn the 3D view north |
+| `Home` | show the whole map |
+| `Ctrl+S` | save the world |
+| `F12` | save a picture without the controls |
+| `F1` | open or close the help |
+| `F3` | show or hide the numbers |
+| `H` | hide or show the controls |
+| `Esc` | close one thing |
+| 2D: drag, wheel | move, zoom |
+| 3D: drag, right drag, wheel | turn, move, zoom |
+| click | pin a spot and read its values |
+
+- `Space` works even when a button has the keyboard's focus. `Enter` presses that button.
+- `+` and `-` move by one place in the pace list.
+- `V` keeps the place and its size. `N` keeps place, height and distance. In 3D, `Home` also turns north up.
+- `Ctrl+S` saves in `out/worlds/` under a new name, `F12` in `out/screenshots/`.
+- `F1` brings hidden controls back. For the explanation of a control in the bar, in a panel or on a page, or of a button at the top, hover over it.
+- `F3` shows technical numbers at the left, such as drawing speed and step times.
+- `H` leaves scale warnings and problems visible.
+- `Esc` closes an open list first, then the message, the card, an open panel, the question about an unsaved world and finally the New map or Worlds page.
+- The wheel zooms to the mouse, in 2D up to 256 pixels per cell.
 
 While typing in a field, only `F1`, `F3`, `F12` and `Ctrl+S` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
 
