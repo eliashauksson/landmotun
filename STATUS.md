@@ -4,6 +4,12 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 ## Current step
 
+**S63a, the coast of plains that sink, is done** (`docs/plans/s63a-plan.md`; MARSHES, `sim/marshes.hpp`; `docs/models/stream-power.md`, Marshes), the fifth of M4f's seven steps. In each step the mud that the deltas let go raises low ground with at least 1 m of sediment by what it sank, to at most 0.5 m above the sea. At high sea at 497 kyr 12.5, 12.3 and 10.5 ponds are left for every 100 km of coast on seeds 1, 2 and 3, where 36.8, 36.2 and 30.0 were (at most 15 asked). Where nothing sinks, as in the default, every world stays bit for bit. What the next steps need to know:
+- There is no setting (the user, 2026-12-26): the rule is on wherever ground sinks and `kept_share` is below 1. Worlds of S61 and S62 with both go on with marshes.
+- What marshes keep comes off the ledger's outputs (`marsh_m3`, "less: kept by marshes"). `delta_bypass_m3` stays the whole share that the sea lets go.
+- Marshes prevent ponds and don't close them. The ponds that a rising sea leaves are filled by rivers and deltas within some 7000 years, so the coast is counted 7 kyr after the rise.
+- A sea that stays fixed now shrinks faster: 27 % of the map on seed 1 at 500 kyr, 30.5 before. One that moves keeps its size.
+
 **S49c, flying through the land, is done** (`docs/plans/s49c-plan.md`; THE FLIGHT and THE KEYS in `core/flight.hpp`), moved forward from M4d and built beside M4f. **Fly** or `F`, then a click on the land, starts a flight in a small plane 300 m above that place; `Esc` ends it. No simulation code, config key or file format changed, and the orbit camera's pictures are the same. What the next steps need to know:
 - What draws takes THE EYE (`EyeView`, `core/view3d.hpp`), made from any camera, and has to work far outside the map.
 - The keys alone fly the plane, and without a key bank, climb and motor stay as they are. After a crash it goes on 300 m above the place, and the edge of the map doesn't stop it (all the user, 2026-12-26).
@@ -57,6 +63,7 @@ E1 and M0 to M4b are complete, M4d in part (S45 to S47c). `HISTORY.md` has every
 
 ## Not yet checked
 
+- S63a: the user's run in the app (2026-12-26, judged right) had 19 pictures from 450 kyr on, so it probably ended before the marshes show; the picture beside it had both coasts, and `out/worlds/` has the two worlds. Marshes on cells of 50 m or less, and over more than 500 kyr. The rounding term of the ledger's outputs in a step where marshes keep something and deltas nothing: no test sees its condition.
 - S49c: the flight on another graphics card or screen, with a sea that moves (tests and the picture check cover it, nobody has flown there), and without room for finer ground on the GPU (a check, not a flight). The user has not flown over a 4096² world. The pause while the window has no focus, and a page or a new map that ends a flight, have no check of their own.
 - S63: nobody has watched a moving coast from low down with finer ground; the user's run (2026-12-26, judged right) drew none. The user did not say whether they saw a full cycle in both 2D and 3D. The frame times are from before the clean-up of the code.
 - UI 1 to UI 8: the user ran the whole app and approved it (2026-12-26), without a word on single points. Open is the drainage area in 3D from afar on a 4096 x 4096 map, which is fine speckle and may flicker while the view turns.
@@ -218,7 +225,9 @@ Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing;
 
 ## Next action
 
-**Plan S63a, the coast of plains that sink** (`IMPLEMENTATION.md`, M4f): a sand plain that sinks shall end in a coast about as closed as one that does not. It starts with a trial that can stop the step. Read first: M4f's rules for all steps and S63a's text, `docs/research/sinking-ground.md`, 5.10, `docs/models/stream-power.md` (deposition), and the groups of `docs/conventions.md` on stepping, erosion and the ledger. The app shows a sea that moves since S63, so the coast can be watched over a cycle. Two things wait on M4f's worlds and are measured again in S65: S47a (braided beds) and M4c (meanders), which needs rivers that merge on plains.
+**Plan S64, the values set again, both on by default** (`IMPLEMENTATION.md`, M4f): one set of values with which M4f's check is met, and new worlds with ground that sinks and a sea that moves. Read first: M4f's rules for all steps and S64's text, `docs/studies/s57-values.md` (how S57 set the values), `docs/studies/s60-sea.md`, `docs/plans/s63a-plan.md` (What was tried, 3: the parts of M4e's check with the marshes), and the model cards `uplift.md`, `sea-level.md` and `stream-power.md` (Marshes). What stands against it so far: with floors that widen twice as fast, M4e's part 2 is 5.15 % on seed 2 (5 asked) and part 1 is 24.5 % on seed 1 (30 to 60 asked). Two things wait on M4f's worlds and are measured again in S65: S47a (braided beds) and M4c (meanders), which needs rivers that merge on plains.
+
+S63a's worlds are in `out/s63a/runs/` (1024², 100 m, a fall of 120 m, `sinking_share` 0.5, floors twice as fast: `n1024-s1-marsh` to `n1024-s3-marsh`, with routing, from 97 to 500 kyr; `doc-*`, those of the sea's card, with the default's floors). The finished program gives them bit for bit. The trial's switches (`trial-final.patch`), the page on which the user chose (`look.html`), scripts, tables, the tester's file (`tests/`), logs and reviews (`codex/`) are in `out/s63a/`, the logs of the broken rules in `out/s63a-break/` (not committed). `out/worlds/` has seed 2 at 497 kyr with and without marshes, for a look in the app. The trial's other worlds and its programs were deleted on 2026-12-27 (`out/deleted/2026-12-27-s63a.txt`).
 
 S49c's look pages with the user's choices, the flight model in Python (`model/`), the trials of speed and physics (`flight/`, `physics/`), the picture driver (`shots/shots.patch` with its scripts, `readme.txt` for the README's two pictures), the frame times (`measure/`), logs and reviews (`codex/`) are in `out/s49c/` of its own worktree, `.claude/worktrees/flying` (not committed). Copies of the source, builds and trial pictures were deleted there on 2026-12-26 (`out/deleted/2026-12-26-s49c.txt`).
 
@@ -248,6 +257,9 @@ The scripts, runs, pictures, the four agents' notes and the source texts of M4e'
 
 ## Open questions
 
+- S63a, for the buffer step: `one_step` in `check_step.py` grew by a line (120). `moving_config` and `every_process` in `test_sea_level.cpp` nearly repeat `sinking_config` and `with_every_process`, which now stand in `test_worlds.hpp`. `settings_help.cpp` has 664 lines, with S49c's texts.
+- S63a, `fill_marshes` refuses mud that isn't finite when the step has already changed the world, while `advance` promises an unchanged world for what it refuses. It needs sinking ground with heights near the largest doubles.
+- S63a, `ledger_lines` in `study_coast.py` compares a printed ledger with an older program's and drops only AF3's lines, not S61's nor the marshes'. The part that uses it can't run anyway (S59, below).
 - S49c, long functions for the next buffer step, longer by one line and long before: `run` in `main.cpp` (61) and `Reference::Reference` (81). New over 600 lines: `smoke_flight_checks.cpp` (624, one check after the other) and `view3d.hpp` (605). Longer: `shading_scenes.cpp` (647), `view3d.cpp` (640), `shading_reference.cpp` (627), `settings_help.cpp` (662).
 - S63, long functions for the next buffer step: `Smoke::check_sea_in_bar` is new over 60 lines (83, one phase after the other). Longer and long before: `check_layers` (82, 14 more), `MapRenderer::upload` (132, 6 more), `Reference::shade` (200) and `TerrainRenderer::draw` (158), 2 more each, `Reference::Reference` (80) and `Smoke::entries` (107), 1 more each. New over 600 lines: `shading_scenes.cpp` (620) and `src/detail/ground.cpp` (604).
 - S62, long functions for the next buffer step, longer by up to 10 lines and long before: `parse_stored_config` (84), `parse_config` (108), `format_config` (93), `write_snapshot` (86), `read_snapshot` (107), `prepare_step` (75), in Python `check_routing.py`'s `main` (98), `check_coasts` (80), `read_case` (100), `one_step` (119). `src/io/settings_help.cpp` has 648 lines, nearly all texts.
