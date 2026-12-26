@@ -1219,3 +1219,19 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Plan changes while building: small ones, none to a rule (Execute notes).
   - Fixes needed after merge (filled in later):
   - Not checked: a display with a scale other than 1; a save or a list with worlds of 4096² and more.
+- UI 8 (the help and the messages; eighth and last step of the UI refactor): built 2026-12-26 on `step/ui8-help`, on top of UI 7, not merged. 853 tests (848 before), passing in `debug`, `release` and `tsan`. No config key, snapshot field, simulation code or shader changed.
+  - **Built:** the help begins with the keys, then has five topics that open and close (Running, Looking, Processes, A new map, Worlds) and a search in names, texts and config keys. The keys stand in one list, which the help, `--help` and the README's table show. An explanation at the mouse has at most 150 characters; the rest is in the help. A problem names a setting as the screen does ("cut rock must be ...") and says what was being tried. All texts of the app were read as one. Then the clean-up of the app's code and its window checks after eight steps, and Conventions shorter.
+  - **Decided** (user, 2026-12-25): with the draft; nothing new.
+  - **Found:** Dear ImGui breaks a line after an opening quotation mark, so three texts were worded anew. A world opened from another folder is rightly listed on the page of worlds, and so was in the README's picture; the script for it starts the app twice now.
+  - **Measured:** 16.7 ms a frame in 3D on the default map, with Help and all its topics open as without.
+  - **Written:** Codex wrote all interface texts and the README's app part in one run (gpt-6.2-sol, 24,062 tokens); Claude corrected ten statements against the code and put lost facts back. Claude wrote the plan, the explanations of "reset" and "all defaults", Conventions, records and commit messages. `worlds.jpg` retaken; `app-3d` and `new-map` came out the same.
+  - **By eye:** Claude looked at the help, the explanations at the mouse, the lists and both pages at 1280 x 800, and at the help at 400 x 800, where the legend covers its top. The user has not looked yet.
+  - **Checks:** `--smoke` with 101 checks (94 before) in `debug` and `release`, `--check-shading`; no warnings, no data races; all of it on the final version, from a clean checkout. Broken on purpose: 21 rules in the unit tests and 19 in the window checks, all caught, and UI 7's 50 once more after the clean-up: 49 caught again, and the one that needs the memory checker not run with it this time.
+  - **Reviews:** a fresh reader before building. Two readings of all eight steps' code for the clean-up, one for the app and one for the window checks (Execute notes). `/code-review medium`: no important issues. Codex (gpt-6.3-astra, 77,661 tokens): 8 points, 3 in the program and 4 weak checks fixed, one not taken. `reviewer`: 4 points, no bug; a weak check, a message with config keys and two words fixed, and this entry. The fixes after it were tested, not reviewed again. Each is in the plan's Execute notes.
+  - **Size:** 2,345 lines of program code added, 1,939 removed, more than half of both in the window checks, 194 lines of tests. All eight steps together: 13,211 added, 2,283 removed, 2,299 lines of tests. No function over 60 lines in the app but the plain list of the window checks; `settings_help.cpp` has 603 lines, nearly all texts.
+  - Models: plan Opus 5.6, executor Opus 5.6/medium, reviewer Opus 5.6/high
+  - Time, estimated / actual: building 35 / about 25 min, texts, pictures and clean-up 45 / about 50 min, checks 60 / about 55 min
+  - Review rounds before approval:
+  - Plan changes while building: small ones, none to a rule (Execute notes).
+  - Fixes needed after merge (filled in later):
+  - Not checked: a display with a scale other than 1.

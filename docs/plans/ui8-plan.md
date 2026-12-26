@@ -169,3 +169,5 @@ The `reviewer` found no bug. Of its four points the entry in `HISTORY.md` was to
 - `--help` says "map config" as the README does, and the help calls the card's button x as it looks.
 
 **Speed** ("Done when" 4): F3 shows 16.7 ms a frame in 3D on the default map without a panel, with Help and all six topics open, during a search that finds most entries, and with the 3D look open.
+
+**Last run,** from a clean checkout of e4ccb17: 853 tests in `debug`, `release` and `tsan`, 101 window checks in `debug` and `release`, `--check-shading`.
