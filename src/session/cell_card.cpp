@@ -40,10 +40,11 @@ std::string with_two_digits(double value) {
     return fixed(rounded, 1 - place);
 }
 
-// Metres a year, as the cell rises at the world's rate.
+// Metres a year, as the cell rises at the world's rate, below 0 where it sinks. + 0.0: at a
+// rate of 0 sinking ground has -0.0, which would read "-0".
 double rise_m_per_yr(const MapData& map, std::size_t k) {
     return CellRise(map.world.forcing.uplift_m_per_yr, map.world.uplift_factor,
-                    map.water->fill)(k);
+                    map.water->fill)(k) + 0.0;
 }
 
 bool in_hard_rock(const World& world, std::size_t k) {
@@ -92,7 +93,8 @@ CellCard cell_card(const MapData& map, CellIndex cell, WorldPoint spot) {
                                              : "leaves the map");
     const double floor = world.floor_width_m.empty() ? 0.0 : world.floor_width_m.at(i, j);
     row("valley floor", floor > 0.0 ? grouped_text(std::round(floor)) + " m wide" : "none");
-    row("rises", with_two_digits(1000.0 * rise_m_per_yr(map, k)) + " mm/yr");
+    const double rise = rise_m_per_yr(map, k);
+    row(rise < 0.0 ? "sinks" : "rises", with_two_digits(1000.0 * std::abs(rise)) + " mm/yr");
     row("place", fixed(spot.x / 1000.0, 1) + ", " + fixed(spot.y / 1000.0, 1) + " km");
     return card;
 }

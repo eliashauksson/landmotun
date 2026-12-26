@@ -27,11 +27,23 @@ rain_m_per_yr = 1.3
 dt_yr = 1000.0           # length of one step of `lmcli run`, years
 
 [uplift]
-rate_m_per_yr = 0.001    # the rise where the uplift map is 1; dry outlet cells do not rise
+# The rise where the uplift map is 1; dry outlet cells never rise. Ground whose map is below
+# 0 sinks at that share of the rate, dry outlet cells too.
+rate_m_per_yr = 0.001
 # The uplift map a new world gets: 1 from fade_inland_m inland of the coast, 0 from
 # fade_offshore_m out to sea, linear between (sim/uplift.hpp). 0 and 0: land 1, sea 0.
 fade_inland_m = 2000.0
 fade_offshore_m = 5000.0
+# Ground that sinks (S61, sim/uplift.hpp): with sinking_share above 0 the map comes from the
+# starting ground instead, smoothed over about smoothing_m, and the two fades do nothing.
+# Smoothed ground at full_rise_height_m or more above the sea rises at the full rate, at the
+# sea's level it stays, and at full_sinking_depth_m or more below the sea it sinks at
+# sinking_share (0 to 1) times the rate, linear between. 0: nothing sinks, the fades make the
+# map, and the three values below do nothing.
+sinking_share = 0.0
+smoothing_m = 6000.0
+full_rise_height_m = 100.0
+full_sinking_depth_m = 200.0
 
 # The values of [erosion] to [geology] are the tests' own and do not follow
 # configs/default.toml.

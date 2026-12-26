@@ -33,9 +33,10 @@ struct TerrainConfig {
 };
 
 // What happens at one edge of the map (D11). Water leaves the map through an
-// outlet edge, whose cells are base level. Its dry cells keep their height;
-// those under the sea rise with the uplift map (RISE, sim/uplift.hpp). Nothing
-// crosses a closed edge. sim/depressions.hpp has the exact rules.
+// outlet edge, whose cells are base level. Its dry cells never rise, but sink where
+// the uplift map is below 0; those under the sea move with the map (RISE,
+// sim/uplift.hpp). Nothing crosses a closed edge. sim/depressions.hpp has the exact
+// rules.
 enum class EdgeKind { outlet, closed };
 
 // The name used in config files.
@@ -73,16 +74,22 @@ struct TimeConfig {
 };
 
 // [uplift]: the rate at which all ground that is not base level rises, the same
-// everywhere. Like the rain, it is the rate a new world starts with. Negative
-// rates are not allowed: sinking ground would reach the sea, and so change
-// which cells are base level during a run.
+// everywhere. Like the rain, it is the rate a new world starts with. A negative
+// rate is not allowed: which ground sinks is what the uplift map says.
 //
-// The fade shapes the uplift map a new world gets (sim/uplift.hpp); it is read
-// by generate_world only. 0 and 0 give no fade: 1 on land, 0 on sea.
+// The other keys shape the uplift map a new world gets (sim/uplift.hpp); they are
+// read by generate_world only. With sinking_share 0 nothing sinks and the two fades
+// count: 0 and 0 give no fade, 1 on land and 0 on sea. With sinking_share above 0
+// the map is THE BROAD PATTERN of the starting ground: the last three count and
+// the fades do not.
 struct UpliftConfig {
     double rate_m_per_yr = 0.0;   // metres per year, >= 0
     double fade_inland_m = 0.0;   // the map is 1 this far inland of the coast and beyond, >= 0
     double fade_offshore_m = 0.0; // and 0 this far out to sea and beyond, >= 0
+    double sinking_share = 0.0;   // the fastest sinking over the rate, no unit, 0..1
+    double smoothing_m = 0.0;     // how broad the pattern is, metres, >= 0
+    double full_rise_height_m = 0.0;    // smoothed ground this high rises at the rate, metres, > 0
+    double full_sinking_depth_m = 0.0;  // and this far below the sea sinks fastest, metres, > 0
 
     bool operator==(const UpliftConfig&) const = default;
 };

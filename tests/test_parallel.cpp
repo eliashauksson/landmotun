@@ -31,6 +31,7 @@
 #include "sim/flow.hpp"
 #include "sim/neighbours.hpp"
 #include "sim/terrain.hpp"
+#include "sim/uplift.hpp"
 #include "sim/world.hpp"
 #include "test_worlds.hpp"
 
@@ -161,8 +162,8 @@ void check_same_report(const lm::RunResult& a, const lm::RunResult& b) {
     using Sum = lm::CompensatedSum lm::RunResult::*;
     using R = lm::RunResult;
     for (const Sum sum :
-         {&R::uplift_m3, &R::delivered_m3, &R::eroded_m3, &R::deposited_m3, &R::lake_river_m3,
-          &R::lake_creep_m3, &R::diffusion_in_m3, &R::diffusion_out_m3, &R::delta_m3,
+         {&R::uplift_m3, &R::sinking_m3, &R::delivered_m3, &R::eroded_m3, &R::deposited_m3,
+          &R::lake_river_m3, &R::lake_creep_m3, &R::diffusion_in_m3, &R::diffusion_out_m3, &R::delta_m3,
           &R::delta_export_m3, &R::delta_bypass_m3, &R::slide_cut_m3, &R::slide_deposited_m3,
           &R::slide_lake_m3, &R::slide_out_m3, &R::handed_creep_m3, &R::handed_debris_m3,
           &R::handed_lake_m3, &R::handed_out_m3}) {
@@ -367,6 +368,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     const double dt_s = config.time.dt_yr * lm::seconds_per_year;
     struct Results {
         lm::Field2D<double> bedrock;
+        lm::Field2D<double> smoothed;  // THE BROAD PATTERN's s
         lm::FilledAndRouted together;
         lm::Drainage drainage;
         // The world after a run and its report: every cell a river's, then rivers
@@ -381,7 +383,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.map.nx = 300;
         large.map.ny = 217;
         large.geology.hard_fraction = 0.5;  // check-64's rock is uniform
-        Results made{lm::generate_bedrock(large), {}, {}, {}};
+        Results made{lm::generate_bedrock(large), {}, {}, {}, {}};
+        made.smoothed = lm::smoothed_ground(made.bedrock, 3000.0);
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, timings);
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
@@ -425,6 +428,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));
+        CHECK(same(many.smoothed, one.smoothed));
         CHECK(same(many.together.fill, one.together.fill));
         CHECK(same(many.together.routing, one.together.routing));
         CHECK(same(many.drainage, one.drainage));

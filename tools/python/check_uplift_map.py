@@ -1,0 +1,100 @@
+"""Check the uplift map of a world whose ground sinks against a second version.
+
+Usage: tools/.venv/bin/python tools/python/check_uplift_map.py SNAPSHOT
+
+SNAPSHOT is a world at time 0, from `lmcli route <config> --save SNAPSHOT` with [uplift]
+sinking_share above 0. This works its uplift map out again from its ground and the config
+text it holds, and compares the two bit for bit. Prints OK and exits with 0 if they are the
+same, else prints the first differences and exits with 1. It also fails where the check
+would show nothing: with a share of 0, at a later time, or if no value lies below 0.
+
+This is a second implementation of THE BROAD PATTERN, written from the header comment of
+src/sim/uplift.hpp, not translated from the C++. It works on whole arrays, one distance d
+at a time, where the C++ takes row by row and blocks of columns. The weights come from
+math.exp, which calls the C library's exp as the C++ does; numpy's can differ in the last
+bit. THE FADE, the map of a world where nothing sinks, has no second version.
+"""
+
+from __future__ import annotations
+
+import math
+import sys
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from check_routing import compare
+from lmio import read_snapshot
+
+
+def weights(used_m: float, dx: float) -> list[float]:
+    """The w of THE BROAD PATTERN, divided by their total."""
+    reach = math.floor(3.0 * used_m / dx) if used_m != 0.0 else 0
+    w = [1.0]
+    for d in range(1, reach + 1):
+        q = float(d) * dx / used_m
+        w.append(math.exp(-0.5 * (q * q)))
+    beside = 0.0
+    for value in w[1:]:
+        beside += value
+    total = w[0] + 2.0 * beside
+    return [value / total for value in w]
+
+
+def mirrored(p: np.ndarray, n: int) -> np.ndarray:
+    """The cells of a line of n that the cells p, some beyond its ends, are mirrored to."""
+    p = np.mod(p, 2 * n)
+    return np.where(p < n, p, 2 * n - 1 - p)
+
+
+def lines(z: np.ndarray, w: list[float], axis: int) -> np.ndarray:
+    """The `line` of every cell, along the rows (axis 1) or the columns (axis 0)."""
+    n = z.shape[axis]
+    p = np.arange(n)
+    out = w[0] * z
+    for d in range(1, len(w)):
+        before = np.take(z, mirrored(p - d, n), axis)
+        after = np.take(z, mirrored(p + d, n), axis)
+        out = out + w[d] * (before + after)
+    return out
+
+
+def broad_pattern(z: np.ndarray, dx: float, uplift: dict[str, float]) -> np.ndarray:
+    ny, nx = z.shape
+    w = weights(min(uplift["smoothing_m"], float(max(nx, ny)) * dx), dx)
+    s = 0.5 * (lines(lines(z, w, 1), w, 0) + lines(lines(z, w, 0), w, 1))
+    rising = np.minimum(s / uplift["full_rise_height_m"], 1.0)
+    sinking = uplift["sinking_share"] * np.maximum(s / uplift["full_sinking_depth_m"], -1.0)
+    return np.where(s >= 0.0, rising, sinking)
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        raise SystemExit(__doc__)
+    snapshot = read_snapshot(Path(sys.argv[1]))
+    uplift = {key: float(v) for key, v in tomllib.loads(snapshot.config_text)["uplift"].items()}
+    if not uplift["sinking_share"] > 0.0:
+        print("FAIL: the config's sinking_share is 0, so its map is not THE BROAD PATTERN")
+        return 1
+    if snapshot.time_s != 0.0:
+        print("FAIL: the world is not at time 0, so its starting ground is not known")
+        return 1
+    ground = snapshot.fields["bedrock"] + snapshot.fields["sediment"]
+    mine = broad_pattern(ground, snapshot.dx_m, uplift)
+    theirs = snapshot.fields["uplift_factor"]
+    print(f"grid {snapshot.nx} x {snapshot.ny}, dx {snapshot.dx_m!r} m, {uplift}")
+    print(f"  cells that sink {int((mine < 0.0).sum())} of {mine.size}, "
+          f"map from {float(mine.min())!r} to {float(mine.max())!r}")  # fmt: skip
+    if compare("uplift_factor", mine.reshape(-1).tolist(), theirs, snapshot.nx):
+        print("FAIL: the uplift map differs")
+        return 1
+    if not (mine < 0.0).any():
+        print("FAIL: the map matches, but no value lies below 0, so that was not checked")
+        return 1
+    print("OK: the uplift map matches bit for bit")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

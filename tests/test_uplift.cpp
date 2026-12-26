@@ -1,10 +1,14 @@
-// The uplift map (S31): sim/uplift.hpp, its place in World and snapshots, and
+// The uplift map (S31, sinking S61): sim/uplift.hpp, its place in World and snapshots, and
 // what a run does with it.
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <numbers>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_approx.hpp>
@@ -55,6 +59,51 @@ lm::Config faded_config() {
     config.uplift.fade_inland_m = 1500.0;
     config.uplift.fade_offshore_m = 2500.0;
     return config;
+}
+
+// terrain_config with ground that sinks: 1110 of its 3072 cells (worked out in Python).
+lm::Config sinking_config() {
+    lm::Config config = terrain_config();
+    config.uplift.sinking_share = 0.5;
+    config.uplift.smoothing_m = 1000.0;
+    config.uplift.full_rise_height_m = 100.0;
+    config.uplift.full_sinking_depth_m = 200.0;
+    return config;
+}
+
+// The keys of THE BROAD PATTERN, with the fades at 0.
+lm::UpliftConfig broad(double smoothing_m) {
+    lm::UpliftConfig config;
+    config.sinking_share = 0.5;
+    config.smoothing_m = smoothing_m;
+    config.full_rise_height_m = 100.0;
+    config.full_sinking_depth_m = 200.0;
+    return config;
+}
+
+Field2D<double> random_ground(int nx, int ny, double dx) {
+    lm::Xoshiro256ss rng(61);
+    Field2D<double> ground(nx, ny, dx);
+    for (double& z : ground.values()) {
+        z = 600.0 * rng.uniform01() - 300.0;
+    }
+    return ground;
+}
+
+// The field under one of the 8 symmetries of `turned` (test_worlds.hpp), not only a square one.
+Field2D<double> turned_field(const Field2D<double>& field, int symmetry) {
+    const int nx = field.nx();
+    const int ny = field.ny();
+    const bool swapped = (symmetry & 4) != 0;
+    Field2D<double> out(swapped ? ny : nx, swapped ? nx : ny, field.dx());
+    for (int j = 0; j < ny; ++j) {
+        for (int i = 0; i < nx; ++i) {
+            const int to_i = (symmetry & 1) != 0 ? nx - 1 - i : i;
+            const int to_j = (symmetry & 2) != 0 ? ny - 1 - j : j;
+            out(swapped ? to_j : to_i, swapped ? to_i : to_j) = field(i, j);
+        }
+    }
+    return out;
 }
 
 }  // namespace
@@ -186,6 +235,135 @@ TEST_CASE("a fade that is negative or not finite is refused", "[sim][uplift]") {
                     std::invalid_argument);
 }
 
+TEST_CASE("the broad pattern of a slope is the slope, in heights and depths", "[sim][uplift]") {
+    // Smoothing leaves a plane as it is wherever its reach stays on the map. By hand from
+    // z = 0.2 (x - 3200 m): z / 100 m up to 1 above the sea, 0.5 * z / 200 m down to -0.5 below.
+    struct Case {
+        double dx;
+        int nx;
+        int reach;
+        std::vector<std::pair<int, double>> factors;
+    };
+    for (const Case& c :
+         {Case{100.0, 64, 15,
+               {{15, -0.5}, {22, -0.475}, {27, -0.225}, {33, 0.3}, {36, 0.9}, {40, 1.0}}},
+          Case{400.0, 16, 3, {{3, -0.5}, {6, -0.3}, {8, 0.4}, {9, 1.0}}}}) {
+        CAPTURE(c.dx);
+        const int ny = 5;
+        Field2D<double> ground(c.nx, ny, c.dx);
+        for (int j = 0; j < ny; ++j) {
+            for (int i = 0; i < c.nx; ++i) {
+                ground(i, j) = 0.2 * ((i + 0.5) * c.dx - 3200.0);
+            }
+        }
+        const Field2D<double> factor = lm::make_uplift_factor(ground, west_outlet, broad(500.0));
+        for (const auto& [i, expected] : c.factors) {
+            REQUIRE(i >= c.reach);
+            REQUIRE(i + c.reach < c.nx);
+            for (int j = 0; j < ny; ++j) {
+                CAPTURE(i, j);
+                CHECK(std::abs(factor(i, j) - expected) <= 1e-12);
+            }
+        }
+    }
+}
+
+TEST_CASE("smoothed ground keeps the share of a wave that a Gaussian keeps", "[sim][uplift]") {
+    // exp(-2 pi^2 s^2 / L^2) of a wave of length L = 3200 m at s = 500 m. Its crests lie on
+    // the map's edges, where the mirrored ground goes on with the same wave. 1 m of 100: the
+    // cut at 3 s costs 0.3 m at 100 m cells and 0.6 m at 400.
+    constexpr double pi = std::numbers::pi;
+    const double share = std::exp(-2.0 * pi * pi * 500.0 * 500.0 / (3200.0 * 3200.0));
+    CHECK(share == Approx(0.6176).epsilon(1e-4));
+    for (const auto& [dx, nx, ny] : {std::tuple{100.0, 64, 24}, {400.0, 16, 6}}) {
+        CAPTURE(dx);
+        Field2D<double> ground(nx, ny, dx);
+        for (int j = 0; j < ny; ++j) {
+            for (int i = 0; i < nx; ++i) {
+                ground(i, j) = 100.0 * std::cos(2.0 * pi * (i + 0.5) * dx / 3200.0);
+            }
+        }
+        const Field2D<double> s = lm::smoothed_ground(ground, 500.0);
+        double largest = 0.0;
+        for (std::size_t k = 0; k < s.size(); ++k) {
+            largest = std::max(largest, std::abs(s.values()[k] - share * ground.values()[k]));
+        }
+        CHECK(largest < 1.0);
+    }
+}
+
+TEST_CASE("a turned or mirrored map gives the turned or mirrored pattern, bit for bit",
+          "[sim][uplift]") {
+    // At 2000 m and 100 m cells the reach, 60 cells, goes over the shorter side twice.
+    for (const auto& [dx, smoothing_m] :
+         {std::pair{100.0, 700.0}, {400.0, 700.0}, {100.0, 2000.0}}) {
+        const Field2D<double> ground = random_ground(41, 29, dx);
+        const Field2D<double> factor =
+            lm::make_uplift_factor(ground, all_outlet, broad(smoothing_m));
+        for (int symmetry = 0; symmetry < 8; ++symmetry) {
+            CAPTURE(dx, smoothing_m, symmetry);
+            CHECK(lm::hash_field(lm::make_uplift_factor(turned_field(ground, symmetry), all_outlet,
+                                                        broad(smoothing_m))) ==
+                  lm::hash_field(turned_field(factor, symmetry)));
+        }
+        const auto between_the_ends = [](double f) { return f > -0.5 && f < 1.0 && f != 0.0; };
+        CHECK(std::ranges::count_if(factor.values(), between_the_ends) > 100);
+    }
+}
+
+TEST_CASE("a smoothing longer than the map counts as its longer side", "[sim][uplift]") {
+    const Field2D<double> ground = random_ground(30, 20, 100.0);
+    CHECK(lm::hash_field(lm::smoothed_ground(ground, 1e9)) ==
+          lm::hash_field(lm::smoothed_ground(ground, 3000.0)));
+    CHECK(lm::hash_field(lm::smoothed_ground(ground, 2900.0)) !=
+          lm::hash_field(lm::smoothed_ground(ground, 3000.0)));
+}
+
+TEST_CASE("the broad pattern refuses bad keys and ground", "[sim][uplift]") {
+    constexpr double inf = std::numeric_limits<double>::infinity();
+    constexpr double nan = std::numeric_limits<double>::quiet_NaN();
+    const Field2D<double> ground = random_ground(6, 5, 100.0);
+    const auto make = [&](const std::function<void(lm::UpliftConfig&)>& change) {
+        lm::UpliftConfig config = broad(300.0);
+        change(config);
+        return lm::make_uplift_factor(ground, all_outlet, config);
+    };
+    CHECK_NOTHROW(make([](lm::UpliftConfig&) {}));
+    for (const double share : {-0.1, 1.1, nan}) {
+        CAPTURE(share);
+        CHECK_THROWS_AS(make([&](lm::UpliftConfig& c) { c.sinking_share = share; }),
+                        std::invalid_argument);
+    }
+    for (const double bad : {-1.0, inf, nan}) {
+        CAPTURE(bad);
+        CHECK_THROWS_AS(make([&](lm::UpliftConfig& c) { c.smoothing_m = bad; }),
+                        std::invalid_argument);
+    }
+    for (const double bad : {0.0, -1.0, inf, nan}) {
+        CAPTURE(bad);
+        CHECK_THROWS_AS(make([&](lm::UpliftConfig& c) { c.full_rise_height_m = bad; }),
+                        std::invalid_argument);
+        CHECK_THROWS_AS(make([&](lm::UpliftConfig& c) { c.full_sinking_depth_m = bad; }),
+                        std::invalid_argument);
+    }
+    for (const double bad : {inf, nan}) {
+        CAPTURE(bad);
+        Field2D<double> broken = ground;
+        broken(2, 3) = bad;
+        CHECK_THROWS_AS(lm::make_uplift_factor(broken, all_outlet, broad(300.0)),
+                        std::invalid_argument);
+    }
+    // With nothing sinking the pattern's other keys are not looked at, and with sinking
+    // ground the fades are not.
+    CHECK_NOTHROW(make([](lm::UpliftConfig& c) {
+        c.sinking_share = 0.0;
+        c.smoothing_m = -1.0;
+        c.full_rise_height_m = 0.0;
+        c.full_sinking_depth_m = 0.0;
+    }));
+    CHECK_NOTHROW(make([](lm::UpliftConfig& c) { c.fade_inland_m = -1.0; }));
+}
+
 TEST_CASE("CellRise: outlet cells stay, sea cells rise by their factor, land by its own",
           "[sim][uplift]") {
     const World world = straight_coast(6, 3, 3);  // sea in columns 0..2, west outlet
@@ -214,6 +392,16 @@ TEST_CASE("CellRise: outlet cells stay, sea cells rise by their factor, land by 
         CHECK(dry_rise(dry.bedrock.index(1, j)) == 8.0);
     }
     CHECK(dry_rise.largest() == 8.0);
+
+    // Where the map is below 0 all of them sink: a dry outlet cell too, which never rises.
+    factor.fill(-0.5);
+    const lm::CellRise sinking(8.0, factor, fill);
+    CHECK(sinking(world.bedrock.index(0, 1)) == -4.0);  // sea, on the map's edge
+    CHECK(sinking(world.bedrock.index(4, 1)) == -4.0);  // land
+    ones(0, 1) = -0.5;
+    const lm::CellRise dry_sinking(8.0, ones, dry_fill);
+    CHECK(dry_sinking(dry.bedrock.index(0, 1)) == -4.0);
+    CHECK(dry_sinking(dry.bedrock.index(0, 2)) == 0.0);
 }
 
 TEST_CASE("CellRise refuses a map on another grid", "[sim][uplift]") {
@@ -285,8 +473,11 @@ TEST_CASE("the map is saved and loaded with the world, and a file without one lo
     CHECK(loaded.world.uplift_factor.empty());
     CHECK(lm::world_difference(loaded.world, world).value_or("") == "uplift");
 
-    // A value outside 0 to 1, or not a number, is refused.
-    for (const double bad : {1.5, -0.1, std::numeric_limits<double>::quiet_NaN()}) {
+    // A value outside -1 to 1, or not a number, is refused.
+    World sinking = world;
+    sinking.uplift_factor.values()[3] = -1.0;
+    check_same(save_and_load(sinking, "uplift_map_sinking.lmsnap"), sinking);
+    for (const double bad : {1.5, -1.1, std::numeric_limits<double>::quiet_NaN()}) {
         World broken = world;
         broken.uplift_factor.values()[3] = bad;
         CHECK_THROWS_AS(lm::world_from_snapshot(lm::to_snapshot(broken, ""), {1.0, 1.0}),
@@ -373,5 +564,85 @@ TEST_CASE("with a fade, a run saved and continued gives the same world as one ru
     World second = save_and_load(first, "uplift_split.lmsnap");
     lm::run(second, none, config.boundary, {erosion, creep, test_delta, no_slides}, 1000.0 * year,
             6);
+    check_same(second, whole);
+}
+
+TEST_CASE("ground without rivers sinks and rises by speed times time", "[sim][uplift][evolution]") {
+    // 50 kyr at 1 mm a year: half of the map sinks at half the rate, half rises.
+    for (const double dx : {100.0, 400.0}) {
+        for (const double height : {100.0, -300.0}) {
+            for (const double dt_yr : {500.0, 5000.0}) {
+                CAPTURE(dx, height, dt_yr);
+                constexpr int nx = 12;
+                constexpr int ny = 9;
+                World world = flat_world(nx, ny, height, dx);
+                world.forcing = {0.001, 1.0};
+                world.uplift_factor = Field2D<double>(nx, ny, dx);
+                for (int j = 0; j < ny; ++j) {
+                    for (int i = 0; i < nx; ++i) {
+                        world.uplift_factor(i, j) = i < nx / 2 ? -0.5 : 1.0;
+                    }
+                }
+                lm::CommandQueue none;
+                const lm::RunResult result =
+                    lm::run(world, none, all_outlet, {no_erosion, no_creep, test_delta, no_slides},
+                            dt_yr * year, static_cast<std::int64_t>(50000.0 / dt_yr));
+                int rising = 0;
+                double most_off = 0.0;
+                for (int j = 0; j < ny; ++j) {
+                    for (int i = 0; i < nx; ++i) {
+                        const bool edge = i == 0 || j == 0 || i == nx - 1 || j == ny - 1;
+                        const bool stays = i >= nx / 2 && edge && height > 0.0;
+                        const double moved = i < nx / 2 ? -25.0 : stays ? 0.0 : 50.0;
+                        rising += moved > 0.0 ? 1 : 0;
+                        most_off = std::max(most_off,
+                                            std::abs(world.bedrock(i, j) - (height + moved)));
+                    }
+                }
+                CHECK(most_off <= 1e-9);
+                CHECK(result.sinking_m3.value() ==
+                      Approx(25.0 * (nx / 2 * ny) * dx * dx).epsilon(1e-12));
+                CHECK(result.uplift_m3.value() == Approx(50.0 * rising * dx * dx).epsilon(1e-12));
+                CHECK(result.rock_balances());
+            }
+        }
+    }
+}
+
+TEST_CASE("the ledger closes with sinking ground and every process",
+          "[sim][uplift][evolution]") {
+    const lm::Config config = sinking_config();
+    const World start = lm::generate_world(config);
+    CHECK(std::ranges::count_if(start.uplift_factor.values(), [](double f) { return f < 0.0; }) ==
+          1110);
+    for (const double g : {0.0, 0.5}) {
+        for (const double dt_yr : {500.0, 5000.0}) {
+            CAPTURE(g, dt_yr);
+            World world = start;
+            lm::CommandQueue none;
+            const lm::RunResult result = lm::run(
+                world, none, config.boundary,
+                with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, g), 2e5))),
+                dt_yr * year, 10);
+            CAPTURE(result.rock.residual(), result.rock_limit_m3);
+            CHECK(result.rock_balances());
+            CHECK(result.sinking_m3.value() > 0.0);
+            CHECK(result.uplift_m3.value() > 0.0);
+        }
+    }
+}
+
+TEST_CASE("with sinking ground, a run saved and continued gives the same world as one run",
+          "[sim][uplift][evolution]") {
+    const lm::Config config = sinking_config();
+    const lm::Processes processes =
+        with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, 0.5), 2e5)));
+    World whole = lm::generate_world(config);
+    World first = whole;
+    lm::CommandQueue none;
+    lm::run(whole, none, config.boundary, processes, 1000.0 * year, 10);
+    lm::run(first, none, config.boundary, processes, 1000.0 * year, 4);
+    World second = save_and_load(first, "uplift_sinking_split.lmsnap");
+    lm::run(second, none, config.boundary, processes, 1000.0 * year, 6);
     check_same(second, whole);
 }

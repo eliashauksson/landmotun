@@ -30,8 +30,14 @@ std::string with_keys(const std::string& text, std::string_view header, std::str
 Config parse_stored_config(const std::string& text, std::string_view source,
                            const Config& fallback) {
     // Before S31 there were no fade keys, and the world had no uplift map: no fade.
-    const std::string faded =
+    const std::string unsunk =
         with_keys(text, "\n[uplift]\n", "fade_inland_m = 0.0\nfade_offshore_m = 0.0\n");
+    // Before S61 no ground sank. Any valid values for the three others, as for [delta].
+    const std::string faded = with_keys(
+        unsunk, "\n[uplift]\n",
+        "sinking_share = 0.0\nsmoothing_m = 0.0\nfull_rise_height_m = 1.0\n"
+        "full_sinking_depth_m = 1.0\n");
+    const bool without_sinking = faded != unsunk;
     // Before S33 sediment was eroded as bedrock. Zeros hold the places, so that
     // the rest of the record is read.
     const std::string layered =
@@ -73,6 +79,11 @@ Config parse_stored_config(const std::string& text, std::string_view source,
             "fold_amplitude_m = 0.0\nfold_wavelength_m = 10000.0\n";
     }
     Config config = parse_config(record, source);
+    if (without_sinking) {  // with the share at 0
+        config.uplift.smoothing_m = fallback.uplift.smoothing_m;
+        config.uplift.full_rise_height_m = fallback.uplift.full_rise_height_m;
+        config.uplift.full_sinking_depth_m = fallback.uplift.full_sinking_depth_m;
+    }
     if (!has_delta) {
         config.delta = fallback.delta;
     }

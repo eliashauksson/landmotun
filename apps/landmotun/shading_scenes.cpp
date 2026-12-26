@@ -186,8 +186,8 @@ Scene river_scene() {
 }
 
 // The river paint over a coloured ground: the uplift and the sediment rise and fall along the
-// rivers and across them, through the cut of the rivers' colour, and the hard rock lies in
-// blocks that they cross.
+// rivers and across them, the uplift from sinking to rising and the sediment through the cut
+// of the rivers' colour, and the hard rock lies in blocks that they cross.
 Scene coloured_river_scene(const char* name, lm::GroundColour ground, std::vector<Branch> needs) {
     Scene scene = river_scene();
     scene.name = name;
@@ -196,8 +196,9 @@ Scene coloured_river_scene(const char* name, lm::GroundColour ground, std::vecto
     scene.k_factor = lm::Field2D<double>(side, side, scene.z.dx());
     for (int j = 0; j < side; ++j) {
         for (int i = 0; i < side; ++i) {
-            const double wave = 0.5 + 0.45 * std::sin(0.31 * i) * std::cos(0.23 * j);
-            scene.uplift_factor(i, j) = wave;
+            const double swing = std::sin(0.31 * i) * std::cos(0.23 * j);
+            const double wave = 0.5 + 0.45 * swing;
+            scene.uplift_factor(i, j) = 0.95 * swing;
             // From 2 mm, below the scale, to 500 m, above it.
             scene.sediment(i, j) = 0.002 * std::pow(250000.0, 1.0 - wave);
             scene.k_factor(i, j) = (i / 5 + j / 4) % 2 == 0 ? 0.3 : 1.0;
@@ -536,8 +537,7 @@ std::vector<Scene> shading_scenes() {
                                  {Branch::on_sediment, Branch::river_on_dark,
                                   Branch::river_on_light, Branch::water}),
             coloured_river_scene("river paint, uplift", lm::GroundColour::uplift,
-                                 {Branch::on_uplift, Branch::river_on_dark,
-                                  Branch::river_on_light, Branch::water}),
+                                 {Branch::on_uplift, Branch::river_on_light, Branch::water}),
             coloured_fine_scene("finer ground, sediment", lm::GroundColour::sediment,
                                 {Branch::on_sediment, Branch::fine, Branch::from_cells,
                                  Branch::sand})};
@@ -563,7 +563,7 @@ Scene layers_scene() {
             } else if (i == n - 1) {
                 scene.area_m2(i, j) = scene_river_threshold_m2;
             }
-            scene.uplift_factor(i, j) = 0.5 + 0.5 * std::sin(0.21 * i + 0.17 * j);
+            scene.uplift_factor(i, j) = std::sin(0.21 * i + 0.17 * j);
             // From none to 200 m, beyond both ends of the scale.
             scene.sediment(i, j) =
                 (i + j) % 9 == 0 ? 0.0 : 200.0 * std::pow(0.5 + 0.5 * std::cos(0.15 * j), 5.0);

@@ -42,6 +42,8 @@ double scale_value(lm::GroundColour ground, double of_cell, double cell_area_m2,
         value = largest_area_m2 > cell_area_m2
                     ? std::log(of_cell / cell_area_m2) / std::log(largest_area_m2 / cell_area_m2)
                     : 0.0;
+    } else if (ground == lm::GroundColour::uplift) {
+        value = 0.5 + 0.5 * of_cell;
     } else if (ground == lm::GroundColour::sediment) {
         value = std::log(std::max(of_cell, lm::sediment_scale_low_m) / lm::sediment_scale_low_m) /
                 std::log(lm::sediment_scale_high_m / lm::sediment_scale_low_m);
@@ -100,7 +102,7 @@ FlatPicture flat_picture(const Scene& scene, lm::Layers layers) {
                                  : lm::river_over(layers.ground, values(i, j));
                 ++picture.cells[FlatPicture::river];
             } else if (!natural && !(layers.ground == GroundColour::area && sea)) {
-                colour = lm::scale_colour(values(i, j));
+                colour = lm::scale_colour(layers.ground, values(i, j));
                 light = 1.0 - lm::ground_light_share + lm::ground_light_share * shade(i, j);
                 ++picture.cells[FlatPicture::scale];
             } else {
@@ -489,7 +491,7 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         if (coloured) {
             albedo = colour_of == GroundColour::hardness
                          ? between(lm::area_ramp.front(), lm::area_ramp.back(), ground_at)
-                         : lm::scale_colour(ground_at);
+                         : lm::scale_colour(colour_of, ground_at);
             light_share = lm::ground_light_share;
         } else {
             const Rgb sandy = between(between(by_height, rock, bare), lm::sand_colour, sand);
@@ -582,6 +584,8 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         river_colour = lm::river_over(colour_of, ground_at);
         if (colour_of == GroundColour::hardness) {
             mark(pixel.shows, Branch::river_on_rock);
+        } else if (colour_of == GroundColour::uplift) {
+            mark(pixel.shows, Branch::river_on_light);  // everywhere, so without a jump
         } else {
             const auto light = [](double t) { return t >= lm::river_colour_cut; };
             mark(pixel.shows, light(ground_at) ? Branch::river_on_light : Branch::river_on_dark);

@@ -16,18 +16,20 @@
 // pool for both, what each exit gets would depend on the order of the stack,
 // which the second version does not use. An exit is a cell that is not a lake
 // cell and is the receiver of a lake cell; it may be a dry cell or an outlet
-// cell (base level); a lake cell never touches the sea (it would be sea).
+// cell (base level), whose level then is its ground; a lake cell never touches the
+// sea (it would be sea).
 //
 // ROOM and CAPACITY. rise(k) is the RISE of cell k in the step, m
-// (sim/uplift.hpp). Lake cells rise with the ground under them, and the water
-// surface of a lake whose exit is not base level rises with its exit, while one
-// whose exit is base level stays. With x the exit of the cell's group:
-//   top[c]  = filled[c] + rise(x)   if the exit is not base level, else filled[c]
+// (sim/uplift.hpp), below 0 where the ground sinks. Lake cells move with the ground
+// under them, and the water surface of a lake moves with its exit. An exit that is a
+// dry outlet cell never rises, so the water of such a lake stays, or sinks with it.
+// With x the exit of the cell's group:
+//   top[c]  = filled[c] + rise(x)
 //   h_up[c] = ground[c] + rise(c),  the ground at the start of the step, raised
 //   room[c] = max(0, top[c] - h_up[c])
 // With no rise that is the lake depth. Where the map makes the lake bed rise
 // faster than its exit, the room shrinks (down to 0); where it rises slower,
-// the room grows. The capacity of a group is the sum of the
+// or sinks faster, the room grows. The capacity of a group is the sum of the
 // room of its cells, added with a compensated sum (core/ledger.hpp) in
 // increasing cell index.
 //
@@ -82,7 +84,8 @@
 //             step, a full group is no lake at the next fill. Where the exit's
 //             ground (bedrock + sediment, as stored) lies above top by at most
 //             exit_nudge_ulps spacings of top (uplift adds to the two layers in
-//             another order than top does), that ground is the top: the lake is
+//             another order than top does), that ground is the top, whatever cell
+//             the exit is (an outlet cell can hold sediment and sink): the lake is
 //             not left a rounding below its exit. When it did change,
 //             the lake follows it, as it does for erosion (a lake's level follows
 //             its spill one step late).
@@ -158,7 +161,6 @@ struct LakeGroups {
 
     // One value per group.
     std::vector<std::uint32_t> exit;          // the exit cell
-    std::vector<std::uint8_t> exit_is_base;   // 1 if the exit is a base-level cell
     // Where in the stack the group's first lake cell is. It increases, and lies in the
     // same of the PIECES OF THE STACK (sim/flow.hpp) as the group's cells and exit.
     std::vector<std::uint32_t> first_at;
@@ -184,7 +186,7 @@ struct LakeGroups {
 };
 
 // The groups of the ground at the start of a step (metres), whose fill and
-// routing are given, for a step with the given rises, each >= 0. Throws
+// routing are given, for a step with the given rises, below 0 where ground sinks. Throws
 // std::invalid_argument for fields on different grids or 2^31 cells or more.
 LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill& fill,
                             const FlowRouting& routing, const CellRise& rise);

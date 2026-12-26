@@ -95,6 +95,19 @@ TEST_CASE("the shaders' colour scale is the C++ one") {
     }
 }
 
+TEST_CASE("the shaders' scale of the uplift is the C++ one") {
+    for (const char* name : {"map.frag", "terrain.frag"}) {
+        INFO(name);
+        const auto stops = vectors(constant_text(shader_text(name), "uplift_ramp"), "vec3");
+        REQUIRE(stops.size() == lm::uplift_ramp.size());
+        for (std::size_t stop = 0; stop < stops.size(); ++stop) {
+            INFO("stop " << stop);
+            const auto& expected = lm::uplift_ramp[stop];
+            CHECK(stops[stop] == std::vector<double>(expected.begin(), expected.end()));
+        }
+    }
+}
+
 TEST_CASE("the terrain shader's river direction codes are the C++ ones") {
     const auto offsets =
         vectors(constant_text(shader_text("terrain.frag"), "river_offsets"), "ivec2");

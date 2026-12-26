@@ -268,9 +268,9 @@ LoadedWorld world_from_snapshot(const Snapshot& snapshot, const Forcing& fallbac
     if (snapshot.find(uplift_factor_name) != nullptr) {
         world.uplift_factor = required_field(snapshot, uplift_factor_name);
         for (const double factor : world.uplift_factor.values()) {
-            if (!(factor >= 0.0 && factor <= 1.0)) {  // also refuses NaN
+            if (!(factor >= -1.0 && factor <= 1.0)) {  // also refuses NaN
                 throw std::invalid_argument(std::string("snapshot field '") + uplift_factor_name +
-                                            "' has a value outside 0 to 1");
+                                            "' has a value outside -1 to 1");
             }
         }
     }

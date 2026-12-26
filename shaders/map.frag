@@ -43,14 +43,15 @@ uniform bool u_show_rivers;
 layout(binding = 4) uniform sampler2D u_ground_layer;
 // What colours the ground (GroundColour in src/core/colour_scales.hpp): 0 natural.
 const int ground_area = 1;
+const int ground_uplift = 2;
 const int ground_sediment = 3;
 const int ground_hardness = 4;
 uniform int u_ground;
 uniform float u_sediment_low;               // m: the bottom of the sediment's scale
 uniform float u_inverse_log_sediment_span;  // 1 / ln(top / bottom)
 uniform float u_ground_light_share;         // of the hillshade that a scale's colour takes
-uniform vec3 u_river_on_dark_colour;        // over a scale below u_river_colour_cut
-uniform vec3 u_river_on_light_colour;       // and from it on
+uniform vec3 u_river_on_dark_colour;        // over the sediment's scale below the cut
+uniform vec3 u_river_on_light_colour;       // and from it on, and over the uplift
 uniform vec3 u_river_on_rock_colour;        // over the rock's hardness
 uniform float u_river_colour_cut;
 uniform float u_river_threshold;         // m^2: rivers have at least this area
@@ -133,7 +134,7 @@ vec3 river_colour(float area) {
     return mix(vec3(0.30, 0.62, 0.95), vec3(0.02, 0.10, 0.55), log_area(area));
 }
 
-// The scale of every ground colour but the natural one, as in src/core/colour_scales.hpp and
+// The scale of the area, the sediment and the hardness, as in src/core/colour_scales.hpp and
 // shaders/terrain.frag. Change all three together.
 const vec3 area_ramp[6] = vec3[6](
     vec3(0.267, 0.005, 0.329),
@@ -143,7 +144,21 @@ const vec3 area_ramp[6] = vec3[6](
     vec3(0.478, 0.821, 0.318),
     vec3(0.993, 0.906, 0.144));
 
+// The scale of the uplift map, from -1 to 1 times the rate, as in src/core/colour_scales.hpp
+// and shaders/terrain.frag. Change all three together.
+const vec3 uplift_ramp[5] = vec3[5](
+    vec3(0.416, 0.318, 0.639),   // sinks: purple
+    vec3(0.600, 0.545, 0.760),
+    vec3(0.930, 0.920, 0.910),   // stays: light grey
+    vec3(0.980, 0.720, 0.390),
+    vec3(0.880, 0.510, 0.080));  // rises: orange
+
 vec3 scale_colour(float t) {
+    if (u_ground == ground_uplift) {
+        float position = clamp(t, 0.0, 1.0) * 4.0;
+        int below = min(int(position), 3);
+        return mix(uplift_ramp[below], uplift_ramp[below + 1], position - float(below));
+    }
     float position = clamp(t, 0.0, 1.0) * 5.0;
     int below = min(int(position), 4);
     return mix(area_ramp[below], area_ramp[below + 1], position - float(below));
@@ -154,6 +169,8 @@ float scale_value(ivec2 cell) {
     float value = texelFetch(u_ground_layer, cell, 0).r;
     if (u_ground == ground_area) {
         value = log_area(value);
+    } else if (u_ground == ground_uplift) {
+        value = 0.5 + 0.5 * value;
     } else if (u_ground == ground_sediment) {
         value = log(max(value, u_sediment_low) / u_sediment_low) * u_inverse_log_sediment_span;
     }
@@ -195,8 +212,9 @@ void main() {
             if (u_ground == ground_hardness) {
                 colour = u_river_on_rock_colour;
             } else if (coloured) {
-                colour = value < u_river_colour_cut ? u_river_on_dark_colour
-                                                    : u_river_on_light_colour;
+                colour = u_ground != ground_uplift && value < u_river_colour_cut
+                             ? u_river_on_dark_colour
+                             : u_river_on_light_colour;
             }
             out_colour = vec4(colour, 1.0);
             return;

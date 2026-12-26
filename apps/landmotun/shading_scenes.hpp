@@ -84,8 +84,8 @@ enum class Branch : std::size_t {
     on_hardness,
     hard_edge,     // hard rock covers part of the pixel
     sea_cell_land,  // land of a sea cell, natural under the drainage area
-    river_on_dark,  // a river over a low value of the uplift or the sediment
-    river_on_light,  // over a high one
+    river_on_dark,  // a river over a low value of the sediment
+    river_on_light,  // over a high one, and over the uplift
     river_on_rock,  // over the rock's hardness
     count
 };

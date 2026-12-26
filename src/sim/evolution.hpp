@@ -58,13 +58,15 @@
 //      holds, and are river cells for all of the step.
 //   2. rise = forcing.uplift_m_per_yr * (dt_s / seconds_per_year), in that
 //      order, in metres. Each cell's bedrock rises by its RISE of that
-//      (sim/uplift.hpp): rise times its factor of the uplift map, and nothing
-//      on an outlet cell that is not sea. So sea cells rise by their factor,
-//      those on the map's edge too, and only dry outlet cells keep their
-//      height. In a world without a map every cell that is not base level
-//      rises by rise, and no base-level cell does. Sediment does not change.
+//      (sim/uplift.hpp): rise times its factor of the uplift map, which is below 0
+//      where the ground sinks; an outlet cell that is not sea never rises, but it
+//      sinks. So sea cells move by their factor, those on the map's edge too, and
+//      only dry outlet cells that do not sink keep their height. In a world
+//      without a map every cell that is not base level rises by rise, and no
+//      base-level cell does. Sediment does not change.
 //      If rise is 0, no value is touched. On rock layers each cell's offset is
-//      lowered by what its bedrock was raised by (sim/geology.hpp).
+//      lowered by what its bedrock was raised by, or raised by what it sank by
+//      (sim/geology.hpp).
 //   3. k_dt = erosion.k * (dt_s / seconds_per_year) for bedrock, and the same
 //      with erosion.k_sediment for sediment, in that order. If both are 0, there
 //      is no erosion and no deposition. Otherwise ONE EROSION
@@ -111,7 +113,8 @@
 // and continued between two steps do the same additions.
 //
 // TWO LAYERS. Erosion, creep and landslides take sediment first, then bedrock,
-// and whatever they put down is sediment. Only uplift raises bedrock. A cell
+// and whatever they put down is sediment. Only uplift raises bedrock, and only
+// sinking (a RISE below 0) lowers it without taking anything from it. A cell
 // whose ground a process moved from `before` to `after` does, with d = after - before:
 //   if -d <= sediment: sediment = sediment + d
 //   else:              sediment = 0.0; bedrock = std::min(bedrock, after)
@@ -125,12 +128,13 @@
 // in the cut makes or loses any rock, and it never becomes negative.
 //
 // Within a step, erosion, diffusion and landslides leave base-level cells alone, and uplift
-// raises each cell by its RISE (sim/uplift.hpp): outlet cells not at all, sea
-// cells by their factor of the map. Base level is found again at the start of
+// moves each cell by its RISE (sim/uplift.hpp): sea cells by their factor of the map,
+// dry outlet cells only where that is below 0. Base level is found again at the start of
 // each step, so a cell that erosion brought down to sea level (only by
 // rounding, or with a very large F, since the formula stays above its base) is
 // sea from the next step on, and a sea cell that uplift raised above sea level
-// becomes land.
+// becomes land. Land that sinks to sea level becomes sea in the same way, if water
+// reaches it.
 //
 // A RUN of n steps: before each step, the commands due then are applied to the
 // forcing (sim/commands.hpp), and the step follows. Nothing is applied after
@@ -143,14 +147,16 @@
 //            heights above and below 0, so it can be small or negative, and a
 //            residual relative to it would mean little.
 //   inputs   the uplift as intended: for each step, dx2 times the compensated
-//            sum of every cell's RISE, in increasing cell index. It is not
+//            sum of every cell's RISE above 0, in increasing cell index. It is not
 //            worked out from the heights after the step, so a cell that did
-//            not rise by its rise shows up in the residual. Also what diffusion moved from fixed
+//            not move by its rise shows up in the residual. Also what diffusion moved from fixed
 //            cells into free ones (sim/diffusion.hpp).
-//   outputs  what rivers deliver to base level (with THE LOAD, what was handed to them
-//            too): for each step, the flux that arrives there, summed down the stack
-//            from the final heights (sim/erosion.hpp), so it does not depend on how well the passes
-//            converged. Also what diffusion moved into fixed cells that are not
+//   outputs  the sinking as intended: the same sum of -RISE of the cells whose RISE is
+//            below 0, so above 0 itself. Also what rivers deliver to base level
+//            (with THE LOAD, what was handed to them too): for each step, the
+//            flux that arrives there, summed down the stack from the final
+//            heights (sim/erosion.hpp), so it does not depend on how well the
+//            passes converged. Also what diffusion moved into fixed cells that are not
 //            lakes' (sim/diffusion.hpp), and what it moved into lakes beyond
 //            their room (debris too). Also what landslides' debris brought to
 //            the sea and outlet cells, and what PASSING DOWN brought to base
@@ -168,7 +174,7 @@
 // |z|.
 //   Cells, each term times dx2, over every step:
 //   - Uplift: bedrock + rise is rounded, so hs of each result (rise of the
-//     cell). The rise_m of the step bounds every cell's rise.
+//     cell). The rise_m of the step bounds what every cell moves by, up or down.
 //   - Erosion: ROUNDING (sim/erosion.hpp).
 //   - TWO LAYERS after erosion, for a cell that was split: if sediment takes the
 //     change, hs of the new sediment. If the bedrock is cut and the cell had
@@ -214,6 +220,7 @@ namespace lm {
 // What one step did to the rock.
 struct StepReport {
     double uplift_m3 = 0.0;     // the step's ledger input from uplift, m^3
+    double sinking_m3 = 0.0;    // the step's ledger output by sinking, m^3
     double delivered_m3 = 0.0;  // the step's ledger output from rivers, m^3
     double eroded_m3 = 0.0;     // what the cells that rivers lowered lost, m^3
     double deposited_m3 = 0.0;  // what the cells that rivers raised gained, m^3
@@ -308,9 +315,10 @@ struct RunResult {
     std::int64_t passes = 0;            // of erosion, over all steps
     int most_passes = 0;                // in one step
     double lowest_flux_m = 0.0;         // the least of any step, see ErosionReport
-    // Of StepReport, added up over the steps. delivered_m3 is part of the
+    // Of StepReport, added up over the steps. delivered_m3 and sinking_m3 are part of the
     // ledger's outputs, uplift_m3 and diffusion_in_m3 of its inputs.
     CompensatedSum uplift_m3;
+    CompensatedSum sinking_m3;
     CompensatedSum delivered_m3;
     CompensatedSum eroded_m3;
     CompensatedSum deposited_m3;

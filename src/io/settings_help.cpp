@@ -115,8 +115,8 @@ constexpr std::array table = {
                 "As the ground wears away, deeper rock layers appear. This colour is unavailable "
                 "if all rock is alike. Sea and lakes hide the colours wherever water is shown."},
     SettingHelp{"view", "uplift", "", control, looking, "",
-                "How fast each cell rises, from zero (purple) to the world's uplift rate "
-                "(yellow).",
+                "How fast each cell moves. Purple sinks, light grey stays and orange rises. The "
+                "ends of the scale are the world's uplift rate.",
                 "Saved worlds from before uplift maps have no uplift colour. Sea and lakes hide "
                 "the colours wherever water is shown."},
     SettingHelp{"view", "area", "", control, looking, "drainage area",
@@ -391,9 +391,10 @@ constexpr std::array table = {
                 "rock settings have no effect.",
                 "For a new map."},
     SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative, new_map, "uplift",
-                "How fast the ground rises where uplift is full. Outlet cells stay fixed. This is "
-                "the rate at the start. Change it later on the bar.",
-                "The uplift map sets how much of this rate each cell gets, even at sea. A version "
+                "How fast the ground rises where uplift is full. Sinking ground follows this "
+                "rate too. It is the rate at the start. Change it later on the bar.",
+                "The uplift map sets how much of this rate each cell gets, even at sea. Dry "
+                "outlet cells never rise, but they can sink. A version "
                 "1 saved world has no uplift rate and uses the starting rate of the previous "
                 "world."},
     SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative, new_map, "rain",
@@ -435,17 +436,35 @@ constexpr std::array table = {
                 "How far apart the folds in the rock are.",
                 "For a new map."},
     SettingHelp{"uplift", "fade_inland_m", "m", non_negative, new_map, "full uplift inland",
-                "How far inland from the starting coast the ground reaches the full uplift rate.",
+                "How far inland from the starting coast the ground reaches the full uplift rate. "
+                "Used when nothing sinks.",
                 "The starting coast fixes the uplift map. The share of full uplift is 1 at this "
                 "distance inland and farther. It falls evenly with distance to 0 at \"no uplift "
                 "at sea\" and stays 0 farther out. Sea cells rise by their share, slowly moving "
                 "the coast outwards. With both distances at 0, land gets 1 and sea gets 0. "
                 "Changing \"uplift\" on the bar keeps this map."},
     SettingHelp{"uplift", "fade_offshore_m", "m", non_negative, new_map, "no uplift at sea",
-                "How far out from the starting coast uplift falls to 0. See \"full uplift "
-                "inland\".",
+                "How far out from the starting coast uplift falls to 0. Used when nothing sinks. "
+                "See \"full uplift inland\".",
                 "A saved world keeps its uplift map. Older saved worlds without one keep rising "
                 "as before. Land rises at the full rate while sea and outlet cells stay fixed."},
+    SettingHelp{"uplift", "sinking_share", "", RealRange{0.0, false, 1.0}, new_map,
+                "fastest sinking",
+                "How fast the deepest ground sinks, as a share of \"uplift\". At 0 nothing sinks.",
+                "Above 0, low ground at the start sinks and high ground rises, and the two "
+                "distances above are not used. For a new map."},
+    SettingHelp{"uplift", "smoothing_m", "m", non_negative, new_map, "smooth ground over",
+                "How broad the areas are that rise or sink. Used when ground sinks.",
+                "The starting ground is smoothed over about this distance. Where the smoothed "
+                "ground lies below sea level it sinks. For a new map."},
+    SettingHelp{"uplift", "full_rise_height_m", "m", positive, new_map, "full uplift from",
+                "Smoothed ground this high above the sea, or higher, rises at the full uplift "
+                "rate. Used when ground sinks.",
+                "Lower ground rises more slowly, down to 0 at sea level. For a new map."},
+    SettingHelp{"uplift", "full_sinking_depth_m", "m", positive, new_map, "full sinking from",
+                "Smoothed ground this far below the sea, or deeper, sinks fastest. Used when "
+                "ground sinks.",
+                "Higher ground sinks more slowly, down to 0 at sea level. For a new map."},
 
     SettingHelp{"run", "worlds", "", control, worlds, "",
                 "Shows the name of the saved world on screen or its seed until you save it.",

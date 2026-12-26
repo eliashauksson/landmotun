@@ -176,8 +176,8 @@
 // both g = 0 there is exactly one pass. Otherwise the tolerance is set after the
 // first pass:
 //   H     = the largest |h_up| over all cells
-//   ref   = the larger of rise_m (the uplift of the step) and the first pass's
-//           largest change
+//   ref   = the larger of rise_m (the most any cell moves in the step by uplift, up or
+//           down) and the first pass's largest change
 //   tol   = max(deposition_tolerance * ref,
 //               deposition_floor_spacings * (std::nextafter(H, infinity) - H))
 // deposition_tolerance is 1e-4 (decided 2026-12-05): with 1e-3, S29's first
@@ -233,7 +233,9 @@
 // A lake's level follows the erosion of its spill one step late, since each
 // step uses the water of the start of the step. A river mouth can therefore be
 // left above the lowered lake, or below a lake level raised by uplift, for a
-// step. Neither makes a cell rise through erosion.
+// step. In the same way a river at a dry outlet cell that sinks follows it one step
+// late, since b is that cell's ground at the start of the step. None of these makes a
+// cell rise through erosion.
 //
 // ROUNDING, for the rock ledger (sim/evolution.hpp). The flux of the final
 // heights gives what leaves. Over all cells it differs from the sum of the true
@@ -276,7 +278,7 @@ struct ErosionLaw {
     double m = 0.0;       // area exponent, 0..2
     double n = 1.0;       // slope exponent, 0.5..4
     double g = 0.0;       // bedrock's deposition coefficient, 0..max_deposition_g
-    double rise_m = 0.0;  // the uplift of the step, for the tolerance of PASSES
+    double rise_m = 0.0;  // the most uplift moves any cell, for the tolerance of PASSES
     // Sediment's k * (dt in years) and g, as above. -1 is refused, so that a law
     // built without them fails.
     double k_dt_sediment = -1.0;

@@ -1,10 +1,13 @@
 #include "sim/uplift.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
 #include <vector>
+
+#include "core/parallel.hpp"
 
 namespace lm {
 
@@ -133,10 +136,154 @@ Field2D<double> factor_from_sea(const Field2D<std::uint8_t>& sea, double inland_
     return factor;
 }
 
+// The cell that p, on or beyond a line of n cells, is mirrored to (THE BROAD PATTERN).
+std::size_t mirrored(std::ptrdiff_t p, std::ptrdiff_t n) {
+    p %= 2 * n;
+    if (p < 0) {
+        p += 2 * n;
+    }
+    return static_cast<std::size_t>(p < n ? p : 2 * n - 1 - p);
+}
+
+// The w of THE BROAD PATTERN, w[0] to w[r], already divided by their total.
+std::vector<double> smoothing_weights(double used_m, double dx) {
+    std::vector<double> w{1.0};
+    if (used_m == 0.0) {
+        return w;
+    }
+    const int reach = static_cast<int>(std::floor(3.0 * used_m / dx));
+    double beside = 0.0;
+    for (int d = 1; d <= reach; ++d) {
+        const double q = static_cast<double>(d) * dx / used_m;
+        w.push_back(std::exp(-0.5 * (q * q)));
+        beside += w.back();
+    }
+    const double total = w[0] + 2.0 * beside;
+    for (double& weight : w) {
+        weight /= total;
+    }
+    return w;
+}
+
+// Each cell becomes the `line` of its row.
+void smooth_rows(Field2D<double>& field, const std::vector<double>& w) {
+    const auto nx = static_cast<std::size_t>(field.nx());
+    const std::size_t reach = w.size() - 1;
+    const auto values = field.values();
+    parallel_for(static_cast<std::size_t>(field.ny()), 16, [&](std::size_t begin, std::size_t end) {
+        std::vector<double> padded(nx + 2 * reach);  // a row with its mirrored cells
+        for (std::size_t j = begin; j < end; ++j) {
+            double* const row = values.data() + j * nx;
+            for (std::size_t p = 0; p < padded.size(); ++p) {
+                padded[p] = row[mirrored(static_cast<std::ptrdiff_t>(p) -
+                                             static_cast<std::ptrdiff_t>(reach),
+                                         static_cast<std::ptrdiff_t>(nx))];
+            }
+            const double* const middle = padded.data() + reach;
+            for (std::size_t i = 0; i < nx; ++i) {
+                row[i] = w[0] * middle[i];
+            }
+            for (std::size_t d = 1; d <= reach; ++d) {
+                const double weight = w[d];
+                const double* const before = middle - d;
+                const double* const after = middle + d;
+                for (std::size_t i = 0; i < nx; ++i) {
+                    row[i] += weight * (before[i] + after[i]);
+                }
+            }
+        }
+    });
+}
+
+// Each cell becomes the `line` of its column. Blocks of columns are copied into a strip
+// of their own first: along the columns of a large map nearly every read would miss the
+// cache.
+void smooth_columns(Field2D<double>& field, const std::vector<double>& w) {
+    constexpr std::size_t wide = 64;
+    const auto nx = static_cast<std::size_t>(field.nx());
+    const auto ny = static_cast<std::size_t>(field.ny());
+    const std::size_t reach = w.size() - 1;
+    const auto values = field.values();
+    parallel_for(nx, wide, [&](std::size_t begin, std::size_t end) {
+        const std::size_t columns = end - begin;
+        std::vector<double> strip((ny + 2 * reach) * wide);  // with the mirrored cells
+        for (std::size_t p = 0; p < ny + 2 * reach; ++p) {
+            const std::size_t j = mirrored(
+                static_cast<std::ptrdiff_t>(p) - static_cast<std::ptrdiff_t>(reach),
+                static_cast<std::ptrdiff_t>(ny));
+            std::copy_n(values.data() + j * nx + begin, columns, strip.data() + p * wide);
+        }
+        std::array<double, wide> sum{};
+        for (std::size_t j = 0; j < ny; ++j) {
+            const double* const middle = strip.data() + (j + reach) * wide;
+            for (std::size_t i = 0; i < wide; ++i) {
+                sum[i] = w[0] * middle[i];
+            }
+            for (std::size_t d = 1; d <= reach; ++d) {
+                const double weight = w[d];
+                const double* const before = middle - d * wide;
+                const double* const after = middle + d * wide;
+                for (std::size_t i = 0; i < wide; ++i) {
+                    sum[i] += weight * (before[i] + after[i]);
+                }
+            }
+            std::copy_n(sum.data(), columns, values.data() + j * nx + begin);
+        }
+    });
+}
+
+Field2D<double> broad_pattern(const Field2D<double>& ground, const UpliftConfig& uplift) {
+    if (!(std::isfinite(uplift.smoothing_m) && uplift.smoothing_m >= 0.0)) {
+        throw std::invalid_argument("uplift: the smoothing must be finite and at least 0");
+    }
+    if (!(std::isfinite(uplift.full_rise_height_m) && uplift.full_rise_height_m > 0.0 &&
+          std::isfinite(uplift.full_sinking_depth_m) && uplift.full_sinking_depth_m > 0.0)) {
+        throw std::invalid_argument(
+            "uplift: the full rise height and the full sinking depth must be finite and above 0");
+    }
+    for (const double z : ground.values()) {
+        if (!std::isfinite(z)) {
+            throw std::invalid_argument("uplift: the ground must be finite");
+        }
+    }
+    Field2D<double> factor = smoothed_ground(ground, uplift.smoothing_m);
+    for (double& value : factor.values()) {
+        const double s = value;
+        value = s >= 0.0 ? std::min(s / uplift.full_rise_height_m, 1.0)
+                         : uplift.sinking_share * std::max(s / uplift.full_sinking_depth_m, -1.0);
+    }
+    return factor;
+}
+
 }  // namespace
+
+Field2D<double> smoothed_ground(const Field2D<double>& ground, double smoothing_m) {
+    const double longer_side_m =
+        static_cast<double>(std::max(ground.nx(), ground.ny())) * ground.dx();
+    const std::vector<double> w =
+        smoothing_weights(std::min(smoothing_m, longer_side_m), ground.dx());
+    Field2D<double> rows_first = ground;
+    smooth_rows(rows_first, w);
+    smooth_columns(rows_first, w);
+    Field2D<double> columns_first = ground;
+    smooth_columns(columns_first, w);
+    smooth_rows(columns_first, w);
+    const auto a = rows_first.values();
+    const auto b = columns_first.values();
+    for (std::size_t k = 0; k < a.size(); ++k) {
+        a[k] = 0.5 * (a[k] + b[k]);
+    }
+    return rows_first;
+}
 
 Field2D<double> make_uplift_factor(const Field2D<double>& ground, const BoundaryConfig& boundary,
                                    const UpliftConfig& uplift) {
+    if (!(uplift.sinking_share >= 0.0 && uplift.sinking_share <= 1.0)) {  // also refuses NaN
+        throw std::invalid_argument("uplift: the sinking share must be 0 to 1");
+    }
+    if (uplift.sinking_share > 0.0) {
+        return broad_pattern(ground, uplift);
+    }
     if (!(std::isfinite(uplift.fade_inland_m) && uplift.fade_inland_m >= 0.0 &&
           std::isfinite(uplift.fade_offshore_m) && uplift.fade_offshore_m >= 0.0 &&
           std::isfinite(uplift.fade_inland_m + uplift.fade_offshore_m))) {

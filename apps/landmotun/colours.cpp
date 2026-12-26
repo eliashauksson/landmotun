@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstddef>
 #include <optional>
+#include <span>
 #include <string>
 
 #include <imgui.h>
@@ -69,7 +70,7 @@ ImU32 colour_u32(const lm::Rgb& colour) {
                                      static_cast<float>(colour[2]), 1.0f));
 }
 
-void gradient(ImDrawList& draw, const Box& box, const std::array<lm::Rgb, 6>& stops) {
+void gradient(ImDrawList& draw, const Box& box, std::span<const lm::Rgb> stops) {
     const float step = (box.max.x - box.min.x) / static_cast<float>(stops.size() - 1);
     for (std::size_t k = 0; k + 1 < stops.size(); ++k) {
         const float left = box.min.x + step * static_cast<float>(k);
@@ -85,6 +86,15 @@ void edge(ImDrawList& draw, const Box& box) {
     draw.AddRect(box.min, box.max, ImGui::GetColorU32(ImGuiCol_Border));
 }
 
+// The table of a ground colour's scale.
+std::span<const lm::Rgb> stops_of(lm::GroundColour colour) {
+    switch (colour) {
+        case lm::GroundColour::natural: return lm::height_ramp;
+        case lm::GroundColour::uplift: return lm::uplift_ramp;
+        default: return lm::area_ramp;
+    }
+}
+
 // A small picture of a ground colour's scale, in the middle of a line of text.
 void sample(ImDrawList& draw, lm::GroundColour colour, ImVec2 at) {
     const float top = at.y + 0.5f * font_sizes(1.0f - sample_height);
@@ -95,8 +105,7 @@ void sample(ImDrawList& draw, lm::GroundColour colour, ImVec2 at) {
         draw.AddRectFilled(box.min, ImVec2(middle, box.max.y), colour_u32(hard_and_soft[0]));
         draw.AddRectFilled(ImVec2(middle, box.min.y), box.max, colour_u32(hard_and_soft[1]));
     } else {
-        gradient(draw, box,
-                 colour == lm::GroundColour::natural ? lm::height_ramp : lm::area_ramp);
+        gradient(draw, box, stops_of(colour));
     }
     edge(draw, box);
 }
@@ -257,7 +266,11 @@ void two_kinds(ImDrawList& draw, const Box& box, const lm::Legend& legend) {
 // The bar, and each value below its place on it.
 void bar_with_values(ImDrawList& draw, const Box& box, const lm::Legend& legend) {
     const Box bar{box.min, ImVec2(box.max.x, box.min.y + font_sizes(bar_height))};
-    gradient(draw, bar, legend.height ? lm::height_ramp : lm::area_ramp);
+    const std::span<const lm::Rgb> stops =
+        legend.height      ? std::span<const lm::Rgb>(lm::height_ramp)
+        : legend.two_sided ? std::span<const lm::Rgb>(lm::uplift_ramp)
+                           : std::span<const lm::Rgb>(lm::area_ramp);
+    gradient(draw, bar, stops);
     edge(draw, bar);
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * legend_text);
     const float width = box.max.x - box.min.x;

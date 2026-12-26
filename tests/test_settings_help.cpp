@@ -191,7 +191,7 @@ TEST_CASE("the help's entries stand in the order it shows them") {
     Names map_numbers;
     add_names(map_numbers, lm::new_map_main_numbers());
     add_names(map_numbers, lm::new_map_more_numbers());
-    CHECK(map_numbers.size() == 16);
+    CHECK(map_numbers.size() == 20);
     CHECK(helped_numbers(new_map, map_numbers) == map_numbers);
 }
 

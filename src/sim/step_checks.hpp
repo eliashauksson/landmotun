@@ -11,7 +11,7 @@ namespace lm::detail {
 
 // What a step does, from its length and the configs.
 struct StepAmounts {
-    double rise_m = 0.0;         // uplift
+    double rise_m = 0.0;         // uplift, the most any cell moves
     double k_dt = 0.0;           // k * (dt in years), bedrock's
     double k_dt_sediment = 0.0;  // k_sediment * (dt in years); both 0: no erosion
     double d_dt_m2 = 0.0;        // diffusivity * (dt in years), m^2; 0: no diffusion
@@ -27,7 +27,8 @@ StepAmounts check_step_amounts(const World& world, const Processes& processes, d
 
 void check_sediment(const Field2D<double>& sediment);
 
-// The largest ground height in size after uplift, m, for the overflow checks.
+// A bound on the size of any ground height after uplift, m, for the overflow checks:
+// rise_m is the most any cell moves, so it holds for ground that sinks too.
 double largest_height_after_uplift(const World& world, double rise_m);
 
 // Refuses an erosion that could overflow at the largest drainage area.

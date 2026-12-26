@@ -1,7 +1,7 @@
 #pragma once
 
 // The settings that make a new map ([map], [terrain], [boundary], [climate], [uplift] and
-// [geology]) as the app's New map page shows and changes them: 16 numbers, 4 whole numbers and
+// [geology]) as the app's New map page shows and changes them: 20 numbers, 4 whole numbers and
 // the 4 edges. Their names and ranges are in the help table (io/settings_help.hpp).
 
 #include <cstdint>
@@ -16,7 +16,7 @@
 
 namespace lm {
 
-// The 6 numbers that are always on the page, then the 10 behind "more settings"; both group by
+// The 6 numbers that are always on the page, then the 14 behind "more settings"; both group by
 // group.
 std::span<const NumberSetting> new_map_main_numbers();
 std::span<const NumberSetting> new_map_more_numbers();

@@ -43,6 +43,7 @@ std::string steps_text(double steps) {
 void add_step(RunResult& result, const StepReport& step) {
     result.rock.inputs.add(step.uplift_m3);
     result.rock.inputs.add(step.diffusion_in_m3);
+    result.rock.outputs.add(step.sinking_m3);
     result.rock.outputs.add(step.delivered_m3);
     result.rock.outputs.add(step.diffusion_out_m3);
     result.rock.outputs.add(step.slide_out_m3);
@@ -68,6 +69,7 @@ void add_step(RunResult& result, const StepReport& step) {
     result.delta_bypass_m3.add(step.delta_bypass_m3);
     result.shut_in_fans += step.shut_in_fans;
     result.uplift_m3.add(step.uplift_m3);
+    result.sinking_m3.add(step.sinking_m3);
     result.delivered_m3.add(step.delivered_m3);
     result.eroded_m3.add(step.eroded_m3);
     result.deposited_m3.add(step.deposited_m3);

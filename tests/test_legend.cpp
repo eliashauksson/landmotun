@@ -45,9 +45,12 @@ TEST_CASE("the legends of uplift, hardness and sediment", "[session][legend]") {
     const lm::LegendInput input{.uplift_m_per_yr = 0.002};
     const lm::Legend uplift = lm::legend_of(lm::GroundColour::uplift, input);
     CHECK_FALSE(uplift.height);
-    CHECK(uplift.labels == Labels{"0", "1", "2 mm/yr"});
+    CHECK(uplift.two_sided);
+    CHECK(uplift.labels == Labels{"-2", "0", "2 mm/yr"});
+    CHECK(lm::legend_of(lm::GroundColour::uplift, {.uplift_m_per_yr = 0.0}).labels ==
+          Labels{"0", "0", "0 mm/yr"});
     CHECK(lm::legend_of(lm::GroundColour::uplift, {.uplift_m_per_yr = 1.234567891e-3}).labels ==
-          Labels{"0", "0.617", "1.23 mm/yr"});
+          Labels{"-1.23", "0", "1.23 mm/yr"});
 
     const lm::Legend hardness = lm::legend_of(lm::GroundColour::hardness, input);
     CHECK(hardness.two_kinds);
@@ -55,6 +58,7 @@ TEST_CASE("the legends of uplift, hardness and sediment", "[session][legend]") {
 
     const lm::Legend sediment = lm::legend_of(lm::GroundColour::sediment, input);
     CHECK_FALSE(sediment.height);
+    CHECK_FALSE(sediment.two_sided);
     CHECK_FALSE(sediment.two_kinds);
     CHECK(sediment.labels == Labels{"1 cm", "10 cm", "1 m", "10 m", "100 m"});
 }

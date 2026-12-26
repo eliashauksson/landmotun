@@ -1,5 +1,6 @@
 """Checks that the study scripts still make the configs they should from today's
-configs/default.toml, and that run_segments leaves a config that is there alone. Prints a
+configs/default.toml, that run_segments leaves a config that is there alone, and that a
+printed ledger is read right, with and without the lines that older ones lack. Prints a
 line for each check. Exits 1 and names each that is off.
 
 usage: check_studies.py
@@ -167,12 +168,47 @@ def check_run_segments() -> str:
     return "config.toml is made whole, and left alone once it is there"
 
 
+# A ledger as `lmcli run` prints it, with small volumes.
+LEDGER_TEXT = """rock ledger (m3)
+  storage at the start     1000
+  in:  uplift              90
+  in:  diffusion           10
+  out: rivers              40
+  out: diffusion           5
+  out: landslides          3
+  out: handed to rivers    2
+  out: sinking             30
+  less: kept by deltas     10
+"""
+
+
+def check_ledger() -> str:
+    line = "  out: sinking             30\n"
+    if LEDGER_TEXT.count(line) != 1:
+        raise ValueError("the ledger needs exactly one line of what sank")
+    # By hand: 40 + 5 + 3 + 2 - 10 = 40 left over the edges, of 90 + 10 = 100 that came in.
+    for name, text, sank, balance in (
+        ("with sinking", LEDGER_TEXT, 30.0, 0.7),
+        ("without the line", LEDGER_TEXT.replace(line, ""), 0.0, 0.4),
+    ):
+        with tempfile.TemporaryDirectory() as made:
+            log = Path(made) / "t1.txt"
+            log.write_text(text)
+            volumes = study_runs.segment_ledger(log)
+        got = (volumes["sinking_out"], study_runs.exported(volumes), study_runs.balance(volumes))
+        if got != (sank, 40.0, balance):
+            raise ValueError(f"{name}: sank, left and balance are {got}, not "
+                             f"{(sank, 40.0, balance)}")
+    return "what sank is read, 0 in an older log, and is in the balance"
+
+
 CHECKS: dict[str, Callable[[], str]] = {
     "study configs": check_study_configs,
     "study_coast.as_before": check_as_before,
     "speed_compare: cases differ": check_cases_differ,
     "speed_compare: no deposition": check_no_deposition,
     "run_segments": check_run_segments,
+    "segment_ledger": check_ledger,
 }
 
 

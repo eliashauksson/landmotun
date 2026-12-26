@@ -239,3 +239,13 @@ The review is `/code-review high`, then Codex at `high` (numerics), then the `re
 1. The UI refactor is merged (`main` at e81ba4b), and this branch is rebased on it. Every file that step 5 names exists and is the same as at 0ac9fa9. In the simulation only the names of the flow directions changed (`src/sim/flow.cpp`), in `src/io` a new `config_problem` and one message of `stored_config.cpp`.
 2. Windows open unseen now: wherever this plan says `run_beside.py`, `--smoke` and `--check-shading` are started with `python3 tools/python/run_hidden.py <program> ...` (`CLAUDE.md`, "Windows").
 3. `out/s61/lmcli-before` is the release `lmcli` from before the step, for "Done when" 6. The main session does the timings, "Done when" 2 to 4 and step 7.
+
+**The `executor`'s deviations** (2026-12-26, 11:40 to 12:20)
+1. The smoothing works in place on two fields, not on buffers of its own. The order of the additions is that of `line`.
+2. `Legend` has a flag, `two_sided`, beside `height`; the plan left this open.
+3. Test 8 takes its random numbers from `lm::Xoshiro256ss`. With numbers of only 32 bits no sum was ever rounded, and the test's own "at least 50 cases" failed.
+4. Two existing tests changed that the plan does not name, both for the four new keys: `test_settings_help.cpp` (16 map numbers are now 20) and `test_config.cpp` (`base_text` has the keys, so line numbers after them move by 4; the "awkward" config sets them, since a height or depth of 0 is refused).
+5. The hook failed twice on "the help's entries stand in the order it shows them": an object file was older than its source, as the hook had compiled while the `executor` was still editing. With the files touched and built again it passes.
+
+**Main session, after the build**
+1. `src/core/parallel.hpp` says that "threads do not change results" (`tests/test_parallel.cpp`) holds every user of the threads in `lm_sim` to the same bits. The plan had no such test for the smoothing; now it is in that test (3 km on 300 x 217 cells, 1, 2, 3 and 8 threads).

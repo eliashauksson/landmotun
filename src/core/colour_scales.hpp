@@ -2,7 +2,7 @@
 
 // The colours of the pictures that both views and the previews share: the colour scales and
 // what colours the ground. RGB, each in [0, 1]. shaders/map.frag and shaders/terrain.frag
-// repeat the two tables and how they are read (tests/test_shader_copies.cpp compares the
+// repeat the three tables and how they are read (tests/test_shader_copies.cpp compares the
 // tables, `landmotun --check-shading` the pictures); the renderers pass them the constants.
 
 #include <algorithm>
@@ -24,8 +24,8 @@ inline constexpr std::array<Rgb, 6> height_ramp{{
     {0.97, 0.97, 0.97},  // near white
 }};
 
-// The scale of every ground colour but the natural one: stops of matplotlib's viridis, from
-// purple to yellow, which gets steadily lighter, unlike the ramp used for height.
+// The scale of the drainage area, the sediment and the rock's hardness: stops of matplotlib's
+// viridis, from purple to yellow, which gets steadily lighter, unlike the ramp used for height.
 inline constexpr std::array<Rgb, 6> area_ramp{{
     {0.267, 0.005, 0.329},
     {0.254, 0.265, 0.530},
@@ -33,6 +33,15 @@ inline constexpr std::array<Rgb, 6> area_ramp{{
     {0.135, 0.659, 0.518},
     {0.478, 0.821, 0.318},
     {0.993, 0.906, 0.144},
+}};
+
+// The scale of the uplift map. Sinks, stays, rises: from -1 to 1 times the uplift rate.
+inline constexpr std::array<Rgb, 5> uplift_ramp{{
+    {0.416, 0.318, 0.639},  // purple
+    {0.600, 0.545, 0.760},
+    {0.930, 0.920, 0.910},  // light grey
+    {0.980, 0.720, 0.390},
+    {0.880, 0.510, 0.080},  // orange
 }};
 
 // The colour at t on a table of stops: 0 is the first and 1 the last; t is clamped.
@@ -48,9 +57,6 @@ Rgb colour_on(const std::array<Rgb, count>& stops, double t) {
     return colour;
 }
 
-// The colour of a value from 0 to 1 on area_ramp.
-inline Rgb scale_colour(double t) { return colour_on(area_ramp, t); }
-
 // What colours the ground, in 2D and in 3D: its height (natural), the logarithm of the
 // drainage area, the uplift map, the logarithm of the sediment's thickness or whether the
 // rock is hard. The shaders read these as numbers (u_ground), in this order from 0.
@@ -58,6 +64,12 @@ enum class GroundColour { natural, area, uplift, sediment, hardness };
 inline constexpr std::array ground_colours = {GroundColour::natural, GroundColour::area,
                                               GroundColour::uplift, GroundColour::sediment,
                                               GroundColour::hardness};
+
+// The colour of a value from 0 to 1 on the scale of a ground colour other than natural. For
+// the uplift map that value is 0.5 + 0.5 * factor.
+inline Rgb scale_colour(GroundColour ground, double t) {
+    return ground == GroundColour::uplift ? colour_on(uplift_ramp, t) : colour_on(area_ramp, t);
+}
 
 // The ends of the sediment's scale, metres. Thinner takes the first colour, thicker the last.
 inline constexpr double sediment_scale_low_m = 0.01;
@@ -67,8 +79,9 @@ inline constexpr double sediment_scale_high_m = 100.0;
 // so that the scale stays readable.
 inline constexpr double ground_light_share = 0.5;
 
-// THE RIVER'S COLOUR over a coloured ground: near white where the scale's value is below the
-// cut and dark blue from it on, and one blue over the rock's hardness, whose two colours it
+// THE RIVER'S COLOUR over a coloured ground: over the sediment near white where the scale's
+// value is below the cut and dark blue from it on; dark blue all over the uplift map, whose
+// scale is light in the middle; and one blue over the rock's hardness, whose two colours it
 // is far from. The value decides and not the shaded colour, so a river does not change with
 // the hills' shadows.
 inline constexpr Rgb river_on_dark_colour = {0.95, 0.97, 1.0};
@@ -81,7 +94,7 @@ inline constexpr double river_colour_cut = 0.5;
 // which none are drawn.
 inline Rgb river_over(GroundColour ground, double t) {
     switch (ground) {
-        case GroundColour::uplift:
+        case GroundColour::uplift: return river_on_light_colour;
         case GroundColour::sediment:
             return t < river_colour_cut ? river_on_dark_colour : river_on_light_colour;
         case GroundColour::hardness: return river_on_rock_colour;

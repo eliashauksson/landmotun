@@ -28,7 +28,8 @@ struct Legend {
     // Two colours in place of a bar: the first label is of area_ramp's last colour, the second
     // of its first.
     bool two_kinds = false;
-    bool height = false;              // the bar is height_ramp, else area_ramp
+    bool height = false;              // the bar is height_ramp
+    bool two_sided = false;           // uplift_ramp, and area_ramp if it is neither
     std::vector<std::string> labels;  // evenly spaced from left to right
 };
 

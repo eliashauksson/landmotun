@@ -40,7 +40,7 @@ struct Rate {
 constexpr Rate uplift{lm::CommandKind::set_uplift_rate, "uplift", "Uplift", "mm/yr", 1000.0,
                       uplift_stops,
                       "How fast the land rises. Faster uplift makes mountains higher and "
-                      "steeper. At 0 the land only wears down."};
+                      "steeper. Sinking ground follows it. At 0 the land only wears down."};
 constexpr Rate rain{lm::CommandKind::set_rain, "rain", "Rain", "m/yr", 1.0, rain_stops,
                     "More rain makes rivers carry more water. Rivers and valley floors get wider. "
                     "Rain does not yet make rivers cut faster."};

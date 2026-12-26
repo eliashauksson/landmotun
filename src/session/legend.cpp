@@ -59,7 +59,9 @@ Legend legend_of(GroundColour colour, const LegendInput& input) {
         }
         case GroundColour::uplift: {
             const double mm_per_yr = 1000.0 * input.uplift_m_per_yr;
-            return {.labels = {"0", rate(0.5 * mm_per_yr), rate(mm_per_yr) + " mm/yr"}};
+            // 0 less the rate and not its negative: no "-0" where there is no uplift.
+            return {.two_sided = true,
+                    .labels = {rate(0.0 - mm_per_yr), "0", rate(mm_per_yr) + " mm/yr"}};
         }
         case GroundColour::sediment: return {.labels = thicknesses()};
         case GroundColour::hardness: return {.two_kinds = true, .labels = {"hard", "soft"}};
