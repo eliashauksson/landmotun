@@ -44,7 +44,7 @@ void end_page_header(ControlsState& state, const char* close) {
         show_page(state, Page::none);
     }
     mark(state.places, "page/close");
-    explain("run", "back", "Esc");
+    explain("run", "back");
     ImGui::EndGroup();
     mark(state.places, "page/header");
     ImGui::Separator();

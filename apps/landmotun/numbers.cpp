@@ -184,6 +184,6 @@ void numbers(ControlsState& state, const ViewState& views, const lm::MapRenderer
         }
     }
     ImGui::EndGroup();
-    explain("view", "numbers", "F3");
+    explain("view", "numbers");
     end_place(state.places, "numbers");
 }

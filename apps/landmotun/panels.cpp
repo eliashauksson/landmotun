@@ -21,7 +21,6 @@ struct PanelForm {
     float width;   // in font sizes
     float height;  // the same, if there is room; 0: as high as its content
     bool stands;   // on the lower limit; else it hangs below the top buttons
-    const char* key;  // that opens it too, or nullptr
     void (*content)(ControlsState&, ViewState&);
 };
 
@@ -33,12 +32,12 @@ void without_views(ControlsState& state, ViewState&) {
 
 // In the order of Panel, without none.
 constexpr std::array forms{
-    PanelForm{"processes", "Processes", 25.0f, 0.0f, false, nullptr,
+    PanelForm{"processes", "Processes", 25.0f, 0.0f, false,
               without_views<process_panel>},
-    PanelForm{"help", "Help", 34.0f, 40.0f, false, "F1", without_views<help_panel>},
-    PanelForm{"forcing", "Uplift and rain", 22.0f, 0.0f, true, nullptr,
+    PanelForm{"help", "Help", 34.0f, 40.0f, false, without_views<help_panel>},
+    PanelForm{"forcing", "Uplift and rain", 22.0f, 0.0f, true,
               without_views<forcing_panel>},
-    PanelForm{"look", "3D look", 22.0f, 0.0f, true, nullptr, look_panel},
+    PanelForm{"look", "3D look", 22.0f, 0.0f, true, look_panel},
 };
 static_assert(static_cast<std::size_t>(Panel::look) == forms.size());
 
@@ -139,7 +138,7 @@ void panel_button(ControlsState& state, Panel panel, const char* place,
         toggle_panel(state, panel);
     }
     if (state.open_panel != panel) {
-        explain("run", form_of(panel).name, form_of(panel).key);
+        explain("run", form_of(panel).name);
     }
 }
 

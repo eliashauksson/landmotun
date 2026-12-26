@@ -55,7 +55,7 @@ std::string allowed_values(const NumberSetting& setting);
 
 // Why the setting's value in config cannot be taken, or nothing. Outside the range of its help
 // entry: "must be 0 to 100", in shown units. Inside it: what check_config says of the whole
-// config, as for two values that don't go together.
+// config, as for two values that don't go together, with the settings' names (with_names).
 std::optional<std::string> refusal(const NumberSetting& setting, const Config& config);
 
 }  // namespace lm

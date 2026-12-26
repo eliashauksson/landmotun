@@ -55,6 +55,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"sediment overlay draws", &Smoke::check_sediment_overlay},
         {"rock hardness overlay draws", &Smoke::check_hardness_overlay},
         {"F1 opens and closes the help", &Smoke::check_help_key},
+        {"the help's search", &Smoke::check_help_search},
         {"F12 takes a screenshot", &Smoke::check_screenshot_key},
         {"the bar's buttons play and pause", &Smoke::check_bar_play},
         {"Space plays and pauses", &Smoke::check_space},
@@ -135,6 +136,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"the card, the numbers and the bar", &Smoke::check_card_and_numbers},
         {"the page of worlds fits", &Smoke::check_worlds_page_fits},
         {"a world without layers", &Smoke::check_world_without_layers},
+        {"every key once", &Smoke::check_every_key},
     };
     return list;
 }

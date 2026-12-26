@@ -332,7 +332,7 @@ Smoke::Verdict Smoke::check_page_buttons() {
             state.settings.erosion.k = -1.0;
             queue_frame(expect(
                 [&page] {
-                    return !page.can_create && page.foot.find("[erosion] k") != std::string::npos;
+                    return !page.can_create && page.foot.starts_with("cut rock must be");
                 },
                 "a process value that is not allowed does not stop Create"));
             phase_ = 5;

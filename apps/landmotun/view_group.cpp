@@ -67,14 +67,14 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
     }
     ImGui::EndDisabled();
     mark(state.places, "view/north");
-    explain("view", "north up", "N");
+    explain("view", "north up");
 
     const auto mode_button = [&](const char* label, const char* place, ViewMode mode) {
         if (lit_button(label, views.mode == mode, mode_size)) {
             switch_view(views, mode, state.map, map, viewport);
         }
         mark(state.places, place);
-        explain("view", "2D and 3D", "V");
+        explain("view", "2D and 3D");
     };
     mode_button("2D", "view/2D", ViewMode::map_2d);
     ImGui::SameLine(0.0f, between);
@@ -85,6 +85,6 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
         whole_map(views, state.map, map, viewport);
     }
     mark(state.places, "view/whole map");
-    explain("view", "whole map", "Home");
+    explain("view", "whole map");
     end_place(state.places, "view");
 }

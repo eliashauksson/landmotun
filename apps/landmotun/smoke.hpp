@@ -12,9 +12,9 @@
 //
 // The script is a list of named checks, listed in Smoke::entries and written in
 // smoke_checks.cpp, smoke_bar_checks.cpp, smoke_colour_checks.cpp, smoke_detail_checks.cpp,
-// smoke_file_checks.cpp, smoke_page_checks.cpp, smoke_panel_checks.cpp, smoke_place_checks.cpp,
-// smoke_probe_checks.cpp, smoke_view_checks.cpp and smoke_worlds_checks.cpp; the engine and the
-// events are in smoke.cpp.
+// smoke_file_checks.cpp, smoke_help_checks.cpp, smoke_page_checks.cpp, smoke_panel_checks.cpp,
+// smoke_place_checks.cpp, smoke_probe_checks.cpp, smoke_view_checks.cpp and
+// smoke_worlds_checks.cpp; the engine and the events are in smoke.cpp.
 // Each is called once per frame, after the frame is drawn. It queues events, which are pushed
 // one per frame, as Dear ImGui trickles them in, and each event's `seen`
 // function runs after the frame that handled it. A check ends passed, or failed
@@ -39,6 +39,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -250,6 +251,17 @@ private:
     Seen pan_flat_by_seen_motion();
     Seen orbit_by_seen_motion();
 
+    // Types text over what the help's search field holds, which has the keyboard; empty: clears it.
+    // text must outlive the check. after runs a frame later.
+    void search_help(const char* text, Seen after);
+    struct KeyLine {
+        std::string_view keys;  // of lm::KeyHelp
+        std::function<void()> before;  // may be empty
+        std::function<void()> press;
+        std::function<bool()> changed;
+    };
+    std::vector<KeyLine> key_lines();
+
     // Colours the ground so and, a frame later, as before again; true from then.
     bool drawn_for_one_frame(lm::GroundColour ground);
     // Waits until the last frame was drawn at the finest level, then passes with the
@@ -271,6 +283,8 @@ private:
     Verdict check_sediment_overlay();
     Verdict check_hardness_overlay();
     Verdict check_help_key();
+    Verdict check_help_search();
+    Verdict check_every_key();
     Verdict check_screenshot_key();
     Verdict check_bar_play();
     Verdict check_space();
@@ -405,6 +419,9 @@ private:
     lm::vec2 spot_pixel_;
     double over_ground_m_ = 0.0;
     std::string kept_text_;
+    std::vector<std::string> help_searches_;
+    std::size_t key_row_ = 0;  // of lm::key_help()
+    int keys_pressed_ = 0;
     std::deque<std::string> kept_messages_;
     float kept_width_ = 0.0f;  // of the window
     ImVec2 kept_corner_{0.0f, 0.0f};  // of a button

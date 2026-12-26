@@ -261,7 +261,7 @@ void save_row(ControlsState& state) {
     }
     ImGui::PopID();
     mark(state.places, "worlds/name");
-    explain("run", "save", "Ctrl+S");
+    explain("run", "save");
     ImGui::SameLine();
     ImGui::BeginDisabled(state.run.status.busy);
     ImGui::PushStyleColor(ImGuiCol_Button, play_colour);
@@ -269,7 +269,7 @@ void save_row(ControlsState& state) {
     ImGui::PopStyleColor();
     ImGui::EndDisabled();
     mark(state.places, "worlds/save");
-    explain("run", "save", "Ctrl+S");
+    explain("run", "save");
     ImGui::SameLine();
     if (ImGui::GetContentRegionAvail().x < font_sizes(least_note)) {
         ImGui::NewLine();
@@ -297,7 +297,7 @@ void foot(ControlsState& state) {
         state.screenshot_requested = true;
     }
     mark(state.places, "worlds/picture");
-    explain("run", "picture", "F12");
+    explain("run", "picture");
     ImGui::SameLine();
     if (ImGui::Button(heights)) {
         export_action(state);

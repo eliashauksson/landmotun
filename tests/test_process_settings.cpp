@@ -225,10 +225,9 @@ TEST_CASE("a refused value says why in the unit on screen", "[session][processes
     CHECK(refused("erosion", "channel_area_m2", -1.0) == "must be at least 0");
     CHECK(refused("valley_floors", "belt_depths", 0.0) == "must be greater than 0, at most 5000");
     CHECK(refused("erosion", "k_sediment", 0.0) ==
-          "[erosion] gravel_scale_m needs k_sediment above 0: rivers would never take the "
-          "gravel away");
+          "gravel shield needs cut sediment above 0: rivers would never take the gravel away");
     CHECK(refused("erosion", "k", std::nan("")) == "must be at least 0");
-    CHECK(refused("erosion", "k", HUGE_VAL) == "[erosion] k must be finite");
+    CHECK(refused("erosion", "k", HUGE_VAL) == "cut rock must be finite");
     CHECK_FALSE(refused("delta", "kept_share", 100.0));
     for (const NumberSetting& entry : lm::process_settings()) {
         INFO(name_of(entry));

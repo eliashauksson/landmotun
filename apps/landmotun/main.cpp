@@ -12,6 +12,7 @@
 #include "core/view2d.hpp"
 #include "frame_times.hpp"
 #include "io/config.hpp"
+#include "io/settings_help.hpp"
 #include "look_panel.hpp"
 #include "message_box.hpp"
 #include "new_map_page.hpp"
@@ -58,7 +59,7 @@ extern "C" const char* __lsan_default_options() {
 
 namespace {
 
-constexpr const char* usage =
+constexpr const char* options_usage =
     "usage: landmotun [--config <file>] [--play] [--check-shading] [--smoke]\n"
     "                 [--frame-times] [--allow-software-renderer] [--help]\n"
     "  --config <file>            terrain config to show\n"
@@ -73,16 +74,9 @@ constexpr const char* usage =
     "  --frame-times              draw the map in 3D from fixed cameras, print how long\n"
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
-    "Space plays and pauses; the full stop key takes one step; + and - change the pace\n"
-    "H hides the controls; Esc closes a list, a message, the pinned card, a panel or a\n"
-    "page\n"
-    "Ctrl+S saves the world in out/worlds\n"
-    "V switches between 2D and 3D; N turns north up; Home shows the whole map\n"
-    "F12 saves a screenshot of the map or 3D view, without the controls\n"
-    "F1 opens and closes the settings help; F3 shows and hides technical numbers\n"
-    "Click the land to pin a card with its values; the wheel zooms to the mouse\n"
-    "2D: drag to pan\n"
-    "3D: drag to orbit, right-drag to pan\n";
+    "Keys and mouse:\n";
+
+std::string usage() { return options_usage + lm::key_help_text(); }
 
 struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
@@ -370,21 +364,22 @@ int main(int argc, char** argv) {
             options.frame_times = true;
         } else if (arg == "--config") {
             if (i + 1 == argc) {
-                std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage);
+                std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage().c_str());
                 return 2;
             }
             options.config = argv[++i];
         } else if (arg == "--help") {
-            std::fputs(usage, stdout);
+            std::fputs(usage().c_str(), stdout);
             return 0;
         } else {
-            std::fprintf(stderr, "landmotun: unknown argument '%s'\n%s", argv[i], usage);
+            std::fprintf(stderr, "landmotun: unknown argument '%s'\n%s", argv[i],
+                         usage().c_str());
             return 2;
         }
     }
     if (options.smoke && (options.play || options.check_shading || options.frame_times)) {
         std::fprintf(stderr, "landmotun: --smoke cannot be combined with --play, "
-                             "--check-shading or --frame-times\n%s", usage);
+                             "--check-shading or --frame-times\n%s", usage().c_str());
         return 2;
     }
     try {

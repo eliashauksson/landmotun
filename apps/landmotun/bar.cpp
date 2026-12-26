@@ -63,7 +63,7 @@ void play_button(ControlsState& state) {
     }
     ImGui::PopStyleColor();
     mark(state.places, "bar/play");
-    explain("run", "play", "Space");
+    explain("run", "play");
 }
 
 // The height of the clock's two lines.
@@ -94,7 +94,7 @@ void pace_buttons(ControlsState& state) {
         set_pace(state, lm::slower_pace(pace));
     }
     mark(state.places, "bar/slower");
-    explain("run", "pace", "-");
+    explain("run", "pace");
     ImGui::SameLine(0.0f, 1.0f);
     if (begin_list("##paces", lm::pace_text(pace), font_sizes(pace_width))) {
         for (const double choice : lm::paces_yr_per_s) {
@@ -112,7 +112,7 @@ void pace_buttons(ControlsState& state) {
         set_pace(state, lm::faster_pace(pace));
     }
     mark(state.places, "bar/faster");
-    explain("run", "pace", "+");
+    explain("run", "pace");
 }
 
 // The list's last entry, which opens a field to type in.
@@ -230,7 +230,7 @@ void bar(ControlsState& state) {
     }
     ImGui::EndDisabled();
     mark(state.places, "bar/step");
-    explain("run", "step", ". (full stop)");
+    explain("run", "step");
     ImGui::SameLine();
     play_button(state);
     ImGui::SameLine(0.0f, font_sizes(group_space));

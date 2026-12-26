@@ -384,6 +384,9 @@ std::string problem_of(ControlsState& state) {
     lm::Config wanted = lm::with_new_map(state.settings, page.config);
     if (page.asked != wanted) {
         page.answer = lm::config_problem(wanted);
+        if (page.answer) {
+            page.answer = lm::with_names(*page.answer);
+        }
         page.asked = std::move(wanted);
     }
     return page.answer.value_or(page.preview_problem);
@@ -449,7 +452,7 @@ void foot(ControlsState& state) {
         show_page(state, Page::none);
     }
     mark(state.places, "page/back");
-    explain("run", "back", "Esc");
+    explain("run", "back");
     ImGui::SameLine();
     ImGui::BeginDisabled(!page.can_create);
     ImGui::PushStyleColor(ImGuiCol_Button, play_colour);

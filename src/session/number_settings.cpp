@@ -95,7 +95,10 @@ std::optional<std::string> refusal(const NumberSetting& setting, const Config& c
     if (!high_enough || (range.hi && shown > *range.hi)) {
         return "must be " + describe(range);
     }
-    return config_problem(config);
+    if (const auto problem = config_problem(config)) {
+        return with_names(*problem);
+    }
+    return std::nullopt;
 }
 
 }  // namespace lm

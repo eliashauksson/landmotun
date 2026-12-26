@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
@@ -11,6 +12,7 @@
 #include "core/timer.hpp"
 #include "core/units.hpp"
 #include "io/config.hpp"
+#include "io/settings_help.hpp"
 #include "page.hpp"
 #include "session/failure.hpp"
 #include "worlds_page.hpp"
@@ -22,7 +24,9 @@ using Clock = std::chrono::steady_clock;
 // The settings for the map on screen. Throws if they cannot be run.
 lm::Config checked_run_config(const ControlsState& state) {
     lm::Config config = lm::run_config(state.settings, state.map);
-    lm::check_config(config);
+    if (const auto problem = lm::config_problem(config)) {
+        throw std::runtime_error(lm::with_names(*problem));
+    }
     return config;
 }
 
@@ -132,8 +136,8 @@ std::optional<std::string> change_run(ControlsState& state,
     if (state.run.status.playing && state.run.started_with) {
         lm::Config config = *state.run.started_with;
         edit(config);
-        if (auto problem = lm::config_problem(config)) {
-            return problem;
+        if (const auto problem = lm::config_problem(config)) {
+            return lm::with_names(*problem);
         }
         play_with(state, config);
     }

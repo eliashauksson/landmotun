@@ -34,7 +34,8 @@ struct NewMapPage {
     lm::TerrainConfig previewed_terrain;
     std::string preview_problem;  // why the last one could not be made
 
-    // What lm::config_problem last said, and of what: it formats and parses a whole config.
+    // What lm::config_problem last said, with the settings' names, and of what: it formats and
+    // parses a whole config.
     std::optional<lm::Config> asked;
     std::optional<std::string> answer;
 
