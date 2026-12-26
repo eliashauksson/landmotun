@@ -1203,3 +1203,19 @@ This is a frozen record. Entries are not edited later, even when something they 
   - Plan changes while building: small ones, none to a rule (Execute notes).
   - Fixes needed after merge (filled in later):
   - Not checked: a display with a scale other than 1.
+- UI 7 (the page of saved worlds; seventh step of the UI refactor): built 2026-12-25 and 26 on `step/ui7-worlds`, on top of UI 6, not merged. 848 tests (837 before), passing in `debug`, `release` and `tsan`. No config key, snapshot field, simulation code or shader changed.
+  - **Built:** the button at the top right says what the world on screen is called or that it is not saved. It opens a page with a tile for each world in `out/worlds/`, with picture, grid, age and size; the first tile leads to the New map page. A save takes a name from the seed and the age and never writes over a file; Ctrl+S does it without the page. Before a world that is not saved is replaced, by a tile, a path, Browse or "Create", the page asks: "Save first", "Don't save" or "Cancel". Picture, export and the path field stand at the page's foot. The old panel is gone.
+  - **Decided** (user, 2026-12-25): with the draft; nothing new.
+  - **Found:** a world with every river from 1 km² is all blue in a small picture, so the limit grows with the width of the picture's cells (17 to 95 % of the land would be river, now 9 to 1 %). A step can finish without a picture of it, and then a save is one step behind what would be lost.
+  - **Measured:** the first 56 bytes of 200 files are read in 5 ms, so the list is read when the page opens.
+  - **Written:** Codex wrote the README's passages and the interface texts (gpt-6.2-sol, 9,818 tokens). Claude wrote the plan, Conventions, `docs/images/README.md`, corrections to three places of the README, records and commit messages. `worlds.jpg` is new, `new-map.jpg` and `app-3d.jpg` retaken.
+  - **By eye:** Claude looked at the page at 1280 x 800 and 400 x 800, with the question and without, and at the README's pictures. The user has not looked yet.
+  - **Checks:** `--smoke` with 94 checks (85 before) in `debug` and `release`, `--check-shading`; no warnings, no data races; all of it on the final version, from a clean checkout. Broken on purpose: 18 rules in the unit tests, one of which only the memory checker sees, and 32 in the window checks. One was caught only now and then (the width of the world's button); its check waits for the group to stand still now, and all are caught.
+  - **Reviews:** a fresh reader before building. `/simplify` (two readings): 26 points, all but one taken (`STATUS.md`, a save copies every field). `/code-review medium`: one important issue, a save could write over a picture without a world, fixed. Codex (gpt-6.3-astra, 82,110 tokens): 10 points, 3 faults in the program and 3 weak checks fixed, 4 not taken. `reviewer`: 4 points, all taken; it found that the fix after Codex's review had taken the power from the check of "Save first". The fixes after it were tested, not reviewed again. Each is in the plan's Execute notes.
+  - **Size:** 2,284 lines of program code added, 547 removed, 356 lines of tests. No function of the page over 60 lines. `smoke_checks.cpp` is at 603 lines, for UI 8's clean-up.
+  - Models: plan Opus 5.6, executor Opus 5.6/medium, reviewer Opus 5.6/high
+  - Time, estimated / actual: building 55 / 53 min, checks 60 / about 80 min
+  - Review rounds before approval:
+  - Plan changes while building: small ones, none to a rule (Execute notes).
+  - Fixes needed after merge (filled in later):
+  - Not checked: a display with a scale other than 1; a save or a list with worlds of 4096² and more.
