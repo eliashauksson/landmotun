@@ -223,7 +223,7 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
     if (!controls.places.now.contains("page") || controls.screenshot_requested) {
         draw_view(controls, map, terrain, scene, views, viewport);
     }
-    // Before ImGui draws: the picture has no panel.
+    // Before ImGui draws: the picture has none of the controls.
     if (controls.screenshot_requested) {
         save_screenshot(controls, views, viewport);
     }
@@ -298,10 +298,8 @@ int run(const Options& options) {
 
     AppWindow app;
     // --check-shading and --frame-times draw offscreen.
-    if (!open_window(app, options.check_shading || options.frame_times)) {
-        return 1;
-    }
-    if (!check_renderer(options.allow_software_renderer)) {
+    if (!open_window(app, options.check_shading || options.frame_times) ||
+        !check_renderer(options.allow_software_renderer)) {
         return 1;
     }
 

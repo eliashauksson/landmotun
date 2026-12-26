@@ -6,11 +6,8 @@
 #include <string>
 #include <utility>
 
-#include <imgui.h>
-
 #include "controls.hpp"
 #include "core/timer.hpp"
-#include "core/units.hpp"
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
 #include "page.hpp"
@@ -71,7 +68,7 @@ void show_picture(ControlsState& state, lm::MapRenderer& renderer,
     state.run.last = last;
     record_picture(state.run.stats, last);
     if (state.run.status.playing) {
-        state.run.meter.add(Clock::now(), state.map.world.time_s / lm::seconds_per_year);
+        state.run.meter.add(Clock::now(), age_yr(state));
     }
 }
 

@@ -153,7 +153,7 @@ void handle_escape(ControlsState& state) {
         state.pin.reset();
     } else if (page && state.open_panel == Panel::none) {
         if (state.question.waiting) {
-            state.question.waiting.reset();
+            state.question.waiting = nullptr;
         } else {
             show_page(state, Page::none);
         }

@@ -16,7 +16,6 @@
 #include "places.hpp"
 #include "render/map_view.hpp"
 #include "session/legend.hpp"
-#include "session/pace.hpp"
 #include "view_camera.hpp"
 
 namespace {
@@ -136,8 +135,8 @@ void ground_rows(ControlsState& state, lm::MapRenderer& renderer) {
                               choice.colour == renderer.ground_colour())) {
             renderer.set_ground_colour(choice.colour);
         }
-        mark(state.places, (std::string("colours/") + choice.key).c_str());
-        explain("view", choice.key);
+        mark_explained(state.places, (std::string("colours/") + choice.key).c_str(), "view",
+                       choice.key);
         sample(*ImGui::GetWindowDrawList(), choice.colour, at);
         ImGui::SameLine(left + name_at());
         ImGui::TextUnformatted(choice.name);
@@ -164,8 +163,7 @@ void smallest_river_rows(ControlsState& state, lm::MapRenderer& renderer) {
         smallest_m2 > 0.0) {
         renderer.set_river_threshold_m2(lm::two_digits_within(smallest_m2, cell_m2, largest_m2));
     }
-    mark(state.places, "colours/smallest river");
-    explain("view", "rivers");
+    mark_explained(state.places, "colours/smallest river", "view", "rivers");
     const double area_m2 = renderer.river_threshold_m2();
     ImGui::Text("that drain at least %s km²",
                 lm::grouped_text(lm::two_digits(area_m2 / 1e6)).c_str());
@@ -185,8 +183,7 @@ void river_rows(ControlsState& state, lm::MapRenderer& renderer) {
     if (ImGui::Checkbox("Rivers", &rivers)) {
         renderer.set_show_rivers(rivers);
     }
-    mark(state.places, "colours/rivers");
-    explain("view", "rivers");
+    mark_explained(state.places, "colours/rivers", "view", "rivers");
     ImGui::EndDisabled();
     reason(why_not);
     ImGui::BeginDisabled(why_not != nullptr);
@@ -205,8 +202,7 @@ void water_row(ControlsState& state, lm::MapRenderer& renderer, bool flat) {
     if (ImGui::Checkbox("Sea and lakes", &water)) {
         renderer.set_show_water(water);
     }
-    mark(state.places, "colours/water");
-    explain("view", "sea and lakes");
+    mark_explained(state.places, "colours/water", "view", "sea and lakes");
     ImGui::EndDisabled();
     reason(why_not);
 }

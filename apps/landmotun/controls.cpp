@@ -10,12 +10,12 @@
 #include <utility>
 #include <vector>
 
+#include "core/units.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
 #include "io/screenshot.hpp"
 #include "render/gl_context.hpp"
 #include "session/failure.hpp"
-#include "sim/drainage.hpp"
 #include "sim/geology.hpp"
 #include "sim/hillshade.hpp"
 
@@ -121,6 +121,10 @@ void generate_action(ControlsState& state) {
             return std::string("making the new map...");
         },
         true);
+}
+
+double age_yr(const ControlsState& state) {
+    return state.map.world.time_s / lm::seconds_per_year;
 }
 
 bool world_saved(const ControlsState& state) {

@@ -66,8 +66,12 @@ ImVec2 button_size(std::span<const ColouredLine> lines) {
             ImGui::GetFontSize() * static_cast<float>(lines.size()) + 2.0f * pad.y};
 }
 
+float left_of_view(const ControlsState& state) {
+    const std::optional<Box> view = last_box(state.places, "view");
+    return view ? view->min.x - place_gap() : right_edge();
+}
+
 void begin_panel(ControlsState& state, const PanelForm& form) {
-    const float font = ImGui::GetFontSize();
     const ImGuiViewport* window = ImGui::GetMainViewport();
     const char* above = "top";
     const char* below = last_box(state.places, "notice") ? "notice" : "bar";
@@ -77,13 +81,12 @@ void begin_panel(ControlsState& state, const PanelForm& form) {
     }
     const float upper = edge_below(state.places, above);
     const float lower = edge_above(state.places, below);
-    const float room = std::max(lower - upper, least_height * font);
-    const std::optional<Box> view = last_box(state.places, "view");
-    const float right = view ? view->min.x - place_gap() : right_edge();
-    const float width = std::min(form.width * font, right - window->WorkPos.x - place_gap());
+    const float room = std::max(lower - upper, font_sizes(least_height));
+    const float right = left_of_view(state);
+    const float width = std::min(font_sizes(form.width), right - window->WorkPos.x - place_gap());
     ImGui::SetNextWindowPos(ImVec2(right, form.stands ? lower : upper), ImGuiCond_Always,
                             ImVec2(1.0f, form.stands ? 1.0f : 0.0f));
-    const float height = std::min(room, form.height * font);
+    const float height = std::min(room, font_sizes(form.height));
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, height),
                                         ImVec2(width, form.height > 0.0f ? height : room));
     ImGui::Begin(form.name, nullptr, panel_window);
@@ -192,4 +195,9 @@ std::optional<Box> open_panel_box(const ControlsState& state) {
     return state.open_panel == Panel::none
                ? std::nullopt
                : last_box(state.places, panel_name(state.open_panel));
+}
+
+float free_right(const ControlsState& state) {
+    const std::optional<Box> panel = open_panel_box(state);
+    return panel ? panel->min.x - place_gap() : left_of_view(state);
 }

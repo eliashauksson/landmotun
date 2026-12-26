@@ -10,7 +10,6 @@
 #include "controls.hpp"
 #include "core/number_text.hpp"
 #include "help.hpp"
-#include "io/settings_help.hpp"
 #include "places.hpp"
 #include "run_controls.hpp"
 #include "session/process_settings.hpp"
@@ -26,7 +25,7 @@ constexpr float item_gap = 0.35f;
 constexpr float reset_pad = 0.2f;
 
 std::string control_name(const NumberSetting& setting, const char* part = "") {
-    return "processes/" + std::string(setting.section) + "." + std::string(setting.key) + part;
+    return "processes/" + lm::config_key(setting.section, setting.key) + part;
 }
 
 // Why next, in which setting has a new value, is refused, or nothing. With the defaults for all
@@ -70,11 +69,10 @@ std::optional<std::string> take(ControlsState& state, const NumberSetting& setti
 // The number with its slider, if it has one, its unit and "reset", and below it why it is
 // refused.
 void setting_row(ControlsState& state, const NumberSetting& setting, NumberField& field) {
-    const float font = ImGui::GetFontSize();
     NumberRow row{.place = control_name(setting),
                   .shown = lm::shown_value(setting, state.settings),
                   .changed = lm::is_changed(setting, state.settings, state.defaults),
-                  .number_at = ImGui::GetStyle().WindowPadding.x + number_at * font,
+                  .number_at = ImGui::GetStyle().WindowPadding.x + font_sizes(number_at),
                   .number_width = number_width,
                   .setting = &setting};
     if (setting.slider) {
@@ -86,12 +84,12 @@ void setting_row(ControlsState& state, const NumberSetting& setting, NumberField
         return take(state, setting, next);
     });
     if (const std::string unit = lm::unit_text(setting, shown); !unit.empty()) {
-        ImGui::SameLine(0.0f, item_gap * font);
+        ImGui::SameLine(0.0f, font_sizes(item_gap));
         ImGui::TextUnformatted(unit.c_str());
     }
     if (row.changed) {
-        ImGui::SameLine(0.0f, item_gap * font);
-        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, reset_pad * font);
+        ImGui::SameLine(0.0f, font_sizes(item_gap));
+        ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, font_sizes(reset_pad));
         const bool reset = ImGui::Button("reset");
         ImGui::PopStyleVar();
         mark(state.places, control_name(setting, "/reset").c_str());

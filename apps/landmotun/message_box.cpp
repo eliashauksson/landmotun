@@ -39,12 +39,11 @@ void message_box(ControlsState& state) {
     float free_width = window->WorkSize.x;
     if (const std::optional<Box> panel = open_panel_box(state)) {
         const float beside = panel->min.x - window->WorkPos.x;
-        if (beside - 2.0f * place_gap() >= least_beside_panel * ImGui::GetFontSize()) {
+        if (beside - 2.0f * place_gap() >= font_sizes(least_beside_panel)) {
             free_width = beside;
         }
     }
-    const float width =
-        std::min(widest * ImGui::GetFontSize(), free_width - 2.0f * place_gap());
+    const float width = std::min(font_sizes(widest), free_width - 2.0f * place_gap());
     const float middle = window->WorkPos.x + 0.5f * free_width;
     // Where it would cover the notice at the right, as in a narrow window, it stands above it.
     const std::optional<Box> notice = last_box(state.places, "notice");

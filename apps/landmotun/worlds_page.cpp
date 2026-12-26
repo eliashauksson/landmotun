@@ -199,8 +199,7 @@ void new_map_tile(ControlsState& state, float width) {
         y += ImGui::GetTextLineHeight();
     }
     ImGui::EndDisabled();
-    mark(state.places, "worlds/new map");
-    explain("run", "new map");
+    mark_explained(state.places, "worlds/new map", "run", "new map");
     if (pressed) {
         open_new_map(state);
     }
@@ -260,16 +259,12 @@ void save_row(ControlsState& state) {
         page.typed = true;
     }
     ImGui::PopID();
-    mark(state.places, "worlds/name");
-    explain("run", "save");
+    mark_explained(state.places, "worlds/name", "run", "save");
     ImGui::SameLine();
     ImGui::BeginDisabled(state.run.status.busy);
-    ImGui::PushStyleColor(ImGuiCol_Button, play_colour);
-    const bool save = ImGui::Button("Save");
-    ImGui::PopStyleColor();
+    const bool save = button_in(play_colour, "Save");
     ImGui::EndDisabled();
-    mark(state.places, "worlds/save");
-    explain("run", "save");
+    mark_explained(state.places, "worlds/save", "run", "save");
     ImGui::SameLine();
     if (ImGui::GetContentRegionAvail().x < font_sizes(least_note)) {
         ImGui::NewLine();
@@ -296,14 +291,12 @@ void foot(ControlsState& state) {
     if (ImGui::Button(picture)) {
         state.screenshot_requested = true;
     }
-    mark(state.places, "worlds/picture");
-    explain("run", "picture");
+    mark_explained(state.places, "worlds/picture", "run", "picture");
     ImGui::SameLine();
     if (ImGui::Button(heights)) {
         export_action(state);
     }
-    mark(state.places, "worlds/export");
-    explain("run", "export heights");
+    mark_explained(state.places, "worlds/export", "run", "export heights");
     if (one_row) {
         ImGui::SameLine();
     }
@@ -314,16 +307,14 @@ void foot(ControlsState& state) {
     ImGui::BeginDisabled(state.run.status.busy || state.snapshot_path.empty());
     open = ImGui::Button("Open") || open;
     ImGui::EndDisabled();
-    mark(state.places, "worlds/open");
-    explain("run", "open");
+    mark_explained(state.places, "worlds/open", "run", "open");
     ImGui::SameLine();
     ImGui::BeginDisabled(state.run.status.busy);
     if (ImGui::Button("Browse...")) {
         browse_action(state);
     }
     ImGui::EndDisabled();
-    mark(state.places, "worlds/browse");
-    explain("run", "open");
+    mark_explained(state.places, "worlds/browse", "run", "open");
     if (open) {
         load_action(state);
     }
@@ -339,10 +330,6 @@ ColouredLine world_title(const ControlsState& state, float width) {
     const char* not_saved = "not saved";
     const float room = width - ImGui::CalcTextSize((std::string(", ") + not_saved).c_str()).x;
     return {{shortened(seed_text(state), room) + ", ", colour}, {not_saved, changed_colour}};
-}
-
-double age_yr(const ControlsState& state) {
-    return state.map.world.time_s / lm::seconds_per_year;
 }
 
 std::string seed_text(const ControlsState& state) {

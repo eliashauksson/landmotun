@@ -62,11 +62,11 @@ MapData generate_map(const Config& config) {
     return map;
 }
 
-LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settings) {
+LoadedMap load_map(const std::filesystem::path& path, const Config& app_settings) {
     LoadedMap result;
     MapData& next = result.map;
     SnapshotSettings settings;
-    bool forcing_from_panel = false;
+    bool forcing_from_app = false;
     bool no_seed = false;
     {
         // Freed before the water is computed: it holds a second copy of the
@@ -75,17 +75,17 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
         if (const auto problem = grid_problem(snapshot.nx, snapshot.ny)) {
             throw std::runtime_error(path.string() + ": " + *problem);
         }
-        settings = settings_from_snapshot(snapshot, panel_settings);
-        // Only possible with the panel's edges, used when the stored config is
+        settings = settings_from_snapshot(snapshot, app_settings);
+        // Only possible with the app's edges, used when the stored config is
         // not: parse_config accepts no config with all four closed.
         if (settings.config.boundary == BoundaryConfig{}) {
             throw std::runtime_error(path.string() + ": " + settings.note +
                                      ". At least one edge has to let water leave");
         }
         // The fallback is for a version 1 file, which holds no forcing.
-        LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(panel_settings));
+        LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(app_settings));
         next.world = std::move(loaded.world);
-        forcing_from_panel = loaded.forcing_from_fallback;
+        forcing_from_app = loaded.forcing_from_fallback;
         no_seed = loaded.seed_from_fallback;
         next.config_text = std::move(snapshot.config_text);
     }
@@ -100,7 +100,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
                      "\nedges where water leaves: " + open_edges(next.water->boundary) +
                      "\nuplift " + toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
                      toml_float(forcing.rain_m_per_yr) + " m/yr" +
-                     (forcing_from_panel ? " (the saved world has neither value, so both come from "
+                     (forcing_from_app ? " (the saved world has neither value, so both come from "
                                            "the start of the previous world)"
                                          : " (from the saved world)");
     if (next.world.uplift_factor.empty()) {
@@ -117,7 +117,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     return result;
 }
 
-Config run_config(const Config& panel_settings, const MapData& map) {
+Config run_config(const Config& app_settings, const MapData& map) {
     const Field2D<double>& grid = map.world.bedrock;
     // The map's grid and record, as a snapshot of it would head them.
     Snapshot header;
@@ -125,8 +125,8 @@ Config run_config(const Config& panel_settings, const MapData& map) {
     header.ny = grid.ny();
     header.dx_m = grid.dx();
     header.config_text = map.config_text;
-    Config config = panel_settings;
-    config.map = settings_from_snapshot(header, panel_settings).config.map;
+    Config config = app_settings;
+    config.map = settings_from_snapshot(header, app_settings).config.map;
     config.boundary = map.water->boundary;
     return config;
 }

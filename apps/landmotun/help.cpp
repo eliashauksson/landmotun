@@ -37,10 +37,6 @@ bool is_config_key(const lm::SettingHelp& entry) {
     return !std::holds_alternative<std::monostate>(entry.allowed);
 }
 
-std::string config_key(const lm::SettingHelp& entry) {
-    return std::string(entry.section) + "." + std::string(entry.key);
-}
-
 // Its number on screen, or nullptr if it is none.
 const lm::NumberSetting* number_of(const lm::SettingHelp& entry) {
     for (const std::span<const lm::NumberSetting> settings :
@@ -88,7 +84,7 @@ bool matches(const Found& found, const char* topic, std::string_view searched) {
     const lm::SettingHelp& entry = *found.entry;
     return has(lm::shown_name(entry), searched) || has(entry.text, searched) ||
            has(entry.more, searched) || has(topic, searched) || has(found.group(), searched) ||
-           (is_config_key(entry) && has(config_key(entry), searched));
+           (is_config_key(entry) && has(lm::config_key(entry.section, entry.key), searched));
 }
 
 // A topic's line. Returns whether the topic is open.
@@ -136,7 +132,7 @@ void show_entry(HelpState& help, const Found& found) {
         text(entry.more);
     }
     if (is_config_key(entry)) {
-        soft_text(config_key(entry));
+        soft_text(lm::config_key(entry.section, entry.key));
     }
     ImGui::Spacing();
     help.shown.push_back(&entry);
@@ -174,9 +170,11 @@ bool settings_topic(ControlsState& state, std::size_t topic) {
     const char* title = topic_titles.at(topic);
     std::vector<Found> found;
     for (const lm::SettingHelp& entry : lm::settings_help()) {
+        if (static_cast<std::size_t>(entry.topic) != topic) {
+            continue;
+        }
         const Found one{&entry, number_of(entry)};
-        if (static_cast<std::size_t>(entry.topic) == topic &&
-            matches(one, title, help.searched)) {
+        if (matches(one, title, help.searched)) {
             found.push_back(one);
         }
     }
@@ -201,7 +199,7 @@ void explain_entry(std::string_view section, std::string_view key,
     if (const lm::SettingHelp* entry = lm::find_setting_help(section, key)) {
         name_line(*entry, on_screen);
         if (is_config_key(*entry)) {
-            soft_text(config_key(*entry));
+            soft_text(lm::config_key(section, key));
         }
         text(entry->text);
         if (!entry->shortcut.empty()) {
@@ -228,6 +226,12 @@ void explain(std::string_view section, std::string_view key) {
 
 void explain(const lm::NumberSetting& setting) {
     explain_entry(setting.section, setting.key, &setting);
+}
+
+void mark_explained(Places& places, const char* place, std::string_view section,
+                    std::string_view key) {
+    mark(places, place);
+    explain(section, key);
 }
 
 void help_panel(ControlsState& state) {

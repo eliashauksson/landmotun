@@ -4,14 +4,13 @@
 #pragma once
 
 #include <functional>
-#include <optional>
 #include <string>
 
 struct ControlsState;
 
 struct Question {
     // What to do once the run has settled and, if the world would be lost, the user has said so.
-    std::optional<std::function<void()>> waiting;
+    std::function<void()> waiting;
     std::string text;  // as ask_box drew it last
 };
 

@@ -15,7 +15,6 @@
 
 #include "controls.hpp"
 #include "core/number_text.hpp"
-#include "core/units.hpp"
 #include "help.hpp"
 #include "io/config.hpp"
 #include "io/settings_help.hpp"
@@ -58,7 +57,7 @@ constexpr const char* edge_text(lm::EdgeKind kind) {
 
 template <typename Setting>
 std::string field_name(const Setting& setting) {
-    return std::string(setting.section) + "." + std::string(setting.key);
+    return lm::config_key(setting.section, setting.key);
 }
 
 const WholeSetting& whole(std::string_view key) {
@@ -144,8 +143,7 @@ void seed_row(ControlsState& state) {
             std::uniform_int_distribution<std::uint64_t>(1, largest_new_seed)(source);
         page.fields.erase(field_name(seed));
     }
-    mark(state.places, "page/new seed");
-    explain("run", "new seed");
+    mark_explained(state.places, "page/new seed", "run", "new seed");
     number_problem(state.places, page.fields[field_name(seed)], "page/" + field_name(seed));
 }
 
@@ -168,8 +166,7 @@ void cells_row(ControlsState& state) {
             page.fields.erase(field_name(whole("nx")));
             page.fields.erase(field_name(whole("ny")));
         }
-        mark(state.places, ("page/cells/" + label).c_str());
-        explain("run", "cells");
+        mark_explained(state.places, ("page/cells/" + label).c_str(), "run", "cells");
         ImGui::SameLine(0.0f, 1.0f);
     }
     ImGui::NewLine();
@@ -237,8 +234,7 @@ void more_button(ControlsState& state) {
         page.more = !page.more;
     }
     ImGui::EndDisabled();
-    mark(state.places, "page/more");
-    explain("run", "more settings");
+    mark_explained(state.places, "page/more", "run", "more settings");
 }
 
 void settings(ControlsState& state, ImVec2 size) {
@@ -284,15 +280,13 @@ void edge_button(ControlsState& state, const lm::EdgeSetting& edge, ImVec2 at, I
     lm::EdgeKind& kind = state.new_map.config.boundary.*edge.edge;
     const std::string key(edge.key);
     ImGui::SetCursorScreenPos(at);
-    ImGui::PushStyleColor(ImGuiCol_Button, kind == lm::EdgeKind::closed
-                                               ? closed_colour
-                                               : ImGui::GetStyleColorVec4(ImGuiCol_Button));
-    if (ImGui::Button((std::string(edge_text(kind)) + "###" + key).c_str(), size)) {
+    const ImVec4 colour = kind == lm::EdgeKind::closed
+                              ? closed_colour
+                              : ImGui::GetStyleColorVec4(ImGuiCol_Button);
+    if (button_in(colour, (std::string(edge_text(kind)) + "###" + key).c_str(), size)) {
         kind = kind == lm::EdgeKind::outlet ? lm::EdgeKind::closed : lm::EdgeKind::outlet;
     }
-    ImGui::PopStyleColor();
-    mark(state.places, ("page/edge/" + key).c_str());
-    explain("boundary", key);
+    mark_explained(state.places, ("page/edge/" + key).c_str(), "boundary", key);
 }
 
 void centred_text(const std::string& text, float middle, float y) {
@@ -354,14 +348,13 @@ void header(ControlsState& state) {
     begin_page("New map");
     at_right_end(small_button_width(defaults) + ImGui::GetStyle().ItemSpacing.x +
                  small_button_width("x"));
-    ImGui::BeginDisabled(state.question.waiting.has_value());
+    ImGui::BeginDisabled(state.question.waiting != nullptr);
     if (ImGui::Button(defaults)) {
         page.config = lm::with_new_map(page.config, state.defaults);
         page.fields.clear();  // with what was refused
     }
     ImGui::EndDisabled();
-    mark(state.places, "page/defaults");
-    explain("run", "default values");
+    mark_explained(state.places, "page/defaults", "run", "default values");
     ImGui::SameLine();
     end_page_header(state, "x");
 }
@@ -432,7 +425,7 @@ void foot(ControlsState& state) {
                           small_button_width("Create");
     const float text_width =
         ImGui::GetContentRegionAvail().x - buttons - 2.0f * style.ItemSpacing.x;
-    const bool asks = state.question.waiting.has_value();
+    const bool asks = state.question.waiting != nullptr;
     const float text_height =
         asks ? ask_height(state, text_width)
              : ImGui::CalcTextSize(text.text.c_str(), nullptr, false, text_width).y;
@@ -451,16 +444,12 @@ void foot(ControlsState& state) {
     if (ImGui::Button("Back")) {
         show_page(state, Page::none);
     }
-    mark(state.places, "page/back");
-    explain("run", "back");
+    mark_explained(state.places, "page/back", "run", "back");
     ImGui::SameLine();
     ImGui::BeginDisabled(!page.can_create);
-    ImGui::PushStyleColor(ImGuiCol_Button, play_colour);
-    const bool pressed = ImGui::Button("Create");
-    ImGui::PopStyleColor();
+    const bool pressed = button_in(play_colour, "Create");
     ImGui::EndDisabled();
-    mark(state.places, "page/create");
-    explain("run", "create");
+    mark_explained(state.places, "page/create", "run", "create");
     end_page(state);
     if (pressed) {
         create(state);
@@ -493,7 +482,7 @@ void new_map_page(ControlsState& state, Pictures& pictures) {
         preview_size.x -= settings_size.x + place_gap();
     }
     // What the question is about stays as it was asked for.
-    ImGui::BeginDisabled(state.question.waiting.has_value());
+    ImGui::BeginDisabled(state.question.waiting != nullptr);
     ImGui::SetCursorPos(settings_at);
     settings(state, settings_size);
     update_preview(state.new_map, pictures);

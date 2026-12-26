@@ -109,7 +109,7 @@ struct Picture {
 struct NewMap {
     MapData map;
     World world;  // a copy of map.world, to hand back with adopt
-    std::optional<Config> settings;  // after load: what the panel should show
+    std::optional<Config> settings;  // after load: what the app should show
     std::optional<std::filesystem::path> path;  // after load: the file
     std::string message;             // the outcome, for the user
 };
@@ -167,7 +167,7 @@ public:
     // Stops the run and makes a new map; see NEW MAPS. Ignored while busy.
     // config must pass check_config.
     void generate(Config config);
-    void load(std::filesystem::path path, Config panel_settings);
+    void load(std::filesystem::path path, Config app_settings);
 
     // Takes whatever the worker has made since the last call.
     SimUpdate poll();

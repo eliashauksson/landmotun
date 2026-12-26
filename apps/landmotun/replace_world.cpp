@@ -23,8 +23,7 @@ constexpr std::array answers{Answer{"Save first", "worlds/save first"},
                              Answer{"Cancel", "worlds/cancel"}};
 
 void go_on(ControlsState& state) {
-    const std::function<void()> with = std::move(*state.question.waiting);
-    state.question.waiting.reset();
+    const std::function<void()> with = std::exchange(state.question.waiting, nullptr);
     with();
 }
 
@@ -97,6 +96,6 @@ void ask_box(ControlsState& state, float width) {
     } else if (save_first) {
         save_world(state);  // go_on_when_settled goes on if nothing would be lost any more
     } else if (cancel) {
-        state.question.waiting.reset();
+        state.question.waiting = nullptr;
     }
 }

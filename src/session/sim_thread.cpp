@@ -114,10 +114,10 @@ void SimThread::generate(Config config) {
                }});
 }
 
-void SimThread::load(std::filesystem::path path, Config panel_settings) {
+void SimThread::load(std::filesystem::path path, Config app_settings) {
     start_job({"Opening the saved world",
-               [path = std::move(path), panel = std::move(panel_settings)] {
-                   LoadedMap loaded = load_map(path, panel);
+               [path = std::move(path), settings = std::move(app_settings)] {
+                   LoadedMap loaded = load_map(path, settings);
                    NewMap made;
                    made.map = std::move(loaded.map);
                    made.settings = std::move(loaded.settings);

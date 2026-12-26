@@ -10,6 +10,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <imgui.h>
 
@@ -21,6 +22,13 @@ constexpr ImVec4 rgb(int r, int g, int b, float alpha = 1.0f) {
 inline constexpr ImVec4 play_colour = rgb(47, 113, 70);
 inline constexpr ImVec4 changed_colour = rgb(255, 210, 100);  // of a value that is not the usual one
 inline constexpr ImVec4 group_colour = rgb(143, 193, 245);    // of the title of some settings
+inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};  // of what reports something wrong
+
+struct ColouredText {
+    std::string text;
+    ImVec4 colour;
+};
+using ColouredLine = std::vector<ColouredText>;
 
 // A window that stays where it is put and sizes itself to its content.
 inline constexpr ImGuiWindowFlags fixed_window =
@@ -34,7 +42,7 @@ struct Box {
 };
 
 // Where groups ("bar", "message", "notice") and controls ("bar/play") were drawn, by name.
-// Neighbours are placed by last; --smoke clicks by it.
+// Neighbours are placed by last; --smoke clicks a control where both agree.
 struct Places {
     std::map<std::string, Box, std::less<>> last;  // the whole frame before
     std::map<std::string, Box, std::less<>> now;
@@ -75,8 +83,9 @@ float small_button_width(const char* label);
 // Goes on in the last item's line, for an item of this width at the line's right end, or beside
 // the last one if there is no more room.
 void at_right_end(float width);
-// A button that is lit while it stands for what is chosen or open. Returns whether it was
-// pressed.
+// A button of this colour, and one that is lit while it stands for what is chosen or open.
+// Both return whether they were pressed.
+bool button_in(ImVec4 colour, const char* label, ImVec2 size = {});
 bool lit_button(const char* label, bool lit, ImVec2 size);
 
 // A list that looks like a button of this width and shows this text. True while it is open;

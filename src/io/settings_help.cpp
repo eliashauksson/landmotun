@@ -530,6 +530,10 @@ std::span<const SettingHelp> settings_help() {
     return table;
 }
 
+std::string config_key(std::string_view section, std::string_view key) {
+    return std::string(section) + "." + std::string(key);
+}
+
 const SettingHelp* find_setting_help(std::string_view section, std::string_view key) {
     for (const SettingHelp& entry : table) {
         if (entry.section == section && entry.key == key) {

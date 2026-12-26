@@ -37,8 +37,7 @@ void heights_rows(Places& places, double& exaggeration) {
     ImGui::SliderScalar("##heights", ImGuiDataType_Double, &exaggeration, &min_exaggeration,
                         &max_exaggeration, "%.1fx",
                         ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp);
-    mark(places, "look/heights");
-    explain("view", "vertical exaggeration");
+    mark_explained(places, "look/heights", "view", "vertical exaggeration");
     exaggeration = std::round(exaggeration * 10.0) / 10.0;
 }
 
@@ -51,8 +50,7 @@ void river_width_rows(Places& places, lm::Look& look) {
         if (lit_button(label, look == value, half)) {
             look = value;
         }
-        mark(places, place);
-        explain("view", "look");
+        mark_explained(places, place, "view", "look");
     };
     choice("true", "look/true width", lm::Look::accurate);
     ImGui::SameLine(0.0f, between);
@@ -63,13 +61,11 @@ void detail_rows(ControlsState& state, ViewState& views) {
     if (bool detail = views.detail; ImGui::Checkbox("Detail between cells", &detail)) {
         switch_detail(views, state, detail);
     }
-    mark(state.places, "look/detail");
-    explain("view", "detail");
-    ImGui::PushTextWrapPos(0.0f);  // at the window's edge
-    ImGui::TextDisabled("Up close, the app adds made-up ground details smaller than %s m between "
-                        "cells. Turn this off for the fastest play.",
-                        lm::number_text(state.map.elevation.dx()).c_str());
-    ImGui::PopTextWrapPos();
+    mark_explained(state.places, "look/detail", "view", "detail");
+    wrapped_text("Up close, the app adds made-up ground details smaller than " +
+                     lm::number_text(state.map.elevation.dx()) +
+                     " m between cells. Turn this off for the fastest play.",
+                 0.0f, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
 }
 
 // Without a window, behind all of them, with a dark edge that keeps it readable on any ground.

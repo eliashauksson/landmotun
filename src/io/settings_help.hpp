@@ -47,11 +47,11 @@ enum class HelpTopic { running, looking, processes, new_map, worlds };
 struct SettingHelp {
     // A config table, or "view" or "run" for the app's own controls.
     std::string_view section;
-    std::string_view key;   // the TOML key, or the control's label in the panel
+    std::string_view key;   // the TOML key, or what the control is called
     std::string_view unit;  // empty if it has none
     AllowedValues allowed;
     HelpTopic topic;
-    std::string_view name;           // on screen; empty for a control whose key says it
+    std::string_view name;           // on screen; empty if the key says it
     std::string_view text;           // at the mouse and in the panel: at most 150 characters
     std::string_view more = {};      // what else there is to know, in the panel only
     std::string_view shortcut = {};  // the key that does the same, one of key_help's
@@ -61,6 +61,9 @@ struct SettingHelp {
 // order of their tables (session/process_settings.hpp, session/new_map_settings.hpp), and what
 // is in neither before them.
 std::span<const SettingHelp> settings_help();
+
+// "erosion.k"
+std::string config_key(std::string_view section, std::string_view key);
 
 // The entry for a section and key, or nullptr.
 const SettingHelp* find_setting_help(std::string_view section, std::string_view key);

@@ -1426,7 +1426,7 @@ PLAN.md §4 covers these:
 - **M7b:** glaciers.
 - **M8 and later.**
 
-**UI refactor, eight steps UI 1 to UI 8** (asked for by the user on 2026-12-20, drafted and approved 2026-12-25): the app's one long panel is taken apart into a bar with the time controls, groups with fixed places over the land, and pages of their own for a new map and the saved worlds. The draft with the 13 decisions behind it is `docs/plans/ui-refactor-draft.md`, its mockups are in `docs/plans/ui/`; each step has a plan of its own (`ui1-plan.md` and so on). It changes neither the simulation nor `lmcli`, and runs beside the large-scale work. M5 comes after UI 8: its play, pause and speed are UI 1, and its brushes need the places.
+**UI refactor, eight steps UI 1 to UI 8** (asked for by the user on 2026-12-20, drafted and approved 2026-12-25): the app's one long panel is taken apart into a bar with the time controls, groups with fixed places over the land, and pages of their own for a new map and the saved worlds. The draft with the 13 decisions behind it is `docs/plans/ui-refactor-draft.md`, its mockups are in `docs/plans/ui/`; each step has a plan of its own (`ui1-plan.md` and so on). It changes neither the simulation nor `lmcli`, and runs beside the large-scale work. All eight steps are built (2026-12-25 and 26); the draft's last part says what came out differently. M5 comes after UI 8: its play, pause and speed are UI 1, and its brushes need the places.
 
 Later sediment work with no step yet: depth-dependent marine diffusion, sea level change, and sinking under a delta's weight. Rivers that widen their valleys, floor them with gravel and go on building plains are M4e. Waves are M10.
 

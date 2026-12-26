@@ -1,12 +1,6 @@
-// The app's state and what its buttons do. What colours the ground, the rivers and the water are
-// chosen at the top left (colours.hpp). Play, step and the clock are in the bar (bar.hpp),
-// outcomes in the message above it (message_box.hpp), and the processes, uplift and rain, the
-// 3D look and the help in panels at the right (panels.hpp), beside the buttons that turn the
-// view (view_group.hpp). A new map is made on a page of its own (new_map_page.hpp), and worlds
-// are saved, opened and exported on another (worlds_page.hpp). A click on the ground pins a card
-// there (probe_card.hpp), and F3 shows the technical numbers (numbers.hpp). The terrain, water and
-// file work is done by the same lm_sim and lm_io functions that lmcli calls, through lm_session
-// where it runs on the worker thread.
+// The app's state and what its buttons do. Which control is in which file is said at the top of
+// main.cpp. The terrain, water and file work is done by the same lm_sim and lm_io functions that
+// lmcli calls, through lm_session where it runs on the worker thread.
 #pragma once
 
 #include <chrono>
@@ -41,9 +35,6 @@
 #include "view_camera.hpp"
 #include "worlds_page.hpp"
 
-// Of text that reports something wrong.
-inline constexpr ImVec4 error_colour{1.0f, 0.45f, 0.40f, 1.0f};
-
 struct ControlsState {
     // What the panel "Processes" shows and edits, the bar's step size, and what the last map was
     // made from, which the New map page begins with.
@@ -76,7 +67,7 @@ struct ControlsState {
     std::optional<std::int64_t> saved_at_steps;
     std::string status;  // outcome of the last action, shown by message_box
     bool status_is_error = false;
-    bool status_is_work = false;  // it says what is under way: "generating..."
+    bool status_is_work = false;  // it says what is under way: "making the new map..."
     std::chrono::steady_clock::time_point status_since;  // when it was set
     // The last three outcomes, the newest at the back; without those that say what is under way.
     std::deque<std::string> messages;
@@ -125,6 +116,7 @@ void run_action(ControlsState& state, const char* name,
 // state.settings ("Create" on the New map page calls it). It and a load are handed to the worker
 // (apply_sim_update shows what they make). The buttons and `landmotun --smoke` both call these.
 void generate_action(ControlsState& state);
+double age_yr(const ControlsState& state);  // of the world on screen
 // Whether the last save has the world as it is now, or it was loaded and not stepped since.
 bool world_saved(const ControlsState& state);
 // Whether the world on screen is neither saved nor to be had again from its settings, as one

@@ -12,7 +12,6 @@
 #include "controls.hpp"
 #include "core/config.hpp"
 #include "core/number_text.hpp"
-#include "core/units.hpp"
 #include "forcing_panel.hpp"
 #include "help.hpp"
 #include "places.hpp"
@@ -54,16 +53,11 @@ std::string clock_note(const RunState& run) {
 void play_button(ControlsState& state) {
     const bool playing = state.run.status.playing;
     // As wide as the wider word, so that nothing beside it moves.
-    const float width =
-        std::max(ImGui::CalcTextSize("Play").x, ImGui::CalcTextSize("Pause").x) +
-        2.0f * ImGui::GetStyle().FramePadding.x;
-    ImGui::PushStyleColor(ImGuiCol_Button, play_colour);
-    if (ImGui::Button(playing ? "Pause###play" : "Play###play", ImVec2(width, 0.0f))) {
+    const float width = std::max(small_button_width("Play"), small_button_width("Pause"));
+    if (button_in(play_colour, playing ? "Pause###play" : "Play###play", ImVec2(width, 0.0f))) {
         toggle_run(state);
     }
-    ImGui::PopStyleColor();
-    mark(state.places, "bar/play");
-    explain("run", "play");
+    mark_explained(state.places, "bar/play", "run", "play");
 }
 
 // The height of the clock's two lines.
@@ -77,8 +71,7 @@ void clock(const ControlsState& state) {
     const float left = ImGui::GetCursorPosX();
     ImGui::BeginGroup();
     ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * clock_size);
-    ImGui::TextUnformatted(
-        (lm::grouped_text(state.map.world.time_s / lm::seconds_per_year) + " yr").c_str());
+    ImGui::TextUnformatted((lm::grouped_text(age_yr(state)) + " yr").c_str());
     ImGui::PopFont();
     ImGui::TextDisabled("%s", clock_note(state.run).c_str());
     ImGui::EndGroup();
@@ -93,8 +86,7 @@ void pace_buttons(ControlsState& state) {
     if (ImGui::Button("-##pace")) {
         set_pace(state, lm::slower_pace(pace));
     }
-    mark(state.places, "bar/slower");
-    explain("run", "pace");
+    mark_explained(state.places, "bar/slower", "run", "pace");
     ImGui::SameLine(0.0f, 1.0f);
     if (begin_list("##paces", lm::pace_text(pace), font_sizes(pace_width))) {
         for (const double choice : lm::paces_yr_per_s) {
@@ -105,14 +97,12 @@ void pace_buttons(ControlsState& state) {
         }
         ImGui::EndCombo();
     }
-    mark(state.places, "bar/pace");
-    explain("run", "pace");
+    mark_explained(state.places, "bar/pace", "run", "pace");
     ImGui::SameLine(0.0f, 1.0f);
     if (ImGui::Button("+##pace")) {
         set_pace(state, lm::faster_pace(pace));
     }
-    mark(state.places, "bar/faster");
-    explain("run", "pace");
+    mark_explained(state.places, "bar/faster", "run", "pace");
 }
 
 // The list's last entry, which opens a field to type in.
@@ -182,8 +172,7 @@ void step_size_list(ControlsState& state) {
                                    lm::step_sizes_yr.end());
         ImGui::EndCombo();
     }
-    mark(state.places, "bar/step size");
-    explain("run", "step size");
+    mark_explained(state.places, "bar/step size", "run", "step size");
 }
 
 }  // namespace
@@ -229,8 +218,7 @@ void bar(ControlsState& state) {
         step_action(state);
     }
     ImGui::EndDisabled();
-    mark(state.places, "bar/step");
-    explain("run", "step");
+    mark_explained(state.places, "bar/step", "run", "step");
     ImGui::SameLine();
     play_button(state);
     ImGui::SameLine(0.0f, font_sizes(group_space));

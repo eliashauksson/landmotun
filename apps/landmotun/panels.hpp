@@ -7,8 +7,6 @@
 
 #include <optional>
 #include <span>
-#include <string>
-#include <vector>
 
 #include <imgui.h>
 
@@ -44,12 +42,9 @@ void show_wanted_help(ControlsState& state);
 
 // Where the open panel was drawn in the last frame; nothing if there was none.
 std::optional<Box> open_panel_box(const ControlsState& state);
-
-struct ColouredText {
-    std::string text;
-    ImVec4 colour;
-};
-using ColouredLine = std::vector<ColouredText>;
+// What stands over the land ends here at the right: place_gap() left of the open panel, or of the
+// view group if none is open.
+float free_right(const ControlsState& state);
 
 // A button that opens and closes a panel, lit while that is open, with text of several colours,
 // text_size times the font's. In the middle of its line, also if it is taller than the others.

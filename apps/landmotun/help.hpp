@@ -11,6 +11,7 @@
 #include <imgui.h>
 
 #include "io/settings_help.hpp"
+#include "places.hpp"
 #include "session/number_settings.hpp"
 
 struct ControlsState;
@@ -32,6 +33,9 @@ std::string name_on_screen(std::string_view section, std::string_view key);
 void explain(std::string_view section, std::string_view key);
 // The same for a number, with the unit and the range that it has on screen.
 void explain(const lm::NumberSetting& setting);
+// mark (places.hpp) and explain, for a control of its own.
+void mark_explained(Places& places, const char* place, std::string_view section,
+                    std::string_view key);
 
 // The content of the panel "Help" (panels.hpp): a search, the keys and the topics, each with a
 // line that opens and closes it, recorded as "help/<topic>". While something is searched, the

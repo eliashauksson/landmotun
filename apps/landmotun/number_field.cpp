@@ -6,7 +6,6 @@
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
-#include "controls.hpp"
 #include "core/number_text.hpp"
 #include "help.hpp"
 #include "places.hpp"
@@ -35,9 +34,8 @@ std::optional<std::string> text_field(NumberField& field, const std::string& sho
     } else if (changed) {
         ImGui::PushStyleColor(ImGuiCol_Text, changed_colour);
     }
-    const float font = ImGui::GetFontSize();
-    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, text_pad * font);
-    ImGui::SetNextItemWidth(width * font);
+    ImGui::PushStyleVarX(ImGuiStyleVar_FramePadding, font_sizes(text_pad));
+    ImGui::SetNextItemWidth(font_sizes(width));
     ImGui::InputText("##number", &field.typed, ImGuiInputTextFlags_AutoSelectAll);
     ImGui::PopStyleVar();
     if (refused || changed) {
@@ -57,7 +55,7 @@ std::optional<std::string> text_field(NumberField& field, const std::string& sho
 // The slider's place, once, when it is let go somewhere else. Until then it is in field.held.
 std::optional<float> draw_slider(NumberField& field, const NumberSlider& slider, double shown) {
     float place = field.held.value_or(slider.place_of(shown));
-    ImGui::SetNextItemWidth(slider.width * ImGui::GetFontSize());
+    ImGui::SetNextItemWidth(font_sizes(slider.width));
     bool moved = false;
     if (slider.stops) {
         int stop = static_cast<int>(place);

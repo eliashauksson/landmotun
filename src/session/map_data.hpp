@@ -26,13 +26,13 @@ struct MapData {
     // The record of how the world was made, written by Save and Export: the
     // resolved config from Generate, the text stored in a loaded snapshot, or,
     // once the world has been stepped, the run's config (run_config). Not the
-    // panel's settings, which may have been edited since.
+    // app's settings, which may have been edited since.
     std::string config_text;
     // The water of elevation, shared with whoever else needs it and never
     // changed; set in every map that has been made. Its edges (water->boundary)
     // are those of the config the map was generated from, or, after Load, of
-    // the settings the snapshot gave: like config_text, not changed by editing
-    // the panel. Its rain is world.forcing's. Of its routing only receiver,
+    // the settings the snapshot gave: like config_text, not changed with the
+    // app's settings. Its rain is world.forcing's. Of its routing only receiver,
     // stack, stack_cuts and max_lift_m are kept: the rest was only needed to
     // make them.
     std::shared_ptr<const GroundWater> water;
@@ -61,22 +61,22 @@ MapData generate_map(const Config& config);
 
 struct LoadedMap {
     MapData map;
-    Config settings;      // what the panel should now show
+    Config settings;      // what the app should now show
     std::string message;  // what was loaded, and what to know about it
 };
 
-// The map of a snapshot file, with its water computed. panel_settings fill in
+// The map of a snapshot file, with its water computed. app_settings fill in
 // what the snapshot's stored config cannot give (lm::settings_from_snapshot),
 // and its forcing if the file holds none. Throws, among others, SnapshotError,
 // and std::runtime_error for a grid outside 2..16384 cells per side or settings
 // without an outlet edge.
-LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settings);
+LoadedMap load_map(const std::filesystem::path& path, const Config& app_settings);
 
-// The config of a run on this map: the panel's settings, with [map] and
+// The config of a run on this map: the app's settings, with [map] and
 // [boundary] replaced by the map's, so that `lmcli run --from` accepts a
 // snapshot saved during the run. [map] is the one lm::settings_from_snapshot
 // would give for the map's grid and config text. The result is not checked:
-// [time], [erosion], [valley_floors], [hillslope] and [delta] are still the panel's.
-Config run_config(const Config& panel_settings, const MapData& map);
+// its other tables are the app's.
+Config run_config(const Config& app_settings, const MapData& map);
 
 }  // namespace lm

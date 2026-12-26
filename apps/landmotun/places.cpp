@@ -122,15 +122,16 @@ void at_right_end(float width) {
                          std::max(ImGui::GetContentRegionAvail().x - width, 0.0f));
 }
 
-bool lit_button(const char* label, bool lit, ImVec2 size) {
-    if (lit) {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    }
+bool button_in(ImVec4 colour, const char* label, ImVec2 size) {
+    ImGui::PushStyleColor(ImGuiCol_Button, colour);
     const bool pressed = ImGui::Button(label, size);
-    if (lit) {
-        ImGui::PopStyleColor();
-    }
+    ImGui::PopStyleColor();
     return pressed;
+}
+
+bool lit_button(const char* label, bool lit, ImVec2 size) {
+    return button_in(ImGui::GetStyleColorVec4(lit ? ImGuiCol_ButtonActive : ImGuiCol_Button),
+                     label, size);
 }
 
 bool begin_list(const char* id, const std::string& shown, float width) {

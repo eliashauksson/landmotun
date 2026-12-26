@@ -26,6 +26,3 @@ void probe_card(ControlsState& state, const ViewState& views, const lm::MapRende
                 const FrameSize& frame);
 
 float least_card_width();
-// Where the free part of the window ends at the right, left of the view group and the open
-// panel.
-float free_right(const ControlsState& state);

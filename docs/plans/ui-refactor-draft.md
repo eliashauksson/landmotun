@@ -104,6 +104,18 @@ UI 1 starts from `main` once S58 is merged. S59 and the ground that sinks don't 
 
 Nothing is built for these now; the arrangement only leaves them a place. Brushes (M5) and water by hand (M8) at the left edge. "Fly" (S49c) as a third view in the group at the right. Sinking ground, sea level and climate (M6) under Processes. Seasons (M7) and live time (M8) as more lines in the list of paces.
 
+## What came out differently
+
+Written at the end of UI 8, 2026-12-26. The 13 decisions are built as they stand above; the details are in the Execute notes of each step's plan.
+
+- **UI 4 became two steps** when the user asked for the colours in 3D.
+- **Changes of uplift and rain** play on without a restart; process values and the step size start the run again with the config it was started with and the one change in it, so that no other setting gets into the run's record.
+- **The natural 3D view is the same bit for bit**, but hard rock's edge needed a second round of UI 4a's plan.
+- **The New map page's preview** is the map's formula at some of its cells, not a small map: wide cells would lose the narrow hills. A map can pass every check of its settings and still not be possible, which the page now says.
+- **The page of worlds** asks in one place for tiles, paths, Browse and Create. Closing the app with a world that is not saved doesn't ask; nobody had decided that it should.
+- **The last "(?)" marks** went with UI 6. `lmcli` was not touched, so its messages still name config keys, while the app shows the settings' names.
+- **Size and time.** 350 to 550 lines a step were estimated, without tests. It was up to 2,300, about a third of it the scripted window checks. The time was right: about 2 to 3 hours a step, the waits for other work on the same computer not counted.
+
 ## Follow-ups that are no part of this
 
 For `STATUS.md`, Open questions, when UI 1's records are written:

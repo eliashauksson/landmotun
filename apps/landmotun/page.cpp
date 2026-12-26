@@ -16,7 +16,7 @@ constexpr ImVec4 page_colour = rgb(23, 28, 35);
 
 void show_page(ControlsState& state, Page page) {
     state.open_page = page;
-    state.question.waiting.reset();
+    state.question.waiting = nullptr;
     if (page != Page::none) {
         pause_run(state);
         state.open_panel = Panel::none;
@@ -43,8 +43,7 @@ void end_page_header(ControlsState& state, const char* close) {
     if (ImGui::Button(close)) {
         show_page(state, Page::none);
     }
-    mark(state.places, "page/close");
-    explain("run", "back");
+    mark_explained(state.places, "page/close", "run", "back");
     ImGui::EndGroup();
     mark(state.places, "page/header");
     ImGui::Separator();

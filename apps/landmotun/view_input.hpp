@@ -59,8 +59,8 @@ std::optional<lm::vec2> mouse_pixel(const FrameSize& frame);
 void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 
 // The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the
-// controls), Esc (closes one thing), V (2D/3D), N (north up), Home (whole map), F12 (screenshot),
-// F1 (settings help), F3 (the numbers) and Ctrl+S (saves the world). On a page only Esc and F1, and
+// controls), Esc (closes one thing), V (2D/3D), N (north up), Home (whole map), F12 (picture),
+// F1 (help), F3 (the numbers) and Ctrl+S (saves the world). On a page only Esc and F1, and
 // on that of worlds also F12 and Ctrl+S. typed: the characters of note_typed_key since the last
 // frame, in their order.
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,

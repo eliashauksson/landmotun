@@ -118,13 +118,6 @@ ImVec2 card_corner(const Places& places, const PinPlace& pin, const Box& room,
 
 float least_card_width() { return font_sizes(least_width); }
 
-float free_right(const ControlsState& state) {
-    // The open panel stands left of the view group.
-    const std::optional<Box> panel = open_panel_box(state);
-    const std::optional<Box> beside = panel ? panel : last_box(state.places, "view");
-    return beside ? beside->min.x - place_gap() : right_edge();
-}
-
 void probe_card(ControlsState& state, const ViewState& views, const lm::MapRenderer& renderer,
                 const FrameSize& frame) {
     if (!state.pin || state.hidden) {
@@ -154,8 +147,7 @@ void probe_card(ControlsState& state, const ViewState& views, const lm::MapRende
     if (ImGui::Button("copy exact values")) {
         ImGui::SetClipboardText(lm::exact_values(state.map, state.pin->cell).c_str());
     }
-    mark(state.places, "card/copy");
-    explain("view", "copy exact values");
+    mark_explained(state.places, "card/copy", "view", "copy exact values");
     end_place(state.places, "card");
     state.card_shown = card;
     if (close) {

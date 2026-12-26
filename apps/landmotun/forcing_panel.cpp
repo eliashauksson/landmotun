@@ -100,16 +100,13 @@ void rate_rows(ControlsState& state, const Rate& rate, NumberField& field) {
     const float top = ImGui::GetCursorPosY();
     const ImVec2 room(0.0f, ImGui::CalcTextSize(rate.text, nullptr, false,
                                                 ImGui::GetContentRegionAvail().x).y);
-    ImGui::PushTextWrapPos(0.0f);  // at the window's edge
     if (next) {
-        ImGui::TextColored(changed_colour, "from the next step, now %s",
-                           with_unit(rate, now).c_str());
+        wrapped_text("from the next step, now " + with_unit(rate, now), 0.0f, changed_colour);
         ImGui::SetCursorPosY(top);
         ImGui::Dummy(room);
     } else {
-        ImGui::TextDisabled("%s", rate.text);
+        wrapped_text(rate.text, 0.0f, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     }
-    ImGui::PopTextWrapPos();
     ImGui::PopID();
 }
 

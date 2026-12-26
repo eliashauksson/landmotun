@@ -33,7 +33,6 @@ void worlds_page(ControlsState& state, Pictures& pictures);
 // The world on screen: its file's name, or its seed with "not saved" in yellow. The name is cut
 // to width.
 ColouredLine world_title(const ControlsState& state, float width);
-double age_yr(const ControlsState& state);
 std::string seed_text(const ControlsState& state);  // "seed 1", or "world" without one
 // The name that a save now takes. checked_name throws why no file can have it.
 std::string name_to_save(const ControlsState& state);
