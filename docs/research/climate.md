@@ -416,8 +416,20 @@ steeper. Fixed river start area prevents a change in valley count.
 These recommendations are the writer's inferences. **Decided so far:** on
 2026-12-26 the user chose rain in both cutting and deposition (1), against
 the recommendation, a main wind with adjustable spread (2) and an
-adjustable even share fitted to Puerto Rico's gauges (3). The other four
-are open.
+adjustable even share fitted to Puerto Rico's gauges (3) and, against the
+recommendation, that mountains raise the total (4). The other three are
+open.
+
+For (4) the writer measured the mean rain on land over the rain without
+mountains, with section 2's settings on S57's worlds (three seeds). All
+trials in section 6 were scaled to a fixed mean instead.
+
+| Rain | Start | 500 kyr |
+|---|---|---|
+| West winds | 1.44 to 1.72 | 1.28 to 1.45 |
+| Half even | 1.22 to 1.36 | 1.14 to 1.23 |
+
+It falls through a run because land spreads to drier places.
 
 1. **Should rain affect cutting alone or also deposition?** Choose cutting
    alone for current steps, solver and closer agreement with measurements.
