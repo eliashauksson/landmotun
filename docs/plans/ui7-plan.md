@@ -204,3 +204,17 @@ None. A saved world is the same file as today, bit for bit: `write_world` calls 
 - What happened to a world (M5).
 
 ## Execute notes
+
+**Built** 2026-12-25 and 26 on `step/ui7-worlds` by the `executor` (23:55 to 00:48), then put on top of the finished UI 6. Its report names these deviations:
+- `draw_frame` draws the land behind a page when a picture was asked for: F12 and "Picture" take the land without the page.
+- The page of worlds closes with "Back to the land", the New map page keeps its x. "Create" closes its page when the map starts to be made, not when it is shown.
+- While the question stands on the New map page, its settings, "default values" and "Create" are off. Ctrl+S and F12 work on the page of worlds and not on the New map page.
+- `WorldFile::problem` holds why a file cannot be read. A picture of more than 4096 pixels a side is not one of the app's and is not shown.
+- The check "the groups keep clear with a panel open" expects something else now, by Claude's decision: at 900 x 800 with Help open the numbers give way and the card is drawn; at 800 x 800 neither has room, the pin stays, and Esc closes Help and not the card.
+- The checks of the New map page open it through the world's button and the first tile.
+
+**After the build** (Claude):
+- From two readings (`/simplify`, 26 points, all but one taken): the question has a file of its own, `replace_world.*`, as it belongs to both pages; `name_world` alone says what the world on screen is saved as; `unused_folder` is gone, `unused_path` takes a stem and an extension; `grid_problem`, `checked_name` and `reason_of` replace two copies each; the scroll bar's width is set once (so Help's is thinner than before); a tile out of sight draws nothing; a name is cut to its width in one pass; the picture is read on all cores (test "threads do not change a world's picture"); the list of matches always opens over its field. Not taken: a save copies every field before it writes, up to 19 GB at 16384 x 16384, as before this step (`STATUS.md`, Open questions).
+- The world's button keeps its width whatever it says, so "Processes" does not move under the mouse, and "Create" stays where it is when the question makes the foot higher.
+- `check_world_asked` also asks that "Don't save" saves nothing.
+- Known and left: a save that fails halfway leaves a part of the file, as before; a picture without its world is written over; the line beside "Save" says "out/worlds" also when the folder is another one, which only `--smoke` has.

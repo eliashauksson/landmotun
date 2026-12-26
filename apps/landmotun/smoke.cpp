@@ -33,7 +33,7 @@ Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) 
     }
     fs::remove_all(folder_);
     fs::create_directories(folder_);
-    controls.worlds_dir = (folder_ / "worlds").string();
+    controls.worlds_dir = worlds_folder().string();
     controls.export_dir = (folder_ / "export").string();
     controls.screenshot_dir = (folder_ / "screenshots").string();
     controls.run.pace_yr_per_s = 0.0;

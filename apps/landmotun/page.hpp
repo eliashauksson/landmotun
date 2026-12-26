@@ -15,7 +15,7 @@ struct ControlsState;
 enum class Page { none, new_map, worlds };
 
 // Opens a page in place of any other, or with Page::none goes back to the land. Drops what
-// replace_world (worlds_page.hpp) keeps. A page that opens pauses the run and closes the panel.
+// replace_world (replace_world.hpp) keeps. A page that opens pauses the run and closes the panel.
 void show_page(ControlsState& state, Page page);
 
 void begin_page(const char* title);

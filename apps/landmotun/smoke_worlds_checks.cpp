@@ -4,18 +4,16 @@
 #include <array>
 #include <filesystem>
 #include <fstream>
-#include <iterator>
 #include <limits>
 #include <string>
 #include <string_view>
-#include <system_error>
-#include <thread>
 #include <utility>
 
 #include <imgui_internal.h>  // ScrollMax
 
 #include "message_box.hpp"
 #include "page.hpp"
+#include "replace_world.hpp"
 #include "run_controls.hpp"
 #include "worlds_page.hpp"
 
@@ -28,16 +26,6 @@ namespace fs = std::filesystem;
 
 constexpr float any_width = std::numeric_limits<float>::max();
 constexpr std::size_t many_worlds = 40;
-
-std::string file_bytes(const fs::path& path) {
-    std::ifstream in(path, std::ios::binary);
-    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
-}
-
-std::ptrdiff_t files_in(const fs::path& folder) {
-    std::error_code error;
-    return std::distance(fs::directory_iterator(folder, error), fs::directory_iterator());
-}
 
 std::string tile_of(const fs::path& world) { return "worlds/tile/" + world.string(); }
 
@@ -53,7 +41,7 @@ std::string title(const ControlsState& state) {
 }  // namespace
 
 fs::path Smoke::world_path(const std::string& name) const {
-    return folder_ / "worlds" / (name + ".lmsnap");
+    return worlds_folder() / (name + ".lmsnap");
 }
 
 void Smoke::type_name(const char* name) {
@@ -62,12 +50,25 @@ void Smoke::type_name(const char* name) {
     queue(text_step(name, {}));
 }
 
+void Smoke::set_name(const char* name) {
+    controls().worlds.name = name;
+    controls().worlds.typed = true;
+}
+
 void Smoke::one_more_step() {
     baseline_steps_ = shown_steps() + 1;
     step_action(controls());
 }
 
 bool Smoke::step_done() const { return settled() && shown_steps() == baseline_steps_; }
+
+std::optional<Smoke::Verdict> Smoke::after_a_step() {
+    if (phase_ == 0) {
+        one_more_step();
+        phase_ = 1;
+    }
+    return phase_ == 1 && !step_done() ? std::optional(wait("a step")) : std::nullopt;
+}
 
 // Whether the world on screen is still that of one_more_step, not saved.
 bool Smoke::world_kept() const {
@@ -81,11 +82,10 @@ void Smoke::use_page_buttons() {
     ControlsState& state = controls();
     const auto pictures = [this, &state](std::size_t count) {
         return [this, &state, count]() -> std::optional<std::string> {
-            constexpr std::string_view start = "screenshot ";
-            if (!state.status.starts_with(start)) {
+            screenshots_.push_back(last_screenshot());
+            if (screenshots_.back().empty()) {
                 return "no picture was taken: " + state.status;
             }
-            screenshots_.push_back(file_bytes(state.status.substr(start.size())));
             return screenshots_.size() == count && screenshots_.back() == screenshots_.front()
                        ? std::nullopt
                        : std::optional<std::string>("the page's picture is not that of the land");
@@ -97,8 +97,7 @@ void Smoke::use_page_buttons() {
     click_control("worlds/picture", pictures(3));
     click_control("worlds/export", expect(
         [&state] {
-            return fs::is_regular_file(fs::path(state.export_dir) / name_to_save(state) /
-                                       "ground.pgm");
+            return is_file(fs::path(state.export_dir) / name_to_save(state) / "ground.pgm");
         },
         "\"Export heights\" wrote no heights"));
     click_control("worlds/path", [this, &state] {
@@ -113,18 +112,15 @@ void Smoke::use_page_buttons() {
 
 Smoke::Verdict Smoke::check_world_saved() {
     ControlsState& state = controls();
-    if (phase_ == 0) {
-        one_more_step();
-        phase_ = 1;
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
     }
     if (phase_ == 1) {
-        if (!step_done()) {
-            return wait("a step");
-        }
         const std::string before = title(state);
         if (before != "seed " + std::to_string(state.map.world.seed) + ", not saved") {
             return fail("after a step the button says \"" + before + "\"");
         }
+        kept_corner_ = state.places.now.at("world button").min;
         click_control("world button");
         type_name("found");
         click_control("worlds/save", expect([&state] { return world_saved(state); },
@@ -133,8 +129,7 @@ Smoke::Verdict Smoke::check_world_saved() {
             [this, &state] {
                 // A picture that cannot be read is dropped when its tile is drawn.
                 const lm::WorldFile& first = state.worlds.worlds.front();
-                return fs::is_regular_file(world_path("found")) &&
-                       fs::is_regular_file(folder_ / "worlds" / "found.png") &&
+                return is_file(world_path("found")) && is_file(worlds_folder() / "found.png") &&
                        drawn(tile_of(world_path("found")).c_str()) && first.name == "found" &&
                        first.has_picture;
             },
@@ -149,6 +144,9 @@ Smoke::Verdict Smoke::check_world_saved() {
         if (title(state) != "found") {
             return fail("the button says \"" + title(state) + "\"");
         }
+        if (state.places.now.at("world button").min.x != kept_corner_.x) {
+            return fail("the button is wider or narrower with another text");
+        }
         screenshots_.clear();
         use_page_buttons();
         phase_ = 3;
@@ -162,9 +160,8 @@ Smoke::Verdict Smoke::check_world_saved() {
 
 Smoke::Verdict Smoke::check_world_never_over() {
     ControlsState& state = controls();
-    const auto save_as_twice = [&state] {
-        state.worlds.name = "twice";
-        state.worlds.typed = true;
+    const auto save_as_twice = [this, &state] {
+        set_name("twice");
         return save_world(state);
     };
     if (phase_ == 0) {
@@ -172,11 +169,9 @@ Smoke::Verdict Smoke::check_world_never_over() {
             return fail(state.status);
         }
         kept_text_ = file_bytes(world_path("twice"));
-        one_more_step();
-        phase_ = 1;
     }
-    if (!step_done()) {
-        return wait("a step");
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
     }
     if (!save_as_twice() || state.world_name != "twice-2") {
         return fail("the second save made \"" + state.world_name + "\"");
@@ -196,15 +191,11 @@ Smoke::Verdict Smoke::check_world_save_key() {
     const auto save_key = [this](Seen seen) {
         press(SDLK_S, SDL_SCANCODE_S, std::move(seen), SDL_KMOD_CTRL);
     };
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
+    }
     switch (phase_) {
-        case 0:
-            one_more_step();
-            phase_ = 1;
-            [[fallthrough]];
         case 1:
-            if (!step_done()) {
-                return wait("a step");
-            }
             kept_text_ = name_to_save(state);
             save_key(expect(
                 [this, &state] {
@@ -222,14 +213,13 @@ Smoke::Verdict Smoke::check_world_save_key() {
             return wait("the keys");
         case 2:
             show_page(state, Page::none);
-            baseline_steps_ = files_in(state.worlds_dir);
-            state.worlds.name = "a/b";
-            state.worlds.typed = true;
+            counted_files_ = count_files(state.worlds_dir, ".lmsnap");
+            set_name("a/b");
             expects_error_ = true;
             save_key(expect(
                 [this, &state] {
                     return state.status == "Save failed: a name cannot have a / in it" &&
-                           files_in(state.worlds_dir) == baseline_steps_ &&
+                           count_files(state.worlds_dir, ".lmsnap") == counted_files_ &&
                            state.world_name == "typed here";
                 },
                 "a name with a / was taken, or the message does not say why not"));
@@ -267,14 +257,14 @@ void Smoke::ask_and_cancel(const std::string& tile) {
     queue_frame(expect(
         [this, &state] {
             return drawn("worlds/question") && world_kept() &&
-                   state.worlds.question.ends_with(
+                   state.question.text.ends_with(
                        " yr of seed " + std::to_string(state.map.world.seed) +
                        " are not saved.");
         },
         "a click on a tile replaced the world or did not ask"));
     click_control("worlds/cancel", expect(
         [this, &state] {
-            return !state.worlds.waiting && state.open_page == Page::worlds && world_kept();
+            return !state.question.waiting && state.open_page == Page::worlds && world_kept();
         },
         "Cancel did not keep the world and the page"));
 }
@@ -287,81 +277,65 @@ void Smoke::pick_and_escape() {
     queue_frame(expect([this] { return drawn("worlds/question") && world_kept(); },
                        "a file picked in the dialog replaced the world or did not ask"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([&state] {
-              return !state.worlds.waiting && state.open_page == Page::worlds;
+              return !state.question.waiting && state.open_page == Page::worlds;
           }, "Esc did not take back the question alone"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([this, &state] {
               return state.open_page == Page::none && world_kept();
           }, "a second Esc did not close the page"));
 }
 
-// Each round begins with a step, so that there is something to lose.
+// Three rounds, each of which begins with a step, so that there is something to lose.
 Smoke::Verdict Smoke::check_world_asked() {
     ControlsState& state = controls();
     const std::string tile = tile_of(world_path("found"));
-    if (phase_ == 0) {
+    if (phase_ == 0 && asked_round_ == 0) {
         if (const auto wrong = replaced_too_early()) {
             return fail(*wrong);
         }
     }
-    switch (phase_) {
-        case 0:
-        case 3:
-        case 6:
-            one_more_step();
-            ++phase_;
-            [[fallthrough]];
-        case 1:
-        case 4:
-        case 7:
-            if (!step_done()) {
-                return wait("a step");
-            }
-            break;
-        default:
-            if (phase_ != 8 && (state.run.status.busy || state.world_name != "found" ||
-                                !world_saved(state) || state.open_page != Page::none)) {
-                return wait("the other world, and the page to close");
-            }
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
     }
-    switch (phase_++) {
-        case 1:
-            open_worlds(state);
-            ask_and_cancel(tile);
-            click_control(tile.c_str());
-            click_control("worlds/don't save");
-            return wait("the clicks");
-        case 4:
-            kept_text_ = name_to_save(state);
-            if (fs::exists(world_path(kept_text_))) {
-                return fail(kept_text_ + " is there already; the script is void");
-            }
-            open_worlds(state);
-            click_control(tile.c_str());
-            click_control("worlds/save first");
-            return wait("the clicks");
-        case 5:
-            if (!fs::is_regular_file(world_path(kept_text_))) {
-                return fail("\"Save first\" did not save " + kept_text_);
-            }
-            return wait("the next round");
-        case 7:
+    if (phase_ == 1) {
+        phase_ = 2;
+        if (asked_round_ == 2) {
             pick_and_escape();
             return wait("the events");
-        case 8: return pass("Cancel, \"Don't save\", \"Save first\", and a picked file");
-        default: return wait("the next round");
+        }
+        kept_text_ = name_to_save(state);
+        if (fs::exists(world_path(kept_text_))) {
+            return fail(kept_text_ + " is there already; the script is void");
+        }
+        open_worlds(state);
+        if (asked_round_ == 0) {
+            ask_and_cancel(tile);
+        }
+        click_control(tile.c_str());
+        click_control(asked_round_ == 0 ? "worlds/don't save" : "worlds/save first");
+        return wait("the clicks");
     }
+    if (asked_round_ == 2) {
+        return pass("Cancel, \"Don't save\", \"Save first\", and a picked file");
+    }
+    if (state.run.status.busy || state.world_name != "found" || !world_saved(state) ||
+        state.open_page != Page::none) {
+        return wait("the other world, and the page to close");
+    }
+    if (is_file(world_path(kept_text_)) != (asked_round_ == 1)) {
+        return fail(asked_round_ == 1 ? "\"Save first\" did not save " + kept_text_
+                                      : "\"Don't save\" saved " + kept_text_);
+    }
+    ++asked_round_;
+    phase_ = 0;
+    return wait("the next round");
 }
 
 Smoke::Verdict Smoke::check_world_save_fails() {
     ControlsState& state = controls();
-    if (phase_ == 0) {
-        one_more_step();
-        phase_ = 1;
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
     }
     if (phase_ == 1) {
-        if (!step_done()) {
-            return wait("a step");
-        }
         close_message(state);
         open_worlds(state);
         click_control(tile_of(world_path("found")).c_str(), [this, &state] {
@@ -382,7 +356,7 @@ Smoke::Verdict Smoke::check_world_save_fails() {
         phase_ = 2;
         return wait("the clicks");
     }
-    state.worlds_dir = (folder_ / "worlds").string();
+    state.worlds_dir = worlds_folder().string();
     end_expected_error();
     show_page(state, Page::none);
     return pass("the message, the question and the same world");
@@ -391,8 +365,7 @@ Smoke::Verdict Smoke::check_world_save_fails() {
 Smoke::Verdict Smoke::check_world_load_fails() {
     ControlsState& state = controls();
     if (phase_ == 0) {
-        state.worlds.name = "kept";
-        state.worlds.typed = true;
+        set_name("kept");
         save_world(state);
         saved_world_ = state.map.world;
         const std::string whole = file_bytes(world_path("found"));
@@ -428,24 +401,29 @@ Smoke::Verdict Smoke::check_world_load_fails() {
 
 Smoke::Verdict Smoke::check_new_map_asks() {
     ControlsState& state = controls();
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
+    }
     switch (phase_) {
-        case 0:
-            one_more_step();
-            phase_ = 1;
-            [[fallthrough]];
         case 1:
-            if (!step_done()) {
-                return wait("a step");
-            }
             click_control("world button");
             click_control("worlds/new map", [&state] {
                 state.new_map.config.terrain.seed = 11;
                 return std::optional<std::string>();
             });
+            queue_frame([this, &state] {
+                kept_corner_ = state.places.now.at("page/create").min;
+                return std::optional<std::string>();
+            });
             click_control("page/create");
+            queue_frame(expect([this] { return drawn("worlds/question") && world_kept(); },
+                               "Create replaced the world or did not ask"));
             queue_frame(expect(
-                [this] { return drawn("worlds/question") && drawn("page/create") && world_kept(); },
-                "Create replaced the world or did not ask"));
+                [this, &state] {
+                    const ImVec2 now = state.places.now.at("page/create").min;
+                    return now.x == kept_corner_.x && now.y == kept_corner_.y;
+                },
+                "Create moved as the question came"));
             click_control("worlds/cancel", expect(
                 [this, &state] {
                     return state.open_page == Page::new_map && world_kept() &&
@@ -504,9 +482,7 @@ Smoke::Verdict Smoke::check_card_and_numbers() {
     still_frames_ = 0;
     if (phase_ == 1) {
         const lm::MapExtent& extent = f_->map.extent();
-        const lm::WorldPoint west{extent.origin_x + 0.1 * extent.nx * extent.dx,
-                                  state.pin->spot.y};
-        state.pin = Pin{.spot = west, .cell = *lm::cell_at(extent, west)};
+        pin_at({extent.origin_x + 0.1 * extent.nx * extent.dx, state.pin->spot.y});
         phase_ = 2;
         return wait("the pin in the west");
     }
@@ -522,13 +498,11 @@ Smoke::Verdict Smoke::check_worlds_page_fits() {
         for (std::size_t k = 0; k < many_worlds; ++k) {
             fs::copy_file(world_path("found"), world_path("many-" + std::to_string(k)));
         }
-        one_more_step();
-        phase_ = 1;
+    }
+    if (const std::optional<Verdict> waiting = after_a_step()) {
+        return *waiting;
     }
     if (phase_ == 1) {
-        if (!step_done()) {
-            return wait("a step");
-        }
         begin_sizes();
         open_worlds(state);
         replace_world(state, [] {});

@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <fstream>
-#include <iterator>
 #include <string>
 #include <utility>
 
@@ -357,14 +355,9 @@ Smoke::Verdict Smoke::check_ground_colours_3d() {
         phase_ = 3;
         return wait("the screenshot");
     }
-    const std::string said = "screenshot ";
-    if (!state.status.starts_with(said)) {
-        return fail("the screenshot left the status \"" + state.status + "\"");
-    }
-    std::ifstream in(state.status.substr(said.size()), std::ios::binary);
-    std::string picture{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    std::string picture = last_screenshot();
     if (picture.empty()) {
-        return fail("cannot read " + state.status);
+        return fail("the screenshot left the status \"" + state.status + "\"");
     }
     const auto same = std::ranges::find(screenshots_, picture);
     if (same != screenshots_.end()) {

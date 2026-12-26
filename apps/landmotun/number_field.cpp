@@ -151,10 +151,6 @@ void number_problem(Places& places, const NumberField& field, const std::string&
     if (field.problem.empty()) {
         return;
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, error_colour);
-    ImGui::PushTextWrapPos(0.0f);  // at the window's edge
-    ImGui::TextUnformatted(field.problem.c_str());
-    ImGui::PopTextWrapPos();
-    ImGui::PopStyleColor();
+    wrapped_text(field.problem, 0.0f, error_colour);
     mark(places, (place + "/problem").c_str());
 }

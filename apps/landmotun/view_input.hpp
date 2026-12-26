@@ -60,13 +60,14 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 
 // The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the
 // controls), Esc (closes one thing), V (2D/3D), N (north up), Home (whole map), F12 (screenshot),
-// F1 (settings help) and F3 (the numbers). On the New map page only Esc and F1. typed: the
-// characters of note_typed_key since the last frame, in their order.
+// F1 (settings help), F3 (the numbers) and Ctrl+S (saves the world). On a page only Esc and F1, and
+// on that of worlds also F12 and Ctrl+S. typed: the characters of note_typed_key since the last
+// frame, in their order.
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                  lm::ViewportPx viewport, const std::string& typed);
 
 // The mouse on the view shown; ends the drags of the other. Drags move or turn it, the wheel
 // zooms to the mouse, and a click on the ground pins the card there (probe_card.hpp), but not
-// while the controls are hidden. Nothing while the New map page is open.
+// while the controls are hidden. Nothing while a page is open.
 void handle_view_input(ViewState& views, ViewDrags& drags, ControlsState& state,
                        const lm::MapRenderer& map, const FrameSize& frame);

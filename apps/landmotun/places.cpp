@@ -14,7 +14,6 @@ namespace {
 constexpr float font_px = 15.0f;
 constexpr float narrow_below = 75.0f;  // font sizes
 constexpr float gap = 0.8f;            // font sizes
-constexpr float scroll_bar = 0.7f;     // font sizes
 
 }  // namespace
 
@@ -38,6 +37,7 @@ void app_style(float scale) {
     style.WindowPadding = ImVec2(sizes(0.7f), sizes(0.5f));
     style.FramePadding = ImVec2(sizes(0.7f), sizes(0.25f));
     style.ItemSpacing = ImVec2(sizes(0.6f), sizes(0.4f));
+    style.ScrollbarSize = sizes(0.7f);
     style.FrameBorderSize = 1.0f;
 
     const ImVec4 chosen = rgb(47, 100, 160);
@@ -97,25 +97,19 @@ void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width, float m
         ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f),
                                             ImVec2(width, scrolls ? most_height : FLT_MAX));
     }
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, font_sizes(scroll_bar));
     ImGui::Begin(name, nullptr,
                  scrolls ? fixed_window & ~ImGuiWindowFlags_NoScrollbar : fixed_window);
-    ImGui::PopStyleVar();
 }
 
 void end_place(Places& places, const char* name) {
-    mark_window(places, name);
+    const ImVec2 at = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+    places.now[name] = {at, ImVec2(at.x + size.x, at.y + size.y)};
     ImGui::End();
 }
 
 void mark(Places& places, const char* name) {
     places.now[name] = {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
-}
-
-void mark_window(Places& places, const char* name) {
-    const ImVec2 at = ImGui::GetWindowPos();
-    const ImVec2 size = ImGui::GetWindowSize();
-    places.now[name] = {at, ImVec2(at.x + size.x, at.y + size.y)};
 }
 
 float small_button_width(const char* label) {
@@ -160,25 +154,23 @@ std::string shortened(const std::string& text, float width) {
     if (ImGui::CalcTextSize(text.c_str()).x <= width) {
         return text;
     }
-    std::string start = text;
-    std::string shown;
-    do {
-        // A whole character of UTF-8: its later bytes are 10xxxxxx.
-        while (!start.empty() && (static_cast<unsigned char>(start.back()) & 0xC0) == 0x80) {
-            start.pop_back();
-        }
-        if (!start.empty()) {
-            start.pop_back();
-        }
-        shown = start + "...";
-    } while (!start.empty() && ImGui::CalcTextSize(shown.c_str()).x > width);
-    return shown;
+    constexpr const char* dots = "...";
+    const float room = std::max(width - ImGui::CalcTextSize(dots).x, 0.0f);
+    const char* end = text.c_str();  // of what fits, never within a character
+    ImGui::GetFont()->CalcTextSizeA(ImGui::GetFontSize(), room, 0.0f, text.c_str(), nullptr, &end);
+    return std::string(text.c_str(), end) + dots;
 }
 
 void wrapped_text(const std::string& text, float right) {
     ImGui::PushTextWrapPos(right);
     ImGui::TextUnformatted(text.c_str());
     ImGui::PopTextWrapPos();
+}
+
+void wrapped_text(const std::string& text, float right, ImVec4 colour) {
+    ImGui::PushStyleColor(ImGuiCol_Text, colour);
+    wrapped_text(text, right);
+    ImGui::PopStyleColor();
 }
 
 void wrapped_title(const std::string& text) {

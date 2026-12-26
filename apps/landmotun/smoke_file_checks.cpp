@@ -75,11 +75,9 @@ Smoke::Verdict Smoke::check_path_list() {
         if (state.snapshot_field.entry_centres.size() != 1) {
             return wait("the list with one folder");
         }
-        // The list opens above the field, which stands at the window's lower edge.
-        const float under = state.snapshot_field.entry_centres.front().y -
-                            state.snapshot_field.centre.y;
-        if (under > -0.5f * ImGui::GetFrameHeight() && under < 1.5f * ImGui::GetFrameHeight()) {
-            return fail("the list covers the field");
+        if (state.snapshot_field.entry_centres.front().y >
+            state.places.now.at("worlds/path").min.y) {
+            return fail("the list is not above the field");
         }
         click(state.snapshot_field.entry_centres.front(), true, path_is(folder, "the click"));
         phase_ = 2;
@@ -99,7 +97,7 @@ Smoke::Verdict Smoke::check_path_list() {
 
 Smoke::Verdict Smoke::check_path_tab() {
     if (phase_ == 0) {
-        if (!click_path_field((folder_ / "worlds" / "wor").string())) {
+        if (!click_path_field((worlds_folder() / "wor").string())) {
             return wait("the page with the path field");
         }
         press(SDLK_TAB, SDL_SCANCODE_TAB,

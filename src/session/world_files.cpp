@@ -8,6 +8,7 @@
 #include <system_error>
 
 #include "core/colour_scales.hpp"
+#include "core/parallel.hpp"
 #include "core/sea_level.hpp"
 #include "core/view3d.hpp"
 #include "io/preview.hpp"
@@ -78,9 +79,8 @@ WorldFile world_file(const fs::path& path) {
     file.has_picture = fs::is_regular_file(world_picture_path(path), error);
     try {
         const SnapshotHead head = read_snapshot_head(path);
-        if (std::min(head.nx, head.ny) < 2 || std::max(head.nx, head.ny) > 16384) {
-            file.problem = std::format("grid {} x {} is outside the app's 2..16384 cells per side",
-                                       head.nx, head.ny);
+        if (const auto problem = grid_problem(head.nx, head.ny)) {
+            file.problem = *problem;
         } else {
             file.head = head;
         }
@@ -145,23 +145,25 @@ WorldPicture world_picture(const MapData& map, int most_pixels) {
     WorldPicture picture{.width = (z.nx() + n - 1) / n, .height = (z.ny() + n - 1) / n, .rgb = {}};
     const double block_m = n * z.dx();
     const double river_m2 = std::max(least_river_m2, least_river_blocks * block_m * block_m);
-    Rgb river{};
-    for (std::size_t c = 0; c < river.size(); ++c) {
-        river[c] = 0.5 * (river_small_colour[c] + river_large_colour[c]);
-    }
+    const Rgb river = colour_on(std::array{river_small_colour, river_large_colour}, 0.5);
     Field2D<double> ground(picture.width, picture.height, block_m / picture_steeper);
-    for (int y = 0; y < picture.height; ++y) {
-        for (int x = 0; x < picture.width; ++x) {
-            ground(x, y) = z(x * n, y * n);
+    Field2D<Block> blocks(picture.width, picture.height, block_m);
+    const auto rows = static_cast<std::size_t>(picture.height);
+    parallel_for(rows, 1, [&](std::size_t begin, std::size_t end) {
+        for (int y = static_cast<int>(begin); y < static_cast<int>(end); ++y) {
+            for (int x = 0; x < picture.width; ++x) {
+                ground(x, y) = z(x * n, y * n);
+                blocks(x, y) = read_block(map, x * n, y * n, std::min((x + 1) * n, z.nx()),
+                                          std::min((y + 1) * n, z.ny()));
+            }
         }
-    }
+    });
     const Field2D<double> shade = hillshade(ground);
     const double above_sea_m = *std::ranges::max_element(z.values()) - sea_level_m;
     picture.rgb.reserve(3 * ground.size());
     for (int y = picture.height - 1; y >= 0; --y) {
         for (int x = 0; x < picture.width; ++x) {
-            const Block block = read_block(map, x * n, y * n, std::min((x + 1) * n, z.nx()),
-                                           std::min((y + 1) * n, z.ny()));
+            const Block& block = blocks(x, y);
             if (block.water) {
                 add_pixel(picture.rgb, terrain_water_colour, 1.0);
             } else if (block.drains_m2 >= river_m2) {
@@ -179,19 +181,11 @@ WorldPicture world_picture(const MapData& map, int most_pixels) {
 
 fs::path write_world(const MapData& map, const fs::path& folder, std::string_view name) {
     fs::create_directories(folder);
-    const fs::path path = unused_path(folder, std::string(name) + extension);
+    const fs::path path = unused_path(folder, name, extension);
     Snapshot snapshot = to_snapshot(map.world, map.config_text);
     add_drainage_fields(snapshot, map.water->drainage);
     add_lake_depth_field(snapshot, map.water->fill);
     write_snapshot(path, snapshot);
-    return path;
-}
-
-fs::path unused_folder(const fs::path& folder, std::string_view name) {
-    fs::path path = folder / name;
-    for (int k = 2; fs::exists(path); ++k) {
-        path = folder / (std::string(name) + "-" + std::to_string(k));
-    }
     return path;
 }
 

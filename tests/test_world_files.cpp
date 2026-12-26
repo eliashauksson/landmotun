@@ -15,6 +15,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/parallel.hpp"
 #include "core/view3d.hpp"
 #include "io/config.hpp"
 #include "io/preview.hpp"
@@ -165,6 +166,16 @@ TEST_CASE("a name is suggested from the seed and the age", "[session][world_file
     CHECK(lm::suggested_name(0, 400'000.0) == "world-400kyr");
 }
 
+TEST_CASE("the app takes 2 to 16384 cells a side", "[session][world_files]") {
+    CHECK_FALSE(lm::grid_problem(2, 16384));
+    CHECK_FALSE(lm::grid_problem(16384, 2));
+    for (const auto& [nx, ny] : {std::pair{1, 2}, std::pair{2, 1}, std::pair{16385, 2},
+                                 std::pair{2, 16385}}) {
+        INFO(nx << " x " << ny);
+        CHECK(lm::grid_problem(nx, ny));
+    }
+}
+
 TEST_CASE("a name that no file can have is refused", "[session][world_files]") {
     for (const std::string& name :
          {std::string("a"), std::string("seed 1"), std::string(100, 'n')}) {
@@ -178,15 +189,6 @@ TEST_CASE("a name that no file can have is refused", "[session][world_files]") {
         REQUIRE(problem);
         CHECK_FALSE(problem->empty());
     }
-}
-
-TEST_CASE("unused_folder keeps a name with a point whole", "[session][world_files]") {
-    const fs::path folder = new_folder("world_files_unused");
-    CHECK(lm::unused_folder(folder, "seed-1-1.25Myr") == folder / "seed-1-1.25Myr");
-    fs::create_directories(folder / "seed-1-1.25Myr");
-    CHECK(lm::unused_folder(folder, "seed-1-1.25Myr") == folder / "seed-1-1.25Myr-2");
-    fs::create_directories(folder / "seed-1-1.25Myr-2");
-    CHECK(lm::unused_folder(folder, "seed-1-1.25Myr") == folder / "seed-1-1.25Myr-3");
 }
 
 TEST_CASE("a world's picture shows its water, rivers and land", "[session][world_files]") {
@@ -247,6 +249,17 @@ TEST_CASE("a world's picture has every cell of a small map, and cuts the last bl
     REQUIRE(cut.rgb.size() == 3 * 6);
     CHECK(pixel(cut, 2, 0) == water_pixel);
     CHECK(pixel(cut, 2, 1) != water_pixel);
+}
+
+TEST_CASE("threads do not change a world's picture", "[session][world_files]") {
+    const lm::MapData map =
+        lm::generate_map(lm::load_config(LM_SOURCE_DIR "/configs/check-64.toml"));
+    lm::set_thread_count(1);
+    const lm::WorldPicture alone = lm::world_picture(map, 32);
+    lm::set_thread_count(8);
+    const lm::WorldPicture shared = lm::world_picture(map, 32);
+    lm::set_thread_count(0);
+    CHECK((alone.rgb == shared.rgb));
 }
 
 TEST_CASE("a saved world is the snapshot of its map", "[session][world_files]") {

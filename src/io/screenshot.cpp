@@ -48,11 +48,18 @@ std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double e
 }
 
 std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view name) {
-    const std::filesystem::path first = folder / name;
-    std::filesystem::path path = first;
+    const std::filesystem::path file(name);
+    return unused_path(folder, file.stem().string(), file.extension().string());
+}
+
+std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view stem,
+                                  std::string_view extension) {
+    const auto file = [&](const std::string& number) {
+        return folder / (std::string(stem) + number + std::string(extension));
+    };
+    std::filesystem::path path = file("");
     for (int number = 2; std::filesystem::exists(path); ++number) {
-        path = folder / (first.stem().string() + "-" + std::to_string(number) +
-                         first.extension().string());
+        path = file("-" + std::to_string(number));
     }
     return path;
 }

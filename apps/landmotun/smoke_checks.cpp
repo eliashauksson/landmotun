@@ -3,6 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <fstream>
+#include <iterator>
+#include <string_view>
 #include <system_error>
 #include <utility>
 
@@ -24,9 +27,16 @@ constexpr float edge_drag_px = 60.0f;
 // checks use what was pushed.
 constexpr float wheel_notch = 1.0f;
 
+}  // namespace
+
 bool is_file(const fs::path& path) {
     std::error_code error;
     return fs::is_regular_file(path, error) && fs::file_size(path, error) > 0;
+}
+
+std::string file_bytes(const fs::path& path) {
+    std::ifstream in(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
 }
 
 std::size_t count_files(const fs::path& folder, const char* extension) {
@@ -38,7 +48,11 @@ std::size_t count_files(const fs::path& folder, const char* extension) {
     return count;
 }
 
-}  // namespace
+std::string Smoke::last_screenshot() const {
+    constexpr std::string_view start = "screenshot ";
+    const std::string& status = controls().status;
+    return status.starts_with(start) ? file_bytes(status.substr(start.size())) : "";
+}
 
 bool same(const lm::View2D& a, const lm::View2D& b) {
     return a.centre_x == b.centre_x && a.centre_y == b.centre_y &&
@@ -127,8 +141,7 @@ Smoke::Verdict Smoke::check_step() {
 
 Smoke::Verdict Smoke::check_save() {
     ControlsState& state = controls();
-    state.worlds.name = "world";
-    state.worlds.typed = true;
+    set_name("world");
     save_world(state);
     if (state.status_is_error) {
         return fail(state.status);
@@ -272,9 +285,8 @@ Smoke::Verdict Smoke::check_help_key() {
 Smoke::Verdict Smoke::check_screenshot_key() {
     if (phase_ == 0) {
         press(SDLK_F12, SDL_SCANCODE_F12, [this]() -> std::optional<std::string> {
-            const std::string& status = controls().status;
-            if (status.rfind("screenshot ", 0) != 0) {
-                return "F12 left the status \"" + status + "\"";
+            if (last_screenshot().empty()) {
+                return "F12 left the status \"" + controls().status + "\"";
             }
             const std::size_t files = count_files(controls().screenshot_dir, ".png");
             return files == 1 ? std::nullopt

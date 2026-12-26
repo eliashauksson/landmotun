@@ -152,8 +152,8 @@ void handle_escape(ControlsState& state) {
     } else if (last_box(state.places, "card") && !page) {  // or just opened over it
         state.pin.reset();
     } else if (page && state.open_panel == Panel::none) {
-        if (state.worlds.waiting) {
-            state.worlds.waiting.reset();
+        if (state.question.waiting) {
+            state.question.waiting.reset();
         } else {
             show_page(state, Page::none);
         }

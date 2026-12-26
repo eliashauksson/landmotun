@@ -1,6 +1,5 @@
 #include "controls.hpp"
 
-#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <ctime>
@@ -11,14 +10,9 @@
 #include <utility>
 #include <vector>
 
-#include <imgui.h>
-
-#include "core/units.hpp"
 #include "io/png.hpp"
 #include "io/preview.hpp"
 #include "io/screenshot.hpp"
-#include "io/snapshot.hpp"
-#include "io/toml_write.hpp"
 #include "render/gl_context.hpp"
 #include "session/failure.hpp"
 #include "sim/drainage.hpp"
@@ -32,11 +26,7 @@ namespace fs = std::filesystem;
 constexpr std::size_t messages_kept = 3;
 
 std::string export_files(const ControlsState& state) {
-    const std::string name = name_to_save(state);
-    if (const auto problem = lm::name_problem(name)) {
-        throw std::runtime_error(*problem);
-    }
-    const fs::path folder = lm::unused_folder(state.export_dir, name);
+    const fs::path folder = lm::unused_path(state.export_dir, checked_name(state), "");
     const lm::Field2D<double>& z = state.map.elevation;
     // The same files as `lmcli generate`, plus sediment.pgm if there is sediment.
     lm::write_exports(folder, z, state.map.world.sediment, lm::hillshade(z),

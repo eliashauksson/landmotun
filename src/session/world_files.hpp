@@ -68,8 +68,4 @@ WorldPicture world_picture(const MapData& map, int most_pixels = 256);
 std::filesystem::path write_world(const MapData& map, const std::filesystem::path& folder,
                                   std::string_view name);
 
-// folder/name, or folder/name-2 and so on: the first that does not exist. (unused_path would put
-// the number before the last point of 1.25Myr.)
-std::filesystem::path unused_folder(const std::filesystem::path& folder, std::string_view name);
-
 }  // namespace lm

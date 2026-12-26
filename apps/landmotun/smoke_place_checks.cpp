@@ -235,17 +235,19 @@ ImVec2 Smoke::window_size() const {
     return {static_cast<float>(width), static_cast<float>(height)};
 }
 
+void Smoke::pin_at(const lm::WorldPoint& spot) {
+    controls().pin = Pin{.spot = spot, .cell = *lm::cell_at(f_->map.extent(), spot)};
+}
+
 void Smoke::pin_middle() {
-    const lm::WorldPoint middle = lm::map_centre(f_->map.extent());
-    controls().pin = Pin{.spot = middle, .cell = *lm::cell_at(f_->map.extent(), middle)};
+    pin_at(lm::map_centre(f_->map.extent()));
     controls().show_numbers = true;
 }
 
 void Smoke::pin_low() {
     const lm::MapExtent& extent = f_->map.extent();
     const lm::WorldPoint middle = lm::map_centre(extent);
-    const lm::WorldPoint low{middle.x, extent.origin_y + 0.1 * extent.ny * extent.dx};
-    controls().pin = Pin{.spot = low, .cell = *lm::cell_at(extent, low)};
+    pin_at({middle.x, extent.origin_y + 0.1 * extent.ny * extent.dx});
 }
 
 void Smoke::begin_sizes() {
@@ -278,12 +280,13 @@ std::optional<Smoke::Verdict> Smoke::settle_at(ImVec2 wanted) {
 
 std::size_t Smoke::window_size_count() { return window_sizes.size(); }
 
-ImVec2 Smoke::check_size(std::size_t index) const {
-    if (index >= window_sizes.size()) {
-        return start_window_;
-    }
+ImVec2 Smoke::scaled(ImVec2 size) {
     const float scale = ImGui::GetStyle().FontScaleDpi;
-    return {std::floor(window_sizes[index].x * scale), std::floor(window_sizes[index].y * scale)};
+    return {std::floor(size.x * scale), std::floor(size.y * scale)};
+}
+
+ImVec2 Smoke::check_size(std::size_t index) const {
+    return index < window_sizes.size() ? scaled(window_sizes[index]) : start_window_;
 }
 
 std::optional<std::string> Smoke::crowded(std::span<const char* const> names) const {
@@ -350,9 +353,7 @@ std::optional<Smoke::Verdict> Smoke::card_gives_way() {
         phase_ = 2;
     }
     if (phase_ == 2) {
-        const float scale = ImGui::GetStyle().FontScaleDpi;
-        if (const std::optional<Verdict> waiting = settle_at(ImVec2(
-                std::floor(card_gone_size.x * scale), std::floor(card_gone_size.y * scale)))) {
+        if (const std::optional<Verdict> waiting = settle_at(scaled(card_gone_size))) {
             return waiting;
         }
         if (!drawn("help") || !state.pin) {

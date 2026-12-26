@@ -7,23 +7,30 @@
 #include <new>
 #include <optional>
 #include <string>
+#include <utility>
 
 namespace lm {
 
-// Runs action. Nothing it throws gets out: it is returned as
-// "<name> failed: ...".
+// Runs action. Nothing it throws gets out: the reason is returned, or nothing if it threw nothing.
 template <typename Action>
-std::optional<std::string> failure_of(const std::string& name, Action action) {
+std::optional<std::string> reason_of(Action action) {
     try {
         action();
         return std::nullopt;
     } catch (const std::bad_alloc&) {
-        return name + " failed: not enough memory";
+        return "not enough memory";
     } catch (const std::exception& error) {
-        return name + " failed: " + error.what();
+        return error.what();
     } catch (...) {
-        return name + " failed: unknown error";
+        return "unknown error";
     }
+}
+
+// The same as "<name> failed: ...".
+template <typename Action>
+std::optional<std::string> failure_of(const std::string& name, Action action) {
+    const std::optional<std::string> reason = reason_of(std::move(action));
+    return reason ? std::optional(name + " failed: " + *reason) : std::nullopt;
 }
 
 }  // namespace lm

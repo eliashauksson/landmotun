@@ -63,6 +63,11 @@ struct SmokeFrame {
 inline constexpr float wheel_to_limit = 200.0f;
 
 bool same(const lm::View2D& a, const lm::View2D& b);
+// Whether there is a file and it holds something, what it holds, and how many files with this
+// extension a folder has.
+bool is_file(const std::filesystem::path& path);
+std::string file_bytes(const std::filesystem::path& path);
+std::size_t count_files(const std::filesystem::path& folder, const char* extension);
 // Where a target is on the map. Its height is left out: it follows the ground the target was
 // last seated on, which has checks of its own.
 bool same_ground_position(const lm::vec3& a, const lm::vec3& b);
@@ -166,6 +171,7 @@ private:
     Verdict put_back_and_pass(std::string detail);
     ImVec2 window_size() const;
     static std::string size_text(ImVec2 size);
+    static ImVec2 scaled(ImVec2 size);  // at this display's scale, in whole pixels
     // The sizes that the groups' places are checked at, and after them that of the start.
     ImVec2 check_size(std::size_t index) const;
     static std::size_t window_size_count();  // without that of the start
@@ -173,6 +179,7 @@ private:
     void begin_sizes();
     // Makes the window this large; what it waits for until the groups stand still in it.
     std::optional<Verdict> settle_at(ImVec2 wanted);
+    void pin_at(const lm::WorldPoint& spot);
     // Pins the card to the middle of the map and shows the numbers.
     void pin_middle();
     // Pins the card near the map's south edge, where the message lies over it in 2D.
@@ -186,12 +193,20 @@ private:
     void leave_field();
     // Answers as the desktop's file dialog, from a thread of its own.
     void pick_file(const std::string& path);
-    std::filesystem::path world_path(const std::string& name) const;  // in the worlds' folder
+    std::filesystem::path worlds_folder() const { return folder_ / "worlds"; }
+    std::filesystem::path world_path(const std::string& name) const;  // in that folder
+    // The bytes of the picture that the status names, or nothing if it names none.
+    std::string last_screenshot() const;
     // Types a name into the page's field, in place of what is there. name must outlive the run.
     void type_name(const char* name);
+    // What that comes to, without the page.
+    void set_name(const char* name);
     // Takes a step, which leaves the world not saved, and whether it is on screen.
     void one_more_step();
     bool step_done() const;
+    // Takes one more step if the check is at its start, and moves it on to phase 1; what it waits
+    // for until that step is on screen.
+    std::optional<Verdict> after_a_step();
     bool world_kept() const;
     std::optional<std::string> replaced_too_early();
     void ask_and_cancel(const std::string& tile);
@@ -364,6 +379,8 @@ private:
     ImVec2 asked_window_{0.0f, 0.0f};
     std::size_t panel_case_ = 0;
     int cards_shown_ = 0;
+    int asked_round_ = 0;  // of check_world_asked
+    std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;
     lm::MapPreview kept_preview_;
@@ -389,6 +406,7 @@ private:
     std::string kept_text_;
     std::deque<std::string> kept_messages_;
     float kept_width_ = 0.0f;  // of the window
+    ImVec2 kept_corner_{0.0f, 0.0f};  // of a button
     // The edge drag.
     float edge_sign_ = 1.0f;
     int edge_moves_ = 0;

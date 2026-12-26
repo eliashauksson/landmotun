@@ -9,9 +9,6 @@
 
 namespace {
 
-// In font sizes.
-constexpr float tooltip_width = 24.0f;
-
 void text(std::string_view shown) {
     ImGui::TextUnformatted(shown.data(), shown.data() + shown.size());
 }
@@ -98,7 +95,7 @@ void explain_entry(std::string_view section, std::string_view key, const char* s
     if (!ImGui::BeginItemTooltip()) {
         return;
     }
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * tooltip_width);
+    ImGui::PushTextWrapPos(font_sizes(tooltip_width));
     if (const lm::SettingHelp* entry = lm::find_setting_help(section, key)) {
         show_entry(*entry, on_screen);
     } else {

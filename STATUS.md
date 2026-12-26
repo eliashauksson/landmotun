@@ -337,6 +337,7 @@ The scripts, runs, pictures, the four agents' notes and the source texts of M4e'
 
 ## Open questions
 
+- UI 7, left by `/simplify`, not measured: a save first copies every field of the world into the `Snapshot` it writes, up to nine, so up to 19 GB at 16384 x 16384, which can make a save fail for lack of memory. `write_snapshot` could take the fields where they are. It is older than UI 7 and touches `core/snapshot.hpp` and `lmcli`.
 - UI 4a, speed left by `/simplify`, not tried: the 2D map's coloured copy is made again at every change of a layer and every upload, also while 3D is shown; it could be made when a zoomed-out 2D view first needs it (20 to 40 ms each on large maps by the plan's estimate, and 89 MB at 4096 x 4096 while only 3D is used).
 - UI refactor, found while planning: `docs/conventions.md`, group Stepping, says that the process values "are not saved in snapshots". The world's state does not hold them, but the snapshot's `config_text` does, and Load puts them back in the panel. And `docs/models/stream-power.md` says that rain has no effect on erosion until M6; since S56 it sets the river sizes that the valley floors use. Both are small corrections.
 - S58, speed ideas left by `/simplify` for the first frame after a jump, not tried: a tighter reach for narrow floors (every river part is looked for as if its floor could be 10 cells wide), and a cheap test before a part is worked out in full.

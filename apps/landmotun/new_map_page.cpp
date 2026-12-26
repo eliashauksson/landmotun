@@ -23,6 +23,7 @@
 #include "pictures.hpp"
 #include "places.hpp"
 #include "process_panel.hpp"
+#include "replace_world.hpp"
 #include "session/failure.hpp"
 #include "session/new_map_settings.hpp"
 #include "worlds_page.hpp"
@@ -42,7 +43,6 @@ constexpr float seed_width = 10.5f;
 constexpr float unit_gap = 0.35f;
 constexpr float group_gap = 0.4f;
 constexpr float edge_gap = 0.3f;
-constexpr float scroll_bar = 0.7f;
 
 constexpr float narrow_preview = 0.5f;  // of the window's height, at most
 
@@ -242,11 +242,9 @@ void more_button(ControlsState& state) {
 }
 
 void settings(ControlsState& state, ImVec2 size) {
-    ImGui::PushStyleVar(ImGuiStyleVar_ScrollbarSize, font_sizes(scroll_bar));
     // It scrolls sideways too, in a window narrower than the rows.
     ImGui::BeginChild("settings", size, ImGuiChildFlags_None,
                       ImGuiWindowFlags_HorizontalScrollbar);
-    ImGui::PopStyleVar();
     main_rows(state);
     more_button(state);
     if (state.new_map.more) {
@@ -258,9 +256,7 @@ void settings(ControlsState& state, ImVec2 size) {
         processes += std::format(" {} {} from the defaults.", changed,
                                  changed == 1 ? "differs" : "differ");
     }
-    ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-    wrapped_text(processes, 0.0f);
-    ImGui::PopStyleColor();
+    wrapped_text(processes, 0.0f, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     ImGui::EndChild();
     mark(state.places, "page/settings");
 }
@@ -358,7 +354,7 @@ void header(ControlsState& state) {
     begin_page("New map");
     at_right_end(small_button_width(defaults) + ImGui::GetStyle().ItemSpacing.x +
                  small_button_width("x"));
-    ImGui::BeginDisabled(state.worlds.waiting.has_value());
+    ImGui::BeginDisabled(state.question.waiting.has_value());
     if (ImGui::Button(defaults)) {
         page.config = lm::with_new_map(page.config, state.defaults);
         page.fields.clear();  // with what was refused
@@ -397,7 +393,7 @@ std::string problem_of(ControlsState& state) {
 ColouredText foot_text(ControlsState& state) {
     NewMapPage& page = state.new_map;
     const std::string problem = problem_of(state);
-    page.can_create = problem.empty() && !state.run.status.busy && !state.worlds.waiting;
+    page.can_create = problem.empty() && !state.run.status.busy && !state.question.waiting;
     if (!problem.empty()) {
         return {problem, error_colour};
     }
@@ -407,8 +403,7 @@ ColouredText foot_text(ControlsState& state) {
     }
     if (world_would_be_lost(state)) {
         return {"Create replaces your unsaved world. It is " +
-                    lm::grouped_text(state.map.world.time_s / lm::seconds_per_year) +
-                    " yr old.",
+                    lm::grouped_text(age_yr(state)) + " yr old.",
                 changed_colour};
     }
     return {"", {}};
@@ -434,7 +429,7 @@ void foot(ControlsState& state) {
                           small_button_width("Create");
     const float text_width =
         ImGui::GetContentRegionAvail().x - buttons - 2.0f * style.ItemSpacing.x;
-    const bool asks = state.worlds.waiting.has_value();
+    const bool asks = state.question.waiting.has_value();
     const float text_height =
         asks ? ask_height(state, text_width)
              : ImGui::CalcTextSize(text.text.c_str(), nullptr, false, text_width).y;
@@ -445,11 +440,11 @@ void foot(ControlsState& state) {
     if (asks) {
         ask_box(state, text_width);
     } else {
-        ImGui::PushStyleColor(ImGuiCol_Text, text.colour);
-        wrapped_text(text.text, left + text_width);
-        ImGui::PopStyleColor();
+        wrapped_text(text.text, left + text_width, text.colour);
     }
-    ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - style.WindowPadding.x - buttons, top));
+    // At the lower edge, so that they stay where they are when the question makes the foot higher.
+    ImGui::SetCursorPos(ImVec2(ImGui::GetWindowWidth() - style.WindowPadding.x - buttons,
+                               top + height - ImGui::GetFrameHeight()));
     if (ImGui::Button("Back")) {
         show_page(state, Page::none);
     }
@@ -495,7 +490,7 @@ void new_map_page(ControlsState& state, Pictures& pictures) {
         preview_size.x -= settings_size.x + place_gap();
     }
     // What the question is about stays as it was asked for.
-    ImGui::BeginDisabled(state.worlds.waiting.has_value());
+    ImGui::BeginDisabled(state.question.waiting.has_value());
     ImGui::SetCursorPos(settings_at);
     settings(state, settings_size);
     update_preview(state.new_map, pictures);

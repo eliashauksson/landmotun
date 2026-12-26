@@ -3,8 +3,8 @@
 // what colours the ground with its legend (colours.hpp), panels (panels.hpp)
 // to change how it does, a card pinned to the ground by a click (probe_card.hpp), the technical
 // numbers (numbers.hpp), a page to make a new map (new_map_page.hpp), and one of the saved
-// worlds, to save, open and export them (worlds_page.hpp). The stepping runs on a worker thread (session/sim_thread.hpp). Start-up is in
-// app_window.hpp, keys and mouse in view_input.hpp.
+// worlds, to save, open and export them (worlds_page.hpp). The stepping runs on a worker thread
+// (session/sim_thread.hpp). Start-up is in app_window.hpp, keys and mouse in view_input.hpp.
 
 #include "app_window.hpp"
 #include "colours.hpp"
@@ -20,6 +20,7 @@
 #include "panels.hpp"
 #include "pictures.hpp"
 #include "probe_card.hpp"
+#include "replace_world.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"

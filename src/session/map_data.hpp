@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include "core/config.hpp"
@@ -37,6 +38,10 @@ struct MapData {
     std::shared_ptr<const GroundWater> water;
     LakeSummary lakes;  // of water->fill
 };
+
+// Why the app takes no map of nx x ny cells, or nothing. Snapshots allow grids that configs, and so
+// the app, do not.
+std::optional<std::string> grid_problem(int nx, int ny);
 
 // What the map's finer ground is made from; it points into the map.
 DetailSource detail_of(const MapData& map);

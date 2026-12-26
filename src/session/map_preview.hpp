@@ -1,6 +1,7 @@
 #pragma once
 
-// The picture on the app's New map page: a new map's land before any erosion.
+// The picture on the app's New map page: a new map's land before any erosion. Its light and its
+// pixels serve the pictures of saved worlds too (world_files.hpp).
 
 #include <array>
 #include <cstdint>
@@ -30,9 +31,8 @@ std::array<int, 2> preview_size(const MapConfig& map);
 // the map will have: a small map of the same width would leave out those shorter than two of
 // its wide cells. What lies between the points is not seen.
 //
-// Land is coloured by ramp_colour (io/preview.hpp) from 0 m to the highest point, times a light
-// from the slopes between the points, taken 4 times as steep. Ground below 0 m is blue, darker
-// down to 500 m of depth.
+// Land is coloured by ramp_colour (io/preview.hpp) from 0 m to the highest point, in THE LIGHT ON
+// A SMALL PICTURE. Ground below 0 m is blue, darker down to 500 m of depth.
 //
 // config must pass check_config but for its edges. Throws std::invalid_argument, as
 // generate_bedrock does, for a map so narrow or wide that its cells have no width or no place.

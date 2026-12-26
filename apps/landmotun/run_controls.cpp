@@ -87,12 +87,9 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         if (made.settings) {
             state.settings = *made.settings;
             state.process_panel.fields.clear();  // what was refused belongs to the old ones
-            state.saved_at_steps = 0;
             // A New map page that is open goes over to the loaded world's settings.
             state.new_map.config = state.settings;
             state.new_map.fields.clear();
-        } else {
-            state.saved_at_steps.reset();
         }
         name_world(state, made.path);
         if (made.path && state.open_page == Page::worlds) {

@@ -46,16 +46,16 @@ cmake --build --preset release
 
 ## Quick start
 
-Run these examples from the project root. For a first look, start the app, press **Play** in the bar at the bottom (or `Space`), then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default. Click [**New map**](#making-a-new-map) at the top right to make your own landscape.
+Run these examples from the project root. For a first look, start the app, press **Play** in the bar at the bottom (or `Space`), then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default. The button at the top right with the world’s name opens your worlds, and the [first tile](#making-a-new-map) there makes a landscape of your own.
 
 ```sh
 build/release/bin/landmotun
 ```
 
-To reach the age shown above in one run, simulate without a window, then start the app and press **Load**. The snapshot is already at the default path.
+To reach the age shown above in one run, simulate without a window and save into the app’s folder. Then start the app, click the world’s name at the top right and choose the tile of the saved world.
 
 ```sh
-build/release/bin/lmcli run configs/default.toml --years 500000 --save out/world.lmsnap
+build/release/bin/lmcli run configs/default.toml --years 500000 --save out/worlds/seed-1-500kyr.lmsnap
 build/release/bin/landmotun
 ```
 
@@ -90,7 +90,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 ### Screenshots
 
-![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons New map, Processes and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend above a panel with a screenshot button and files; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes, the world (“seed 1, not saved” or its name) and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
 
 ### Controls
 
@@ -101,17 +101,18 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `N` | Turn the 3D view so that you look north. Place, height and distance stay. |
 | `Space` | Play or pause, even when a button has the keyboard's focus. `Enter` presses that button. |
 | `.` (full stop) | Take one step. |
+| `Ctrl+S` | Save the world in `out/worlds/` under a new name. |
 | `+`, `-` | Play faster or slower, by one place in the pace list. |
 | `H` | Hide or restore all controls. Scale warnings and problems stay visible. |
-| `Esc` | Close one thing at a time: an open list, then the message, then the card, then an open panel and finally the New map page. |
+| `Esc` | Close one thing at a time: an open list, then the message, then the card, then an open panel, then the question about an unsaved world and finally the New map or Worlds page. |
 | `F12` | Save the view without the controls in `out/screenshots/` |
-| `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, in a panel or on the New map page, or over a button at the top, for its explanation. |
+| `F1` | Open or close the help. If the controls are hidden, it brings them back. Hover over a control in the bar, in a panel or on a page, or over a button at the top, for its explanation. |
 | `F3` | Show or hide the technical numbers at the left, such as drawing speed and step times. |
 | Click the land | Pin a card with the values of that cell, in 2D or 3D. |
 | 2D drag, wheel | Drag to pan. Use the wheel to zoom to the mouse, up to 256 pixels per cell. |
 | 3D drag, right-drag, wheel | Drag to orbit or right-drag to pan. Use the wheel to zoom to the mouse. |
 
-While typing in a field, only `F1` and `F3` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
+While typing in a field, only `F1`, `F3` and `Ctrl+S` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
 
 The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”. The button at the right end shows the current uplift and rain and opens the panel **Uplift and rain**.
 
@@ -144,9 +145,9 @@ These views show the same world at 500 000 years. The button at the top left cho
 
 ![Settings appear on the left. On the right, coloured land and sea have a button on each edge. Back and Create are at the bottom right.](docs/images/new-map.jpg)
 
-**New map**, at the top right, pauses the run and opens this page with the settings of your world. The preview follows every change. It uses the map’s formula on up to 200 × 200 of its cells and shows the land before rivers cut into it, without the hard rock. The buttons around it say where water leaves the map, and at least one edge has to stay open. **more settings** has the exact cell counts, the rock layers and folds, and how uplift fades at the coast. A red border marks a value you must fix before you can create the map.
+The first tile on **Worlds** opens this page with the settings of your world. The preview follows every change. It uses the map’s formula on up to 200 × 200 of its cells and shows the land before rivers cut into it, without the hard rock. The buttons around it say where water leaves the map, and at least one edge has to stay open. **more settings** has the exact cell counts, the rock layers and folds, and how uplift fades at the coast. A red border marks a value you must fix before you can create the map.
 
-**default values** restores this page’s settings from `configs/default.toml`, but not the values under **Processes**. **Back**, × or `Esc` keeps your world. **Create** replaces it, and the bottom of the page warns you if it isn’t saved. The new map keeps your values under **Processes** too. With the same seed and settings, you get the same world as with `lmcli generate`.
+**default values** restores this page’s settings from `configs/default.toml`, but not the values under **Processes**. **Back**, × or `Esc` keeps your world. **Create** replaces it and asks first if it isn’t saved. The new map keeps your values under **Processes** too. With the same seed and settings, you get the same world as with `lmcli generate`.
 
 ### Changing a world
 
@@ -155,11 +156,17 @@ These views show the same world at 500 000 years. The button at the top left cho
 - To change the uplift and rain of the world on screen, use the panel **Uplift and rain**. A slider counts when you let it go, a number when you press `Enter` or leave the field. Changes take effect from the next step, even while playing. Until then a new value is yellow, with the old one beside it. The uplift map stays fixed. The two values on the New map page only set the initial uplift and rain.
 - **Processes**, at the top right, changes how rivers, valley floors, hillsides, landslides and deltas work, also from the next step. Each process has one main slider, and a button such as “7 more” shows the rest. Values that differ from `configs/default.toml` are yellow; “reset” and “all defaults” bring them back. A value that isn't allowed stays in its field with a red border and the reason, and the world keeps the old one. The help gives the config key for each name, such as `[erosion] k` for “cut rock”. A snapshot keeps the values that the last step used, not a change still waiting.
 
-### Files
+### Your worlds
 
-**Save** and **Load** use the **snapshot** field. Relative paths start in the launch directory and `~` stays literal. Type to list matching folders and `.lmsnap` files. `Tab` completes the common prefix, or click a match. Listing a huge directory or a stalled network mount can freeze the app. **Browse...** loads the file you pick in the desktop dialog, which needs an XDG desktop portal or `zenity`.
+![The page Worlds: a name field and Save at the top, then tiles with pictures of saved worlds, the first one “New map...”; at the bottom Picture, Export heights, a path field, Open and Browse...](docs/images/worlds.jpg)
 
-**Export** writes the same files as `lmcli generate` to the export folder (initially `out/export`). If sediment is present, it also writes its thickness to `sediment.pgm` with `sediment.toml`. The heightmap is now `ground.pgm`. Any older `bedrock.pgm` in the folder stays untouched.
+The button with the world’s name opens this page and pauses the run. **Save** stores the world on screen in `out/worlds/`, with a small picture beside it. The name is made from the seed and the age, such as `seed-1-400kyr`, and you can change it. If the name is taken, `-2` or a higher number is added, so a save never replaces a file. `Ctrl+S` does the same without opening the page.
+
+Click a tile to open that world. The newest save comes first, and worlds you opened from other folders since the start of the app come last. A grey tile has no picture, as with worlds saved by `lmcli`, or its file cannot be read. In that case the tile cannot be clicked, and holding the mouse over it shows the reason. If the world on screen isn’t saved, the page asks before replacing it: **Save first**, **Don’t save** or **Cancel**. Closing the app doesn’t ask.
+
+To open a file from elsewhere, such as an older save at `out/world.lmsnap`, type its path at the bottom and press `Enter` or **Open**. Relative paths start in the launch directory and `~` stays literal. As you type, matching folders and `.lmsnap` files are listed. `Tab` completes the common prefix, or click a match. Listing a huge directory or a stalled network mount can freeze the app. **Browse...** opens the file you pick in the desktop dialog, which needs an XDG desktop portal or `zenity`.
+
+**Export heights** writes the same files as `lmcli generate` to a new folder in `out/export/`, named like the save. If sediment is present, it also writes its thickness to `sediment.pgm` with `sediment.toml`. **Picture** does the same as `F12`: it saves the land without the controls in `out/screenshots/`.
 
 ## Using the command line
 
@@ -428,7 +435,7 @@ ctest --preset debug
 
 **The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, opens the New map page, types and clicks there to make a map, and calls the left panel's actions directly. It checks behaviour and agreement with view functions, leaving visual judgement to you.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `Ctrl+S`, `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, opens the New map page, types and clicks there to make a map, and opens **Worlds**, saves, opens a world and answers the question there. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
 On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 

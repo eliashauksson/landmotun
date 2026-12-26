@@ -3,10 +3,10 @@
 // outcomes in the message above it (message_box.hpp), and the processes, uplift and rain, the
 // 3D look and the help in panels at the right (panels.hpp), beside the buttons that turn the
 // view (view_group.hpp). A new map is made on a page of its own (new_map_page.hpp), and worlds
-// are saved, opened and exported on another (worlds_page.hpp). A click on
-// the ground pins a card there (probe_card.hpp), and F3 shows the technical numbers
-// (numbers.hpp). The terrain, water and file work is done by the same lm_sim and lm_io
-// functions that lmcli calls, through lm_session where it runs on the worker thread.
+// are saved, opened and exported on another (worlds_page.hpp). A click on the ground pins a card
+// there (probe_card.hpp), and F3 shows the technical numbers (numbers.hpp). The terrain, water and
+// file work is done by the same lm_sim and lm_io functions that lmcli calls, through lm_session
+// where it runs on the worker thread.
 #pragma once
 
 #include <chrono>
@@ -33,6 +33,7 @@
 #include "probe_card.hpp"
 #include "process_panel.hpp"
 #include "render/map_view.hpp"
+#include "replace_world.hpp"
 #include "run_controls.hpp"
 #include "session/cell_card.hpp"
 #include "session/map_data.hpp"
@@ -69,8 +70,9 @@ struct ControlsState {
     Page open_page = Page::none;  // show_page changes it
     NewMapPage new_map;
     WorldsPage worlds;
+    Question question;
     // How many steps the world on screen had when it was last saved, 0 for a loaded one; nothing
-    // if it never was (world_saved).
+    // if it never was (world_saved). Set by name_world.
     std::optional<std::int64_t> saved_at_steps;
     std::string status;  // outcome of the last action, shown by message_box
     bool status_is_error = false;
@@ -128,7 +130,7 @@ bool world_saved(const ControlsState& state);
 // Whether the world on screen is neither saved nor to be had again from its settings, as one
 // of 0 yr is.
 bool world_would_be_lost(const ControlsState& state);
-// Loads a file in place of the world on screen, asking first (replace_world, worlds_page.hpp).
+// Loads a file in place of the world on screen, asking first (replace_world.hpp).
 // Nothing while a map is made.
 void open_world(ControlsState& state, const std::string& path);
 // "Open": the file in the path field, if there is one.

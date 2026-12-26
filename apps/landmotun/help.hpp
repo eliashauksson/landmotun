@@ -11,6 +11,8 @@
 
 struct ControlsState;
 
+inline constexpr float tooltip_width = 24.0f;  // font sizes, of a text at the mouse
+
 struct HelpState {
     ImGuiTextFilter filter;  // the panel's search box
 };

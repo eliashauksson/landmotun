@@ -10,8 +10,9 @@ add_executable(landmotun
     new_map_page.cpp new_map_page.hpp
     number_field.cpp number_field.hpp numbers.cpp numbers.hpp page.cpp page.hpp
     panels.cpp panels.hpp
-    path_field.cpp path_field.hpp pictures.cpp pictures.hpp places.cpp places.hpp process_panel.cpp process_panel.hpp
-    probe_card.cpp probe_card.hpp
+    path_field.cpp path_field.hpp pictures.cpp pictures.hpp places.cpp places.hpp
+    probe_card.cpp probe_card.hpp process_panel.cpp process_panel.hpp
+    replace_world.cpp replace_world.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
     shading_check.cpp shading_check.hpp
     shading_reference.cpp shading_reference.hpp

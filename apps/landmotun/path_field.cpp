@@ -41,19 +41,10 @@ int edit_path(ImGuiInputTextCallbackData* data) {
     return 0;
 }
 
-// The matches, at bottom, or over top where the window has no room under bottom. In a window of their own, so that the
-// buttons below do not move away from the pointer as the list goes.
-void match_list(std::string& path, PathField& field, float left, float top, float bottom,
-                float width) {
+// The matches, on top of the field, which stands at the window's lower edge.
+void match_list(std::string& path, PathField& field, ImVec2 field_corner, float width) {
     const std::size_t shown = std::min(field.matches.size(), listed_entries);
-    // The entries, "and n more" and "Tab completes".
-    const std::size_t lines = shown + (shown < field.matches.size() ? 2 : 1);
-    const float height = static_cast<float>(lines) * ImGui::GetTextLineHeightWithSpacing() +
-                         2.0f * ImGui::GetStyle().WindowPadding.y;
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    const bool over = bottom + height > viewport->WorkPos.y + viewport->WorkSize.y;
-    ImGui::SetNextWindowPos(ImVec2(left, over ? top : bottom), ImGuiCond_Always,
-                            ImVec2(0.0f, over ? 1.0f : 0.0f));
+    ImGui::SetNextWindowPos(field_corner, ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
     std::optional<std::string> clicked;
     if (ImGui::Begin("##path matches", nullptr, fixed_window)) {
@@ -94,7 +85,7 @@ void replace_path(std::string& path, std::string next, PathField& field) {
     field.list_hovered = false;
 }
 
-bool path_field(Places& places, const char* place, std::string& path, PathField& field) {
+bool path_field(Places& places, std::string& path, PathField& field) {
     if (field.refocus) {
         ImGui::SetKeyboardFocusHere();
         field.refocus = false;
@@ -106,11 +97,9 @@ bool path_field(Places& places, const char* place, std::string& path, PathField&
                                  ImGuiInputTextFlags_CallbackAlways,
                              edit_path, &field);
     ImGui::PopID();
-    mark(places, place);
-    const ImVec2 low = ImGui::GetItemRectMin();
+    mark(places, "worlds/path");
+    const ImVec2 corner = ImGui::GetItemRectMin();
     const float width = ImGui::CalcItemWidth();
-    const float bottom = ImGui::GetItemRectMax().y;
-    field.centre = ImVec2(low.x + 0.5f * width, 0.5f * (low.y + bottom));
 
     if (ImGui::IsItemActivated()) {
         field.listed.reset();  // the folder may have changed since
@@ -131,7 +120,7 @@ bool path_field(Places& places, const char* place, std::string& path, PathField&
     find_matches(field, path);
     // Nothing to offer if the text is already the only match.
     if (!field.matches.empty() && (field.matches.size() > 1 || field.matches.front() != path)) {
-        match_list(path, field, low.x, low.y, bottom + ImGui::GetFrameHeightWithSpacing(), width);
+        match_list(path, field, corner, width);
     }
     return false;
 }

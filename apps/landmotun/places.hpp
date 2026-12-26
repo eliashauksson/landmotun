@@ -69,8 +69,7 @@ void begin_place(const char* name, ImVec2 at, ImVec2 pivot, float width = 0.0f,
                  float most_height = 0.0f);
 void end_place(Places& places, const char* name);
 
-void mark(Places& places, const char* name);         // the last item drawn
-void mark_window(Places& places, const char* name);  // the window being drawn
+void mark(Places& places, const char* name);  // the last item drawn
 
 float small_button_width(const char* label);
 // Goes on in the last item's line, for an item of this width at the line's right end, or beside
@@ -94,6 +93,7 @@ std::string shortened(const std::string& text, float width);
 // Text that wraps at right, or for 0 at the end of the window or column. And one that leaves
 // room for the close_button of its line.
 void wrapped_text(const std::string& text, float right);
+void wrapped_text(const std::string& text, float right, ImVec4 colour);
 void wrapped_title(const std::string& text);
 
 // Two columns in the window being drawn: what, softly, and its value, which wraps at the

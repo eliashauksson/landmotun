@@ -48,6 +48,6 @@ void open_new_map(ControlsState& state);
 
 // Draws the page, which has to be open, recorded as page.hpp says, with "page/settings" and
 // "page/preview" in it. The preview is made again in the frame in which a value it depends on has
-// changed. While the question about the world on screen stands (ask_box, worlds_page.hpp), nothing
+// changed. While the question about the world on screen stands (ask_box, replace_world.hpp), nothing
 // but that and the ways back can be used.
 void new_map_page(ControlsState& state, Pictures& pictures);

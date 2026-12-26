@@ -19,6 +19,14 @@ std::string boundary_text(const BoundaryConfig& boundary) {
 
 }  // namespace
 
+std::optional<std::string> grid_problem(int nx, int ny) {
+    if (nx >= 2 && ny >= 2 && nx <= 16384 && ny <= 16384) {
+        return std::nullopt;
+    }
+    return "grid " + std::to_string(nx) + " x " + std::to_string(ny) +
+           " is outside the app's 2..16384 cells per side";
+}
+
 DetailSource detail_of(const MapData& map) {
     return detail_source(map.world, map.elevation, *map.water);
 }
@@ -57,11 +65,8 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
         // Freed before the water is computed: it holds a second copy of the
         // fields.
         Snapshot snapshot = read_snapshot(path);
-        // Snapshots allow grids that configs, and so the app, do not.
-        if (snapshot.nx < 2 || snapshot.ny < 2 || snapshot.nx > 16384 || snapshot.ny > 16384) {
-            throw std::runtime_error(
-                path.string() + ": grid " + std::to_string(snapshot.nx) + " x " +
-                std::to_string(snapshot.ny) + " is outside the app's 2..16384 cells per side");
+        if (const auto problem = grid_problem(snapshot.nx, snapshot.ny)) {
+            throw std::runtime_error(path.string() + ": " + *problem);
         }
         settings = settings_from_snapshot(snapshot, panel_settings);
         // Only possible with the panel's edges, used when the stored config is

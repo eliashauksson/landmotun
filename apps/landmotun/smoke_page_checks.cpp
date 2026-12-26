@@ -347,8 +347,7 @@ Smoke::Verdict Smoke::check_page_buttons() {
 Smoke::Verdict Smoke::check_page_create() {
     ControlsState& state = controls();
     if (phase_ == 0) {
-        state.worlds.name = "page";
-        state.worlds.typed = true;
+        set_name("page");
         save_world(state);
         if (!world_saved(state)) {
             return fail("the world does not count as saved after Save");
@@ -453,7 +452,7 @@ Smoke::Verdict Smoke::check_page_not_saved() {
             if (!state.status_is_error) {
                 return fail("a file was taken as the folder to save to");
             }
-            state.worlds_dir = (folder_ / "worlds").string();
+            state.worlds_dir = worlds_folder().string();
             break;
         case 6:
             end_expected_error();

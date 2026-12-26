@@ -29,5 +29,8 @@ std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double e
 // folder / name, or if something is already there, the first free one of
 // folder / name with "-2", "-3", ... before the extension.
 std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view name);
+// The same for stem + extension, for a stem that may have a point in it.
+std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view stem,
+                                  std::string_view extension);
 
 }  // namespace lm

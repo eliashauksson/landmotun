@@ -16,7 +16,7 @@ constexpr ImVec4 page_colour = rgb(23, 28, 35);
 
 void show_page(ControlsState& state, Page page) {
     state.open_page = page;
-    state.worlds.waiting.reset();
+    state.question.waiting.reset();
     if (page != Page::none) {
         pause_run(state);
         state.open_panel = Panel::none;

@@ -400,17 +400,18 @@ constexpr std::array table = {
                 "20 values. Changes count from the next step, even while playing. Yellow "
                 "means a value other than the default."},
     SettingHelp{"run", "worlds", "", control,
-                "The world on screen, by its file's name, or by its seed while it is not saved. "
-                "Click to save it, to open another one, to make a new map or to export."},
+                "The world on screen: its file's name or, until it is saved, its seed. Click "
+                "to save it, open another one, make a new map or export files."},
     SettingHelp{"run", "save", "", control,
-                "Saves the world on screen with a small picture under this name in out/worlds. If "
-                "the name is taken, a number is added; no file is replaced."},
+                "Saves the world on screen with a small picture under this name in out/worlds. "
+                "If the name is taken, the app adds a number. Your existing files are safe."},
     SettingHelp{"run", "open", "", control,
-                "Opens a saved world in place of the one on screen. If that is not saved, you are "
-                "asked first. Tab completes a path as you type."},
+                "Opens a saved world in place of the one on screen. If you haven't saved the "
+                "current world, the app asks first. Press Tab to complete a path as you type."},
     SettingHelp{"run", "export heights", "", control,
-                "Writes the heights, the sediment, two pictures and the settings of the world on "
-                "screen as files for other programs, to a new folder in out/export."},
+                "Saves the land's heights, the sediment's thickness, two pictures and the "
+                "world's settings in a new folder in out/export. You can use these files in "
+                "other programs."},
     SettingHelp{"run", "picture", "", control,
                 "Saves a picture of the land as it was last seen, without the controls, in "
                 "out/screenshots."},
@@ -433,9 +434,9 @@ constexpr std::array table = {
     SettingHelp{"run", "back", "", control,
                 "Closes this page and keeps the world on screen."},
     SettingHelp{"run", "create", "", control,
-                "Makes the map with these settings and shows it in place of the world on screen. "
-                "If that is not saved, you are asked first. "
-                "The values under Processes stay as they are."},
+                "Makes a map with these settings and replaces the world on screen. If you "
+                "haven't saved the current world, the app asks first. The values under "
+                "Processes stay as they are."},
 };
 
 struct Describe {
