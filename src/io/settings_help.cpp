@@ -66,11 +66,14 @@ constexpr std::array table = {
                 "to move. In both views the wheel zooms towards the mouse.",
                 "V"},
     SettingHelp{"view", "fly", "", control, looking, "",
-                "Click where to start and fly over the land in a small plane. A playing run is "
-                "paused.",
-                "A and D roll the plane, and a banked plane turns. W and S move the nose down and "
-                "up, E and Q set the motor. Without a key nothing changes. Diving makes the plane "
-                "faster, climbing slower. Esc ends the flight.",
+                "Click the land to choose where to start flying in a small plane. If the world "
+                "is playing, it pauses and stays paused after the flight.",
+                "A rolls the plane left and D rolls it right. The plane keeps turning that way "
+                "until you roll it back. W lowers the nose and S raises it. E gives the motor "
+                "more power and Q gives it less. Release the keys and the plane keeps its tilt, "
+                "climb and motor power. If it gets too slow, the wings level out and the nose "
+                "drops until it gains speed. Diving speeds you up. Climbing slows you down. Esc "
+                "ends the flight.",
                 "F"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",
@@ -533,7 +536,7 @@ constexpr std::array keys = {
     KeyHelp{"V", "switch between 2D and 3D"},
     KeyHelp{"N", "turn the 3D view north"},
     KeyHelp{"Home", "show the whole map"},
-    KeyHelp{"F", "fly: click where to start"},
+    KeyHelp{"F", "fly: click the land to start"},
     KeyHelp{"Ctrl+S", "save the world"},
     KeyHelp{"F12", "save a picture without the controls"},
     KeyHelp{"F1", "open or close the help"},
@@ -543,9 +546,9 @@ constexpr std::array keys = {
     KeyHelp{"2D: drag, wheel", "move, zoom", true},
     KeyHelp{"3D: drag, right drag, wheel", "turn, move, zoom", true},
     KeyHelp{"click", "pin a spot and read its values", true},
-    KeyHelp{"in flight: A, D", "roll left, right: a banked plane turns", true},
-    KeyHelp{"in flight: W, S", "nose down, up", true},
-    KeyHelp{"in flight: E, Q", "more, less motor", true},
+    KeyHelp{"in flight: A, D", "roll left or right to turn", true},
+    KeyHelp{"in flight: W, S", "point the nose down or up", true},
+    KeyHelp{"in flight: E, Q", "increase or decrease motor power", true},
 };
 
 // The letters, digits and underscores that text begins with.

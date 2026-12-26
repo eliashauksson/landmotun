@@ -277,8 +277,9 @@ private:
     std::optional<std::string> not_waiting_there();
     // What is wrong with the view after a flight.
     std::optional<std::string> not_over_land_ahead() const;
-    // Queues the clicks on Fly and on the land.
-    void click_flight_start();
+    // Phases 0 and 1: shows all of the map in 3D and starts a flight there. Nothing once the
+    // plane is in the air.
+    std::optional<Verdict> after_take_off();
     // What is wrong unless the plane still flies as kept_flight_ does and the mouse did nothing.
     std::optional<std::string> flight_changed() const;
     // Queues a motion of the mouse, a click and a turn of the wheel, which must do nothing.
@@ -435,7 +436,7 @@ private:
     std::chrono::steady_clock::time_point counted_from_;
     std::optional<std::int64_t> first_steps_;  // of the first picture after a change
     double first_time_s_ = 0.0;
-    double kept_value_ = 0.0;  // a setting to put back
+    double kept_value_ = 0.0;  // a setting to put back, or a figure for the end
     std::string counts_;       // for the check's line
     std::size_t window_size_ = 0;
     ImVec2 start_window_{0.0f, 0.0f};
@@ -465,7 +466,7 @@ private:
     lm::OrbitCamera shadow_camera_;
     std::optional<Pin> kept_pin_;
     lm::CellCard kept_card_;
-    lm::vec3 spot_;  // under the mouse when the wheel began to turn
+    lm::vec3 spot_;  // under the mouse when the wheel began to turn, or where a flight began
     lm::vec2 spot_pixel_;
     double over_ground_m_ = 0.0;
     std::string kept_text_;

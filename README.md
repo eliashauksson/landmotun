@@ -69,14 +69,18 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 
 **Watch rivers build valley floors.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **on by default**. Close up, the 3D view shows the floors and the gravel on them. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
 
+**Fly over the land.** Follow a valley in a small plane seen from behind and slightly above.
+
+![A white and red plane seen from behind banks above a river valley between mountain ridges. The bottom line shows motor, speed, height above ground, a compass needle and “Esc ends the flight”. Lower right reads “heights 2x, rivers wider”.](docs/images/flying.jpg)
+
 **Repeat a run.** The multithreaded C++20 engine implements its own noise, routing, erosion, diffusion and 3D maths. Results are independent of thread count. The app runs the simulation on a separate thread. Both programs use checksummed `.lmsnap` files, and independent Python implementations check the numerics.
 
 ## Using the app
 
-![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes, the world (“seed 1, not saved” or its name) and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes, the world (“seed 1, not saved” or its name) and Help, and below them a compass, 2D and 3D, Fly, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
 
 - **At the bottom:** Step, Play, the time, the pace, the step size, and the uplift and rain.
-- **At the top right:** Processes, the world's name (which opens Worlds) and Help. Below them are the compass, 2D and 3D, and the whole map.
+- **At the top right:** Processes, the world's name (which opens Worlds) and Help. Below them are the compass, 2D and 3D, Fly, and the whole map.
 - **At the lower right:** what is not to scale in 3D.
 - **At the top left:** the colour of the ground and its legend.
 
@@ -90,7 +94,7 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 | `V` | switch between 2D and 3D |
 | `N` | turn the 3D view north |
 | `Home` | show the whole map |
-| `F` | fly: click where to start |
+| `F` | fly: click the land to start |
 | `Ctrl+S` | save the world |
 | `F12` | save a picture without the controls |
 | `F1` | open or close the help |
@@ -100,9 +104,9 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 | 2D: drag, wheel | move, zoom |
 | 3D: drag, right drag, wheel | turn, move, zoom |
 | click | pin a spot and read its values |
-| in flight: `A`, `D` | roll left, right: a banked plane turns |
-| in flight: `W`, `S` | nose down, up |
-| in flight: `E`, `Q` | more, less motor |
+| in flight: `A`, `D` | roll left or right to turn |
+| in flight: `W`, `S` | point the nose down or up |
+| in flight: `E`, `Q` | increase or decrease motor power |
 
 - `Space` works even when a button has the keyboard's focus. `Enter` presses that button.
 - `+` and `-` move by one place in the pace list.
@@ -111,7 +115,7 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 - `F1` brings hidden controls back.
 - `F3` shows technical numbers at the left, such as drawing speed and step times.
 - `H` leaves scale warnings and problems visible.
-- `Esc` closes an open list first, then the message, the card, an open panel, the question about an unsaved world and finally the New map or Worlds page.
+- `Esc` ends a flight. Otherwise it closes an open list first, then cancels start selection, then closes the message, the card, an open panel, the question about an unsaved world and finally the New map or Worlds page.
 - The wheel zooms to the mouse, in 2D up to 256 pixels per cell.
 
 While typing in a field, you can still use four shortcuts: `F1`, `F3`, `F12` and `Ctrl+S`. On every keyboard layout, the full stop, `+` and `-` follow the character you type, including `+` and `-` on the number pad.
@@ -133,6 +137,18 @@ The button at the lower right opens **3D look**. Keep heights at 2× or choose *
 For **River width**, choose **true** for estimated widths or keep **wider from afar** to see distant streams. Rivers widen and darken as streams join. Picture names mark wider rivers with `-scenic` and doubled heights with `-ve2.0`. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
 
 Click the land to pin a card. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during play. The values are those of the cell, without the detail that 3D adds between cells. When a hill hides the spot, only the pin's white ring shows. **copy exact values** copies every value of the cell to the clipboard with all digits.
+
+### Flying
+
+Press **Fly** or `F`, then click land. Missed? Click again. Cancel with **Fly**, `F` or `Esc`. Hidden controls disable `F`. Flight waits for unfinished steps and leaves playback paused.
+
+You start level 300 m up at 220 km/h, facing north from 2D or along your 3D view. Only flight keys, `Esc` and `F12` work. Losing keyboard focus pauses flight.
+
+Roll left (`A`) or right (`D`). The horizon stays level. Roll back to stop turning. Lower (`W`) or raise (`S`) the nose. Bank and climb hold unless too slow. Motor power starts at 75 % and holds between adjustments (`E` increases, `Q` decreases by 25 % per second).
+
+After a crash a message shows for 1.5 seconds. Then the plane is in the air again 300 m above the same place, level at cruising speed. Beyond the map there's only sky and height reads “-”. `F12` captures the plane without the bottom line.
+
+`Esc` restores 3D facing the same way, centred 1.5 km ahead or on nearest land if outside.
 
 ### Ground colours
 
@@ -197,7 +213,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `--allow-software-renderer` | Allow OpenGL rendering on the CPU. |
 | `--check-shading` | Compare offscreen map and 3D shader images with CPU references, allowing a difference of 1 per colour channel on a 0–255 scale. Exit with status 1 on failure. |
 | `--smoke` | Exercise the app in its window and exit. Incompatible with `--play`, `--check-shading` and `--frame-times`. |
-| `--frame-times` | Measure 3D drawing and playback from fixed cameras and exit. See [Development](#development) for both performance and smoke checks. |
+| `--frame-times` | Measure 3D drawing from fixed cameras and in flight, and playback, and exit. See [Development](#development) for both performance and smoke checks. |
 | `--help` | Print usage and exit. |
 
 ## Using the command line
@@ -394,6 +410,10 @@ Two worlds improved. The benefit was larger at 50 m and disappeared at 200 m. On
 
 ### Reading the 3D surface
 
+**Flight.** Expect a feeling of flight, not a flight simulator. Its figures are rounded from a Cessna 172. Bank stops at 60°, the nose at 25° up and 40° down. No rudder, loops, stalls or spins. Power, drag and weight determine speed. Level speeds at 50 %, 75 % and full power are about 184 km/h, 220 km/h and 246 km/h respectively.
+
+Speed, ground clearance and climb are true. Default 2× heights exaggerate climbs. In the measured flights the ground kept its full detail, invented ground between cells included.
+
 **Distance.** With 100 m cells and a 1200-pixel-high view, the renderer shows every cell within about 50 km. Farther out it samples every second cell, then every fourth and so on to keep the spacing around 2 to 4 pixels. It takes individual heights without averaging, so small islands and peaks can disappear.
 
 **Between cells.** The renderer fits a smooth surface near the cell heights. It follows simulated flow and adds noise whose roughness has no source. As drainage area increases through roughly 0.05 to 0.5 km², valleys increasingly follow straight links between cell centres. That leaves small valleys with just eight directions. Elsewhere the surface rounds off over about a cell.
@@ -562,6 +582,7 @@ The simulation now supports changing sea level.
 - E1 (engine check) reviewed the [library interface](docs/engine-api.md) and demonstrated driving a world from Python without the app.
 - M4b (rivers and hillslopes) brought hillside slopes closer to real ones.
 - M4e (rivers that build plains and valley floors) finished. Hillsides feed river loads, fans fill lakes from inlets, bed gravel slows bedrock erosion and rivers widen flat valley floors. Defaults were tuned.
+- Flying over the land (S49c) moved ahead of the rest of the paused M4d. Better flight mechanics (yaw, roll and pitch, loops) are planned.
 
 **Results** on three maps (100 m cells, 1000-year steps) met all targets. Larger rivers’ floors ≥100 m wide accounted for 47–58% (target 30–60%). Dead-straight runs ≥1 km affected 3–4% of larger lowland rivers and 3% of dried-lake river cells (target at most 5% each). Slope, gravel and floor width allowed braiding in 19–25% of larger river cells (target ≥15%).
 

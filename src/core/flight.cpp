@@ -105,11 +105,10 @@ FreeCamera chase_camera(const Flight& flight, double exaggeration) {
 }
 
 WorldPoint place_ahead(const Flight& flight, const MapExtent& land) {
-    const auto held = [&land](double at, double origin, int n) {
-        return std::clamp(at, origin + 0.5 * land.dx, origin + (n - 0.5) * land.dx);
-    };
-    return {held(flight.at.x + ahead_m * std::sin(flight.heading_rad), land.origin_x, land.nx),
-            held(flight.at.y + ahead_m * std::cos(flight.heading_rad), land.origin_y, land.ny)};
+    const vec3 low = anchor_position(land, {0, 0});
+    const vec3 high = anchor_position(land, {land.nx - 1, land.ny - 1});
+    return {std::clamp(flight.at.x + ahead_m * std::sin(flight.heading_rad), low.x, high.x),
+            std::clamp(flight.at.y + ahead_m * std::cos(flight.heading_rad), low.y, high.y)};
 }
 
 }  // namespace lm

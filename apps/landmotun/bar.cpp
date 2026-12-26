@@ -202,12 +202,16 @@ std::optional<std::string> set_step_size(ControlsState& state, double years) {
     return change_run(state, [years](lm::Config& config) { config.time.dt_yr = years; });
 }
 
-void bar(ControlsState& state) {
+void begin_bar(ImGuiWindowFlags more) {
     const ImGuiViewport* window = ImGui::GetMainViewport();
     begin_place("bar",
                 ImVec2(window->WorkPos.x + 0.5f * window->WorkSize.x,
                        window->WorkPos.y + window->WorkSize.y - place_gap()),
-                ImVec2(0.5f, 1.0f));
+                ImVec2(0.5f, 1.0f), 0.0f, 0.0f, more);
+}
+
+void bar(ControlsState& state) {
+    begin_bar();
     const lm::SimStatus& status = state.run.status;
     ImGui::BeginDisabled(status.busy || state.run.held);
     // The buttons stand at the middle of the clock's height.

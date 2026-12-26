@@ -1,7 +1,6 @@
 #include "view_camera.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <utility>
 
 #include "detail/tile.hpp"
@@ -20,16 +19,6 @@ int finest_level(const ViewState& views, double dx_m) {
 // Where seat_target puts a target.
 double seat_level(const ViewState& views, const lm::MapData& map, lm::WorldPoint point) {
     return level_at(map, finest_level(views, map.elevation.dx()), point);
-}
-
-// The ground that 3D draws. Its mesh ends at the centres of the outermost cells shown.
-lm::MapExtent mesh_extent(const lm::MapRenderer& renderer) {
-    lm::MapExtent shown = lm::shown_extent(renderer.extent());
-    --shown.nx;
-    --shown.ny;
-    shown.origin_x += 0.5 * shown.dx;
-    shown.origin_y += 0.5 * shown.dx;
-    return shown;
 }
 
 // The level of the patch drawn nearest to the eye in the last frame, which its height over the
@@ -95,7 +84,20 @@ void move_camera(ViewState& views, const lm::OrbitCamera& moved, const lm::MapDa
     }
 }
 
+// A camera of its own in place of the last one, with its target on the ground.
+void put_camera(ViewState& views, const lm::OrbitCamera& camera, const lm::MapData& map) {
+    views.camera = camera;
+    views.camera_fitted = true;
+    views.zoomed = false;
+    views.target_over_ground_m = 0.0;
+    seat_target(views, map);
+}
+
 }  // namespace
+
+lm::EyeView shown_eye(const ViewState& views) {
+    return in_flight(views) ? lm::EyeView(views.flight.camera) : lm::EyeView(views.camera);
+}
 
 lm::LodView lod_of(const ViewState& views, const lm::MapRenderer& renderer,
                    lm::ViewportPx viewport) {
@@ -122,7 +124,12 @@ double drawn_height(const ViewState& views, const lm::MapData& map,
 std::optional<lm::vec3> spot_at(const ViewState& views, const lm::MapData& map,
                                 const lm::MapRenderer& renderer, lm::ViewportPx viewport,
                                 double px, double py) {
-    const lm::MapExtent shown = mesh_extent(renderer);
+    // The mesh ends at the centres of the outermost cells shown.
+    lm::MapExtent shown = lm::shown_extent(renderer.extent());
+    --shown.nx;
+    --shown.ny;
+    shown.origin_x += 0.5 * shown.dx;
+    shown.origin_y += 0.5 * shown.dx;
     const lm::HeightRange levels = lm::map_level_bound(
         {renderer.min_elevation_m(), renderer.max_elevation_m()}, shown.dx,
         finest_level(views, shown.dx));
@@ -134,11 +141,11 @@ std::optional<lm::vec3> spot_at(const ViewState& views, const lm::MapData& map,
 
 std::optional<double> ground_shown(const ViewState& views, const lm::MapData& map,
                                    const lm::MapRenderer& renderer, lm::WorldPoint place) {
-    const lm::MapExtent shown = mesh_extent(renderer);
-    const auto within = [&shown](double at, double origin, int n) {
-        return at >= origin && at <= origin + n * shown.dx;
-    };
-    if (!within(place.x, shown.origin_x, shown.nx) || !within(place.y, shown.origin_y, shown.ny)) {
+    // The mesh ends at the centres of the outermost cells shown.
+    const lm::MapExtent shown = lm::shown_extent(renderer.extent());
+    const lm::vec3 low = lm::anchor_position(shown, {0, 0});
+    const lm::vec3 high = lm::anchor_position(shown, {shown.nx - 1, shown.ny - 1});
+    if (place.x < low.x || place.x > high.x || place.y < low.y || place.y > high.y) {
         return std::nullopt;
     }
     return seat_level(views, map, place);
@@ -181,14 +188,12 @@ void fit_camera(ViewState& views, const lm::MapData& map, const lm::MapRenderer&
     const lm::MapExtent& extent = renderer.extent();
     // The ground at the map centre, where fit_orbit puts the target.
     const double level = seat_level(views, map, lm::map_centre(extent));
-    views.camera = lm::fit_orbit(
-        extent, lm::drawn_heights(renderer, views.exaggeration),
-        views.exaggeration * level,
-        static_cast<double>(viewport.width) / static_cast<double>(viewport.height));
-    views.camera_fitted = true;
-    views.target_level_m = level;
-    views.target_over_ground_m = 0.0;
-    views.zoomed = false;
+    put_camera(views,
+               lm::fit_orbit(extent, lm::drawn_heights(renderer, views.exaggeration),
+                             views.exaggeration * level,
+                             static_cast<double>(viewport.width) /
+                                 static_cast<double>(viewport.height)),
+               map);
 }
 
 void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
@@ -216,16 +221,13 @@ void switch_view(ViewState& views, ViewMode mode, const lm::MapData& map,
 void show_place(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,
                 lm::ViewportPx viewport, lm::WorldPoint place, double azimuth_deg) {
     const lm::OrbitLimits limits = camera_limits(views, renderer, viewport);
-    const double around = std::fmod(azimuth_deg, 360.0);
-    views.camera = {.target = {place.x, place.y, 0.0},
-                    .azimuth_deg = around < 0.0 ? around + 360.0 : around,
-                    .elevation_deg = place_elevation_deg,
-                    .distance_m = std::clamp(place_distance_m, limits.min_distance_m,
-                                             limits.max_distance_m)};
-    views.camera_fitted = true;
-    views.zoomed = false;
-    views.target_over_ground_m = 0.0;
-    seat_target(views, map);
+    put_camera(views,
+               {.target = {place.x, place.y, 0.0},
+                .azimuth_deg = lm::wrapped_azimuth(azimuth_deg),
+                .elevation_deg = place_elevation_deg,
+                .distance_m = std::clamp(place_distance_m, limits.min_distance_m,
+                                         limits.max_distance_m)},
+               map);
 }
 
 void anchor_before_heights(ViewState& views, double before, const lm::MapData& map,

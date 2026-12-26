@@ -36,7 +36,6 @@
 // The motor changes by motor_per_s, from 0 to 1.
 
 #include <functional>
-#include <numbers>
 #include <optional>
 
 #include "core/math.hpp"
@@ -44,8 +43,6 @@
 #include "core/view3d.hpp"
 
 namespace lm {
-
-inline constexpr double radians_per_degree = std::numbers::pi / 180.0;
 
 // ---- how it is steered: judged by the user in the air -----------------------------------
 

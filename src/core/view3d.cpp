@@ -555,23 +555,27 @@ void zoom_orbit_about(OrbitCamera& camera, OrbitLimits limits, double factor, ve
     camera = zoomed;
 }
 
-void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px) {
-    double azimuth =
-        std::fmod(camera.azimuth_deg + 360.0 * dx_px / static_cast<double>(viewport.width), 360.0);
+double wrapped_azimuth(double azimuth_deg) {
+    double azimuth = std::fmod(azimuth_deg, 360.0);
     if (azimuth < 0.0) {
         azimuth += 360.0;
     }
     // A tiny negative value rounds to exactly 360 when 360 is added.
-    camera.azimuth_deg = azimuth < 360.0 ? azimuth : 0.0;
+    return azimuth < 360.0 ? azimuth : 0.0;
+}
+
+void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px) {
+    camera.azimuth_deg = wrapped_azimuth(camera.azimuth_deg +
+                                         360.0 * dx_px / static_cast<double>(viewport.width));
     // Dragging down (dy < 0) tips the map towards the viewer: more from above.
     camera.elevation_deg = std::clamp(
         camera.elevation_deg - 180.0 * dy_px / static_cast<double>(viewport.height),
         orbit_min_elevation_deg, orbit_max_elevation_deg);
 }
 
-double eye_lift(const OrbitCamera& camera, double ground_under_eye_m) {
-    const double clearance = std::max(eye_clearance_m, eye_clearance_of_near * near_distance(camera));
-    return std::max(ground_under_eye_m + clearance - eye_position(camera).z, 0.0);
+double eye_lift(const EyeView& eye, double ground_under_eye_m) {
+    const double clearance = std::max(eye_clearance_m, eye_clearance_of_near * eye.near_m);
+    return std::max(ground_under_eye_m + clearance - eye.position.z, 0.0);
 }
 
 double orbit_metres_per_pixel(double distance_m, ViewportPx viewport) {

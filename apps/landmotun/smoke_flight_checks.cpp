@@ -77,9 +77,17 @@ std::optional<std::string> Smoke::not_at_start(double heading_deg) const {
     return std::nullopt;
 }
 
-void Smoke::click_flight_start() {
-    click_control("view/fly");
-    click(land_point(), false);
+std::optional<Smoke::Verdict> Smoke::after_take_off() {
+    if (phase_ == 0) {
+        show_all_of_map(ViewMode::terrain_3d);
+        click_control("view/fly");
+        click(land_point(), false);
+        return go_on(1, "the clicks");
+    }
+    if (phase_ == 1 && !in_flight(views())) {
+        return wait("the start");
+    }
+    return std::nullopt;
 }
 
 void Smoke::end_flight(Seen seen) {
@@ -106,12 +114,10 @@ Smoke::Verdict Smoke::check_fly_given_up() {
     show_all_of_map(ViewMode::terrain_3d);
     click_control("view/fly", phase_is(FlightPhase::choosing, "Fly did not ask for a start"));
     click_control("view/fly", phase_is(FlightPhase::off, "a second Fly did not give up"));
-    press(SDLK_F, SDL_SCANCODE_F, [this, &state]() -> std::optional<std::string> {
-        state.open_panel = Panel::processes;
-        return views().flight.phase == FlightPhase::choosing
-                   ? std::nullopt
-                   : std::optional<std::string>("F did not ask for a start");
-    });
+    press(SDLK_F, SDL_SCANCODE_F, expect([this, &state] {
+              state.open_panel = Panel::processes;
+              return views().flight.phase == FlightPhase::choosing;
+          }, "F did not ask for a start"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE, expect([this, &state] {
               return views().flight.phase == FlightPhase::off &&
                      state.open_panel == Panel::processes;
@@ -271,15 +277,13 @@ void Smoke::use_mouse_in_flight() {
 // Each key is held until it has done something and let go; then the plane has to fly on so.
 Smoke::Verdict Smoke::check_fly_steering() {
     lm::Flight& plane = views().flight.plane;
-    if (phase_ > 0 && phase_ < 5 && !in_flight(views())) {
-        return wait("the start");
+    if (phase_ == 0) {
+        flight_key_ = 0;
+    }
+    if (const std::optional<Verdict> waiting = after_take_off()) {
+        return *waiting;
     }
     switch (phase_) {
-        case 0:
-            show_all_of_map(ViewMode::terrain_3d);
-            click_flight_start();
-            flight_key_ = 0;
-            return go_on(1, "the clicks");
         case 1:
             // Level, where the flight began.
             if (flight_key_ == 0) {
@@ -325,10 +329,11 @@ Smoke::Verdict Smoke::check_fly_steering() {
 }
 
 std::optional<std::string> Smoke::plane_not_in_picture() const {
+    using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
     const std::string file = last_screenshot();
-    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> read(
+    const Surface read(
         SDL_LoadPNG_IO(SDL_IOFromConstMem(file.data(), file.size()), true), SDL_DestroySurface);
-    const std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)> picture(
+    const Surface picture(
         read ? SDL_ConvertSurface(read.get(), SDL_PIXELFORMAT_RGB24) : nullptr,
         SDL_DestroySurface);
     if (!picture) {
@@ -383,15 +388,11 @@ void Smoke::take_flight_pictures() {
 Smoke::Verdict Smoke::check_fly_screen() {
     ControlsState& state = controls();
     const FlightView& flight = views().flight;
+    if (const std::optional<Verdict> waiting = after_take_off()) {
+        return *waiting;
+    }
     switch (phase_) {
-        case 0:
-            show_all_of_map(ViewMode::terrain_3d);
-            click_flight_start();
-            return go_on(1, "the clicks");
         case 1:
-            if (!in_flight(views())) {
-                return wait("the start");
-            }
             // All that could be drawn.
             pin_middle();
             state.open_panel = Panel::processes;
@@ -435,15 +436,11 @@ Smoke::Verdict Smoke::check_fly_screen() {
 Smoke::Verdict Smoke::check_fly_crash() {
     FlightView& flight = views().flight;
     const lm::Flight& plane = flight.plane;
+    if (const std::optional<Verdict> waiting = after_take_off()) {
+        return *waiting;
+    }
     switch (phase_) {
-        case 0:
-            show_all_of_map(ViewMode::terrain_3d);
-            click_flight_start();
-            return go_on(1, "the clicks");
         case 1:
-            if (!in_flight(views())) {
-                return wait("the start");
-            }
             flight.plane.at.z -= 240.0;  // for a short dive
             flight.plane.motor = 0.5;
             queue(key_step(SDLK_W, SDL_SCANCODE_W, true, SDL_KMOD_NONE));
@@ -456,12 +453,11 @@ Smoke::Verdict Smoke::check_fly_crash() {
             if (over < 1.0 || over >= 2.0) {
                 return fail("the crash is " + num(over) + " m above the ground");
             }
-            spot_ = plane.at;
-            kept_value_ = plane.heading_rad / lm::radians_per_degree;
+            kept_flight_ = plane;
             counted_from_ = std::chrono::steady_clock::now();
             queue(key_step(SDLK_W, SDL_SCANCODE_W, false, SDL_KMOD_NONE));
             queue_frame(expect([this] {
-                return drawn("crash") && drawn("bar") && views().flight.plane.at == spot_;
+                return drawn("crash") && drawn("bar") && views().flight.plane.at == kept_flight_.at;
             }, "the message after a crash is not drawn, or the plane moves"));
             return go_on(3, "the message");
         }
@@ -469,24 +465,25 @@ Smoke::Verdict Smoke::check_fly_crash() {
             if (flight.phase != FlightPhase::flying) {
                 return wait("the plane to be in the air again");
             }
-            if (plane.at.x != spot_.x || plane.at.y != spot_.y) {
+            if (plane.at.x != kept_flight_.at.x || plane.at.y != kept_flight_.at.y) {
                 return fail("the plane is not above the place of the crash");
             }
-            if (const auto problem = not_at_start(kept_value_)) {
+            if (const auto problem =
+                    not_at_start(kept_flight_.heading_rad / lm::radians_per_degree)) {
                 return fail(*problem);
             }
             if (drawn("crash")) {
                 return fail("the message is still drawn");
             }
-            over_ground_m_ = lm::seconds_since(counted_from_);
-            if (over_ground_m_ < 1.0) {
-                return fail("the message stood for " + num(over_ground_m_) + " s");
+            kept_value_ = lm::seconds_since(counted_from_);
+            if (kept_value_ < 1.0) {
+                return fail("the message stood for " + num(kept_value_) + " s");
             }
             end_flight();
             return go_on(4, "Esc");
         }
         default:
-            return pass("back in the air after " + num(over_ground_m_) + " s");
+            return pass("back in the air after " + num(kept_value_) + " s");
     }
 }
 
@@ -494,20 +491,18 @@ Smoke::Verdict Smoke::check_fly_crash() {
 Smoke::Verdict Smoke::check_fly_edge() {
     FlightView& flight = views().flight;
     const lm::MapExtent land = lm::shown_extent(f_->map.extent());
-    const double north_edge = land.origin_y + (land.ny - 0.5) * land.dx;
+    const double north_edge = lm::anchor_position(land, {0, land.ny - 1}).y;
     switch (phase_) {
         case 0:
             show_all_of_map(ViewMode::map_2d);
             click_control("view/fly");
-            click(map_point(), false, [this]() -> std::optional<std::string> {
+            click(map_point(), false, expect([this] {
                 const lm::vec2 at = mouse_pixel(f_->size).value();
                 const lm::WorldPoint expected =
                     lm::pixel_to_world(views().flat, f_->size.viewport, at.x, at.y);
                 const lm::WorldPoint& start = views().flight.start;
-                return start.x == expected.x && start.y == expected.y
-                           ? std::nullopt
-                           : std::optional<std::string>("the start is not the clicked spot of 2D");
-            });
+                return start.x == expected.x && start.y == expected.y;
+            }, "the start is not the clicked spot of 2D"));
             return go_on(1, "the clicks");
         case 1:
             if (!in_flight(views())) {
@@ -536,14 +531,10 @@ Smoke::Verdict Smoke::check_fly_edge() {
                 return wait("the flight outside");
             }
             kept_value_ = flight.plane.at.y - north_edge;
-            end_flight([this, north_edge]() -> std::optional<std::string> {
+            end_flight(expect([this, north_edge] {
                 const lm::vec3& target = views().camera.target;
-                return nearly(target.y, north_edge) &&
-                               ground_under(target).has_value()
-                           ? std::nullopt
-                           : std::optional<std::string>(
-                                 "after the flight the target is not at the land's edge");
-            });
+                return nearly(target.y, north_edge) && ground_under(target).has_value();
+            }, "after the flight the target is not at the land's edge"));
             return go_on(4, "Esc");
         default:
             return pass("ended " + num(kept_value_) + " m outside, at the land's edge");
@@ -551,15 +542,11 @@ Smoke::Verdict Smoke::check_fly_edge() {
 }
 
 Smoke::Verdict Smoke::check_fly_small_window() {
+    if (const std::optional<Verdict> waiting = after_take_off()) {
+        return *waiting;
+    }
     switch (phase_) {
-        case 0:
-            show_all_of_map(ViewMode::terrain_3d);
-            click_flight_start();
-            return go_on(1, "the clicks");
         case 1:
-            if (!in_flight(views())) {
-                return wait("the start");
-            }
             asked_window_ = start_window_ = window_size();
             still_frames_ = 0;
             return go_on(2, "the small window");

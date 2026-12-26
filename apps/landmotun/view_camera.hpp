@@ -38,6 +38,9 @@ struct ViewState {
     FlightView flight;
 };
 
+// What the 3D view is drawn from.
+lm::EyeView shown_eye(const ViewState& views);
+
 // lm::drawn_level_at of the map: in true metres, on this level below 0, or of the cells
 // from 0 up.
 double level_at(const lm::MapData& map, int level, lm::WorldPoint place);

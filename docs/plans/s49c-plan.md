@@ -338,3 +338,14 @@ Built 2026-12-26 in 39 minutes with step 5. Debug (hook) and release pass, 942 t
 - The pointer shows over the message of a problem, which has a button.
 - No check covers the ridge that hides the plane; `out/s49c/round1b/sheet.png` shows it.
 - A scripted flight by keys in the throwaway copy (1920 x 1200, unseen, `glFinish` after each frame, not step 7's table): 512² median 11.1 ms, 95 % 16.5, slowest 22.5; 4096² median 8.6, 95 % 31.3, 99 % 33.1, slowest 52. No patch was coarser.
+
+**The user's second flight, by keys, 2026-12-26:** "I did fly and its quite cool." The flight is accepted as it is. Better flight mechanics (yaw, roll and pitch, researched from flight simulators, with no fixed limit to the angle up and down) are a step of their own: S49d in `IMPLEMENTATION.md`.
+
+### Execute notes of round 2 (steps 6 and 7)
+
+Built 2026-12-26 in 60 minutes, about half of them waiting for other sessions' jobs. Debug (hook) and release pass, 942 tests; `--smoke` in both, 109 checks; `--check-shading`, where only the lines of "finer ground" changed (691,449 pixels compared in place of 564,364, largest difference 1).
+
+- The two views are added in a function of their own (`flown_over_scene`): two coloured scenes are made from `fine_scene` and would have got them too.
+- Both faults of the plan were caught, each by its own view: the near plane 100 times as far (tried with either view alone) and the pitch held at 0 (only the view that looks up sees it). Of seven more faults put into the free camera's path three were caught: the eye of the level choice 20 m off, its height 30 m off, the haze's eye 500 m too high. Not caught: the haze's eye 20 m too high (too little haze so near), a near plane 10 times as far (from 8 m up the nearest ground in the picture is about 19 m away), the sky turned level and north (the sky is never compared, `shading_check.hpp`). One more was no fault (a height that is 0 there).
+- In the table the 600 m ahead are taken along the way flown, every 10 m; the nose follows a sine, 53 degrees a second at most. With 1 tile a frame in place of 48 the share drawn coarser rises from 0 to between 21 and 89 %, so the figures are not blind.
+- Unseen first run at 512²: 95 % of the frames within 19.0 ms straight, 26.4 turning, 19.6 swinging, 22.4 at 120 m/s; 0 % coarser.

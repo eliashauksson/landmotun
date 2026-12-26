@@ -6,12 +6,11 @@
 #include <cmath>
 #include <cstdio>
 #include <numbers>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "core/flight.hpp"
+#include "core/math.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/timer.hpp"
 #include "core/view3d.hpp"
@@ -52,8 +51,11 @@ public:
         views_.camera = camera;
         seat_target(views_, data_);
     }
-    // From here on with this camera.
-    void look(const lm::FreeCamera& camera) { free_ = camera; }
+    // From here on in flight, without a plane.
+    void look(const lm::FreeCamera& camera) {
+        views_.flight.phase = FlightPhase::flying;
+        views_.flight.camera = camera;
+    }
     // The drawn height of the finest ground there is at a place.
     double ground(lm::WorldPoint place) const {
         const int finest = lm::detail_finest_level(data_.elevation.dx());
@@ -63,10 +65,8 @@ public:
 
     // Draws a frame and returns the milliseconds until the GPU has finished.
     double draw() {
-        if (!free_) {
-            update_camera(views_, data_, map_, picture);
-        }
-        const lm::EyeView eye = free_ ? lm::EyeView(*free_) : lm::EyeView(views_.camera);
+        update_camera(views_, data_, map_, picture);
+        const lm::EyeView eye = shown_eye(views_);
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
                                      views_.detail ? &source_ : nullptr, views_.look);
@@ -90,7 +90,6 @@ private:
     const lm::MapData& data_;
     lm::DetailSource source_;
     ViewState views_;
-    std::optional<lm::FreeCamera> free_;
     lm::TerrainRenderer terrain_;
 };
 

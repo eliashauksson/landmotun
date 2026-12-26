@@ -25,8 +25,11 @@
 // throw and do not check their input.
 
 #include <array>
+#include <numbers>
 
 namespace lm {
+
+inline constexpr double radians_per_degree = std::numbers::pi / 180.0;
 
 struct vec2 {
     double x = 0.0;

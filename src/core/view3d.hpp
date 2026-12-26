@@ -441,12 +441,7 @@ struct FreeCamera {
     vec3 eye;                  // z is a drawn height
     double heading_deg = 0.0;  // compass bearing, clockwise from north
     double pitch_deg = 0.0;    // above the horizontal, within -90 .. 90
-
-    bool operator==(const FreeCamera&) const = default;
 };
-
-// The distance of its near plane: eye_clearance_of_near times it is eye_clearance_m (below).
-inline constexpr double free_near_m = 0.5;
 
 // THE EYE: all that drawing needs of a camera: the renderer, the choice of patches and the
 // tiles. Made from any camera, implicitly on purpose, so that a camera is given where an eye
@@ -530,9 +525,12 @@ double deepest_target(const OrbitCamera& camera, double ground_under_eye_m);
 void zoom_orbit_about(OrbitCamera& camera, OrbitLimits limits, double factor, vec3 spot,
                       double deepest_m);
 
+// The same compass bearing within [0, 360).
+double wrapped_azimuth(double azimuth_deg);
+
 // Turns the camera for a mouse drag of (dx_px, dy_px) pixels, y up, so that
 // the near side of the map follows the mouse. The viewport's width turns the
-// azimuth once round (kept in [0, 360)); its height changes the elevation by
+// azimuth once round (wrapped_azimuth); its height changes the elevation by
 // 180 degrees, within the elevation limits.
 void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px);
 
@@ -542,11 +540,12 @@ void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, dou
 // is still whole.
 inline constexpr double eye_clearance_m = 2.0;
 inline constexpr double eye_clearance_of_near = 4.0;
-static_assert(eye_clearance_of_near * free_near_m <= eye_clearance_m);
+// So this is how near the free camera's near plane is.
+inline constexpr double free_near_m = eye_clearance_m / eye_clearance_of_near;
 
-// How far the whole camera must rise for that: 0 if it is clear already. The target is
+// How far the whole camera must rise for that: 0 if it is clear already. An orbit's target is
 // at or near the ground, but the eye can stand behind a ridge, or in it.
-double eye_lift(const OrbitCamera& camera, double ground_under_eye_m);
+double eye_lift(const EyeView& eye, double ground_under_eye_m);
 
 // The size on the ground, seen face on at this distance from the eye, of a pixel.
 double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);

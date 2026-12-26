@@ -74,8 +74,9 @@ constexpr const char* options_usage =
     "  --smoke                    run the app's main paths in its window, with keys and\n"
     "                             mouse pushed as events (files under out/smoke), print\n"
     "                             a line per check and exit (status 1 if one fails)\n"
-    "  --frame-times              draw the map in 3D from fixed cameras, print how long\n"
-    "                             a frame takes and how fast the map plays, and exit\n"
+    "  --frame-times              draw the map in 3D from fixed cameras and in flight,\n"
+    "                             print how long a frame takes and how fast the map\n"
+    "                             plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
     "Keys and mouse:\n";
 
@@ -183,7 +184,7 @@ void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
         page == Page::new_map ? new_map_page(controls, pictures) : worlds_page(controls, pictures);
         open_panel(controls, views);
     } else if (in_flight(views)) {
-        flight_line(controls, views, map);
+        flight_line(controls, views);
     } else if (!controls.hidden) {
         draw_groups(controls, map, views, frame.viewport);
     }
@@ -224,8 +225,7 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
     } else {
         scene.bind(viewport);
         const lm::DetailSource detail = lm::detail_of(controls.map);
-        const lm::EyeView eye = in_flight(views) ? lm::EyeView(views.flight.camera)
-                                                 : lm::EyeView(views.camera);
+        const lm::EyeView eye = shown_eye(views);
         views.drawn = terrain.draw(map, eye, viewport, views.exaggeration,
                                    views.detail ? &detail : nullptr, views.look);
         if (in_flight(views)) {

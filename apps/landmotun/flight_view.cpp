@@ -1,12 +1,12 @@
 #include "flight_view.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <format>
 #include <optional>
 
 #include <imgui.h>
 
+#include "bar.hpp"
 #include "controls.hpp"
 #include "page.hpp"
 #include "places.hpp"
@@ -32,8 +32,7 @@ void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& 
     lm::FreeCamera& camera = views.flight.camera;
     camera = lm::chase_camera(views.flight.plane, views.exaggeration);
     if (const auto ground = ground_shown(views, map, renderer, {camera.eye.x, camera.eye.y})) {
-        camera.eye.z =
-            std::max(camera.eye.z, views.exaggeration * *ground + lm::eye_clearance_m);
+        camera.eye.z += lm::eye_lift(camera, views.exaggeration * *ground);
     }
 }
 
@@ -41,9 +40,9 @@ void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& 
 void take_off(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
               lm::WorldPoint place, double heading_rad) {
     FlightView& flight = views.flight;
-    const double ground = ground_shown(views, state.map, map, place).value_or(0.0);
-    flight.plane =
-        lm::start_flight({place.x, place.y, ground + lm::start_over_ground_m}, heading_rad);
+    flight.ground_m = ground_shown(views, state.map, map, place);
+    flight.plane = lm::start_flight(
+        {place.x, place.y, flight.ground_m.value_or(0.0) + lm::start_over_ground_m}, heading_rad);
     flight.paused = false;
     set_phase(state, views, FlightPhase::flying);
     place_eye(views, state.map, map);
@@ -64,7 +63,7 @@ void move_plane(ControlsState& state, ViewState& views, const lm::MapRenderer& m
     }
     const bool crashed =
         lm::fly(flight.plane, flight.keys, seconds, [&](lm::WorldPoint place) {
-            return ground_shown(views, state.map, map, place);
+            return flight.ground_m = ground_shown(views, state.map, map, place);
         });
     place_eye(views, state.map, map);
     if (crashed) {
@@ -149,19 +148,15 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
     }
 }
 
-void flight_line(ControlsState& state, ViewState& views, const lm::MapRenderer& map) {
+void flight_line(ControlsState& state, ViewState& views) {
     FlightView& flight = views.flight;
-    const lm::vec3& at = flight.plane.at;
-    const auto ground = ground_shown(views, state.map, map, {at.x, at.y});
     flight.line = std::format("{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
                               flight.paused ? "paused   " : "", 100.0 * flight.plane.motor,
                               km_h_per_m_s * flight.plane.speed_m_s,
-                              ground ? std::format("{:.0f} m", at.z - *ground) : "-");
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    begin_place("bar",
-                ImVec2(window->WorkPos.x + 0.5f * window->WorkSize.x,
-                       window->WorkPos.y + window->WorkSize.y - place_gap()),
-                ImVec2(0.5f, 1.0f), 0.0f, 0.0f, ImGuiWindowFlags_NoInputs);
+                              flight.ground_m
+                                  ? std::format("{:.0f} m", flight.plane.at.z - *flight.ground_m)
+                                  : "-");
+    begin_bar(ImGuiWindowFlags_NoInputs);
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(flight.line.c_str());
     ImGui::SameLine(0.0f, font_sizes(between_parts));
@@ -169,7 +164,7 @@ void flight_line(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     const ImVec2 low = ImGui::GetCursorScreenPos();
     compass_needle(ImGui::GetWindowDrawList(),
                    ImVec2(low.x + 0.5f * size, low.y + 0.5f * size), 0.5f * size,
-                   flight.camera.heading_deg);
+                   flight.plane.heading_rad / lm::radians_per_degree);
     ImGui::Dummy(ImVec2(size, size));
     ImGui::SameLine(0.0f, font_sizes(between_parts));
     ImGui::TextUnformatted("Esc ends the flight");
@@ -184,8 +179,8 @@ void flight_tooltip(const ViewState& views) {
         return;
     }
     if (views.flight.phase == FlightPhase::choosing) {
-        ImGui::SetTooltip("click where to start");
+        ImGui::SetTooltip("click the land to choose where to start");
     } else if (views.flight.phase == FlightPhase::waiting) {
-        ImGui::SetTooltip("finishing step...");
+        ImGui::SetTooltip("waiting for the time step to finish");
     }
 }

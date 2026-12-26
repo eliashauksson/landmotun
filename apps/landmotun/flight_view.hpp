@@ -1,13 +1,14 @@
 // Flying over the land in 3D. "Fly" (view_group.hpp) or F, then a click on the ground, starts a
 // flight 300 m above that place; A, D, W and S steer, E and Q set the motor, and Esc ends it. The
 // mouse does nothing. How the plane flies and the numbers that decide how it feels are in
-// core/flight.hpp, its shape in core/plane_shape.hpp. A flight runs in the mode ViewMode::terrain_3d with a camera of its own; the
-// orbit camera waits.
+// core/flight.hpp, its shape in core/plane_shape.hpp. A flight runs in the mode
+// ViewMode::terrain_3d with a camera of its own; the orbit camera waits.
 //
 // The start waits for the step in progress and its picture, and the run stays paused in flight,
 // so no picture of a run moves the ground under the plane.
 #pragma once
 
+#include <optional>
 #include <string>
 
 #include <SDL3/SDL.h>
@@ -33,6 +34,7 @@ struct FlightView {
     lm::WorldPoint start;
     double start_heading_rad = 0.0;
     lm::Flight plane;
+    std::optional<double> ground_m;  // under the plane; nothing beside the land
     double message_left_s = 0.0;  // of the message after a crash
     lm::FreeCamera camera;
     lm::HeldKeys keys;    // held now (handle_keys)
@@ -65,7 +67,7 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
 
 // What is drawn over the picture in flight, in place of the controls: the line at the bottom,
 // recorded as "bar", and after a crash the message, recorded as "crash".
-void flight_line(ControlsState& state, ViewState& views, const lm::MapRenderer& map);
+void flight_line(ControlsState& state, ViewState& views);
 
 // At the mouse, while a start is chosen or waited for.
 void flight_tooltip(const ViewState& views);

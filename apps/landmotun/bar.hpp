@@ -5,6 +5,8 @@
 #include <optional>
 #include <string>
 
+#include <imgui.h>
+
 struct ControlsState;
 
 // What the list of step sizes remembers while it is open.
@@ -14,6 +16,10 @@ struct OtherStepSize {
     std::string typed;
     std::string problem;  // why what was typed is refused
 };
+
+// The bar's window at its place, which the flight's line takes in flight (flight_view.hpp); then
+// end_place. more: as in begin_place.
+void begin_bar(ImGuiWindowFlags more = 0);
 
 // Draws the bar and carries out its buttons.
 void bar(ControlsState& state);
