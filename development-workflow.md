@@ -12,7 +12,7 @@ Sections 1, 12 and 13 (setting up a new project, working habits, templates) are 
 4. The `executor` subagent builds the approved plan, with tests, and stops if the plan does not fit the code.
 5. The user looks at anything visible, as early as possible.
 6. Claude cleans up. `/code-review` and OpenAI's Codex, which gets the plan and the changed code, then review the code while the documents are written and checked, and the `reviewer` subagent gets only the plan and the full diff, documents included. Claude fixes those findings that hold up and belong to the step, shows the user all of them and runs the other checks (section 8).
-7. **The user reviews and approves the step.** Claude then writes the records, commits, builds the commit from a clean checkout, merges and pushes (sections 5 and 10).
+7. **The user reviews and approves the step.** Claude then writes the records, commits, builds the commit from a clean checkout, merges and pushes `main` (sections 5 and 10).
 8. A buffer step ends every milestone: no new features, everything unchecked gets checked (section 9).
 
 A bounded change, whose behaviour changes in a known way, has a short process of its own: a plan of half a page in the terminal, built by the main session, with two reviews. Small fixes and documents need no plan and no reviewer. All of them run on a branch, and the user still approves before the merge. The table in `CLAUDE.md` says which way a piece of work goes.
@@ -20,7 +20,8 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 ## 2. Principles
 
 - **Claude and Codex write, the user reviews.** Nothing is merged into `main` until all tests pass and the user has approved the review.
-- **One step, one branch, one review.** `main` always builds and passes.
+- **One step, one branch, one review.** The branch is opened before the first edit, so that a plan and its notes never lie uncommitted on `main` or on another step's branch. `main` always builds and passes.
+- **Commit each working stage.** Work that lies uncommitted is lost with the laptop, which has stopped without warning before. In S54 to S59 everything after the plan came in one commit, 2 to 5 hours later. So each stage that works is committed, and a hook pushes the branch at once. A pushed branch is not amended or rebased, as GitHub then refuses the next push. `out/` is not covered: it stays on the laptop.
 - **Plan, then build.** Anything that is not a small fix gets a plan, and the user approves it before any code changes. The `executor` builds from the plan file without planning again.
 - **Fresh eyes review.** The `reviewer` gets the plan and the full diff and nothing else: not the conversation, and not what Claude thinks of the change. It cannot edit. Codex, a model of another company, gets the plan and the changed code, because planner, builder and `reviewer` are one model and can share a blind spot.
 - **Try before deciding.** The claim a plan depends on most, and is least sure of, is tried on real data before the plan is approved.
@@ -59,7 +60,9 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 | `tools/codex-review.sh`, `tools/codex-review-relay.js` and their test `tools/codex-review-test.sh` | The Codex review: copies the files git knows, puts Codex behind a fence, tests the fence, runs the review (check 5 in `checks.md`) | Rarely |
 | `tools/python/check_docs.py` and its test `tools/python/test_check_docs.py` | Finds names of files in the documents that don't exist (check 7) | Rarely |
 | `tools/python/run_hidden.py` and its test `tools/python/test_run_hidden.py` | Runs a program that opens windows without showing them, for the checks and pictures of the app ("Windows" in `CLAUDE.md`) | Rarely |
-| `.claude/settings.json`, `.claude/hooks/test-on-stop.sh` | The default model and effort, and the hook that builds and tests before Claude stops | Rarely |
+| `.claude/settings.json`, `.claude/hooks/test-on-stop.sh` and its test `tools/stop-hook-test.sh` | The default model and effort, and the hook that builds and tests before Claude stops, in the folder the session works in; for the app's worktree sessions that needs a main folder whose branch has this version. The settings also start the branch guard | Rarely |
+| `.claude/hooks/branch-guard.sh`, `.githooks/pre-commit` and their test `tools/branch-guard-test.sh` | Refuses Claude's edits and ordinary commits on `main`, on `claude/...` and on a detached checkout; trials under `out/` may be edited. It can't tell whether another branch is the right one, and git doesn't ask it about merges, cherry-picks and reverts that run without a conflict. The commit half is switched on once per clone: `git config core.hooksPath .githooks`. Neither half works on a branch cut before the guard was merged until `main` is merged into it, and the edit half needs that in the main folder too, whose copy the app's worktree sessions run | Rarely |
+| `.githooks/post-commit` and its test `tools/post-commit-test.sh` | Pushes the branch to GitHub after every commit, never `main`. A merge without conflicts goes along with the next commit, as git runs no hook for it that pushes. If that fails, it says so and the commit stays. It sets no upstream, or `git branch -d` would delete a branch that is on GitHub but not in `main`. Switched on with `pre-commit`, and like it missing on a branch until `main` is merged into it | Rarely |
 | `~/.claude/tools/heavy.sh`, and `heavy-names.sh` beside it | Runs one heavy job at a time on the whole computer, whichever session, project or folder starts it, and says what it waits for and about how long; the hook uses it too. The second file has the names of this computer's own heavy programs. The script and its test are in `dot-claude/tools/` of the workflow's repository | Rarely; one copy for all projects |
 | `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s12/`, `out/<topic>/`) | Any session; Claude cleans it up at the end of every step |
 
@@ -102,6 +105,7 @@ The procedure is in the skill `step` (`.claude/skills/step/SKILL.md`): plan, bui
 
 - **One session on Opus takes a step from plan to merge.** The **main session** plans, talks to the user, runs the checks and writes the records. The **`executor`** builds. The **`reviewer`** and **Codex** review.
 - **Three sizes of work.** A small fix needs no plan. A bounded change changes the behaviour in a known way, so a plan in the terminal and two reviews are enough. Everything larger, and everything that touches what later work depends on, gets the whole process.
+- **The branch comes first,** also before planning. Until 2026-12-26 it was opened after the plan's approval, and by then the work had been done on whatever branch was open. The written rule alone did not hold, so a script refuses work on `main`, on the app's own branches and on a detached checkout. That work belongs to the branch it is on is still for Claude to see.
 - **The plan must stand on its own,** because the `executor` and the `reviewer` have not seen the conversation.
 - **A fresh subagent checks the plan** before the user sees it. It knows nothing but the plan and the code, like the `executor` later, so it finds the questions that the `executor` could only answer by stopping.
 - **Claude writes the plans and records, Codex the texts for readers.** Plans and records cost Codex more than half of its tokens before, and its limit is better spent on reviews, where it has found bugs that no other review saw.
@@ -134,7 +138,7 @@ The procedure is in the skill `step` (`.claude/skills/step/SKILL.md`): plan, bui
 
 ## 7. The plan file
 
-Path: `docs/plans/sNN-plan.md`. It is committed on the step branch once the user has approved it, so it merges with the step and plans stay comparable later. After that only "Execute notes" changes, and a second round if one is needed.
+Path: `docs/plans/sNN-plan.md`. It is committed on the step branch once the user has approved it (before that only as a draft that says so in its first line, if a session pauses), so it merges with the step and plans stay comparable later. After that only "Execute notes" changes, and a second round if one is needed.
 
 It has two readers who know nothing but what it says: the `executor`, who builds from it, and the `reviewer`, who looks for what the plan asks and the diff lacks, and for what the diff does beyond the plan. A requirement that is not in the plan can't be found missing.
 
@@ -267,7 +271,7 @@ These are for projects whose results are numerical or visual. Use what fits.
 
 ## 14. Keeping it working
 
-- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/`, run its own test (`codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`, `test_run_hidden.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
+- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/` or a hook, run its own test (`branch-guard-test.sh`, `post-commit-test.sh`, `stop-hook-test.sh`, `codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`, `test_run_hidden.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
 - Measure the workflow too: the model lines in `HISTORY.md` show whether a change (another model, another split of the work, earlier looks) gave fewer review rounds, fewer plan changes and fewer later fixes. Before a decision such as a plan renewal, fill in the open "Fixes needed after merge" lines and compare the steps since the change with a baseline. Record the decision in `PLAN.md`'s decision log.
 - Look for lost time in the session logs now and then. A slow stop hook can take a large share of a session; running the tests in parallel and building debug at `-O1` can make it many times faster.
 - Keep the stop hook fast. A slow hook makes every stop expensive; speed up the debug build before cutting tests.

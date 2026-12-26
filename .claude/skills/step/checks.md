@@ -10,7 +10,7 @@ The numbers are for the summary, not a queue: "Order" below says what waits for 
 4. **Simplify.** `/simplify` only in a buffer step or when `git diff main --shortstat -- <the program code paths of CLAUDE.md>` shows over 500 changed lines (tests and documents don't count), and always before the reviews; else report it skipped. Always remove debug output, dead code, unused parameters and duplication the step added. These changes must not change results: compare outputs before and after.
 5. **Review.** Three reviews, after the simplify changes are in, started without asking. Don't read the whole diff by hand first.
 
-   **When the code is final** (interface text, comments and config files included), check `git status` for strays, write the diff to a file, new files included, and start the two that look at the code:
+   **When the code is final** (interface text, comments and config files included), check `git status` and `git diff --merge-base main --stat` for strays, write the diff to a file, new files included, and start the two that look at the code:
 
    ```bash
    mkdir -p out/sNN
