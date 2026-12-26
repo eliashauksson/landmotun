@@ -23,6 +23,7 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr const char* extension = ".lmsnap";
+constexpr const char* picture_extension = ".png";
 constexpr std::size_t longest_name = 100;  // bytes; a file system takes 255
 constexpr double least_river_m2 = 1e6;
 constexpr double least_river_blocks = 100.0;
@@ -58,7 +59,7 @@ std::string world_name(const fs::path& path) {
 }
 
 fs::path world_picture_path(const fs::path& path) {
-    return path.parent_path() / (world_name(path) + ".png");
+    return path.parent_path() / (world_name(path) + picture_extension);
 }
 
 WorldFile world_file(const fs::path& path) {
@@ -181,7 +182,7 @@ WorldPicture world_picture(const MapData& map, int most_pixels) {
 
 fs::path write_world(const MapData& map, const fs::path& folder, std::string_view name) {
     fs::create_directories(folder);
-    const fs::path path = unused_path(folder, name, extension);
+    const fs::path path = unused_path(folder, name, {extension, picture_extension});
     Snapshot snapshot = to_snapshot(map.world, map.config_text);
     add_drainage_fields(snapshot, map.water->drainage);
     add_lake_depth_field(snapshot, map.water->fill);

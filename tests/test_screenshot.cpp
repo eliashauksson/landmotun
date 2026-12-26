@@ -74,9 +74,14 @@ TEST_CASE("unused_path does not offer an existing file") {
     CHECK(lm::unused_path(folder, "shot.png") == folder / "shot-3.png");
 
     // A stem with a point in it stays whole, for a folder too.
-    CHECK(lm::unused_path(folder, "seed-1-1.25Myr", "") == folder / "seed-1-1.25Myr");
+    CHECK(lm::unused_path(folder, "seed-1-1.25Myr", {""}) == folder / "seed-1-1.25Myr");
     std::filesystem::create_directories(folder / "seed-1-1.25Myr");
-    CHECK(lm::unused_path(folder, "seed-1-1.25Myr", "") == folder / "seed-1-1.25Myr-2");
-    CHECK(lm::unused_path(folder, "seed-1-1.25Myr", ".lmsnap") ==
+    CHECK(lm::unused_path(folder, "seed-1-1.25Myr", {""}) == folder / "seed-1-1.25Myr-2");
+    CHECK(lm::unused_path(folder, "seed-1-1.25Myr", {".lmsnap"}) ==
           folder / "seed-1-1.25Myr.lmsnap");
+
+    // Files that share a name: free only if all of them are.
+    std::ofstream(folder / "trip.png") << "x";
+    std::ofstream(folder / "trip-2.lmsnap") << "x";
+    CHECK(lm::unused_path(folder, "trip", {".lmsnap", ".png"}) == folder / "trip-3.lmsnap");
 }

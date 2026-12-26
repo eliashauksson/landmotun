@@ -291,4 +291,8 @@ TEST_CASE("a saved world is the snapshot of its map", "[session][world_files]") 
 
     CHECK(lm::write_world(map, folder, "seed-1-1.25Myr") == folder / "seed-1-1.25Myr-2.lmsnap");
     CHECK((file_bytes(first) == bytes));
+
+    // The picture that stands under a name is somebody's too.
+    std::ofstream(folder / "trip.png") << "x";
+    CHECK(lm::write_world(map, folder, "trip") == folder / "trip-2.lmsnap");
 }

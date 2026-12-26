@@ -67,23 +67,32 @@ std::optional<Smoke::Verdict> Smoke::after_a_step() {
         one_more_step();
         phase_ = 1;
     }
-    return phase_ == 1 && !step_done() ? std::optional(wait("a step")) : std::nullopt;
+    if (phase_ == 1) {
+        if (!step_done()) {
+            return wait("a step");
+        }
+        saved_world_ = controls().map.world;
+    }
+    return std::nullopt;
 }
 
-// Whether the world on screen is still that of one_more_step, not saved.
+// Whether the world on screen is still that of after_a_step, not saved.
 bool Smoke::world_kept() const {
     return shown_steps() == baseline_steps_ && !f_->controls.run.status.busy &&
-           world_would_be_lost(f_->controls);
+           world_would_be_lost(f_->controls) &&
+           !lm::world_difference(saved_world_, f_->controls.map.world);
 }
 
-// The same picture of the land by F12 on the land, by F12 on the page and by its button; the
-// export; and Enter in the path field.
+// The same picture of the land, in a file of its own, by F12 on the land, by F12 in the page's name
+// field and by its button; the export; and Enter in the path field.
 void Smoke::use_page_buttons() {
     ControlsState& state = controls();
+    counted_files_ = count_files(state.screenshot_dir, ".png");
     const auto pictures = [this, &state](std::size_t count) {
         return [this, &state, count]() -> std::optional<std::string> {
             screenshots_.push_back(last_screenshot());
-            if (screenshots_.back().empty()) {
+            if (screenshots_.back().empty() ||
+                count_files(state.screenshot_dir, ".png") != counted_files_ + count) {
                 return "no picture was taken: " + state.status;
             }
             return screenshots_.size() == count && screenshots_.back() == screenshots_.front()
@@ -93,6 +102,7 @@ void Smoke::use_page_buttons() {
     };
     press(SDLK_F12, SDL_SCANCODE_F12, pictures(1));
     click_control("world button");
+    click_control("worlds/name");
     press(SDLK_F12, SDL_SCANCODE_F12, pictures(2));
     click_control("worlds/picture", pictures(3));
     click_control("worlds/export", expect(
@@ -120,7 +130,11 @@ Smoke::Verdict Smoke::check_world_saved() {
         if (before != "seed " + std::to_string(state.map.world.seed) + ", not saved") {
             return fail("after a step the button says \"" + before + "\"");
         }
-        kept_corner_ = state.places.now.at("world button").min;
+        queue_frame();  // a group that has changed its width stands right a frame later
+        queue_frame([this, &state] {
+            kept_corner_ = state.places.now.at("world button").min;
+            return std::optional<std::string>();
+        });
         click_control("world button");
         type_name("found");
         click_control("worlds/save", expect([&state] { return world_saved(state); },
@@ -135,6 +149,7 @@ Smoke::Verdict Smoke::check_world_saved() {
             },
             "no file, no picture that can be read, or no tile at the front"));
         click_control("page/close");
+        queue_frame();
         queue_frame(expect([this] { return drawn("world button") && !drawn("page"); },
                            "the page did not close"));
         phase_ = 2;
@@ -162,7 +177,8 @@ Smoke::Verdict Smoke::check_world_never_over() {
     ControlsState& state = controls();
     const auto save_as_twice = [this, &state] {
         set_name("twice");
-        return save_world(state);
+        save_world(state);
+        return world_saved(state);
     };
     if (phase_ == 0) {
         if (!save_as_twice()) {
@@ -284,6 +300,25 @@ void Smoke::pick_and_escape() {
           }, "a second Esc did not close the page"));
 }
 
+// "Save first" while the last step has no picture, as after one that failed: what is saved is the
+// step before it, so the question stays.
+void Smoke::save_behind(const std::string& tile) {
+    ControlsState& state = controls();
+    click_control(tile.c_str(), [&state] {
+        --state.run.last->steps;
+        return std::optional<std::string>();
+    });
+    click_control("worlds/save first");
+    queue_frame(expect(
+        [this, &state] {
+            const bool asks = is_file(world_path(kept_text_)) && drawn("worlds/question") &&
+                              !state.run.status.busy && world_would_be_lost(state);
+            ++state.run.last->steps;
+            return asks;
+        },
+        "\"Save first\" replaced a world whose last step was not saved"));
+}
+
 // Three rounds, each of which begins with a step, so that there is something to lose.
 Smoke::Verdict Smoke::check_world_asked() {
     ControlsState& state = controls();
@@ -309,9 +344,12 @@ Smoke::Verdict Smoke::check_world_asked() {
         open_worlds(state);
         if (asked_round_ == 0) {
             ask_and_cancel(tile);
+            click_control(tile.c_str());
+            click_control("worlds/don't save");
+        } else {
+            save_behind(tile);
+            click_control("worlds/save first");
         }
-        click_control(tile.c_str());
-        click_control(asked_round_ == 0 ? "worlds/don't save" : "worlds/save first");
         return wait("the clicks");
     }
     if (asked_round_ == 2) {
@@ -508,13 +546,15 @@ Smoke::Verdict Smoke::check_worlds_page_fits() {
         replace_world(state, [] {});
         phase_ = 2;
     }
-    if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
+    const bool slim = window_size_ == window_size_count();
+    if (const std::optional<Verdict> waiting =
+            settle_at(slim ? ImVec2(400.0f, 800.0f) : check_size(window_size_))) {
         return *waiting;
     }
-    if (window_size_ == window_size_count()) {
+    if (window_size_ > window_size_count()) {
         end_expected_error();
         show_page(state, Page::none);
-        return pass("at three sizes, with the question, a message and " +
+        return pass("at three sizes and 400 x 800, with the question, a message and " +
                     std::to_string(state.worlds.worlds.size()) + " worlds");
     }
     for (const auto& problem :

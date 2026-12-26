@@ -38,9 +38,9 @@ std::string seed_text(const ControlsState& state);  // "seed 1", or "world" with
 // The name that a save and an export now take. checked_name throws why no file can have it.
 std::string name_to_save(const ControlsState& state);
 std::string checked_name(const ControlsState& state);
-// "Save", "Save first" and Ctrl+S: writes the world on screen and then its picture. False, with a
-// message, if the world could not be saved. Nothing while a map is made.
-bool save_world(ControlsState& state);
+// "Save", "Save first" and Ctrl+S: writes the world on screen and then its picture. Nothing while a
+// map is made. world_saved (controls.hpp) says whether that is now the world on screen.
+void save_world(ControlsState& state);
 // After a save, a load and a new map: the world on screen is that of this file, or of none. Sets
 // its name and what it is saved as, drops the typed name, and adds a file from another folder to
 // the list's end.

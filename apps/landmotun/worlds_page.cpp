@@ -37,6 +37,7 @@ constexpr float tile_gap = 0.8f;
 constexpr float tile_pad = 0.35f;
 constexpr float name_width = 18.0f;
 constexpr float least_path = 5.0f;
+constexpr float least_note = 10.0f;  // of the line beside "Save", else it stands below
 constexpr float header_name_width = 24.0f;
 constexpr float title_gap = 1.0f;
 
@@ -237,12 +238,14 @@ void tiles(ControlsState& state, Pictures& pictures, ImVec2 size) {
 void header(ControlsState& state) {
     constexpr const char* back = "Back to the land";
     begin_page("Worlds");
-    float gap = font_sizes(title_gap);
-    for (const ColouredText& part : world_title(state, font_sizes(header_name_width))) {
-        ImGui::SameLine(0.0f, gap);
+    ImGui::SameLine(0.0f, font_sizes(title_gap));
+    const float room = ImGui::GetContentRegionAvail().x - small_button_width(back) -
+                       ImGui::GetStyle().ItemSpacing.x;
+    for (const ColouredText& part :
+         world_title(state, std::min(room, font_sizes(header_name_width)))) {
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(part.colour, "%s", part.text.c_str());
-        gap = 0.0f;
+        ImGui::SameLine(0.0f, 0.0f);
     }
     at_right_end(small_button_width(back));
     end_page_header(state, back);
@@ -268,6 +271,9 @@ void save_row(ControlsState& state) {
     mark(state.places, "worlds/save");
     explain("run", "save", "Ctrl+S");
     ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < font_sizes(least_note)) {
+        ImGui::NewLine();
+    }
     ImGui::AlignTextToFramePadding();
     wrapped_text("in out/worlds, never over an existing file", 0.0f,
                  ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
@@ -276,24 +282,33 @@ void save_row(ControlsState& state) {
     }
 }
 
+// In a narrow window the path has a row of its own.
 void foot(ControlsState& state) {
-    begin_foot(ImGui::GetFrameHeight());
-    if (ImGui::Button("Picture (F12)")) {
+    constexpr const char* picture = "Picture (F12)";
+    constexpr const char* heights = "Export heights";
+    const float gap = ImGui::GetStyle().ItemSpacing.x;
+    const float open_buttons =
+        small_button_width("Open") + small_button_width("Browse...") + 2.0f * gap;
+    const bool one_row = small_button_width(picture) + small_button_width(heights) + 2.0f * gap +
+                             font_sizes(least_path) + open_buttons <=
+                         ImGui::GetContentRegionAvail().x;
+    begin_foot(ImGui::GetFrameHeight() + (one_row ? 0.0f : ImGui::GetFrameHeightWithSpacing()));
+    if (ImGui::Button(picture)) {
         state.screenshot_requested = true;
     }
     mark(state.places, "worlds/picture");
     explain("run", "picture", "F12");
     ImGui::SameLine();
-    if (ImGui::Button("Export heights")) {
+    if (ImGui::Button(heights)) {
         export_action(state);
     }
     mark(state.places, "worlds/export");
     explain("run", "export heights");
-    ImGui::SameLine();
-    const float buttons = small_button_width("Open") + small_button_width("Browse...") +
-                          2.0f * ImGui::GetStyle().ItemSpacing.x;
+    if (one_row) {
+        ImGui::SameLine();
+    }
     ImGui::SetNextItemWidth(
-        std::max(ImGui::GetContentRegionAvail().x - buttons, font_sizes(least_path)));
+        std::max(ImGui::GetContentRegionAvail().x - open_buttons, font_sizes(least_path)));
     bool open = path_field(state.places, state.snapshot_path, state.snapshot_field);
     ImGui::SameLine();
     ImGui::BeginDisabled(state.run.status.busy || state.snapshot_path.empty());
@@ -348,15 +363,13 @@ std::string checked_name(const ControlsState& state) {
     return name;
 }
 
-bool save_world(ControlsState& state) {
+void save_world(ControlsState& state) {
     if (state.run.status.busy) {
-        return false;
+        return;
     }
-    bool saved = false;
     run_action(state, "Save", [&] {
         const fs::path path =
             lm::write_world(state.map, state.worlds_dir, checked_name(state));
-        saved = true;
         name_world(state, path);
         if (const auto reason = write_picture(state, path)) {
             return "saved " + path.string() + ", but without a picture\n" + *reason;
@@ -367,7 +380,6 @@ bool save_world(ControlsState& state) {
     if (state.open_page == Page::worlds) {
         refresh_worlds(state);
     }
-    return saved;
 }
 
 void name_world(ControlsState& state, const std::optional<fs::path>& path) {

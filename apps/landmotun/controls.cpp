@@ -26,7 +26,7 @@ namespace fs = std::filesystem;
 constexpr std::size_t messages_kept = 3;
 
 std::string export_files(const ControlsState& state) {
-    const fs::path folder = lm::unused_path(state.export_dir, checked_name(state), "");
+    const fs::path folder = lm::unused_path(state.export_dir, checked_name(state), {""});
     const lm::Field2D<double>& z = state.map.elevation;
     // The same files as `lmcli generate`, plus sediment.pgm if there is sediment.
     lm::write_exports(folder, z, state.map.world.sediment, lm::hillshade(z),

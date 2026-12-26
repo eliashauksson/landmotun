@@ -204,7 +204,7 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     if (pressed_outside_text(ImGuiKey_Escape)) {
         handle_escape(state);
     }
-    // F1 and F3 type nothing, so they also work from the help's search box.
+    // F1, F3 and F12 type nothing, so they also work from a text field.
     if (ImGui::IsKeyPressed(ImGuiKey_F1, false)) {
         // A number being typed counts, as when its field is left in any other way: its panel
         // sees that once more before the help takes its place.
@@ -218,7 +218,7 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     if (ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_S)) {
         save_world(state);
     }
-    if (pressed_outside_text(ImGuiKey_F12)) {
+    if (ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
         state.screenshot_requested = true;
     }
     if (state.open_page == Page::worlds) {

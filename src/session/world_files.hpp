@@ -62,8 +62,8 @@ struct WorldPicture {
 //   highest cell, in THE LIGHT ON A SMALL PICTURE (map_preview.hpp).
 WorldPicture world_picture(const MapData& map, int most_pixels = 256);
 
-// Writes folder/name.lmsnap, or name-2.lmsnap and so on if that exists, creating the folder, and
-// returns the path. The file holds the world, map.config_text and, as `lmcli route --save`
+// Writes folder/name.lmsnap, or name-2.lmsnap and so on if that or its picture's file exists,
+// creating the folder, and returns the path. The file holds the world, map.config_text and, as `lmcli route --save`
 // writes them, the water's records for scripts. Throws what write_snapshot throws.
 std::filesystem::path write_world(const MapData& map, const std::filesystem::path& folder,
                                   std::string_view name);

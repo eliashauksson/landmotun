@@ -92,8 +92,10 @@ void ask_box(ControlsState& state, float width) {
     ImGui::EndGroup();
     mark(state.places, "worlds/question");
     const auto [save_first, do_not_save, cancel] = pressed;
-    if (do_not_save || (save_first && save_world(state))) {
+    if (do_not_save) {
         go_on(state);
+    } else if (save_first) {
+        save_world(state);  // go_on_when_settled goes on if nothing would be lost any more
     } else if (cancel) {
         state.question.waiting.reset();
     }

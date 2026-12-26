@@ -210,6 +210,7 @@ private:
     bool world_kept() const;
     std::optional<std::string> replaced_too_early();
     void ask_and_cancel(const std::string& tile);
+    void save_behind(const std::string& tile);
     void use_page_buttons();
     std::optional<Verdict> card_gives_way();
     void pick_and_escape();
