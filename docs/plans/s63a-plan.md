@@ -209,3 +209,12 @@ The review is `/code-review high`, then Codex at `high` (the ledger, a new proce
 - Test 5: the runs of 40 and 30 steps at g 0 and 0.5, the moving sea with `kept_share` 0.5.
 - **Test 6 was too weak:** mud left over and added to the next step's would not show while mud suffices. A second part has 40 steps at `kept_share` 0.99 in one run against 40 single steps, each saved and loaded.
 - `broad`, `sinking_config` and `with_every_process` move into `tests/test_worlds.hpp` as `inline`, outside any namespace.
+
+**2026-12-26, the build** (22:09 to 23:08, about 20 minutes of it waiting for another session's timing). Steps 1 to 7 and tests 1 to 11 as planned; 949 tests pass in `debug`, `release` and `tsan`. The tester's file went in unchanged and passed at the first build. Every rule broken on purpose was caught (logs in `out/s63a-break/`). Compared afterwards, the trial's rule is the same. Deviations and additions:
+- `check_coast.py` also checks the same coast 60 m lower with the sea at -60 m, and NaN on a map without coast.
+- TWO LAYERS in `evolution.hpp` says "erosion, creep or landslides" where it said "a process", since fans and marshes add to the sediment directly.
+- The logs of one run of the breaks show two false "MISSED" lines for test 6: Catch2 read the comma in the test's name as "or". Run again with the comma escaped (`cpp6.log`).
+
+Open for the reviews:
+- `fill_marshes` refuses mud that isn't finite, but it runs after the step has changed the world, and `advance` promises an unchanged world only for what step 0 lists. It would need heights near the largest doubles.
+- `study_coast.py` (`ledger_lines`) compares the printed ledger with an older program's and drops only AF3's lines. S61's line on sinking already breaks that, and the marshes' line is a second one. The part that uses it can't run anyway (`STATUS.md`, Open questions), so it is left alone.

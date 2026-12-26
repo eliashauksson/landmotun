@@ -61,33 +61,6 @@ lm::Config faded_config() {
     return config;
 }
 
-// The keys of THE BROAD PATTERN, with the fades at 0.
-lm::UpliftConfig broad(double smoothing_m) {
-    lm::UpliftConfig config;
-    config.sinking_share = 0.5;
-    config.smoothing_m = smoothing_m;
-    config.full_rise_height_m = 100.0;
-    config.full_sinking_depth_m = 200.0;
-    return config;
-}
-
-// terrain_config with ground that sinks: 1110 of its 3072 cells (worked out in Python).
-lm::Config sinking_config() {
-    lm::Config config = terrain_config();
-    const double rate = config.uplift.rate_m_per_yr;
-    config.uplift = broad(1000.0);
-    config.uplift.rate_m_per_yr = rate;
-    return config;
-}
-
-// Every process of a step, valley floors too, for that world.
-lm::Processes with_every_process(double g) {
-    lm::Processes processes =
-        with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, g), 2e5)));
-    processes.floors = {1e-6, 3e-7, 2000.0};
-    return processes;
-}
-
 Field2D<double> random_ground(int nx, int ny, double dx) {
     lm::Xoshiro256ss rng(61);
     Field2D<double> ground(nx, ny, dx);

@@ -17,8 +17,8 @@ lmcli or the simulation, delete OUT or give another.
 
 The statistics are defined in landform.py (`statistics`). Beside them:
 
-  balance          (rivers + diffusion + landslides out - kept by deltas) / (uplift +
-                   diffusion in) over the segment that ends there; 1 means rock
+  balance          (rivers + diffusion + landslides out - kept by deltas and
+                   marshes) / (uplift + diffusion in) over the segment that ends there; 1 means rock
                    volume has stopped changing
   receivers moved  share of the cells dry both there and one step later whose
                    receiver differs after that step

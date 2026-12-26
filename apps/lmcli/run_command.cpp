@@ -269,6 +269,7 @@ void print_rock_ledger(const lm::RunResult& result) {
               << "  out: handed to rivers    " << result.handed_out_m3.value() << '\n'
               << "  out: sinking             " << result.sinking_m3.value() << '\n'
               << "  less: kept by deltas     " << result.delta_m3.value() << '\n'
+              << "  less: kept by marshes    " << result.marsh_m3.value() << '\n'
               << "  (fans off the map edge   " << result.delta_export_m3.value() << ")\n"
               << "  (share the sea lets go   " << result.delta_bypass_m3.value() << ")\n"
               << "  (fans shut in            " << result.shut_in_fans << ")\n"

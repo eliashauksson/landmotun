@@ -3,13 +3,13 @@
 // Stepping a world through time: uplift, river erosion and deposition
 // (sim/erosion.hpp), hillslope diffusion (sim/diffusion.hpp), landslides
 // (sim/landslides.hpp), rivers and hillsides on separate cells (sim/channels.hpp), the floors
-// of valleys (sim/floors.hpp),
-// the filling of lakes (sim/lakes.hpp) and deltas in the sea (sim/deltas.hpp).
+// of valleys (sim/floors.hpp), the filling of lakes (sim/lakes.hpp), deltas in the sea
+// (sim/deltas.hpp) and marshes on low ground that sinks (sim/marshes.hpp).
 //
 // THE LEVEL OF A STEP is that of the curve of the sea (core/sea_level.hpp) at the step's
 // end, sea_level_at(world.sea, time_s + dt_s) with the sum of step 5, and it counts for the
 // whole step: for which cells are sea, the filled surface, the routing, the lakes, the
-// rivers' base and the deltas. So the water of a saved world, found at
+// rivers' base, the deltas and the marshes. So the water of a saved world, found at
 // sea_level_at(world.sea, world.time_s), has the level that its last step was shaped by.
 // Moving the sea moves no rock, so the ledger has no line for it. The second version is in
 // tools/python/step_case.py.
@@ -58,7 +58,7 @@
 //      (sim/channels.hpp) are found from that drainage area; steps 3, 4 and 4s then
 //      treat river and hillside cells as WHAT EACH STAGE DOES there says. If either
 //      g > 0 too, the step carries THE LOAD (sim/channels.hpp): its order is 2, 4, 4s,
-//      3, 4a, 4b, and 4t is not run. Step 3 is then as below, from the ground, the
+//      3, 4a, 4b, 4c, and 4t is not run. Step 3 is then as below, from the ground, the
 //      sediment, the bedrock and the offsets of the step's start, with what 4 and 4s
 //      handed over, and its changes go into the layers as 4 and 4s left them.
 //      Such a step with [valley_floors] rates above 0 is one with VALLEY FLOORS
@@ -111,14 +111,18 @@
 //      the rivers' flux (step 3), creep (step 4), debris (step 4s) and handed rock
 //      (step 4t) brought to the sea's mouth cells is placed, up to the share that the
 //      sea keeps, as fans in the sediment of the sea of step 1.
+//   4c. If erosion, diffusion or landslides ran, MARSHES (sim/marshes.hpp): the share that
+//      the sea does not keep in step 4b is the mud that raises the sediment of low ground
+//      which sank in step 2, by at most what it sank. What it doesn't need leaves the map.
 //   5. time_s += dt_s.
 // Time is built up by addition, so a run in one piece and the same run saved
 // and continued between two steps do the same additions.
 //
 // TWO LAYERS. Erosion, creep and landslides take sediment first, then bedrock,
-// and whatever they put down is sediment. Only uplift raises bedrock, and only
-// sinking (a RISE below 0) lowers it without taking anything from it. A cell
-// whose ground a process moved from `before` to `after` does, with d = after - before:
+// and whatever they put down is sediment, as is what lakes, deltas and marshes lay down.
+// Only uplift raises bedrock, and only sinking (a RISE below 0) lowers it without taking
+// anything from it. A cell whose ground erosion, creep or landslides moved from `before` to
+// `after` does, with d = after - before:
 //   if -d <= sediment: sediment = sediment + d
 //   else:              sediment = 0.0; bedrock = std::min(bedrock, after)
 // So without sediment, erosion leaves bedrock at its new height exactly, and
@@ -132,12 +136,12 @@
 //
 // Within a step, erosion, diffusion and landslides leave base-level cells alone, and uplift
 // moves each cell by its RISE (sim/uplift.hpp): sea cells by their factor of the map,
-// dry outlet cells only where that is below 0. Base level is found again at the start of
-// each step, so a cell that erosion brought down to sea level (only by
-// rounding, or with a very large F, since the formula stays above its base) is
-// sea from the next step on, and a sea cell that uplift raised above sea level
-// becomes land. Land that sinks to sea level becomes sea in the same way, if water
-// reaches it. Where the sea itself moves, ground that it leaves is land from that step on,
+// dry outlet cells only where that is below 0. Deltas raise sea cells, and marshes only cells
+// that are not base level. Base level is found again at the start of each step, so a cell
+// that erosion brought down to sea level (only by rounding, or with a very large F, since the
+// formula stays above its base) is sea from the next step on, and a sea cell that uplift
+// raised above sea level becomes land. Land that sinks to sea level becomes sea in the same way,
+// if water reaches it. Where the sea itself moves, ground that it leaves is land from that step on,
 // and ground that it covers is sea, with the rock that lies there.
 //
 // A RUN of n steps: before each step, the commands due then are applied to the
@@ -164,12 +168,13 @@
 //            lakes' (sim/diffusion.hpp), and what it moved into lakes beyond
 //            their room (debris too). Also what landslides' debris brought to
 //            the sea and outlet cells, and what PASSING DOWN brought to base
-//            level (sim/channels.hpp). MINUS what the deltas keep of all that (each step's
-//            term is negative): what is left is what the map's edges took, what
-//            fans carried there or had no sea left for, the share that the sea does
-//            not keep (sim/deltas.hpp), the excess of lakes, and the
-//            mouths whose V was not above 0. What lakes and deltas keep stays in
-//            the storage: it is not an output.
+//            level (sim/channels.hpp). MINUS what the deltas and the marshes keep of all
+//            that (each step's two terms are negative): what is left is what the map's
+//            edges took, what fans carried there or had no sea left for, the share that
+//            the sea does not keep (sim/deltas.hpp) but for what marshes took of it
+//            (sim/marshes.hpp), the excess of lakes, and the mouths whose V was not above
+//            0. What lakes, deltas and marshes keep stays in the storage: it is not an
+//            output.
 // The ledger catches a cell whose height changed without being recorded. It
 // cannot catch a wrong formula: the tests check that.
 //
@@ -194,9 +199,11 @@
 //   - Landslides: ROUNDING (sim/landslides.hpp).
 //   - River cells: ROUNDING (sim/channels.hpp).
 //   - Lakes: ROUNDING (sim/lakes.hpp).
-//   - Deltas: ROUNDING (sim/deltas.hpp), and, since the outputs then have terms
-//     of both signs, 4u of the sizes of the step's five terms of rivers,
-//     diffusion, landslides, handed rock and deltas.
+//   - Deltas: ROUNDING (sim/deltas.hpp).
+//   - Marshes: ROUNDING (sim/marshes.hpp).
+//   - If deltas or marshes kept anything, the outputs have terms of both signs, so also 4u
+//     of the sizes of the step's six terms of rivers, diffusion, landslides, handed rock,
+//     deltas and marshes.
 //   Evaluating the ledger: a storage is off by at most 3u of itself (2u from
 //   the compensated sum, whose further term, of order cells * u^2, is
 //   negligible here, and u from the multiplication), and the inputs and the
@@ -257,7 +264,9 @@ struct StepReport {
     double delta_m3 = 0.0;         // what deltas kept, m^3 (taken off the outputs)
     double delta_export_m3 = 0.0;  // what fans put on outlet cells or had no sea left
                                    // for, m^3 (an output)
-    double delta_bypass_m3 = 0.0;  // the share the sea does not keep, m^3 (an output)
+    double delta_bypass_m3 = 0.0;  // the share the sea does not keep, m^3 (an output but
+                                   // for marsh_m3)
+    double marsh_m3 = 0.0;         // what marshes kept, m^3 (taken off the outputs)
     std::size_t shut_in_fans = 0;  // fans with no sea left to spread to
     double rounding_m3 = 0.0;  // the step's part "Cells" of the ledger's limit, m^3
     std::int64_t substeps = 0;  // of diffusion; 0 if it did not run
@@ -281,8 +290,8 @@ struct StepReport {
 // "landslides" (each only if it runs), "handover" (only in a step with river cells:
 // twice, or once if it carries THE LOAD, with the copy of the layers), "floors" (twice, only
 // in a step with VALLEY FLOORS), "lakes" and
-// "deltas" (only if one of erosion, diffusion and landslides runs; "lakes" only with a
-// lake) to timings.
+// "deltas" (with the marshes; both only if one of erosion, diffusion and landslides runs,
+// "lakes" only with a lake) to timings.
 // Throws std::invalid_argument, and leaves the world as it was, for what step 0
 // lists: a dt_s that is not finite and positive, a forcing
 // that fails check_forcing, a sea that fails check_sea, a rise that is not finite,
@@ -333,6 +342,7 @@ struct RunResult {
     CompensatedSum delta_m3;  // kept by deltas, taken off the ledger's outputs
     CompensatedSum delta_export_m3;
     CompensatedSum delta_bypass_m3;
+    CompensatedSum marsh_m3;  // kept by marshes, taken off the ledger's outputs
     std::size_t shut_in_fans = 0;         // over all steps
     CompensatedSum slide_cut_m3;
     CompensatedSum slide_deposited_m3;

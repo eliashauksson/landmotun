@@ -1,7 +1,8 @@
 """What check_step.py puts back after the rivers: lakes filling (src/sim/lakes.hpp,
-FILLING, FANS, LEVEL FILL), the deltas (src/sim/deltas.hpp, THE SHARE, ORDER) and the fans
-of both (src/sim/fan.hpp, SHAPE, ROUGHNESS, FILL, DEPOSITS). The deltas stand in a sea at
-THE LEVEL OF A STEP (src/sim/evolution.hpp), which is that of the water."""
+FILLING, FANS, LEVEL FILL), the deltas (src/sim/deltas.hpp, THE SHARE, ORDER), the fans
+of both (src/sim/fan.hpp, SHAPE, ROUGHNESS, FILL, DEPOSITS) and the marshes
+(src/sim/marshes.hpp, MARSHES). Deltas and marshes stand in a sea at THE LEVEL OF A STEP
+(src/sim/evolution.hpp), which is that of the water."""
 
 from __future__ import annotations
 
@@ -19,6 +20,8 @@ from step_case import (
 
 EXIT_NUDGE_ULPS = 8.0  # exit_nudge_ulps in lakes.hpp
 MIN_DELTA_SLOPE = 1e-6  # min_delta_slope in core/config.hpp
+MARSH_HEIGHT_M = 0.5  # marsh_height_m in marshes.hpp
+MARSH_LEAST_SEDIMENT_M = 1.0  # marsh_least_sediment_m there
 
 
 def raise_to_top(bedrock: float, start: float, top: float) -> float:
@@ -316,8 +319,9 @@ def fill_deltas(
     stats,
     outlet: list[bool],
     neighbours,
-) -> None:
-    """ORDER of deltas.hpp, then THE SHARE and each source's fan."""
+) -> CompensatedSum:
+    """ORDER of deltas.hpp, then THE SHARE and each source's fan. Returns the mud of
+    marshes.hpp: the B of all sources."""
     sources = sorted((c for c in arrival if arrival[c] > 0.0), key=lambda c: (-arrival[c], c))
     stats["delta sources"] = len(sources)
     basin = Basin(
@@ -335,8 +339,10 @@ def fill_deltas(
         for c in range(len(bedrock))
         if water.sea[c] and bedrock[c] + sediment[c] <= water.level
     ]
+    mud = CompensatedSum()
     for mouth in sources:
         kept = case.kept_share * arrival[mouth]
+        mud.add(arrival[mouth] - kept)
         if not kept > 0.0:
             continue
         fan = fill_fan(basin, neighbours, mouth, kept, bedrock, sediment)
@@ -349,3 +355,38 @@ def fill_deltas(
     stats["sea cells raised above sea level"] = sum(
         1 for c in was_below if bedrock[c] + sediment[c] > water.level
     )
+    return mud
+
+
+def fill_marshes(
+    water: Water,
+    rises: list[float],
+    mud: CompensatedSum,
+    bedrock: list[float],
+    sediment: list[float],
+    stats,
+) -> None:
+    """MARSHES of marshes.hpp, on the ground as the deltas left it."""
+    top = water.level + MARSH_HEIGHT_M
+    needs: dict[int, float] = {}
+    up_to_top = 0
+    for c in range(len(bedrock)):
+        if water.base[c] or sediment[c] < MARSH_LEAST_SEDIMENT_M:
+            continue
+        below_top = top - (bedrock[c] + sediment[c])
+        need = min(-rises[c], below_top)
+        if need > 0.0:
+            needs[c] = need
+            up_to_top += below_top < -rises[c]
+    wanted = CompensatedSum()
+    for need in needs.values():  # in increasing cell index
+        wanted.add(need)
+    if not (mud.value() > 0.0 and wanted.value() > 0.0):
+        return
+    part = min(1.0, mud.value() / wanted.value())
+    for c, need in needs.items():
+        sediment[c] = sediment[c] + part * need
+    stats["marsh cells"] = len(needs)
+    stats["marsh cells short of mud"] = len(needs) if part < 1.0 else 0
+    stats["marsh cells under a lake"] = sum(water.lake_depth[c] > 0.0 for c in needs)
+    stats["marsh cells up to the top"] = up_to_top

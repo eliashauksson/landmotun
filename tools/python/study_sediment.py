@@ -31,8 +31,8 @@ The statistics of landform.py (`statistics`), and:
   lakes kept       river sediment, creep and slides that lakes kept
   deltas kept      what the fans kept in the sea
   slides cut       what landslides cut
-  exported         rivers + diffusion + landslides out - kept by deltas: what left
-                   the map
+  exported         rivers + diffusion + landslides out - kept by deltas and marshes:
+                   what left the map
   balance          exported in the last segment / (uplift + diffusion in) in it
 """
 

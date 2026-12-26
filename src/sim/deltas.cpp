@@ -93,6 +93,7 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
     const double dx2 = bedrock.dx() * bedrock.dx();
     return {.placed_m3 = totals.placed_m.value() * dx2,
             .export_m3 = totals.export_m.value() * dx2,
+            .bypass_m = totals.bypass_m.value(),
             .bypass_m3 = totals.bypass_m.value() * dx2,
             .rounding_m3 = totals.rounding_m * dx2,
             .sources = order.size(),

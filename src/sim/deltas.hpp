@@ -1,9 +1,10 @@
 #pragma once
 
 // Deltas (M4, S32): of what rivers, creep and slides bring to the sea, a share stays
-// there, placed around each mouth, and the rest leaves the map. What a fan puts on the
-// outlet cells, or has no sea left for, leaves too. All with the
-// rules of IEEE double arithmetic (no fused multiply-add).
+// there, placed around each mouth, and the rest leaves the map, but for what marshes take
+// of it (MARSHES, sim/marshes.hpp). What a fan puts on the outlet cells, or has no sea
+// left for, leaves too. All with the rules of IEEE double arithmetic (no fused
+// multiply-add).
 // tools/python/check_step.py is the second version.
 //
 // Volumes here are metres of height over one cell, as in FLUX (sim/erosion.hpp).
@@ -29,9 +30,10 @@
 //
 // THE SHARE (AF3). Of each source's V the sea keeps at most
 //   K = kept_share * V,
-// the volume its fan is built with, and B = V - K (the bypass) leaves the map at
-// once. With kept_share = 1 K is V and B is 0. A source whose K is not above 0
-// builds no fan.
+// the volume its fan is built with, and lets B = V - K go (the bypass). The B of all
+// sources is the mud of MARSHES (sim/marshes.hpp), and what those don't take of it leaves
+// the map in the same step. With kept_share = 1 K is V and B is 0. A source whose K is not
+// above 0 builds no fan.
 //
 // ORDER. Sources are filled one after another, by decreasing V, then by
 // increasing cell index. Each sees the ground the earlier ones left.
@@ -48,7 +50,8 @@
 // ROUNDING, for the rock ledger (sim/evolution.hpp), for each source: half the
 // spacing of doubles at each sum into V after the first, and ROUNDING of its fan
 // (sim/fan.hpp). Rounding K costs nothing: the ledger takes K - export off its outputs,
-// and the same K is laid down. B is reported only, off by half its spacing.
+// and the same K is laid down. B is off by half its spacing, which costs nothing either:
+// what the marshes lay down of it is counted itself (ROUNDING, sim/marshes.hpp).
 
 #include <cstddef>
 #include <cstdint>
@@ -80,7 +83,10 @@ struct DeltaFill {
     double placed_m3 = 0.0;    // what the fans keep
     double export_m3 = 0.0;    // what fans put on outlet cells, and what shut-in
                                // fans had no sea left for, off the map
-    double bypass_m3 = 0.0;    // the B of THE SHARE, off the map without a fan
+    double bypass_m = 0.0;     // the B of THE SHARE of all sources, metres of height
+                               // over one cell
+    double bypass_m3 = 0.0;    // the same, m^3: off the map without a fan, but for what
+                               // marshes take of it (sim/marshes.hpp)
     double rounding_m3 = 0.0;  // ROUNDING, m^3
     std::size_t sources = 0;
     std::size_t shut_in = 0;  // fans that ended SHUT IN

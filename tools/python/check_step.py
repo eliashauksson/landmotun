@@ -20,6 +20,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-floors] [--expect-floor-owners] [--expect-floor-closure]
            [--expect-floor-hard] [--expect-floor-narrowing]
            [--expect-sinking-outlet] [--expect-sinking-exit] [--expect-moved-sea]
+           [--expect-marsh] [--expect-marsh-short] [--expect-marsh-lake] [--expect-marsh-top]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -34,7 +35,7 @@ The code is in seven files in this folder: this one (the step, the comparison, m
 step_case.py (what it reads, the water at the start, the river cells and lakes it
 finds), step_erosion.py (the rivers and what enters each lake cell), step_creep.py
 (diffusion, and the hand-over going down the rivers), step_fills.py (lakes filling, the
-deltas and the fans of both), step_landslides.py and step_floors.py.
+deltas, the fans of both and the marshes), step_landslides.py and step_floors.py.
 
 This is a second implementation of ONE STEP, written from the header comments of
 src/sim/evolution.hpp (THE LEVEL OF A STEP, steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
@@ -46,10 +47,10 @@ src/sim/geology.hpp
 DIFFUSION), src/sim/landslides.hpp (LIMITS, THE STAGE, CUT, RUNOUT, SWEEPS, GATHERING),
 src/sim/channels.hpp (RIVER CELLS, WHAT EACH STAGE DOES, THE HAND-OVER, PASSING DOWN, THE LOAD),
 src/sim/lakes.hpp (GROUPS, ROOM, RIVER CAPTURE, CREEP, INFLOW, FILLING, FANS, LEVEL FILL),
-src/sim/deltas.hpp (SOURCES, THE SHARE, ORDER) and src/sim/fan.hpp (SHAPE, ROUGHNESS, FILL,
-DEPOSITS), not translated from the C++. It reuses the fill, the D8 routing and
-the drainage of check_routing.py, which is itself a second implementation (see its
-docstring). What it does differently from the headers' wording:
+src/sim/deltas.hpp (SOURCES, THE SHARE, ORDER), src/sim/fan.hpp (SHAPE, ROUGHNESS, FILL,
+DEPOSITS) and src/sim/marshes.hpp (MARSHES), not translated from the C++. It reuses the
+fill, the D8 routing and the drainage of check_routing.py, which is itself a second
+implementation (see its docstring). What it does differently from the headers' wording:
 
   ORDER. The header walks the routing stack. Here a pass takes the cells in
   ascending order of the routing surface instead. A receiver is strictly lower on
@@ -140,6 +141,7 @@ from step_fills import (
     MIN_DELTA_SLOPE,
     fill_deltas,
     fill_lakes,
+    fill_marshes,
     find_mouths,
 )
 from step_floors import (
@@ -228,6 +230,10 @@ STATS = (
     "delta fans shut in",
     "delta fans with a switch of slope",
     "sea cells raised above sea level",
+    "marsh cells",
+    "marsh cells short of mud",
+    "marsh cells under a lake",
+    "marsh cells up to the top",
 )
 
 
@@ -243,7 +249,7 @@ class Result:
 
 
 def one_step(case: Case, water: Water) -> Result:
-    """FLOOR CELLS of step 1, and steps 2 to 4b."""
+    """FLOOR CELLS of step 1, and steps 2 to 4c."""
     bedrock = list(case.bedrock)
     sediment = list(case.sediment)
     count = len(bedrock)
@@ -359,7 +365,8 @@ def one_step(case: Case, water: Water) -> Result:
         fill_lakes(
             case, water, lakes, bedrock, sediment, river, creep, inflow, stats, neighbours
         )
-        fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
+        mud = fill_deltas(case, water, arrival, bedrock, sediment, stats, outlet, neighbours)
+        fill_marshes(water, rises, mud, bedrock, sediment, stats)
     return Result(bedrock, sediment, floor_width, river_cut, stats)
 
 
@@ -515,6 +522,10 @@ EXPECTATIONS = {
         "no lake whose base-level exit sinks",
     ),
     "moved_sea": ("sea cells of a sea below 0 m", 1, "the sea at 0 m or no sea"),
+    "marsh": ("marsh cells", 1, "no marsh"),
+    "marsh_short": ("marsh cells short of mud", 1, "mud enough for every marsh"),
+    "marsh_lake": ("marsh cells under a lake", 1, "no marsh under a lake"),
+    "marsh_top": ("marsh cells up to the top", 1, "no marsh cut off at its top"),
 }
 
 

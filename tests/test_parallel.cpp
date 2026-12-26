@@ -164,9 +164,9 @@ void check_same_report(const lm::RunResult& a, const lm::RunResult& b) {
     for (const Sum sum :
          {&R::uplift_m3, &R::sinking_m3, &R::delivered_m3, &R::eroded_m3, &R::deposited_m3,
           &R::lake_river_m3, &R::lake_creep_m3, &R::diffusion_in_m3, &R::diffusion_out_m3, &R::delta_m3,
-          &R::delta_export_m3, &R::delta_bypass_m3, &R::slide_cut_m3, &R::slide_deposited_m3,
-          &R::slide_lake_m3, &R::slide_out_m3, &R::handed_creep_m3, &R::handed_debris_m3,
-          &R::handed_lake_m3, &R::handed_out_m3}) {
+          &R::delta_export_m3, &R::delta_bypass_m3, &R::marsh_m3, &R::slide_cut_m3,
+          &R::slide_deposited_m3, &R::slide_lake_m3, &R::slide_out_m3, &R::handed_creep_m3,
+          &R::handed_debris_m3, &R::handed_lake_m3, &R::handed_out_m3}) {
         CHECK((a.*sum).value() == (b.*sum).value());
     }
     CHECK(a.bisected_cells == b.bisected_cells);
@@ -374,7 +374,8 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         // The world after a run and its report: every cell a river's, then rivers
         // and hillsides apart; both without deposition, then with it; then the last
         // again, which carries THE LOAD, with fans in the lakes; then with gravel on the
-        // river beds too, and with valley floors.
+        // river beds too, and with valley floors. The last is of another world, on ground
+        // that sinks, with a share that the sea lets go, so that marshes grow.
         std::vector<std::pair<lm::World, lm::RunResult>> runs;
     };
     const auto results = [&](unsigned threads) {
@@ -390,11 +391,12 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
         large.landslides = {0.05, 0.1, 0.3};  // check-64's are off
         const lm::World start = lm::generate_world(large);
-        const auto run = [&] {
+        const auto run_from = [&](const lm::World& first) {
             lm::CommandQueue commands;
-            auto& [world, report] = made.runs.emplace_back(start, lm::RunResult{});
+            auto& [world, report] = made.runs.emplace_back(first, lm::RunResult{});
             report = lm::run(world, commands, large.boundary, large.processes(), dt_s, 3);
         };
+        const auto run = [&] { run_from(start); };
         for (const double g : {0.0, 0.5}) {
             for (const double channel_area_m2 : {0.0, 50000.0}) {
                 large.erosion.g = g;
@@ -409,6 +411,9 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         run();
         large.floors = {1e-6, 3e-7, 5000.0};
         run();
+        large.uplift.sinking_share = 0.5;
+        large.delta.kept_share = 0.5;
+        run_from(lm::generate_world(large));
         return made;
     };
     const Results one = results(1);
@@ -425,6 +430,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     CHECK(lm::world_difference(one.runs[4].first, one.runs[3].first).has_value());
     CHECK(lm::world_difference(one.runs[5].first, one.runs[4].first).has_value());
     CHECK(one.runs[6].second.floor_cells > 0);
+    CHECK(one.runs[7].second.marsh_m3.value() > 0.0);
     for (const unsigned threads : {2u, 3u, 8u}) {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));

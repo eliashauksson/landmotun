@@ -180,27 +180,31 @@ LEDGER_TEXT = """rock ledger (m3)
   out: handed to rivers    2
   out: sinking             30
   less: kept by deltas     8
+  less: kept by marshes    2
 """
 
 
 def check_ledger() -> str:
-    line = "  out: sinking             30\n"
-    if LEDGER_TEXT.count(line) != 1:
-        raise ValueError("the ledger needs exactly one line of what sank")
-    # By hand: 40 + 5 + 3 + 2 - 8 = 42 left over the edges, of 90 + 10 = 100 that came in.
-    for name, text, sank, balance in (
-        ("with sinking", LEDGER_TEXT, 30.0, 0.72),
-        ("without the line", LEDGER_TEXT.replace(line, ""), 0.0, 0.42),
+    sinking = "  out: sinking             30\n"
+    marshes = "  less: kept by marshes    2\n"
+    for line in (sinking, marshes):
+        if LEDGER_TEXT.count(line) != 1:
+            raise ValueError(f"the ledger needs exactly one line {line!r}")
+    # By hand: 40 + 5 + 3 + 2 - 8 - 2 = 40 left over the edges, of 90 + 10 = 100 that came in.
+    for name, text, sank, left, balance in (
+        ("with all lines", LEDGER_TEXT, 30.0, 40.0, 0.70),
+        ("without what sank", LEDGER_TEXT.replace(sinking, ""), 0.0, 40.0, 0.40),
+        ("without the marshes", LEDGER_TEXT.replace(marshes, ""), 30.0, 42.0, 0.72),
     ):
         with tempfile.TemporaryDirectory() as made:
             log = Path(made) / "t1.txt"
             log.write_text(text)
             volumes = study_runs.segment_ledger(log)
         got = (volumes["sinking_out"], study_runs.exported(volumes), study_runs.balance(volumes))
-        if got != (sank, 42.0, balance):
+        if got != (sank, left, balance):
             raise ValueError(f"{name}: sank, left and balance are {got}, not "
-                             f"{(sank, 42.0, balance)}")
-    return "what sank is read, 0 in an older log, and is in the balance"
+                             f"{(sank, left, balance)}")
+    return "what sank and what marshes kept are read, 0 in an older log, and count"
 
 
 CHECKS: dict[str, Callable[[], str]] = {
