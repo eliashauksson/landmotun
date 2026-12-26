@@ -14,9 +14,12 @@
 # With --always it runs although this code has passed. The clean checkout needs
 # that: it looks for files that git ignores, which the fingerprint can't see.
 #
-# It tests the checkout it lies in. Passes are recorded in the git folder, which
-# all worktrees share, in a file named by a fingerprint of this script and of
-# every file the build and tests read.
+# It tests the checkout the session works in: Claude Code runs the main folder's
+# copy for a session in a worktree, and that hands over to the worktree's own. A
+# run by hand tests the checkout the script lies in. Test: tools/stop-hook-test.sh
+#
+# Passes are recorded in the git folder, which all worktrees share, in a file
+# named by a fingerprint of this script and of every file the build and tests read.
 #
 # The build and tests are a heavy job: they wait for any other on this computer
 # (~/.claude/tools/heavy.sh), also for a run of this script. The automatic run
@@ -29,6 +32,11 @@ set -uo pipefail
 build_dir=build/debug   # where the log goes
 paths=(CMakeLists.txt CMakePresets.json cmake src apps tests shaders configs third_party tools/lsan.supp tools/python)
 build_and_test() {
+    # The Python tests need tools/.venv, which git ignores: a worktree without one
+    # uses the main folder's.
+    local venv
+    venv=$(git rev-parse --path-format=absolute --git-common-dir)/../tools/.venv
+    if [ ! -e tools/.venv ] && [ -d "$venv" ]; then ln -sfn "$(readlink -f "$venv")" tools/.venv; fi
     # Configure every time (about 1 s), so preset changes always apply.
     cmake --preset debug &&
         cmake --build --preset debug &&
@@ -41,6 +49,23 @@ always=false
 
 input=$(cat)
 cd "$(dirname "$(readlink -f "$0")")/../.." || exit 0
+
+# Hand over to the checkout of the session's folder, if it is another one of this
+# repository. A trial's checkout under out/ counts as the one around it. The folder
+# is where the session stands: nothing tells a worktree it works in from one it only
+# looks into, so stopping there leaves the session's own code to the next stop.
+common_dir() { git -C "$1" rev-parse --path-format=absolute --git-common-dir 2>/dev/null; }
+folder=$(jq -r '.cwd // empty' <<<"$input" 2>/dev/null)
+folder=${folder%%/out/*}
+if [ -n "$folder" ] && [ "$(common_dir "$folder")" = "$(common_dir .)" ]; then
+    checkout=$(git -C "$folder" rev-parse --show-toplevel)
+    if [ "$checkout" != "$(git rev-parse --show-toplevel)" ]; then
+        copy=$checkout/.claude/hooks/test-on-stop.sh
+        [ -x "$copy" ] && exec "$copy" <<<"$input"
+        echo "Stop hook: the tests did not run, as there is no $copy. Merge main into that branch." >&2
+        exit 1
+    fi
+fi
 
 active=$(jq -r '.stop_hook_active // false' <<<"$input" 2>/dev/null)
 
@@ -134,7 +159,7 @@ else
 fi
 
 if [ "$active" = "true" ]; then
-    jq -n --arg m "Stop hook: the build or tests fail$unchanged. Full log: $log" \
+    jq -n --arg m "Stop hook: the build or tests fail$unchanged. Full log: $PWD/$log" \
         '{systemMessage: $m}'
     exit 0
 fi
@@ -142,8 +167,8 @@ fi
 {
     echo "Stop hook: the build or tests fail$unchanged. Fix this before stopping."
     echo "If you must stop anyway (for example, to ask the user something), say that the tests fail and why."
-    echo "If the failure was not caused by the code (a killed run, a flaky test), run this script again: echo '{}' | .claude/hooks/test-on-stop.sh --always"
-    echo "Full log: $log. Last 40 lines, passing tests left out:"
+    echo "If the failure was not caused by the code (a killed run, a flaky test), run this script again: echo '{}' | $(printf %q "$PWD/$self") --always"
+    echo "Full log: $PWD/$log. Last 40 lines, passing tests left out:"
     grep -vE '^ +Start +[0-9]+: |Test +#[0-9]+: .*Passed' "$log" | tail -n 40
 } | jq -Rs '{decision: "block", reason: .}'
 exit 2
