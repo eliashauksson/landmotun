@@ -355,3 +355,10 @@ Built 2026-12-26 in 60 minutes, about half of them waiting for other sessions' j
 - `/simplify` found little: one `shown_eye` for the app and `--frame-times`, the ground under the plane kept with the flight, one take-off for the smoke checks. The picture check gave the same lines before and after it.
 - S63 (the sea that falls and rises) reached `main` first. `detail_view` now takes any eye and the level of the sea. The flight itself needed nothing: it meets the drawn levels, which follow the sea.
 - Two things merged without a conflict and were wrong. The plane's haze was counted from height 0 and not from the drawn sea; a test in `test_plane_shape.cpp` holds it. `moved_by` left the free camera up when it lowered a scene. The picture check did not notice, since both of its pictures used the same camera, so it now also compares the flying view with that of the lowered scene.
+
+Reviews of 9680c2f (`/code-review` and Codex), where the code differs from the plan and stays so:
+
+- `Esc` closes an open list before it gives up a start, as it does everywhere else, since Dear ImGui closes the list itself. The README says so.
+- `ground_shown` has its own rectangle, from the same cell centres as `place_ahead`, and does not share that of `spot_at`. They can differ in the last bit of a double, at the edge itself.
+- The haze on the plane follows the rule of the ground also far below the sea. Beside the map, at heights 20x and 1 km under the sea, it hides the plane; at 2x it stays under 1 %.
+- `--frame-times` doesn't say when the GPU has no room for tiles, but then "tiles a frame" is 0.

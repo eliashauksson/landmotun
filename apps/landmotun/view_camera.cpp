@@ -148,7 +148,9 @@ std::optional<double> ground_shown(const ViewState& views, const lm::MapData& ma
     if (place.x < low.x || place.x > high.x || place.y < low.y || place.y > high.y) {
         return std::nullopt;
     }
-    return seat_level(views, map, place);
+    const int level =
+        views.drawn.no_room_on_gpu ? 0 : finest_level(views, map.elevation.dx());
+    return level_at(map, level, place);
 }
 
 void zoom_view(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer,

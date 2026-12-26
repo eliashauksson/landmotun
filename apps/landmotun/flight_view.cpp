@@ -51,10 +51,9 @@ void take_off(ControlsState& state, ViewState& views, const lm::MapRenderer& map
 // One frame in the air, or of the message.
 void move_plane(ControlsState& state, ViewState& views, const lm::MapRenderer& map) {
     FlightView& flight = views.flight;
-    const double seconds =
-        std::min(static_cast<double>(ImGui::GetIO().DeltaTime), longest_frame_s);
+    const double frame_s = ImGui::GetIO().DeltaTime;
     if (flight.phase == FlightPhase::crashed) {
-        flight.message_left_s -= seconds;
+        flight.message_left_s -= frame_s;
         if (flight.message_left_s <= 0.0) {
             const lm::Flight& plane = flight.plane;
             take_off(state, views, map, {plane.at.x, plane.at.y}, plane.heading_rad);
@@ -62,9 +61,10 @@ void move_plane(ControlsState& state, ViewState& views, const lm::MapRenderer& m
         return;
     }
     const bool crashed =
-        lm::fly(flight.plane, flight.keys, seconds, [&](lm::WorldPoint place) {
-            return flight.ground_m = ground_shown(views, state.map, map, place);
-        });
+        lm::fly(flight.plane, flight.keys, std::min(frame_s, longest_frame_s),
+                [&](lm::WorldPoint place) {
+                    return flight.ground_m = ground_shown(views, state.map, map, place);
+                });
     place_eye(views, state.map, map);
     if (crashed) {
         flight.message_left_s = crash_message_s;
@@ -134,9 +134,10 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
     if (state.open_page != Page::none) {
         leave_flight(state, views, map, viewport);
     }
-    const lm::SimStatus& run = state.run.status;
     if (flight.phase == FlightPhase::waiting) {
-        if (run.idle && shown_steps(state.run) == run.steps) {
+        // By then its last picture is on screen. The steps shown can still be fewer than those
+        // made, for good, if that picture failed.
+        if (state.run.status.idle) {
             switch_view(views, ViewMode::terrain_3d, state.map, map, viewport);
             take_off(state, views, map, flight.start, flight.start_heading_rad);
         }

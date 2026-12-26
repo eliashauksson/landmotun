@@ -57,6 +57,36 @@ std::optional<double> Smoke::ground_under(const lm::vec3& at) const {
     return ground_shown(views(), controls().map, f_->map, {at.x, at.y});
 }
 
+std::optional<std::string> Smoke::wrong_ground() const {
+    const lm::MapData& map = controls().map;
+    const lm::MapExtent land = lm::shown_extent(f_->map.extent());
+    const int finest = lm::detail_finest_level(land.dx);
+    ViewState with_room = views();
+    with_room.detail = true;
+    with_room.drawn.no_room_on_gpu = false;
+    ViewState without_room = with_room;
+    without_room.drawn.no_room_on_gpu = true;
+    double most_apart_m = 0.0;
+    constexpr int places = 200;
+    for (int k = 1; k < places; ++k) {
+        const double share = static_cast<double>(k) / places;
+        const lm::WorldPoint place{land.origin_x + share * land.nx * land.dx,
+                                   land.origin_y + 0.5 * land.ny * land.dx};
+        const double fine_m = level_at(map, finest, place);
+        const double cells_m = level_at(map, 0, place);
+        most_apart_m = std::max(most_apart_m, std::abs(fine_m - cells_m));
+        if (ground_shown(with_room, map, f_->map, place) != fine_m) {
+            return "the ground under the plane is not the finest";
+        }
+        if (ground_shown(without_room, map, f_->map, place) != cells_m) {
+            return "without room on the GPU the ground is not that of the cells";
+        }
+    }
+    return most_apart_m > 1.0 ? std::nullopt
+                              : std::optional<std::string>(
+                                    "the finest ground is that of the cells; the script is void");
+}
+
 std::optional<std::string> Smoke::not_at_start(double heading_deg) const {
     const lm::Flight& plane = views().flight.plane;
     const std::optional<double> ground = ground_under(plane.at);
@@ -219,6 +249,9 @@ Smoke::Verdict Smoke::check_fly_start() {
             if (const auto problem = not_at_start(start_azimuth_deg)) {
                 return fail(*problem);
             }
+            if (const auto problem = wrong_ground()) {
+                return fail(*problem);
+            }
             baseline_steps_ = shown_steps();
             press(SDLK_SPACE, SDL_SCANCODE_SPACE, expect([&run] { return !run.playing; },
                                                          "Space plays in flight"));
@@ -239,6 +272,22 @@ Smoke::Verdict Smoke::check_fly_start() {
             return pass("300 m above " + num(flight.start.x) + ", " + num(flight.start.y) +
                         ", with the run paused at step " + std::to_string(baseline_steps_));
     }
+}
+
+// As after a step whose picture could not be made: the steps shown stay behind.
+Smoke::Verdict Smoke::check_fly_after_failed_picture() {
+    if (phase_ == 0) {
+        --controls().run.last.value().steps;
+    }
+    if (const std::optional<Verdict> waiting = after_take_off()) {
+        return *waiting;
+    }
+    if (phase_ == 1) {
+        ++controls().run.last.value().steps;
+        end_flight();
+        return go_on(2, "Esc");
+    }
+    return pass("it does not wait for a picture that never comes");
 }
 
 std::optional<std::string> Smoke::flight_changed() const {
@@ -443,6 +492,7 @@ Smoke::Verdict Smoke::check_fly_crash() {
         case 1:
             flight.plane.at.z -= 240.0;  // for a short dive
             flight.plane.motor = 0.5;
+            flight.plane.heading_rad = start_azimuth_deg * lm::radians_per_degree;
             queue(key_step(SDLK_W, SDL_SCANCODE_W, true, SDL_KMOD_NONE));
             return go_on(2, "the dive");
         case 2: {

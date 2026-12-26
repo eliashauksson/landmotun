@@ -168,4 +168,11 @@ TEST_CASE("a lower sea with the plane as much lower leaves the plane's colours a
             CHECK_THAT(lower[k].colour[c], WithinAbs(here[k].colour[c], 1e-6));
         }
     }
+    // With the sea left up the plane is in thicker haze: 0.6 % of it from 52 m away, not 0.1 %.
+    const std::vector<lm::PlaneVertex> under = seen_at(500.0 - lower_m, 0.0);
+    double most = 0.0;
+    for (std::size_t k = 0; k < here.size(); ++k) {
+        most = std::max(most, std::abs(static_cast<double>(under[k].colour[2]) - here[k].colour[2]));
+    }
+    CHECK(most > 1e-3);
 }

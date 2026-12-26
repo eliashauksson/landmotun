@@ -270,6 +270,9 @@ private:
     // Shows all of the map in this view, without a pin.
     void show_all_of_map(ViewMode mode);
     std::optional<double> ground_under(const lm::vec3& at) const;
+    // What is wrong with ground_shown, compared along the middle of the map with the levels it
+    // should have.
+    std::optional<std::string> wrong_ground() const;
     // What is wrong with a plane that has just been put in the air with this heading.
     std::optional<std::string> not_at_start(double heading_deg) const;
     // What is wrong just after the click on the land while a run plays, which must wait for the
@@ -412,6 +415,7 @@ private:
     Verdict check_fly_given_up();
     Verdict check_fly_sky();
     Verdict check_fly_start();
+    Verdict check_fly_after_failed_picture();
     Verdict check_fly_steering();
     Verdict check_fly_screen();
     Verdict check_fly_crash();

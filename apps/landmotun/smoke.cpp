@@ -128,6 +128,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a start of a flight given up", &Smoke::check_fly_given_up},
         {"a click on the sky starts no flight", &Smoke::check_fly_sky},
         {"a flight starts above the click", &Smoke::check_fly_start},
+        {"a flight after a picture that failed", &Smoke::check_fly_after_failed_picture},
         {"steering in flight", &Smoke::check_fly_steering},
         {"the screen in flight", &Smoke::check_fly_screen},
         {"a crash", &Smoke::check_fly_crash},

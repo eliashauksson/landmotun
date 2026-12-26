@@ -65,8 +65,8 @@ std::optional<lm::vec3> spot_at(const ViewState& views, const lm::MapData& map,
                                 double px, double py);
 
 // The drawn level of the ground at a place, in true metres, at the finest level there is with
-// views.detail, else of the cells; nothing beside the ground that 3D draws. It does not depend
-// on the camera.
+// views.detail, else of the cells, as also for want of room on the GPU; nothing beside the
+// ground that 3D draws. It does not depend on the camera.
 std::optional<double> ground_shown(const ViewState& views, const lm::MapData& map,
                                    const lm::MapRenderer& renderer, lm::WorldPoint place);
 
