@@ -16,8 +16,7 @@
 // pool for both, what each exit gets would depend on the order of the stack,
 // which the second version does not use. An exit is a cell that is not a lake
 // cell and is the receiver of a lake cell; it may be a dry cell or an outlet
-// cell (base level), whose level then is its ground; a lake cell never touches the
-// sea (it would be sea).
+// cell (base level); a lake cell never touches the sea (it would be sea).
 //
 // ROOM and CAPACITY. rise(k) is the RISE of cell k in the step, m
 // (sim/uplift.hpp), below 0 where the ground sinks. Lake cells move with the ground
@@ -84,9 +83,11 @@
 //             step, a full group is no lake at the next fill. Where the exit's
 //             ground (bedrock + sediment, as stored) lies above top by at most
 //             exit_nudge_ulps spacings of top (uplift adds to the two layers in
-//             another order than top does), that ground is the top, whatever cell
-//             the exit is (an outlet cell can hold sediment and sink): the lake is
-//             not left a rounding below its exit. When it did change,
+//             another order than top does), that ground is the top: the lake is
+//             not left a rounding below its exit. An exit that sinks to within a
+//             few cm of 0 m from much higher can lie further above top, in these
+//             small spacings; that lake stays, about 1e-15 m deep.
+//             When it did change,
 //             the lake follows it, as it does for erosion (a lake's level follows
 //             its spill one step late).
 // Every lake cell of a group rises by the same fraction of its room, so a lake that fills

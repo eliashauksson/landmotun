@@ -57,13 +57,8 @@
 //      (sim/floors.hpp): the FLOOR CELLS are found here from the widths that the world
 //      holds, and are river cells for all of the step.
 //   2. rise = forcing.uplift_m_per_yr * (dt_s / seconds_per_year), in that
-//      order, in metres. Each cell's bedrock rises by its RISE of that
-//      (sim/uplift.hpp): rise times its factor of the uplift map, which is below 0
-//      where the ground sinks; an outlet cell that is not sea never rises, but it
-//      sinks. So sea cells move by their factor, those on the map's edge too, and
-//      only dry outlet cells that do not sink keep their height. In a world
-//      without a map every cell that is not base level rises by rise, and no
-//      base-level cell does. Sediment does not change.
+//      order, in metres. Each cell's bedrock moves by its RISE of that
+//      (sim/uplift.hpp), below 0 where the ground sinks. Sediment does not change.
 //      If rise is 0, no value is touched. On rock layers each cell's offset is
 //      lowered by what its bedrock was raised by, or raised by what it sank by
 //      (sim/geology.hpp).

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <iterator>
 #include <regex>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -56,6 +57,19 @@ std::vector<std::vector<double>> vectors(const std::string& text, const std::str
     return result;
 }
 
+// The table `constant` of both shaders is `scale`.
+void check_scale(const char* constant, std::span<const lm::Rgb> scale) {
+    for (const char* name : {"map.frag", "terrain.frag"}) {
+        INFO(name);
+        const auto stops = vectors(constant_text(shader_text(name), constant), "vec3");
+        REQUIRE(stops.size() == scale.size());
+        for (std::size_t stop = 0; stop < stops.size(); ++stop) {
+            INFO("stop " << stop);
+            CHECK(stops[stop] == std::vector<double>(scale[stop].begin(), scale[stop].end()));
+        }
+    }
+}
+
 }  // namespace
 
 TEST_CASE("the shaders' colour ramp is the preview's") {
@@ -83,29 +97,11 @@ TEST_CASE("the shaders' colour ramp is the preview's") {
 }
 
 TEST_CASE("the shaders' colour scale is the C++ one") {
-    for (const char* name : {"map.frag", "terrain.frag"}) {
-        INFO(name);
-        const auto stops = vectors(constant_text(shader_text(name), "area_ramp"), "vec3");
-        REQUIRE(stops.size() == lm::area_ramp.size());
-        for (std::size_t stop = 0; stop < stops.size(); ++stop) {
-            INFO("stop " << stop);
-            const auto& expected = lm::area_ramp[stop];
-            CHECK(stops[stop] == std::vector<double>(expected.begin(), expected.end()));
-        }
-    }
+    check_scale("area_ramp", lm::area_ramp);
 }
 
 TEST_CASE("the shaders' scale of the uplift is the C++ one") {
-    for (const char* name : {"map.frag", "terrain.frag"}) {
-        INFO(name);
-        const auto stops = vectors(constant_text(shader_text(name), "uplift_ramp"), "vec3");
-        REQUIRE(stops.size() == lm::uplift_ramp.size());
-        for (std::size_t stop = 0; stop < stops.size(); ++stop) {
-            INFO("stop " << stop);
-            const auto& expected = lm::uplift_ramp[stop];
-            CHECK(stops[stop] == std::vector<double>(expected.begin(), expected.end()));
-        }
-    }
+    check_scale("uplift_ramp", lm::uplift_ramp);
 }
 
 TEST_CASE("the terrain shader's river direction codes are the C++ ones") {

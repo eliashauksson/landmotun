@@ -347,7 +347,7 @@ int cmd_run(const fs::path& config_path, const std::optional<fs::path>& from, do
                       ? "none (the snapshot has none: ground that is not base level rises at the "
                         "rate, the sea does not)\n"
                   : from ? "from the snapshot; the config's fade and pattern are not used\n"
-                  : config.uplift.sinking_share > 0.0
+                  : config.uplift.sinks()
                       ? "made from the config's broad pattern\n"
                       : "made from the config's fade\n");
     print_rock_ledger(result);

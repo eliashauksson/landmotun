@@ -240,6 +240,15 @@ add_test(NAME "${test}"
 set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_no_fade)
 add_step_check_from("no fade" "${no_fade_config}" "${no_fade_before}" lm_py_before_no_fade
     --expect-lake-river)
+# A run of `config` from `start`, which start_fixture makes, to ${name}.lmsnap (fixture lm_py_${name}).
+function(add_check_run name config start start_fixture)
+    set(test "python: a run of check-64 with ${name}")
+    add_test(NAME "${test}"
+        COMMAND lmcli run "${config}" --from "${start}" --years 20000
+            --save "${lm_py_tmp}/${name}.lmsnap")
+    set_tests_properties("${test}" PROPERTIES
+        FIXTURES_REQUIRED ${start_fixture} FIXTURES_SETUP "lm_py_${name}")
+endfunction()
 # Ground that sinks (S61): THE BROAD PATTERN (sim/uplift.hpp) of check-64, of a map that is not
 # square, and with a smoothing longer than the map, against its second version. Then a step
 # from the first, whose map lets dry outlet cells sink, and one after 20 kyr; and one on
@@ -268,15 +277,21 @@ add_uplift_map_check("sinking ground, a long smoothing" "${sinking_smooth_config
     "${lm_py_tmp}/before-sinking-smooth.lmsnap" lm_py_before_sinking_smooth)
 add_step_check_from("sinking ground" "${sinking_config}" "${sinking_before}"
     lm_py_before_sinking --expect-sinking-outlet)
-set(sinking_ran "${lm_py_tmp}/ran-sinking.lmsnap")
-set(test "python: a run of sinking ground")
+add_check_run(sinking "${sinking_config}" "${sinking_before}" lm_py_before_sinking)
+add_step_check_from("sinking ground after 20 kyr" "${sinking_config}"
+    "${lm_py_tmp}/sinking.lmsnap" lm_py_sinking --expect-sinking-outlet)
+# With rock layers, whose offsets rise where their ground sinks.
+write_check_variant(hard_fraction 0.5 sinking_layered_config "${sinking_config}")
+set(sinking_layered_before "${lm_py_tmp}/before-sinking-layered.lmsnap")
+set(test "python: routing snapshot of sinking ground with rock layers")
 add_test(NAME "${test}"
-    COMMAND lmcli run "${sinking_config}" --from "${sinking_before}" --years 20000
-        --save "${sinking_ran}")
-set_tests_properties("${test}" PROPERTIES
-    FIXTURES_REQUIRED lm_py_before_sinking FIXTURES_SETUP lm_py_ran_sinking)
-add_step_check_from("sinking ground after 20 kyr" "${sinking_config}" "${sinking_ran}"
-    lm_py_ran_sinking --expect-sinking-outlet)
+    COMMAND lmcli route "${sinking_layered_config}" --save "${sinking_layered_before}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_sinking_layered)
+add_check_run(sinking-layered "${sinking_layered_config}" "${sinking_layered_before}"
+    lm_py_before_sinking_layered)
+add_step_check_from("sinking ground with rock layers" "${sinking_layered_config}"
+    "${lm_py_tmp}/sinking-layered.lmsnap" lm_py_sinking-layered --expect-sinking-outlet
+    --expect-hard-rock --expect-soft-rock)
 write_check_variant(g 1.0 sinking_bedrock_g_config "${sinking_config}")
 write_check_variant(g_sediment 1.0 sinking_deposit_config "${sinking_bedrock_g_config}")
 set(sinking_edge "${lm_py_tmp}/sinking-edge.f64")
@@ -523,17 +538,8 @@ function(write_floors_variant soft hard out base)
     write_check_variant(belt_depths 5000.0 belt_config "${both_floor_config}")
     set(${out} "${belt_config}" PARENT_SCOPE)
 endfunction()
-# A run of `config` from `start`, which start_fixture makes, for the steps with floors.
-function(add_floors_run name config start start_fixture)
-    set(test "python: a run of check-64 with ${name}")
-    add_test(NAME "${test}"
-        COMMAND lmcli run "${config}" --from "${start}" --years 20000
-            --save "${lm_py_tmp}/${name}.lmsnap")
-    set_tests_properties("${test}" PROPERTIES
-        FIXTURES_REQUIRED ${start_fixture} FIXTURES_SETUP "lm_py_${name}")
-endfunction()
 write_floors_variant(1.0e-6 3.0e-7 floor_config "${gravel_config}")
-add_floors_run(floors "${floor_config}" "${deposited}" lm_py_deposited)
+add_check_run(floors "${floor_config}" "${deposited}" lm_py_deposited)
 add_step_check_from("valley floors" "${floor_config}" "${lm_py_tmp}/floors.lmsnap"
     lm_py_floors --expect-floors --expect-floor-owners --expect-floor-closure --expect-gravel)
 write_check_variant(n 2.0 floor_square_config "${floor_config}")
@@ -543,7 +549,7 @@ write_floors_variant(1.0e-7 3.0e-8 slow_floor_config "${gravel_config}")
 add_step_check_from("valley floors, slower rates" "${slow_floor_config}"
     "${lm_py_tmp}/floors.lmsnap" lm_py_floors --expect-floors --expect-floor-narrowing)
 write_floors_variant(1.0e-6 3.0e-7 floor_layered_config "${gravel_layered_config}")
-add_floors_run(floors-layered "${floor_layered_config}" "${layered}" lm_py_layered)
+add_check_run(floors-layered "${floor_layered_config}" "${layered}" lm_py_layered)
 add_step_check_from("valley floors, rock layers" "${floor_layered_config}"
     "${lm_py_tmp}/floors-layered.lmsnap" lm_py_floors-layered --expect-floors
     --expect-floor-hard --expect-gravel-hard)
@@ -552,7 +558,7 @@ add_step_check_from("valley floors, rock layers, n = 2" "${floor_layered_square_
     "${lm_py_tmp}/floors-layered.lmsnap" lm_py_floors-layered --expect-floors
     --expect-floor-hard)
 write_floors_variant(1.0e-6 3.0e-7 floor_slide_config "${gravel_slide_config}")
-add_floors_run(floors-slides "${floor_slide_config}" "${layered_before}" lm_py_layered_before)
+add_check_run(floors-slides "${floor_slide_config}" "${layered_before}" lm_py_layered_before)
 add_step_check_from("valley floors, landslides and creep, lake fans" "${floor_slide_config}"
     "${lm_py_tmp}/floors-slides.lmsnap" lm_py_floors-slides --expect-floors
     --expect-floor-closure --expect-floor-hard --expect-handover-creep

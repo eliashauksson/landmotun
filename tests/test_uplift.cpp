@@ -61,16 +61,6 @@ lm::Config faded_config() {
     return config;
 }
 
-// terrain_config with ground that sinks: 1110 of its 3072 cells (worked out in Python).
-lm::Config sinking_config() {
-    lm::Config config = terrain_config();
-    config.uplift.sinking_share = 0.5;
-    config.uplift.smoothing_m = 1000.0;
-    config.uplift.full_rise_height_m = 100.0;
-    config.uplift.full_sinking_depth_m = 200.0;
-    return config;
-}
-
 // The keys of THE BROAD PATTERN, with the fades at 0.
 lm::UpliftConfig broad(double smoothing_m) {
     lm::UpliftConfig config;
@@ -81,6 +71,23 @@ lm::UpliftConfig broad(double smoothing_m) {
     return config;
 }
 
+// terrain_config with ground that sinks: 1110 of its 3072 cells (worked out in Python).
+lm::Config sinking_config() {
+    lm::Config config = terrain_config();
+    const double rate = config.uplift.rate_m_per_yr;
+    config.uplift = broad(1000.0);
+    config.uplift.rate_m_per_yr = rate;
+    return config;
+}
+
+// Every process of a step, valley floors too, for that world.
+lm::Processes with_every_process(double g) {
+    lm::Processes processes =
+        with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, g), 2e5)));
+    processes.floors = {1e-6, 3e-7, 2000.0};
+    return processes;
+}
+
 Field2D<double> random_ground(int nx, int ny, double dx) {
     lm::Xoshiro256ss rng(61);
     Field2D<double> ground(nx, ny, dx);
@@ -88,22 +95,6 @@ Field2D<double> random_ground(int nx, int ny, double dx) {
         z = 600.0 * rng.uniform01() - 300.0;
     }
     return ground;
-}
-
-// The field under one of the 8 symmetries of `turned` (test_worlds.hpp), not only a square one.
-Field2D<double> turned_field(const Field2D<double>& field, int symmetry) {
-    const int nx = field.nx();
-    const int ny = field.ny();
-    const bool swapped = (symmetry & 4) != 0;
-    Field2D<double> out(swapped ? ny : nx, swapped ? nx : ny, field.dx());
-    for (int j = 0; j < ny; ++j) {
-        for (int i = 0; i < nx; ++i) {
-            const int to_i = (symmetry & 1) != 0 ? nx - 1 - i : i;
-            const int to_j = (symmetry & 2) != 0 ? ny - 1 - j : j;
-            out(swapped ? to_j : to_i, swapped ? to_i : to_j) = field(i, j);
-        }
-    }
-    return out;
 }
 
 }  // namespace
@@ -284,11 +275,11 @@ TEST_CASE("smoothed ground keeps the share of a wave that a Gaussian keeps", "[s
             }
         }
         const Field2D<double> s = lm::smoothed_ground(ground, 500.0);
-        double largest = 0.0;
+        int off = 0;
         for (std::size_t k = 0; k < s.size(); ++k) {
-            largest = std::max(largest, std::abs(s.values()[k] - share * ground.values()[k]));
+            off += std::abs(s.values()[k] - share * ground.values()[k]) < 1.0 ? 0 : 1;  // or NaN
         }
-        CHECK(largest < 1.0);
+        CHECK(off == 0);
     }
 }
 
@@ -588,18 +579,18 @@ TEST_CASE("ground without rivers sinks and rises by speed times time", "[sim][up
                     lm::run(world, none, all_outlet, {no_erosion, no_creep, test_delta, no_slides},
                             dt_yr * year, static_cast<std::int64_t>(50000.0 / dt_yr));
                 int rising = 0;
-                double most_off = 0.0;
+                int off = 0;
                 for (int j = 0; j < ny; ++j) {
                     for (int i = 0; i < nx; ++i) {
                         const bool edge = i == 0 || j == 0 || i == nx - 1 || j == ny - 1;
                         const bool stays = i >= nx / 2 && edge && height > 0.0;
                         const double moved = i < nx / 2 ? -25.0 : stays ? 0.0 : 50.0;
                         rising += moved > 0.0 ? 1 : 0;
-                        most_off = std::max(most_off,
-                                            std::abs(world.bedrock(i, j) - (height + moved)));
+                        // Or NaN.
+                        off += std::abs(world.bedrock(i, j) - (height + moved)) <= 1e-9 ? 0 : 1;
                     }
                 }
-                CHECK(most_off <= 1e-9);
+                CHECK(off == 0);
                 CHECK(result.sinking_m3.value() ==
                       Approx(25.0 * (nx / 2 * ny) * dx * dx).epsilon(1e-12));
                 CHECK(result.uplift_m3.value() == Approx(50.0 * rising * dx * dx).epsilon(1e-12));
@@ -620,14 +611,13 @@ TEST_CASE("the ledger closes with sinking ground and every process",
             CAPTURE(g, dt_yr);
             World world = start;
             lm::CommandQueue none;
-            const lm::RunResult result = lm::run(
-                world, none, config.boundary,
-                with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, g), 2e5))),
-                dt_yr * year, 10);
+            const lm::RunResult result = lm::run(world, none, config.boundary,
+                                                 with_every_process(g), dt_yr * year, 10);
             CAPTURE(result.rock.residual(), result.rock_limit_m3);
             CHECK(result.rock_balances());
             CHECK(result.sinking_m3.value() > 0.0);
             CHECK(result.uplift_m3.value() > 0.0);
+            CHECK((result.floor_cells > 0) == (g > 0.0));  // only a step with THE LOAD has floors
         }
     }
 }
@@ -635,8 +625,7 @@ TEST_CASE("the ledger closes with sinking ground and every process",
 TEST_CASE("with sinking ground, a run saved and continued gives the same world as one run",
           "[sim][uplift][evolution]") {
     const lm::Config config = sinking_config();
-    const lm::Processes processes =
-        with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, 0.5), 2e5)));
+    const lm::Processes processes = with_every_process(0.5);
     World whole = lm::generate_world(config);
     World first = whole;
     lm::CommandQueue none;

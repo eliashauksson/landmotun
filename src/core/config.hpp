@@ -91,6 +91,9 @@ struct UpliftConfig {
     double full_rise_height_m = 0.0;    // smoothed ground this high rises at the rate, metres, > 0
     double full_sinking_depth_m = 0.0;  // and this far below the sea sinks fastest, metres, > 0
 
+    // Whether THE BROAD PATTERN makes the map, and not the fade.
+    bool sinks() const { return sinking_share > 0.0; }
+
     bool operator==(const UpliftConfig&) const = default;
 };
 

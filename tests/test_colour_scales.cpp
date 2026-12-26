@@ -42,6 +42,8 @@ TEST_CASE("the uplift's scale is purple where ground sinks, grey where it stays 
     check_colour(lm::scale_colour(GroundColour::uplift, 0.5), {0.930, 0.920, 0.910});
     check_colour(lm::scale_colour(GroundColour::uplift, 0.75), {0.980, 0.720, 0.390});
     check_colour(lm::scale_colour(GroundColour::uplift, 1.0), {0.880, 0.510, 0.080});
+    // The natural ground's scale is the height's.
+    CHECK(lm::scale_of(GroundColour::natural).data() == lm::height_ramp.data());
 }
 
 // The pictures' check takes these from here for both sides, so it cannot tell a changed one.

@@ -136,9 +136,12 @@ Field2D<double> factor_from_sea(const Field2D<std::uint8_t>& sea, double inland_
     return factor;
 }
 
-// The cell that p, on or beyond a line of n cells, is mirrored to (THE BROAD PATTERN).
-std::size_t mirrored(std::ptrdiff_t p, std::ptrdiff_t n) {
-    p %= 2 * n;
+// The cell that stands at a place of a line of cells with `reach` mirrored ones before it and
+// after it (THE BROAD PATTERN).
+std::size_t mirrored(std::size_t place, std::size_t reach, std::size_t cells) {
+    const auto n = static_cast<std::ptrdiff_t>(cells);
+    std::ptrdiff_t p =
+        (static_cast<std::ptrdiff_t>(place) - static_cast<std::ptrdiff_t>(reach)) % (2 * n);
     if (p < 0) {
         p += 2 * n;
     }
@@ -148,9 +151,6 @@ std::size_t mirrored(std::ptrdiff_t p, std::ptrdiff_t n) {
 // The w of THE BROAD PATTERN, w[0] to w[r], already divided by their total.
 std::vector<double> smoothing_weights(double used_m, double dx) {
     std::vector<double> w{1.0};
-    if (used_m == 0.0) {
-        return w;
-    }
     const int reach = static_cast<int>(std::floor(3.0 * used_m / dx));
     double beside = 0.0;
     for (int d = 1; d <= reach; ++d) {
@@ -165,6 +165,23 @@ std::vector<double> smoothing_weights(double used_m, double dx) {
     return w;
 }
 
+// The `line` of `count` cells beside each other, from middle on. A cell's neighbours on its
+// line are `step` values apart.
+void add_lines(const double* middle, std::size_t step, std::size_t count,
+               const std::vector<double>& w, double* out) {
+    for (std::size_t i = 0; i < count; ++i) {
+        out[i] = w[0] * middle[i];
+    }
+    for (std::size_t d = 1; d < w.size(); ++d) {
+        const double weight = w[d];
+        const double* const before = middle - d * step;
+        const double* const after = middle + d * step;
+        for (std::size_t i = 0; i < count; ++i) {
+            out[i] += weight * (before[i] + after[i]);
+        }
+    }
+}
+
 // Each cell becomes the `line` of its row.
 void smooth_rows(Field2D<double>& field, const std::vector<double>& w) {
     const auto nx = static_cast<std::size_t>(field.nx());
@@ -175,31 +192,18 @@ void smooth_rows(Field2D<double>& field, const std::vector<double>& w) {
         for (std::size_t j = begin; j < end; ++j) {
             double* const row = values.data() + j * nx;
             for (std::size_t p = 0; p < padded.size(); ++p) {
-                padded[p] = row[mirrored(static_cast<std::ptrdiff_t>(p) -
-                                             static_cast<std::ptrdiff_t>(reach),
-                                         static_cast<std::ptrdiff_t>(nx))];
+                padded[p] = row[mirrored(p, reach, nx)];
             }
-            const double* const middle = padded.data() + reach;
-            for (std::size_t i = 0; i < nx; ++i) {
-                row[i] = w[0] * middle[i];
-            }
-            for (std::size_t d = 1; d <= reach; ++d) {
-                const double weight = w[d];
-                const double* const before = middle - d;
-                const double* const after = middle + d;
-                for (std::size_t i = 0; i < nx; ++i) {
-                    row[i] += weight * (before[i] + after[i]);
-                }
-            }
+            add_lines(padded.data() + reach, 1, nx, w, row);
         }
     });
 }
 
 // Each cell becomes the `line` of its column. Blocks of columns are copied into a strip
 // of their own first: along the columns of a large map nearly every read would miss the
-// cache.
+// cache. Narrow ones, so that a strip as long as the reach stays in it too.
 void smooth_columns(Field2D<double>& field, const std::vector<double>& w) {
-    constexpr std::size_t wide = 64;
+    constexpr std::size_t wide = 16;
     const auto nx = static_cast<std::size_t>(field.nx());
     const auto ny = static_cast<std::size_t>(field.ny());
     const std::size_t reach = w.size() - 1;
@@ -208,25 +212,12 @@ void smooth_columns(Field2D<double>& field, const std::vector<double>& w) {
         const std::size_t columns = end - begin;
         std::vector<double> strip((ny + 2 * reach) * wide);  // with the mirrored cells
         for (std::size_t p = 0; p < ny + 2 * reach; ++p) {
-            const std::size_t j = mirrored(
-                static_cast<std::ptrdiff_t>(p) - static_cast<std::ptrdiff_t>(reach),
-                static_cast<std::ptrdiff_t>(ny));
-            std::copy_n(values.data() + j * nx + begin, columns, strip.data() + p * wide);
+            std::copy_n(values.data() + mirrored(p, reach, ny) * nx + begin, columns,
+                        strip.data() + p * wide);
         }
         std::array<double, wide> sum{};
         for (std::size_t j = 0; j < ny; ++j) {
-            const double* const middle = strip.data() + (j + reach) * wide;
-            for (std::size_t i = 0; i < wide; ++i) {
-                sum[i] = w[0] * middle[i];
-            }
-            for (std::size_t d = 1; d <= reach; ++d) {
-                const double weight = w[d];
-                const double* const before = middle - d * wide;
-                const double* const after = middle + d * wide;
-                for (std::size_t i = 0; i < wide; ++i) {
-                    sum[i] += weight * (before[i] + after[i]);
-                }
-            }
+            add_lines(strip.data() + (j + reach) * wide, wide, wide, w, sum.data());
             std::copy_n(sum.data(), columns, values.data() + j * nx + begin);
         }
     });
@@ -281,7 +272,7 @@ Field2D<double> make_uplift_factor(const Field2D<double>& ground, const Boundary
     if (!(uplift.sinking_share >= 0.0 && uplift.sinking_share <= 1.0)) {  // also refuses NaN
         throw std::invalid_argument("uplift: the sinking share must be 0 to 1");
     }
-    if (uplift.sinking_share > 0.0) {
+    if (uplift.sinks()) {
         return broad_pattern(ground, uplift);
     }
     if (!(std::isfinite(uplift.fade_inland_m) && uplift.fade_inland_m >= 0.0 &&

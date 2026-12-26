@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <span>
 #include <stdexcept>
 
 namespace lm {
@@ -45,8 +46,7 @@ inline constexpr std::array<Rgb, 5> uplift_ramp{{
 }};
 
 // The colour at t on a table of stops: 0 is the first and 1 the last; t is clamped.
-template <std::size_t count>
-Rgb colour_on(const std::array<Rgb, count>& stops, double t) {
+inline Rgb colour_on(std::span<const Rgb> stops, double t) {
     const double position = std::clamp(t, 0.0, 1.0) * static_cast<double>(stops.size() - 1);
     const std::size_t below = std::min(static_cast<std::size_t>(position), stops.size() - 2);
     const double f = position - static_cast<double>(below);
@@ -65,11 +65,18 @@ inline constexpr std::array ground_colours = {GroundColour::natural, GroundColou
                                               GroundColour::uplift, GroundColour::sediment,
                                               GroundColour::hardness};
 
+// The table of a ground colour's scale.
+inline std::span<const Rgb> scale_of(GroundColour ground) {
+    switch (ground) {
+        case GroundColour::natural: return height_ramp;
+        case GroundColour::uplift: return uplift_ramp;
+        default: return area_ramp;
+    }
+}
+
 // The colour of a value from 0 to 1 on the scale of a ground colour other than natural. For
 // the uplift map that value is 0.5 + 0.5 * factor.
-inline Rgb scale_colour(GroundColour ground, double t) {
-    return ground == GroundColour::uplift ? colour_on(uplift_ramp, t) : colour_on(area_ramp, t);
-}
+inline Rgb scale_colour(GroundColour ground, double t) { return colour_on(scale_of(ground), t); }
 
 // The ends of the sediment's scale, metres. Thinner takes the first colour, thicker the last.
 inline constexpr double sediment_scale_low_m = 0.01;
