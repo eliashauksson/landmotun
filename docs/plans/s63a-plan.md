@@ -200,3 +200,12 @@ The review is `/code-review high`, then Codex at `high` (the ledger, a new proce
 - Settings for the height or the least sediment; a colour or a count for marshes in the app.
 
 ## Execute notes
+
+**2026-12-26, tests 1 to 6 by the separate tester** (before the build, from the plan and the headers; `out/s63a/tests/test_marshes.cpp`, arithmetic in `NOTES.md` there). Worked out by hand, all of the plan's numbers for these tests came out the same. Settled by them, and part of the plan from here on:
+- `StepReport::marsh_m3` is a `double`, `RunResult::marsh_m3` a `CompensatedSum`, as with `delta_bypass_m3`.
+- `rounding_m3` is exactly half the spacing of the new sediment for each cell raised, times dx², and nothing more.
+- Test 1: the 8 m cell and the sea cells have 4 m of sediment and factor -0.5, or they couldn't show that `base_level` is not asked.
+- Test 4: (b) also runs the same world with mud and sinking, where marshes must form; (c) also refuses `bedrock` on another grid.
+- Test 5: the runs of 40 and 30 steps at g 0 and 0.5, the moving sea with `kept_share` 0.5.
+- **Test 6 was too weak:** mud left over and added to the next step's would not show while mud suffices. A second part has 40 steps at `kept_share` 0.99 in one run against 40 single steps, each saved and loaded.
+- `broad`, `sinking_config` and `with_every_process` move into `tests/test_worlds.hpp` as `inline`, outside any namespace.
