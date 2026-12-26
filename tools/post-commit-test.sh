@@ -69,16 +69,20 @@ check "without a connection the commit stays" [ "$(git log -1 --format=%s)" = si
 check "and the user is told which branch" says "^Not pushed: the commit on step/s1 "
 check "with git's reason" says "gone.git"
 git remote set-url origin "$root/origin.git"
+echo big >big.bin && git add big.bin
 commit seven
 check "the next commit pushes both" pushed step/s1
 before=$(on_origin step/s1)
+git rm -q big.bin
 commit eight --amend
 check "an amended commit doesn't replace the pushed one" [ "$(on_origin step/s1)" = "$before" ]
 check "and the user is told" says "^Not pushed"
-advice=$(sed -n 's/.*versions first: //p' "$root/message")
+advice=$(sed -n 's/.*the version here with: //p' "$root/message")
 eval "$advice" >/dev/null 2>&1
 commit nine
 check "after the advice in the message the next commit is pushed" pushed step/s1
+check "without what the amend took out" [ -z "$(git ls-tree HEAD big.bin)" ]
+check "and with the version pushed before still in the history" git merge-base --is-ancestor "$before" "$(on_origin step/s1)"
 
 [ $failed -eq 0 ] && echo "All cases as expected." || echo "Some cases FAILED."
 exit $failed

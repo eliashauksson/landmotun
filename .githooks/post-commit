@@ -15,7 +15,7 @@ branch=$(git symbolic-ref -q --short HEAD) || exit 0
 
 if ! message=$(GIT_TERMINAL_PROMPT=0 timeout 30 git push origin "HEAD:refs/heads/$branch" 2>&1); then
     echo "Not pushed: the commit on $branch is only on this computer. The next commit tries again."
-    echo "If pushed commits were amended or rebased, join the two versions first: git fetch origin && git merge origin/$branch"
+    echo "If you amended or rebased pushed commits, keep the version here with: git fetch origin && git merge --no-edit -s ours origin/$branch"
     echo "$message"
 fi
 exit 0
