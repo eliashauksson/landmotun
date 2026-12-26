@@ -417,6 +417,9 @@ private:
     Verdict check_fly_crash();
     Verdict check_fly_edge();
     Verdict check_fly_small_window();
+    // What is wrong with the bar of a world whose sea moves, or not, in this window.
+    std::optional<std::string> bar_wrong(bool with_sea, bool two_rows) const;
+    Verdict check_sea_in_bar();
 
     std::filesystem::path folder_;
     const SmokeFrame* f_ = nullptr;  // the frame being handled

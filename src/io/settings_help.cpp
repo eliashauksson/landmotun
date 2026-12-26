@@ -108,8 +108,8 @@ constexpr std::array table = {
                 "cells. The app makes this detail afresh for each picture, so pictures come less "
                 "often near the ground. The pinned card always shows cell values."},
     SettingHelp{"view", "natural", "", control, looking, "",
-                "Ground colours show height above sea level. To start them at the lowest ground "
-                "in 2D, hide \"sea and lakes\".",
+                "Ground colours show height, from the lowest level the sea reaches. To start them "
+                "at the lowest ground in 2D, hide \"sea and lakes\".",
                 "In 3D, sediment gives bare rock a sandy colour. The full colour appears at 1 m "
                 "of sediment. Pale gravel patches on valley floors reach full colour at 0.3 m of "
                 "sediment. From afar or with \"detail between cells\" off, the whole floor takes "
@@ -146,7 +146,7 @@ constexpr std::array table = {
                 "Switch them off in 2D to see the ground beneath. The 3D view always shows sea "
                 "and lakes.",
                 "Without them the colours of the heights start at the lowest ground instead of "
-                "sea level."},
+                "the lowest level the sea reaches."},
     SettingHelp{"view", "card", "", control, looking, "pinned card",
                 "Click the land in 2D or 3D to pin a card showing that cell's values. Click "
                 "another spot to move it.",
@@ -445,6 +445,24 @@ constexpr std::array table = {
     SettingHelp{"geology", "fold_wavelength_m", "m", positive, new_map, "space between folds",
                 "How far apart the folds in the rock are.",
                 "For a new map."},
+    SettingHelp{"sea", "fall_m", "m", non_negative, new_map, "sea falls by",
+                "How far the sea falls before it rises again. At 0 m the sea stays at 0 m. You "
+                "can set this only when making a new map.",
+                "The sea falls, rises, stays high for a while and starts over. Heights are "
+                "measured from its highest level, 0 m. During the ice ages of the last 800 000 "
+                "years, the sea fell by about 120 m."},
+    SettingHelp{"sea", "fall_yr", "years", positive, new_map, "the fall takes",
+                "How many years the sea takes to fall. Set this only on a new map. It matters "
+                "only if \"sea falls by\" is above 0 m.",
+                "The sea falls at a steady pace."},
+    SettingHelp{"sea", "rise_yr", "years", positive, new_map, "the rise takes",
+                "How many years the sea takes to rise again. Set this only on a new map. It "
+                "matters only if \"sea falls by\" is above 0 m.",
+                "The sea rises at a steady pace."},
+    SettingHelp{"sea", "high_yr", "years", non_negative, new_map, "high sea lasts",
+                "How many years the sea stays high before it falls again. Set this only on a new "
+                "map. It matters only if \"sea falls by\" is above 0 m.",
+                "After each rise, the sea stays at 0 m for this long. Then it falls again."},
     SettingHelp{"uplift", "fade_inland_m", "m", non_negative, new_map, "full uplift inland",
                 "How far inland from the starting coast the ground first rises at the full "
                 "rate. Used only when \"fastest sinking\" is 0%.",
@@ -483,28 +501,6 @@ constexpr std::array table = {
                 "Smoothed ground this far below sea level or deeper sinks fastest. Used on "
                 "new maps when \"fastest sinking\" is above 0%.",
                 "From this depth up to sea level, the sinking rate falls evenly to 0."},
-    // No rows on the page yet (S63).
-    SettingHelp{"sea", "fall_m", "m", non_negative, new_map, "sea falls by",
-                "How far the sea falls in metres before it rises again. At 0 it stays at 0 m. "
-                "Set this only in the settings file for lmcli.",
-                "This applies only to a new world. The app cannot yet show a world where the sea "
-                "moves. During the ice ages of the last 800 000 years, the sea fell by about 120 "
-                "m."},
-    SettingHelp{"sea", "fall_yr", "years", positive, new_map, "the fall takes",
-                "How many years the sea takes to fall. This applies only when \"sea falls by\" "
-                "is above 0.",
-                "The sea falls at a steady pace. You can set this only for a new world in the "
-                "settings file for lmcli."},
-    SettingHelp{"sea", "rise_yr", "years", positive, new_map, "the rise takes",
-                "How many years the sea takes to rise again. This applies only when \"sea falls "
-                "by\" is above 0.",
-                "The sea rises at a steady pace. You can set this only for a new world in the "
-                "settings file for lmcli."},
-    SettingHelp{"sea", "high_yr", "years", non_negative, new_map, "high sea lasts",
-                "How many years the sea stays high before it falls again. This applies only when "
-                "\"sea falls by\" is above 0.",
-                "The sea stays at 0 m for this long after each rise. Then it falls again. You "
-                "can set this only for a new world in the settings file for lmcli."},
 
     SettingHelp{"run", "worlds", "", control, worlds, "",
                 "Shows the name of the saved world on screen or its seed until you save it.",

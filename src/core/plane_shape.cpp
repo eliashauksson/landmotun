@@ -148,13 +148,14 @@ Rgb plane_colour(const Rgb& colour, vec3 normal, vec3 sun, double haze) {
 }
 
 std::vector<PlaneVertex> plane_vertices(const Flight& flight, double exaggeration,
-                                        const EyeView& eye, vec3 sun) {
+                                        const EyeView& eye, vec3 sun, double sea_m) {
     const EyeView level(line_of_flight(flight, exaggeration));
     const double c = std::cos(flight.bank_rad);
     const double s = std::sin(flight.bank_rad);
     const vec3 right = c * level.basis.right - s * level.basis.up;
     const vec3 up = c * level.basis.up + s * level.basis.right;
     const vec3 from_eye = level.position - eye.position;
+    const double eye_over_sea_m = eye.position.z - exaggeration * sea_m;
     std::vector<PlaneVertex> vertices;
     vertices.reserve(3 * plane_shape().size());
     for (const PlaneTriangle& triangle : plane_shape()) {
@@ -166,7 +167,7 @@ std::vector<PlaneVertex> plane_vertices(const Flight& flight, double exaggeratio
         const vec3 normal = normalize(cross(at[1] - at[0], at[2] - at[0]));
         for (const vec3& corner : at) {
             const double haze =
-                haze_amount(length(corner), eye.position.z, eye.position.z + corner.z);
+                haze_amount(length(corner), eye_over_sea_m, eye_over_sea_m + corner.z);
             const Rgb colour = plane_colour(triangle.colour, normal, sun, haze);
             vertices.push_back({floats(corner.x, corner.y, corner.z),
                                 floats(colour[0], colour[1], colour[2])});

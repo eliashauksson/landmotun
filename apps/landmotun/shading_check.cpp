@@ -104,7 +104,8 @@ bool check_map(const lm::MapRenderer& map, const lm::Field2D<double>& z) {
 
 void upload(const Scene& scene, lm::MapRenderer& map) {
     map.upload(scene.z, scene.fill, scene.area_m2, scene.receiver, scene.uplift_factor,
-               scene.sediment, scene.k_factor, scene_discharge_per_m2, scene.gravel);
+               scene.sediment, scene.k_factor, scene_discharge_per_m2, scene.gravel,
+               scene.colours_from_m);
     map.set_river_threshold_m2(scene_river_threshold_m2);
 }
 
@@ -129,29 +130,43 @@ bool check_layers(lm::MapRenderer& map) {
     std::array<std::size_t, FlatPicture::shown_count> cells{};
     std::printf("shading check, 2D layers, %d x %d cells, shader against CPU (bytes, 0..255):\n",
                 scene.z.nx(), scene.z.ny());
+    const auto check = [&](const lm::Layers& layers) {
+        const FlatPicture cpu = flat_picture(scene, layers);
+        const std::optional<Largest> largest =
+            compare_flat(cpu.rgb, map.render_one_pixel_per_cell(layers));
+        if (!largest) {
+            return false;
+        }
+        if (largest->over > 0) {
+            std::printf("  ground %d, rivers %d, water %d, colours from %g m: largest %d, over it: "
+                        "%zu\n",
+                        static_cast<int>(layers.ground), layers.rivers ? 1 : 0,
+                        layers.water ? 1 : 0, scene.colours_from_m, largest->difference,
+                        largest->over);
+        }
+        ++pictures;
+        worst = std::max(worst, largest->difference);
+        for (std::size_t k = 0; k < cells.size(); ++k) {
+            cells[k] += cpu.cells[k];
+        }
+        return true;
+    };
     for (const lm::GroundColour ground : lm::ground_colours) {
         for (const bool with_rivers : {false, true}) {
             for (const bool with_water : {false, true}) {
                 const lm::Layers layers{
                     .water = with_water, .rivers = with_rivers, .ground = ground};
-                const FlatPicture cpu = flat_picture(scene, layers);
-                const std::optional<Largest> largest =
-                    compare_flat(cpu.rgb, map.render_one_pixel_per_cell(layers));
-                if (!largest) {
+                if (!check(layers)) {
                     return false;
-                }
-                if (largest->over > 0) {
-                    std::printf("  ground %d, rivers %d, water %d: largest %d, over it: %zu\n",
-                                static_cast<int>(ground), with_rivers ? 1 : 0,
-                                with_water ? 1 : 0, largest->difference, largest->over);
-                }
-                ++pictures;
-                worst = std::max(worst, largest->difference);
-                for (std::size_t k = 0; k < cells.size(); ++k) {
-                    cells[k] += cpu.cells[k];
                 }
             }
         }
+    }
+    // The heights' colours from the lowest level of a sea that moves.
+    scene.colours_from_m = -120.0;
+    upload(scene, map);
+    if (!check({.water = true})) {
+        return false;
     }
     // A world without an uplift map or hard rock shows natural ground in their place.
     scene.uplift_factor = {};
@@ -299,7 +314,8 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
     lm::TileCache cache;
     const std::vector<lm::DetailFrame::Made> tiles = cache.fill(
         detail, lm::detail_view(view.eye(), view.viewport, view.exaggeration,
-                                lm::map_extent(scene.z), lm::height_range(scene.z)));
+                                lm::map_extent(scene.z), lm::height_range(scene.z),
+                                scene.fill.sea_level_m));
     terrain.adopt(map, std::move(cache), tiles);
     lm::DrawStats stats;
     const lm::OffscreenImage gpu = draw_once(view, map, terrain, &detail, stats);
@@ -308,14 +324,46 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
     compare(picture_of_drawn(scene, view, map, terrain, detail), gpu, view.viewport, result);
 }
 
-SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
+// Shows the scene and returns the source of its finer ground, if it has any.
+std::optional<lm::DetailSource> show(const Scene& scene, lm::MapRenderer& map) {
     upload(scene, map);
     map.set_show_rivers(scene.rivers);
     map.set_ground_colour(scene.ground);
-    std::optional<lm::DetailSource> detail;
-    if (scene.world) {
-        detail = detail_of(scene);
+    return scene.world ? std::optional(detail_of(scene)) : std::nullopt;
+}
+
+// The settled picture of a scene's first view.
+std::optional<lm::OffscreenImage> first_picture(const Scene& scene, lm::MapRenderer& map,
+                                                lm::TerrainRenderer& terrain) {
+    const std::optional<lm::DetailSource> detail = show(scene, map);
+    return draw_settled(scene.views.front(), map, terrain, detail ? &*detail : nullptr);
+}
+
+// Draws a scene's first view, and the same with everything 60 m lower: the pictures may differ
+// by the rounding of the shader's floats alone. As measured, at most 13 of 120000 pixels differ
+// at all, and 1 by more than one step.
+bool check_moved(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
+    constexpr std::size_t pixels_per_differing = 2000;
+    constexpr std::size_t pixels_per_over = 10000;
+    const auto here = first_picture(scene, map, terrain);
+    const auto lower = first_picture(moved_by(scene, -60.0), map, terrain);
+    const std::optional<Largest> largest =
+        here && lower ? compare_flat(here->rgb, lower->rgb) : std::nullopt;
+    if (!largest) {
+        std::printf("  %-22s 60 m lower: no pictures  FAILED\n", scene.name);
+        return false;
     }
+    const std::size_t pixels = here->rgb.size() / 3;
+    const bool passed = largest->differing * pixels_per_differing <= pixels &&
+                        largest->over * pixels_per_over <= pixels;
+    std::printf("  %-22s 60 m lower: of %zu pixels %zu differ, %zu by more than %d  %s\n",
+                scene.name, pixels, largest->differing, largest->over, channel_limit,
+                passed ? "OK" : "FAILED");
+    return passed;
+}
+
+SceneResult draw_scene(const Scene& scene, lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
+    const std::optional<lm::DetailSource> detail = show(scene, map);
     const lm::DetailSource* source = detail ? &*detail : nullptr;
     SceneResult result;
     for (const SceneView& view : scene.views) {
@@ -382,6 +430,7 @@ int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
     std::printf("shading check, 3D scenes, shader against CPU (bytes, 0..255):\n");
     for (const Scene& scene : shading_scenes()) {
         passed = report(scene, draw_scene(scene, scene_map, terrain)) && passed;
+        passed = check_moved(scene, scene_map, terrain) && passed;
     }
     std::printf("%s\n", passed ? "OK" : "FAILED");
     return passed ? 0 : 1;

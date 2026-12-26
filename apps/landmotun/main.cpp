@@ -229,7 +229,8 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
         views.drawn = terrain.draw(map, eye, viewport, views.exaggeration,
                                    views.detail ? &detail : nullptr, views.look);
         if (in_flight(views)) {
-            plane.draw(views.flight.plane, eye, viewport, views.exaggeration);
+            plane.draw(views.flight.plane, eye, viewport, views.exaggeration,
+                       map.sea_level_m());
         }
         scene.copy_to_window();
     }

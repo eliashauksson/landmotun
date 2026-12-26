@@ -27,7 +27,8 @@ bool in_view(PatchId patch, const DetailView& view, HeightRange drawn, double wi
 // square may be in the picture, down to the floor. Every choice of a frame goes by it.
 auto any_in_view(const DetailView& view, double widening = 1.0) {
     const HeightRange of_any = times(
-        map_level_bound(view.elevations, view.map.dx, view.lod.floor_level), view.exaggeration);
+        map_level_bound(view.elevations, view.map.dx, view.lod.floor_level, view.sea_level_m),
+        view.exaggeration);
     return [&view, of_any, widening](PatchId square) {
         return in_view(square, view, of_any, widening);
     };
@@ -67,14 +68,15 @@ OrbitCamera lifted(OrbitCamera camera, const DetailSource& source, int level,
 }
 
 DetailView detail_view(const EyeView& eye, ViewportPx viewport, double exaggeration,
-                       const MapExtent& map, HeightRange elevations) {
+                       const MapExtent& map, HeightRange elevations, double sea_m) {
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
     const CellIndex cell = anchor_cell(map, eye.anchor_at);
     const vec3 anchor = anchor_position(map, cell);
-    return {.lod = lod_view(eye, map, shown_heights(elevations, exaggeration), viewport),
+    return {.lod = lod_view(eye, map, shown_heights(elevations, exaggeration, sea_m), viewport),
             .map = map,
             .elevations = elevations,
+            .sea_level_m = sea_m,
             .exaggeration = exaggeration,
             .view_projection = view_projection(eye, aspect, anchor),
             .anchor_cell = cell,
@@ -113,7 +115,8 @@ bool TileCache::bound_in_view(const DetailSource& source, PatchId patch, const D
 
 TileCache::Wanted TileCache::want(const DetailSource* source, const DetailView& view,
                                   double widening) {
-    const HeightRange of_cells = shown_heights(view.elevations, view.exaggeration);
+    const HeightRange of_cells =
+        shown_heights(view.elevations, view.exaggeration, view.sea_level_m);
     Wanted wanted;
     // Most of the map is out of view at any height: no need to go into it.
     for (const PatchId patch :
@@ -188,7 +191,8 @@ void TileCache::make(const DetailSource& source, std::span<const PatchId> patche
 
 void TileCache::add_drawn(std::span<const ChosenPatch> chosen, const DetailView& view,
                           DetailFrame& frame) const {
-    const HeightRange of_cells = shown_heights(view.elevations, view.exaggeration);
+    const HeightRange of_cells =
+        shown_heights(view.elevations, view.exaggeration, view.sea_level_m);
     double nearest = std::numeric_limits<double>::infinity();
     frame.patches.reserve(chosen.size());
     for (const auto& [patch, coarser] : chosen) {

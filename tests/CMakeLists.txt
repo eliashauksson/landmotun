@@ -48,6 +48,7 @@ add_executable(lm_tests
     test_rng.cpp
     test_screenshot.cpp
     test_sea_level.cpp
+    test_sea_text.cpp
     test_settings_help.cpp
     test_shader_copies.cpp
     test_python_copies.cpp
@@ -456,12 +457,20 @@ foreach(kyr 10 20)
         "lm_py_sea_${kyr}" --expect-moved-sea --expect-lake-river --expect-delta
         --expect-delta-land)
 endforeach()
-# Until S63 the finer ground is not made of such a world: refuse_moving_sea (sim/world.hpp).
-set(test "lmcli tile refuses a world whose sea moves")
+# What lmcli says of these worlds, and that it makes their finer ground.
+function(add_sea_info_test kyr says)
+    set(test "lmcli info says where the sea is at ${kyr} kyr")
+    add_test(NAME "${test}" COMMAND lmcli info "${lm_py_tmp}/sea-${kyr}-kyr.lmsnap")
+    set_tests_properties("${test}" PROPERTIES
+        FIXTURES_REQUIRED "lm_py_sea_${kyr}" PASS_REGULAR_EXPRESSION "${says}")
+endfunction()
+add_sea_info_test(10 "-75 m, falling for 6000 yr more")
+add_sea_info_test(20 "-60 m, rising for 4000 yr more")
+set(test "lmcli tile makes a tile of a world whose sea moves")
 add_test(NAME "${test}"
-    COMMAND lmcli tile "${sea_config}" --level -1 --x 0 --y 0 --out "${lm_py_tmp}/sea-tile.f64")
-set_tests_properties("${test}" PROPERTIES
-    PASS_REGULAR_EXPRESSION "This world's sea level changes over time")
+    COMMAND lmcli tile "${sea_config}" --from "${lm_py_tmp}/sea-10-kyr.lmsnap" --level -1
+        --x 0 --y 0 --out "${lm_py_tmp}/sea-tile.f64")
+set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_sea_10")
 write_check_variant(n 2.0 channel_deposit_square_config "${channel_deposit_config}")
 add_step_check_from("river cells, g = 1, n = 2" "${channel_deposit_square_config}"
     "${deposited}" lm_py_deposited --expect-load)

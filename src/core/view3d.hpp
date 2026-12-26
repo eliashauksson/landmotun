@@ -14,7 +14,6 @@
 #include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/math.hpp"
-#include "core/sea_level.hpp"
 #include "core/view2d.hpp"
 
 namespace lm {
@@ -80,10 +79,14 @@ inline double drawn_water(double lake_depth_m, bool sea) {
     return water_value(lake_depth_m < min_drawn_depth_m ? 0.0 : lake_depth_m, sea);
 }
 
-// The DRAWN LEVEL of a cell, in true metres: sea level on sea, the water surface
+// THE LEVEL OF THE SEA. sea_m, here and below, is the level that the map's sea stands at,
+// true metres over 0 as all heights: DepressionFill::sea_level_m (sim/depressions.hpp) of the
+// water that is drawn. Where the sea moves (core/sea_level.hpp), it is below 0 most of the time.
+
+// The DRAWN LEVEL of a cell, in true metres: sea_m on sea, the water surface
 // z + depth on a lake, and the ground z where it is dry. shaders/terrain.vert
 // repeats it.
-double drawn_level(double z_m, double water);
+double drawn_level(double z_m, double water, double sea_m);
 
 // THE SHORELINE. Each mesh vertex carries a WATER DEPTH, which is interpolated
 // over its triangles; a fragment is water where the result is above 0. It is
@@ -103,19 +106,20 @@ double drawn_level(double z_m, double water);
 // 0 .. mesh_vertices(...) - 1. water holds the water values, on z's grid.
 // shaders/terrain.vert repeats the rule.
 double vertex_water_depth(const Field2D<double>& z, const Field2D<double>& water, int column,
-                          int row, int stride);
+                          int row, int stride, double sea_m);
 
 // EXAGGERATION. Vertices are drawn at their drawn level times the vertical
-// exaggeration; sea level is 0, so it stays where it is. Every height given to
+// exaggeration. Heights are counted from 0, whatever the sea's level: a sea at
+// -60 m is drawn at -120 m with heights twice as steep, and so are the ground and
+// the lakes beside it, so nothing shifts against anything else. Every height given to
 // the camera functions below (HeightRange, ground_z_m, target.z) is such a
 // drawn height, as these return.
-static_assert(sea_level_m == 0.0, "shown_height scales about height 0");
 
-// max(z_m, sea level) times exaggeration (> 0). Given a cell's filled height
+// max(z_m, sea_m) times exaggeration (> 0). Given a cell's filled height
 // (sim/depressions.hpp), this is the height at which the cell is drawn. Given
 // the ground, it is what is drawn where the GPU holds no water values: sea at
 // sea level, and no lakes.
-double shown_height(double z_m, double exaggeration);
+double shown_height(double z_m, double exaggeration, double sea_m);
 
 // RIVERS. The 3D view draws each river as a line from cell to receiver
 // (sim/flow.hpp), painted on the ground wherever the surface is not water. (The 2D
@@ -358,14 +362,16 @@ double value_change(const std::array<double, 4>& corners, vec2 within, vec2 acro
 // while a low view across a large map fades strongly.
 //
 // Heights and distances are the drawn ones, so with a vertical exaggeration
-// other than 1 the haze is that of the stretched scene. shaders/terrain.frag
-// repeats haze_amount.
+// other than 1 the haze is that of the stretched scene. The heights are counted
+// from the drawn sea: the caller takes sea_m times the exaggeration off both, so a
+// view over the sea has the same haze at every level. shaders/terrain.frag
+// repeats haze_amount, and takes the sea's level off itself.
 inline constexpr double haze_distance_m = 40000.0;
 inline constexpr double haze_scale_height_m = 2000.0;
 
 // The share (0 to 1) of a point's colour replaced by haze, seen over a straight
-// line of distance_m between drawn heights height_a_m and height_b_m, in either
-// order. Throws std::invalid_argument unless distance_m is finite and not
+// line of distance_m between height_a_m and height_b_m, drawn heights over the drawn
+// sea, in either order. Throws std::invalid_argument unless distance_m is finite and not
 // negative and both heights are finite.
 double haze_amount(double distance_m, double height_a_m, double height_b_m);
 
@@ -403,7 +409,7 @@ struct HeightRange {
 HeightRange height_range(const Field2D<double>& z);
 
 // The range of drawn heights on a map whose ground spans elevations.
-HeightRange shown_heights(HeightRange elevations, double exaggeration);
+HeightRange shown_heights(HeightRange elevations, double exaggeration, double sea_m);
 
 // aspect, here and below, is viewport width / height and must be positive and
 // finite.

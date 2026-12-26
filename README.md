@@ -122,7 +122,7 @@ While typing in a field, you can still use four shortcuts: `F1`, `F3`, `F12` and
 
 ### Playing
 
-The bar has two lists, and you can change both during play. **Pace** sets how many years pass on the map in a second, 5,000 at first. Below the time you'll see the actual pace if the computer falls behind or you choose “as fast as it can”.
+The bar has two lists, and you can change both during play. **Pace** sets how many years pass on the map in a second, 5,000 at first. Below the time you'll see the actual pace if the computer falls behind or you choose “as fast as it can”. When the sea moves, look beside the clock for its level and, below that, how long it will keep falling, rising or staying high. In narrow windows look at the start of the second row.
 
 **Step size** sets the years per step, starting with the next step. At the same pace, longer steps need fewer calculations. Slower computers can get further, but rivers lose accuracy.
 
@@ -136,7 +136,7 @@ The button at the lower right opens **3D look**. Keep heights at 2× or choose *
 
 For **River width**, choose **true** for estimated widths or keep **wider from afar** to see distant streams. Rivers widen and darken as streams join. Picture names mark wider rivers with `-scenic` and doubled heights with `-ve2.0`. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
 
-Click the land to pin a card. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during play. The values are those of the cell, without the detail that 3D adds between cells. When a hill hides the spot, only the pin's white ring shows. **copy exact values** copies every value of the cell to the clipboard with all digits.
+Click the land to pin a card. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during play. The values are those of the cell, without the detail that 3D adds between cells. When a hill hides the spot, only the pin's white ring shows. **copy exact values** copies every value of the cell to the clipboard with all digits. The title counts height from 0 m, the highest sea. With a moving sea, “over the sea” gives the height above the sea’s level at the moment for dry ground at or above it.
 
 ### Flying
 
@@ -153,6 +153,8 @@ After a crash a message shows for 1.5 seconds. Then the plane is in the air agai
 ### Ground colours
 
 These views show the same world at 500 000 years. The button at the top left chooses what colours the ground, in 2D and in 3D, and the legend beside it gives the values. The same list has boxes for **Rivers** and for **Sea and lakes**. What you cannot choose is grey and says why. A world may lack a colour, **Drainage area** already shows the rivers in yellow, and 3D always shows sea and lakes.
+
+Height colours start at the lowest sea level the world will reach (−120 m for a 120 m fall). That start stays fixed, so ground keeps its colour as the sea moves. In 2D without **Sea and lakes** they start at the lowest ground instead.
 
 | Rivers | Drainage area |
 |---|---|
@@ -171,7 +173,7 @@ These views show the same world at 500 000 years. The button at the top left cho
 
 Click the first tile in **Worlds** to start with your world's settings. Each change updates the preview. It uses the map's formula on up to 200 × 200 of its cells, and shows the land before rivers cut into it, without the hard rock. Use the edge buttons to choose where water leaves. Keep one or more edges open. Fix any red borders before creating the map.
 
-Open **more settings** for exact cell counts, rock layers, folds and how uplift fades across the coast. You can set rock layers, the fade and sinking ground only here. **default values** restores this page from `configs/default.toml`. Neither that nor **Create** changes the values under **Processes**.
+Open **more settings** for exact cell counts, rock layers, folds, how uplift fades across the coast and four **Sea** settings (fall in metres, years to fall, years to rise and years at high sea). You can set rock layers, the fade, sinking ground and sea settings only here. **default values** restores this page from `configs/default.toml`. Neither that nor **Create** changes the values under **Processes**.
 
 **Back**, × or `Esc` keeps your world. **Create** replaces it and asks first if it isn't saved. The same settings and seed give the same world as `lmcli generate`.
 
@@ -234,7 +236,7 @@ lmcli detail <config> [--from <file>] --level L --cells I0 J0 I1 J1 --out <dir>
 | `generate` | Initial terrain as a 16-bit `ground.pgm` with `ground.toml`, PNG previews (`hillshade.png` and `colour.png`) and `config.toml`. Add `--save` for `world.lmsnap`. |
 | `route` | Water ledger and stage timings for generated terrain or an `nx × ny` grid supplied with `--heights`. A saved snapshot includes drainage area, discharge and lake depth. |
 | `run` | Snapshot and rock ledger after another `N` years. Choose a whole number of `[time] dt_yr` steps. |
-| `info` | Check the snapshot checksums and list its contents. |
+| `info` | Check the snapshot checksums and list its contents. For a moving sea, show its level and how long it will keep falling, rising or staying high. |
 | `tile` | One raw tile of 33 × 33 ground heights. Tile (0, 0) starts at the southwest cell centre. |
 | `detail` | `ground.pgm`, `ground.toml`, `hillshade.png` and `colour.png` from cell centre (I0, J0) to (I1, J1), with water at its surface level. Reports height deviations, shore and channel measurements and time per tile. |
 
@@ -373,7 +375,7 @@ The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the def
 
 Rivers cut into exposed seabed and build deltas at the shifting coast, which leaves thin terraces. Dry edge outlets stop following the retreating sea. Flooding leaves submerged flats with 20 to 40 m walls. Less of the sea fills up. At high sea after 497,000 years (seed 1, 102.4 km wide, 200 m cells, `sinking_share = 0.5`), sea covered 41 % with a 120 m fall against 31 % with fixed sea.
 
-For now the app, `lmcli tile` and `lmcli detail` refuse moving seas. Use `lmcli run`, `route` or `info`.
+The shore jumps between steps, by up to 12 m vertically per 1000 years for a 120 m rise in 10,000 years. Each picture needs fresh water calculations. From afar on 1024 × 1024 cells, playback drops from 3.0 to about 2.2 pictures a second.
 
 **Uplift.** The uplift pattern stays fixed throughout a run. It ignores faults, crustal bending and compaction. At `sinking_share` 0 (default), nothing sinks and uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
 
@@ -572,9 +574,9 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-The simulation now supports changing sea level.
+The app, `lmcli tile` and `lmcli detail` now show changing sea level.
 
-**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — views for changing sea level and the rest of the work on sinking ground, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
+**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — the rest of the work on sinking ground, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
 
 **Completed work**
 

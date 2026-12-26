@@ -144,14 +144,14 @@ Squares squares_there(const LodView& view, const MapExtent& map, const Shown& sh
 // The vertex of the mesh of one level with these indices, not slid.
 PatchVertex level_vertex(const Field2D<double>& z, const Field2D<double>& water,
                          const Field2D<double>& sediment, const Field2D<double>& gravel, int stride,
-                         CellIndex index) {
+                         CellIndex index, double sea_m) {
     const int i = mesh_vertex_cell(index.i, z.nx(), stride);
     const int j = mesh_vertex_cell(index.j, z.ny(), stride);
     const vec2 slopes = mesh_slopes(z, i, j, stride);
     return {.cell = {static_cast<double>(i), static_cast<double>(j)},
             .elevation_m = z(i, j),
-            .level_m = drawn_level(z(i, j), water(i, j)),
-            .water_depth_m = vertex_water_depth(z, water, index.i, index.j, stride),
+            .level_m = drawn_level(z(i, j), water(i, j), sea_m),
+            .water_depth_m = vertex_water_depth(z, water, index.i, index.j, stride, sea_m),
             .slope_x = slopes.x,
             .slope_y = slopes.y,
             .sand = sand_share(sediment(i, j)),
@@ -321,7 +321,7 @@ PatchVertex slid_vertex(const PatchVertex& own, const PatchVertex& next, double 
 
 PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
                          const Field2D<double>& sediment, const Field2D<double>& gravel,
-                         const LodView& view, PatchId patch, int column, int row) {
+                         const LodView& view, PatchId patch, int column, int row, double sea_m) {
     const int stride = stride_of(patch.level);
     const CellIndex last{mesh_vertices(z.nx(), stride) - 1, mesh_vertices(z.ny(), stride) - 1};
     const CellIndex index{std::min(patch.x * patch_quads + column, last.i),
@@ -330,13 +330,13 @@ PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
                         z.cell_y(mesh_vertex_cell(index.j, z.ny(), stride))};
     const double m = slide(view, patch.level, lod_distance(view, at));
 
-    PatchVertex own = level_vertex(z, water, sediment, gravel, stride, index);
+    PatchVertex own = level_vertex(z, water, sediment, gravel, stride, index, sea_m);
     if (m == 0.0) {
         return own;
     }
     const CellIndex parent{(index.i == last.i ? last.i + 1 : index.i) / 2,
                            (index.j == last.j ? last.j + 1 : index.j) / 2};
-    return slid_vertex(own, level_vertex(z, water, sediment, gravel, 2 * stride, parent), m);
+    return slid_vertex(own, level_vertex(z, water, sediment, gravel, 2 * stride, parent, sea_m), m);
 }
 
 }  // namespace lm

@@ -33,11 +33,11 @@ PlaneRenderer::~PlaneRenderer() {
 }
 
 void PlaneRenderer::draw(const Flight& flight, const EyeView& eye, ViewportPx viewport,
-                         double exaggeration) {
+                         double exaggeration, double sea_m) {
     const SunDirection sun =
         sun_direction(hillshade_default_azimuth_deg, hillshade_default_altitude_deg);
     const std::vector<PlaneVertex> vertices =
-        plane_vertices(flight, exaggeration, eye, {sun.east, sun.north, sun.up});
+        plane_vertices(flight, exaggeration, eye, {sun.east, sun.north, sun.up}, sea_m);
     // New storage in every frame, so that this does not wait for the last one.
     glNamedBufferData(vertex_buffer_,
                       static_cast<GLsizeiptr>(vertices.size() * sizeof(PlaneVertex)),

@@ -10,6 +10,7 @@
 #include <random>
 #include <stdexcept>
 #include <utility>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -629,19 +630,24 @@ TEST_CASE("at stride 1 the mesh normal gives the 2D hillshade away from the edge
 }
 
 TEST_CASE("ground below sea level is drawn at sea level, and the rest exaggerated") {
-    CHECK(lm::shown_height(250.0, 1.0) == 250.0);
-    CHECK(lm::shown_height(250.0, 4.0) == 1000.0);
-    CHECK(lm::shown_height(0.0, 4.0) == 0.0);
-    CHECK(lm::shown_height(-250.0, 4.0) == 0.0);
+    CHECK(lm::shown_height(250.0, 1.0, 0.0) == 250.0);
+    CHECK(lm::shown_height(250.0, 4.0, 0.0) == 1000.0);
+    CHECK(lm::shown_height(0.0, 4.0, 0.0) == 0.0);
+    CHECK(lm::shown_height(-250.0, 4.0, 0.0) == 0.0);
 
     const auto check_range = [](lm::HeightRange range, double low, double high) {
         CHECK(range.min_m == low);
         CHECK(range.max_m == high);
     };
-    check_range(lm::shown_heights({100.0, 900.0}, 1.0), 100.0, 900.0);    // all land
-    check_range(lm::shown_heights({100.0, 900.0}, 3.0), 300.0, 2700.0);
-    check_range(lm::shown_heights({-900.0, -100.0}, 3.0), 0.0, 0.0);      // all sea
-    check_range(lm::shown_heights({-900.0, 500.0}, 3.0), 0.0, 1500.0);    // a coast
+    check_range(lm::shown_heights({100.0, 900.0}, 1.0, 0.0), 100.0, 900.0);    // all land
+    check_range(lm::shown_heights({100.0, 900.0}, 3.0, 0.0), 300.0, 2700.0);
+    check_range(lm::shown_heights({-900.0, -100.0}, 3.0, 0.0), 0.0, 0.0);      // all sea
+    check_range(lm::shown_heights({-900.0, 500.0}, 3.0, 0.0), 0.0, 1500.0);    // a coast
+
+    // With the sea at -60 m its surface is exaggerated like any other height.
+    CHECK(lm::shown_height(-250.0, 4.0, -60.0) == -240.0);
+    CHECK(lm::shown_height(-30.0, 4.0, -60.0) == -120.0);
+    check_range(lm::shown_heights({-900.0, 500.0}, 3.0, -60.0), -180.0, 1500.0);
 }
 
 TEST_CASE("haze matches the density added up along the line of sight") {
@@ -763,10 +769,15 @@ TEST_CASE("the water value and the drawn level tell sea, lakes and dry ground ap
     CHECK(lm::drawn_water(2.5, false) == 2.5);
     CHECK(lm::drawn_water(0.0, true) == lm::water_sea);
 
-    CHECK(lm::drawn_level(-40.0, lm::water_sea) == 0.0);  // sea: sea level
-    CHECK(lm::drawn_level(-40.0, 55.0) == 15.0);          // lake: its surface
-    CHECK(lm::drawn_level(120.0, 5.0) == 125.0);
-    CHECK(lm::drawn_level(120.0, 0.0) == 120.0);          // dry: the ground
+    CHECK(lm::drawn_level(-40.0, lm::water_sea, 0.0) == 0.0);  // sea: sea level
+    CHECK(lm::drawn_level(-40.0, 55.0, 0.0) == 15.0);          // lake: its surface
+    CHECK(lm::drawn_level(120.0, 5.0, 0.0) == 125.0);
+    CHECK(lm::drawn_level(120.0, 0.0, 0.0) == 120.0);          // dry: the ground
+
+    CHECK(lm::drawn_level(-100.0, lm::water_sea, -60.0) == -60.0);
+    CHECK(lm::drawn_level(-40.0, 55.0, -60.0) == 15.0);
+    CHECK(lm::drawn_level(-30.0, 0.0, -60.0) == -30.0);
+    CHECK(lm::drawn_level(-80.0, 0.0, -60.0) == -80.0);
 }
 
 namespace {
@@ -788,8 +799,8 @@ WetGrid row_grid(std::initializer_list<double> ground, std::initializer_list<dou
     return g;
 }
 
-double depth_at(const WetGrid& g, int column, int row = 0, int stride = 1) {
-    return lm::vertex_water_depth(g.z, g.water, column, row, stride);
+double depth_at(const WetGrid& g, int column, int row = 0, int stride = 1, double sea_m = 0.0) {
+    return lm::vertex_water_depth(g.z, g.water, column, row, stride, sea_m);
 }
 
 constexpr double sea = lm::water_sea;
@@ -858,6 +869,41 @@ TEST_CASE("with a stride the water depth uses the neighbouring mesh vertices") {
     // The last vertex (cell 7) is one cell past vertex 2: cell 7 - 3 = 4 is no
     // vertex, cell 6 is.
     CHECK(depth_at(g, 3, 0, 3) == -28.0);
+}
+
+TEST_CASE("the water depth is the same with the ground and the sea 60 m lower") {
+    // The grids of the tests above.
+    std::vector<WetGrid> grids{
+        row_grid({-30.0, -10.0, 20.0, 50.0, 80.0}, {sea, sea, 0.0, 0.0, 0.0}),
+        row_grid({112.0, 101.0, 103.0, 108.0, 90.0}, {0.0, 4.0, 2.0, 0.0, 0.0}),
+        row_grid({25.0, -40.0, 25.0}, {0.0, 55.0, 0.0}),
+        row_grid({60.0, 1.0, 60.0, 60.0, 1.0, 60.0, 20.0, 50.0},
+                 {0.0, 9.0, 0.0, 0.0, 9.0, 0.0, 2.0, 0.0})};
+    // A plateau with the sea in each of the 9 cells and a lake in the next one.
+    for (int k = 0; k < 9; ++k) {
+        WetGrid& g = grids.emplace_back(WetGrid{lm::Field2D<double>(3, 3, 10.0, 0.0, 0.0, 50.0),
+                                                lm::Field2D<double>(3, 3, 10.0, 0.0, 0.0, 0.0)});
+        g.z(k % 3, k / 3) = -5.0;
+        g.water(k % 3, k / 3) = sea;
+        g.z((k + 1) % 3, k / 3) = 40.0;
+        g.water((k + 1) % 3, k / 3) = 3.0;
+    }
+    for (std::size_t n = 0; n < grids.size(); ++n) {
+        const WetGrid& g = grids[n];
+        WetGrid low = g;
+        for (double& z : low.z.values()) {
+            z -= 60.0;
+        }
+        for (int stride = 1; stride <= g.z.nx(); ++stride) {
+            for (int row = 0; row < lm::mesh_vertices(g.z.ny(), stride); ++row) {
+                for (int column = 0; column < lm::mesh_vertices(g.z.nx(), stride); ++column) {
+                    CAPTURE(n, stride, column, row);
+                    CHECK_THAT(depth_at(low, column, row, stride, -60.0),
+                               WithinAbs(depth_at(g, column, row, stride), 1e-9));
+                }
+            }
+        }
+    }
 }
 
 namespace {

@@ -1502,6 +1502,9 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
 - **Watch out for:** the rules that exist twice (colour ramp, mesh vertices, haze). A coast that moves by kilometres remakes tiles over a large area at once, so the frame times are measured while the sea rises. While the sea moves, a picture's water can't serve the next step, which uses the level at its own end: about 2.3 s more for each picture at 4096², where one took about 12 s at S59.
 - **Tests:** `--check-shading` with a sea that is not at 0; the same world with level and ground moved together gives the same picture; no seams at shores.
 - **Done when:** the user has watched a full cycle in the app, in 2D and 3D, and the frame times are within the target.
+- **Decided** (the user, 2026-12-26): the land stays and the sea moves, with heights counted from 0 m and the level as a number of its own; the heights' colours are fixed for the whole run and start at the lowest level the sea will reach; the level and the part of the cycle stand beside the clock; the card keeps the height over 0 m and gets a row "over the sea"; the four settings are under "more settings".
+- **Found:** a rising sea costs a quarter of the pictures a second from afar and hardly any close up. The slowest view at the lowest sea takes 22 ms (1024², halfway out, scenic, with detail), over the 16.7 ms that `STATUS.md` counts by and within the 30 pictures a second of `PLAN.md` D10. S64 measures it again with the default that switches the moving sea on.
+- **Done** 2026-12-26. The user watched the sea move in the app; no finer ground was drawn in that run (`STATUS.md`, Not yet checked).
 
 ### S63a: The coast of plains that sink (between S63 and S64)
 Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit weird". The user chose to finish S61 as built and to have this step before S64, which switches the sinking on.

@@ -1,8 +1,10 @@
 #include "smoke.hpp"
 
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -11,6 +13,7 @@
 #include "core/timer.hpp"
 #include "core/units.hpp"
 #include "run_controls.hpp"
+#include "view_camera.hpp"
 
 // The smoke run's checks of the bar and its keys.
 
@@ -370,5 +373,121 @@ Smoke::Verdict Smoke::check_step_size_refused() {
                 return fail("two Esc did not close the list");
             }
             return pass("\"" + counts_ + "\"");
+    }
+}
+
+std::optional<std::string> Smoke::bar_wrong(bool with_sea, bool two_rows) const {
+    const std::string at = " at " + size_text(window_size());
+    if (drawn("bar/sea") != with_sea || controls().sea_shown != (with_sea ? "sea -12 m" : "")) {
+        return "the bar says \"" + controls().sea_shown + "\" of the sea" + at;
+    }
+    if (const auto problem =
+            with_sea ? crowded(std::array{"bar/clock", "bar/sea", "bar/pace"})
+                     : crowded(std::array{"bar/clock", "bar/pace"})) {
+        return problem;
+    }
+    if (const auto problem = crowded(std::array{"bar"})) {
+        return problem;
+    }
+    const auto& now = controls().places.now;
+    const auto below = [&now](const char* name) {
+        return now.find(name)->second.min.y >= now.at("bar/pace").max.y;
+    };
+    if (below("bar/second half") != two_rows) {
+        return std::string("the bar has ") + (two_rows ? "one row" : "two rows") + at;
+    }
+    if (with_sea && below("bar/sea") != two_rows) {
+        return "the sea's level is on the other row" + at;
+    }
+    // The colours start at the lowest level of the sea, whatever its level now.
+    if (controls().legend_shown.front() != (with_sea ? "-120 m" : "0 m")) {
+        return "the legend starts at " + controls().legend_shown.front() + at;
+    }
+    return std::nullopt;
+}
+
+// The world before has a fixed sea. The new one falls by 120 m in the default's 80,000 years, so
+// 8 steps of 1000 years take its sea to -12 m.
+Smoke::Verdict Smoke::check_sea_in_bar() {
+    // Widths at the display's scale 1: 85, 77 and 60 font sizes.
+    constexpr std::array<float, 3> widths{1280.0f, 1160.0f, 900.0f};
+    ControlsState& state = controls();
+    switch (phase_) {
+        case 0:
+            set_name("fixed sea");
+            save_world(state);
+            kept_settings_ = state.settings;
+            state.settings.time.dt_yr = 1000.0;
+            asked_window_ = start_window_ = window_size();
+            still_frames_ = 0;
+            phase_ = 1;
+            [[fallthrough]];
+        case 1:
+            if (const auto waiting = settle_at(scaled({1160.0f, 800.0f}))) {
+                return *waiting;
+            }
+            if (const auto problem = bar_wrong(false, false)) {
+                return fail("with a fixed sea: " + *problem);
+            }
+            phase_ = 2;
+            [[fallthrough]];
+        case 2:
+            if (const auto waiting = settle_at(start_window_)) {
+                return *waiting;
+            }
+            click_new_map();
+            click_control("page/more");
+            enter_number("page/map.nx", "64", {});
+            enter_number("page/map.ny", "64", {});
+            // Down to the last rows.
+            queue(wheel_step(-wheel_to_limit, {}));
+            enter_number("page/sea.fall_m", "120", {});
+            click_control("page/create", expect([&state] { return state.open_page == Page::none; },
+                                                "Create did not close the page"));
+            return go_on(3, "the events");
+        case 3:
+            if (!state.map.world.sea.moves() || state.run.status.steps != 0) {
+                return wait("the new map");
+            }
+            one_more_step();
+            return go_on(4, "8 steps");
+        case 4:
+            if (!step_done()) {
+                return wait("8 steps");
+            }
+            if (shown_steps() < 8) {
+                one_more_step();
+                return wait("8 steps");
+            }
+            window_size_ = 0;
+            phase_ = 5;
+            [[fallthrough]];
+        case 5: {
+            // The three widths in the view that is on, then in the other.
+            const bool flat = views().mode == ViewMode::map_2d;
+            const float width = widths.at(window_size_ % widths.size());
+            if (const auto waiting = settle_at(scaled({width, 800.0f}))) {
+                return *waiting;
+            }
+            if (const auto problem = bar_wrong(true, width < 1200.0f)) {
+                return fail(std::string(flat ? "2D: " : "3D: ") + *problem);
+            }
+            still_frames_ = 0;
+            if (++window_size_ % widths.size() == 0) {
+                switch_view(views(), flat ? ViewMode::terrain_3d : ViewMode::map_2d, state.map,
+                            f_->map, f_->size.viewport);
+            }
+            if (window_size_ < 2 * widths.size()) {
+                return wait("the next size");
+            }
+            phase_ = 6;
+            [[fallthrough]];
+        }
+        default:
+            if (const auto waiting = settle_at(start_window_)) {
+                return *waiting;
+            }
+            state.settings = kept_settings_;
+            return pass("-12 m after 8 steps, in 2D and 3D at three widths; none with a fixed sea");
     }
 }

@@ -250,9 +250,9 @@ PatchVertex slid_vertex(const PatchVertex& own, const PatchVertex& next, double 
 // patch of level 0 or above. water holds the water values (core/view3d.hpp) and sediment
 // the thickness in metres, both on z's grid, of which the patch must have at least one
 // quad. gravel holds every cell's share of the gravel tint, on the same grid, or is empty for
-// none.
+// none. sea_m is the level of the map's sea (core/view3d.hpp).
 PatchVertex patch_vertex(const Field2D<double>& z, const Field2D<double>& water,
                          const Field2D<double>& sediment, const Field2D<double>& gravel,
-                         const LodView& view, PatchId patch, int column, int row);
+                         const LodView& view, PatchId patch, int column, int row, double sea_m);
 
 }  // namespace lm

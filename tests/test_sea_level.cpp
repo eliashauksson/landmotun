@@ -9,8 +9,10 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "core/sea_level.hpp"
+#include "core/units.hpp"
 #include "same_world.hpp"
 #include "sim/commands.hpp"
 #include "sim/depressions.hpp"
@@ -125,6 +127,36 @@ TEST_CASE("a sea that falls by 0 stays at 0, whatever its other lengths", "[core
             CHECK_FALSE(std::signbit(level));
         }
     }
+}
+
+TEST_CASE("the sea's moment is the part of its cycle and the years left", "[core][sea]") {
+    const auto check = [](const SeaCurve& curve, double kyr, lm::SeaPart part, double left_yr) {
+        CAPTURE(kyr);
+        const lm::SeaMoment moment =
+            lm::sea_moment_at(curve, kyr * 1000.0 * lm::seconds_per_year);
+        CHECK(moment.part == part);
+        CHECK_THAT(moment.left_yr, Catch::Matchers::WithinAbs(left_yr, 1e-6));
+    };
+    using enum lm::SeaPart;
+    check(ice_age, 0.0, falling, 80'000.0);
+    check(ice_age, 40.0, falling, 40'000.0);
+    check(ice_age, 80.0, rising, 10'000.0);
+    check(ice_age, 85.0, rising, 5'000.0);
+    check(ice_age, 90.0, high, 10'000.0);
+    check(ice_age, 95.0, high, 5'000.0);
+    check(ice_age, 100.0, falling, 80'000.0);
+    check(ice_age, 497.0, high, 3'000.0);
+    SeaCurve never_high = ice_age;
+    never_high.high_yr = 0.0;
+    check(never_high, 90.0, falling, 80'000.0);
+}
+
+TEST_CASE("the lowest level is the one at the end of the fall", "[core][sea]") {
+    CHECK(lm::lowest_sea_level(ice_age) == -120.0);
+    CHECK(lm::lowest_sea_level(ice_age) ==
+          lm::sea_level_at(ice_age, 80'000.0 * lm::seconds_per_year));
+    CHECK(lm::lowest_sea_level(SeaCurve{}) == 0.0);
+    CHECK_FALSE(std::signbit(lm::lowest_sea_level(SeaCurve{})));
 }
 
 TEST_CASE("a curve of the sea with a bad number is refused", "[core][sea]") {

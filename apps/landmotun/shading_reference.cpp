@@ -83,7 +83,7 @@ FlatPicture flat_picture(const Scene& scene, lm::Layers layers) {
     const lm::Field2D<double> values =
         scale_values(scene, natural ? GroundColour::area : layers.ground);
     const lm::HeightRange heights = lm::height_range(scene.z);
-    const double low = layers.water ? lm::sea_level_m : heights.min_m;
+    const double low = layers.water ? scene.colours_from_m : heights.min_m;
 
     FlatPicture picture;
     for (int j = scene.z.ny() - 1; j >= 0; --j) {
@@ -134,8 +134,8 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
     const lm::MapExtent shown = lm::shown_extent(extent);
     shown_south_west_ = lm::anchor_position(shown, {0, 0}) - anchor;
     shown_north_east_ = lm::anchor_position(shown, {shown.nx - 1, shown.ny - 1}) - anchor;
-    if (map.max_elevation_m() > lm::sea_level_m) {
-        inverse_land_height_ = 1.0 / (map.max_elevation_m() - lm::sea_level_m);
+    if (map.max_elevation_m() > scene.colours_from_m) {
+        inverse_land_height_ = 1.0 / (map.max_elevation_m() - scene.colours_from_m);
     }
     for (std::size_t k = 0; k < water_.size(); ++k) {
         water_.values()[k] = lm::drawn_water(scene.fill.lake_depth.values()[k],
@@ -174,7 +174,8 @@ Reference::Reference(const Scene& scene, const SceneView& view, const lm::MapRen
         }
         add_patch(patch, mvp, [&](int column, int row) {
             return Vertex{.ground = lm::patch_vertex(scene_.z, water_, scene_.sediment,
-                                                     scene_.gravel, lod, patch, column, row)};
+                                                     scene_.gravel, lod, patch, column, row,
+                                                     scene_.fill.sea_level_m)};
         });
     }
     if (detail == nullptr) {
@@ -485,7 +486,7 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         const double bare = 1.0 - s * s * (3.0 - 2.0 * s);
         const double elevation = value([](const Vertex& v) { return v.ground.elevation_m; });
         const Rgb by_height =
-            lm::ramp_colour((elevation - lm::sea_level_m) * inverse_land_height_);
+            lm::ramp_colour((elevation - scene_.colours_from_m) * inverse_land_height_);
         const Rgb rock = lm::ramp_colour(0.8);  // the ramp's grey, its fifth stop
         const double sand = value([](const Vertex& v) { return v.ground.sand; });
         const double gravel = value([](const Vertex& v) { return v.ground.gravel; });
@@ -578,7 +579,9 @@ Reference::Pixel Reference::shade(const Triangle& triangle, int x, int y) const 
         mark(pixel.shows, Branch::from_cells);
     }
 
-    const double haze = lm::haze_amount(lm::length(eye_ - position), eye_.z, position.z);
+    const double sea_z = scene_.fill.sea_level_m * view_.exaggeration;
+    const double haze =
+        lm::haze_amount(lm::length(eye_ - position), eye_.z - sea_z, position.z - sea_z);
     const double ground_light = 1.0 - light_share + light_share * lit(normal);
     Rgb river_colour = between(lm::river_small_colour, lm::river_large_colour, river.shade);
     if (coloured && river.coverage > 0.0) {

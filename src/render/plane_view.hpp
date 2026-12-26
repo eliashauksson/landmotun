@@ -23,9 +23,10 @@ public:
     PlaneRenderer& operator=(const PlaneRenderer&) = delete;
 
     // Draws over the framebuffer that TerrainRenderer::draw has just drawn into with the same
-    // eye, viewport and exaggeration, and against its depth. In the sun of the ground.
-    void draw(const Flight& flight, const EyeView& eye, ViewportPx viewport,
-              double exaggeration);
+    // eye, viewport and exaggeration, and against its depth. In the sun of the ground, and in
+    // the haze over the map's sea, which stands at sea_m.
+    void draw(const Flight& flight, const EyeView& eye, ViewportPx viewport, double exaggeration,
+              double sea_m);
 
 private:
     ShaderProgram program_;

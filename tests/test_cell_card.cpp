@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <charconv>
@@ -12,6 +13,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/units.hpp"
 #include "session/cell_card.hpp"
 #include "sim/geology.hpp"
 
@@ -180,6 +182,46 @@ TEST_CASE("the card's title says what water stands on a cell", "[session][cell_c
     CHECK(card(outlet).title == "1,235 m high");
     CHECK(flows(outlet) == "leaves the map");
     CHECK(card(outlet).rows.at(6).at(1) == "0 mm/yr");
+}
+
+TEST_CASE("the card counts depths and heights from a sea that moves", "[session][cell_card]") {
+    lm::MapData map = made_map(true);
+    const auto card_at = [&map](lm::CellIndex cell, double z_m) {
+        map.elevation(cell.i, cell.j) = z_m;
+        return lm::cell_card(map, cell, {});
+    };
+    const auto over_the_sea = [](const lm::CellCard& card) {
+        const auto row = std::ranges::find_if(
+            card.rows, [](const auto& each) { return each.at(0) == "over the sea"; });
+        return row == card.rows.end() ? std::string("no row") : row->at(1);
+    };
+    const lm::CellCard fixed = card_at(bare, 20.0);
+    CHECK(fixed.title == "20 m high");
+    CHECK(over_the_sea(fixed) == "no row");
+
+    map.world.sea = {120.0, 80'000.0, 10'000.0, 10'000.0};
+    map.world.time_s = 40'000.0 * lm::seconds_per_year;
+    auto water = std::make_shared<lm::GroundWater>(*map.water);
+    water->fill.sea_level_m = -60.0;
+    map.water = water;
+
+    const lm::CellCard on_sea = card_at(sea, -100.0);
+    CHECK(on_sea.title == "sea, 40 m deep");
+    CHECK(over_the_sea(on_sea) == "no row");
+    const lm::CellCard between = card_at(bare, -39.0);
+    CHECK(between.title == "-39 m high");
+    CHECK(over_the_sea(between) == "21 m");
+    const lm::CellCard land = card_at(bare, 20.0);
+    CHECK(land.title == "20 m high");
+    CHECK(over_the_sea(land) == "80 m");
+    CHECK(land.rows.size() == fixed.rows.size() + 1);
+    CHECK(land.rows.front().at(0) == "over the sea");
+    const lm::CellCard below = card_at(bare, -80.0);
+    CHECK(below.title == "20 m below the sea, dry");
+    CHECK(over_the_sea(below) == "no row");
+    const lm::CellCard on_lake = lm::cell_card(map, lake, {});
+    CHECK(on_lake.title == "lake, 3.2 m deep");
+    CHECK(over_the_sea(on_lake) == "no row");
 }
 
 TEST_CASE("the card says how fast ground sinks", "[session][cell_card]") {

@@ -31,6 +31,10 @@
 // - The coloured scenes: the whole light on a coloured ground, whole cells in place of the
 //   interpolated ones, the tints mixed in, rivers over the drainage area, an edge of hard rock
 //   twice or half as wide.
+// - "shoreline, low sea" and "finer ground, low sea": the ramp starting at the sea's level of the
+//   moment, or at 0; the sea drawn at 0.
+// - Every scene once more 60 m lower (check_moved): the same, and the haze's heights counted from
+//   0, which no scene sees against the CPU, as it changes no channel by more than one step.
 // - "finer ground, filled", the first frame after a filled cache is adopted: a tile copied to
 //   another's slot.
 #pragma once
@@ -116,6 +120,7 @@ struct Scene {
     lm::Field2D<double> sediment;  // thickness, metres
     lm::Field2D<double> gravel;    // every cell's share of the tint
     lm::DepressionFill fill;
+    double colours_from_m = 0.0;  // where the heights' colours start
     lm::Field2D<double> area_m2;
     lm::Field2D<std::uint32_t> receiver;
     lm::Field2D<double> uplift_factor;  // empty if the scene has none
@@ -138,6 +143,9 @@ inline constexpr double scene_discharge_per_m2 = 1e-6;
 
 // What the finer ground of a scene with a world is made from. Points into the scene.
 lm::DetailSource detail_of(const Scene& scene);
+
+// The scene this many metres higher: ground, rock, sea, where the colours start, and cameras.
+Scene moved_by(Scene scene, double metres);
 
 std::vector<Scene> shading_scenes();
 

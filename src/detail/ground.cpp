@@ -129,6 +129,7 @@ DetailSource detail_source(const World& world, const Field2D<double>& ground,
     return {.ground = &ground,
             .lake_depth = &fill.lake_depth,
             .sea = &fill.sea,
+            .sea_level_m = fill.sea_level_m,
             .sediment = &world.sediment,
             .bedrock = &world.bedrock,
             .geology = &world.geology,
@@ -167,13 +168,16 @@ SourceCell source_cell(const DetailSource& source, std::size_t k) {
     const double water =
         drawn_water(source.lake_depth->values()[k], source.sea->values()[k] != 0);
     // The drawn level of a dry cell is z, and so is its second height.
+    const double level = drawn_level(z, water, source.sea_level_m);
     return {.ground_m = z,
             .water = water,
-            .second_m = std::max(z, drawn_level(z, water) - shore_drop * source.ground->dx())};
+            .level_m = level,
+            .second_m = std::max(z, level - shore_drop * source.ground->dx())};
 }
 
 SourceWindow::SourceWindow(const DetailSource& source, CellIndex from, CellIndex to)
-    : grid_last{source.ground->nx() - 1, source.ground->ny() - 1},
+    : sea_level_m(source.sea_level_m),
+      grid_last{source.ground->nx() - 1, source.ground->ny() - 1},
       first{std::max(from.i - margin, 0), std::max(from.j - margin, 0)},
       ground(std::min(to.i + margin, grid_last.i) - first.i + 1,
              std::min(to.j + margin, grid_last.j) - first.j + 1, source.ground->dx()),
@@ -198,7 +202,8 @@ double SourceWindow::highest_water_around(int i, int j) const {
     for (int nj = std::max(j - 1, 0); nj <= std::min(j + 1, ground.ny() - 1); ++nj) {
         for (int ni = std::max(i - 1, 0); ni <= std::min(i + 1, ground.nx() - 1); ++ni) {
             if (water(ni, nj) != 0.0) {
-                highest = std::max(highest, drawn_level(ground(ni, nj), water(ni, nj)));
+                highest =
+                    std::max(highest, drawn_level(ground(ni, nj), water(ni, nj), sea_level_m));
             }
         }
     }
@@ -300,13 +305,14 @@ DetailGround::DetailGround(const DetailSource& source, int level, vec2 first, ve
             const vec2 slopes = mesh_slopes(window_.ground, wi, wj, 1);
             const bool wet = window_.water(wi, wj) != 0.0;
             const double slope = std::sqrt(slopes.x * slopes.x + slopes.y * slopes.y);
-            const double level_m = drawn_level(z, window_.water(wi, wj));
+            const double level_m = drawn_level(z, window_.water(wi, wj), source.sea_level_m);
             const double held_to_m = wet ? level_m : window_.highest_water_around(wi, wj);
             const bool has_level = std::isfinite(held_to_m);
             cells_.push_back(
                 {.ground_m = z,
                  .level_m = level_m,
-                 .water_depth_m = vertex_water_depth(window_.ground, window_.water, wi, wj, 1),
+                 .water_depth_m = vertex_water_depth(window_.ground, window_.water, wi, wj, 1,
+                                                     source.sea_level_m),
                  .sand = sand,
                  .gravel = cell_gravel(source, k),
                  .slope_x = slopes.x,
@@ -587,9 +593,9 @@ double drawn_level_at(const DetailSource& source, int level, WorldPoint place) {
     const int i = floor_int(u);
     const int j = floor_int(v);
     const auto cell = [&](int ci, int cj) {
-        const SourceCell drawn = source_cell(
-            source, z.index(std::min(ci, z.nx() - 1), std::min(cj, z.ny() - 1)));
-        return drawn_level(drawn.ground_m, drawn.water);
+        return source_cell(source,
+                           z.index(std::min(ci, z.nx() - 1), std::min(cj, z.ny() - 1)))
+            .level_m;
     };
     return on_triangles(cell(i, j), cell(i + 1, j), cell(i, j + 1), cell(i + 1, j + 1), u - i,
                         v - j);

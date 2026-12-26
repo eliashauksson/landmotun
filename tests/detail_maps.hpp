@@ -161,6 +161,24 @@ inline DetailMap wet_map(int nx, int ny, double dx) {
     return map;
 }
 
+// The map this many metres higher: the ground, the rock with its layers, and the sea.
+inline DetailMap moved(DetailMap map, double metres) {
+    for (double& z : map.ground.values()) {
+        z += metres;
+    }
+    for (double& z : map.world.bedrock.values()) {
+        z += metres;
+    }
+    for (double& offset : map.world.geology.offset_m.values()) {
+        offset -= metres;
+    }
+    map.fill.sea_level_m += metres;
+    if (map.rivers) {
+        map.rivers->fill.sea_level_m += metres;
+    }
+    return map;
+}
+
 // Two lakes, at 30 and 40 m, and the sea, with one dry cell between each two of them:
 // column 3 between the sea and both lakes, and row 9 between the lakes. Those cells are
 // lower than the upper lake, which no real fill leaves, so that the ground must be held.

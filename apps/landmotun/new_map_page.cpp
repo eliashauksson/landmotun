@@ -211,6 +211,8 @@ void more_rows(ControlsState& state) {
     whole_setting(state, whole("ny"));
     group_title("Rock");
     group_rows(state, settings, "Rock");
+    group_title("Sea");
+    group_rows(state, settings, "Sea");
     group_title(settings.back().group);
     group_rows(state, settings, settings.back().group);
 }

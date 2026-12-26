@@ -67,7 +67,7 @@ lm::vec3 right_wing_tip(const lm::Flight& flight) {
     // An eye in the plane itself.
     const lm::EyeView eye(lm::line_of_flight(flight, 2.0));
     const std::array<float, 3> at =
-        lm::plane_vertices(flight, 2.0, eye, {0.0, 0.0, 1.0})[tip].from_eye;
+        lm::plane_vertices(flight, 2.0, eye, {0.0, 0.0, 1.0}, 0.0)[tip].from_eye;
     return {at[0], at[1], at[2]};
 }
 
@@ -150,4 +150,22 @@ TEST_CASE("the plane is lit and hazed as the ground is") {
     check(lm::plane_colour(white, up, sun, 0.0), {0.7803, 0.7803, 0.7803});
     check(lm::plane_colour(white, up, sun, 0.5), {0.7502, 0.7902, 0.8302});
     check(lm::plane_colour(white, up * -1.0, sun, 0.0), {0.25, 0.25, 0.25});
+}
+
+TEST_CASE("a lower sea with the plane as much lower leaves the plane's colours as they are") {
+    constexpr double exaggeration = 2.0;
+    constexpr double lower_m = 2000.0;  // deep, so that the haze would change by much
+    const auto seen_at = [](double height_m, double sea_m) {
+        const lm::Flight flight = lm::start_flight({0.0, 0.0, height_m}, 0.0);
+        const lm::EyeView eye(lm::chase_camera(flight, exaggeration));
+        return lm::plane_vertices(flight, exaggeration, eye, {0.0, 0.0, 1.0}, sea_m);
+    };
+    const std::vector<lm::PlaneVertex> here = seen_at(500.0, 0.0);
+    const std::vector<lm::PlaneVertex> lower = seen_at(500.0 - lower_m, -lower_m);
+    REQUIRE(here.size() == lower.size());
+    for (std::size_t k = 0; k < here.size(); ++k) {
+        for (std::size_t c = 0; c < 3; ++c) {
+            CHECK_THAT(lower[k].colour[c], WithinAbs(here[k].colour[c], 1e-6));
+        }
+    }
 }

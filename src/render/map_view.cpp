@@ -217,12 +217,15 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                          const Field2D<double>& uplift_factor,
                          const Field2D<double>& sediment,
                          const Field2D<double>& k_factor, double discharge_per_m2,
-                         const Field2D<double>& gravel) {
+                         const Field2D<double>& gravel, double colours_from_m) {
     if (z.empty()) {
         throw std::invalid_argument("MapRenderer: field is empty");
     }
     if (!(std::isfinite(discharge_per_m2) && discharge_per_m2 >= 0.0)) {
         throw std::invalid_argument("MapRenderer: the discharge must be finite and >= 0");
+    }
+    if (!std::isfinite(colours_from_m)) {
+        throw std::invalid_argument("MapRenderer: the colours must start at a finite height");
     }
     const auto same_size = [&z](const auto& field) {
         return field.nx() == z.nx() && field.ny() == z.ny();
@@ -309,7 +312,8 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
                 map_extent(z),
                 heights.min_m,
                 heights.max_m,
-                area_max};
+                area_max,
+                colours_from_m};
     next.colour = make_colour_texture(next);
 
     glDeleteTextures(1, &texture_);
@@ -334,6 +338,8 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     z_min_ = next.z_min;
     z_max_ = next.z_max;
     area_max_ = next.area_max;
+    sea_level_m_ = fill.sea_level_m;
+    colours_from_m_ = next.colours_from;
     discharge_per_m2_ = discharge_per_m2;
     ++generation_;
 }
@@ -436,7 +442,7 @@ unsigned MapRenderer::make_colour_texture(const Source& source) const {
 MapRenderer::Source MapRenderer::current() const {
     return {texture_,        colour_texture_,   water_texture_,    area_texture_,
             uplift_texture_, sediment_texture_, hardness_texture_, extent_,
-            z_min_,          z_max_,            area_max_};
+            z_min_,          z_max_,            area_max_,         colours_from_m_};
 }
 
 unsigned MapRenderer::ground_texture(const Source& source, GroundColour ground) {
@@ -492,8 +498,8 @@ void MapRenderer::draw_pass(const Source& source, bool use_colour_texture, Layer
     const SunDirection sun =
         sun_direction(hillshade_default_azimuth_deg, hillshade_default_altitude_deg);
     layers = use_colour_texture ? Layers{} : drawn(source, layers);
-    // With water shown, the height colours start at sea level (as in 3D).
-    const double ramp_low = layers.water ? sea_level_m : source.z_min;
+    // With water shown, the height colours start where they do in 3D.
+    const double ramp_low = layers.water ? source.colours_from : source.z_min;
     const double ramp_span = source.z_max - ramp_low;
 
     const GLuint program = program_.id();

@@ -59,9 +59,11 @@ void app_style(float scale) {
 
 float font_sizes(float count) { return count * ImGui::GetFontSize(); }
 
-bool narrow_window() {
-    return ImGui::GetMainViewport()->WorkSize.x < narrow_below * ImGui::GetFontSize();
+bool window_below(float count) {
+    return ImGui::GetMainViewport()->WorkSize.x < font_sizes(count);
 }
+
+bool narrow_window() { return window_below(narrow_below); }
 
 float place_gap() {
     return gap * ImGui::GetFontSize();

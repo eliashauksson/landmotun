@@ -6,7 +6,6 @@
 #include <format>
 
 #include "core/number_text.hpp"
-#include "core/sea_level.hpp"
 
 namespace lm {
 
@@ -15,13 +14,12 @@ namespace {
 constexpr int sediment_labels = 5;
 
 std::string whole_metres(double height_m) {
-    return grouped_text(std::round(height_m) + 0.0) + " m";  // + 0.0: no "-0 m"
+    return grouped_text(std::round(height_m)) + " m";
 }
 
-// Three digits: a rate can be typed with many, and the values must fit side by side. + 0.0:
-// no "-0".
+// Three digits: a rate can be typed with many, and the values must fit side by side.
 std::string rate(double mm_per_yr) {
-    return number_text(std::strtod(std::format("{:.3g}", mm_per_yr).c_str(), nullptr) + 0.0);
+    return number_text(std::strtod(std::format("{:.3g}", mm_per_yr).c_str(), nullptr));
 }
 
 std::string km2(double area_m2) { return grouped_text(two_digits(area_m2 / 1e6)); }
@@ -47,9 +45,9 @@ std::vector<std::string> thicknesses() {
 Legend legend_of(GroundColour colour, const LegendInput& input) {
     switch (colour) {
         case GroundColour::natural: {
-            const double low = input.from_sea_level ? sea_level_m : input.heights_m.low;
-            // Not below it on a map that lies under the sea.
-            return {.labels = {whole_metres(low), whole_metres(std::max(input.heights_m.high, low))}};
+            const double low = input.colours_from_m;
+            // Not below it on a map that lies deeper.
+            return {.labels = {whole_metres(low), whole_metres(std::max(input.highest_m, low))}};
         }
         case GroundColour::area: {
             // Logarithmic as well: the middle is the geometric mean.

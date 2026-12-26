@@ -1,5 +1,6 @@
-// The bar at the bottom of the window: one step, play and pause, the clock, the pace, the step
-// size, and uplift and rain (forcing_panel.hpp). The keys for them (view_input.hpp) call the same functions.
+// The bar at the bottom of the window: one step, play and pause, the clock, the sea's
+// level if that moves, the pace, the step size, and uplift and rain (forcing_panel.hpp). The
+// keys for them (view_input.hpp) call the same functions.
 #pragma once
 
 #include <optional>

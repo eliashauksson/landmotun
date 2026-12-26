@@ -9,7 +9,7 @@
 
 namespace lm {
 
-std::string number_text(double value);   // 10 digits at most: "0.05", "1.5e-5"
+std::string number_text(double value);   // 10 digits at most: "0.05", "1.5e-5"; never "-0"
 std::string grouped_text(double value);  // the same with commas: "1,234,567.5"
 
 // What was typed as a number. Spaces don't count, and commas only stand between groups of
