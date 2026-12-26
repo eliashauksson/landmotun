@@ -1529,6 +1529,9 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 - **Watch out for:** the result must not depend on the order of the cells or on a mirrored map; no new pits; rivers that lose sediment to their sides build less further down, so M4e's check and the crossings are measured again; steps of 500 and 5000 yr; the ragged river mouths on flat deltas accepted on 2026-12-20 may change too.
 - **Tests:** a river along a plain that sinks keeps the cells beside it over the water; the ledger closes; symmetric under rotations and mirrors; without a deposit nothing changes.
 - **Done when:** the number that was asked is met on seeds 1 to 3 at high sea, and the user has looked at the coast in the app. The review is `/code-review high`.
+- **Decided** (the user, 2026-12-26, after the trial): marshes in place of the first idea. In each step the mud that the deltas let go raises low ground by what it sank, to at most 0.5 m above the sea. The rule acts where ground sinks and nowhere else, and is asked for at most 15 ponds for every 100 km of coast.
+- **Found:** the first idea can't reach the half of the plain that no river crosses (13.2 ponds became 12.5 on seed 1 at 200 m cells). Of the ponds that a rising sea leaves, rivers and deltas fill nearly all within 7000 years, with marshes or without; marshes prevent the new ones on the land that is built after that.
+- **Done**, approved 2026-12-27: 12.5, 12.3 and 10.5 ponds on seeds 1, 2 and 3 (36.8, 36.2 and 30.0 before). S64 has to deal with M4e's part 2 on seed 2: 5.15 % with marshes, 5.80 without, 5 asked.
 
 ### S64: The values set again, both on by default
 - **Goal:** the check is met with one set of values, and new worlds use it.

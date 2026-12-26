@@ -79,10 +79,15 @@ inline lm::World turned_world(const lm::World& world, int symmetry) {
     return out;
 }
 
+// NaN if any difference is, which no comparison with a limit passes.
 inline double largest_difference(const lm::Field2D<double>& a, const lm::Field2D<double>& b) {
     double largest = 0.0;
     for (std::size_t c = 0; c < a.size(); ++c) {
-        largest = std::max(largest, std::abs(a.values()[c] - b.values()[c]));
+        const double difference = std::abs(a.values()[c] - b.values()[c]);
+        if (std::isnan(difference)) {
+            return difference;
+        }
+        largest = std::max(largest, difference);
     }
     return largest;
 }
@@ -267,4 +272,31 @@ inline lm::StepReport step_once(lm::World& world, const lm::BoundaryConfig& boun
                                 const lm::HillslopeConfig& creep = no_creep) {
     std::vector<lm::Timing> timings;
     return lm::advance(world, boundary, {erosion, creep, test_delta, no_slides}, dt_s, timings);
+}
+
+// The keys of THE BROAD PATTERN, with the fades at 0.
+inline lm::UpliftConfig broad(double smoothing_m) {
+    lm::UpliftConfig config;
+    config.sinking_share = 0.5;
+    config.smoothing_m = smoothing_m;
+    config.full_rise_height_m = 100.0;
+    config.full_sinking_depth_m = 200.0;
+    return config;
+}
+
+// terrain_config with ground that sinks: 1110 of its 3072 cells (worked out in Python).
+inline lm::Config sinking_config() {
+    lm::Config config = terrain_config();
+    const double rate = config.uplift.rate_m_per_yr;
+    config.uplift = broad(1000.0);
+    config.uplift.rate_m_per_yr = rate;
+    return config;
+}
+
+// Every process of a step, valley floors too, for that world.
+inline lm::Processes with_every_process(double g) {
+    lm::Processes processes =
+        with_lake_fans(everything(with_channels(one_material(1e-5, 0.5, 1.0, g), 2e5)));
+    processes.floors = {1e-6, 3e-7, 2000.0};
+    return processes;
 }

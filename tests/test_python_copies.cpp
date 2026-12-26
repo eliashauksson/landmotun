@@ -19,6 +19,7 @@
 #include "sim/gravel.hpp"
 #include "sim/lakes.hpp"
 #include "sim/landslides.hpp"
+#include "sim/marshes.hpp"
 
 namespace {
 
@@ -62,6 +63,9 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
 
     CHECK(python_constant("step_fills.py", "EXIT_NUDGE_ULPS") == lm::exit_nudge_ulps);
     CHECK(python_constant("step_fills.py", "MIN_DELTA_SLOPE") == lm::min_delta_slope);
+    CHECK(python_constant("step_fills.py", "MARSH_HEIGHT_M") == lm::marsh_height_m);
+    CHECK(python_constant("step_fills.py", "MARSH_LEAST_SEDIMENT_M") ==
+          lm::marsh_least_sediment_m);
 
     const std::string floors = "step_floors.py";
     CHECK(python_constant(floors, "RIVER_WIDTH_COEFFICIENT_M") == lm::river_width_coefficient_m);

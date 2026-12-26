@@ -1,6 +1,6 @@
-"""Checks the measures of landform_coast.py on hand-made coasts whose length, bays and arms
-are known, at two cell sizes, and M4f's check in study_sea.py on made-up shares and logs.
-Exits 1 and names each case that is off.
+"""Checks the measures of landform_coast.py on hand-made coasts whose length, bays, arms,
+ponds and islands are known, at two cell sizes, and M4f's check in study_sea.py on made-up
+shares and logs. Exits 1 and names each case that is off.
 
 usage: check_coast.py [--lmcli build/release/bin/lmcli]
            [--config configs/default.toml] [--out out/coast]
@@ -24,7 +24,7 @@ import numpy as np
 import study_runs
 from check_valleys import expect, failures, moved_down, routed
 from landform import sea_of
-from landform_coast import arm_lengths_m, coast_measures, shore_length_m, shore_of
+from landform_coast import arm_lengths_m, coast_measures, pond_measures, shore_length_m, shore_of
 from study_sea import high_sea_run, ledger_ratio, ledger_verdict, sea_verdict
 
 N = 256
@@ -145,8 +145,53 @@ def check_coasts(args, dx: float) -> None:
            want - 0.01, want + 0.01)  # fmt: skip
 
 
+def check_ponds(args, dx: float) -> None:
+    c = (np.arange(N) + 0.5) * dx
+    y, x = np.meshgrid(c, c, indexing="ij")
+    inland = x - COAST_M
+    heights = np.where(inland < 0.0, -10.0, 10.0 + 0.001 * inland)
+
+    def square(from_shore: float, south: float, side: float = 400.0):
+        return ((inland > from_shore) & (inland < from_shore + side)
+                & (y > south) & (y < south + side))  # fmt: skip
+
+    heights[square(0.0, 20_000.0, 2000.0)] = 0.2  # the strip
+    # Ponds: one alone, one above the sea's level, a pair that touch at a corner, and one in
+    # the strip, 0.3 m deep and so not drawn.
+    heights[square(1000.0, 1000.0)] = -1.0
+    heights[square(1000.0, 10_000.0)] = 9.0
+    heights[square(1000.0, 12_000.0)] = -1.0
+    heights[square(1400.0, 12_400.0)] = -1.0
+    heights[square(1000.0, 20_800.0)] = -0.1
+    # Exactly 0.5 m deep, on a raised square above the sea's level: drawn, but no pond.
+    heights[square(400.0, 15_000.0, 1200.0)] = 16.0
+    heights[square(800.0, 15_400.0)] = 15.5
+    # No ponds: too large, too far from the sea, and too shallow above the sea's level.
+    heights[square(400.0, 3000.0, 1200.0)] = -1.0
+    heights[square(3000.0, 6000.0)] = -1.0
+    heights[square(1000.0, 8000.0)] -= 0.3
+    # Islands: one alone and a pair that touch at a corner. The last is too large.
+    heights[square(-4000.0, 1000.0)] = 5.0
+    heights[square(-4000.0, 8000.0)] = 5.0
+    heights[square(-3600.0, 8400.0)] = 5.0
+    heights[square(-5000.0, 4000.0, 1200.0)] = 5.0
+
+    cells = routed(args, f"ponds-{dx:g}", dx, heights)[0]
+    got = pond_measures(cells)
+    # The straight coast's 256 cells and the rims of the islands: three of 4 x 4 cells and one
+    # of 12 x 12 at 100 m, three of 2 x 2 and one of 6 x 6 at 200 m.
+    coast_km = (256 + 3 * 12 + 44) * 0.1 if dx == 100.0 else (256 + 3 * 4 + 20) * 0.2
+    for name, count in (("ponds", 4), ("drawn_ponds", 4), ("islands", 3)):
+        want = 100.0 * count / coast_km
+        expect(f"{name} for every 100 km of coast, {dx:g} m cells", got[name],
+               want - 1e-9, want + 1e-9)  # fmt: skip
+    expect(f"ponds and islands, 60 m lower with the sea at -60 m, {dx:g} m cells: as at 0 m",
+           pond_measures(moved_down(cells)) == got, 1, 1)  # fmt: skip
+
+
 def check_cells() -> None:
-    """The crook is read only where 200 m is a whole number of cells."""
+    """The crook is read only where 200 m is a whole number of cells, and ponds and islands
+    only where there is a coast."""
     n = 64
     base = np.tile(np.arange(n) < n // 2, (n, 1)).reshape(-1)
     z = np.where(base, -10.0, 10.0)
@@ -154,6 +199,11 @@ def check_cells() -> None:
         cells = (SimpleNamespace(nx=n, ny=n, dx_m=dx, sea_level_m=0.0), None, z, None, base, None)
         read = not math.isnan(coast_measures(cells)["crook"])
         expect(f"crook at {dx:g} m cells {'is' if reads else 'is not'} read", read == reads, 1, 1)
+    dry = {"lake_depth_m": np.zeros(n * n)}
+    cells = (SimpleNamespace(nx=n, ny=n, dx_m=100.0, sea_level_m=0.0), dry,
+             np.full(n * n, 10.0), None, np.zeros(n * n, bool), None)  # fmt: skip
+    none = all(math.isnan(value) for value in pond_measures(cells).values())
+    expect("ponds and islands of a map without coast are NaN", none, 1, 1)
 
 
 def check_sea_lasts() -> None:
@@ -228,6 +278,7 @@ def main() -> None:
 
     for dx in (100.0, 200.0):
         check_coasts(args, dx)
+        check_ponds(args, dx)
     check_cells()
     check_sea_lasts()
     check_ledger()

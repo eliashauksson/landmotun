@@ -47,7 +47,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from compare_real_land import route_region  # noqa: E402
 from landform import cells_of, sea_of  # noqa: E402
-from landform_coast import coast_measures, sea_share  # noqa: E402
+from landform_coast import coast_measures, pond_measures, sea_share  # noqa: E402
 from landform_valleys import WIDTH_RISES_M, braiding_shares, valley_widths  # noqa: E402
 from study_plains import classify, measure_real, measure_rows  # noqa: E402
 from study_runs import cell, printed_number, replace_key, run_on, table  # noqa: E402
@@ -82,6 +82,9 @@ BESIDE = (
     ("crook", "crook", ".2f"),
     ("arms", "arms of the sea of 5 km or longer", ".0f"),
     ("longest_arm_km", "longest arm, km", ".1f"),
+    ("ponds", "ponds of at most 1 km2 near the sea for every 100 km of coast", ".1f"),
+    ("drawn_ponds", "those with 0.5 m of water or more", ".1f"),
+    ("islands", "islands of at most 1 km2 for every 100 km of coast", ".1f"),
     ("ground_room", "river cells from 10 km2 with slope and room to braid on the ground, %", ".1f"),
     ("crossings", "crossings per 10 km of low ground", ".2f"),
 )
@@ -132,6 +135,7 @@ def beside_measures(cells) -> dict:
     """What is set beside Marlborough."""
     return {
         **coast_measures(cells),
+        **pond_measures(cells),
         "ground_room": braiding_shares(cells)["ground_room"],
         "crossings": measure_real(cells)["crossings"],
         "widths": valley_widths(cells),

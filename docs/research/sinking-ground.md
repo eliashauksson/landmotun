@@ -212,6 +212,8 @@ S61 (2026-12-26). Ponds ≤1 km² within 2 km of sea per 100 km of coast (seed 1
 
 100 m cells, doubled valley floor widening rate, seeds 2/3: high(497) 35.6/24.2, low 0.8/1.5. Lake coverage (nonmarine land): 1.2% → 0.2–0.3% at high sea.
 
+Since S63a, marshes offset sinking on low ground, cutting pond counts at high sea from 30–37 to 11–13 (three seeds, 100 m cells), as explained with limits in [Marshes](../models/stream-power.md#marshes) in the model card.
+
 ## 6 What was decided, and what was left out
 
 On 2026-12-25 the user chose both together, the broad pattern with adjustable maximum sinking initially 0.5 mm a year and the cycle in 5.2. Edge cells sink with the ground and still cannot rise. Coastal hills stay out of the sinking area. Both features become defaults at milestone end. Saved worlds continue as before. Report the coast alongside Marlborough without a target. Apply all four M4e checks to the new default.

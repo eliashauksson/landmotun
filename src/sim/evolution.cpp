@@ -21,6 +21,7 @@
 #include "sim/lakes.hpp"
 #include "sim/landslides.hpp"
 #include "sim/layers.hpp"
+#include "sim/marshes.hpp"
 #include "sim/step_checks.hpp"
 #include "sim/uplift.hpp"
 
@@ -370,24 +371,37 @@ void apply_lakes(World& world, PreparedStep& step, const DeltaConfig& delta,
 }
 
 // What rivers, creep and slides brought to the sea, into its sediment
-// (sim/deltas.hpp).
-void apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& boundary,
-                  const DeltaConfig& delta, StepReport& report) {
+// (sim/deltas.hpp). Returns the mud of MARSHES (sim/marshes.hpp), m over one cell.
+double apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& boundary,
+                    const DeltaConfig& delta, StepReport& report) {
     const DeltaFill filled = fill_deltas(step.mouths, step.fill(), boundary, delta,
                                          world.bedrock, world.sediment);
     report.delta_m3 = filled.placed_m3;
     report.delta_export_m3 = filled.export_m3;
     report.delta_bypass_m3 = filled.bypass_m3;
     report.shut_in_fans = filled.shut_in;
-    // The ledger takes what the fans keep off its outputs, so its terms there
-    // no longer all have one sign: their own rounding is added here.
     report.rounding_m3 += filled.rounding_m3;
-    if (filled.placed_m3 != 0.0) {
+    return filled.bypass_m;
+}
+
+// The mud that the deltas let go, onto low ground that sank (sim/marshes.hpp).
+void apply_marshes(World& world, const PreparedStep& step, const CellRise& rise, double mud_m,
+                   StepReport& report) {
+    const MarshFill filled =
+        fill_marshes(rise, step.fill(), mud_m, world.bedrock, world.sediment);
+    report.marsh_m3 = filled.placed_m3;
+    report.rounding_m3 += filled.rounding_m3;
+}
+
+// The ledger takes what fans and marshes keep off its outputs, so its terms there no
+// longer all have one sign: their own rounding (ITS LIMIT, sim/evolution.hpp).
+void add_output_rounding(StepReport& report) {
+    if (report.delta_m3 != 0.0 || report.marsh_m3 != 0.0) {
         report.rounding_m3 +=
             4.0 * unit_roundoff *
             (std::abs(report.delivered_m3) + std::abs(report.diffusion_out_m3) +
              std::abs(report.slide_out_m3) + std::abs(report.handed_out_m3) +
-             std::abs(filled.placed_m3));
+             std::abs(report.delta_m3) + std::abs(report.marsh_m3));
     }
 }
 
@@ -496,7 +510,7 @@ void hillsides_first(World& world, PreparedStep& step, const CellRise& rise,
     world.geology = std::move(moved.geology);
 }
 
-// Steps 2 to 4b.
+// Steps 2 to 4c.
 StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& boundary,
                       const ErosionConfig& erosion, const DeltaConfig& delta,
                       const LandslideConfig& landslides, std::vector<Timing>& timings) {
@@ -513,7 +527,11 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
     }
     if (step.amounts.moves()) {
         const ScopedTimer timer("deltas", timings);
-        apply_deltas(world, step, boundary, delta, report);
+        const double mud_m = apply_deltas(world, step, boundary, delta, report);
+        if (report.sinking_m3 > 0.0) {  // else no cell has a need
+            apply_marshes(world, step, rise, mud_m, report);
+        }
+        add_output_rounding(report);
     }
     return report;
 }

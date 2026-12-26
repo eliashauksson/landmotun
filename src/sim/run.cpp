@@ -64,9 +64,11 @@ void add_step(RunResult& result, const StepReport& step) {
     result.slid_cells += step.slid_cells;
     result.slide_left_over_m = std::max(result.slide_left_over_m, step.slide_left_over_m);
     result.rock.outputs.add(-step.delta_m3);  // what the sea kept did not leave
+    result.rock.outputs.add(-step.marsh_m3);  // nor what marshes kept
     result.delta_m3.add(step.delta_m3);
     result.delta_export_m3.add(step.delta_export_m3);
     result.delta_bypass_m3.add(step.delta_bypass_m3);
+    result.marsh_m3.add(step.marsh_m3);
     result.shut_in_fans += step.shut_in_fans;
     result.uplift_m3.add(step.uplift_m3);
     result.sinking_m3.add(step.sinking_m3);

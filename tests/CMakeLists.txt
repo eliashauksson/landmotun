@@ -32,6 +32,7 @@ add_executable(lm_tests
     test_ledger.cpp
     test_legend.cpp
     test_map_preview.cpp
+    test_marshes.cpp
     test_math.cpp
     test_messages.cpp
     test_new_map_settings.cpp
@@ -284,6 +285,10 @@ add_step_check_from("sinking ground" "${sinking_config}" "${sinking_before}"
 add_check_run(sinking "${sinking_config}" "${sinking_before}" lm_py_before_sinking)
 add_step_check_from("sinking ground after 20 kyr" "${sinking_config}"
     "${lm_py_tmp}/sinking.lmsnap" lm_py_sinking --expect-sinking-outlet)
+# Marshes (S63a, sim/marshes.hpp) from that run, whose sea kept all: then it lets half go.
+write_check_variant(kept_share 0.5 marsh_config "${sinking_config}")
+add_step_check_from("marshes" "${marsh_config}" "${lm_py_tmp}/sinking.lmsnap" lm_py_sinking
+    --expect-marsh)
 # With rock layers, whose offsets rise where their ground sinks.
 write_check_variant(hard_fraction 0.5 sinking_layered_config "${sinking_config}")
 set(sinking_layered_before "${lm_py_tmp}/before-sinking-layered.lmsnap")
@@ -457,6 +462,26 @@ foreach(kyr 10 20)
         "lm_py_sea_${kyr}" --expect-moved-sea --expect-lake-river --expect-delta
         --expect-delta-land)
 endforeach()
+# Marshes (S63a) after 20 kyr with deposition: a step whose sea lets go so little that their
+# mud runs short, some of them in lakes; one with THE LOAD; and one with it from a run whose sea
+# moved, on low ground below 0 m.
+write_check_variant(kept_share 0.5 marsh_deposit_config "${sinking_deposit_config}")
+write_check_variant(kept_share 0.999 marsh_short_config "${sinking_deposit_config}")
+write_check_variant(channel_area_m2 ${channel_area} marsh_load_config "${marsh_deposit_config}")
+add_check_run(marshes "${marsh_deposit_config}" "${sinking_before}" lm_py_before_sinking)
+add_step_check_from("marshes short of mud" "${marsh_short_config}"
+    "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-marsh-short --expect-marsh-lake
+    --expect-marsh-top)
+add_step_check_from("marshes, river cells" "${marsh_load_config}"
+    "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-load --expect-marsh-top)
+write_check_variant(fall_m 120.0 marsh_sea_config "${marsh_deposit_config}")
+set(marsh_sea "${lm_py_tmp}/marshes-sea.lmsnap")
+set(test "python: a run of check-64 with marshes and a moving sea")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${marsh_sea_config}" --years 20000 --save "${marsh_sea}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_marshes_sea)
+add_step_check_from("marshes with a moving sea" "${marsh_load_config}" "${marsh_sea}"
+    lm_py_marshes_sea --expect-moved-sea --expect-marsh)
 # What lmcli says of these worlds, and that it makes their finer ground.
 function(add_sea_info_test kyr says)
     set(test "lmcli info says where the sea is at ${kyr} kyr")
