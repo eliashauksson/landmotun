@@ -109,7 +109,7 @@ const char* missing(const lm::MapRenderer& renderer, const lm::World& world,
         return nullptr;
     }
     if (colour == lm::GroundColour::uplift && world.uplift_factor.empty()) {
-        return "this world has none";
+        return "this world has no uplift map";
     }
     if (colour == lm::GroundColour::hardness && world.geology.uniform()) {
         return "the rock is uniform";
@@ -178,7 +178,7 @@ void river_rows(ControlsState& state, lm::MapRenderer& renderer) {
     // Over the drainage area no rivers are drawn: they are the top end of its scale.
     const char* why_not = !renderer.has_drainage_overlay() ? no_room
                           : renderer.ground_colour() == lm::GroundColour::area
-                              ? "in the colours"
+                              ? "shown in yellow"
                               : nullptr;
     ImGui::BeginDisabled(why_not != nullptr);
     bool rivers = renderer.show_rivers();

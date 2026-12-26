@@ -23,7 +23,7 @@ PlainMessage plain_words(const std::string& text);
 
 struct MessageState {
     bool problem = false;
-    bool work = false;  // under way: "generating..."
+    bool work = false;  // under way: "making the new map..."
     double age_s = 0.0;
 };
 

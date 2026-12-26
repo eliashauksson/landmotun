@@ -117,7 +117,7 @@ void Smoke::use_page_buttons() {
     });
     click_control("worlds/path");
     press(SDLK_RETURN, SDL_SCANCODE_RETURN,
-          expect([&state] { return state.status.starts_with("loading "); },
+          expect([&state] { return state.status.starts_with("opening "); },
                  "Enter in the path field did not open the file"));
 }
 
@@ -430,7 +430,7 @@ Smoke::Verdict Smoke::check_world_load_fails() {
         phase_ = 2;
         return wait("a frame");
     }
-    if (!state.status.starts_with("Load failed: ") || !drawn("message") || !drawn("page")) {
+    if (!state.status.starts_with("Opening the saved world failed: ") || !drawn("message") || !drawn("page")) {
         return fail("the message is \"" + state.status + "\", or the page closed");
     }
     if (state.world_name != "kept" || !world_saved(state)) {

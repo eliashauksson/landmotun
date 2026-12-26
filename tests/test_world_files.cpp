@@ -288,6 +288,9 @@ TEST_CASE("a saved world is the snapshot of its map", "[session][world_files]") 
     const lm::LoadedMap loaded = lm::load_map(first, config);
     check_same(loaded.map.world, map.world);
     CHECK((loaded.map.config_text == map.config_text));
+    // West is closed in that file.
+    CHECK(loaded.message.starts_with("opened " + first.string() +
+                                     "\nedges where water leaves: east, south, north\n"));
 
     CHECK(lm::write_world(map, folder, "seed-1-1.25Myr") == folder / "seed-1-1.25Myr-2.lmsnap");
     CHECK((file_bytes(first) == bytes));

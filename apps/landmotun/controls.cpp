@@ -54,7 +54,7 @@ std::string screenshot(const ControlsState& state, const ViewState& views,
                                          views.exaggeration,
                                          views.drawn.rivers == lm::Look::scenic));
     lm::write_png8(path, viewport.width, viewport.height, 3, pixels);
-    return "screenshot " + path.string();
+    return "picture saved to " + path.string();
 }
 
 struct StatusKind {
@@ -115,10 +115,10 @@ void run_action(ControlsState& state, const char* name,
 
 void generate_action(ControlsState& state) {
     run_action(
-        state, "Generate",
+        state, "Making the new map",
         [&] {
             state.sim.generate(state.settings);
-            return std::string("generating...");
+            return std::string("making the new map...");
         },
         true);
 }
@@ -139,10 +139,10 @@ void open_world(ControlsState& state, const std::string& path) {
     }
     replace_world(state, [&state, path] {
         run_action(
-            state, "Load",
+            state, "Opening the saved world",
             [&] {
                 state.sim.load(path, state.settings);
-                return "loading " + path + "...";
+                return "opening " + path + "...";
             },
             true);
     });
@@ -170,7 +170,7 @@ void take_picked_file(ControlsState& state) {
         }
     }
     if (error) {
-        report_error(state, "Browse failed: " + *error);
+        report_error(state, "Opening the file picker failed: " + *error);
     }
     if (path) {
         replace_path(state.snapshot_path, std::move(*path), state.snapshot_field);
@@ -184,5 +184,5 @@ void export_action(ControlsState& state) {
 
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport) {
     state.screenshot_requested = false;
-    run_action(state, "Screenshot", [&] { return screenshot(state, views, viewport); });
+    run_action(state, "Saving the picture", [&] { return screenshot(state, views, viewport); });
 }

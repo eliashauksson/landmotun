@@ -127,7 +127,7 @@ std::optional<std::string> name_problem(std::string_view name) {
         return std::format("the name is longer than {} bytes", longest_name);
     }
     if (name.front() == '.') {
-        return "a name cannot begin with a point";
+        return "a name cannot start with a full stop";
     }
     if (name.find('/') != std::string_view::npos) {
         return "a name cannot have a / in it";

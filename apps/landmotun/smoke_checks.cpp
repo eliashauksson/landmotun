@@ -49,7 +49,7 @@ std::size_t count_files(const fs::path& folder, const char* extension) {
 }
 
 std::string Smoke::last_screenshot() const {
-    constexpr std::string_view start = "screenshot ";
+    constexpr std::string_view start = "picture saved to ";
     const std::string& status = controls().status;
     return status.starts_with(start) ? file_bytes(status.substr(start.size())) : "";
 }

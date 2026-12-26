@@ -31,14 +31,14 @@ constexpr float clock_size = 1.25f;
 
 // Of the entries of lm::step_sizes_yr (docs/studies/s57-values.md; README, "Choosing a cell
 // size and time step").
-constexpr std::array step_remarks{"slower, nearly the same land", "the usual one",
-                                  "faster, rivers cut a little deep",
+constexpr std::array step_remarks{"slower, nearly the same land", "usual step size",
+                                  "faster, rivers cut a little too deep",
                                   "fastest, large rivers cut too deep"};
 static_assert(step_remarks.size() == lm::step_sizes_yr.size());
 
 std::string clock_note(const RunState& run) {
     if (run.status.busy) {
-        return "making the map...";
+        return "preparing the world...";
     }
     if (run.status.playing) {
         const std::optional<double> reached = run.meter.yr_per_s();

@@ -11,10 +11,17 @@
 namespace lm {
 namespace {
 
-std::string boundary_text(const BoundaryConfig& boundary) {
-    return std::string("west ") + edge_kind_name(boundary.west) + ", east " +
-           edge_kind_name(boundary.east) + ", south " + edge_kind_name(boundary.south) +
-           ", north " + edge_kind_name(boundary.north);
+// The edges where water leaves: "west, south".
+std::string open_edges(const BoundaryConfig& boundary) {
+    std::string open;
+    for (const auto& [name, edge] :
+         {std::pair{"west", boundary.west}, std::pair{"east", boundary.east},
+          std::pair{"south", boundary.south}, std::pair{"north", boundary.north}}) {
+        if (edge == EdgeKind::outlet) {
+            open += (open.empty() ? "" : ", ") + std::string(name);
+        }
+    }
+    return open;
 }
 
 }  // namespace
@@ -89,18 +96,20 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     hydrology_map(next, settings.config.boundary);
     result.settings = settings.config;
     const Forcing& forcing = next.world.forcing;
-    result.message = "loaded " + path.string() + "\nboundary: " + boundary_text(next.water->boundary) +
+    result.message = "opened " + path.string() +
+                     "\nedges where water leaves: " + open_edges(next.water->boundary) +
                      "\nuplift " + toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
                      toml_float(forcing.rain_m_per_yr) + " m/yr" +
-                     (forcing_from_panel ? " (as the world before it began: the file has none)"
-                                         : " (from the snapshot)");
+                     (forcing_from_panel ? " (the saved world has neither value, so both come from "
+                                           "the start of the previous world)"
+                                         : " (from the saved world)");
     if (next.world.uplift_factor.empty()) {
         result.message +=
-            "\nno uplift map (a file saved before it existed): ground that is not base level "
-            "rises at the rate, the sea does not";
+            "\nThis older saved world has no uplift map. Land rises at the full rate. Sea and "
+            "outlet cells stay fixed.";
     }
     if (no_seed) {
-        result.message += "\nno seed saved: detail uses seed 0";
+        result.message += "\nNo seed was saved. Detail between cells uses seed 0.";
     }
     if (!settings.note.empty()) {
         result.message += "\n" + settings.note;

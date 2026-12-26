@@ -11,14 +11,14 @@ PlainMessage plain_words(const std::string& text) {
     constexpr std::string_view failed = " failed: ";
     const auto has = [&](const char* words) { return text.find(words) != std::string::npos; };
     if (text.starts_with(step_failed)) {
-        PlainMessage message{"The run is paused: a step was refused",
+        PlainMessage message{"Play paused because the app refused a step",
                              text.substr(step_failed.size())};
         if (has("did not converge")) {
-            message.advice = "The sand and mud in the rivers did not settle. Try a shorter step, or "
-                             "a lower \"drop load\" under Processes.";
+            message.advice = "Sediment in the rivers did not settle. Try a shorter step or lower "
+                             "\"drop load on rock\" or \"drop load on sediment\" in Processes.";
         } else if (has("diffusion: one step would need more than")) {
-            message.advice = "The soil creeps downhill too fast for this step. Try a shorter step, "
-                             "or a lower \"soil creeps downhill\" under Processes.";
+            message.advice = "Soil creeps too fast for this step. Try a shorter step or lower "
+                             "\"soil creeps downhill\" in Processes.";
         }
         return message;
     }

@@ -269,7 +269,7 @@ void update_preview(NewMapPage& page, Pictures& pictures) {
     page.previewed_terrain = page.config.terrain;
     page.preview_problem.clear();
     // A map of an extreme width has no heights (map_preview).
-    if (const auto failure = lm::failure_of("Preview", [&] {
+    if (const auto failure = lm::failure_of("Drawing the preview", [&] {
             lm::MapPreview made = lm::map_preview(page.config);
             pictures.set(picture_name, made.nx, made.ny, made.rgb);
             page.shown = std::move(made);
@@ -401,7 +401,7 @@ ColouredText foot_text(ControlsState& state) {
         return {problem, error_colour};
     }
     if (state.run.status.busy) {
-        return {"a map is being made or loaded...",
+        return {"making a new map or opening a saved world...",
                 ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled)};
     }
     if (world_would_be_lost(state)) {

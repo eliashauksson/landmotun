@@ -66,8 +66,8 @@ void detail_rows(ControlsState& state, ViewState& views) {
     mark(state.places, "look/detail");
     explain("view", "detail");
     ImGui::PushTextWrapPos(0.0f);  // at the window's edge
-    ImGui::TextDisabled("Up close, the app fills in the ground with made-up details smaller than "
-                        "%s m. Turn this off for the fastest playback.",
+    ImGui::TextDisabled("Up close, the app adds made-up ground details smaller than %s m between "
+                        "cells. Turn this off for the fastest play.",
                         lm::number_text(state.map.elevation.dx()).c_str());
     ImGui::PopTextWrapPos();
 }

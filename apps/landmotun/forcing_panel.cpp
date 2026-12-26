@@ -42,8 +42,8 @@ constexpr Rate uplift{lm::CommandKind::set_uplift_rate, "uplift", "Uplift", "mm/
                       "How fast the land rises. Faster uplift makes mountains higher and "
                       "steeper. At 0 the land only wears down."};
 constexpr Rate rain{lm::CommandKind::set_rain, "rain", "Rain", "m/yr", 1.0, rain_stops,
-                    "More rain means that rivers carry more water: they and their valley floors "
-                    "get wider. They do not cut into the ground any faster yet."};
+                    "More rain makes rivers carry more water. Rivers and valley floors get wider. "
+                    "Rain does not yet make rivers cut faster."};
 
 double of_world(const ControlsState& state, lm::CommandKind kind) {
     const lm::Forcing& forcing = state.map.world.forcing;

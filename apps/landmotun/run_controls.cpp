@@ -56,7 +56,7 @@ void show_picture(ControlsState& state, lm::MapRenderer& renderer,
                      .detail_s = picture.detail_s,
                      .tiles = picture.detail ? picture.detail->tiles.size() : 0};
     const auto start = Clock::now();
-    const auto failure = lm::failure_of("Picture", [&] {
+    const auto failure = lm::failure_of("Drawing the world", [&] {
         show_map(state, renderer, std::move(picture.map));
         if (picture.detail) {
             terrain.adopt(renderer, std::move(picture.detail->cache), picture.detail->tiles);
@@ -100,8 +100,8 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
             show_page(state, Page::none);
         }
         if (pending_changes > 0) {
-            made.message += "\n" + std::to_string(pending_changes) +
-                            " forcing changes not yet applied were dropped";
+            made.message += "\nPending changes to uplift or rain were dropped: " +
+                            std::to_string(pending_changes);
         }
         return made.message;
     });

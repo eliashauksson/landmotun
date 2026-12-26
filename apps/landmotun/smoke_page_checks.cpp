@@ -316,7 +316,7 @@ Smoke::Verdict Smoke::check_page_buttons() {
             page.config.map.width_m = std::numeric_limits<double>::denorm_min();
             page.config.map.ny = page.config.map.nx / 4;
             queue_frame(expect(
-                [&page] { return !page.can_create && page.foot.starts_with("Preview failed"); },
+                [&page] { return !page.can_create && page.foot.starts_with("Drawing the preview failed"); },
                 "a map that cannot be made does not stop Create, or not say why"));
             queue_frame(expect(
                 [&state, size] {

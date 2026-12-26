@@ -44,20 +44,20 @@ void erode_without_settling() {
 }  // namespace
 
 TEST_CASE("a refused step is told in plain words", "[session][messages]") {
-    const std::string paused = "The run is paused: a step was refused";
+    const std::string paused = "Play paused because the app refused a step";
     const auto rivers = lm::failure_of("Step", erode_without_settling);
     REQUIRE(rivers);
     lm::PlainMessage message = lm::plain_words(*rivers);
     CHECK(message.title == paused);
-    CHECK(message.advice == "The sand and mud in the rivers did not settle. Try a shorter step, or "
-                            "a lower \"drop load\" under Processes.");
+    CHECK(message.advice == "Sediment in the rivers did not settle. Try a shorter step or lower "
+                            "\"drop load on rock\" or \"drop load on sediment\" in Processes.");
 
     const auto soil = lm::failure_of("Step", [] { lm::diffusion_substeps(1e9, 1.0); });
     REQUIRE(soil);
     message = lm::plain_words(*soil);
     CHECK(message.title == paused);
-    CHECK(message.advice == "The soil creeps downhill too fast for this step. Try a shorter step, "
-                            "or a lower \"soil creeps downhill\" under Processes.");
+    CHECK(message.advice == "Soil creeps too fast for this step. Try a shorter step or lower "
+                            "\"soil creeps downhill\" in Processes.");
 
     message = lm::plain_words("Step failed: the rock ledger does not balance");
     CHECK(message.title == paused);
@@ -65,14 +65,14 @@ TEST_CASE("a refused step is told in plain words", "[session][messages]") {
 }
 
 TEST_CASE("other messages keep their words", "[session][messages]") {
-    lm::PlainMessage message = lm::plain_words("Load failed: no file");
-    CHECK(message.title == "Load failed");
+    lm::PlainMessage message = lm::plain_words("Opening the saved world failed: no file");
+    CHECK(message.title == "Opening the saved world failed");
     CHECK(message.advice == "no file");
-    message = lm::plain_words("loaded a\nboundary: b");
-    CHECK(message.title == "loaded a");
-    CHECK(message.advice == "boundary: b");
-    message = lm::plain_words("generated");
-    CHECK(message.title == "generated");
+    message = lm::plain_words("opened a\nedges where water leaves: b");
+    CHECK(message.title == "opened a");
+    CHECK(message.advice == "edges where water leaves: b");
+    message = lm::plain_words("new map ready");
+    CHECK(message.title == "new map ready");
     CHECK(message.advice.empty());
 }
 

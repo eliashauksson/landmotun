@@ -73,24 +73,12 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 
 ## Using the app
 
-```text
-landmotun [--config <file>] [--play] [--check-shading] [--smoke]
-          [--frame-times] [--allow-software-renderer] [--help]
-```
-
-| Option | Effect |
-|---|---|
-| `--config <file>` | Start from this terrain config. The default is `configs/default.toml`. |
-| `--play` | Start the simulation immediately. |
-| `--allow-software-renderer` | Allow OpenGL rendering on the CPU. |
-| `--check-shading` | Compare offscreen map and 3D shader images with CPU references, allowing a difference of 1 per colour channel on a 0–255 scale. Exit with status 1 on failure. |
-| `--smoke` | Exercise the app in its window and exit. Incompatible with `--play`, `--check-shading` and `--frame-times`. |
-| `--frame-times` | Measure 3D drawing and playback from fixed cameras and exit. See [Development](#development) for both performance and smoke checks. |
-| `--help` | Print usage and exit. |
-
-### Screenshots
-
 ![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes, the world (“seed 1, not saved” or its name) and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
+
+- **At the bottom:** Step, Play, the time, the pace, the step size, and the uplift and rain.
+- **At the top right:** Processes, the world's name (which opens Worlds) and Help. Below them are the compass, 2D and 3D, and the whole map.
+- **At the lower right:** what is not to scale in 3D.
+- **At the top left:** the colour of the ground and its legend.
 
 ### Controls
 
@@ -107,7 +95,7 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 | `F1` | open or close the help |
 | `F3` | show or hide the numbers |
 | `H` | hide or show the controls |
-| `Esc` | close one thing |
+| `Esc` | close one item at a time |
 | 2D: drag, wheel | move, zoom |
 | 3D: drag, right drag, wheel | turn, move, zoom |
 | click | pin a spot and read its values |
@@ -116,33 +104,39 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 - `+` and `-` move by one place in the pace list.
 - `V` keeps the place and its size. `N` keeps place, height and distance. In 3D, `Home` also turns north up.
 - `Ctrl+S` saves in `out/worlds/` under a new name, `F12` in `out/screenshots/`.
-- `F1` brings hidden controls back. For the explanation of a control in the bar, in a panel or on a page, or of a button at the top, hover over it.
+- `F1` brings hidden controls back.
 - `F3` shows technical numbers at the left, such as drawing speed and step times.
 - `H` leaves scale warnings and problems visible.
 - `Esc` closes an open list first, then the message, the card, an open panel, the question about an unsaved world and finally the New map or Worlds page.
 - The wheel zooms to the mouse, in 2D up to 256 pixels per cell.
 
-While typing in a field, only `F1`, `F3`, `F12` and `Ctrl+S` still work as app shortcuts. The full stop, `+` and `-` follow the typed character on every layout, including number pad `+` and `-`.
+While typing in a field, you can still use four shortcuts: `F1`, `F3`, `F12` and `Ctrl+S`. On every keyboard layout, the full stop, `+` and `-` follow the character you type, including `+` and `-` on the number pad.
 
-The bar at the bottom has two lists, **pace** and **step size**, and you can change both while playing. Pace sets how many simulated years pass in a second (5,000 at first). Below the time you see the actual pace whenever the computer falls behind or you choose “as fast as it can”. The button at the right end shows the current uplift and rain and opens the panel **Uplift and rain**.
+### Playing
 
-Step size sets years per step from the next step. At a given pace, longer steps require fewer calculations so slower computers can get further, but rivers lose accuracy.
+The bar has two lists, and you can change both during play. **Pace** sets how many years pass on the map in a second, 5,000 at first. Below the time you'll see the actual pace if the computer falls behind or you choose “as fast as it can”.
 
-Above the bar, success messages disappear after 4 seconds. Problems stay until dismissed with × or Esc. A refused step pauses play and brings advice.
+**Step size** sets the years per step, starting with the next step. At the same pace, longer steps need fewer calculations. Slower computers can get further, but rivers lose accuracy.
 
-Click the land to pin a card to that spot. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during a run, so you can watch one place change. The values are those of the simulated cell, without the detail that 3D adds between cells. When a hill hides the spot, only the white ring of the pin is drawn. **copy exact values** puts every value of the cell on the clipboard with all its digits.
+Success messages above the bar disappear after 4 seconds. Problems stay until you press × or `Esc`. If the app refuses a step, it pauses play and suggests a fix.
 
-The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. The button in the lower right corner says what is not to scale and opens the panel **3D look**. There, set the heights to 1× with **true scale** or leave them at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. Press `F3` to see the current spacing. Turn the detail off to see just the simulation grid.
+### Looking around
 
-In the same panel, choose the river width: **true** for estimated widths, or **wider from afar** (the default) to see distant streams. Rivers grow wider and darker as tributaries join. Screenshot names record what is not to scale: `-scenic` for wider rivers, `-ve2.0` for doubled heights. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
+Drag to move in 2D or turn in 3D. Drag with the right button to move in 3D. The camera rises to stay above ground. Light and haze show depth.
 
-### Overlays
+The button at the lower right opens **3D look**. Keep heights at 2× or choose **true scale** for 1×. **Detail between cells** starts on. Near the camera it adds invented ground with points 1 m apart or less. The same world and seed give the same detail. Press `F3` to see how fine it is now. Switch it off to see only the cells.
+
+For **River width**, choose **true** for estimated widths or keep **wider from afar** to see distant streams. Rivers widen and darken as streams join. Picture names mark wider rivers with `-scenic` and doubled heights with `-ve2.0`. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
+
+Click the land to pin a card. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during play. The values are those of the cell, without the detail that 3D adds between cells. When a hill hides the spot, only the pin's white ring shows. **copy exact values** copies every value of the cell to the clipboard with all digits.
+
+### Ground colours
 
 These views show the same world at 500 000 years. The button at the top left chooses what colours the ground, in 2D and in 3D, and the legend beside it gives the values. The same list has boxes for **Rivers** and for **Sea and lakes**. What you cannot choose is grey and says why. A world may lack a colour, **Drainage area** already shows the rivers in yellow, and 3D always shows sea and lakes.
 
 | Rivers | Drainage area |
 |---|---|
-| ![Blue rivers over terrain colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
+| ![Blue rivers over ground colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
 | Blue lines mark rivers draining at least 1 km². | Purple marks one cell (0.01 km²), yellow the largest rivers (340 km²). |
 | **Uplift** | **Sediment** |
 | ![Uplift fading from yellow inland to purple offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
@@ -155,28 +149,52 @@ These views show the same world at 500 000 years. The button at the top left cho
 
 ![Settings appear on the left. On the right, coloured land and sea have a button on each edge. Back and Create are at the bottom right.](docs/images/new-map.jpg)
 
-The first tile on **Worlds** opens this page with the settings of your world. The preview follows every change. It uses the map’s formula on up to 200 × 200 of its cells and shows the land before rivers cut into it, without the hard rock. The buttons around it say where water leaves the map, and at least one edge has to stay open. **more settings** has the exact cell counts, the rock layers and folds, and how uplift fades at the coast. A red border marks a value you must fix before you can create the map.
+Click the first tile in **Worlds** to start with your world's settings. Each change updates the preview. It uses the map's formula on up to 200 × 200 of its cells, and shows the land before rivers cut into it, without the hard rock. Use the edge buttons to choose where water leaves. Keep one or more edges open. Fix any red borders before creating the map.
 
-**default values** restores this page’s settings from `configs/default.toml`, but not the values under **Processes**. **Back**, × or `Esc` keeps your world. **Create** replaces it and asks first if it isn’t saved. The new map keeps your values under **Processes** too. With the same seed and settings, you get the same world as with `lmcli generate`.
+Open **more settings** for exact cell counts, rock layers, folds and how uplift fades across the coast. You can set rock layers and the fade only here. **default values** restores this page from `configs/default.toml`. Neither that nor **Create** changes the values under **Processes**.
+
+**Back**, × or `Esc` keeps your world. **Create** replaces it and asks first if it isn't saved. The same settings and seed give the same world as `lmcli generate`.
 
 ### Changing a world
 
-- You can set the rock layers and how uplift fades at the coast only when making a new map.
-- **Play** and **Step** check the settings against the world on screen. Changing the step size or a value under **Processes** while playing keeps the other settings that the run was started with.
-- To change the uplift and rain of the world on screen, use the panel **Uplift and rain**. A slider counts when you let it go, a number when you press `Enter` or leave the field. Changes take effect from the next step, even while playing. Until then a new value is yellow, with the old one beside it. The uplift map stays fixed. The two values on the New map page only set the initial uplift and rain.
-- **Processes**, at the top right, changes how rivers, valley floors, hillsides, landslides and deltas work, also from the next step. Each process has one main slider, and a button such as “7 more” shows the rest. Values that differ from `configs/default.toml` are yellow; “reset” and “all defaults” bring them back. A value that isn't allowed stays in its field with a red border and the reason, and the world keeps the old one. The help gives the config key for each name, such as `[erosion] k` for “cut rock”. A snapshot keeps the values that the last step used, not a change still waiting.
+**Play** and **Step** check the settings against the world on screen. Changing the step size or **Processes** during play preserves the other settings you started play with.
+
+New map sets the starting uplift and rain. The button at the right end of the bar shows both values and opens **Uplift and rain**. Release a slider, press `Enter` or leave a number field to apply a change from the next step, even during play. Until then the new value appears in yellow beside the old one. The uplift map stays fixed.
+
+**Processes** changes rivers, valley floors, hillsides, landslides and deltas from the next step. Each group has one main slider. Buttons like “7 more” reveal the rest. Yellow marks values that differ from `configs/default.toml`. Use **reset** or **all defaults** to bring those back. Invalid entries stay outlined in red with a reason, and the world keeps the previous value. A saved world keeps the settings of its last step and omits pending changes.
 
 ### Your worlds
 
 ![The page Worlds: a name field and Save at the top, then tiles with pictures of saved worlds, the first one “New map...”; at the bottom Picture, Export heights, a path field, Open and Browse...](docs/images/worlds.jpg)
 
-The button with the world’s name opens this page and pauses the run. **Save** stores the world on screen in `out/worlds/`, with a small picture beside it. The name is made from the seed and the age, such as `seed-1-400kyr`, and you can change it. If the name is taken, `-2` or a higher number is added, so a save never replaces a file. `Ctrl+S` does the same without opening the page.
+Opening **Worlds** pauses play. **Save** stores your world and a small picture in `out/worlds/`. You can edit the suggested name, made from the seed and the age, such as `seed-1-400kyr`. If a name is taken, the app adds `-2` or a higher number, so a save never replaces a file. `Ctrl+S` saves without opening the page.
 
-Click a tile to open that world. The newest save comes first, and worlds you opened from other folders since the start of the app come last. A grey tile has no picture, as with worlds saved by `lmcli`, or its file cannot be read. In that case the tile cannot be clicked, and holding the mouse over it shows the reason. If the world on screen isn’t saved, the page asks before replacing it: **Save first**, **Don’t save** or **Cancel**. Closing the app doesn’t ask.
+Click a tile to open a world. The newest save comes first. Worlds that you opened from other folders since the app started come last. Grey tiles have no picture (as with `lmcli` saves) or mark unreadable files. You cannot click tiles for unreadable files. Hover to see why. Before it replaces an unsaved world, the app asks: **Save first**, **Don't save** or **Cancel**. Closing the app skips this question.
 
-To open a file from elsewhere, such as an older save at `out/world.lmsnap`, type its path at the bottom and press `Enter` or **Open**. Relative paths start in the launch directory and `~` stays literal. As you type, matching folders and `.lmsnap` files are listed. `Tab` completes the common prefix, or click a match. Listing a huge directory or a stalled network mount can freeze the app. **Browse...** opens the file you pick in the desktop dialog, which needs an XDG desktop portal or `zenity`.
+For a file from elsewhere, such as an older save at `out/world.lmsnap`, type its path below the tiles and press `Enter` or **Open**. Relative paths start where you launched the app. The app takes `~` literally. Click a matching folder or `.lmsnap` file as you type, or press `Tab` to complete the shared part. Listing huge folders or stalled network drives can freeze the app. **Browse...** opens the file you pick in the desktop dialog and requires an XDG desktop portal or `zenity`.
 
-**Export heights** writes the same files as `lmcli generate` to a new folder in `out/export/`, named like the save. If sediment is present, it also writes its thickness to `sediment.pgm` with `sediment.toml`. **Picture** does the same as `F12`: it saves the land without the controls in `out/screenshots/`.
+**Export heights** writes the same files as `lmcli generate` in a new folder under `out/export/`, named like the save. If there is sediment, it adds the thickness in `sediment.pgm` with `sediment.toml`. **Picture** works like `F12`.
+
+### Help
+
+`F1` or **Help** opens the help beside the land. Keys and mouse come first. Click Running, Looking, Processes, A new map or Worlds to see every control and setting by topic. You can search names, explanations and config keys like `erosion.k`. Each entry gives the name on screen, the unit, the allowed values and an explanation, and for a setting its config key. Hover over a control for a short explanation and any shortcut.
+
+### Start options
+
+```text
+landmotun [--config <file>] [--play] [--check-shading] [--smoke]
+          [--frame-times] [--allow-software-renderer] [--help]
+```
+
+| Option | Effect |
+|---|---|
+| `--config <file>` | Start from this map config. The default is `configs/default.toml`. |
+| `--play` | Start playing immediately. |
+| `--allow-software-renderer` | Allow OpenGL rendering on the CPU. |
+| `--check-shading` | Compare offscreen map and 3D shader images with CPU references, allowing a difference of 1 per colour channel on a 0–255 scale. Exit with status 1 on failure. |
+| `--smoke` | Exercise the app in its window and exit. Incompatible with `--play`, `--check-shading` and `--frame-times`. |
+| `--frame-times` | Measure 3D drawing and playback from fixed cameras and exit. See [Development](#development) for both performance and smoke checks. |
+| `--help` | Print usage and exit. |
 
 ## Using the command line
 

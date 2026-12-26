@@ -65,9 +65,9 @@ void match_list(std::string& path, PathField& field, ImVec2 field_corner, float 
             ImGui::PopID();
         }
         if (shown < field.matches.size()) {
-            ImGui::TextDisabled("and %zu more", field.matches.size() - shown);
+            ImGui::TextDisabled("and %zu more.", field.matches.size() - shown);
         }
-        ImGui::TextDisabled("Tab completes");
+        ImGui::TextDisabled("Press Tab to complete the path.");
     }
     ImGui::End();
     if (clicked) {
@@ -148,7 +148,7 @@ void open_snapshot_dialog(const std::shared_ptr<PickedFile>& picked, const std::
     const std::string start =
         fs::is_directory(folder, error) ? (folder / "").string() : std::string();
     // SDL reads the filters until the callback.
-    static const SDL_DialogFileFilter filters[] = {{"Landmotun snapshot", "lmsnap"}};
+    static const SDL_DialogFileFilter filters[] = {{"Saved worlds", "lmsnap"}};
     SDL_ShowOpenFileDialog(file_dialog_done, new std::shared_ptr<PickedFile>(picked),
                            SDL_GL_GetCurrentWindow(), filters, 1,
                            start.empty() ? nullptr : start.c_str(), false);

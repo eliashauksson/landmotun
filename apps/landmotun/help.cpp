@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <span>
 #include <tuple>
+#include <utility>
 #include <variant>
 
 #include <imgui_stdlib.h>
@@ -154,10 +155,15 @@ void show_groups(HelpState& help, const std::vector<Found>& found) {
         if (!group.empty()) {
             ImGui::TextColored(group_colour, "%s", std::string(group).c_str());
         }
+        bool first = true;
         for (const Found& one : found) {
-            if (one.group() == group) {
-                show_entry(help, one);
+            if (one.group() != group) {
+                continue;
             }
+            if (!std::exchange(first, false)) {
+                ImGui::Separator();
+            }
+            show_entry(help, one);
         }
     }
 }

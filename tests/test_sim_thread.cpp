@@ -425,7 +425,7 @@ TEST_CASE("sim thread: a picture whose detail fails is shown without it", "[sess
     Seen seen;
     wait_idle(sim, seen);
     REQUIRE(seen.errors.size() == 1);
-    REQUIRE(seen.errors[0].starts_with("Detail failed"));
+    REQUIRE(seen.errors[0].starts_with("Making ground between cells failed"));
     REQUIRE(seen.picture);
     REQUIRE_FALSE(seen.picture->detail);
     REQUIRE(seen.picture->steps == seen.status.steps);
@@ -610,7 +610,7 @@ TEST_CASE("sim thread: a new map is stepped only once adopted", "[session]") {
     REQUIRE(seen.new_map);
     check_same(seen.new_map->world, seen.picture->map.world);
     REQUIRE(seen.new_map->settings == second);
-    REQUIRE_THAT(seen.new_map->message, ContainsSubstring("loaded"));
+    REQUIRE_THAT(seen.new_map->message, ContainsSubstring("opened"));
 }
 
 TEST_CASE("sim thread: failures are reported and the thread carries on", "[session]") {
@@ -639,7 +639,7 @@ TEST_CASE("sim thread: failures are reported and the thread carries on", "[sessi
     sim.load(fs::path(LM_TEST_TMP_DIR) / "session-no-such-file.lmsnap", config);
     wait_idle(sim, seen);
     REQUIRE(seen.errors.size() == 2);
-    REQUIRE_THAT(seen.errors[1], ContainsSubstring("Load failed"));
+    REQUIRE_THAT(seen.errors[1], ContainsSubstring("Opening the saved world failed"));
     REQUIRE_FALSE(seen.new_map);
 
     sim.step(lm::run_settings(config));
