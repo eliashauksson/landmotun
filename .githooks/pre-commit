@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Refuses commits on main, on claude/... and on a detached checkout. The rule and
+# its reasons are in the script. Switched on once per clone:
+# git config core.hooksPath .githooks
+# That counts for every worktree whose branch has this file. On an older branch git
+# finds no hook and says nothing: take main into it.
+exec .claude/hooks/branch-guard.sh --commit
