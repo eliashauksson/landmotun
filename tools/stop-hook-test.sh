@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Test for which checkout .claude/hooks/test-on-stop.sh tests, and for the Python
-# environment it links. In a made-up repository with a worktree and a trial, and
-# with stand-ins for cmake, ctest and heavy.sh, so nothing is built and nothing
-# waits for a real heavy job. Takes a few seconds. Needs jq.
+# Test for which checkout the stop hook tests, and that two runs in one folder wait
+# for each other, in a made-up repository with a worktree and a trial. It takes the
+# hook from .claude/hooks/test-on-stop.sh, or in the workflow's own repository from
+# development-workflow.md. A made-up build takes the place of the project's part, and
+# a stand-in that of heavy.sh, so nothing is built and nothing waits for a real heavy
+# job. Takes a few seconds. Needs jq.
 set -uo pipefail
 
 source_dir=$(dirname "$(readlink -f "$0")")/..
@@ -17,30 +19,29 @@ report() { # report <ok or not> <name>
     if [ "$1" = ok ]; then echo "ok      $2"; else echo "FAILED  $2: exit $status, tested: $(cat "$root/tested"), said: $(cat "$root/message")"; failed=1; fi
 }
 
-mkdir -p "$HOME/.claude/tools" "$root/bin"
+mkdir -p "$HOME/.claude/tools"
 cat >"$HOME/.claude/tools/heavy.sh" <<'E'
 #!/usr/bin/env bash
 [ "$1" = --now ] && shift
 CLAUDE_HEAVY_JOB=1 exec "$@"
 E
-echo '#!/usr/bin/env bash' >"$root/bin/cmake"
-# ctest notes where it ran, and fails if that checkout is "broken".
-cat >"$root/bin/ctest" <<E
-#!/usr/bin/env bash
-pwd >>"$root/tested"
-[ ! -e src/broken ]
-E
-chmod +x "$HOME/.claude/tools/heavy.sh" "$root/bin/"*
-export PATH=$root/bin:$PATH
+chmod +x "$HOME/.claude/tools/heavy.sh"
 
 main=$root/main tree=$root/tree trial=$root/tree/out/s1/trial
 git init -q -b main "$main" && cd "$main" || exit 1
-mkdir -p .claude/hooks src tools/python
-cp "$source_dir/.claude/hooks/test-on-stop.sh" .claude/hooks/
-printf 'out/\nbuild/\ntools/.venv\n' >.gitignore
-echo first | tee src/code >tools/python/script
+mkdir -p .claude/hooks src
+# The project's hook, or in the workflow's repository the one in the document, with a
+# made-up project's part: it notes where it ran, and fails if that checkout is "broken".
+hook=$source_dir/.claude/hooks/test-on-stop.sh
+{ if [ -e "$hook" ]; then cat "$hook"; else
+    awk '/^### /{ here = /test-on-stop\.sh/ } !here { next } /^```$/ { exit } code; /^```bash$/ { code = 1 }' "$source_dir/development-workflow.md"
+fi; } | awk -v tested="$root/tested" '/^# ---- From here on/ { print "build_dir=build/debug; paths=(src)"
+    print "build_and_test() { pwd >>\"" tested "\"; [ ! -e src/broken ]; }"; found = 1 } { print } END { exit !found }' \
+    >.claude/hooks/test-on-stop.sh || { echo "FAILED  no hook with the line below the project's part"; exit 1; }
+chmod +x .claude/hooks/test-on-stop.sh
+printf 'out/\nbuild/\n' >.gitignore
+echo first >src/code
 git add -A && git commit -qm first
-mkdir tools/.venv
 git worktree add -q -b step/s1 "$tree"
 # The worktree's copy notes when it runs, to tell it from the main folder's: first
 # directly, then again as a heavy job.
@@ -95,15 +96,17 @@ stop "$tree"
     report ok "a worktree without the hook: says that nothing was tested" || report no "a worktree without the hook: says that nothing was tested"
 mv "$root/away" "$tree/.claude/hooks/test-on-stop.sh"
 
-# --- The Python environment ----------------------------------------------------
-[ "$(readlink "$tree/tools/.venv")" = "$main/tools/.venv" ] && report ok "a worktree without one is linked to the main folder's" || report no "a worktree without one is linked to the main folder's"
-[ ! -L "$main/tools/.venv" ] && [ -z "$(ls -A "$main/tools/.venv")" ] && report ok "the main folder's stays" || report no "the main folder's stays"
-rm "$tree/tools/.venv" && mkdir "$tree/tools/.venv"
-stop "$tree"
-[ ! -L "$tree/tools/.venv" ] && [ -z "$(ls -A "$tree/tools/.venv")" ] && report ok "a worktree's own stays" || report no "a worktree's own stays"
-rmdir "$main/tools/.venv" "$tree/tools/.venv"
-stop "$tree"
-[ ! -L "$tree/tools/.venv" ] && report ok "no link if the main folder has none" || report no "no link if the main folder has none"
+# --- One run at a time in a folder ---------------------------------------------
+exec 8>"$main/build/debug/.claude-tests-lock"
+flock 8 # as another run does, or a build that must not run beside the tests
+stop "$main"
+[ $status -eq 2 ] && [ ! -s "$root/tested" ] && grep -q "have not run yet. They wait for: another run" "$root/message" &&
+    report ok "another run in the folder: hands back to Claude" || report no "another run in the folder: hands back to Claude"
+stop "$tree"; tests "$tree" 0 "and a worktree doesn't wait for it"
+(sleep 2; echo "the other run ends" >>"$root/tested"; flock -u 8) &
+stop ""; tests "the other run ends
+$main" 0 "a run by hand waits until it has ended"
+grep -q "^Waiting for: another run" "$root/message" && report ok "and says so" || report no "and says so"
 
 [ $failed -eq 0 ] && echo "All cases as expected." || echo "Some cases FAILED."
 exit $failed
