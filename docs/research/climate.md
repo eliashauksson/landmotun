@@ -415,7 +415,8 @@ steeper. Fixed river start area prevents a change in valley count.
 
 These recommendations are the writer's inferences. **Decided so far:** on
 2026-12-26 the user chose rain in both cutting and deposition (1), against
-the recommendation. The other six are open.
+the recommendation, and a main wind with adjustable spread (2). The other
+five are open.
 
 1. **Should rain affect cutting alone or also deposition?** Choose cutting
    alone for current steps, solver and closer agreement with measurements.
