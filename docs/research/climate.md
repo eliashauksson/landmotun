@@ -2,7 +2,7 @@
 
 2026-12-26. M6 is the climate milestone in `IMPLEMENTATION.md`. It covers
 temperature, wind and the rain that mountains shape and that feeds the rivers.
-Nothing in the program has changed. Nothing is decided.
+Nothing in the program has changed. Section 8 says what is decided.
 
 Four AI agents each read sources for one question. A fifth, the writer, ran
 the trials and compared the claims marked checked with the saved texts.
@@ -411,9 +411,11 @@ locations under reversed winds from identical starts (§6.3). Expect the
 wetter side to become lower and gentler and the dry side higher and
 steeper. Fixed river start area prevents a change in valley count.
 
-## 8 Decisions M6 needs (nothing is decided)
+## 8 Decisions M6 needs
 
-These recommendations are the writer's inferences.
+These recommendations are the writer's inferences. **Decided so far:** on
+2026-12-26 the user chose rain in both cutting and deposition (1), against
+the recommendation. The other six are open.
 
 1. **Should rain affect cutting alone or also deposition?** Choose cutting
    alone for current steps, solver and closer agreement with measurements.

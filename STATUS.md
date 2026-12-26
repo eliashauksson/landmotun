@@ -245,8 +245,8 @@ The scripts, runs, pictures, the four agents' notes and the source texts of M4e'
   - Five small tests come before the draft (the research, section 7), four of them with settings only. Three real squares with rock maps should be measured before the check gets its numbers; that needs a download.
   - The definition in `geology.hpp` is frozen: saved worlds must keep their bits. `is_hard_rock` means "factor below 1", so with a third kind every rock but the weakest would count as hard without an error.
   - The readers' notes, scripts and source texts (0.9 GB) are in `out/rock/` of the worktree `.claude/worktrees/smoke-test-window-background-cecb42` (not committed).
-- **Climate (M6)**, fourth in the large-scale order, researched on the user's word (2026-12-26) and not drafted. `docs/research/climate.md` has the methods, our trials and the seven decisions (section 8). Nothing is decided. What the draft must know:
-  - `IMPLEMENTATION.md` (M4's defaults) has it approved that rain enters both cutting and deposition. In the trials that stopped the river solver at steps of 1000 yr in four of the five worlds with wind; with cutting only every world finished.
+- **Climate (M6)**, fourth in the large-scale order, researched on the user's word (2026-12-26) and not drafted. `docs/research/climate.md` has the methods, our trials and the seven decisions (section 8). What the draft must know:
+  - **Decided** (the user, 2026-12-26; `PLAN.md`, decision log): rain acts on both cutting and deposition. The other six are open. In the trials that stopped the river solver at steps of 1000 yr in four of the five worlds with wind; with cutting only every world finished.
   - "Rain shadows visibly reshape valleys" (`PLAN.md` §4) is not met by the rivers' shape: heights change by up to 18 %, the picture from above hardly. A check that works compares the same places in two worlds with opposite winds.
   - Evaporation would leave about 0.41 of the rain in the rivers at 1 m a year and 10 °C, so the default rain or `k` must be settled with it.
   - Get Smith & Barstad 2004 in full (a library) before the tests are fixed.
