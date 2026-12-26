@@ -97,10 +97,12 @@ mkdir -p "$build_dir"
 # the processes for a build or test that was started without it. Before the
 # fingerprint: whoever waited here then finds what the other run recorded.
 build_program() {   # the program that builds or tests in the build folder, if any
-    local pid folder
+    local pid folder name in
     folder=$(readlink -f "$build_dir")
     for pid in $(pgrep -r R,S,D -x 'cmake|ctest|ninja|make'); do
-        [[ $(readlink "/proc/$pid/cwd")/ == "$folder"/* ]] && cat "/proc/$pid/comm" 2>/dev/null && return
+        name=$(cat "/proc/$pid/comm" 2>/dev/null) in=$(readlink "/proc/$pid/cwd")
+        # A cmake that configures works from the top folder, for whichever preset.
+        if [[ $in/ == "$folder"/* || $name:$in == "cmake:$PWD" ]]; then echo "$name"; return; fi
     done
     return 1
 }
@@ -111,7 +113,7 @@ if [ "${CLAUDE_HEAVY_JOB:-}" = 1 ]; then
         if ! flock -n 9; then
             other="another run of these tests in the same folder, $PWD"
         elif program=$(build_program); then
-            other="$program, which already runs in $PWD/$build_dir"
+            other="$program, which already builds or tests in $PWD"
         else
             break
         fi
