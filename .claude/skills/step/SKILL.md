@@ -13,7 +13,7 @@ You are the main session: you plan, talk to the user, run the checks and write t
 - The plan stands on its own. The `executor` and the `reviewer` have not seen the conversation, so whatever was agreed in it and matters has to be in the file.
 - The reviewers get only the plan and the diff: not the conversation, and not what you think of the change.
 - Nobody edits the code, its comments or the config files while a review runs, until all that are running are back. Documents and pictures may change while only `/code-review` and Codex run, not while the `reviewer` does.
-- Merge and push only after the user approves the step.
+- Merge into `main` and push `main` only after the user approves the step. The step's own branch is committed and pushed all along.
 - If the plan doesn't fit, stop and go back to the user. Don't improvise a new design.
 
 **`.claude/skills/step/checks.md`** has the checks before the user reviews, their order and the form of the summary. Read it when the `executor` is done, before you clean up, and again if the conversation was compacted since.
@@ -26,9 +26,9 @@ Go on where the step stands: an approved plan starts at "Build", finished code a
 2. Put the step's "Decide at the start" choices to the user, each with your recommendation.
 3. Try the claim the plan depends on most, and is least sure of, with a throwaway script or program on real data, in `out/sNN/`. It is measured on what the user will see (the real map, the real view), not on a toy. The plan gives the result under Approach, "What was tried". If the trial needs a changed program, build it in a worktree of its own (`git worktree add --detach out/sNN/wt main`) and keep the change as a patch (`out/sNN/<name>.patch`). Remove the worktree afterwards.
 4. A trial can show that the step should not be built as drafted. Then the user chooses how to go on (postpone, split, change the step), and you record that decision on the branch in place of a plan.
-5. Write the plan in `docs/plans/sNN-plan.md`, with the template of `development-workflow.md`, section 7. It names the documents to change and the pictures to add or retake. Don't commit it yet, except as a draft before a pause.
+5. Write the plan in `docs/plans/sNN-plan.md`, with the template of `development-workflow.md`, section 7. It names the documents to change and the pictures to add or retake. Don't commit it yet. Only before a pause it is committed as a draft, with "**Draft, not approved.**" as its first line, so that no session builds from it.
 6. **A fresh reader checks it.** When the draft is ready, start one general-purpose subagent with only the path of the plan and this task: "You will build this plan and know nothing but it and the code. Change nothing. List, most important first: what you would still have to ask; what contradicts the code, with file and line, or another part of the plan; the claim most likely wrong and how to try it; tests whose expected value has no source or that would pass with their rule broken. Don't rewrite the plan or remark on its style. At most 600 words." Check each point against the code, answer or fix what holds up, and take open choices to the user. One pass, no second round. The user sees the plan with one line on what the check changed.
-7. Show the user the plan and wait. Commit it after approval. From here on, commit every working stage (`CLAUDE.md`), which also pushes the branch.
+7. Show the user the plan and wait. Commit it after approval, without the draft line if it had one. From here on, commit every working stage (`CLAUDE.md`), which also pushes the branch.
 
 ## Build
 
@@ -69,7 +69,7 @@ When the user approves the step, do all of this without asking again:
 4. Build and test the commit from a clean checkout, in the background while you prepare the merge message: `git worktree add --detach out/sNN/clean HEAD`, then in that folder `echo '{}' | .claude/hooks/test-on-stop.sh --always` and those build commands of `CLAUDE.md` that the script doesn't run, all from scratch. Never without `--always`: the check finds files that were never added, and a pass from the working folder would hide them. If tests need data that git ignores, link that folder into the checkout and say so. If it fails, don't merge: fix it on the branch and tell the user what was missing. Afterwards delete that link, as git refuses to remove a worktree that has it, and remove the worktree (`git worktree remove`).
 5. Merge into `main` as `CLAUDE.md` says, with the message "Merge <step>: <what it did>".
 6. Push `main`, plus the new tag if the step ends a milestone, unless `CLAUDE.md` says that it isn't pushed.
-7. Delete the merged branch, and the `claude/...` branch the app opened for this session: first `git switch main`, or in a worktree `git fetch origin && git switch --detach origin/main` (the local `main` may lack the merge there), then `git branch -d <branch>`. Never `-D`: a refusal means that something is not merged. Once it is gone here, delete it on GitHub: `git push origin --delete <branch>`. The next work starts with a new branch.
+7. Delete the merged branch, and the `claude/...` branch the app opened for this session: first `git switch main`, or in a worktree `git fetch origin && git switch --detach origin/main` (the local `main` may lack the merge there), then `git branch -d <branch>`. Never `-D`: a refusal means that something is not merged. Once the step's branch is gone here, delete it on GitHub too: `git push origin --delete <branch>`. The app's branch was never pushed. The next work starts with a new branch.
 
 ### Clean-up
 

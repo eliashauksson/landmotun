@@ -21,11 +21,11 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 
 **Work of every size**
 
-- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, in a worktree if the folder holds another session's unsaved work. Delete merged branches, on GitHub too. `branch-guard.sh` checks part of this.
-- If a small fix turns out bigger, stop and plan. Otherwise run the stop hook, and checks 7 and 8 if they apply.
+- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, in a worktree if the folder holds another session's unsaved work. Delete merged branches, on GitHub too. `branch-guard.sh` checks part.
+- If a small fix turns out bigger, stop and plan. Otherwise run the stop hook, and checks 7 and 8 of `.claude/skills/step/checks.md` if they apply.
 - **Commit each working stage:** the approved plan, the `executor`'s report, the user's look, review fixes, any pause. `post-commit` pushes the branch: don't amend or rebase it, merge `main` in.
-- Commit messages: a subject (what changed, or "unfinished"), short bullets, the attribution lines.
-- Two approvals: the plan, before any code changes, covers its branch's commits and pushes; the finished work, before it is merged, covers records, merge (`git merge --no-ff`) and pushing `main`. Don't ask again.
+- Commit messages: a subject (what changed, or "unfinished"), short bullets, attribution lines.
+- Two approvals: the plan, before any code changes, and the finished work, before the merge. The second covers records, merge (`git merge --no-ff`) and pushing `main`. Don't ask again. Branch commits and pushes need none.
 
 ## Every session
 

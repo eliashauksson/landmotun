@@ -12,7 +12,7 @@ Sections 1, 12 and 13 (setting up a new project, working habits, templates) are 
 4. The `executor` subagent builds the approved plan, with tests, and stops if the plan does not fit the code.
 5. The user looks at anything visible, as early as possible.
 6. Claude cleans up. `/code-review` and OpenAI's Codex, which gets the plan and the changed code, then review the code while the documents are written and checked, and the `reviewer` subagent gets only the plan and the full diff, documents included. Claude fixes those findings that hold up and belong to the step, shows the user all of them and runs the other checks (section 8).
-7. **The user reviews and approves the step.** Claude then writes the records, commits, builds the commit from a clean checkout, merges and pushes (sections 5 and 10).
+7. **The user reviews and approves the step.** Claude then writes the records, commits, builds the commit from a clean checkout, merges and pushes `main` (sections 5 and 10).
 8. A buffer step ends every milestone: no new features, everything unchecked gets checked (section 9).
 
 A bounded change, whose behaviour changes in a known way, has a short process of its own: a plan of half a page in the terminal, built by the main session, with two reviews. Small fixes and documents need no plan and no reviewer. All of them run on a branch, and the user still approves before the merge. The table in `CLAUDE.md` says which way a piece of work goes.
@@ -62,7 +62,7 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 | `tools/python/run_hidden.py` and its test `tools/python/test_run_hidden.py` | Runs a program that opens windows without showing them, for the checks and pictures of the app ("Windows" in `CLAUDE.md`) | Rarely |
 | `.claude/settings.json`, `.claude/hooks/test-on-stop.sh` and its test `tools/stop-hook-test.sh` | The default model and effort, and the hook that builds and tests before Claude stops, in the folder the session works in; for the app's worktree sessions that needs a main folder whose branch has this version. The settings also start the branch guard | Rarely |
 | `.claude/hooks/branch-guard.sh`, `.githooks/pre-commit` and their test `tools/branch-guard-test.sh` | Refuses Claude's edits and ordinary commits on `main`, on `claude/...` and on a detached checkout; trials under `out/` may be edited. It can't tell whether another branch is the right one, and git doesn't ask it about merges, cherry-picks and reverts that run without a conflict. The commit half is switched on once per clone: `git config core.hooksPath .githooks`. Neither half works on a branch cut before the guard was merged until `main` is merged into it, and the edit half needs that in the main folder too, whose copy the app's worktree sessions run | Rarely |
-| `.githooks/post-commit` and its test `tools/post-commit-test.sh` | Pushes the branch to GitHub after every commit, never `main`. If that fails, it says so and the commit stays. It sets no upstream, or `git branch -d` would delete a branch that is on GitHub but not in `main`. Switched on with `pre-commit`, and like it missing on a branch until `main` is merged into it | Rarely |
+| `.githooks/post-commit` and its test `tools/post-commit-test.sh` | Pushes the branch to GitHub after every commit, never `main`. A merge without conflicts goes along with the next commit, as git runs no hook for it that pushes. If that fails, it says so and the commit stays. It sets no upstream, or `git branch -d` would delete a branch that is on GitHub but not in `main`. Switched on with `pre-commit`, and like it missing on a branch until `main` is merged into it | Rarely |
 | `~/.claude/tools/heavy.sh`, and `heavy-names.sh` beside it | Runs one heavy job at a time on the whole computer, whichever session, project or folder starts it, and says what it waits for and about how long; the hook uses it too. The second file has the names of this computer's own heavy programs. The script and its test are in `dot-claude/tools/` of the workflow's repository | Rarely; one copy for all projects |
 | `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s12/`, `out/<topic>/`) | Any session; Claude cleans it up at the end of every step |
 
@@ -138,7 +138,7 @@ The procedure is in the skill `step` (`.claude/skills/step/SKILL.md`): plan, bui
 
 ## 7. The plan file
 
-Path: `docs/plans/sNN-plan.md`. It is committed on the step branch once the user has approved it, so it merges with the step and plans stay comparable later. After that only "Execute notes" changes, and a second round if one is needed.
+Path: `docs/plans/sNN-plan.md`. It is committed on the step branch once the user has approved it (before that only as a draft that says so in its first line, if a session pauses), so it merges with the step and plans stay comparable later. After that only "Execute notes" changes, and a second round if one is needed.
 
 It has two readers who know nothing but what it says: the `executor`, who builds from it, and the `reviewer`, who looks for what the plan asks and the diff lacks, and for what the diff does beyond the plan. A requirement that is not in the plan can't be found missing.
 

@@ -65,9 +65,7 @@ check "git refuses to delete a pushed branch that is not merged" exists step/s1
 git switch -q step/s1
 git remote set-url origin "$root/gone.git"
 commit six
-status=$?
-check "without a connection the commit succeeds" [ $status -eq 0 ]
-check "and stays" [ "$(git log -1 --format=%s)" = six ]
+check "without a connection the commit stays" [ "$(git log -1 --format=%s)" = six ]   # git's own doing
 check "and the user is told which branch" says "^Not pushed: the commit on step/s1 "
 check "with git's reason" says "gone.git"
 git remote set-url origin "$root/origin.git"
@@ -77,6 +75,10 @@ before=$(on_origin step/s1)
 commit eight --amend
 check "an amended commit doesn't replace the pushed one" [ "$(on_origin step/s1)" = "$before" ]
 check "and the user is told" says "^Not pushed"
+advice=$(sed -n 's/.*versions first: //p' "$root/message")
+eval "$advice" >/dev/null 2>&1
+commit nine
+check "after the advice in the message the next commit is pushed" pushed step/s1
 
 [ $failed -eq 0 ] && echo "All cases as expected." || echo "Some cases FAILED."
 exit $failed
