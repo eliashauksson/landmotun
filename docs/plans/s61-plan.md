@@ -234,3 +234,8 @@ The review is `/code-review high`, then Codex at `high` (numerics), then the `re
 - The measures in `accuracy_cells.py`, which look at cells of full uplift only.
 
 ## Execute notes
+
+**Before the build** (2026-12-26, main session)
+1. The UI refactor is merged (`main` at e81ba4b), and this branch is rebased on it. Every file that step 5 names exists and is the same as at 0ac9fa9. In the simulation only the names of the flow directions changed (`src/sim/flow.cpp`), in `src/io` a new `config_problem` and one message of `stored_config.cpp`.
+2. Windows open unseen now: wherever this plan says `run_beside.py`, `--smoke` and `--check-shading` are started with `python3 tools/python/run_hidden.py <program> ...` (`CLAUDE.md`, "Windows").
+3. `out/s61/lmcli-before` is the release `lmcli` from before the step, for "Done when" 6. The main session does the timings, "Done when" 2 to 4 and step 7.
