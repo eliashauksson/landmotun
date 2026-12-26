@@ -83,4 +83,14 @@ ShaderProgram::ShaderProgram(const std::filesystem::path& vertex_path,
 
 ShaderProgram::~ShaderProgram() { glDeleteProgram(id_); }
 
+void set_uniform(unsigned program, const char* name, double value) {
+    glProgramUniform1f(program, glGetUniformLocation(program, name), static_cast<float>(value));
+}
+
+void set_uniform(unsigned program, const char* name, const std::array<double, 3>& value) {
+    glProgramUniform3f(program, glGetUniformLocation(program, name),
+                       static_cast<float>(value[0]), static_cast<float>(value[1]),
+                       static_cast<float>(value[2]));
+}
+
 }  // namespace lm

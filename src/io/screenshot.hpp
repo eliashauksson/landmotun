@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <ctime>
 #include <filesystem>
+#include <initializer_list>
 #include <span>
 #include <string>
 #include <string_view>
@@ -29,5 +30,9 @@ std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double e
 // folder / name, or if something is already there, the first free one of
 // folder / name with "-2", "-3", ... before the extension.
 std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view name);
+// The same for a stem that may have a point in it and for files that share it: the path with the
+// first extension, where none of the extensions is taken.
+std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view stem,
+                                  std::initializer_list<std::string_view> extensions);
 
 }  // namespace lm

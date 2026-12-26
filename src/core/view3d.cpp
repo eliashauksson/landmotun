@@ -38,6 +38,47 @@ double distance_to_show(double radius, double aspect) {
     return radius / std::sin(std::min(half_vertical, half_horizontal));
 }
 
+// The part of a line, by the distance along it.
+struct Reach {
+    double from = 0.0;
+    double to = std::numeric_limits<double>::infinity();
+};
+
+// Keeps the part of the line start + s * direction that is from low to high.
+void clip(Reach& reach, double start, double direction, double low, double high) {
+    if (direction == 0.0) {
+        if (start < low || start > high) {
+            reach.to = -1.0;
+        }
+        return;
+    }
+    const double a = (low - start) / direction;
+    const double b = (high - start) / direction;
+    reach.from = std::max(reach.from, std::min(a, b));
+    reach.to = std::min(reach.to, std::max(a, b));
+}
+
+constexpr double pick_step_of_distance = 0.01;
+constexpr double pick_least_step_m = 1.0;
+constexpr double pick_most_step_cells = 0.5;
+constexpr double pick_error_m = 0.005;
+
+// behind_ground, in cells: what is left out at the point, and the step.
+constexpr double hidden_from_cells = 1.5;
+constexpr double hidden_step_cells = 0.5;
+
+// Moves the target to this point, or to the nearest one between the first and last cell
+// centres of map. A target that is beside them already may stay there, but goes no further
+// out. Its height stays.
+void put_target(OrbitCamera& camera, const MapExtent& map, WorldPoint at) {
+    const auto within = [&map](double wanted, double now, double origin, double size) {
+        return std::clamp(wanted, std::min(origin + 0.5 * map.dx, now),
+                          std::max(origin + size - 0.5 * map.dx, now));
+    };
+    camera.target.x = within(at.x, camera.target.x, map.origin_x, width_m(map));
+    camera.target.y = within(at.y, camera.target.y, map.origin_y, height_m(map));
+}
+
 }  // namespace
 
 int mesh_vertices(int n, int stride) {
@@ -316,6 +357,25 @@ CameraBasis camera_basis(const OrbitCamera& camera) {
     return {row(2) * -1.0, row(0), row(1)};
 }
 
+double ground_value(GroundColour colour, const std::array<double, 4>& corners, vec2 within) {
+    if (colour == GroundColour::area) {
+        return corners[(within.x < 0.5 ? 0u : 1u) + (within.y < 0.5 ? 0u : 2u)];
+    }
+    return std::lerp(std::lerp(corners[0], corners[1], within.x),
+                     std::lerp(corners[2], corners[3], within.x), within.y);
+}
+
+double hard_share(double value, double change) {
+    // The least change keeps a value that is the same all over the pixel from dividing by 0.
+    return std::clamp((value - 0.5) / std::max(change, 1e-6) + 0.5, 0.0, 1.0);
+}
+
+double value_change(const std::array<double, 4>& corners, vec2 within, vec2 across, vec2 up) {
+    const vec2 slope{std::lerp(corners[1] - corners[0], corners[3] - corners[2], within.y),
+                     std::lerp(corners[2] - corners[0], corners[3] - corners[1], within.x)};
+    return std::abs(dot(slope, across)) + std::abs(dot(slope, up));
+}
+
 double haze_amount(double distance_m, double height_a_m, double height_b_m) {
     if (!(std::isfinite(distance_m) && distance_m >= 0.0 && std::isfinite(height_a_m) &&
           std::isfinite(height_b_m))) {
@@ -358,6 +418,126 @@ void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor) {
                    std::max(limits.max_distance_m, old_distance));
 }
 
+vec3 pixel_ray(const OrbitCamera& camera, ViewportPx viewport, double px, double py) {
+    const CameraBasis basis = camera_basis(camera);
+    const double pixel = orbit_metres_per_pixel(1.0, viewport);
+    const double x = (px - 0.5 * viewport.width) * pixel;
+    const double y = (py - 0.5 * viewport.height) * pixel;
+    return normalize(basis.forward + x * basis.right + y * basis.up);
+}
+
+std::optional<vec2> pixel_of(const OrbitCamera& camera, ViewportPx viewport, vec3 point) {
+    const CameraBasis basis = camera_basis(camera);
+    const vec3 from_eye = point - eye_position(camera);
+    const double depth = dot(from_eye, basis.forward);
+    if (!(depth > 0.0)) {
+        return std::nullopt;
+    }
+    const double pixel_m = orbit_metres_per_pixel(depth, viewport);
+    return vec2{0.5 * viewport.width + dot(from_eye, basis.right) / pixel_m,
+                0.5 * viewport.height + dot(from_eye, basis.up) / pixel_m};
+}
+
+std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, double px,
+                                double py, const MapExtent& map, HeightRange heights,
+                                const DrawnGround& ground) {
+    const vec3 eye = eye_position(camera);
+    const vec3 ray = pixel_ray(camera, viewport, px, py);
+    const auto point = [&](double s) { return eye + s * ray; };
+    const auto above_ground = [&](double s) {
+        const vec3 at = point(s);
+        return at.z > ground({at.x, at.y});
+    };
+    Reach reach;
+    clip(reach, eye.x, ray.x, map.origin_x, map.origin_x + width_m(map));
+    clip(reach, eye.y, ray.y, map.origin_y, map.origin_y + height_m(map));
+    // Down to the highest ground at once, where the ray is above it whatever the rounding says.
+    // Not up to the lowest: a sample below that ends it.
+    bool above = false;
+    if (eye.z > heights.max_m) {
+        if (ray.z >= 0.0) {
+            return std::nullopt;
+        }
+        const double to_highest = (heights.max_m - eye.z) / ray.z;
+        above = to_highest >= reach.from;
+        reach.from = std::max(reach.from, to_highest);
+    }
+    if (!(reach.from < reach.to)) {
+        return std::nullopt;
+    }
+    double before = reach.from;
+    above = above || above_ground(before);
+    if (!above && before == 0.0) {
+        return std::nullopt;
+    }
+    while (before < reach.to) {
+        const double step =
+            std::min(std::max(pick_step_of_distance * before, pick_least_step_m),
+                     pick_most_step_cells * map.dx);
+        double after = std::min(before + step, reach.to);
+        const bool still_above = above_ground(after);
+        if (above && !still_above) {
+            while (after - before > pick_error_m) {
+                const double middle = 0.5 * (before + after);
+                (above_ground(middle) ? before : after) = middle;
+            }
+            return point(after);
+        }
+        const double z = point(after).z;
+        if ((ray.z >= 0.0 && z > heights.max_m) || (ray.z <= 0.0 && z < heights.min_m)) {
+            return std::nullopt;
+        }
+        above = still_above;
+        before = after;
+    }
+    return std::nullopt;
+}
+
+bool behind_ground(const OrbitCamera& camera, vec3 point, const MapExtent& map,
+                   double highest_m, const DrawnGround& ground) {
+    const vec3 to_eye = eye_position(camera) - point;
+    const double distance = length(to_eye);
+    for (double s = hidden_from_cells * map.dx; s < distance; s += hidden_step_cells * map.dx) {
+        const vec3 at = point + (s / distance) * to_eye;
+        if (at.z > highest_m || !cell_at(map, {at.x, at.y})) {
+            return false;
+        }
+        if (at.z <= ground({at.x, at.y})) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void set_target_depth(OrbitCamera& camera, double depth_m) {
+    if (!(std::isfinite(depth_m) && depth_m > 0.0)) {
+        throw std::invalid_argument("set_target_depth: the depth must be finite and above 0");
+    }
+    const vec3 eye = eye_position(camera);
+    camera.target = eye + (depth_m / camera.distance_m) * (camera.target - eye);
+    camera.distance_m = depth_m;
+}
+
+double deepest_target(const OrbitCamera& camera, double ground_under_eye_m) {
+    const double height = eye_position(camera).z - ground_under_eye_m;
+    return std::max(camera.distance_m, height / (eye_clearance_of_near * near_of_distance));
+}
+
+void zoom_orbit_about(OrbitCamera& camera, OrbitLimits limits, double factor, vec3 spot,
+                      double deepest_m) {
+    const double spot_depth =
+        dot(spot - eye_position(camera), camera_basis(camera).forward);
+    const double depth = std::max(camera.distance_m, std::min(spot_depth, deepest_m));
+    OrbitCamera zoomed = camera;
+    if (depth != camera.distance_m) {
+        set_target_depth(zoomed, depth);
+    }
+    zoom_orbit(zoomed, limits, factor);
+    // The directions stay, so moving the target by the distances' ratio moves the eye by it too.
+    zoomed.target = spot + (zoomed.distance_m / depth) * (zoomed.target - spot);
+    camera = zoomed;
+}
+
 void orbit_by_pixels(OrbitCamera& camera, ViewportPx viewport, double dx_px, double dy_px) {
     double azimuth =
         std::fmod(camera.azimuth_deg + 360.0 * dx_px / static_cast<double>(viewport.width), 360.0);
@@ -392,10 +572,26 @@ void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, d
     // mouse, so the target moves the other way.
     const double x = camera.target.x - (c * dx_px + s * dy_px) * metres_per_pixel;
     const double y = camera.target.y - (-s * dx_px + c * dy_px) * metres_per_pixel;
-    camera.target.x =
-        std::clamp(x, map.origin_x + 0.5 * map.dx, map.origin_x + width_m(map) - 0.5 * map.dx);
-    camera.target.y =
-        std::clamp(y, map.origin_y + 0.5 * map.dx, map.origin_y + height_m(map) - 0.5 * map.dx);
+    put_target(camera, map, {x, y});
+}
+
+View2D flat_from_orbit(const OrbitCamera& camera, ViewportPx viewport) {
+    return {.centre_x = camera.target.x,
+            .centre_y = camera.target.y,
+            .metres_per_pixel = orbit_metres_per_pixel(camera.distance_m, viewport)};
+}
+
+OrbitCamera orbit_from_flat(OrbitCamera camera, const View2D& view, const MapExtent& map,
+                            ViewportPx viewport) {
+    put_target(camera, map, {view.centre_x, view.centre_y});
+    // A pixel's size grows in proportion to the distance.
+    camera.distance_m = view.metres_per_pixel / orbit_metres_per_pixel(1.0, viewport);
+    return camera;
+}
+
+vec2 north_on_screen(double azimuth_deg) {
+    const double azimuth = radians(azimuth_deg);
+    return {-std::sin(azimuth), std::cos(azimuth)};
 }
 
 double near_distance(const OrbitCamera& camera) { return camera.distance_m * near_of_distance; }

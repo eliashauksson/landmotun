@@ -183,6 +183,11 @@ double patch_distance(const LodView& view, const MapExtent& map, PatchId patch);
 // level.
 int finest_level(const LodView& view, const MapExtent& map);
 
+// The level that CHOICE asks for at a ground point: the finest one L, from the floor up, with
+// the point's LOD distance below R(L). A patch drawn there can be finer, for the sake of
+// nearer ground in it, but not coarser.
+int chosen_level(const LodView& view, WorldPoint at);
+
 // m, for a vertex of this level at this LOD distance.
 double slide(const LodView& view, int level, double distance_m);
 

@@ -937,8 +937,7 @@ TEST_CASE("settings_from_snapshot: otherwise the grid comes from the header", "[
         snapshot.config_text = text.substr(0, text.find("\n[boundary]"));
         REQUIRE(snapshot.config_text.find("boundary") == std::string::npos);
         expected_reason =
-            "missing table [boundary]); terrain, boundary, climate, time, uplift, erosion, "
-            "valley floor, hillslope, delta, landslide and geology";
+            "missing table [boundary]). The app keeps its own, except for the size of the map";
     }
     SECTION("config from before [climate] existed") {
         // As every snapshot saved by S16 or S17 has it.

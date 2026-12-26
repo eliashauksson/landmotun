@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstring>
 #include <fstream>
+#include <limits>
 #include <span>
 #include <string_view>
 #include <system_error>
@@ -31,6 +32,7 @@ constexpr std::string_view magic = "\x89LMSNAP\n";
 constexpr std::uint32_t endian_marker = 0x01020304u;
 constexpr std::uint32_t swapped_endian_marker = 0x04030201u;
 constexpr std::size_t fixed_prefix_size = 16;  // magic, endian marker, version
+constexpr std::size_t head_size = 56;          // up to the time
 constexpr std::uint32_t type_f64 = 1;
 constexpr int max_cells_per_side = 65536;
 constexpr std::size_t max_fields = 1024;
@@ -42,9 +44,8 @@ constexpr std::uint64_t align_up(std::uint64_t n) {
     return (n + alignment - 1) / alignment * alignment;
 }
 
-// Header limits shared by the writer and the reader, so the writer cannot
-// produce a file the reader refuses.
-void check_header_values(const fs::path& path, const Snapshot& s) {
+// Of the values in the first head_size bytes.
+void check_head_values(const fs::path& path, const Snapshot& s) {
     if (s.nx < 1 || s.nx > max_cells_per_side || s.ny < 1 || s.ny > max_cells_per_side) {
         throw SnapshotError(path, "grid size " + std::to_string(s.nx) + " x " +
                                       std::to_string(s.ny) + " is outside 1..65536");
@@ -58,6 +59,12 @@ void check_header_values(const fs::path& path, const Snapshot& s) {
     if (!std::isfinite(s.time_s)) {
         throw SnapshotError(path, "simulation time must be finite");
     }
+}
+
+// Header limits shared by the writer and the reader, so the writer cannot
+// produce a file the reader refuses.
+void check_header_values(const fs::path& path, const Snapshot& s) {
+    check_head_values(path, s);
     if (std::ranges::all_of(s.rng_state, [](std::uint64_t word) { return word == 0; })) {
         throw SnapshotError(path, "random generator state is all zero, which is not valid");
     }
@@ -144,12 +151,14 @@ private:
     std::size_t pos_;  // <= bytes_.size()
 };
 
-std::string read_whole_file(const fs::path& path) {
+// The file's first bytes: all of them, or at most this many.
+std::string read_file(const fs::path& path,
+                      std::uintmax_t most = std::numeric_limits<std::uintmax_t>::max()) {
     std::error_code ec;
     if (!fs::is_regular_file(path, ec)) {
         throw SnapshotError(path, "cannot read: not a file");
     }
-    const std::uintmax_t size = fs::file_size(path, ec);
+    const std::uintmax_t size = std::min(fs::file_size(path, ec), most);
     std::ifstream in(path, std::ios::binary);
     if (ec || !in) {
         throw SnapshotError(path, "cannot open for reading");
@@ -160,6 +169,44 @@ std::string read_whole_file(const fs::path& path) {
         throw SnapshotError(path, "error while reading");
     }
     return bytes;
+}
+
+// Reads what stands in the first head_size bytes into snapshot, once the magic, the endian
+// marker and the version are found right. The values are not checked. The cursor it returns stands
+// behind them.
+Cursor read_head(const fs::path& path, std::string_view bytes, Snapshot& snapshot) {
+    if (bytes.size() < fixed_prefix_size) {
+        throw SnapshotError(path, "not a landmotun snapshot: only " +
+                                      std::to_string(bytes.size()) + " bytes long");
+    }
+    if (!bytes.starts_with(magic)) {
+        throw SnapshotError(path, "not a landmotun snapshot: wrong magic word");
+    }
+    Cursor cursor(path, bytes, magic.size());
+    const auto marker = cursor.get<std::uint32_t>();
+    if (marker == swapped_endian_marker) {
+        throw SnapshotError(path, "written big-endian, which is not supported");
+    }
+    if (marker != endian_marker) {
+        throw SnapshotError(path, "damaged: bad endian marker");
+    }
+    const auto version = cursor.get<std::uint32_t>();
+    if (version > snapshot_format_version) {
+        throw SnapshotError(path, "format version " + std::to_string(version) +
+                                      " is newer than this program supports (" +
+                                      std::to_string(snapshot_format_version) + ")");
+    }
+    if (version == 0) {
+        throw SnapshotError(path, "invalid format version " + std::to_string(version));
+    }
+    snapshot.format_version = version;
+    snapshot.nx = cursor.get<std::int32_t>();
+    snapshot.ny = cursor.get<std::int32_t>();
+    snapshot.dx_m = cursor.get<double>();
+    snapshot.origin_x_m = cursor.get<double>();
+    snapshot.origin_y_m = cursor.get<double>();
+    snapshot.time_s = cursor.get<double>();
+    return cursor;
 }
 
 struct TableEntry {
@@ -255,45 +302,22 @@ void write_snapshot(const fs::path& path, const Snapshot& snapshot) {
     }
 }
 
-Snapshot read_snapshot(const fs::path& path) {
-    const std::string file = read_whole_file(path);
-    const std::string_view bytes = file;
+SnapshotHead read_snapshot_head(const fs::path& path) {
+    Snapshot head;
+    read_head(path, read_file(path, head_size), head);
+    check_head_values(path, head);
+    return {.nx = head.nx, .ny = head.ny, .dx_m = head.dx_m, .time_s = head.time_s};
+}
 
-    if (bytes.size() < fixed_prefix_size) {
-        throw SnapshotError(path, "not a landmotun snapshot: only " +
-                                      std::to_string(bytes.size()) + " bytes long");
-    }
-    if (!bytes.starts_with(magic)) {
-        throw SnapshotError(path, "not a landmotun snapshot: wrong magic word");
-    }
-    Cursor cursor(path, bytes, magic.size());
-    const auto marker = cursor.get<std::uint32_t>();
-    if (marker == swapped_endian_marker) {
-        throw SnapshotError(path, "written big-endian, which is not supported");
-    }
-    if (marker != endian_marker) {
-        throw SnapshotError(path, "damaged: bad endian marker");
-    }
-    const auto version = cursor.get<std::uint32_t>();
-    if (version > snapshot_format_version) {
-        throw SnapshotError(path, "format version " + std::to_string(version) +
-                                      " is newer than this program supports (" +
-                                      std::to_string(snapshot_format_version) + ")");
-    }
-    if (version == 0) {
-        throw SnapshotError(path, "invalid format version " + std::to_string(version));
-    }
+Snapshot read_snapshot(const fs::path& path) {
+    const std::string file = read_file(path);
+    const std::string_view bytes = file;
 
     // Parse the whole header, then check its CRC, and only then trust what it
     // says. Until then, only lengths are used, each checked against the file.
     Snapshot snapshot;
-    snapshot.format_version = version;
-    snapshot.nx = cursor.get<std::int32_t>();
-    snapshot.ny = cursor.get<std::int32_t>();
-    snapshot.dx_m = cursor.get<double>();
-    snapshot.origin_x_m = cursor.get<double>();
-    snapshot.origin_y_m = cursor.get<double>();
-    snapshot.time_s = cursor.get<double>();
+    Cursor cursor = read_head(path, bytes, snapshot);
+    const std::uint32_t version = snapshot.format_version;
     for (std::uint64_t& word : snapshot.rng_state) {
         word = cursor.get<std::uint64_t>();
     }

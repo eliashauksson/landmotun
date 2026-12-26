@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -43,11 +44,14 @@ std::string format_config(const Config& config, std::string_view header_comment)
 // program version. lmcli and the app both use it.
 std::string resolved_config_header();
 
-// For a Config built in memory (the app's settings panel): throws ConfigError
+// For a Config built in memory (the app's settings): throws ConfigError
 // unless parse_config would accept every value. The error has source
 // "settings", line 0, and the same message() as for a config file. The ranges
 // are not repeated here: the config is formatted and parsed.
 void check_config(const Config& config);
+
+// What check_config refuses in config, as its message(), or nothing.
+std::optional<std::string> config_problem(const Config& config);
 
 // parse_config of the config text a snapshot records, which may be older than
 // the keys of today: without the fade keys (before S31) both are read as 0,

@@ -388,6 +388,15 @@ void check_config(const Config& config) {
     }
 }
 
+std::optional<std::string> config_problem(const Config& config) {
+    try {
+        check_config(config);
+    } catch (const ConfigError& error) {
+        return error.message();
+    }
+    return std::nullopt;
+}
+
 Config parse_config(std::string_view text, std::string_view source) {
     const toml::Document doc = toml::parse(text, source);
     check_no_unknown(doc, source);

@@ -1,10 +1,11 @@
 #include "io/settings_help.hpp"
 
+#include <algorithm>
 #include <array>
-#include <cstdio>
 #include <limits>
 
 #include "core/config.hpp"
+#include "core/number_text.hpp"
 
 namespace lm {
 
@@ -17,313 +18,496 @@ constexpr AllowedValues cells = IntegerRange{2, 16384};
 constexpr AllowedValues edge = EdgeChoice{};
 constexpr AllowedValues control = std::monostate{};  // not a config key
 
+using enum HelpTopic;
+
 constexpr std::array table = {
-    SettingHelp{"map", "width_m", "m", positive,
-                "West-east extent of the map. Cells are square, so the cell size is "
-                "dx = width_m / nx and the map is ny * dx from south to north. Used by "
-                "Generate."},
-    SettingHelp{"map", "nx", "cells", cells,
-                "Cells from west to east. More of them over the same width make dx smaller, "
-                "so raise ny in proportion to keep the same area. Finer detail appears only "
-                "as far as octaves provides it. More cells take more time and memory. Used "
-                "by Generate."},
-    SettingHelp{"map", "ny", "cells", cells,
-                "Cells from south to north. The map is ny * dx tall. Used by Generate."},
+    SettingHelp{"run", "play", "", control, running, "",
+                "Starts or pauses play. Steps follow one another at the chosen pace.",
+                "When you pause, the current step finishes first.",
+                "Space"},
+    SettingHelp{"run", "step", "", control, running, "",
+                "Takes one step while paused. \"step size\" sets how many years pass.",
+                "",
+                ". (full stop)"},
+    SettingHelp{"run", "pace", "yr a second", control, running, "",
+                "How many years pass on the map in a second while it plays.",
+                "If the computer falls behind, the time display shows the pace it reaches.",
+                "+ and -"},
+    SettingHelp{"run", "step size", "yr", control, running, "",
+                "Years per step. Shorter steps are more accurate. Longer steps let the world "
+                "advance faster.",
+                "Changes take effect from the next step, even during play. Yellow marks any step "
+                "size other than the usual 1,000 yr."},
+    SettingHelp{"time", "dt_yr", "years", positive, running, "first step size",
+                "The starting \"step size\" in years on the bar at the bottom.",
+                "Changes on the bar take effect from the next step, even during play."},
+    SettingHelp{"run", "forcing", "", control, running, "uplift and rain",
+                "Shows how fast the land rises and how much rain falls in the world on screen. "
+                "Click to change either value.",
+                "Changes take effect from the next step, even during play. Until then they appear "
+                "in yellow. Saving skips pending changes. A new map drops them."},
+    SettingHelp{"run", "help", "", control, running, "",
+                "Search the keyboard shortcuts and explanations of every control and setting.",
+                "",
+                "F1"},
+    SettingHelp{"run", "processes", "", control, running, "",
+                "Opens 20 settings for how rivers, valley floors, hillsides, landslides and "
+                "deltas shape the land.",
+                "Changes take effect from the next step, even during play. Yellow marks a value "
+                "that differs from the default."},
 
-    SettingHelp{"terrain", "seed", "", IntegerRange{0, std::numeric_limits<std::int64_t>::max()},
-                "Picks the landscape. The same settings and seed give the same terrain. Used "
-                "by Generate."},
-    SettingHelp{"terrain", "base_wavelength_m", "m", positive,
-                "Wavelength of the first, largest noise octave, and so the size of the "
-                "largest landforms. Below 2 dx no octave is kept and the map is flat. Used "
-                "by Generate."},
-    SettingHelp{"terrain", "relief_m", "m", non_negative,
-                "Scales all heights. It is a bound: heights lie within plus or minus this "
-                "value, not usually near it. With the default settings maps typically "
-                "reach about half of it. 0 gives a flat map. Used by Generate."},
-    SettingHelp{"terrain", "octaves", "", IntegerRange{1, 32},
-                "How many scales of noise are added up, each of a shorter wavelength than "
-                "the one before. Octaves with a wavelength below 2 dx are left out. The "
-                "count also rescales all heights, left-out octaves included: slightly at a "
-                "small gain, strongly at a gain near 1. Used by Generate."},
-    SettingHelp{"terrain", "lacunarity", "", RealRange{1.0, true, {}},
-                "Wavelength ratio between octaves: each octave's wavelength is that of the "
-                "one before divided by this. Used by Generate."},
-    SettingHelp{"terrain", "gain", "", positive_up_to_one,
-                "Amplitude ratio between octaves: each octave's height is that of the one "
-                "before times this. Higher is rougher. Used by Generate."},
+    SettingHelp{"view", "north up", "", control, looking, "",
+                "Turns the 3D view to face north. You keep the same place, height and distance.",
+                "The needle's red half points north. The 2D map always has north up.",
+                "N"},
+    SettingHelp{"view", "2D and 3D", "", control, looking, "",
+                "Both views show the same place at the same size.",
+                "Drag to move the 2D map or turn the 3D view. In 3D, drag with the right button "
+                "to move. In both views the wheel zooms towards the mouse.",
+                "V"},
+    SettingHelp{"view", "whole map", "", control, looking, "",
+                "Shows all of the map in the window. In 3D this also turns north up.",
+                "",
+                "Home"},
+    SettingHelp{"run", "look", "", control, looking, "3D look",
+                "Shows what is not to scale in 3D. Click to change heights, river width or detail "
+                "between cells."},
+    SettingHelp{"view", "vertical exaggeration", "times", control, looking, "heights",
+                "Multiplies heights in the 3D picture by this number. Choose 1 for true scale.",
+                "The world stays the same."},
+    SettingHelp{"view", "look", "", control, looking, "river width",
+                "In 3D, choose \"true\" for estimated river widths or \"wider from afar\" to see "
+                "distant rivers. This changes only the picture.",
+                "With \"true\", a river carrying 1 m³/s is 7.2 m wide. Width grows with the "
+                "square root of water flow. Below about 1 m³/s the estimate goes beyond measured "
+                "flows. Most rivers fade from sight at a distance. With \"wider from afar\", "
+                "rivers look the same up close and up to 10 times wider at a distance. The "
+                "thinnest lines are 1.5 to 3 pixels wide. No river appears wider than 3.6 cells."},
+    SettingHelp{"view", "detail", "", control, looking, "detail between cells",
+                "Adds made-up ground between cells in 3D, down to about 1 m. Turn it off to see "
+                "only the cells and get the fastest play.",
+                "The world uses one height per cell for hills, rivers, lakes and sediment. The "
+                "app invents the smaller shapes to fit those heights. They look rougher on hard "
+                "rock and smoother on sediment. The app uses none of them in its calculations. "
+                "Where at least 1 km² drains into a river, the picture shows a flat valley floor "
+                "at the river bed's height with a channel cut into it. The floor uses the world's "
+                "floor width up to 10 cells. The river line stays fixed. The app invents the "
+                "floor's slow shifts from side to side, the channel's curves and shape, the "
+                "floor's edge, the walls above it and the gravel pattern. Shores follow the "
+                "meeting of ground and water within half a cell of the world's lake and sea "
+                "cells. The app makes this detail afresh for each picture, so pictures come less "
+                "often near the ground. The pinned card always shows cell values."},
+    SettingHelp{"view", "natural", "", control, looking, "",
+                "Ground colours show height above sea level. To start them at the lowest ground "
+                "in 2D, hide \"sea and lakes\".",
+                "In 3D, sediment gives bare rock a sandy colour. The full colour appears at 1 m "
+                "of sediment. Pale gravel patches on valley floors reach full colour at 0.3 m of "
+                "sediment. From afar or with \"detail between cells\" off, the whole floor takes "
+                "on more colour as it widens. It reaches full colour at one cell wide."},
+    SettingHelp{"view", "sediment", "", control, looking, "",
+                "Sediment is loose material on solid rock. Purple means 1 cm or less and yellow "
+                "means 100 m or more.",
+                "Each step on the scale means ten times as much. Sea and lakes hide the colours "
+                "where they are shown."},
+    SettingHelp{"view", "hardness", "", control, looking, "rock hardness",
+                "Yellow shows hard rock and purple shows soft rock at the top of the solid rock, "
+                "even under sediment.",
+                "As the ground wears away, deeper rock layers appear. This colour is unavailable "
+                "if all rock is alike. Sea and lakes hide the colours wherever water is shown."},
+    SettingHelp{"view", "uplift", "", control, looking, "",
+                "How fast each cell rises, from zero (purple) to the world's uplift rate "
+                "(yellow).",
+                "Saved worlds from before uplift maps have no uplift colour. Sea and lakes hide "
+                "the colours wherever water is shown."},
+    SettingHelp{"view", "area", "", control, looking, "drainage area",
+                "How much land drains through each cell, from one cell (purple) to the largest "
+                "area (yellow).",
+                "Each step on the scale multiplies the area by the same number. The sea has no "
+                "colour. Yellow already shows rivers, so the app leaves out river lines."},
+    SettingHelp{"view", "rivers", "", control, looking, "",
+                "Choose how much land must drain through a cell for a river to appear there. This "
+                "changes only the picture.",
+                "Below the slider you see how much water that area supplies with this world's "
+                "rain. In 2D the app colours cells. In 3D it draws smooth lines downstream over "
+                "dry ground, including streams leaving lakes. Rivers widen as they carry more "
+                "water. Below about 1 m³/s the widths go beyond measured flows. River lines "
+                "disappear over the sea and when you choose \"drainage area\"."},
+    SettingHelp{"view", "sea and lakes", "", control, looking, "",
+                "Switch them off in 2D to see the ground beneath. The 3D view always shows sea "
+                "and lakes.",
+                "Without them the colours of the heights start at the lowest ground instead of "
+                "sea level."},
+    SettingHelp{"view", "card", "", control, looking, "pinned card",
+                "Click the land in 2D or 3D to pin a card showing that cell's values. Click "
+                "another spot to move it.",
+                "The values update as the world changes. Press Esc or click x on the card to "
+                "close it. A ring without a red dot means a hill hides the spot."},
+    SettingHelp{"view", "copy exact values", "", control, looking, "",
+                "Copies all the cell's values with every digit so you can paste them into a "
+                "document or a script."},
+    SettingHelp{"view", "numbers", "", control, looking, "technical numbers",
+                "Shows drawing speed, ground detail, time per step and picture, map size and the "
+                "last three messages.",
+                "The numbers disappear when space is tight.",
+                "F3"},
 
-    SettingHelp{"boundary", "west", "", edge,
-                "The west edge. outlet: water leaves the map there, and the edge cells keep "
-                "their height. closed: nothing crosses it. At least one of the four edges "
-                "must be an outlet. Used by Generate, and by Load if the edges stored in a "
-                "snapshot cannot be used. Play and Step keep the edges of the map on "
-                "screen."},
-    SettingHelp{"boundary", "east", "", edge, "The east edge; see west."},
-    SettingHelp{"boundary", "south", "", edge, "The south edge; see west."},
-    SettingHelp{"boundary", "north", "", edge, "The north edge; see west."},
-
-    SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative,
-                "Rain as depth of water per year, the same everywhere. All of it runs off. "
-                "A generated world starts with this rain, as does one loaded from a version "
-                "1 snapshot, which stores none. To change the rain of the world on screen, "
-                "use Apply rain."},
-
-    SettingHelp{"time", "dt_yr", "years", positive,
-                "Length of one time step, used by Play and Step. Locked while playing."},
-
-    SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative,
-                "How fast all ground except sea and outlet cells rises. A generated world "
-                "starts with this rate, as does one loaded from a version 1 snapshot, which "
-                "stores none. To change that of the world on screen, use Apply uplift."},
-
-    SettingHelp{"uplift", "fade_inland_m", "m", non_negative,
-                "How far inland of the coast the uplift map reaches its full rate. The map "
-                "is made when a world is generated, from its starting coast: 1 this far "
-                "inland and beyond, 0 at fade_offshore_m out to sea and beyond, straight "
-                "in between by distance. Sea cells rise by their factor, so the coast "
-                "slowly moves out. 0 and 0 gives land 1 and sea 0. Apply uplift changes "
-                "the rate, not the map."},
-
-    SettingHelp{"uplift", "fade_offshore_m", "m", non_negative,
-                "How far out to sea the uplift map reaches 0. See fade_inland_m. A map "
-                "loaded from a file keeps the map it was saved with; one saved before "
-                "this setting existed has none, and rises as before: land at the rate, "
-                "sea and outlet cells fixed."},
-
-    SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative,
-                "Erodibility of bedrock in the stream power law E = k * A^m * S^n: E is the "
-                "erosion rate, A the drainage area in m^2 and S the slope. Erosion is off when "
-                "this and k_sediment are 0. "
-                "At m = 0.5 the unit is 1/yr, whatever n is. Sea, outlet and lake cells do "
-                "not erode. Used by Play and Step; locked while playing."},
-    SettingHelp{"erosion", "m", "", RealRange{0.0, false, 2.0},
-                "Exponent of the drainage area in E = k * A^m * S^n. It also sets the unit "
-                "of k. Used by Play and Step; locked while playing."},
-    SettingHelp{"erosion", "n", "", RealRange{0.5, false, 4.0},
-                "Exponent of the slope in E = k * A^m * S^n. Exactly 1 uses a direct "
-                "formula. Any other value is solved by iteration, which is slower: the "
-                "erosion stage takes about 4 times as long at n = 2. Used by Play and Step; "
-                "locked while playing."},
-    SettingHelp{"erosion", "g", "", RealRange{0.0, false, max_deposition_g},
-                "How readily rivers drop the sediment they carry, on bare bedrock (g_sediment "
-                "on covered ground): the deposition term "
-                "(g / N) * Q, with Q the net erosion of the N cells upstream, the cell "
-                "included, and what creep and landslides brought to the rivers there. It "
-                "makes steady slopes (1 + g)^(1/n) times as steep (less with gravel on river "
-                "beds, gravel_scale_m). Deposition is off with g "
-                "and g_sediment both 0. It is solved in passes, which take longer; a step "
-                "that does not settle in 100 passes is refused (likelier with a large g and "
-                "a long step). Lakes keep what reaches them, up to their volume; "
-                "what reaches the sea builds deltas ([delta]); what reaches an outlet is "
-                "gone. Used by Play and Step; locked while playing."},
-    SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year", non_negative,
-                "How easily a river cuts sediment. Without gravel cover, it cuts through the "
-                "cell's sediment at k_sediment before cutting bedrock at k, even within one step. "
-                "With gravel cover it cuts both at once. The default gravel_scale_m is 1 m. At "
-                "0.01 m or more, k_sediment must be above 0. Used by Play and Step; locked while "
-                "playing."},
-    SettingHelp{"erosion", "g_sediment", "", RealRange{0.0, false, max_deposition_g},
-                "g on sediment: used from 1 m of cover, g on bare rock, in proportion between, "
-                "by the sediment at the start of each step. 0 for both switches deposition off. "
-                "Used by Play and Step; locked while playing."},
-    SettingHelp{"erosion", "channel_area_m2", "m^2", non_negative,
-                "The drainage area from which a dry cell is a river cell. Rivers then cut "
-                "river cells only, creep and landslides act on the other dry cells only "
-                "(hillside cells), and what they bring to a river goes down it within the "
-                "step. 0 is off: rivers, creep and landslides all act on every dry cell. It "
-                "should be several cells' area: below one cell's, every dry cell is a river "
-                "cell. Published values are 10 000 to 5 million. The default erosion, "
-                "hillslope and landslide values were set with it at 50 000. Used by Play and "
-                "Step; locked while playing."},
-    SettingHelp{"erosion", "gravel_scale_m", "m", RealRange{0.0, false, max_gravel_scale_m},
-                "At this gravel thickness, 1/e (37 %) of the river's power reaches the rock. The "
-                "river can keep a thin layer of gravel while cutting the rock beneath it. The "
-                "default is 1 m, as in published tests. No measured value is known. Below 0.01 m, "
-                "including 0, the river must remove all sediment before cutting rock. At 0.01 m "
-                "or more, k_sediment must be positive. Keep it at least as high as k or a long "
-                "step may be refused. Gravel cover only works with river cells (channel_area_m2 "
-                "above 0) and at least one of g or g_sediment above 0. Used by Play and Step; "
-                "locked while playing."},
-
+    SettingHelp{"run", "reset", "", control, processes, "",
+                "Sets this value back to its default. The button is there while the value "
+                "differs from it.",
+                "Counts from the next step, even during play."},
+    SettingHelp{"run", "all defaults", "", control, processes, "",
+                "Sets every value under Processes back to its default. The button is there while "
+                "any of them differs.",
+                "Counts from the next step, even during play. Uplift and rain, the step size and "
+                "the settings of a new map stay as they are."},
+    SettingHelp{"erosion", "k", "m^(1 - 2m) per year", non_negative, processes, "cut rock",
+                "How easily a river cuts solid rock. Set both this and \"cut sediment\" to 0 to "
+                "stop river erosion.",
+                "This is k in the stream power law E = k * A^m * S^n. E is how fast the river "
+                "cuts down, A is the area draining through the cell in m² and S is the slope. The "
+                "unit is m^(1 - 2m) per year, which is 1/yr at m = 0.5. Rivers leave sea, outlet "
+                "and lake cells intact. Counts from the next step."},
+    SettingHelp{"erosion", "k_sediment", "m^(1 - 2m) per year",
+                non_negative, processes, "cut sediment",
+                "How easily a river cuts through loose material on the rock. Use a value above 0 "
+                "if \"gravel shield\" is at least 0.01 m.",
+                "Without a gravel shield, the river cuts through the cell's sediment at this rate "
+                "before cutting rock, even within one step. With a shield it cuts both at once. "
+                "\"gravel shield\" is 1 m by default. The unit is that of \"cut rock\". Counts "
+                "from the next step."},
+    SettingHelp{"erosion", "m", "", RealRange{0.0, false, 2.0}, processes, "power of drainage area",
+                "How much faster a river cuts as more land drains through it. This is m in E = k "
+                "* A^m * S^n.",
+                "It also sets the unit of \"cut rock\". Counts from the next step."},
+    SettingHelp{"erosion", "n", "", RealRange{0.5, false, 4.0}, processes, "power of slope",
+                "How much faster a river cuts as the slope gets steeper. This is n in E = k * A^m "
+                "* S^n.",
+                "At exactly 1 the app uses a direct formula. For other values it repeats the "
+                "calculation to find the answer. At n = 2 the erosion part of a step takes about "
+                "4 times as long. Counts from the next step."},
+    SettingHelp{"erosion", "g", "",
+                RealRange{0.0, false, max_deposition_g}, processes, "drop load on rock",
+                "How readily rivers leave sediment on bare rock. Set both this and \"drop load on "
+                "sediment\" to 0 to stop rivers laying down sediment.",
+                "The amount laid down per unit of time is (g / N) * Q. Here g is this setting. N "
+                "counts upstream cells including this one. Q includes the net amount worn away "
+                "there and what soil creep and landslides brought to rivers there per unit of "
+                "time. Once slopes settle, they are (1 + g)^(1/n) times as steep, or less with a "
+                "gravel shield on river beds. Each pass through the calculation takes time. The "
+                "app refuses a step if the result still changes after 100 passes. This is more "
+                "likely with a high value and a long step. Lakes keep sediment until they fill. "
+                "Sediment reaching the sea builds deltas. Sediment reaching an outlet leaves the "
+                "map. Counts from the next step."},
+    SettingHelp{"erosion", "g_sediment", "",
+                RealRange{0.0, false, max_deposition_g}, processes, "drop load on sediment",
+                "How readily rivers leave sediment on ground with at least 1 m of sediment. On "
+                "bare rock they use \"drop load on rock\".",
+                "Between 0 and 1 m the app blends the two values in proportion to the sediment "
+                "thickness at the start of the step. Set both to 0 to stop rivers laying down "
+                "sediment. Counts from the next step."},
+    SettingHelp{"erosion", "gravel_scale_m", "m",
+                RealRange{0.0, false, max_gravel_scale_m}, processes, "gravel shield",
+                "At this thickness of gravel, 1/e (37 %) of the river's cutting power reaches the "
+                "rock. Below 0.01 m the shield is off.",
+                "A river can keep a thin gravel layer while cutting rock beneath it. The default "
+                "is 1 m, as in published tests. No measured value is known. Below 0.01 m, "
+                "including 0, the river must clear all sediment before cutting rock. At 0.01 m or "
+                "more, \"cut sediment\" must be above 0. Keep \"cut sediment\" at least as high "
+                "as \"cut rock\" or the app may refuse a long step. The shield needs \"a river "
+                "starts at\" above 0 and either \"drop load on rock\" or \"drop load on "
+                "sediment\" above 0. Counts from the next step."},
+    SettingHelp{"erosion", "channel_area_m2", "m^2", non_negative, processes, "a river starts at",
+                "How much land must drain through a dry cell for it to count as a river. At 0, "
+                "rivers, soil creep and landslides act on every dry cell.",
+                "Above 0, rivers cut only river cells. Soil creep and landslides act only on the "
+                "other dry cells, called hillside cells. Material they bring to a river travels "
+                "downstream in the same step. Choose an area of several cells. Below one cell's "
+                "area every dry cell counts as a river. Published values range from 0.01 to 5 km² "
+                "(10,000 to 5 million m²). The default settings for erosion, hillsides and "
+                "landslides were chosen at 0.05 km² (50,000 m²). Counts from the next step."},
     SettingHelp{"valley_floors", "soft_rate_per_yr", "1/yr",
-                RealRange{0.0, false, max_floor_rate_per_yr},
-                "How fast a river wears back valley walls in soft rock or thick sediment, "
-                "widening the floor. Multiply this rate by drainage area in m^2 to get the rock "
-                "moved sideways in m^2 a year per metre of valley. Fits to measured valleys give "
+                RealRange{0.0, false, max_floor_rate_per_yr}, processes, "wear soft walls",
+                "How fast a river widens its valley floor by wearing away soft rock or thick "
+                "sediment in the walls. Set to 0 to switch floors off.",
+                "Multiply this rate by the area draining through the cell in m² to get the rock "
+                "moved sideways in m² a year per metre of valley. Measured valleys give rates of "
                 "1.2e-10 to 3.4e-10. The default of 3.0e-10 was chosen together with the defaults "
-                "for k and k_sediment. Fast downcutting narrows the floor. With one height "
-                "per cell, simulated ground shows floors about two cells wide or wider. 2D shows "
-                "only this ground. With detail on, 3D draws every floor between cells, even "
-                "narrow ones. The probe shows each floor's stored width. "
-                "Only river cells draining at least 1 km^2 qualify. This "
-                "requires channel_area_m2 above 0, erosion on and g or g_sediment above 0. Set "
-                "both rates to 0 to switch floors off. Setting just one to 0 is refused. Used by "
-                "Play and Step; locked while playing."},
+                "for \"cut rock\" and \"cut sediment\". Floors narrow when rivers cut down fast. "
+                "With one height per cell, the ground shows floors about two cells wide or wider. "
+                "In 2D you see only this ground. With \"detail between cells\" on, 3D draws even "
+                "narrow floors. The pinned card shows the stored width. Floors need river cells "
+                "draining at least 1 km², \"a river starts at\" above 0, river erosion on and "
+                "either \"drop load on rock\" or \"drop load on sediment\" above 0. Both wall "
+                "rates must be 0 to switch floors off. In Processes, setting either to 0 sets "
+                "both to 0. The app refuses a settings file with only one at 0. Counts from the "
+                "next step."},
     SettingHelp{"valley_floors", "hard_rate_per_yr", "1/yr",
-                RealRange{0.0, false, max_floor_rate_per_yr},
-                "How fast a river wears back valley walls where hard bedrock ([geology]) has "
-                "little or no sediment cover. The default, 1.2e-10, is the low end of fits to "
-                "measured valleys. Both rates at 0 switch floors off. Just one at 0 is refused. "
-                "Used by Play and Step; locked while playing."},
-    SettingHelp{"valley_floors", "belt_depths", "", RealRange{0.0, true, max_belt_depths},
-                "How wide a floor gets on open ground, where the river does not cut down: "
-                "this many times the depth of the full river, in any rock. A flume "
-                "experiment gives 321, the theory of meanders about 500. It does nothing "
-                "with the two rates at 0. Used by Play and Step; locked while playing."},
+                RealRange{0.0, false, max_floor_rate_per_yr}, processes, "wear hard walls",
+                "How fast a river wears away valley walls of hard rock with little or no "
+                "sediment. Set to 0 to switch floors off.",
+                "The default of 1.2e-10 is the lowest rate found by fitting the formula to "
+                "measured valleys. Both wall rates must be 0 to switch floors off. See \"wear "
+                "soft walls\". Counts from the next step."},
+    SettingHelp{"valley_floors", "belt_depths", "",
+                RealRange{0.0, true, max_belt_depths}, processes, "widest, in river depths",
+                "On open ground, where the river does not cut down, the floor can grow this many "
+                "times as wide as the full river is deep, in any rock.",
+                "A test in an artificial channel gave 321. The theory of river bends gives about "
+                "500. This setting has no effect when \"wear soft walls\" and \"wear hard walls\" "
+                "are both 0. Counts from the next step."},
+    SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr",
+                non_negative, processes, "soil creeps downhill",
+                "How fast soil creeps downhill, which rounds hilltops and fills hollows. 0 "
+                "switches it off.",
+                "Soil moves in proportion to slope. This is called linear diffusion. Values "
+                "around 0.001 to 0.01 are common on slopes with soil in temperate climates. The "
+                "higher default includes small gullies and slides too small for the cells to "
+                "show. Creep leaves sea, outlet and lake cells unchanged. Soil reaching the sea "
+                "builds deltas and soil reaching a lake fills it. With a high value, long step "
+                "and small cells, the app splits the step into shorter parts. This takes longer. "
+                "The app refuses a step needing more than 1000 parts. Counts from the next step."},
+    SettingHelp{"landslides", "sediment_slope", "",
+                RealRange{0.0, false, max_landslide_slope}, processes, "steepest sediment",
+                "The steepest slope sediment can hold. Divide the height difference between "
+                "neighbouring cells by their distance. Set to 0 to stop all landslides.",
+                "Steeper ground slides in the same step. The loose material moves downhill until "
+                "the slope falls below this value. Counts from the next step."},
+    SettingHelp{"landslides", "soft_rock_slope", "",
+                RealRange{0.0, false, max_landslide_slope}, processes, "steepest soft rock",
+                "The steepest slope bare soft rock can hold. If all rock is alike, this applies "
+                "to all rock.",
+                "The app raises any lower value to \"steepest sediment\". A slope measured across "
+                "wide cells is gentler than the steep faces inside them. Counts from the next "
+                "step."},
+    SettingHelp{"landslides", "hard_rock_slope", "",
+                RealRange{0.0, false, max_landslide_slope}, processes, "steepest hard rock",
+                "The steepest slope bare hard rock can hold. Hard rock layers form cliffs if it "
+                "is above \"steepest soft rock\".",
+                "The app raises any lower value to \"steepest sediment\". Counts from the next "
+                "step."},
+    SettingHelp{"delta", "kept_share", "",
+                RealRange{0.0, false, 1.0}, processes, "sediment that stays",
+                "How much sediment stays at a river mouth to build a delta. The rest leaves the "
+                "map like mud carried away by the sea.",
+                "Real coasts keep a quarter to four fifths. Lower values keep the sea open "
+                "longer. At the full share, deltas keep all the sediment they have room for. "
+                "Counts from the next step."},
+    SettingHelp{"delta", "topset_slope", "",
+                RealRange{min_delta_slope, false, max_topset_slope}, processes, "slope of the top",
+                "The slope of a delta's top, rising inland from the new shoreline.",
+                "Sediment from rivers, soil creep and landslides builds a delta around each river "
+                "mouth according to \"sediment that stays\". Sea cells filled above sea level "
+                "become land next step. Sediment placed on an outlet edge leaves the map. So does "
+                "any excess when the delta runs out of sea. Counts from the next step."},
+    SettingHelp{"delta", "foreset_slope", "",
+                RealRange{min_delta_slope, false, max_foreset_slope}, processes,
+                "slope of the front",
+                "The slope of a delta's front, falling from the shoreline to the sea floor.",
+                "A smaller value spreads the same volume wider. Counts from the next step."},
+    SettingHelp{"delta", "roughness", "",
+                RealRange{0.0, false, max_delta_roughness}, processes, "unevenness",
+                "How unevenly sediment settles on deltas. Uneven ground makes rivers wind across "
+                "the new land. Set to 0 for smooth cones.",
+                "Each sea cell gets a fixed shift in height of up to this many times the drop "
+                "across one cell on the delta's top. Counts from the next step."},
+    SettingHelp{"delta", "lake_topset_slope", "",
+                RealRange{0.0, false, max_topset_slope}, processes, "slope in lakes",
+                "Rivers build fans of sediment in lakes much like deltas in the sea. This sets "
+                "the slope on top of each fan. At 0 lakes fill level.",
+                "The front uses \"slope of the front\". Values below 1e-6 fill lakes level too. "
+                "Fans need \"a river starts at\" above 0 and either \"drop load on rock\" or "
+                "\"drop load on sediment\" above 0. Otherwise lakes fill level at any value. "
+                "Counts from the next step."},
 
-    SettingHelp{"hillslope", "diffusivity_m2_per_yr", "m^2/yr", non_negative,
-                "How fast soil creeps downhill: linear diffusion, which rounds hilltops "
-                "and fills hollows. 0 switches it off. On temperate, soil-covered slopes "
-                "values of about 0.001 to 0.01 are common; the default is larger, to stand for "
-                "gullies and small slides that the cells cannot hold. Sea, outlet and lake cells do "
-                "not change by creep; what creeps into the sea joins its deltas, and into "
-                "a lake fills it. A large value with a long "
-                "step and small cells is split into substeps, which take longer, and a "
-                "step needing more than 1000 is refused. Used by Play and Step; locked "
-                "while playing."},
+    SettingHelp{"run", "new map", "", control, new_map, "",
+                "Opens a page to choose the size, land, rock and edges of a new map, with a "
+                "picture of the land it starts with.",
+                "The world on screen stays until you press Create."},
+    SettingHelp{"terrain", "seed", "",
+                IntegerRange{0, std::numeric_limits<std::int64_t>::max()}, new_map, "seed",
+                "Picks the starting land for a new map. The same seed and settings give the same "
+                "land."},
+    SettingHelp{"run", "new seed", "", control, new_map, "",
+                "Picks a random whole number from 1 to 999,999. You get different land with the "
+                "same settings."},
+    SettingHelp{"terrain", "octaves", "", IntegerRange{1, 32}, new_map, "layers of detail",
+                "How many layers of detail shape the land on a new map. Each adds smaller hills "
+                "and hollows than the one before.",
+                "The app skips layers of detail with features less than 2 cells across. It still "
+                "counts them when scaling all heights. The effect is small at a low \"layer "
+                "strength ratio\" and large near 1."},
+    SettingHelp{"run", "cells", "", control, new_map, "detail",
+                "How many cells the longer side of the map has. The map keeps its shape.",
+                "More cells show smaller valleys and take more time and memory."},
+    SettingHelp{"map", "nx", "cells", cells, new_map, "cells west to east",
+                "Cells from west to east. More of them over the same width make the cells "
+                "smaller.",
+                "Increase \"cells south to north\" in the same proportion to keep the same area. "
+                "\"layers of detail\" limits how much finer detail can appear. More cells take "
+                "more time and memory. For a new map."},
+    SettingHelp{"map", "ny", "cells", cells, new_map, "cells south to north",
+                "Cells from south to north. The map is this many cells tall.",
+                "For a new map."},
+    SettingHelp{"boundary", "west", "", edge, new_map, "west edge",
+                "Choose \"water leaves\" to let water out and keep edge cells at their starting "
+                "height. Choose \"closed\" to let nothing cross.",
+                "At least one edge must let water leave. These choices apply to new maps and "
+                "saved worlds whose stored edges cannot be used. Play and Step keep the edges of "
+                "the world on screen. In a config file \"water leaves\" is \"outlet\"."},
+    SettingHelp{"boundary", "east", "", edge, new_map, "east edge",
+                "Choose whether water leaves at the east edge. See \"west edge\"."},
+    SettingHelp{"boundary", "south", "", edge, new_map, "south edge",
+                "Choose whether water leaves at the south edge. See \"west edge\"."},
+    SettingHelp{"boundary", "north", "", edge, new_map, "north edge",
+                "Choose whether water leaves at the north edge. See \"west edge\"."},
+    SettingHelp{"run", "more settings", "", control, new_map, "",
+                "Shows or hides the other settings of a new map. They count either way."},
+    SettingHelp{"run", "default values", "", control, new_map, "",
+                "Sets everything on this page back to its default, the seed too. The settings "
+                "under Processes stay as they are."},
+    SettingHelp{"run", "create", "", control, new_map, "",
+                "Makes a map with these settings and replaces the world on screen.",
+                "The app asks first if the world on screen is unsaved. It keeps the settings "
+                "under Processes."},
+    SettingHelp{"run", "back", "", control, new_map, "",
+                "Closes this page and keeps the world on screen.",
+                "",
+                "Esc"},
+    SettingHelp{"terrain", "relief_m", "m", non_negative, new_map, "height of the land",
+                "The land lies at most this far above or below sea level, and rarely comes near "
+                "it. Set to 0 for flat land.",
+                "With the default settings, heights usually reach about half this value in either "
+                "direction. For a new map."},
+    SettingHelp{"terrain", "base_wavelength_m", "m", positive, new_map, "size of the hills",
+                "How wide the broadest hills and hollows are, those of the first layer of detail.",
+                "Below 2 cells the app skips every layer of detail and the new map is flat."},
+    SettingHelp{"map", "width_m", "m", positive, new_map, "map width",
+                "The map's width from west to east. Divide by \"cells west to east\" to get the "
+                "width of each square cell.",
+                "From south to north the map is as many cells tall as \"cells south to north\" "
+                "says. For a new map."},
+    SettingHelp{"geology", "hard_fraction", "", RealRange{0.0, false, 1.0}, new_map, "hard rock",
+                "The share of rock layers made of hard rock. At 0 all rock is alike and the other "
+                "rock settings have no effect.",
+                "For a new map."},
+    SettingHelp{"uplift", "rate_m_per_yr", "m/yr", non_negative, new_map, "uplift",
+                "How fast the ground rises where uplift is full. Outlet cells stay fixed. This is "
+                "the rate at the start. Change it later on the bar.",
+                "The uplift map sets how much of this rate each cell gets, even at sea. A version "
+                "1 saved world has no uplift rate and uses the starting rate of the previous "
+                "world."},
+    SettingHelp{"climate", "rain_m_per_yr", "m/yr", non_negative, new_map, "rain",
+                "The depth of rain each year, the same everywhere. All of it runs off. This is "
+                "the rain at the start. Change it later on the bar.",
+                "A version 1 saved world has no rain value and uses the starting rain of the "
+                "previous world."},
+    SettingHelp{"terrain", "lacunarity", "", RealRange{1.0, true, {}}, new_map, "layer size ratio",
+                "Divide the size of hills in one layer of detail by this number to get their size "
+                "in the next layer.",
+                "For a new map."},
+    SettingHelp{"terrain", "gain", "", positive_up_to_one, new_map, "layer strength ratio",
+                "Multiply the height added by one layer of detail by this number to get the "
+                "height added by the next. Higher values give rougher land.",
+                "For a new map."},
+    SettingHelp{"geology", "layer_thickness_m", "m", positive, new_map, "rock layer thickness",
+                "Each rock layer this thick can be hard or soft independently. Neighbouring "
+                "layers of the same kind form a thicker band.",
+                "For a new map."},
+    SettingHelp{"geology", "hard_k_factor", "", positive_up_to_one, new_map, "hard rock erodes at",
+                "How fast rivers cut hard rock as a share of \"cut rock\". At 0.1 they cut ten "
+                "times more slowly. At 1 all rock is alike.",
+                "Sediment is not changed. For a new map."},
+    SettingHelp{"geology", "dip_deg", "degrees",
+                RealRange{0.0, false, max_dip_deg}, new_map, "rock layers tilt by",
+                "How steeply the rock layers tilt.",
+                "Level rock layers often leave flat hilltops. Tilted layers form ridges with one "
+                "gentle side. Steep layers form narrow bands. For a new map."},
+    SettingHelp{"geology", "dip_direction_deg", "degrees",
+                RealRange{0.0, false, 360.0}, new_map, "rock layers go down to",
+                "The direction in which rock layers slope downhill. At 0 they slope north and at "
+                "90 they slope east.",
+                "For a new map."},
+    SettingHelp{"geology", "fold_amplitude_m", "m", non_negative, new_map, "height of folds",
+                "How far rock layers bend smoothly up and down in an irregular pattern. At 0 each "
+                "layer stays in a flat plane.",
+                "A bend reaches at most about 0.7 of this. For a new map."},
+    SettingHelp{"geology", "fold_wavelength_m", "m", positive, new_map, "space between folds",
+                "How far apart the folds in the rock are.",
+                "For a new map."},
+    SettingHelp{"uplift", "fade_inland_m", "m", non_negative, new_map, "full uplift inland",
+                "How far inland from the starting coast the ground reaches the full uplift rate.",
+                "The starting coast fixes the uplift map. The share of full uplift is 1 at this "
+                "distance inland and farther. It falls evenly with distance to 0 at \"no uplift "
+                "at sea\" and stays 0 farther out. Sea cells rise by their share, slowly moving "
+                "the coast outwards. With both distances at 0, land gets 1 and sea gets 0. "
+                "Changing \"uplift\" on the bar keeps this map."},
+    SettingHelp{"uplift", "fade_offshore_m", "m", non_negative, new_map, "no uplift at sea",
+                "How far out from the starting coast uplift falls to 0. See \"full uplift "
+                "inland\".",
+                "A saved world keeps its uplift map. Older saved worlds without one keep rising "
+                "as before. Land rises at the full rate while sea and outlet cells stay fixed."},
 
-    SettingHelp{"delta", "topset_slope", "", RealRange{min_delta_slope, false, max_topset_slope},
-                "What rivers, creep and slides bring to the sea is laid down as a delta "
-                "around each mouth, as far as kept_share lets it. This is the slope of its "
-                "top, rising inland from the new shoreline. A sea cell filled above sea "
-                "level is land from the next step. What a delta puts on the cells of an "
-                "outlet edge leaves the map, and so does what it has no sea left for. "
-                "Used by Play and Step; locked while playing."},
-    SettingHelp{"delta", "foreset_slope", "", RealRange{min_delta_slope, false, max_foreset_slope},
-                "Slope of a delta's front, falling from the shoreline to the sea floor. "
-                "A smaller value spreads the same volume wider. Used by Play and Step; "
-                "locked while playing."},
-    SettingHelp{"delta", "roughness", "", RealRange{0.0, false, max_delta_roughness},
-                "How uneven deltas are laid down. Each sea cell gets a fixed height "
-                "offset of up to this many times the top's drop across one cell, so "
-                "rivers on the new land wind instead of running straight. 0 gives smooth "
-                "cones. Used by Play and Step; locked while playing."},
-    SettingHelp{"delta", "kept_share", "", RealRange{0.0, false, 1.0},
-                "The share of what reaches a river mouth that stays there as a delta. The "
-                "rest leaves the map, as the mud that a real sea carries away. Real coasts "
-                "keep a quarter to four fifths. A lower value makes the sea last longer; 1 "
-                "keeps all that the deltas have room for. Used by Play and Step; locked "
-                "while playing."},
-    SettingHelp{"delta", "lake_topset_slope", "", RealRange{0.0, false, max_topset_slope},
-                "Rivers that enter a lake build fans into it, as deltas in the sea. This is "
-                "the slope of their top; the front takes foreset_slope. 0, and anything below "
-                "1e-6, fills lakes level. Only with river cells (channel_area_m2 above 0) and "
-                "g or g_sediment above 0; without them lakes fill level at any value. Used by "
-                "Play and Step; locked while playing."},
-
-    SettingHelp{"landslides", "sediment_slope", "", RealRange{0.0, false, max_landslide_slope},
-                "The steepest slope (height over distance between neighbouring cells) that "
-                "sediment stands at. Steeper ground slides in the same step, and the debris "
-                "runs downhill, settling where it is gentler than this. 0 switches all "
-                "landslides off. Used by Play and Step; locked while playing."},
-    SettingHelp{"landslides", "soft_rock_slope", "", RealRange{0.0, false, max_landslide_slope},
-                "The steepest slope bare soft rock stands at; on uniform rock, all rock. A "
-                "value below sediment_slope counts as sediment_slope. A slope measured over "
-                "wide cells is gentler than the faces within them. Used by Play and Step; "
-                "locked while playing."},
-    SettingHelp{"landslides", "hard_rock_slope", "", RealRange{0.0, false, max_landslide_slope},
-                "The steepest slope bare hard rock stands at ([geology]). Higher than the "
-                "soft rock's, it lets hard layers stand as cliffs. A value below "
-                "sediment_slope counts as sediment_slope. Used by Play and Step; locked "
-                "while playing."},
-
-    SettingHelp{"geology", "layer_thickness_m", "m", positive,
-                "The rock is layered: bins this thick, each hard or not on its own, so that "
-                "several like ones make a thicker layer. Used by Generate."},
-    SettingHelp{"geology", "hard_fraction", "", RealRange{0.0, false, 1.0},
-                "The share of the layers that are hard rock. 0 gives uniform rock, and the "
-                "other settings here then do nothing. Used by Generate."},
-    SettingHelp{"geology", "hard_k_factor", "", positive_up_to_one,
-                "Erodibility of hard rock as a share of [erosion] k: 0.1 erodes ten times "
-                "more slowly, and 1 gives uniform rock. Sediment is not changed. Used by "
-                "Generate."},
-    SettingHelp{"geology", "dip_deg", "degrees", RealRange{0.0, false, max_dip_deg},
-                "How steeply the layers tilt. Level layers tend to leave flat-topped "
-                "heights, tilted ones ridges with one gentle side, steep ones narrow "
-                "bands. Used by Generate."},
-    SettingHelp{"geology", "dip_direction_deg", "degrees", RealRange{0.0, false, 360.0},
-                "The compass direction the layers go down towards: 0 north, 90 east. Used "
-                "by Generate."},
-    SettingHelp{"geology", "fold_amplitude_m", "m", non_negative,
-                "Bends the layers up and down by smooth noise; a bend reaches at most about "
-                "0.7 of this. 0 leaves them flat planes. Used by Generate."},
-    SettingHelp{"geology", "fold_wavelength_m", "m", positive,
-                "The horizontal size of the folds. Used by Generate."},
-
-    SettingHelp{"view", "vertical exaggeration", "times", control,
-                "3D view only: heights are drawn this many times taller. 1 is true scale. "
-                "It changes the picture, not the world."},
-    SettingHelp{"view", "detail", "", control,
-                "3D view only: draw made-up ground between the cells, down to about 1 m. The "
-                "simulation knows one height a cell; hills, rivers, lakes and sediment "
-                "come from it. The shapes smaller than a cell are invented to fit those "
-                "heights, rougher on hard rock and smooth on sediment, and nothing is "
-                "computed from them. Along rivers draining at least 1 km^2, "
-                "the ground between cells forms a flat floor at the simulated river bed, with a "
-                "channel cut into it. Floors take their simulated width up to 10 cells. How the "
-                "floor shifts slowly from side to side around the fixed river line is made up, "
-                "as are the channel's curves and shape, the floor's edge, the walls rising from "
-                "it and the gravel pattern. Shores run where that ground meets the water, at most "
-                "half a cell from the simulation's lake and sea cells. A run makes it anew for "
-                "each picture, so close to the ground its pictures come less often. Off "
-                "draws the cells alone, and gives the fastest run. The probe always reads the "
-                "cells."},
-    SettingHelp{"view", "look", "", control,
-                "3D view only: how wide rivers are drawn. accurate: as wide as rivers of "
-                "their discharge are (7.2 m at 1 m^3/s, growing with its square root; below "
-                "about 1 m^3/s that is an extrapolation), so from afar most fade out. "
-                "scenic: the same close up, up to 10 times wider from afar, and a river "
-                "thinner than a line of 1.5 to 3 pixels is drawn as that line. None is drawn "
-                "wider than 3.6 cells. It changes the picture, not the world."},
-    SettingHelp{"view", "Show sea and lakes", "", control,
-                "2D view: paint sea and lakes. The colour ramp then starts at sea level; "
-                "with water hidden it starts at the lowest ground. The 3D view always "
-                "draws sea and lakes."},
-    SettingHelp{"view", "overlay", "", control,
-                "What is drawn over the ground. The drainage overlays never draw on sea. rivers: where "
-                "it is at least the river threshold; 2D colours those cells, 3D draws "
-                "smoothed lines downstream from them on dry ground, a lake's outflow included, "
-                "wider and darker the more water they carry (see look; widths below about "
-                "1 m^3/s are an extrapolation). log "
-                "drainage area: every cell coloured by the logarithm of its area, from one "
-                "cell to the map's largest; 2D only, 3D then draws no overlay. In 2D, "
-                "shown water hides the overlay on lakes. uplift factor: the world's uplift "
-                "map (what share of the uplift rate each cell rises at), on every cell, sea "
-                "and water included, from 0 (purple) to 1 (yellow); 2D only, and not "
-                "there for a file saved before the map existed. sediment: how "
-                "much loose sediment lies on the bedrock, on every cell, sea and lakes "
-                "included, by the logarithm of the thickness from 1 cm or less (purple) "
-                "to 100 m or more (yellow); 2D only. The 3D view always tints ground "
-                "under sediment towards sand, fully from 1 m. Only 3D shows pale gravel, in "
-                "patches on sediment-covered valley floors, fully from 0.3 m, even with overlays "
-                "off. From afar or with detail off there are no patches, and the tint follows each "
-                "cell's stored floor width, fully from one cell. rock hardness: which cells "
-                "have hard rock (yellow) at the top of the bedrock, whatever lies on it; "
-                "2D only, and not there for uniform rock. It changes as erosion cuts into "
-                "other layers."},
-    SettingHelp{"view", "river threshold", "km^2", control,
-                "The smallest drainage area drawn as a river. The panel shows the "
-                "discharge of that area at the world's rain. It changes the picture, not "
-                "the world."},
-
-    SettingHelp{"run", "max steps per second", "1/s", control,
-                "Limits how fast Play steps, so that changes can be watched. 0 means no "
-                "limit. Step is not held back."},
-    SettingHelp{"run", "Apply uplift", "", control,
-                "Queues the uplift rate_m_per_yr shown in the panel for the world on "
-                "screen. It acts from the next step on. A new map drops a change still "
-                "waiting, and Save does not keep it."},
-    SettingHelp{"run", "Apply rain", "", control,
-                "Queues the rain_m_per_yr shown in the panel for the world on screen. It "
-                "acts from the next step on. A new map drops a change still waiting, and "
-                "Save does not keep it."},
+    SettingHelp{"run", "worlds", "", control, worlds, "",
+                "Shows the name of the saved world on screen or its seed until you save it.",
+                "Click to open Worlds and pause play. You can save, open another world, make a "
+                "new map or export files."},
+    SettingHelp{"run", "save", "", control, worlds, "",
+                "Saves the world on screen with a small picture under this name in out/worlds.",
+                "If the name is taken, the app adds a number. Your existing files are safe.",
+                "Ctrl+S"},
+    SettingHelp{"run", "open", "", control, worlds, "",
+                "Opens a saved world in place of the world on screen. The app asks first if the "
+                "world on screen is unsaved.",
+                "Press Tab to complete a path as you type."},
+    SettingHelp{"run", "export heights", "", control, worlds, "",
+                "Saves the land's heights, the sediment's thickness, two pictures and the world's "
+                "settings in a new folder in out/export.",
+                "You can use these files in other programs."},
+    SettingHelp{"run", "picture", "", control, worlds, "",
+                "Saves a picture of the land as it was last seen, without the controls, in "
+                "out/screenshots.",
+                "",
+                "F12"},
 };
 
-std::string number(double value) {
-    char text[32];
-    std::snprintf(text, sizeof text, "%g", value);
-    return text;
+constexpr std::array keys = {
+    KeyHelp{"Space", "play or pause"},
+    KeyHelp{". (full stop)", "take one step"},
+    KeyHelp{"+ and -", "play faster or slower"},
+    KeyHelp{"V", "switch between 2D and 3D"},
+    KeyHelp{"N", "turn the 3D view north"},
+    KeyHelp{"Home", "show the whole map"},
+    KeyHelp{"Ctrl+S", "save the world"},
+    KeyHelp{"F12", "save a picture without the controls"},
+    KeyHelp{"F1", "open or close the help"},
+    KeyHelp{"F3", "show or hide the numbers"},
+    KeyHelp{"H", "hide or show the controls"},
+    KeyHelp{"Esc", "close one item at a time"},
+    KeyHelp{"2D: drag, wheel", "move, zoom", true},
+    KeyHelp{"3D: drag, right drag, wheel", "turn, move, zoom", true},
+    KeyHelp{"click", "pin a spot and read its values", true},
+};
+
+// The letters, digits and underscores that text begins with.
+std::string_view first_word(std::string_view text) {
+    constexpr std::string_view of_a_key =
+        "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_";
+    return text.substr(0, text.find_first_not_of(of_a_key));
+}
+
+// What follows "[section] " at the start of text and the section, or two empty ones.
+struct AfterSection {
+    std::string_view section;
+    std::string_view rest;
+};
+AfterSection after_section(std::string_view text) {
+    if (!text.starts_with('[')) {
+        return {};
+    }
+    const std::string_view section = first_word(text.substr(1));
+    const std::string_view rest = text.substr(1 + section.size());
+    return section.empty() || !rest.starts_with("] ") ? AfterSection{}
+                                                      : AfterSection{section, rest.substr(2)};
 }
 
 struct Describe {
@@ -331,11 +515,11 @@ struct Describe {
 
     std::string operator()(const RealRange& range) const {
         if (range.hi && !range.above_lo) {
-            return number(range.lo) + " to " + number(*range.hi);
+            return number_text(range.lo) + " to " + number_text(*range.hi);
         }
-        std::string text = (range.above_lo ? "greater than " : "at least ") + number(range.lo);
+        std::string text = (range.above_lo ? "greater than " : "at least ") + number_text(range.lo);
         if (range.hi) {
-            text += ", at most " + number(*range.hi);
+            text += ", at most " + number_text(*range.hi);
         }
         return text;
     }
@@ -356,6 +540,10 @@ std::span<const SettingHelp> settings_help() {
     return table;
 }
 
+std::string config_key(std::string_view section, std::string_view key) {
+    return std::string(section) + "." + std::string(key);
+}
+
 const SettingHelp* find_setting_help(std::string_view section, std::string_view key) {
     for (const SettingHelp& entry : table) {
         if (entry.section == section && entry.key == key) {
@@ -365,8 +553,51 @@ const SettingHelp* find_setting_help(std::string_view section, std::string_view 
     return nullptr;
 }
 
+std::string_view shown_name(const SettingHelp& entry) {
+    return entry.name.empty() ? entry.key : entry.name;
+}
+
 std::string describe(const AllowedValues& allowed) {
     return std::visit(Describe{}, allowed);
+}
+
+std::span<const KeyHelp> key_help() {
+    return keys;
+}
+
+std::string key_help_text() {
+    std::size_t widest = 0;
+    for (const KeyHelp& key : keys) {
+        widest = std::max(widest, key.keys.size());
+    }
+    std::string text;
+    for (const KeyHelp& key : keys) {
+        text += "  " + std::string(key.keys) + std::string(widest - key.keys.size() + 2, ' ') +
+                std::string(key.does) + "\n";
+    }
+    return text;
+}
+
+std::string with_names(std::string_view problem) {
+    std::string named;
+    std::string_view section;  // the last one named in the message so far
+    while (!problem.empty()) {
+        const AfterSection next = after_section(problem);
+        const std::string_view text = next.section.empty() ? problem : next.rest;
+        section = next.section.empty() ? section : next.section;
+        const std::string_view word = first_word(text);
+        const SettingHelp* entry = find_setting_help(section, word);
+        const bool is_key = entry != nullptr && (!next.section.empty() || word.find('_') != std::string_view::npos);
+        if (is_key) {
+            named += shown_name(*entry);
+            problem = text.substr(word.size());
+            continue;
+        }
+        const std::size_t plain = std::max<std::size_t>(first_word(problem).size(), 1);
+        named += problem.substr(0, plain);
+        problem.remove_prefix(plain);
+    }
+    return named;
 }
 
 }  // namespace lm

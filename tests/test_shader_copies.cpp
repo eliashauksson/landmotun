@@ -14,6 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/view3d.hpp"
 #include "io/preview.hpp"
@@ -77,6 +78,19 @@ TEST_CASE("the shaders' colour ramp is the preview's") {
                 CHECK(static_cast<int>(std::lround(stops[stop][channel] * 255.0)) ==
                       static_cast<int>(cpu[3 * stop + channel]));
             }
+        }
+    }
+}
+
+TEST_CASE("the shaders' colour scale is the C++ one") {
+    for (const char* name : {"map.frag", "terrain.frag"}) {
+        INFO(name);
+        const auto stops = vectors(constant_text(shader_text(name), "area_ramp"), "vec3");
+        REQUIRE(stops.size() == lm::area_ramp.size());
+        for (std::size_t stop = 0; stop < stops.size(); ++stop) {
+            INFO("stop " << stop);
+            const auto& expected = lm::area_ramp[stop];
+            CHECK(stops[stop] == std::vector<double>(expected.begin(), expected.end()));
         }
     }
 }

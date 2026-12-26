@@ -223,6 +223,15 @@ int finest_level(const LodView& view, const MapExtent& map) {
     return level;
 }
 
+int chosen_level(const LodView& view, WorldPoint at) {
+    const double distance_m = lod_distance(view, at);
+    int level = view.floor_level;
+    while (level < view.top_level && distance_m >= range_m(view, level)) {
+        ++level;
+    }
+    return level;
+}
+
 double slide(const LodView& view, int level, double distance_m) {
     if (level >= view.top_level) {
         return 0.0;

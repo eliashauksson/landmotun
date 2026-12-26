@@ -109,9 +109,9 @@ struct Picture {
 struct NewMap {
     MapData map;
     World world;  // a copy of map.world, to hand back with adopt
-    std::optional<Config> settings;  // after load: what the panel should show
+    std::optional<Config> settings;  // after load: what the app should show
+    std::optional<std::filesystem::path> path;  // after load: the file
     std::string message;             // the outcome, for the user
-    double seconds = 0.0;            // wall-clock time of making it
 };
 
 struct SimStatus {
@@ -144,7 +144,8 @@ public:
     void adopt(World world);
 
     // Steps until pause. While playing, calling it again changes the settings.
-    // Ignored while busy.
+    // Ignored while busy, and while an error waits for poll: the caller then does not
+    // know yet that the run has stopped, and a change would start it again.
     void play(RunSettings settings);
     // Stops after the step in progress, and drops single steps not yet begun.
     void pause();
@@ -166,7 +167,7 @@ public:
     // Stops the run and makes a new map; see NEW MAPS. Ignored while busy.
     // config must pass check_config.
     void generate(Config config);
-    void load(std::filesystem::path path, Config panel_settings);
+    void load(std::filesystem::path path, Config app_settings);
 
     // Takes whatever the worker has made since the last call.
     SimUpdate poll();

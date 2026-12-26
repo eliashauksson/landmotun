@@ -4,10 +4,11 @@
 #include <filesystem>
 #include <system_error>
 
-#include <imgui_internal.h>  // BringWindowToDisplayFront
+#include <imgui.h>
 #include <imgui_stdlib.h>
 
 #include "io/path_complete.hpp"
+#include "places.hpp"
 
 namespace {
 
@@ -40,28 +41,14 @@ int edit_path(ImGuiInputTextCallbackData* data) {
     return 0;
 }
 
-// The matches, at bottom, or over top where the window has no room under bottom. In a window of their own, so that the
-// buttons below do not move away from the pointer as the list goes.
-void match_list(std::string& path, PathField& field, float left, float top, float bottom,
+// The matches, on top of the field, which stands at the window's lower edge.
+void match_list(Places& places, std::string& path, PathField& field, ImVec2 field_corner,
                 float width) {
     const std::size_t shown = std::min(field.matches.size(), listed_entries);
-    // The entries, "and n more" and "Tab completes".
-    const std::size_t lines = shown + (shown < field.matches.size() ? 2 : 1);
-    const float height = static_cast<float>(lines) * ImGui::GetTextLineHeightWithSpacing() +
-                         2.0f * ImGui::GetStyle().WindowPadding.y;
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    const bool over = bottom + height > viewport->WorkPos.y + viewport->WorkSize.y;
-    ImGui::SetNextWindowPos(ImVec2(left, over ? top : bottom), ImGuiCond_Always,
-                            ImVec2(0.0f, over ? 1.0f : 0.0f));
+    ImGui::SetNextWindowPos(field_corner, ImGuiCond_Always, ImVec2(0.0f, 1.0f));
     ImGui::SetNextWindowSizeConstraints(ImVec2(width, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
-    constexpr ImGuiWindowFlags flags =
-        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-        ImGuiWindowFlags_NoFocusOnAppearing;
     std::optional<std::string> clicked;
-    if (ImGui::Begin("##path matches", nullptr, flags)) {
-        // Without focus it could stay behind the panel.
-        ImGui::BringWindowToDisplayFront(ImGui::GetCurrentWindow());
+    if (ImGui::Begin("##path matches", nullptr, fixed_window)) {
         field.list_hovered =
             ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
         const std::size_t folder = path.rfind('/') + 1;  // 0 without one
@@ -70,18 +57,16 @@ void match_list(std::string& path, PathField& field, float left, float top, floa
             if (ImGui::Selectable("##match")) {
                 clicked = field.matches[k];
             }
-            const ImVec2 low = ImGui::GetItemRectMin();
-            const ImVec2 high = ImGui::GetItemRectMax();
-            field.entry_centres.emplace_back(0.5f * (low.x + high.x), 0.5f * (low.y + high.y));
+            mark(places, ("worlds/match/" + std::to_string(k)).c_str());
             // Not the label: "##" in a file's name would hide the rest of it.
             ImGui::SameLine(0.0f, 0.0f);
             ImGui::TextUnformatted(field.matches[k].c_str() + folder);
             ImGui::PopID();
         }
         if (shown < field.matches.size()) {
-            ImGui::TextDisabled("and %zu more", field.matches.size() - shown);
+            ImGui::TextDisabled("and %zu more.", field.matches.size() - shown);
         }
-        ImGui::TextDisabled("Tab completes");
+        ImGui::TextDisabled("Press Tab to complete the path.");
     }
     ImGui::End();
     if (clicked) {
@@ -99,43 +84,43 @@ void replace_path(std::string& path, std::string next, PathField& field) {
     field.list_hovered = false;
 }
 
-void path_field(const char* label, std::string& path, PathField& field) {
+bool path_field(Places& places, std::string& path, PathField& field) {
     if (field.refocus) {
         ImGui::SetKeyboardFocusHere();
         field.refocus = false;
         field.cursor_to_end = true;
     }
     ImGui::PushID(field.widget);
-    ImGui::InputText(label, &path,
-                     ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackAlways,
-                     edit_path, &field);
+    ImGui::InputTextWithHint("##path", "path of a saved world", &path,
+                             ImGuiInputTextFlags_CallbackCompletion |
+                                 ImGuiInputTextFlags_CallbackAlways,
+                             edit_path, &field);
     ImGui::PopID();
-    const ImVec2 low = ImGui::GetItemRectMin();
+    mark(places, "worlds/path");
+    const ImVec2 corner = ImGui::GetItemRectMin();
     const float width = ImGui::CalcItemWidth();
-    const float bottom = ImGui::GetItemRectMax().y;
-    field.centre = ImVec2(low.x + 0.5f * width, 0.5f * (low.y + bottom));
 
     if (ImGui::IsItemActivated()) {
         field.listed.reset();  // the folder may have changed since
     }
     // Open while typing and while the pointer is on it, to be clicked; Escape and
     // Enter close it even then.
-    const bool dismissed = ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Escape) ||
-                                                          ImGui::IsKeyPressed(ImGuiKey_Enter) ||
-                                                          ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
-    // Not for a field scrolled out of the panel: the list would float on the map.
-    const bool open = !dismissed && ImGui::IsItemVisible() &&
+    const bool entered = ImGui::IsItemDeactivated() && (ImGui::IsKeyPressed(ImGuiKey_Enter) ||
+                                                        ImGui::IsKeyPressed(ImGuiKey_KeypadEnter));
+    const bool dismissed =
+        entered || (ImGui::IsItemDeactivated() && ImGui::IsKeyPressed(ImGuiKey_Escape));
+    const bool open = !dismissed &&
                       (ImGui::IsItemActive() || field.list_hovered || field.cursor_to_end);
     field.list_hovered = false;  // match_list says again
-    field.entry_centres.clear();
     if (!open) {
-        return;
+        return entered;
     }
     find_matches(field, path);
     // Nothing to offer if the text is already the only match.
     if (!field.matches.empty() && (field.matches.size() > 1 || field.matches.front() != path)) {
-        match_list(path, field, low.x, low.y, bottom + ImGui::GetFrameHeightWithSpacing(), width);
+        match_list(places, path, field, corner, width);
     }
+    return false;
 }
 
 void SDLCALL file_dialog_done(void* userdata, const char* const* filelist, int /*filter*/) {
@@ -161,7 +146,7 @@ void open_snapshot_dialog(const std::shared_ptr<PickedFile>& picked, const std::
     const std::string start =
         fs::is_directory(folder, error) ? (folder / "").string() : std::string();
     // SDL reads the filters until the callback.
-    static const SDL_DialogFileFilter filters[] = {{"Landmotun snapshot", "lmsnap"}};
+    static const SDL_DialogFileFilter filters[] = {{"Saved worlds", "lmsnap"}};
     SDL_ShowOpenFileDialog(file_dialog_done, new std::shared_ptr<PickedFile>(picked),
                            SDL_GL_GetCurrentWindow(), filters, 1,
                            start.empty() ? nullptr : start.c_str(), false);

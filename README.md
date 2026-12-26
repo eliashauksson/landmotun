@@ -46,16 +46,16 @@ cmake --build --preset release
 
 ## Quick start
 
-Run these examples from the project root. For a first look, start the app, press **Play**, then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default.
+Run these examples from the project root. For a first look, start the app, press **Play** in the bar at the bottom (or `Space`), then press `V` to see the valleys in 3D. **Pause** stops the run and **Step** advances it by one time step, 1000 years by default. The button at the top right with the world’s name opens your worlds, and the [first tile](#making-a-new-map) there makes a landscape of your own.
 
 ```sh
 build/release/bin/landmotun
 ```
 
-To reach the age shown above in one run, simulate without a window, then start the app and press **Load**. The snapshot is already at the default path.
+To reach the age shown above in one run, simulate without a window and save into the app’s folder. Then start the app, click the world’s name at the top right and choose the tile of the saved world.
 
 ```sh
-build/release/bin/lmcli run configs/default.toml --years 500000 --save out/world.lmsnap
+build/release/bin/lmcli run configs/default.toml --years 500000 --save out/worlds/seed-1-500kyr.lmsnap
 build/release/bin/landmotun
 ```
 
@@ -73,6 +73,114 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 
 ## Using the app
 
+![3D landscape with Step, Play, the time, pace, step size, uplift and rain in a bar at the bottom; at the right the buttons Processes, the world (“seed 1, not saved” or its name) and Help, and below them a compass, 2D and 3D, and whole map; in the lower right corner the button “heights 2x, rivers wider”; and at the top left the ground colour button and its legend; on the land a red pin, and beside it the card with the values of that spot](docs/images/app-3d.jpg)
+
+- **At the bottom:** Step, Play, the time, the pace, the step size, and the uplift and rain.
+- **At the top right:** Processes, the world's name (which opens Worlds) and Help. Below them are the compass, 2D and 3D, and the whole map.
+- **At the lower right:** what is not to scale in 3D.
+- **At the top left:** the colour of the ground and its legend.
+
+### Controls
+
+| Input | Action |
+|---|---|
+| `Space` | play or pause |
+| `.` (full stop) | take one step |
+| `+` and `-` | play faster or slower |
+| `V` | switch between 2D and 3D |
+| `N` | turn the 3D view north |
+| `Home` | show the whole map |
+| `Ctrl+S` | save the world |
+| `F12` | save a picture without the controls |
+| `F1` | open or close the help |
+| `F3` | show or hide the numbers |
+| `H` | hide or show the controls |
+| `Esc` | close one item at a time |
+| 2D: drag, wheel | move, zoom |
+| 3D: drag, right drag, wheel | turn, move, zoom |
+| click | pin a spot and read its values |
+
+- `Space` works even when a button has the keyboard's focus. `Enter` presses that button.
+- `+` and `-` move by one place in the pace list.
+- `V` keeps the place and its size. `N` keeps place, height and distance. In 3D, `Home` also turns north up.
+- `Ctrl+S` saves in `out/worlds/` under a new name, `F12` in `out/screenshots/`.
+- `F1` brings hidden controls back.
+- `F3` shows technical numbers at the left, such as drawing speed and step times.
+- `H` leaves scale warnings and problems visible.
+- `Esc` closes an open list first, then the message, the card, an open panel, the question about an unsaved world and finally the New map or Worlds page.
+- The wheel zooms to the mouse, in 2D up to 256 pixels per cell.
+
+While typing in a field, you can still use four shortcuts: `F1`, `F3`, `F12` and `Ctrl+S`. On every keyboard layout, the full stop, `+` and `-` follow the character you type, including `+` and `-` on the number pad.
+
+### Playing
+
+The bar has two lists, and you can change both during play. **Pace** sets how many years pass on the map in a second, 5,000 at first. Below the time you'll see the actual pace if the computer falls behind or you choose “as fast as it can”.
+
+**Step size** sets the years per step, starting with the next step. At the same pace, longer steps need fewer calculations. Slower computers can get further, but rivers lose accuracy.
+
+Success messages above the bar disappear after 4 seconds. Problems stay until you press × or `Esc`. If the app refuses a step, it pauses play and suggests a fix.
+
+### Looking around
+
+Drag to move in 2D or turn in 3D. Drag with the right button to move in 3D. The camera rises to stay above ground. Light and haze show depth.
+
+The button at the lower right opens **3D look**. Keep heights at 2× or choose **true scale** for 1×. **Detail between cells** starts on. Near the camera it adds invented ground with points 1 m apart or less. The same world and seed give the same detail. Press `F3` to see how fine it is now. Switch it off to see only the cells.
+
+For **River width**, choose **true** for estimated widths or keep **wider from afar** to see distant streams. Rivers widen and darken as streams join. Picture names mark wider rivers with `-scenic` and doubled heights with `-ve2.0`. The [minimum line width for distant rivers](#river-widths-and-channels) has no separate warning.
+
+Click the land to pin a card. It says how high the ground is, what it is made of and how much water passes, and it stays up to date during play. The values are those of the cell, without the detail that 3D adds between cells. When a hill hides the spot, only the pin's white ring shows. **copy exact values** copies every value of the cell to the clipboard with all digits.
+
+### Ground colours
+
+These views show the same world at 500 000 years. The button at the top left chooses what colours the ground, in 2D and in 3D, and the legend beside it gives the values. The same list has boxes for **Rivers** and for **Sea and lakes**. What you cannot choose is grey and says why. A world may lack a colour, **Drainage area** already shows the rivers in yellow, and 3D always shows sea and lakes.
+
+| Rivers | Drainage area |
+|---|---|
+| ![Blue rivers over ground colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
+| Blue lines mark rivers draining at least 1 km². | Purple marks one cell (0.01 km²), yellow the largest rivers (340 km²). |
+| **Uplift** | **Sediment** |
+| ![Uplift fading from yellow inland to purple offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
+| Yellow is the full uplift of 1 mm a year, purple zero. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
+| **Rock hardness** | **In 3D** |
+| ![Folded bands of hard and soft rock](docs/images/overlay-hardness.jpg) | ![3D landscape coloured by sediment with rivers and the sea over it](docs/images/overlay-3d.jpg) |
+| Yellow marks hard rock and purple soft rock at the top of the bedrock, even under sediment or water. | The same colours for sediment, with rivers and the sea over them. |
+
+### Making a new map
+
+![Settings appear on the left. On the right, coloured land and sea have a button on each edge. Back and Create are at the bottom right.](docs/images/new-map.jpg)
+
+Click the first tile in **Worlds** to start with your world's settings. Each change updates the preview. It uses the map's formula on up to 200 × 200 of its cells, and shows the land before rivers cut into it, without the hard rock. Use the edge buttons to choose where water leaves. Keep one or more edges open. Fix any red borders before creating the map.
+
+Open **more settings** for exact cell counts, rock layers, folds and how uplift fades across the coast. You can set rock layers and the fade only here. **default values** restores this page from `configs/default.toml`. Neither that nor **Create** changes the values under **Processes**.
+
+**Back**, × or `Esc` keeps your world. **Create** replaces it and asks first if it isn't saved. The same settings and seed give the same world as `lmcli generate`.
+
+### Changing a world
+
+**Play** and **Step** check the settings against the world on screen. Changing the step size or **Processes** during play preserves the other settings you started play with.
+
+New map sets the starting uplift and rain. The button at the right end of the bar shows both values and opens **Uplift and rain**. Release a slider, press `Enter` or leave a number field to apply a change from the next step, even during play. Until then the new value appears in yellow beside the old one. The uplift map stays fixed.
+
+**Processes** changes rivers, valley floors, hillsides, landslides and deltas from the next step. Each group has one main slider. Buttons like “7 more” reveal the rest. Yellow marks values that differ from `configs/default.toml`. Use **reset** or **all defaults** to bring those back. Invalid entries stay outlined in red with a reason, and the world keeps the previous value. A saved world keeps the settings of its last step and omits pending changes.
+
+### Your worlds
+
+![The page Worlds: a name field and Save at the top, then tiles with pictures of saved worlds, the first one “New map...”; at the bottom Picture, Export heights, a path field, Open and Browse...](docs/images/worlds.jpg)
+
+Opening **Worlds** pauses play. **Save** stores your world and a small picture in `out/worlds/`. You can edit the suggested name, made from the seed and the age, such as `seed-1-400kyr`. If a name is taken, the app adds `-2` or a higher number, so a save never replaces a file. `Ctrl+S` saves without opening the page.
+
+Click a tile to open a world. The newest save comes first. Worlds that you opened from other folders since the app started come last. Grey tiles have no picture (as with `lmcli` saves) or mark unreadable files. You cannot click tiles for unreadable files. Hover to see why. Before it replaces an unsaved world, the app asks: **Save first**, **Don't save** or **Cancel**. Closing the app skips this question.
+
+For a file from elsewhere, such as an older save at `out/world.lmsnap`, type its path below the tiles and press `Enter` or **Open**. Relative paths start where you launched the app. The app takes `~` literally. Click a matching folder or `.lmsnap` file as you type, or press `Tab` to complete the shared part. Listing huge folders or stalled network drives can freeze the app. **Browse...** opens the file you pick in the desktop dialog and requires an XDG desktop portal or `zenity`.
+
+**Export heights** writes the same files as `lmcli generate` in a new folder under `out/export/`, named like the save. If there is sediment, it adds the thickness in `sediment.pgm` with `sediment.toml`. **Picture** works like `F12`.
+
+### Help
+
+`F1` or **Help** opens the help beside the land. Keys and mouse come first. Click Running, Looking, Processes, A new map or Worlds to see every control and setting by topic. You can search names, explanations and config keys like `erosion.k`. Each entry gives the name on screen, the unit, the allowed values and an explanation, and for a setting its config key. Hover over a control for a short explanation and any shortcut.
+
+### Start options
+
 ```text
 landmotun [--config <file>] [--play] [--check-shading] [--smoke]
           [--frame-times] [--allow-software-renderer] [--help]
@@ -80,61 +188,13 @@ landmotun [--config <file>] [--play] [--check-shading] [--smoke]
 
 | Option | Effect |
 |---|---|
-| `--config <file>` | Start from this terrain config. The default is `configs/default.toml`. |
-| `--play` | Start the simulation immediately. |
+| `--config <file>` | Start from this map config. The default is `configs/default.toml`. |
+| `--play` | Start playing immediately. |
 | `--allow-software-renderer` | Allow OpenGL rendering on the CPU. |
 | `--check-shading` | Compare offscreen map and 3D shader images with CPU references, allowing a difference of 1 per colour channel on a 0–255 scale. Exit with status 1 on failure. |
 | `--smoke` | Exercise the app in its window and exit. Incompatible with `--play`, `--check-shading` and `--frame-times`. |
 | `--frame-times` | Measure 3D drawing and playback from fixed cameras and exit. See [Development](#development) for both performance and smoke checks. |
 | `--help` | Print usage and exit. |
-
-### Screenshots
-
-![3D landscape with view, river and run controls, probe and settings in the left panel](docs/images/app-3d.jpg)
-
-### Controls
-
-| Input | Action |
-|---|---|
-| `V` | Switch between 2D and 3D |
-| `Home` | Fit the map to the window |
-| `F12` | Save the view without the panel in `out/screenshots/` |
-| `F1` | Toggle settings help. Hover over `(?)` for individual settings. |
-| 2D drag, wheel, hover | Pan, zoom up to 256 pixels per cell, probe a cell |
-| 3D drag, right-drag, wheel | Orbit, pan, zoom as close as 50 m |
-
-`V`, `Home` and `F12` are inactive while a text field takes input. `F1` still works.
-
-The app lifts the 3D camera to keep it above ground. Lighting and haze help show depth. Set **vertical exaggeration** to 1× for true scale or leave it at 2×. **Detail between cells** starts on. It adds an invented surface near the camera, reproducible from the world and seed, with points down to 1 m apart or less. The line above the switch shows the current spacing. Turn it off to see just the simulation grid.
-
-Under **look**, choose **accurate** for estimated river widths or **scenic** (the default) to see distant streams. Rivers grow wider and darker as tributaries join. The lower right corner flags scenic rivers and exaggerated heights. Screenshot names record them too (`-scenic`, `-ve2.0`). The [minimum scenic line width](#river-widths-and-channels) has no separate warning.
-
-### Overlays
-
-These 2D views show the same world at 500 000 years. Choose a layer under **overlay**. **Show sea and lakes** toggles water in 2D. In 3D, water stays on and only the **rivers** overlay carries over. Hover on the 2D map to read bedrock elevation, sediment thickness, uplift factor and rate, rock type and its multiplier on `k`, and valley floor width.
-
-| Rivers | Log drainage area |
-|---|---|
-| ![Blue rivers over terrain colours](docs/images/map-eroded.jpg) | ![Yellow drainage branches on purple ground](docs/images/drainage-area.jpg) |
-| Blue lines mark rivers draining at least 1 km². | Purple marks one cell, yellow the largest rivers. |
-| **Uplift factor** | **Sediment** |
-| ![Uplift fading from yellow inland to purple offshore](docs/images/overlay-uplift.jpg) | ![Sediment concentrated on plains and valley floors](docs/images/overlay-sediment.jpg) |
-| Yellow is full uplift, purple zero. The fade crosses the original coast. | Logarithmic scale from 1 cm or less (purple) to 100 m or more (yellow). |
-| **Rock hardness** | |
-| ![Folded bands of hard and soft rock](docs/images/overlay-hardness.jpg) | |
-| Yellow marks hard rock and purple soft rock at the top of the bedrock, even under sediment or water. | |
-
-### Changing a world
-
-- **Generate** makes a new map from the panel. Geology and the two uplift fade distances only shape a new world.
-- **Play** and **Step** validate the settings using the current world's grid and boundaries. Invalid values elsewhere can block a run even in a section used only for generation.
-- To change an existing world's rates, edit the fields and press **Apply uplift** or **Apply rain**. Each queues a change for the next step, even during playback. The uplift map stays fixed.
-
-### Files
-
-**Save** and **Load** use the **snapshot** field. Relative paths start in the launch directory and `~` stays literal. Type to list matching folders and `.lmsnap` files. `Tab` completes the common prefix, or click a match. Listing a huge directory or a stalled network mount can freeze the app. **Browse...** loads the file you pick in the desktop dialog, which needs an XDG desktop portal or `zenity`.
-
-**Export** writes the same files as `lmcli generate` to the export folder (initially `out/export`). If sediment is present, it also writes its thickness to `sediment.pgm` with `sediment.toml`. The heightmap is now `ground.pgm`. Any older `bedrock.pgm` in the folder stays untouched.
 
 ## Using the command line
 
@@ -239,7 +299,7 @@ Copy the annotated [default TOML file](configs/default.toml) and edit it. Every 
 
 In `[erosion]`, `k` and `g` control how easily bedrock erodes and how much rivers deposit on land (Yuan et al. 2019). Sediment has its own `k_sediment` and `g_sediment`. Its default erodibility is 2.5 times the soft rock value. Both deposition coefficients default to 1.
 
-With erosion active and `channel_area_m2` positive, dry cells outside the outlets become river cells when their drainage area reaches that threshold. Only rivers cut there. Creep and landslides shape the remaining hillsides. Set the threshold to 0 to let all three processes act on the same dry cells. The app's **river threshold** only controls which rivers you see.
+With erosion active and `channel_area_m2` positive, dry cells outside the outlets become river cells when their drainage area reaches that threshold. Only rivers cut there. Creep and landslides shape the remaining hillsides. Set the threshold to 0 to let all three processes act on the same dry cells. The slider under **Rivers** in the app only controls which rivers you see.
 
 For rivers to deposit material from hillsides as well as material they erode themselves, use **a positive river threshold, at least one positive erodibility and at least one positive deposition coefficient**. These are also prerequisites for all three options below.
 
@@ -253,7 +313,7 @@ For rivers to deposit material from hillsides as well as material they erode the
 
 ## Accuracy and limits
 
-For heights and sediment, read the cell probe or snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. With **Detail between cells** on, 3D shows every stored floor, even those narrower than a cell. In 2D you see only cells. In the default world (seed 1, 500 000 years), about nine in ten floors along rivers draining at least 10 km² are narrower than one 100 m cell. Zooming in adds visual detail without increasing simulation resolution.
+For heights and sediment, read the pinned card or the snapshot. For valley width, check whether you're measuring the ground or reading the stored width. A narrow floor can exist in the model before it changes a single neighbouring height. With **Detail between cells** on, 3D shows every stored floor, even those narrower than a cell. In 2D you see only cells. In the default world (seed 1, 500 000 years), about nine in ten floors along rivers draining at least 10 km² are narrower than one 100 m cell. Zooming in adds visual detail without increasing simulation resolution.
 
 ### Choosing a cell size and time step
 
@@ -333,9 +393,9 @@ Flat river mouths can show ragged coasts, small square-cornered islands and even
 
 Estimated width in metres is `7.2 × √Q` for mean discharge `Q` in m³/s. [Real widths](docs/research/s46e-river-width.md) scatter by about a factor of 2 around this law. Below about 1 m³/s, which includes most rivers here, the estimate is an extrapolation.
 
-- **Accurate** tints a pixel in proportion to the fraction covered by a narrow stream. Most streams fade out at a distance.
-- **Scenic** uses the same width factor close up and up to 10× at a distance. It gives thin rivers a symbolic line of 1.5 to 3 pixels until the view exceeds 1.2 cells per pixel. Farther out even that line shrinks and can break up.
-- Both cap width at 3.6 cells (360 m for 100 m cells, reached in scenic at full enlargement from 25 m³/s). Width changes in steps between cells. The renderer paints water directly onto the terrain. The line has no water surface or depth of its own. A broad line can cover valley sides at their foot and obscure smaller rivers.
+- With **true**, a pixel is tinted in proportion to the fraction that a narrow stream covers. Most streams fade out at a distance.
+- With **wider from afar** (`scenic` in screenshot names), rivers have the same width close up and up to 10 times as much at a distance. Thin rivers get a symbolic line of 1.5 to 3 pixels until the view exceeds 1.2 cells per pixel. Farther out even that line shrinks and can break up.
+- Both cap width at 3.6 cells (360 m for 100 m cells, reached with **wider from afar** at full enlargement from 25 m³/s). Width changes in steps between cells. The renderer paints water directly onto the terrain. The line has no water surface or depth of its own. A broad line can cover valley sides at their foot and obscure smaller rivers.
 
 With detail on, nearby rivers draining at least 1 km² get channels along smoothed lines on dry ground. Discharge determines width and depth. The flat valley floor beside each channel matches the simulated bed height and stored floor width. Valley sides rise within 0.3 to 1 cell of its edge, farther out beside wide floors. Pale gravel patches appear where sediment occurs, fullest at 0.3 m or more.
 
@@ -345,12 +405,12 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 
 ![A river winds from side to side on a pale gravel floor about 125 m wide in a green valley.](docs/images/valley-floor.jpg)
 
-*The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with accurate river widths.*
+*The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with true river widths.*
 
 ### Older snapshots
 
 - The world retains its original rock layers. Snapshots predating layers have uniform rock. The app restores saved erosion and creep settings from a usable stored config.
-- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes uplift and rain from the panel and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
+- Without a saved uplift map, all cells outside base level rise at the full rate. Sea and dry outlet cells stay fixed under uplift. If both rates are missing, the app takes the uplift and rain that the world open before it began with, and `lmcli` uses the config. A snapshot missing just one rate is rejected. Missing detail seeds default to 0.
 - Before the sea began exporting a share, river mouths near the edge could develop towers kilometres high or rows of sand mounds. New steps avoid creating these, but creep and slides need time to lower existing mounds.
 
 ### Memory and disk
@@ -364,7 +424,7 @@ The app’s figures at 4096² are for today’s default on an evolved world. Its
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
 
-- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their 2D-only overlays each take 4 bytes per cell on the GPU. Each playback picture uploads the uplift map again and recalculates surface hardness.
+- Uplift and rock layers each add 8 bytes per cell to every world copy and snapshot. Their colours each take 4 bytes per cell on the GPU. Each playback picture uploads the uplift map again and recalculates surface hardness.
 - Landslides need another 8 bytes per cell during a step. At 4096², `lmcli` took about 10 % longer and peaked about 0.7 GiB higher with slides. Their effect on app memory hasn't been measured.
 - Deposition needs another 8 bytes per cell during erosion. Starting from a 200 000-year-old 4096² world, the [S53 run](docs/studies/s53-load.md) with both deposition coefficients set to 1 took about 11 % longer per step and `lmcli` peaked at 3.4 GiB instead of 3.2 GiB.
 - At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots after stepping (268 MB at 4096²). `generate` snapshots omit both floor fields. `lmcli run` then peaked near 3.6 GiB.
@@ -387,7 +447,7 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 
 The 512² rows are from before S57.
 
-At 4096² the step and water calculations dominate. Drawing alone with detail on (Intel Iris Xe, 1920 × 1200 pixels, on mains), an evolved 4096² world missed 60 frames per second in six of eight measured cameras in scenic mode (21 to 33 ms) and in five in accurate mode (20 to 25 ms). At 2048² only one camera missed it (27 and 17 ms).
+At 4096² the step and water calculations dominate. Drawing alone with detail on (Intel Iris Xe, 1920 × 1200 pixels, on mains), an evolved 4096² world missed 60 frames per second in six of eight measured cameras with rivers wider from afar (21 to 33 ms) and in five with true widths (20 to 25 ms). At 2048² only one camera missed it (27 and 17 ms).
 
 For the process definitions read the model cards on [terrain noise](docs/models/terrain-noise.md), [flow routing](docs/models/flow-routing.md), [landscape evolution](docs/models/stream-power.md), [sediment](docs/models/sediment.md) and [valley floors](docs/models/valley-floors.md).
 
@@ -403,9 +463,9 @@ ctest --preset debug
 
 ### Check the app
 
-**The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing input, the panel or the worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
+**The smoke check deletes and recreates `out/smoke/` before writing its files.** Run `build/release/bin/landmotun --smoke` after changing the app's controls, input or worker thread. It needs a real window and GPU, so it runs separately from CTest. Keep the pointer outside the window. Interference causes a reported failure. The app prints one line per check and exits with status 1 naming any failing check.
 
-The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `V`, `F1`, `F12`, `Home`, wheel events and both left and right drags through SDL's event queue. It calls panel actions directly without clicking the buttons. It checks behaviour and agreement with view functions, leaving visual judgement to you.
+The script generates a small world, plays, pauses, steps, saves, reloads, compares worlds bit for bit and exports. It completes paths with `Tab` and a list click and simulates a file selection without opening the dialog. It sends `Ctrl+S`, `V`, `F1`, `F3`, `F12`, `Home`, `Space`, `.`, `+`, `-`, `H`, `Esc`, wheel events and both left and right drags through SDL's event queue. It clicks the land, clicks the bar’s buttons and lists, clicks and types in the panels on the right, opens the New map page, types and clicks there to make a map, and opens **Worlds**, saves, opens a world and answers the question there. It searches the help. It checks behaviour and agreement with view functions, leaving visual judgement to you.
 
 On KDE Plasma 6 with `gdbus`, `tools/python/run_beside.py` opens the app on the terminal's workspace even when you're viewing another workspace. The app stays below all other windows until closed. The previously focused window always regains keyboard focus. To watch the check, start the app without the wrapper.
 
@@ -436,7 +496,7 @@ tools/.venv/bin/python tools/python/speed_compare.py bits --old out/speed2/main/
 Plot the bedrock from the quick start snapshot.
 
 ```sh
-tools/.venv/bin/python tools/python/inspect_snapshot.py out/world.lmsnap --plot out/bedrock.png
+tools/.venv/bin/python tools/python/inspect_snapshot.py out/worlds/seed-1-500kyr.lmsnap --plot out/bedrock.png
 ```
 
 These release-build commands run the [sediment, real-land and river comparisons](docs/studies/s43-study.md) starting from today’s defaults, with `study_sediment.py` testing `g` and `g_sediment` together at 0 and 1. At 0, today’s `k` and `k_sediment` apply without gravel cover, lake fans or valley floors, matching neither the current nor the previous default. Historical results reflect the settings and code at the time. The first command runs many long simulations. The last two download elevation tiles under `out/`.

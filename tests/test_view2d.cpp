@@ -37,6 +37,9 @@ TEST_CASE("pixels have the same size along both axes, with y up") {
     const lm::WorldPoint upper_right = lm::pixel_to_world(view, viewport, 300.0, 200.0);
     CHECK(upper_right.x == 10.0 + 600.0);
     CHECK(upper_right.y == 20.0 + 400.0);
+
+    // 100 m east of the middle and 40 m north of it, at 4 m a pixel.
+    CHECK(lm::world_to_pixel(view, viewport, {110.0, 60.0}) == lm::vec2{175.0, 110.0});
 }
 
 TEST_CASE("at one pixel per cell, pixel (k, l) shows cell (k, l)") {

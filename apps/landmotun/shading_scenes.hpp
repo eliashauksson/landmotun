@@ -26,6 +26,9 @@
 // - "tiles missing", frames drawn before all tiles are made: a vertex beside a coarser patch,
 //   or one that touches it with its corner alone, not forced; level -1's forced parent taken
 //   from the tile.
+// - The coloured scenes: the whole light on a coloured ground, whole cells in place of the
+//   interpolated ones, the tints mixed in, rivers over the drainage area, an edge of hard rock
+//   twice or half as wide.
 // - "finer ground, filled", the first frame after a filled cache is adopted: a tile copied to
 //   another's slot.
 #pragma once
@@ -35,6 +38,7 @@
 #include <optional>
 #include <vector>
 
+#include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
@@ -74,6 +78,15 @@ enum class Branch : std::size_t {
     held_corner,   // either, with a corner that only a patch diagonally beside holds
     fine_water_beyond,  // water of a patch below level 0 where the cells' mesh is dry
     fine_land_beyond,   // the reverse
+    on_area,       // ground coloured by the drainage area (these four)
+    on_uplift,
+    on_sediment,
+    on_hardness,
+    hard_edge,     // hard rock covers part of the pixel
+    sea_cell_land,  // land of a sea cell, natural under the drainage area
+    river_on_dark,  // a river over a low value of the uplift or the sediment
+    river_on_light,  // over a high one
+    river_on_rock,  // over the rock's hardness
     count
 };
 
@@ -100,11 +113,14 @@ struct Scene {
     lm::DepressionFill fill;
     lm::Field2D<double> area_m2;
     lm::Field2D<std::uint32_t> receiver;
+    lm::Field2D<double> uplift_factor;  // empty if the scene has none
+    lm::Field2D<double> k_factor;       // of its rock; empty if that is uniform
     // With this ground and sediment, if the view shows ground finer than the cells.
     std::optional<lm::World> world;
     // With the fill, areas and receivers above, if that ground has channels and floors too.
     std::optional<lm::GroundWater> water;
-    bool rivers = false;     // whether the river overlay is on
+    bool rivers = false;     // whether rivers are shown
+    lm::GroundColour ground = lm::GroundColour::natural;
     SceneTiles tiles = SceneTiles::settled;
     std::vector<SceneView> views;
     std::vector<Branch> needs;
@@ -119,3 +135,8 @@ inline constexpr double scene_discharge_per_m2 = 1e-6;
 lm::DetailSource detail_of(const Scene& scene);
 
 std::vector<Scene> shading_scenes();
+
+// The map of the 2D check of what is drawn over what: 64 x 64 cells with sea, a lake, rivers
+// that run into both, sediment from none to 200 m, hard and soft rock and an uplift map. It has
+// no views.
+Scene layers_scene();

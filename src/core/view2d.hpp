@@ -16,6 +16,7 @@
 #include <optional>
 
 #include "core/field2d.hpp"
+#include "core/math.hpp"
 
 namespace lm {
 
@@ -35,6 +36,8 @@ MapExtent map_extent(const Field2D<double>& z);
 struct ViewportPx {
     int width = 0;  // > 0
     int height = 0;  // > 0
+
+    bool operator==(const ViewportPx&) const = default;
 };
 
 struct WorldPoint {
@@ -65,6 +68,7 @@ struct View2D {
 View2D fit_view(const MapExtent& map, ViewportPx viewport);
 
 WorldPoint pixel_to_world(const View2D& view, ViewportPx viewport, double px, double py);
+vec2 world_to_pixel(const View2D& view, ViewportPx viewport, WorldPoint point);
 
 // Moves the picture by (dx_px, dy_px) pixels, y up, so that the map follows a
 // dragging mouse.

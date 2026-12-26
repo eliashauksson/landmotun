@@ -53,7 +53,7 @@ void SimThread::adopt(World world) {
 void SimThread::play(RunSettings settings) {
     {
         const std::lock_guard lock(mutex_);
-        if (!has_world_ || job_) {
+        if (!has_world_ || job_ || error_) {
             return;
         }
         settings_ = std::move(settings);
@@ -106,20 +106,22 @@ void SimThread::set_forcing_now(CommandKind kind, double value) {
 }
 
 void SimThread::generate(Config config) {
-    start_job({"Generate", [config = std::move(config)] {
+    start_job({"Making the new map", [config = std::move(config)] {
                    NewMap made;
                    made.map = generate_map(config);
-                   made.message = "generated";
+                   made.message = "new map ready";
                    return made;
                }});
 }
 
-void SimThread::load(std::filesystem::path path, Config panel_settings) {
-    start_job({"Load", [path = std::move(path), panel = std::move(panel_settings)] {
-                   LoadedMap loaded = load_map(path, panel);
+void SimThread::load(std::filesystem::path path, Config app_settings) {
+    start_job({"Opening the saved world",
+               [path = std::move(path), settings = std::move(app_settings)] {
+                   LoadedMap loaded = load_map(path, settings);
                    NewMap made;
                    made.map = std::move(loaded.map);
                    made.settings = std::move(loaded.settings);
+                   made.path = path;
                    made.message = std::move(loaded.message);
                    return made;
                }});
@@ -206,7 +208,7 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
     stale_ = false;  // also after a failure, which would only repeat
     lock.unlock();
     Picture picture;
-    auto failure = failure_of("Picture", [&] {
+    auto failure = failure_of("Drawing the world", [&] {
         const auto start = Clock::now();
         if (last_picture_) {
             picture.since_last_s = seconds_since(last_picture_->made);
@@ -225,7 +227,7 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
     });
     const bool map_made = !failure;
     if (map_made) {
-        failure = failure_of("Detail", [&] { add_detail(picture); });
+        failure = failure_of("Making ground between cells", [&] { add_detail(picture); });
         last_picture_ = {Clock::now(), picture.detail_s};
     }
     picture.step_s = step_s_;
@@ -270,10 +272,8 @@ void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     water_.reset();
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
-        const auto start = Clock::now();
         made = job.make();
         made.world = made.map.world;
-        made.seconds = seconds_since(start);
     });
     lock.lock();
     job_.reset();

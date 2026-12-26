@@ -11,11 +11,16 @@
 // MapRenderer::upload). --check-shading does not cover that path. If the GPU
 // cannot make those copies, this path is not used.
 //
-// Water, if shown, is a flat colour over sea and lake cells. A drainage overlay,
-// if chosen, shows rivers or the log of the drainage area on cells that are not
-// sea. The uplift, sediment and hardness overlays show the uplift map, the
-// sediment's thickness, or which rock is hard, on every cell. Only this shader
-// draws them: the CPU preview has none.
+// What is drawn over what, the first that fits a cell:
+// 1. water is shown and the cell is sea or lake: a flat colour;
+// 2. rivers are shown, the cell is not sea and has at least the threshold's drainage area: THE
+//    RIVER'S COLOUR (src/core/colour_scales.hpp), over natural ground a blue by the area. The
+//    renderer shows none where the drainage area colours the ground;
+// 3. the ground has a colour other than natural: its colour scale, hillshaded by a share only.
+//    The drainage area leaves sea out;
+// 4. natural: the height's colour, hillshaded.
+// The CPU preview has only the last. The check's own copy of all four is flat_picture in
+// apps/landmotun/shading_reference.cpp; change both together.
 //
 // A "uniform" is a value set by the C++ code that is the same for every pixel
 // (MapRenderer::draw in src/render/map_view.cpp).
@@ -26,19 +31,28 @@ layout(binding = 0) uniform sampler2D u_elevation;
 layout(binding = 1) uniform sampler2D u_colour;
 uniform bool u_use_colour_texture;
 // Water values (src/core/view3d.hpp), same layout: -1 on sea, the depth in
-// metres on a lake, 0 on dry ground. Bound only when u_show_water or u_overlay
-// needs it.
+// metres on a lake, 0 on dry ground. There when u_show_water, u_show_rivers or
+// ground_area needs it.
 layout(binding = 2) uniform sampler2D u_water;
 uniform bool u_show_water;
-// Drainage area in m^2, same layout. Bound only when u_overlay is not 0.
+// Drainage area in m^2, same layout. There when u_show_rivers is true.
 layout(binding = 3) uniform sampler2D u_area;
-layout(binding = 4) uniform sampler2D u_uplift;  // the uplift map, 0 to 1; bound only for overlay 3
-layout(binding = 5) uniform sampler2D u_sediment;  // thickness, m; bound only for overlay 4
-layout(binding = 6) uniform sampler2D u_hard_rock;  // 1 on hard rock, else 0; bound only for overlay 5
-// 0 none, 1 rivers, 2 log of the area, 3 uplift map, 4 sediment, 5 hardness
-uniform int u_overlay;
+uniform bool u_show_rivers;
+// The drainage area in m^2, the uplift map, the sediment's thickness in metres or 1 on hard
+// rock and else 0, as u_ground says, same layout. Bound only when u_ground is not 0.
+layout(binding = 4) uniform sampler2D u_ground_layer;
+// What colours the ground (GroundColour in src/core/colour_scales.hpp): 0 natural.
+const int ground_area = 1;
+const int ground_sediment = 3;
+const int ground_hardness = 4;
+uniform int u_ground;
 uniform float u_sediment_low;               // m: the bottom of the sediment's scale
 uniform float u_inverse_log_sediment_span;  // 1 / ln(top / bottom)
+uniform float u_ground_light_share;         // of the hillshade that a scale's colour takes
+uniform vec3 u_river_on_dark_colour;        // over a scale below u_river_colour_cut
+uniform vec3 u_river_on_light_colour;       // and from it on
+uniform vec3 u_river_on_rock_colour;        // over the rock's hardness
+uniform float u_river_colour_cut;
 uniform float u_river_threshold;         // m^2: rivers have at least this area
 uniform float u_cell_area;               // m^2
 uniform float u_inverse_log_area_span;   // 1 / ln(largest area / one cell), or 0
@@ -86,8 +100,8 @@ float hillshade(ivec2 c) {
     return clamp(lit, 0.0, 1.0);
 }
 
-// Evenly spaced colour stops from low to high ground. The same stops and the
-// same interpolation as in src/io/preview.cpp. Change both together.
+// Evenly spaced colour stops from low to high ground, as in src/core/colour_scales.hpp and
+// shaders/terrain.frag. Change all three together.
 const vec3 ramp[6] = vec3[6](
     vec3(0.20, 0.38, 0.24),   // dark green
     vec3(0.45, 0.60, 0.31),   // green
@@ -119,8 +133,8 @@ vec3 river_colour(float area) {
     return mix(vec3(0.30, 0.62, 0.95), vec3(0.02, 0.10, 0.55), log_area(area));
 }
 
-// The colour scale of the log area overlay: stops of matplotlib's viridis, which
-// gets steadily lighter, unlike the ramp used for height.
+// The scale of every ground colour but the natural one, as in src/core/colour_scales.hpp and
+// shaders/terrain.frag. Change all three together.
 const vec3 area_ramp[6] = vec3[6](
     vec3(0.267, 0.005, 0.329),
     vec3(0.254, 0.265, 0.530),
@@ -129,16 +143,21 @@ const vec3 area_ramp[6] = vec3[6](
     vec3(0.478, 0.821, 0.318),
     vec3(0.993, 0.906, 0.144));
 
-vec3 area_colour(float t) {
-    float position = t * 5.0;
+vec3 scale_colour(float t) {
+    float position = clamp(t, 0.0, 1.0) * 5.0;
     int below = min(int(position), 4);
     return mix(area_ramp[below], area_ramp[below + 1], position - float(below));
 }
 
-// A value from 0 to 1 on the overlays' colour scale, with half of the hillshade
-// so that the scale stays readable.
-vec3 scale_colour(float t, ivec2 cell) {
-    return area_colour(t) * (0.5 + 0.5 * hillshade(cell));
+// The cell's value from 0 to 1 on the scale of u_ground, which is not natural.
+float scale_value(ivec2 cell) {
+    float value = texelFetch(u_ground_layer, cell, 0).r;
+    if (u_ground == ground_area) {
+        value = log_area(value);
+    } else if (u_ground == ground_sediment) {
+        value = log(max(value, u_sediment_low) / u_sediment_low) * u_inverse_log_sediment_span;
+    }
+    return clamp(value, 0.0, 1.0);
 }
 
 void main() {
@@ -160,37 +179,33 @@ void main() {
         return;
     }
     // The whole cell gets one colour: nothing is interpolated between cells.
-    if (u_overlay == 3) {  // everywhere, sea and water included
-        out_colour = vec4(scale_colour(clamp(texelFetch(u_uplift, cell, 0).r, 0.0, 1.0), cell), 1.0);
-        return;
-    }
-    if (u_overlay == 4) {  // everywhere too
-        float thickness = max(texelFetch(u_sediment, cell, 0).r, u_sediment_low);
-        float t = log(thickness / u_sediment_low) * u_inverse_log_sediment_span;
-        out_colour = vec4(scale_colour(clamp(t, 0.0, 1.0), cell), 1.0);
-        return;
-    }
-    if (u_overlay == 5) {  // everywhere too: hard rock, or not
-        out_colour = vec4(scale_colour(texelFetch(u_hard_rock, cell, 0).r, cell), 1.0);
-        return;
-    }
-    float water = u_show_water || u_overlay != 0 ? texelFetch(u_water, cell, 0).r : 0.0;
+    bool read_water = u_show_water || u_show_rivers || u_ground == ground_area;
+    float water = read_water ? texelFetch(u_water, cell, 0).r : 0.0;
     if (u_show_water && water != 0.0) {
         // No hillshade: a water surface is flat.
         out_colour = vec4(water < 0.0 ? sea_colour : lake_colour(water), 1.0);
         return;
     }
-    if (u_overlay != 0 && water >= 0.0) {  // never on sea
+    bool coloured = u_ground != 0 && !(u_ground == ground_area && water < 0.0);
+    float value = coloured ? scale_value(cell) : 0.0;
+    if (u_show_rivers && water >= 0.0) {
         float area = texelFetch(u_area, cell, 0).r;
-        if (u_overlay == 1) {
-            if (area >= u_river_threshold) {
-                out_colour = vec4(river_colour(area), 1.0);
-                return;
+        if (area >= u_river_threshold) {
+            vec3 colour = river_colour(area);
+            if (u_ground == ground_hardness) {
+                colour = u_river_on_rock_colour;
+            } else if (coloured) {
+                colour = value < u_river_colour_cut ? u_river_on_dark_colour
+                                                    : u_river_on_light_colour;
             }
-        } else {
-            out_colour = vec4(scale_colour(log_area(area), cell), 1.0);
+            out_colour = vec4(colour, 1.0);
             return;
         }
+    }
+    if (coloured) {
+        float light = 1.0 - u_ground_light_share + u_ground_light_share * hillshade(cell);
+        out_colour = vec4(scale_colour(value) * light, 1.0);
+        return;
     }
     float t = (elevation(cell) - u_ramp_low) * u_inverse_ramp_span;
     out_colour = vec4(ramp_colour(t) * hillshade(cell), 1.0);

@@ -52,6 +52,13 @@ WorldPoint pixel_to_world(const View2D& view, ViewportPx viewport, double px, do
                 (py - 0.5 * static_cast<double>(viewport.height)) * view.metres_per_pixel};
 }
 
+vec2 world_to_pixel(const View2D& view, ViewportPx viewport, WorldPoint point) {
+    return {0.5 * static_cast<double>(viewport.width) +
+                (point.x - view.centre_x) / view.metres_per_pixel,
+            0.5 * static_cast<double>(viewport.height) +
+                (point.y - view.centre_y) / view.metres_per_pixel};
+}
+
 void pan_by_pixels(View2D& view, double dx_px, double dy_px) {
     // The picture moves one way, so the point at the middle moves the other.
     view.centre_x -= dx_px * view.metres_per_pixel;

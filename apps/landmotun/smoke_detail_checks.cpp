@@ -43,12 +43,8 @@ Smoke::Verdict Smoke::check_detail_arrives() {
 
 Smoke::Verdict Smoke::check_low_eye() {
     if (phase_ == 0) {
-        queue(move_to(map_point()));
-        queue(button_step(SDL_BUTTON_LEFT, true));
-        queue(move_by(0.0f, to_lowest_px));
-        queue(button_step(SDL_BUTTON_LEFT, false));
-        phase_ = 1;
-        return wait("the events");
+        queue_drag(SDL_BUTTON_LEFT, 0.0f, to_lowest_px);
+        return go_on(1, "the events");
     }
     if (views().camera.elevation_deg != lm::orbit_min_elevation_deg) {
         return fail("the drag left the camera at " + num(views().camera.elevation_deg) +
@@ -78,16 +74,14 @@ Smoke::Verdict Smoke::check_detail_switch() {
     switch (phase_) {
         case 0:
             switch_detail(views(), controls(), false);
-            phase_ = 1;
-            return wait("a frame without detail");
+            return go_on(1, "a frame without detail");
         case 1:
             if (drawn.detail.near_level < 0 || drawn.detail.needed != 0 || drawn.detail.made != 0) {
                 return fail("detail is off, but the frame went to level " +
                             std::to_string(drawn.detail.near_level));
             }
             switch_detail(views(), controls(), true);
-            phase_ = 2;
-            return wait("a frame with detail");
+            return go_on(2, "a frame with detail");
         default:
             return wait_for_finest();
     }
@@ -98,8 +92,8 @@ Smoke::Verdict Smoke::check_look_switch() {
     const std::optional<lm::Look>& rivers = views().drawn.rivers;
     switch (phase_++) {
         case 0:
-            previous_overlay_ = map.overlay();
-            map.set_overlay(lm::Overlay::rivers);
+            previous_rivers_ = map.show_rivers();
+            map.set_show_rivers(true);
             views().look = lm::Look::accurate;
             return wait("a frame in the accurate look");
         case 1:
@@ -112,31 +106,48 @@ Smoke::Verdict Smoke::check_look_switch() {
             if (rivers != lm::Look::scenic) {
                 return fail("the scenic look was chosen, but rivers were not drawn in it");
             }
-            map.set_overlay(lm::Overlay::off);
+            map.set_show_rivers(false);
             return wait("a frame without rivers");
         default:
-            map.set_overlay(previous_overlay_);
-            return rivers ? fail("the overlay is off, but rivers were drawn")
+            map.set_show_rivers(previous_rivers_);
+            return rivers ? fail("rivers are off, but some were drawn")
                           : pass("accurate, scenic, then no rivers");
     }
+}
+
+// Phase 3 of the check below: the switch is off, and the run's next picture brings no tiles.
+Smoke::Verdict Smoke::run_without_tiles(bool new_picture) {
+    const lm::DetailStats& detail = views().drawn.detail;
+    if (detail.near_level < 0 || detail.needed != 0 || detail.made != 0) {
+        return fail("detail is off, but a frame of the run went to level " +
+                    std::to_string(detail.near_level));
+    }
+    if (!new_picture) {
+        return wait("a picture without tiles");
+    }
+    // Two can have been begun before the worker heard of the switch.
+    if (const auto tiles = controls().run.last->tiles; tiles != 0) {
+        return ++detail_pictures_ <= 2
+                   ? wait("a picture without tiles")
+                   : fail("detail is off, but picture " + std::to_string(detail_pictures_) +
+                          " since then brought " + std::to_string(tiles) + " tiles");
+    }
+    switch_detail(views(), controls(), true);
+    controls().sim.pause();
+    return go_on(4, "the run to stop");
 }
 
 // At the closest distance, where the finest level is drawn. The land moves by metres from
 // picture to picture, so the eye is raised over some of them (lm::lifted).
 Smoke::Verdict Smoke::check_detail_during_run() {
     const lm::DetailStats& detail = views().drawn.detail;
-    const auto& last = controls().run.last;
     const bool new_picture =
         std::exchange(detail_generation_, f_->map.generation()) != f_->map.generation();
     const std::string picture = "picture " + std::to_string(detail_pictures_ + 1);
     switch (phase_) {
         case 0:
-            queue(move_to(map_point()));
-            queue(button_step(SDL_BUTTON_LEFT, true));
-            queue(move_by(0.0f, to_look_down_px));
-            queue(button_step(SDL_BUTTON_LEFT, false));
-            phase_ = 1;
-            return wait("the events");
+            queue_drag(SDL_BUTTON_LEFT, 0.0f, to_look_down_px);
+            return go_on(1, "the events");
         case 1: {
             if (views().camera.elevation_deg < 30.0) {
                 return fail("the drag left the camera at " + num(views().camera.elevation_deg) +
@@ -148,8 +159,7 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             }
             start_run(controls());
             detail_pictures_ = 0;
-            phase_ = 2;
-            return wait("the run's pictures");
+            return go_on(2, "the run's pictures");
         }
         case 2:
             if (!new_picture) {
@@ -169,33 +179,13 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             }
             switch_detail(views(), controls(), false);
             detail_pictures_ = 0;
-            phase_ = 3;
-            return wait("a picture without tiles");
-        case 3:
-            if (detail.near_level < 0 || detail.needed != 0 || detail.made != 0) {
-                return fail("detail is off, but a frame of the run went to level " +
-                            std::to_string(detail.near_level));
-            }
-            if (!new_picture) {
-                return wait("a picture without tiles");
-            }
-            // Two can have been begun before the worker heard of the switch.
-            if (last->tiles != 0) {
-                return ++detail_pictures_ <= 2
-                           ? wait("a picture without tiles")
-                           : fail("detail is off, but " + picture + " since then brought " +
-                                  std::to_string(last->tiles) + " tiles");
-            }
-            switch_detail(views(), controls(), true);
-            controls().sim.pause();
-            phase_ = 4;
-            return wait("the run to stop");
+            return go_on(3, "a picture without tiles");
+        case 3: return run_without_tiles(new_picture);
         case 4:
             if (!settled()) {
                 return wait("the run to stop");
             }
-            phase_ = 5;
-            return wait("detail to return");
+            return go_on(5, "detail to return");
         default:
             return wait_for_finest();
     }
@@ -206,12 +196,16 @@ Smoke::Verdict Smoke::check_detail_of_new_map() {
     switch (phase_) {
         case 0:
             detail_generation_ = f_->map.generation();
+            pin_middle();
+            controls().show_numbers = false;
             generate_action(controls());
-            phase_ = 1;
-            return wait("the new map");
+            return go_on(1, "the new map");
         case 1:
             if (f_->map.generation() == detail_generation_) {
                 return wait("the new map");
+            }
+            if (!std::exchange(controls().pin, std::nullopt)) {
+                return fail("the pin did not stay on a new map of the same grid");
             }
             // The first frame of the new map.
             if (drawn.detail.made == 0 || drawn.tiles_cached != drawn.detail.made) {
@@ -219,8 +213,7 @@ Smoke::Verdict Smoke::check_detail_of_new_map() {
                             std::to_string(drawn.detail.made) + " tiles and had " +
                             std::to_string(drawn.tiles_cached) + ": old ones were kept");
             }
-            phase_ = 2;
-            return wait("its detail");
+            return go_on(2, "its detail");
         default:
             return wait_for_finest();
     }

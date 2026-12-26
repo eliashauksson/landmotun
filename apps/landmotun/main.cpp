@@ -1,14 +1,27 @@
 // landmotun: the sandbox app. It shows a map in 2D, with pan and zoom, or in 3D
-// with an orbit camera, and has a panel (controls.hpp) to step it through time,
-// generate, probe, save, load, export and take screenshots of it. The stepping
-// runs on a worker thread (session/sim_thread.hpp). Start-up is in
-// app_window.hpp, keys and mouse in view_input.hpp.
+// with an orbit camera, and has a bar (bar.hpp) to step it through time, a button for
+// what colours the ground with its legend (colours.hpp), panels (panels.hpp)
+// to change how it does, a card pinned to the ground by a click (probe_card.hpp), the technical
+// numbers (numbers.hpp), a page to make a new map (new_map_page.hpp), and one of the saved
+// worlds, to save, open and export them (worlds_page.hpp). The stepping runs on a worker thread
+// (session/sim_thread.hpp). Start-up is in app_window.hpp, keys and mouse in view_input.hpp.
 
 #include "app_window.hpp"
+#include "colours.hpp"
 #include "controls.hpp"
 #include "core/view2d.hpp"
 #include "frame_times.hpp"
 #include "io/config.hpp"
+#include "io/settings_help.hpp"
+#include "look_panel.hpp"
+#include "message_box.hpp"
+#include "new_map_page.hpp"
+#include "numbers.hpp"
+#include "page.hpp"
+#include "panels.hpp"
+#include "pictures.hpp"
+#include "probe_card.hpp"
+#include "replace_world.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
@@ -17,7 +30,9 @@
 #include "session/map_data.hpp"
 #include "sim/world.hpp"
 #include "smoke.hpp"
+#include "view_group.hpp"
 #include "view_input.hpp"
+#include "worlds_page.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -29,7 +44,6 @@
 #include <cstdio>
 #include <exception>
 #include <filesystem>
-#include <format>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -45,10 +59,10 @@ extern "C" const char* __lsan_default_options() {
 
 namespace {
 
-constexpr const char* usage =
+constexpr const char* options_usage =
     "usage: landmotun [--config <file>] [--play] [--check-shading] [--smoke]\n"
     "                 [--frame-times] [--allow-software-renderer] [--help]\n"
-    "  --config <file>            terrain config to show\n"
+    "  --config <file>            map config to start from\n"
     "                             (default: the project's configs/default.toml)\n"
     "  --play                     start stepping the map at once\n"
     "  --check-shading            compare the map and 3D shaders with the same pictures\n"
@@ -60,11 +74,9 @@ constexpr const char* usage =
     "  --frame-times              draw the map in 3D from fixed cameras, print how long\n"
     "                             a frame takes and how fast the map plays, and exit\n"
     "  --allow-software-renderer  run even if OpenGL is drawn on the CPU\n"
-    "V switches between 2D and 3D; Home fits the map to the window\n"
-    "F12 saves a screenshot of the map or 3D view, without the panel\n"
-    "F1 opens and closes the settings help\n"
-    "2D: drag to pan, wheel to zoom, hover to probe\n"
-    "3D: drag to orbit, right-drag to pan, wheel to zoom\n";
+    "Keys and mouse:\n";
+
+std::string usage() { return options_usage + lm::key_help_text(); }
 
 struct Options {
     std::filesystem::path config = LM_SOURCE_DIR "/configs/default.toml";
@@ -79,12 +91,15 @@ constexpr float background_r = 0.10f;
 constexpr float background_g = 0.12f;
 constexpr float background_b = 0.15f;
 
-// Handles pending events. Returns false when the app should quit.
-bool process_events(SDL_Window* window) {
+// Handles pending events and notes typed keys. Returns false when the app should quit.
+bool process_events(SDL_Window* window, std::string& typed) {
     bool keep_running = true;
     SDL_Event event;
     while (SDL_PollEvent(&event)) {
         ImGui_ImplSDL3_ProcessEvent(&event);
+        if (event.type == SDL_EVENT_KEY_DOWN) {
+            note_typed_key(typed, event.key);
+        }
         if (event.type == SDL_EVENT_QUIT) {
             keep_running = false;
         }
@@ -94,25 +109,6 @@ bool process_events(SDL_Window* window) {
         }
     }
     return keep_running;
-}
-
-// Says on screen what is not to scale in the 3D view, its heights or its rivers, in the
-// lower right corner.
-void scale_notice(const ViewState& views) {
-    if (views.mode != ViewMode::terrain_3d) {
-        return;
-    }
-    std::string text;
-    if (views.exaggeration != 1.0) {
-        text = std::format("vertical exaggeration {:.1f}x", views.exaggeration);
-    }
-    if (views.drawn.rivers == lm::Look::scenic) {
-        text += std::format("{}scenic rivers: up to {:.0f}x wider", text.empty() ? "" : "\n",
-                            lm::river_scenic_factor);
-    }
-    if (!text.empty()) {
-        corner_notice(text.c_str(), false);
-    }
 }
 
 bool same_grid(const lm::MapExtent& a, const lm::MapExtent& b) {
@@ -140,42 +136,70 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
     return frame;
 }
 
-// Takes the frame's input and the worker's pictures, and builds the panel and
-// notices.
+// Takes the frame's input and the worker's pictures, and builds the controls.
 void build_ui(ControlsState& controls, lm::MapRenderer& map, lm::TerrainRenderer& terrain,
-              ViewState& views, ViewDrags& drags, const FrameSize& frame) {
+              Pictures& pictures, ViewState& views, ViewDrags& drags,
+              const std::string& typed, const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    controls.places.new_frame();
+    pictures.new_frame();
+    const Page page_before = controls.open_page;
     // First, so that the whole frame sees one map.
     const lm::MapExtent shown = map.extent();
     if (apply_sim_update(controls, map, terrain)) {
         seat_target(views, controls.map);
+        drags.wheel.reset();
     }
     take_picked_file(controls);
-    handle_keys(controls, views, drags);
-    const std::optional<lm::WorldPoint> pointer =
-        handle_view_input(views, drags, controls, map, frame);
-    controls_panel(controls, map, views, frame.viewport, pointer);
+    go_on_when_settled(controls);
+    handle_keys(controls, views, map, frame.viewport, typed);
+    handle_view_input(views, drags, controls, map, frame);
+    // What was open when the frame began, so that it is not drawn over a button just pressed.
+    const Page page = controls.open_page;
+    if (page != Page::none) {
+        page == Page::new_map ? new_map_page(controls, pictures) : worlds_page(controls, pictures);
+        open_panel(controls, views);
+    } else if (!controls.hidden) {
+        colour_group(controls, map, views);
+        numbers(controls, views, map, frame.viewport);
+        bar(controls);
+        top_buttons(controls);
+        view_group(controls, views, map, frame.viewport);
+        const double exaggeration = views.exaggeration;
+        open_panel(controls, views);
+        if (views.exaggeration != exaggeration) {
+            anchor_before_heights(views, exaggeration, controls.map, map, frame.viewport);
+        }
+    }
+    show_wanted_help(controls);
+    message_box(controls);
     // A new grid is refitted. The same grid keeps the view, so that two seeds
     // can be compared in place.
     if (!same_grid(shown, map.extent())) {
         views.flat = lm::fit_view(map.extent(), frame.viewport);
         views.camera_fitted = false;
+        controls.pin.reset();
     }
     update_camera(views, controls.map, map, frame.viewport);
-    scale_notice(views);
-    time_notice(controls);
+    if (page == Page::none) {
+        probe_card(controls, views, map, frame);
+        corner_button(controls, views);
+    }
+    controls.list_was_open = ImGui::IsPopupOpen(
+        "", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    order_windows();
+    if (page_before == Page::worlds && controls.open_page != page_before) {
+        pictures.clear();
+    }
     ImGui::Render();
 }
 
-// Draws the view and the built UI into the back buffer, taking a screenshot that
-// was asked for. scene is where the 3D view is drawn first.
-void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
-                lm::ViewportPx viewport) {
-    lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
-                          background_b);
+// Draws the 2D map, or the 3D view by way of scene, and asks the worker for the detail it needs.
+void draw_view(ControlsState& controls, const lm::MapRenderer& map,
+               lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+               lm::ViewportPx viewport) {
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
     } else {
@@ -186,7 +210,20 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
         scene.copy_to_window();
     }
     controls.sim.want_detail(wanted_detail(views, viewport));
-    // Before ImGui draws: the picture has no panel.
+}
+
+// Draws the view and the built UI into the back buffer, taking a screenshot that
+// was asked for. scene is where the 3D view is drawn first.
+void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
+                lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
+                lm::ViewportPx viewport) {
+    lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
+                          background_b);
+    // A page covers the window, but a picture can be asked for on it.
+    if (!controls.places.now.contains("page") || controls.screenshot_requested) {
+        draw_view(controls, map, terrain, scene, views, viewport);
+    }
+    // Before ImGui draws: the picture has none of the controls.
     if (controls.screenshot_requested) {
         save_screenshot(controls, views, viewport);
     }
@@ -196,11 +233,12 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, lm::SceneTarget& scene, ViewState& views,
-              Smoke* smoke) {
+              lm::TerrainRenderer& terrain, lm::SceneTarget& scene, Pictures& pictures,
+              ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
-    while (process_events(window)) {
+    std::string typed;
+    while (process_events(window, typed)) {
         // Vsync may not block for a minimised window, so don't spin.
         if ((SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) != 0) {
             SDL_Delay(10);
@@ -222,7 +260,8 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(controls, map, terrain, views, drags, *frame);
+        build_ui(controls, map, terrain, pictures, views, drags, typed, *frame);
+        typed.clear();
         draw_frame(controls, map, terrain, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");
@@ -237,9 +276,9 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
     return 0;
 }
 
-// Where Save, Export and screenshots go, unless --smoke takes them elsewhere.
+// Where worlds, exports and screenshots go, unless --smoke takes them elsewhere.
 void use_default_paths(ControlsState& controls) {
-    controls.snapshot_path = LM_SOURCE_DIR "/out/world.lmsnap";
+    controls.worlds_dir = LM_SOURCE_DIR "/out/worlds";
     controls.export_dir = LM_SOURCE_DIR "/out/export";
     controls.screenshot_dir = LM_SOURCE_DIR "/out/screenshots";
 }
@@ -248,6 +287,7 @@ int run(const Options& options) {
     // The map comes first, so a bad config is reported without opening a window.
     // Any failure up to the first upload ends the program.
     ControlsState controls;
+    controls.defaults = lm::load_config(LM_SOURCE_DIR "/configs/default.toml");
     controls.settings = lm::load_config(options.config);
     controls.map = lm::generate_map(controls.settings);
     use_default_paths(controls);
@@ -258,10 +298,8 @@ int run(const Options& options) {
 
     AppWindow app;
     // --check-shading and --frame-times draw offscreen.
-    if (!open_window(app, options.check_shading || options.frame_times)) {
-        return 1;
-    }
-    if (!check_renderer(options.allow_software_renderer)) {
+    if (!open_window(app, options.check_shading || options.frame_times) ||
+        !check_renderer(options.allow_software_renderer)) {
         return 1;
     }
 
@@ -269,6 +307,7 @@ int run(const Options& options) {
     lm::MapRenderer map(LM_SHADER_DIR);
     lm::TerrainRenderer terrain(LM_SHADER_DIR);
     lm::SceneTarget scene;
+    Pictures pictures;
     upload_map(map, controls.map);
     if (options.check_shading) {
         return check_shading(map, controls.map.elevation, terrain);
@@ -297,8 +336,8 @@ int run(const Options& options) {
     }
 
     ViewState views;
-    const int status = main_loop(app.window.get(), controls, map, terrain, scene, views,
-                                 smoke ? &*smoke : nullptr);
+    const int status = main_loop(app.window.get(), controls, map, terrain, scene, pictures,
+                                 views, smoke ? &*smoke : nullptr);
     if (status == 0) {
         print_picture_stats(controls.run.stats);
     }
@@ -323,21 +362,22 @@ int main(int argc, char** argv) {
             options.frame_times = true;
         } else if (arg == "--config") {
             if (i + 1 == argc) {
-                std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage);
+                std::fprintf(stderr, "landmotun: --config needs a file\n%s", usage().c_str());
                 return 2;
             }
             options.config = argv[++i];
         } else if (arg == "--help") {
-            std::fputs(usage, stdout);
+            std::fputs(usage().c_str(), stdout);
             return 0;
         } else {
-            std::fprintf(stderr, "landmotun: unknown argument '%s'\n%s", argv[i], usage);
+            std::fprintf(stderr, "landmotun: unknown argument '%s'\n%s", argv[i],
+                         usage().c_str());
             return 2;
         }
     }
     if (options.smoke && (options.play || options.check_shading || options.frame_times)) {
         std::fprintf(stderr, "landmotun: --smoke cannot be combined with --play, "
-                             "--check-shading or --frame-times\n%s", usage);
+                             "--check-shading or --frame-times\n%s", usage().c_str());
         return 2;
     }
     try {

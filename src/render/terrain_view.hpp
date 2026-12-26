@@ -20,7 +20,8 @@
 // a step of the picture's own. They are made when detail is first drawn or adopted: 147.2 MB.
 //
 // The rivers come from the map's drainage area and flow textures, its discharge per area,
-// its overlay choice and its river threshold.
+// whether they are shown and their threshold; what colours the ground, and the layer that
+// is read for it, come from the map too.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once

@@ -5,19 +5,35 @@
 #include <vector>
 
 #include "io/config.hpp"
+#include "io/settings_help.hpp"
 #include "io/snapshot.hpp"
 #include "io/toml_write.hpp"
 
 namespace lm {
 namespace {
 
-std::string boundary_text(const BoundaryConfig& boundary) {
-    return std::string("west ") + edge_kind_name(boundary.west) + ", east " +
-           edge_kind_name(boundary.east) + ", south " + edge_kind_name(boundary.south) +
-           ", north " + edge_kind_name(boundary.north);
+// The edges where water leaves: "west, south".
+std::string open_edges(const BoundaryConfig& boundary) {
+    std::string open;
+    for (const auto& [name, edge] :
+         {std::pair{"west", boundary.west}, std::pair{"east", boundary.east},
+          std::pair{"south", boundary.south}, std::pair{"north", boundary.north}}) {
+        if (edge == EdgeKind::outlet) {
+            open += (open.empty() ? "" : ", ") + std::string(name);
+        }
+    }
+    return open;
 }
 
 }  // namespace
+
+std::optional<std::string> grid_problem(int nx, int ny) {
+    if (nx >= 2 && ny >= 2 && nx <= 16384 && ny <= 16384) {
+        return std::nullopt;
+    }
+    return "grid " + std::to_string(nx) + " x " + std::to_string(ny) +
+           " is outside the app's 2..16384 cells per side";
+}
 
 DetailSource detail_of(const MapData& map) {
     return detail_source(map.world, map.elevation, *map.water);
@@ -47,34 +63,31 @@ MapData generate_map(const Config& config) {
     return map;
 }
 
-LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settings) {
+LoadedMap load_map(const std::filesystem::path& path, const Config& app_settings) {
     LoadedMap result;
     MapData& next = result.map;
     SnapshotSettings settings;
-    bool forcing_from_panel = false;
+    bool forcing_from_app = false;
     bool no_seed = false;
     {
         // Freed before the water is computed: it holds a second copy of the
         // fields.
         Snapshot snapshot = read_snapshot(path);
-        // Snapshots allow grids that configs, and so the app, do not.
-        if (snapshot.nx < 2 || snapshot.ny < 2 || snapshot.nx > 16384 || snapshot.ny > 16384) {
-            throw std::runtime_error(
-                path.string() + ": grid " + std::to_string(snapshot.nx) + " x " +
-                std::to_string(snapshot.ny) + " is outside the app's 2..16384 cells per side");
+        if (const auto problem = grid_problem(snapshot.nx, snapshot.ny)) {
+            throw std::runtime_error(path.string() + ": " + *problem);
         }
-        settings = settings_from_snapshot(snapshot, panel_settings);
-        // Only possible with the panel's edges, used when the stored config is
+        settings = settings_from_snapshot(snapshot, app_settings);
+        settings.note = with_names(settings.note);
+        // Only possible with the app's edges, used when the stored config is
         // not: parse_config accepts no config with all four closed.
         if (settings.config.boundary == BoundaryConfig{}) {
             throw std::runtime_error(path.string() + ": " + settings.note +
-                                     ". Set at least one edge in the panel to outlet, then "
-                                     "load again");
+                                     ". At least one edge has to let water leave");
         }
         // The fallback is for a version 1 file, which holds no forcing.
-        LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(panel_settings));
+        LoadedWorld loaded = world_from_snapshot(snapshot, forcing_from_config(app_settings));
         next.world = std::move(loaded.world);
-        forcing_from_panel = loaded.forcing_from_fallback;
+        forcing_from_app = loaded.forcing_from_fallback;
         no_seed = loaded.seed_from_fallback;
         next.config_text = std::move(snapshot.config_text);
     }
@@ -85,18 +98,20 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     hydrology_map(next, settings.config.boundary);
     result.settings = settings.config;
     const Forcing& forcing = next.world.forcing;
-    result.message = "loaded " + path.string() + "\nboundary: " + boundary_text(next.water->boundary) +
+    result.message = "opened " + path.string() +
+                     "\nedges where water leaves: " + open_edges(next.water->boundary) +
                      "\nuplift " + toml_float(forcing.uplift_m_per_yr) + " m/yr, rain " +
                      toml_float(forcing.rain_m_per_yr) + " m/yr" +
-                     (forcing_from_panel ? " (from the panel: the snapshot has no forcing)"
-                                         : " (from the snapshot)");
+                     (forcing_from_app ? " (the saved world has neither value, so both come from "
+                                           "the start of the previous world)"
+                                         : " (from the saved world)");
     if (next.world.uplift_factor.empty()) {
         result.message +=
-            "\nno uplift map (a file saved before it existed): ground that is not base level "
-            "rises at the rate, the sea does not";
+            "\nThis older saved world has no uplift map. Land rises at the full rate. Sea and "
+            "outlet cells stay fixed.";
     }
     if (no_seed) {
-        result.message += "\nno seed saved: detail uses seed 0";
+        result.message += "\nNo seed was saved. Detail between cells uses seed 0.";
     }
     if (!settings.note.empty()) {
         result.message += "\n" + settings.note;
@@ -104,7 +119,7 @@ LoadedMap load_map(const std::filesystem::path& path, const Config& panel_settin
     return result;
 }
 
-Config run_config(const Config& panel_settings, const MapData& map) {
+Config run_config(const Config& app_settings, const MapData& map) {
     const Field2D<double>& grid = map.world.bedrock;
     // The map's grid and record, as a snapshot of it would head them.
     Snapshot header;
@@ -112,8 +127,8 @@ Config run_config(const Config& panel_settings, const MapData& map) {
     header.ny = grid.ny();
     header.dx_m = grid.dx();
     header.config_text = map.config_text;
-    Config config = panel_settings;
-    config.map = settings_from_snapshot(header, panel_settings).config.map;
+    Config config = app_settings;
+    config.map = settings_from_snapshot(header, app_settings).config.map;
     config.boundary = map.water->boundary;
     return config;
 }

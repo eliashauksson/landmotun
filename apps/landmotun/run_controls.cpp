@@ -1,29 +1,30 @@
 #include "run_controls.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdio>
+#include <stdexcept>
 #include <string>
 #include <utility>
 
-#include <imgui.h>
-
 #include "controls.hpp"
 #include "core/timer.hpp"
-#include "core/units.hpp"
-#include "help.hpp"
 #include "io/config.hpp"
+#include "io/settings_help.hpp"
+#include "page.hpp"
 #include "session/failure.hpp"
-#include "sim/commands.hpp"
+#include "worlds_page.hpp"
 
 namespace {
 
 using Clock = std::chrono::steady_clock;
 
-lm::RunSettings panel_run_settings(const ControlsState& state) {
-    const lm::Config config = lm::run_config(state.settings, state.map);
-    lm::check_config(config);
-    return lm::run_settings(config);
+// The settings for the map on screen. Throws if they cannot be run.
+lm::Config checked_run_config(const ControlsState& state) {
+    lm::Config config = lm::run_config(state.settings, state.map);
+    if (const auto problem = lm::config_problem(config)) {
+        throw std::runtime_error(lm::with_names(*problem));
+    }
+    return config;
 }
 
 void record_picture(PictureStats& stats, const LastPicture& picture) {
@@ -52,7 +53,7 @@ void show_picture(ControlsState& state, lm::MapRenderer& renderer,
                      .detail_s = picture.detail_s,
                      .tiles = picture.detail ? picture.detail->tiles.size() : 0};
     const auto start = Clock::now();
-    const auto failure = lm::failure_of("Picture", [&] {
+    const auto failure = lm::failure_of("Drawing the world", [&] {
         show_map(state, renderer, std::move(picture.map));
         if (picture.detail) {
             terrain.adopt(renderer, std::move(picture.detail->cache), picture.detail->tiles);
@@ -64,9 +65,11 @@ void show_picture(ControlsState& state, lm::MapRenderer& renderer,
         return;
     }
     last.upload_s = lm::seconds_since(start);
-    state.generate_seconds.reset();  // no longer the generated map
     state.run.last = last;
     record_picture(state.run.stats, last);
+    if (state.run.status.playing) {
+        state.run.meter.add(Clock::now(), age_yr(state));
+    }
 }
 
 // Returns whether the new map is now on screen.
@@ -78,45 +81,87 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         shown = true;
         state.sim.adopt(std::move(made.world));
         state.run.last.reset();
+        state.run.started_with.reset();
+        state.run.waiting_uplift.reset();
+        state.run.waiting_rain.reset();
+        state.run.meter.clear();
         if (made.settings) {
             state.settings = *made.settings;
-            state.generate_seconds.reset();
-        } else {
-            state.generate_seconds = made.seconds;
+            state.process_panel.fields.clear();  // what was refused belongs to the old ones
+            // A New map page that is open goes over to the loaded world's settings.
+            state.new_map.config = state.settings;
+            state.new_map.fields.clear();
+        }
+        name_world(state, made.path);
+        if (made.path && state.open_page == Page::worlds) {
+            show_page(state, Page::none);
         }
         if (pending_changes > 0) {
-            made.message += "\n" + std::to_string(pending_changes) +
-                            " forcing changes not yet applied were dropped";
+            made.message += "\nPending changes to uplift or rain were dropped: " +
+                            std::to_string(pending_changes);
         }
         return made.message;
     });
     return shown;
 }
 
-void apply_forcing_button(ControlsState& state, const char* label, lm::CommandKind kind,
-                          double value) {
-    if (ImGui::Button(label)) {
-        run_action(state, label, [&] {
-            state.sim.set_forcing_now(kind, value);
-            return std::string(label) + ": queued for the next step";
-        });
+// Whether a picture shows the change that waited. Nothing pending, as the value could also be
+// one that was set back while the change before it still waits.
+void drop_if_shown(std::optional<double>& waiting, double shown, std::size_t pending_changes) {
+    if (pending_changes == 0 && waiting == shown) {
+        waiting.reset();
     }
-    help_marker("run", label);
 }
 
 }  // namespace
 
+std::int64_t shown_steps(const RunState& run) { return run.last ? run.last->steps : 0; }
+
+void play_with(ControlsState& state, const lm::Config& config) {
+    // The rate last: a higher one could wake the worker for a step of the old length.
+    const double rate = lm::steps_per_second(state.run.pace_yr_per_s, config.time.dt_yr);
+    state.sim.play(lm::run_settings(config));
+    state.sim.set_max_steps_per_second(rate);
+    // Before the next poll says so, for a value changed in this same frame (change_run).
+    state.run.status.playing = true;
+    state.run.started_with = config;
+    state.run.meter.clear();
+}
+
+std::optional<std::string> change_run(ControlsState& state,
+                                      const std::function<void(lm::Config&)>& edit) {
+    if (state.run.status.playing && state.run.started_with) {
+        lm::Config config = *state.run.started_with;
+        edit(config);
+        if (const auto problem = lm::config_problem(config)) {
+            return lm::with_names(*problem);
+        }
+        play_with(state, config);
+    }
+    edit(state.settings);
+    return std::nullopt;
+}
+
 void start_run(ControlsState& state) {
     run_action(state, "Play", [&] {
-        state.sim.play(panel_run_settings(state));
+        play_with(state, checked_run_config(state));
         state.run.stats.previous = Clock::now();
         return std::string();
     });
 }
 
+void pause_run(ControlsState& state) {
+    state.sim.pause();
+    // At once, or a value changed in this same frame would play on (change_run).
+    state.run.status.playing = false;
+}
+
 void step_action(ControlsState& state) {
+    if (state.run.status.busy || state.run.status.playing) {
+        return;  // it would only clear the message
+    }
     run_action(state, "Step", [&] {
-        state.sim.step(panel_run_settings(state));
+        state.sim.step(lm::run_settings(checked_run_config(state)));
         return std::string();
     });
 }
@@ -134,92 +179,15 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     const bool new_map =
         update.new_map &&
         show_new_map(state, renderer, std::move(*update.new_map), update.status.pending_changes);
-    // Last, so that it is what stays in the panel.
+    const lm::Forcing& forcing = state.map.world.forcing;
+    drop_if_shown(state.run.waiting_uplift, forcing.uplift_m_per_yr,
+                  update.status.pending_changes);
+    drop_if_shown(state.run.waiting_rain, forcing.rain_m_per_yr, update.status.pending_changes);
+    // Last, so that it is the message that stays.
     if (update.error) {
         report_error(state, *update.error);
     }
     return new_map;
-}
-
-void run_section(ControlsState& state) {
-    RunState& run = state.run;
-    ImGui::SeparatorText("Run");
-    ImGui::BeginDisabled(run.status.busy);
-    if (run.status.playing) {
-        if (ImGui::Button("Pause")) {
-            state.sim.pause();
-        }
-    } else if (ImGui::Button("Play")) {
-        start_run(state);
-    }
-    ImGui::SameLine();
-    ImGui::BeginDisabled(run.status.playing);
-    if (ImGui::Button("Step")) {
-        step_action(state);
-    }
-    ImGui::EndDisabled();
-    ImGui::SetNextItemWidth(ImGui::GetFontSize() * input_width);
-    if (ImGui::InputDouble("max steps per second", &run.max_steps_per_second, 0.0, 0.0, "%.6g")) {
-        if (!(std::isfinite(run.max_steps_per_second) && run.max_steps_per_second > 0.0)) {
-            run.max_steps_per_second = 0.0;
-        }
-        state.sim.set_max_steps_per_second(run.max_steps_per_second);
-    }
-    help_marker("run", "max steps per second");
-    if (run.max_steps_per_second == 0.0) {
-        ImGui::TextDisabled("0: no limit");
-    }
-
-    const lm::World& world = state.map.world;
-    ImGui::Text("time %.10g yr, %lld steps", world.time_s / lm::seconds_per_year,
-                static_cast<long long>(run.last ? run.last->steps : 0));
-    ImGui::Text("world: uplift %.6g m/yr, rain %.6g m/yr", world.forcing.uplift_m_per_yr,
-                world.forcing.rain_m_per_yr);
-    apply_forcing_button(state, "Apply uplift", lm::CommandKind::set_uplift_rate,
-                         state.settings.uplift.rate_m_per_yr);
-    ImGui::SameLine();
-    apply_forcing_button(state, "Apply rain", lm::CommandKind::set_rain,
-                         state.settings.climate.rain_m_per_yr);
-    if (run.status.pending_changes > 0) {
-        ImGui::Text("%zu changes waiting for the next step", run.status.pending_changes);
-    }
-    ImGui::EndDisabled();
-    if (run.last) {
-        const LastPicture& last = *run.last;
-        ImGui::Text("step %.0f ms; picture: copy %.0f, water %.0f, detail %.0f (%zu tiles), "
-                    "upload %.0f ms",
-                    1000.0 * last.step_s, 1000.0 * last.copy_s, 1000.0 * last.water_s,
-                    1000.0 * last.detail_s, last.tiles, 1000.0 * last.upload_s);
-    } else {
-        ImGui::TextDisabled("step -");
-    }
-}
-
-void corner_notice(const char* text, bool top) {
-    const ImVec2 size = ImGui::CalcTextSize(text);
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const float pad = 0.4f * ImGui::GetFontSize();
-    const float right = window->WorkPos.x + window->WorkSize.x - pad;
-    const float y = top ? window->WorkPos.y + 2.0f * pad
-                        : window->WorkPos.y + window->WorkSize.y - 2.0f * pad - size.y;
-    const ImVec2 at(right - size.x - pad, y);
-    ImDrawList* draw = ImGui::GetForegroundDrawList();
-    draw->AddRectFilled(ImVec2(at.x - pad, at.y - pad), ImVec2(right, at.y + size.y + pad),
-                        IM_COL32(0, 0, 0, 180));
-    draw->AddText(at, IM_COL32(255, 220, 90, 255), text);
-}
-
-void time_notice(const ControlsState& state) {
-    const double years = state.map.world.time_s / lm::seconds_per_year;
-    const lm::SimStatus& status = state.run.status;
-    if (years == 0.0 && !status.playing) {
-        return;
-    }
-    // After Pause, a step or its picture may still be on the way.
-    const char* note = status.playing ? "" : status.idle ? " (paused)" : " (working...)";
-    char text[64];
-    std::snprintf(text, sizeof text, "%.10g yr%s", years, note);
-    corner_notice(text, true);
 }
 
 void print_picture_stats(const PictureStats& stats) {

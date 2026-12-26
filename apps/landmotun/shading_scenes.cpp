@@ -185,6 +185,28 @@ Scene river_scene() {
     return scene;
 }
 
+// The river paint over a coloured ground: the uplift and the sediment rise and fall along the
+// rivers and across them, through the cut of the rivers' colour, and the hard rock lies in
+// blocks that they cross.
+Scene coloured_river_scene(const char* name, lm::GroundColour ground, std::vector<Branch> needs) {
+    Scene scene = river_scene();
+    scene.name = name;
+    scene.ground = ground;
+    scene.uplift_factor = lm::Field2D<double>(side, side, scene.z.dx());
+    scene.k_factor = lm::Field2D<double>(side, side, scene.z.dx());
+    for (int j = 0; j < side; ++j) {
+        for (int i = 0; i < side; ++i) {
+            const double wave = 0.5 + 0.45 * std::sin(0.31 * i) * std::cos(0.23 * j);
+            scene.uplift_factor(i, j) = wave;
+            // From 2 mm, below the scale, to 500 m, above it.
+            scene.sediment(i, j) = 0.002 * std::pow(250000.0, 1.0 - wave);
+            scene.k_factor(i, j) = (i / 5 + j / 4) % 2 == 0 ? 0.3 : 1.0;
+        }
+    }
+    scene.needs = std::move(needs);
+    return scene;
+}
+
 // Rivers the scenic look widens by its whole factor, from 120 m a pixel, wider than their
 // line and narrower than the cap. One turns by 90 degrees twice, the other is joined by
 // one that turns by 45 to do so.
@@ -353,6 +375,20 @@ Scene fine_scene() {
     return scene;
 }
 
+// The finer ground coloured by the hardness of its rock, by its sediment, or, seen at the sea's
+// shore, by the drainage area, whose colour ends there where the cells are sea.
+Scene coloured_fine_scene(const char* name, lm::GroundColour ground, std::vector<Branch> needs) {
+    Scene scene = fine_scene();
+    scene.name = name;
+    scene.ground = ground;
+    scene.k_factor = lm::rock_k_factor(scene.world->bedrock, scene.world->geology);
+    if (ground == lm::GroundColour::area) {
+        scene.views = {scene.views[3]};
+    }
+    scene.needs = std::move(needs);
+    return scene;
+}
+
 // A river's channel and its valley's floor with gravel on it: a valley that runs east, turns
 // north-east and goes on east. Seen from 60 m, from 2 km, and from 10 km, where level -1 slides
 // to the cells and their gravel. The near view looks steeply down: where a river lies nearly edge
@@ -394,6 +430,26 @@ Scene floor_scene() {
                    seated_view(scene, 20.0, 20.0, 40.0, 50.0, 10000.0)};
     scene.needs = {Branch::gravel, Branch::fine, Branch::fine_gravel, Branch::to_cells,
                    Branch::river};
+    return scene;
+}
+
+// The same coloured by the drainage area, over which no river is drawn though they are shown.
+// Beside the river the areas go evenly on the logarithm's scale from one cell to its own.
+Scene coloured_floor_scene() {
+    Scene scene = floor_scene();
+    scene.name = "valley floor, area";
+    scene.ground = lm::GroundColour::area;
+    const double cell_m2 = scene.z.dx() * scene.z.dx();
+    const double largest_m2 = std::ranges::max(scene.area_m2.values());
+    for (int j = 0; j < scene.z.ny(); ++j) {
+        for (int i = 0; i < scene.z.nx(); ++i) {
+            if (scene.area_m2(i, j) < largest_m2) {
+                const double share = 1.0 * (i + j) / (scene.z.nx() + scene.z.ny());
+                scene.area_m2(i, j) = cell_m2 * std::pow(largest_m2 / cell_m2, share);
+            }
+        }
+    }
+    scene.needs = {Branch::on_area, Branch::fine};
     return scene;
 }
 
@@ -466,5 +522,58 @@ std::vector<Scene> shading_scenes() {
     return {slopes_scene(),   water_scene(),  river_scene(), scenic_far_scene(), scenic_lines_scene(),
             large_river_scene(),
             haze_scene(),     mesh_scene(),   sediment_scene(), fine_scene(),
-            missing_scene(),  filled_scene(), floor_scene(), depth_scene()};
+            missing_scene(),  filled_scene(), floor_scene(), depth_scene(),
+            coloured_river_scene("river paint, hardness", lm::GroundColour::hardness,
+                                 {Branch::on_hardness, Branch::hard_edge, Branch::river_on_rock,
+                                  Branch::water}),
+            coloured_fine_scene("finer ground, hardness", lm::GroundColour::hardness,
+                                {Branch::on_hardness, Branch::hard_edge, Branch::fine,
+                                 Branch::from_cells, Branch::unlit}),
+            coloured_fine_scene("finer ground, area", lm::GroundColour::area,
+                                {Branch::on_area, Branch::sea_cell_land}),
+            coloured_floor_scene(),
+            coloured_river_scene("river paint, sediment", lm::GroundColour::sediment,
+                                 {Branch::on_sediment, Branch::river_on_dark,
+                                  Branch::river_on_light, Branch::water}),
+            coloured_river_scene("river paint, uplift", lm::GroundColour::uplift,
+                                 {Branch::on_uplift, Branch::river_on_dark,
+                                  Branch::river_on_light, Branch::water}),
+            coloured_fine_scene("finer ground, sediment", lm::GroundColour::sediment,
+                                {Branch::on_sediment, Branch::fine, Branch::from_cells,
+                                 Branch::sand})};
+}
+
+Scene layers_scene() {
+    constexpr int n = 64;
+    constexpr int sea_ends = 14;
+    // A cell is 100 m^2, and rivers start at 1000 (scene_river_threshold_m2).
+    Scene scene = dry_scene("layers", n, n, 10.0, [](int i, int j) {
+        return 1.5 * (i - sea_ends) + 6.0 * std::sin(0.4 * i) * std::cos(0.35 * j) - 7.0;
+    });
+    scene.uplift_factor = lm::Field2D<double>(n, n, 10.0);
+    scene.k_factor = lm::Field2D<double>(n, n, 10.0);
+    for (int j = 0; j < n; ++j) {
+        for (int i = 0; i < n; ++i) {
+            // Every fourth row a river, that runs on under the lake and into the sea. Its first
+            // cell has just the threshold's area.
+            const bool river = j % 4 == 1;
+            scene.area_m2(i, j) = (river ? 2000.0 : 110.0) * std::pow(1.15, n - i);
+            if (!river) {
+                scene.area_m2(i, j) = std::min(scene.area_m2(i, j), 900.0);
+            } else if (i == n - 1) {
+                scene.area_m2(i, j) = scene_river_threshold_m2;
+            }
+            scene.uplift_factor(i, j) = 0.5 + 0.5 * std::sin(0.21 * i + 0.17 * j);
+            // From none to 200 m, beyond both ends of the scale.
+            scene.sediment(i, j) =
+                (i + j) % 9 == 0 ? 0.0 : 200.0 * std::pow(0.5 + 0.5 * std::cos(0.15 * j), 5.0);
+            scene.k_factor(i, j) = (i / 6 + j / 7) % 2 == 0 ? 0.3 : 1.0;
+            if (i < sea_ends && scene.z(i, j) < lm::sea_level_m) {
+                make_sea(scene, i, j);
+            } else if (i >= 30 && i < 42 && j >= 24 && j < 38) {
+                make_lake(scene, i, j, scene.z(i, j) + 1.0 + 3.0 * (i - 30));
+            }
+        }
+    }
+    return scene;
 }

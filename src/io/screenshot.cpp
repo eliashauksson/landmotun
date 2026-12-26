@@ -48,13 +48,23 @@ std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double e
 }
 
 std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view name) {
-    const std::filesystem::path first = folder / name;
-    std::filesystem::path path = first;
-    for (int number = 2; std::filesystem::exists(path); ++number) {
-        path = folder / (first.stem().string() + "-" + std::to_string(number) +
-                         first.extension().string());
+    const std::filesystem::path file(name);
+    return unused_path(folder, file.stem().string(), {file.extension().string()});
+}
+
+std::filesystem::path unused_path(const std::filesystem::path& folder, std::string_view stem,
+                                  std::initializer_list<std::string_view> extensions) {
+    std::string name(stem);
+    const auto file = [&](std::string_view extension) {
+        return folder / (name + std::string(extension));
+    };
+    const auto taken = [&](std::string_view extension) {
+        return std::filesystem::exists(file(extension));
+    };
+    for (int number = 2; std::ranges::any_of(extensions, taken); ++number) {
+        name = std::string(stem) + "-" + std::to_string(number);
     }
-    return path;
+    return file(*extensions.begin());
 }
 
 }  // namespace lm

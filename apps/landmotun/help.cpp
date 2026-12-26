@@ -1,131 +1,257 @@
 #include "help.hpp"
 
 #include <algorithm>
-#include <string>
-#include <string_view>
+#include <cctype>
+#include <cstddef>
+#include <span>
+#include <tuple>
+#include <utility>
+#include <variant>
+
+#include <imgui_stdlib.h>
 
 #include "controls.hpp"
-#include "io/settings_help.hpp"
+#include "panels.hpp"
+#include "places.hpp"
+#include "session/new_map_settings.hpp"
+#include "session/process_settings.hpp"
 
 namespace {
 
-// In font sizes, like input_width.
-constexpr float tooltip_width = 24.0f;
-constexpr float window_width = 34.0f;
-constexpr float window_height = 36.0f;
-constexpr float min_window_height = 8.0f;
+constexpr float keys_width = 15.0f;  // font sizes
+constexpr const char* keys_title = "Keys and mouse";
+// In the order of lm::HelpTopic.
+constexpr std::array topic_titles{"Running", "Looking", "Processes", "A new map", "Worlds"};
+static_assert(static_cast<std::size_t>(lm::HelpTopic::worlds) + 1 == topic_titles.size());
+static_assert(std::tuple_size_v<decltype(HelpState::open)> == topic_titles.size() + 1);
 
 void text(std::string_view shown) {
     ImGui::TextUnformatted(shown.data(), shown.data() + shown.size());
 }
 
-std::string heading(std::string_view section) {
-    if (section == "view") {
-        return "View controls";
-    }
-    if (section == "run") {
-        return "Run controls";
-    }
-    return "[" + std::string(section) + "]";
+void soft_text(const std::string& shown) {
+    ImGui::TextDisabled("%s", shown.c_str());
 }
 
-// A config key with its table, as in a config file; a control by its label.
-std::string title(const lm::SettingHelp& entry) {
-    if (std::holds_alternative<std::monostate>(entry.allowed)) {
-        return std::string(entry.key);
-    }
-    return heading(entry.section) + " " + std::string(entry.key);
+bool is_config_key(const lm::SettingHelp& entry) {
+    return !std::holds_alternative<std::monostate>(entry.allowed);
 }
 
-// The title, unit, allowed values and text of one entry, wrapped at the current
-// text wrap position.
-void show_entry(const lm::SettingHelp& entry) {
-    text(title(entry));
-    std::string details;
-    if (!entry.unit.empty()) {
-        details = "unit: " + std::string(entry.unit);
+// Its number on screen, or nullptr if it is none.
+const lm::NumberSetting* number_of(const lm::SettingHelp& entry) {
+    for (const std::span<const lm::NumberSetting> settings :
+         {lm::process_settings(), lm::new_map_main_numbers(), lm::new_map_more_numbers()}) {
+        const auto found = std::ranges::find_if(settings, [&entry](const auto& setting) {
+            return setting.section == entry.section && setting.key == entry.key;
+        });
+        if (found != settings.end()) {
+            return &*found;
+        }
     }
-    if (const std::string allowed = lm::describe(entry.allowed); !allowed.empty()) {
-        details += (details.empty() ? "" : "; ") + ("allowed: " + allowed);
+    return nullptr;
+}
+
+// The name, and beside it softly the unit and the allowed values: for a number on screen those
+// that it has there, else as in a config file.
+void name_line(const lm::SettingHelp& entry, const lm::NumberSetting* on_screen) {
+    text(lm::shown_name(entry));
+    const std::string unit(on_screen != nullptr ? on_screen->unit : entry.unit);
+    const std::string allowed =
+        on_screen != nullptr ? lm::allowed_values(*on_screen) : lm::describe(entry.allowed);
+    if (!unit.empty() || !allowed.empty()) {
+        ImGui::SameLine();
+        soft_text(unit + (unit.empty() || allowed.empty() ? "" : ", ") + allowed);
     }
-    if (!details.empty()) {
-        ImGui::TextDisabled("%s", details.c_str());
+}
+
+// ---- the panel -------------------------------------------------------------
+
+struct Found {
+    const lm::SettingHelp* entry;
+    const lm::NumberSetting* number;
+
+    std::string_view group() const { return number != nullptr ? number->group : ""; }
+};
+
+// Whether text has searched in it, small and capital letters being the same.
+bool has(std::string_view text, std::string_view searched) {
+    const auto small = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
+    return searched.empty() ||
+           !std::ranges::search(text, searched, {}, small, small).empty();
+}
+
+bool matches(const Found& found, const char* topic, std::string_view searched) {
+    const lm::SettingHelp& entry = *found.entry;
+    return has(lm::shown_name(entry), searched) || has(entry.text, searched) ||
+           has(entry.more, searched) || has(topic, searched) || has(found.group(), searched) ||
+           (is_config_key(entry) && has(lm::config_key(entry.section, entry.key), searched));
+}
+
+// A topic's line. Returns whether the topic is open.
+bool topic_line(ControlsState& state, const char* title, bool& open) {
+    const bool searching = !state.help.searched.empty();
+    ImGui::SetNextItemOpen(searching || open);
+    // Not the blue that says that something is on.
+    ImGui::PushStyleColor(ImGuiCol_Header, ImGui::GetStyleColorVec4(ImGuiCol_Button));
+    const bool now = ImGui::CollapsingHeader(title);
+    ImGui::PopStyleColor();
+    mark(state.places, (std::string("help/") + title).c_str());
+    if (!searching) {
+        open = now;
     }
+    return searching || now;
+}
+
+// Returns whether there is anything to show, open or not.
+bool keys_topic(ControlsState& state) {
+    HelpState& help = state.help;
+    std::vector<const lm::KeyHelp*> found;
+    for (const lm::KeyHelp& key : lm::key_help()) {
+        if (has(key.keys, help.searched) || has(key.does, help.searched) ||
+            has(keys_title, help.searched)) {
+            found.push_back(&key);
+        }
+    }
+    if (found.empty()) {
+        return false;
+    }
+    if (topic_line(state, keys_title, help.open.front()) && begin_rows("keys", keys_width)) {
+        for (const lm::KeyHelp* key : found) {
+            value_row(std::string(key->keys).c_str(), std::string(key->does));
+        }
+        end_rows();
+    }
+    return true;
+}
+
+void show_entry(HelpState& help, const Found& found) {
+    const lm::SettingHelp& entry = *found.entry;
+    name_line(entry, found.number);
     text(entry.text);
-}
-
-bool matches(const ImGuiTextFilter& filter, const lm::SettingHelp& entry) {
-    if (!filter.IsActive()) {
-        return true;  // spares building the text each frame
+    if (!entry.more.empty()) {
+        text(entry.more);
     }
-    const std::string searched = title(entry) + " " + heading(entry.section) + " " +
-                                 std::string(entry.unit) + " " + lm::describe(entry.allowed) +
-                                 " " + std::string(entry.text);
-    return filter.PassFilter(searched.c_str());
+    if (is_config_key(entry)) {
+        soft_text(lm::config_key(entry.section, entry.key));
+    }
+    ImGui::Spacing();
+    help.shown.push_back(&entry);
 }
 
-void entry_list(const ImGuiTextFilter& filter) {
-    std::string_view section;
+// Group by group: a new map's numbers come back to a group.
+void show_groups(HelpState& help, const std::vector<Found>& found,
+                 const std::vector<std::string_view>& groups) {
+    for (const std::string_view group : groups) {
+        bool first = true;
+        for (const Found& one : found) {
+            if (one.group() != group) {
+                continue;
+            }
+            if (!std::exchange(first, false)) {
+                ImGui::Separator();
+            } else if (!group.empty()) {
+                ImGui::TextColored(group_colour, "%s", std::string(group).c_str());
+            }
+            show_entry(help, one);
+        }
+    }
+}
+
+// As keys_topic.
+bool settings_topic(ControlsState& state, std::size_t topic) {
+    HelpState& help = state.help;
+    const char* title = topic_titles.at(topic);
+    std::vector<Found> found;
+    // First the entries without one, then in the order of the groups' first entries, whether
+    // those are found or not.
+    std::vector<std::string_view> groups{""};
     for (const lm::SettingHelp& entry : lm::settings_help()) {
-        if (!matches(filter, entry)) {
+        if (static_cast<std::size_t>(entry.topic) != topic) {
             continue;
         }
-        if (entry.section != section) {
-            section = entry.section;
-            ImGui::SeparatorText(heading(section).c_str());
+        const Found one{&entry, number_of(entry)};
+        if (std::ranges::find(groups, one.group()) == groups.end()) {
+            groups.push_back(one.group());
         }
-        show_entry(entry);
-        ImGui::Spacing();
+        if (matches(one, title, help.searched)) {
+            found.push_back(one);
+        }
     }
-    if (section.empty()) {
-        ImGui::TextDisabled("nothing matches");
+    if (found.empty()) {
+        return false;
     }
+    if (topic_line(state, title, help.open.at(topic + 1))) {
+        show_groups(help, found, groups);
+    }
+    return true;
 }
 
-}  // namespace
+// ---- at the mouse ----------------------------------------------------------
 
-void help_marker(const char* section, const char* key) {
-    ImGui::SameLine();
-    ImGui::TextDisabled("(?)");
+void explain_entry(std::string_view section, std::string_view key,
+                   const lm::NumberSetting* on_screen) {
     // The tooltip flags of ImGui include disabled items.
     if (!ImGui::BeginItemTooltip()) {
         return;
     }
-    ImGui::PushTextWrapPos(ImGui::GetFontSize() * tooltip_width);
+    ImGui::PushTextWrapPos(font_sizes(tooltip_width));
     if (const lm::SettingHelp* entry = lm::find_setting_help(section, key)) {
-        show_entry(*entry);
+        name_line(*entry, on_screen);
+        if (is_config_key(*entry)) {
+            soft_text(lm::config_key(section, key));
+        }
+        text(entry->text);
+        if (!entry->shortcut.empty()) {
+            soft_text("Key: " + std::string(entry->shortcut));
+        }
     } else {
-        ImGui::TextColored(error_colour, "(no help entry for %s %s)", section, key);
+        ImGui::TextColored(error_colour, "(no help entry for %s %s)",
+                           std::string(section).c_str(), std::string(key).c_str());
     }
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
 }
 
-void help_window(HelpState& help) {
-    if (!help.open) {
-        return;
+}  // namespace
+
+std::string name_on_screen(std::string_view section, std::string_view key) {
+    const lm::SettingHelp* help = lm::find_setting_help(section, key);
+    return std::string(help != nullptr ? lm::shown_name(*help) : key);
+}
+
+void explain(std::string_view section, std::string_view key) {
+    explain_entry(section, key, nullptr);
+}
+
+void explain(const lm::NumberSetting& setting) {
+    explain_entry(setting.section, setting.key, &setting);
+}
+
+void mark_explained(Places& places, const char* place, std::string_view section,
+                    std::string_view key) {
+    mark(places, place);
+    explain(section, key);
+}
+
+void help_panel(ControlsState& state) {
+    HelpState& help = state.help;
+    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x);
+    if (ImGui::InputTextWithHint("##search", "search keys and settings", &help.searched)) {
+        ImGui::SetNextWindowScroll(ImVec2(0.0f, 0.0f));  // of the entries
     }
-    const float font = ImGui::GetFontSize();
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    // At the right edge, clear of the settings panel on the left and below the
-    // time notice.
-    const float top = 3.0f * font;
-    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + viewport->WorkSize.x - 10.0f,
-                                   viewport->WorkPos.y + top),
-                            ImGuiCond_FirstUseEver, ImVec2(1.0f, 0.0f));
-    // No taller than what is left of a low application window. Kept above 0,
-    // which ImGui would take as "fit the contents".
-    const float height = std::clamp(viewport->WorkSize.y - top, font * min_window_height,
-                                    font * window_height);
-    ImGui::SetNextWindowSize(ImVec2(font * window_width, height), ImGuiCond_FirstUseEver);
-    if (ImGui::Begin("Settings help", &help.open)) {
-        help.filter.Draw("search");
-        if (ImGui::BeginChild("entries")) {
-            ImGui::PushTextWrapPos(0.0f);  // at the window's edge
-            entry_list(help.filter);
-            ImGui::PopTextWrapPos();
+    mark(state.places, "help/search");
+    help.shown.clear();
+    if (ImGui::BeginChild("entries")) {
+        ImGui::PushTextWrapPos(0.0f);  // at the window's edge
+        bool any = keys_topic(state);
+        for (std::size_t topic = 0; topic < topic_titles.size(); ++topic) {
+            any = settings_topic(state, topic) || any;
         }
-        ImGui::EndChild();
+        if (!any) {
+            soft_text("Nothing found for \"" + help.searched + "\".");
+            mark(state.places, "help/nothing");
+        }
+        ImGui::PopTextWrapPos();
     }
-    ImGui::End();
+    ImGui::EndChild();
 }

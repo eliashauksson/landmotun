@@ -19,7 +19,7 @@ The numbers are for the summary, not a queue: "Order" below says what waits for 
    ```
 
    - **`/code-review medium`**, told that `out/sNN/code.diff` is the diff to review, looks for bugs in it, without the plan; `high` in a buffer step or when a part changes that `CLAUDE.md` names as reviewed at `high`.
-   - **Codex** (OpenAI's model), in the background: `tools/codex-review.sh sNN docs/plans/sNN-plan.md`. It gets the plan and the part of the diff that is program code or tests. It reviews numbered steps and buffer steps; a bounded change only as `CLAUDE.md` says, and then the plan is saved in `docs/plans/` first, as the script needs a file, and committed with the change. If the script stops, go on without Codex and say why; never work around its fence.
+   - **Codex** (OpenAI's model), in the background: `tools/codex-review.sh sNN docs/plans/sNN-plan.md`. For a step on top of one that is not merged yet, put `REVIEW_BASE=<that step's branch>` in front. It gets the plan and the part of the diff that is program code or tests. It reviews numbered steps and buffer steps; a bounded change only as `CLAUDE.md` says, and then the plan is saved in `docs/plans/` first, as the script needs a file, and committed with the change. If the script stops, go on without Codex and say why; never work around its fence.
 
    **When the documents and pictures are done** (checks 7 and 8), start the third. If the first two are back by then, fix their findings first, so that it sees the fixes too; if not, don't wait for them. Keep the state it sees:
 

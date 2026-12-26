@@ -1,5 +1,5 @@
-// The snapshot path field, which completes what is typed (Tab, and a list to
-// click), and the desktop's file dialog behind Browse...
+// The field for a saved world's path at the foot of the page of worlds, which completes what is
+// typed (Tab, and a list to click), and the desktop's file dialog behind Browse...
 //
 // SDL may call a dialog's callback from another thread, and after the app is
 // gone. So the callback (file_dialog_done) only writes into a PickedFile that it
@@ -14,7 +14,8 @@
 #include <vector>
 
 #include <SDL3/SDL.h>
-#include <imgui.h>
+
+#include "places.hpp"
 
 // What the field remembers from one frame to the next.
 struct PathField {
@@ -24,9 +25,6 @@ struct PathField {
     bool list_hovered = false;
     bool refocus = false;     // a folder was clicked: back to typing
     bool cursor_to_end = false;
-    // Where the field and the list's entries were last drawn, for --smoke.
-    ImVec2 centre{0.0f, 0.0f};
-    std::vector<ImVec2> entry_centres;
 };
 
 struct PickedFile {
@@ -39,9 +37,9 @@ struct PickedFile {
 // otherwise write what it holds back over it.
 void replace_path(std::string& path, std::string next, PathField& field);
 
-// Draws the field for a snapshot's path, with its list. The list leaves clear the
-// row under the field, where the caller has its buttons.
-void path_field(const char* label, std::string& path, PathField& field);
+// Draws the field, recorded as "worlds/path", and above it its list, with the entries as
+// "worlds/match/0" and on. Returns whether Enter was pressed in the field.
+bool path_field(Places& places, std::string& path, PathField& field);
 
 // Opens a dialog for a snapshot in current, or in its folder. One may be open
 // already: a dialog whose callback never comes must not block the next, and of

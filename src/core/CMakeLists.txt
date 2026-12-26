@@ -1,4 +1,5 @@
 add_library(lm_core STATIC
+    colour_scales.hpp
     config.hpp
     field2d.hpp
     hash.cpp
@@ -6,6 +7,8 @@ add_library(lm_core STATIC
     ledger.hpp
     math.cpp
     math.hpp
+    number_text.cpp
+    number_text.hpp
     parallel.cpp
     parallel.hpp
     river_shape.cpp

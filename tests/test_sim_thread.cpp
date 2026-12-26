@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <functional>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -90,6 +91,35 @@ World run_alone(const lm::Config& config, std::int64_t steps, lm::CommandQueue c
     World world = lm::generate_world(config);
     const lm::RunSettings settings = lm::run_settings(config);
     lm::run(world, commands, settings.boundary, settings.processes, settings.dt_s, steps);
+    return world;
+}
+
+// A run of config that is held after its first step by a limit on its rate, then changed, and
+// goes on for at least three more. So the change comes between two steps.
+Seen changed_after_first_step(const lm::Config& config,
+                              const std::function<void(SimThread&)>& change) {
+    SimThread sim;
+    sim.set_max_steps_per_second(1e-300);
+    sim.adopt(lm::generate_world(config));
+    sim.play(lm::run_settings(config));
+    Seen seen;
+    poll_until(sim, seen, [&] { return seen.status.steps == 1; });
+    change(sim);
+    sim.set_max_steps_per_second(0.0);
+    poll_until(sim, seen, [&] { return seen.status.steps >= 4; });
+    sim.pause();
+    wait_idle(sim, seen);
+    REQUIRE(seen.errors.empty());
+    REQUIRE(seen.picture->steps == seen.status.steps);
+    return seen;
+}
+
+// The world after one step of first and then this many less one of second, by lm::run alone.
+World run_alone_changed(const lm::Config& first, const lm::Config& second, std::int64_t steps) {
+    World world = run_alone(first, 1);
+    const lm::RunSettings settings = lm::run_settings(second);
+    lm::CommandQueue commands;
+    lm::run(world, commands, settings.boundary, settings.processes, settings.dt_s, steps - 1);
     return world;
 }
 
@@ -395,7 +425,7 @@ TEST_CASE("sim thread: a picture whose detail fails is shown without it", "[sess
     Seen seen;
     wait_idle(sim, seen);
     REQUIRE(seen.errors.size() == 1);
-    REQUIRE(seen.errors[0].starts_with("Detail failed"));
+    REQUIRE(seen.errors[0].starts_with("Making ground between cells failed"));
     REQUIRE(seen.picture);
     REQUIRE_FALSE(seen.picture->detail);
     REQUIRE(seen.picture->steps == seen.status.steps);
@@ -468,6 +498,80 @@ TEST_CASE("sim thread: a limited run keeps to its rate and can be stopped", "[se
     REQUIRE(seen.picture->steps == 1);
 }
 
+TEST_CASE("sim thread: play again while playing changes the step from the next one",
+          "[session]") {
+    lm::Config short_steps = check_config();
+    short_steps.time.dt_yr = 1000.0;
+    lm::Config long_steps = short_steps;
+    long_steps.time.dt_yr = 2000.0;
+    const Seen seen = changed_after_first_step(
+        short_steps, [&](SimThread& sim) { sim.play(lm::run_settings(long_steps)); });
+    check_same(seen.picture->map.world,
+               run_alone_changed(short_steps, long_steps, seen.status.steps));
+}
+
+// Values as the app's panels change them.
+TEST_CASE("sim thread: a process changed while playing counts from the next step",
+          "[session]") {
+    const lm::Config config = check_config();
+    lm::Config changed = config;
+    changed.erosion.k *= 2.0;
+    changed.hillslope.diffusivity_m2_per_yr *= 2.0;
+    const Seen seen = changed_after_first_step(
+        config, [&](SimThread& sim) { sim.play(lm::run_settings(changed)); });
+    check_same(seen.picture->map.world, run_alone_changed(config, changed, seen.status.steps));
+    REQUIRE_THAT(seen.picture->map.config_text,
+                 ContainsSubstring("\nk = " + lm::toml_float(changed.erosion.k) + "\n"));
+}
+
+TEST_CASE("sim thread: uplift and rain changed while playing count from the next step",
+          "[session]") {
+    const lm::Config config = check_config();
+    const double uplift = 2.0 * config.uplift.rate_m_per_yr;
+    REQUIRE(uplift > 0.0);
+    const Seen seen = changed_after_first_step(config, [&](SimThread& sim) {
+        sim.set_forcing_now(CommandKind::set_uplift_rate, uplift);
+        sim.set_forcing_now(CommandKind::set_rain, 2.5);
+    });
+    REQUIRE(seen.status.pending_changes == 0);
+
+    const double after_first_s = config.time.dt_yr * lm::seconds_per_year;
+    lm::CommandQueue commands;
+    commands.push({after_first_s, CommandKind::set_uplift_rate, uplift});
+    commands.push({after_first_s, CommandKind::set_rain, 2.5});
+    check_same(seen.picture->map.world, run_alone(config, seen.status.steps, commands));
+}
+
+TEST_CASE("sim thread: a change does not start a run again that an error has just stopped",
+          "[session]") {
+    const lm::Config config = check_config();
+    lm::Config overflowing = config;
+    overflowing.erosion.k = 1e305;
+    // Only poll tells that the step has failed, and here it must not be called before the
+    // change. A worker that was too slow for the wait gets a longer one.
+    for (const int wait_ms : {50, 500, 5000}) {
+        SimThread sim;
+        sim.adopt(lm::generate_world(config));
+        sim.play(lm::run_settings(overflowing));
+        std::this_thread::sleep_for(std::chrono::milliseconds(wait_ms));
+        sim.play(lm::run_settings(config));
+        Seen seen;
+        seen.take(sim);
+        if (seen.errors.empty()) {
+            continue;
+        }
+        REQUIRE_THAT(seen.errors[0], ContainsSubstring("Step failed"));
+        REQUIRE_FALSE(seen.status.playing);
+        REQUIRE(seen.status.steps == 0);
+        // Now that it is known, the run can be started.
+        sim.play(lm::run_settings(config));
+        poll_until(sim, seen, [&] { return seen.status.steps >= 1; });
+        REQUIRE(seen.errors.size() == 1);
+        return;
+    }
+    FAIL("the refused step was not reported within 5 s");
+}
+
 TEST_CASE("sim thread: a new map is stepped only once adopted", "[session]") {
     const lm::Config first = check_config();
     lm::Config second = first;
@@ -506,7 +610,7 @@ TEST_CASE("sim thread: a new map is stepped only once adopted", "[session]") {
     REQUIRE(seen.new_map);
     check_same(seen.new_map->world, seen.picture->map.world);
     REQUIRE(seen.new_map->settings == second);
-    REQUIRE_THAT(seen.new_map->message, ContainsSubstring("loaded"));
+    REQUIRE_THAT(seen.new_map->message, ContainsSubstring("opened"));
 }
 
 TEST_CASE("sim thread: failures are reported and the thread carries on", "[session]") {
@@ -535,7 +639,7 @@ TEST_CASE("sim thread: failures are reported and the thread carries on", "[sessi
     sim.load(fs::path(LM_TEST_TMP_DIR) / "session-no-such-file.lmsnap", config);
     wait_idle(sim, seen);
     REQUIRE(seen.errors.size() == 2);
-    REQUIRE_THAT(seen.errors[1], ContainsSubstring("Load failed"));
+    REQUIRE_THAT(seen.errors[1], ContainsSubstring("Opening the saved world failed"));
     REQUIRE_FALSE(seen.new_map);
 
     sim.step(lm::run_settings(config));

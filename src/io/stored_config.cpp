@@ -100,16 +100,15 @@ SnapshotSettings settings_from_snapshot(const Snapshot& snapshot, const Config& 
             stored.map.dx_m() == snapshot.dx_m) {
             return {stored, ""};
         }
-        problem = "its grid differs from the snapshot's";
+        problem = "its grid differs from the world's";
     } catch (const ConfigError& error) {
         problem = error.what();
     }
     Config config = fallback;
     config.map = {snapshot.nx * snapshot.dx_m, snapshot.nx, snapshot.ny};
     return {config,
-            "stored config not used (" + problem +
-                        "); terrain, boundary, climate, time, uplift, erosion, valley floor, "
-                        "hillslope, delta, landslide and geology settings are unchanged"};
+            "The settings saved with this world were not used (" + problem +
+                "). The app keeps its own, except for the size of the map"};
 }
 
 }  // namespace lm

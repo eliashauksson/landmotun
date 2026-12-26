@@ -8,7 +8,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <functional>
+#include <optional>
 
+#include "core/colour_scales.hpp"
 #include "core/field2d.hpp"
 #include "core/math.hpp"
 #include "core/sea_level.hpp"
@@ -311,6 +314,37 @@ inline double sand_share(double sediment_m) {
 // gravel, which THE GRAVEL in detail/ground.hpp defines for the tiles and for the cells.
 inline constexpr std::array<double, 3> gravel_colour = {0.80, 0.78, 0.74};
 
+// THE GROUND'S COLOUR. Where the ground is coloured by something other than its height
+// (GroundColour, core/colour_scales.hpp), dry land takes the scale's colour in place of the
+// height's colour and of the tints of bare rock, sand and gravel, and only ground_light_share
+// of the light's shades. Water, haze and the light on rivers stay. The value from 0 to 1 at a
+// point comes from the scale's values of the four cells around it, those outside the map
+// being the nearest inside:
+//   uplift, sediment  interpolated between the cells' centres (sediment after its logarithm)
+//   hardness          1 or 0 of the cells interpolated the same way and cut at one half
+//                     (hard_share), so that hard rock has a sharp edge and there are two
+//                     colours: the scale's last by that share, over its first
+//   area              the nearest cell's own, since a river's area beside a slope's has
+//                     nothing between. Where that cell is sea the ground stays natural: the
+//                     shoreline follows the heights and not the cells, so a strip of land can
+//                     lie in a sea cell, whose area is a river mouth's
+// Rivers over it: THE RIVER'S COLOUR (core/colour_scales.hpp) by the value at the point, and
+// none over the area, whose scale has them at its top. shaders/terrain.frag repeats all this.
+
+// The value at a point from the scale's values of the cells south-west, south-east,
+// north-west and north-east of it; within is its place between their centres, 0 to 1 each.
+// For hardness not yet cut.
+double ground_value(GroundColour colour, const std::array<double, 4>& corners, vec2 within);
+
+// Hard rock's share of a pixel: the value cut at one half, with an edge one pixel wide.
+// change is how much the value changes over the pixel (value_change).
+double hard_share(double value, double change);
+
+// |d/dx| + |d/dy| of the interpolated value on screen: its slope at the point in the cell
+// times the pixel's steps across and up, in cells. Not the difference of two pixels' values:
+// from afar the value can rise and fall again between them.
+double value_change(const std::array<double, 4>& corners, vec2 within, vec2 across, vec2 up);
+
 // HAZE: distant ground fades into the colour of the sky's horizon. The air thins
 // with height: at height z its density is exp(-z / H) / L, with
 // H = haze_scale_height_m and L = haze_distance_m, so along level ground at sea
@@ -349,6 +383,8 @@ struct OrbitCamera {
     double azimuth_deg = 0.0;
     double elevation_deg = 35.0;
     double distance_m = 1.0;  // eye to target, > 0
+
+    bool operator==(const OrbitCamera&) const = default;
 };
 
 inline constexpr double orbit_fovy_deg = 45.0;  // full vertical field of view
@@ -421,6 +457,52 @@ OrbitLimits orbit_limits(const MapExtent& map, HeightRange heights, double aspec
 // finite and positive.
 void zoom_orbit(OrbitCamera& camera, OrbitLimits limits, double factor);
 
+// The direction from the eye through a place on the screen, in pixels from the lower left
+// corner (y up), a unit vector.
+vec3 pixel_ray(const OrbitCamera& camera, ViewportPx viewport, double px, double py);
+
+// Where on the screen a world point is drawn; nothing for one that is not in front of the eye.
+std::optional<vec2> pixel_of(const OrbitCamera& camera, ViewportPx viewport, vec3 point);
+
+// The drawn height at a place.
+using DrawnGround = std::function<double(WorldPoint)>;
+
+// THE PICK: the first point where the ray from the eye goes from above the drawn ground to on
+// or below it, inside map (the app gives shown_extent, less the half cell at its edge that 3D
+// does not draw). ground must lie within heights (the app: map_level_bound, detail/tile.hpp,
+// times the exaggeration). A step is 1 % of the distance from the eye, at least 1 m and at
+// most half a cell, and the last one is halved until it is below 1 cm. So a ray that only
+// grazes a crest can pass it and end on the ground behind. Nothing if the ray leaves the map
+// or heights first, or if the eye is on or under the ground.
+std::optional<vec3> pick_ground(const OrbitCamera& camera, ViewportPx viewport, double px,
+                                double py, const MapExtent& map, HeightRange heights,
+                                const DrawnGround& ground);
+
+// Whether ground stands between a point on it and the eye, by a march in steps of half a cell
+// until the line leaves map or is above highest_m. The first cell and a half of the line is not
+// asked: where ground is that of the cells, the point can lie below it, as in a river's bed that
+// only the made-up ground has.
+bool behind_ground(const OrbitCamera& camera, vec3 point, const MapExtent& map,
+                   double highest_m, const DrawnGround& ground);
+
+// Slides the target along the line of sight to this depth from the eye. The eye and the
+// direction stay, so the picture does too. Throws std::invalid_argument unless depth_m is
+// finite and above 0.
+void set_target_depth(OrbitCamera& camera, double depth_m);
+
+// The deepest target that lifts the eye no further (eye_lift, whose clearance grows with the
+// target's distance), or its present depth if that is deeper.
+double deepest_target(const OrbitCamera& camera, double ground_under_eye_m);
+
+// THE ZOOM about a spot in front of the eye, as zoom_about does in 2D. The limits hold for the
+// distance to the target, which can be much nearer than the spot, so the target first slides to
+// the spot's depth, but no nearer than now and no deeper than deepest_m. Then the eye and the
+// target move on straight lines to the spot by the same factor, within limits as in zoom_orbit:
+// no direction changes, so the spot stays at its pixel. The target's height moves too. Throws
+// std::invalid_argument unless factor is finite and positive.
+void zoom_orbit_about(OrbitCamera& camera, OrbitLimits limits, double factor, vec3 spot,
+                      double deepest_m);
+
 // Turns the camera for a mouse drag of (dx_px, dy_px) pixels, y up, so that
 // the near side of the map follows the mouse. The viewport's width turns the
 // azimuth once round (kept in [0, 360)); its height changes the elevation by
@@ -446,9 +528,26 @@ double orbit_metres_per_pixel(double distance_m, ViewportPx viewport);
 // forward direction, both at the size a pixel has at the target's distance.
 // (Without a correction for the viewing angle, the ground only keeps up with the
 // mouse when seen from above.) The target stays between the first and last cell
-// centres of map (the app gives shown_extent). target.z is left as it was.
+// centres of map (the app gives shown_extent); one that a zoom has left beside them
+// moves no further out. target.z is left as it was.
 void pan_orbit(OrbitCamera& camera, const MapExtent& map, ViewportPx viewport, double dx_px,
                double dy_px);
+
+// THE SWITCH between the 2D and the 3D view keeps the place and the size of a pixel on the
+// ground: view.metres_per_pixel = orbit_metres_per_pixel(camera.distance_m, viewport). No
+// zoom limit is applied, so going there and back changes nothing: zoom_about and zoom_orbit
+// leave a view beyond their limits where it is.
+View2D flat_from_orbit(const OrbitCamera& camera, ViewportPx viewport);
+
+// camera with its target at the view's centre, or at the nearest point between the first and
+// last cell centres of map (the app gives shown_extent; as in pan_orbit, a target beside them
+// may stay there), and the distance above. Its angles and target.z stay.
+OrbitCamera orbit_from_flat(OrbitCamera camera, const View2D& view, const MapExtent& map,
+                            ViewportPx viewport);
+
+// Where north points on screen for a camera with this azimuth: a unit vector, x right and
+// y up.
+vec2 north_on_screen(double azimuth_deg);
 
 // The distance of the near plane: camera.distance_m / 1000. There is no far plane
 // (perspective_reversed, core/math.hpp).

@@ -143,7 +143,7 @@ enum class FlowDirection { none, north, north_east, east, south_east, south, sou
 // neither the cell itself nor one of its 8 neighbours.
 FlowDirection flow_direction(const Field2D<std::uint32_t>& receiver, int i, int j);
 
-// "none", "N", "NE", "E", "SE", "S", "SW", "W" or "NW".
+// "none", "north", "north-east", "east" and so on.
 const char* flow_direction_name(FlowDirection direction);
 
 }  // namespace lm

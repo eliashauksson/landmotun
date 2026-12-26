@@ -6,6 +6,7 @@
 #include <initializer_list>
 #include <limits>
 #include <numbers>
+#include <optional>
 #include <random>
 #include <stdexcept>
 #include <utility>
@@ -294,6 +295,77 @@ TEST_CASE("view_projection works at every limit") {
     }
 }
 
+TEST_CASE("the switch to 3D keeps the size of a pixel on the ground") {
+    const lm::ViewportPx window{1280, 800};
+    const lm::View2D view{.centre_x = 51200.0, .centre_y = 51200.0, .metres_per_pixel = 100.0};
+    // 100 x 800 / (2 tan 22.5 degrees)
+    CHECK_THAT(lm::orbit_from_flat({}, view, large, window).distance_m,
+               WithinAbs(96568.5, 0.1));
+}
+
+TEST_CASE("switching to 2D and back changes nothing, also beyond the zoom limits") {
+    const lm::ViewportPx window{1280, 800};
+    const lm::MapExtent extent{.nx = 512, .ny = 512, .dx = 100.0, .origin_x = 0.0,
+                               .origin_y = 0.0};
+    for (const double distance_m : {50.0, 10000.0, 400000.0}) {
+        CAPTURE(distance_m);
+        const lm::OrbitCamera before{.target = {10050.0, 20050.0, 321.0},  // cell (100, 200)
+                                     .azimuth_deg = 200.0,
+                                     .elevation_deg = 60.0,
+                                     .distance_m = distance_m};
+        const lm::View2D view = lm::flat_from_orbit(before, window);
+        const lm::OrbitCamera after =
+            lm::orbit_from_flat(before, view, lm::shown_extent(extent), window);
+        CHECK(after.target == before.target);
+        CHECK_THAT(after.distance_m, WithinRel(distance_m, 1e-12));
+        CHECK(after.azimuth_deg == before.azimuth_deg);
+        CHECK(after.elevation_deg == before.elevation_deg);
+    }
+    // Also with a target that a zoom has left beside the map.
+    const lm::OrbitCamera beside{.target = {-3000.0, 20000.0, 5.0}, .distance_m = 10000.0};
+    CHECK(lm::orbit_from_flat(beside, lm::flat_from_orbit(beside, window),
+                              lm::shown_extent(extent), window)
+              .target == beside.target);
+}
+
+TEST_CASE("the switch to 3D keeps the target on the ground shown") {
+    // The outermost 10 cells are not shown, and the target stays at a cell's centre.
+    const lm::View2D view{.centre_x = -10000.0, .centre_y = 30000.0, .metres_per_pixel = 50.0};
+    const lm::OrbitCamera camera =
+        lm::orbit_from_flat({.target = {20000.0, 20000.0, 0.0}}, view, lm::shown_extent(large),
+                            {1280, 800});
+    CHECK(camera.target.x == 1050.0);
+    CHECK(camera.target.y == 30000.0);
+}
+
+TEST_CASE("the compass points north") {
+    const auto check = [](double azimuth_deg, lm::vec2 expected) {
+        CAPTURE(azimuth_deg);
+        const lm::vec2 north = lm::north_on_screen(azimuth_deg);
+        CHECK_THAT(north.x, WithinAbs(expected.x, 1e-12));
+        CHECK_THAT(north.y, WithinAbs(expected.y, 1e-12));
+    };
+    check(0.0, {0.0, 1.0});
+    check(90.0, {-1.0, 0.0});
+    check(180.0, {0.0, -1.0});
+    check(270.0, {1.0, 0.0});
+    const lm::OrbitCamera camera{.target = {}, .azimuth_deg = 37.0, .distance_m = 1000.0};
+    CHECK_THAT(lm::north_on_screen(37.0).x, WithinAbs(lm::camera_basis(camera).right.y, 1e-12));
+}
+
+TEST_CASE("a place is as far from the middle of the screen in both views") {
+    const lm::ViewportPx window{1280, 800};
+    const lm::View2D view{.centre_x = 40000.0, .centre_y = 60000.0, .metres_per_pixel = 20.0};
+    const lm::OrbitCamera camera =
+        lm::orbit_from_flat({.target = {}, .elevation_deg = 89.0}, view, large, window);
+    const Ndc east = project(lm::view_projection(camera, 1280.0 / 800.0, {}),
+                             {view.centre_x + 1000.0, view.centre_y, 0.0});
+    const double in_3d = std::hypot(0.5 * 1280.0 * east.x, 0.5 * 800.0 * east.y);
+    // The pixel that the 2D view has there.
+    CHECK_THAT(lm::pixel_to_world(view, window, 640.0 + in_3d, 400.0).x - view.centre_x,
+               WithinRel(1000.0, 1e-3));
+}
+
 TEST_CASE("panning moves the target along the camera's own directions") {
     const lm::ViewportPx viewport{800, 600};
     lm::OrbitCamera camera;
@@ -334,6 +406,25 @@ TEST_CASE("panning moves the target along the camera's own directions") {
     lm::pan_orbit(camera, map, viewport, -1e9, -1e9);
     CHECK(camera.target.x == 4987.5);
     CHECK(camera.target.y == 1487.5);
+}
+
+TEST_CASE("a pan moves a target beside the map with the mouse, and no further out") {
+    const lm::ViewportPx viewport{800, 600};
+    lm::OrbitCamera camera;  // looks north
+    camera.distance_m = 600.0;
+    const double pixel = 2.0 * 600.0 * std::tan(22.5 * std::numbers::pi / 180.0) / 600.0;
+    // 3 km west of the first cell centre, as a zoom out can leave it.
+    camera.target = {1012.5 - 3000.0, 500.0, 7.0};
+    lm::pan_orbit(camera, map, viewport, 0.0, 5.0);
+    check_vec(camera.target, {1012.5 - 3000.0, 500.0 - 5.0 * pixel, 7.0}, 1e-9);
+    lm::pan_orbit(camera, map, viewport, 5.0, 0.0);  // the ground east, so the target west
+    check_vec(camera.target, {1012.5 - 3000.0, 500.0 - 5.0 * pixel, 7.0}, 1e-9);
+    lm::pan_orbit(camera, map, viewport, -5.0, 0.0);
+    check_vec(camera.target, {1012.5 - 3000.0 + 5.0 * pixel, 500.0 - 5.0 * pixel, 7.0}, 1e-9);
+    // Once it is back, the map holds it again.
+    lm::pan_orbit(camera, map, viewport, -4000.0 / pixel, 0.0);
+    lm::pan_orbit(camera, map, viewport, 1e9, 0.0);
+    CHECK(camera.target.x == 1012.5);
 }
 
 TEST_CASE("the 3D view leaves out the same strip on every side, and less of a small map") {
@@ -1283,4 +1374,314 @@ TEST_CASE("the river paint rejects grids of different sizes") {
     CHECK_THROWS_AS(lm::river_paint({g.links, small, 5.0, 1.0, lm::Look::accurate}, {0.0, 0.0},
                                     {1.0, 0.0}, {0.0, 1.0}),
                     std::invalid_argument);
+}
+
+TEST_CASE("the ground's value lies between those of the cells around it") {
+    const std::array<double, 4> corners = {0.0, 1.0, 0.2, 0.6};  // sw, se, nw, ne
+    for (const lm::GroundColour colour : {lm::GroundColour::uplift, lm::GroundColour::sediment,
+                                          lm::GroundColour::hardness}) {
+        // 0.25 in the south, 0.3 in the north, 0.4 of the way.
+        CHECK_THAT(lm::ground_value(colour, corners, {0.25, 0.4}), WithinAbs(0.27, 1e-12));
+    }
+    // The nearest cell's.
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.25, 0.4}) == 0.0);
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.75, 0.6}) == 0.6);
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.75, 0.4}) == 1.0);
+    CHECK(lm::ground_value(lm::GroundColour::area, corners, {0.25, 0.6}) == 0.2);
+}
+
+TEST_CASE("hard rock ends in an edge one pixel wide") {
+    CHECK_THAT(lm::hard_share(0.5, 0.1), WithinAbs(0.5, 1e-12));
+    CHECK_THAT(lm::hard_share(0.45, 0.1), WithinAbs(0.0, 1e-12));
+    CHECK_THAT(lm::hard_share(0.48, 0.1), WithinAbs(0.3, 1e-12));
+    CHECK(lm::hard_share(0.7, 0.1) == 1.0);
+    // The same value all over the pixel.
+    CHECK(lm::hard_share(0.0, 0.0) == 0.0);
+    CHECK(lm::hard_share(1.0, 0.0) == 1.0);
+
+    // The slope east is 0.6 * 1 + 0.4 * 0.4 = 0.76 and north 0.75 * 0.2 - 0.25 * 0.4 = 0.05.
+    const std::array<double, 4> corners = {0.0, 1.0, 0.2, 0.6};
+    CHECK_THAT(lm::value_change(corners, {0.25, 0.4}, {0.1, 0.0}, {0.0, 0.2}),
+               WithinAbs(0.086, 1e-12));
+    // Each step's own size counts, whichever way it goes.
+    CHECK_THAT(lm::value_change(corners, {0.25, 0.4}, {-0.1, 0.0}, {0.0, 0.2}),
+               WithinAbs(0.086, 1e-12));
+}
+
+// ---- the spot under the mouse ----------------------------------------------
+
+namespace {
+
+constexpr lm::ViewportPx screen{.width = 1280, .height = 800};
+constexpr std::array<lm::vec2, 5> pixels{
+    {{640.0, 400.0}, {0.0, 0.0}, {1280.0, 800.0}, {100.5, 650.25}, {1000.0, 37.0}}};
+
+// 6400 m across.
+constexpr lm::MapExtent hilly{.nx = 64, .ny = 64, .dx = 100.0, .origin_x = 0.0,
+                              .origin_y = 0.0};
+
+lm::OrbitCamera camera_at(lm::vec3 target, double azimuth_deg, double elevation_deg,
+                          double distance_m) {
+    return {.target = target,
+            .azimuth_deg = azimuth_deg,
+            .elevation_deg = elevation_deg,
+            .distance_m = distance_m};
+}
+
+void check_pixel(const lm::OrbitCamera& camera, lm::vec3 point, lm::vec2 expected) {
+    const std::optional<lm::vec2> at = lm::pixel_of(camera, screen, point);
+    REQUIRE(at.has_value());
+    CHECK_THAT(at->x, WithinAbs(expected.x, 1e-6));
+    CHECK_THAT(at->y, WithinAbs(expected.y, 1e-6));
+}
+
+// Hills up to 300 m high, given at the cells' centres and bilinear between them.
+double hills(lm::WorldPoint at) {
+    const auto cell = [](int i, int j) {
+        return 150.0 + 75.0 * std::sin(1.1 * i + 0.4 * j) + 75.0 * std::sin(0.9 * j - 0.5 * i);
+    };
+    const double u = std::clamp(at.x / hilly.dx - 0.5, 0.0, hilly.nx - 1.0);
+    const double v = std::clamp(at.y / hilly.dx - 0.5, 0.0, hilly.ny - 1.0);
+    const int i = std::min(static_cast<int>(u), hilly.nx - 2);
+    const int j = std::min(static_cast<int>(v), hilly.ny - 2);
+    return std::lerp(std::lerp(cell(i, j), cell(i + 1, j), u - i),
+                     std::lerp(cell(i, j + 1), cell(i + 1, j + 1), u - i), v - j);
+}
+
+// The first hill on a ray by steps of 1 m, halved. Written apart from pick_ground.
+std::optional<double> first_hill(lm::vec3 eye, lm::vec3 ray) {
+    const auto under = [&](double s) {
+        const lm::vec3 at = eye + s * ray;
+        return at.z <= hills({at.x, at.y});
+    };
+    bool over = false;  // the ray comes from over the ground, not from beside the map
+    for (double s = 0.0; s < 20e3; s += 1.0) {
+        const lm::vec3 at = eye + s * ray;
+        if (at.x < 0.0 || at.y < 0.0 || at.x > 6400.0 || at.y > 6400.0) {
+            continue;
+        }
+        if (!under(s) || !over) {
+            over = !under(s);
+            continue;
+        }
+        double low = s - 1.0;
+        double high = s;
+        while (high - low > 1e-4) {
+            const double middle = 0.5 * (low + high);
+            (under(middle) ? high : low) = middle;
+        }
+        return high;
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
+TEST_CASE("a pixel's ray and the pixel of a point are each other's opposite") {
+    const lm::OrbitCamera camera = camera_at({5000.0, 3000.0, 120.0}, 35.0, 28.0, 4000.0);
+    check_vec(lm::pixel_ray(camera, screen, 640.0, 400.0), lm::camera_basis(camera).forward,
+              1e-12);
+    const lm::vec3 eye = lm::eye_position(camera);
+    const lm::mat4 m = lm::view_projection(camera, 1280.0 / 800.0, {});
+    for (const lm::vec2 at : pixels) {
+        CAPTURE(at.x, at.y);
+        const lm::vec3 point = eye + 1000.0 * lm::pixel_ray(camera, screen, at.x, at.y);
+        check_pixel(camera, point, at);
+        const Ndc ndc = project(m, point);
+        CHECK_THAT(640.0 * (ndc.x + 1.0), WithinAbs(at.x, 1e-6));
+        CHECK_THAT(400.0 * (ndc.y + 1.0), WithinAbs(at.y, 1e-6));
+    }
+    CHECK_FALSE(lm::pixel_of(camera, screen,
+                             eye - 1000.0 * lm::camera_basis(camera).forward));
+}
+
+TEST_CASE("the pick meets a plane where the ray does") {
+    const lm::OrbitCamera camera = camera_at({3200.0, 3200.0, 300.0}, 20.0, 30.0, 3000.0);
+    const lm::vec3 eye = lm::eye_position(camera);
+    for (const double slope : {0.0, 0.1}) {
+        const auto plane = [slope](lm::WorldPoint at) { return slope * at.x; };
+        const lm::HeightRange range{0.0, slope * 6400.0};
+        for (const lm::vec2 at : {lm::vec2{640.0, 400.0}, {300.0, 200.0}, {900.0, 500.0},
+                                  {1100.0, 100.0}}) {
+            CAPTURE(slope, at.x, at.y);
+            const lm::vec3 ray = lm::pixel_ray(camera, screen, at.x, at.y);
+            // eye.z + s ray.z = slope (eye.x + s ray.x)
+            const double s = (slope * eye.x - eye.z) / (ray.z - slope * ray.x);
+            const lm::vec3 expected = eye + s * ray;
+            REQUIRE(expected.x > 0.0);
+            REQUIRE(expected.x < 6400.0);
+            REQUIRE(expected.y > 0.0);
+            REQUIRE(expected.y < 6400.0);
+            const auto spot =
+                lm::pick_ground(camera, screen, at.x, at.y, hilly, range, plane);
+            REQUIRE(spot.has_value());
+            CHECK(lm::length(*spot - expected) < 0.01);
+        }
+    }
+}
+
+TEST_CASE("the pick finds the first hill on the ray") {
+    const lm::OrbitCamera camera = camera_at({3200.0, 3200.0, 150.0}, 35.0, 12.0, 5000.0);
+    const lm::vec3 eye = lm::eye_position(camera);
+    const auto ground = [](lm::WorldPoint at) { return hills(at); };
+    std::mt19937 random(1);
+    std::uniform_real_distribution<double> across(0.0, 1280.0);
+    std::uniform_real_distribution<double> up(0.0, 800.0);
+    const auto truth = [&](double x, double y) {
+        return first_hill(eye, lm::pixel_ray(camera, screen, x, y));
+    };
+    int checked = 0;
+    while (checked < 40) {
+        const double x = across(random);
+        const double y = up(random);
+        const std::optional<double> s = truth(x, y);
+        // Not within 2 pixels of a skyline, where the distance jumps.
+        const std::optional<double> higher = truth(x, y + 2.0);
+        const std::optional<double> lower = truth(x, y - 2.0);
+        if (!s || !higher || !lower || *higher - *lower > 0.05 * *s) {
+            continue;
+        }
+        CAPTURE(x, y, *s);
+        const auto spot = lm::pick_ground(camera, screen, x, y, hilly, {0.0, 300.0}, ground);
+        REQUIRE(spot.has_value());
+        CHECK_THAT(lm::length(*spot - eye), WithinAbs(*s, 0.01));
+        ++checked;
+    }
+}
+
+TEST_CASE("a wall between a point and the eye hides it") {
+    const lm::vec3 point{3000.0, 3250.0, 0.0};
+    // Whether a wall 100 m high from west to east_edge hides the point from an eye in the west
+    // that looks down by so many degrees. Its line of sight is d tan(degrees) high at d.
+    const auto hidden = [&point](double west, double east_edge, double degrees,
+                                 lm::MapExtent map = hilly) {
+        const auto wall = [=](lm::WorldPoint at) {
+            return at.x >= west && at.x < east_edge ? 100.0 : 0.0;
+        };
+        return lm::behind_ground(camera_at(point, 90.0, degrees, 2500.0), point, map, 100.0,
+                                 wall);
+    };
+    CHECK(hidden(2000.0, 2100.0, 5.0));        // 79 to 87 m
+    CHECK_FALSE(hidden(2000.0, 2100.0, 8.0));  // 126 m and more
+    CHECK(hidden(2750.0, 2810.0, 5.0));        // from 190 m on, just wider than a step
+    CHECK_FALSE(hidden(2870.0, 2930.0, 5.0));  // within the first 150 m
+    CHECK_FALSE(hidden(400.0, 480.0, 2.0));    // behind the eye, at 501 m
+    lm::MapExtent shown = hilly;               // without the wall
+    shown.origin_x = 2200.0;
+    shown.nx = 40;
+    CHECK_FALSE(hidden(2000.0, 2100.0, 5.0, shown));
+}
+
+TEST_CASE("the pick finds nothing in the sky, off the ground shown or from under it") {
+    const auto flat = [](lm::WorldPoint) { return 0.0; };
+    const lm::HeightRange range{0.0, 0.0};
+    const lm::OrbitCamera low = camera_at({3200.0, 3200.0, 0.0}, 0.0, 5.0, 3000.0);
+    CHECK(lm::pick_ground(low, screen, 640.0, 400.0, hilly, range, flat));
+    CHECK_FALSE(lm::pick_ground(low, screen, 640.0, 790.0, hilly, range, flat));
+
+    // Looking down at (300, 3200), which the map has and the part shown leaves out.
+    const lm::MapExtent shown{.nx = 44, .ny = 44, .dx = 100.0, .origin_x = 1000.0,
+                              .origin_y = 1000.0};
+    const lm::OrbitCamera beside = camera_at({300.0, 3200.0, 0.0}, 0.0, 60.0, 500.0);
+    CHECK(lm::pick_ground(beside, screen, 640.0, 400.0, hilly, range, flat));
+    CHECK_FALSE(lm::pick_ground(beside, screen, 640.0, 400.0, shown, range, flat));
+
+    // Under a hill that ends before the ray does.
+    const auto ridge = [](lm::WorldPoint at) { return at.y < 2500.0 ? 2000.0 : 0.0; };
+    const lm::OrbitCamera under = camera_at({3200.0, 3200.0, 0.0}, 0.0, 30.0, 2000.0);
+    CHECK_FALSE(lm::pick_ground(under, screen, 640.0, 400.0, hilly, {0.0, 2000.0}, ridge));
+}
+
+TEST_CASE("the target slides along the line of sight without changing the picture") {
+    const lm::OrbitCamera start = camera_at({5000.0, 3000.0, 120.0}, 35.0, 28.0, 4000.0);
+    const lm::vec3 eye = lm::eye_position(start);
+    for (const double share : {0.3, 5.0}) {
+        CAPTURE(share);
+        lm::OrbitCamera camera = start;
+        lm::set_target_depth(camera, share * start.distance_m);
+        CHECK_THAT(camera.distance_m, WithinRel(share * 4000.0, 1e-12));
+        check_vec(lm::eye_position(camera), eye, 1e-9 * 4000.0);
+        for (const lm::vec2 at : pixels) {
+            check_pixel(camera, eye + 1000.0 * lm::pixel_ray(start, screen, at.x, at.y), at);
+        }
+    }
+    lm::OrbitCamera camera = start;
+    CHECK_THROWS_AS(lm::set_target_depth(camera, 0.0), std::invalid_argument);
+}
+
+namespace {
+
+// Lifted over flat ground at 0, as the app does it before each frame.
+void lift(lm::OrbitCamera& camera) { camera.target.z += lm::eye_lift(camera, 0.0); }
+
+// A spot on the ground 300 pixels from the middle, up and to the right, and a target over the
+// ground a third as deep.
+struct Hanging {
+    lm::OrbitCamera camera = camera_at({0.0, 0.0, 0.0}, 35.0, 30.0, 9000.0);
+    lm::vec3 spot;
+    lm::vec2 at{820.0, 640.0};
+
+    Hanging() {
+        const lm::vec3 eye = lm::eye_position(camera);
+        const lm::vec3 ray = lm::pixel_ray(camera, screen, at.x, at.y);
+        spot = eye + (-eye.z / ray.z) * ray;
+        const double depth = lm::dot(spot - eye, lm::camera_basis(camera).forward);
+        lm::set_target_depth(camera, depth / 3.0);
+    }
+};
+
+void notch(lm::OrbitCamera& camera, lm::OrbitLimits limits, double factor, lm::vec3 spot) {
+    lm::zoom_orbit_about(camera, limits, factor, spot, lm::deepest_target(camera, 0.0));
+    lift(camera);
+}
+
+constexpr lm::OrbitLimits wide_limits{.min_distance_m = 50.0, .max_distance_m = 100e3};
+
+}  // namespace
+
+TEST_CASE("the zoom keeps the spot at its pixel and comes back") {
+    auto [camera, spot, at] = Hanging();
+    const lm::vec3 eye = lm::eye_position(camera);
+    check_pixel(camera, spot, at);
+    for (const double factor : {1.1, 1.0 / 1.1}) {
+        for (int k = 0; k < 20; ++k) {
+            CAPTURE(factor, k);
+            notch(camera, wide_limits, factor, spot);
+            check_pixel(camera, spot, at);
+        }
+    }
+    check_vec(lm::eye_position(camera), eye, 1e-6);
+}
+
+TEST_CASE("the zoom about a spot stops at the limits") {
+    auto [camera, spot, at] = Hanging();
+    for (const double factor : {1.1, 1.0 / 1.1}) {
+        for (int k = 0; k < 120; ++k) {
+            notch(camera, wide_limits, factor, spot);
+        }
+        CAPTURE(factor);
+        CHECK(camera.distance_m ==
+              (factor > 1.0 ? wide_limits.min_distance_m : wide_limits.max_distance_m));
+        check_pixel(camera, spot, at);
+    }
+    CHECK_THROWS_AS(lm::zoom_orbit_about(camera, wide_limits, 0.0, spot, 1.0),
+                    std::invalid_argument);
+}
+
+TEST_CASE("the target slides only as deep as the eye's height over the ground allows") {
+    // The eye 10 m over the ground and 50 m from its target, looking 1 degree down.
+    lm::OrbitCamera camera = camera_at({0.0, 0.0, 0.0}, 0.0, 1.0, 50.0);
+    camera.target.z = 10.0 - 50.0 * std::sin(1.0 * std::numbers::pi / 180.0);
+    const lm::vec3 eye = lm::eye_position(camera);
+    CHECK_THAT(eye.z, WithinAbs(10.0, 1e-9));
+    CHECK_THAT(lm::deepest_target(camera, 0.0), WithinRel(2500.0, 1e-9));  // 10 m / 0.004
+    // A target deeper than that stays where it is.
+    lm::OrbitCamera deep = camera;
+    lm::set_target_depth(deep, 4000.0);
+    CHECK_THAT(lm::deepest_target(deep, 0.0), WithinRel(4000.0, 1e-12));
+
+    const lm::vec3 spot{eye.x, eye.y + 5000.0, 0.0};
+    lm::zoom_orbit_about(camera, wide_limits, 1.1, spot, lm::deepest_target(camera, 0.0));
+    CHECK_THAT(camera.distance_m, WithinRel(2500.0 / 1.1, 1e-9));
+    CHECK(lm::eye_lift(camera, 0.0) < 1e-9);  // 0 but for rounding
 }

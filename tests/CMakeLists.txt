@@ -1,6 +1,8 @@
 # Tests link only engine libraries (core, sim, detail, io, session), never SDL or GL.
 add_executable(lm_tests
+    test_cell_card.cpp
     test_channels.cpp
+    test_colour_scales.cpp
     test_config.cpp
     test_deltas.cpp
     test_deposition.cpp
@@ -27,13 +29,20 @@ add_executable(lm_tests
     test_huge_pages.cpp
     test_hillshade.cpp
     test_ledger.cpp
+    test_legend.cpp
+    test_map_preview.cpp
     test_math.cpp
+    test_messages.cpp
+    test_new_map_settings.cpp
     test_noise.cpp
+    test_number_text.cpp
+    test_pace.cpp
     test_parallel.cpp
     test_path_complete.cpp
     test_pgm16.cpp
     test_png.cpp
     test_preview.cpp
+    test_process_settings.cpp
     test_rng.cpp
     test_screenshot.cpp
     test_settings_help.cpp
@@ -47,7 +56,8 @@ add_executable(lm_tests
     test_uplift.cpp
     test_toml_subset.cpp
     test_view2d.cpp
-    test_view3d.cpp)
+    test_view3d.cpp
+    test_world_files.cpp)
 target_link_libraries(lm_tests PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_huge_pages lm_options
     Catch2::Catch2WithMain)
