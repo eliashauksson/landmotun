@@ -8,8 +8,8 @@ Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, 
 
 | Work | What it is | How |
 |---|---|---|
-| A small fix | Also a rename, a typo anywhere, or documents that you write | Directly on a branch. No plan, `executor`, `reviewer` or skill |
-| Texts for readers | README, guides, research and study texts, interface text | Directly on a branch, with the skill `write-docs`. No plan, `executor` or `reviewer` |
+| A small fix | Also a rename, a typo anywhere, or documents that you write | Directly. No plan, `executor`, `reviewer` or skill |
+| Texts for readers | README, guides, research and study texts, interface text | Directly, with the skill `write-docs`. No plan, `executor` or `reviewer` |
 | **A bounded change** | The behaviour changes in a known way, under about 200 lines of program code, and no frozen definition, file format, public interface, pinned result or rule that exists twice is touched | The short process below |
 | A numbered step, or anything larger than a bounded change | Also when you go on with one or its plan was just approved | The skill `step` |
 | A buffer step | The review that ends a milestone | The skills `buffer-step` and `step` |
@@ -17,13 +17,13 @@ Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, 
 
 Load the skill before you start. If it isn't available, read `.claude/skills/step/SKILL.md`. The `executor` and `reviewer` subagents follow their own files and start none of these skills; an `executor`'s plan is already approved, so it builds it and doesn't plan again, hand it on or commit.
 
-**Bounded change.** On a branch. Show a plan of half a page, at most 250 words, in the terminal (goal, files, Conventions touched, tests with their expected values, done when, out of scope) and wait for approval. Build it yourself, with tests. If it changes what the program shows, the user looks first. Then `/code-review medium` and, once the documents are done, the `reviewer` with the plan and the full diff. Codex reviews it too only if it touches a part that "This project" names as reviewed at `high`. Run checks 1, 2, 4, 7 and 8 of `.claude/skills/step/checks.md`, show the findings and ask for approval to merge. `HISTORY.md` gets one line; `STATUS.md` changes only if its Next action, limits or open questions do. If it grows past these limits, stop and plan it as a step.
+**Bounded change.** Show a plan of half a page, at most 250 words, in the terminal (goal, files, Conventions touched, tests with their expected values, done when, out of scope) and wait for approval. Build it yourself. If it changes what the program shows, the user looks first. Then `/code-review medium` and, once the documents are done, the `reviewer` with the plan and the full diff. Codex reviews it too only if it touches a part that "This project" names as reviewed at `high`. Run checks 1, 2, 4, 7 and 8 of `.claude/skills/step/checks.md`, show the findings and ask for approval to merge. `HISTORY.md` gets one line; `STATUS.md` changes only if its Next action, limits or open questions do. If it grows past these limits, stop and plan it as a step.
 
 **Work of every size**
 
-- Start from a `main` that builds and passes its tests, on a branch of its own (`step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`).
+- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, in a worktree if the folder holds another session's unsaved work. Delete merged branches. `branch-guard.sh` checks part of this.
 - If a small fix turns out not to be small, stop and plan. For small fixes run the stop hook, and checks 7 and 8 of `.claude/skills/step/checks.md` if they apply.
-- Commit only on a branch: a subject that says what the change did, a body of short bullets, the attribution lines.
+- Commits: a subject that says what changed, a body of short bullets, the attribution lines.
 - There are two approvals: the plan, before any code changes, and the finished work, before it is merged. Approval of finished work covers its records, commit, merge (`git merge --no-ff`) and push. Don't ask again for each.
 
 ## Every session
@@ -44,7 +44,7 @@ This overrides all Codex instructions here and in the skills. Run `codex login s
 
 On failure skip Codex throughout: no task files and neither script. Don't stop, ask, wait, install Codex or log in. Write all its texts yourself, in every language; the `executor` still skips documents. Keep the other reviews. Say so in one sentence of the summary. In `HISTORY.md`, "Written" credits Claude and "Reviews" says Codex didn't run.
 
-If a script fails later (expiry, exhausted quota), go on without Codex in the same way.
+If a script fails later (expiry, exhausted quota), do the same.
 
 ## This project
 
@@ -54,7 +54,7 @@ If a script fails later (expiry, exhausted quota), go on without Codex in the sa
 - **Program code:** `src apps shaders tools`
 - **Reviewed at `high`:** numerics: fill, routing, drainage, erosion, diffusion, time stepping, ledger
 - **Second definitions:** `ctest` runs `check_routing.py` and `check_step.py` on `check-64` at n = 1, 2, 0.5 and with several diffusion substeps. If a change to fill, routing, drainage, erosion or diffusion isn't reached by those, also run them by hand on a config that does.
-- **Rules that exist twice** or three times: colour ramp, lighting normal, river coverage, mesh vertices, haze (Conventions has the list)
+- **Rules that exist twice** or more: colour ramp, lighting normal, river coverage, mesh vertices, haze (Conventions has the list)
 - **Config files:** every file in `configs/`
 - **In a plan:** "Conventions touched" also names the snapshot version, and "Correctness" is called "Numerics".
 - **Worth close reading:** numerics, units, conservation, anything surprising.
@@ -69,4 +69,4 @@ If a script fails later (expiry, exhausted quota), go on without Codex in the sa
 
 - Prefer a test or script to a written rule.
 - Put a rule in a header comment next to its code, and point to it from Conventions.
-- Keep this file under 1,400 words once "This project" is filled in; step- or area-specific things go into `STATUS.md` or the code.
+- Keep this file under 1,400 words; step- or area-specific things go into `STATUS.md` or the code.
