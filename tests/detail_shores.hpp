@@ -27,6 +27,8 @@ inline std::vector<DetailMap> shore_maps() {
     all.push_back(steep_bank_map());
     all.push_back(delta_front_map(100.0, 55.0));
     all.push_back(delta_front_map(25.0, 55.0));
+    all.push_back(moved(wet_map(24, 24, 100.0), -60.0));  // with a low sea
+    all.push_back(moved(delta_front_map(25.0, 55.0), -60.0));
     return all;
 }
 
@@ -63,7 +65,7 @@ struct Corners {
 inline bool is_wet(const DetailMap& map, lm::CellIndex c) { return map.wet_within(c.i, c.j, 0); }
 
 inline double drawn_level_of(const DetailMap& map, lm::CellIndex c) {
-    return lm::drawn_level(map.ground(c.i, c.j), map.water_at(c.i, c.j));
+    return lm::drawn_level(map.ground(c.i, c.j), map.water_at(c.i, c.j), map.fill.sea_level_m);
 }
 
 // L.

@@ -17,9 +17,10 @@ struct LegendRange {
 
 // Of the map and the world shown.
 struct LegendInput {
-    LegendRange heights_m = {};  // the lowest and the highest ground
-    // Whether the heights' colours start there: in 3D, and where 2D shows water.
-    bool from_sea_level = false;
+    // Where the heights' colours start: in 3D, and where 2D shows water, at the lowest level
+    // that the sea reaches (lowest_sea_level), else at the lowest ground.
+    double colours_from_m = 0.0;
+    double highest_m = 0.0;  // the highest ground
     LegendRange areas_m2 = {};  // one cell and the largest drainage area
     double uplift_m_per_yr = 0.0;
 };

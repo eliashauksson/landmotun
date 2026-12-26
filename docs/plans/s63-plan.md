@@ -152,3 +152,30 @@ The review is `/code-review medium`, then Codex and the `reviewer`.
 A picture between two steps; waves, foam or a wet look on the dry sea floor; the sea's level as a command during a run; a measured sea level curve; turning the moving sea on by default (S64); the pictures of `docs/images/` (S64).
 
 ## Execute notes
+
+Built by the `executor` on 2026-12-26, steps 1 to 7, in 68 minutes. What differs from the plan:
+
+- **`sea_part_name(SeaPart)`** is new in `core/sea_level`: the bar and `lmcli info` need the same three words.
+- **Test 5** runs on the 15 maps of the plan. The two maps with a low sea of test 6, which `shore_maps()` now holds too, are left out there: they are such moved maps themselves.
+- **Test 13** also runs on the two new scenes of test 14.
+- **Test 14 does not see the haze counted from 0** (its last column says it would): 60 m of level changes no channel by more than one step, which is the limit against the C++ reference. Test 13 finds that break, in 21 of 23 scenes, and the header comment of `shading_scenes.hpp` says so.
+- **`MapRenderer::upload`** refuses a start of the colours that is not finite.
+- **The card** never shows "-0.0 m high".
+- **The test of `lmcli tile`** shows that the command succeeds on a world whose sea moves (with `--from`), not what is in the tile; test 5 has the values.
+- **`lmcli info`** on a damaged file with a time below 0 and a moving sea prints a line and does not refuse it: `sea_of_snapshot` checks the curve alone. Opening such a world is still refused.
+
+What the clean-up (`/simplify`) changed after the user's look, with the same results:
+
+- **`SourceCell::level_m`** holds a cell's drawn level, so `river_bed_m`, `drawn_level_at` and `level_bound_without_channels` no longer work it out themselves. Three of the rules that test 5 and test 7 broke one by one (5e, 5f, 7b) are now the one in `source_cell`.
+- **`MapRenderer::Source`** has the start of the colours but not the sea's level (step 4 of the plan names both): no 2D pass reads the level.
+- **`LegendInput`** has one number for where the colours start, in place of the lowest ground, the flag `from_sea_level` and a level. `shown_legend` chooses it.
+- **`number_text`** never writes "-0", so its callers don't have to see to it.
+- **`Smoke::check_sea_in_bar`** starts in the view that is on, and not always in 2D.
+
+After the reviews:
+
+- **Test 15** also checks in which row the sea's level stands, and that the legend starts at -120 m while the sea is at -12 m. Before that, no test saw which height `upload_map` and `shown_legend` hand on.
+- **Test 11** also has the sea at another level over the same ground: the picture is the same.
+- **Tests 4, 5, 7b and 8** are stricter: the sea in each of the nine cells, no difference that is not a number, no empty view, a row "over the sea" found wherever it stands.
+- **`lmcli info`** rounds the years as the bar does. They differed by one where half a year is left.
+- **Two older help texts** ("natural", "sea and lakes") said that the colours start at sea level.

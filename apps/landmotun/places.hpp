@@ -53,7 +53,8 @@ struct Places {
 // The soft text is ImGui's disabled text.
 void app_style(float scale);
 
-bool narrow_window();  // less than 75 font sizes wide
+bool window_below(float count);  // whether the window is less than this many font sizes wide
+bool narrow_window();            // window_below(75)
 float font_sizes(float count);
 float place_gap();     // 0.8 font sizes: from the window's edge and between groups
 

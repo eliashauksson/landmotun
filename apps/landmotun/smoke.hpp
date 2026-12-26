@@ -385,6 +385,9 @@ private:
     Verdict check_new_map_asks();
     Verdict check_card_and_numbers();
     Verdict check_worlds_page_fits();
+    // What is wrong with the bar of a world whose sea moves, or not, in this window.
+    std::optional<std::string> bar_wrong(bool with_sea, bool two_rows) const;
+    Verdict check_sea_in_bar();
 
     std::filesystem::path folder_;
     const SmokeFrame* f_ = nullptr;  // the frame being handled

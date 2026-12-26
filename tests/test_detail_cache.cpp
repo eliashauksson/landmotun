@@ -41,7 +41,7 @@ lm::OrbitCamera low_camera(const DetailMap& map) {
 
 lm::DetailView view_of(const DetailMap& map, const lm::OrbitCamera& camera) {
     return lm::detail_view({.camera = camera, .viewport = viewport, .exaggeration = 1.0},
-                           map.extent(), lm::height_range(map.ground));
+                           map.extent(), lm::height_range(map.ground), map.fill.sea_level_m);
 }
 
 lm::LodView down_to(lm::LodView lod, int floor) {
@@ -61,7 +61,8 @@ Asked asked_for(const lm::DetailSource& source, const lm::DetailView& view, int 
     for (const lm::PatchId patch : lm::choose_patches(down_to(view.lod, finest), view.map)) {
         const lm::HeightRange drawn = patch.level < 0
                                           ? lm::tile_level_bound(source, patch)
-                                          : lm::shown_heights(view.elevations, 1.0);
+                                          : lm::shown_heights(view.elevations, 1.0,
+                                                              view.sea_level_m);
         if (!lm::patch_in_view(patch, view.map, drawn, view.view_projection, view.anchor)) {
             continue;
         }
@@ -260,6 +261,75 @@ TEST_CASE("a patch that only its channel brings into view is wanted", "[detail][
         }
     }
     CHECK(by_channel > 0);
+}
+
+TEST_CASE("a view draws the same patches with the ground and the sea 60 m lower",
+          "[detail][cache]") {
+    const DetailMap map = wet_map(96, 96, 100.0);
+    const DetailMap low = moved(map, -60.0);
+    const lm::DetailSource source = map.source();
+    const lm::DetailSource low_source = low.source();
+    const lm::MapExtent extent = map.extent();
+    // The patches of a view: of the cells alone, or with every tile it wants.
+    const auto drawn = [](const DetailMap& of, const lm::DetailSource* tiles,
+                          const lm::OrbitCamera& camera, double exaggeration) {
+        lm::TileCache cache(3000, 400);
+        const lm::DetailView view = lm::detail_view(
+            {.camera = camera, .viewport = viewport, .exaggeration = exaggeration}, of.extent(),
+            lm::height_range(of.ground), of.fill.sea_level_m);
+        if (tiles != nullptr) {
+            cache.fill(*tiles, view);
+        }
+        const lm::DetailFrame frame = cache.frame(tiles, view);
+        REQUIRE(frame.stats.missing == 0);
+        return keys_of(frame);
+    };
+    // Over the coast.
+    const auto camera_at = [&](double distance, double elevation, double azimuth,
+                               double exaggeration) {
+        lm::OrbitCamera camera;
+        camera.target = {extent.origin_x + 0.02 * extent.nx * extent.dx,
+                         extent.origin_y + 0.5 * extent.ny * extent.dx, 0.0};
+        camera.target.z =
+            exaggeration * lm::drawn_level_at(source, 0, {camera.target.x, camera.target.y});
+        camera.azimuth_deg = azimuth;
+        camera.elevation_deg = elevation;
+        camera.distance_m = distance;
+        return camera;
+    };
+    const auto lowered = [](lm::OrbitCamera camera, double exaggeration) {
+        camera.target.z -= 60.0 * exaggeration;
+        return camera;
+    };
+    for (const double distance : {60.0, 700.0, 4000.0, 20000.0}) {
+        for (const double elevation : {5.0, 20.0, 60.0}) {
+            for (const double azimuth : {20.0, 110.0, 200.0, 290.0}) {
+                for (const double exaggeration : {1.0, 2.0}) {
+                    CAPTURE(distance, elevation, azimuth, exaggeration);
+                    const lm::OrbitCamera camera =
+                        camera_at(distance, elevation, azimuth, exaggeration);
+                    const std::vector<Key> cells = drawn(map, nullptr, camera, exaggeration);
+                    CHECK((elevation < 60.0 || !cells.empty()));
+                    CHECK(drawn(low, nullptr, lowered(camera, exaggeration), exaggeration) ==
+                          cells);
+                }
+            }
+        }
+        CAPTURE(distance);
+        const lm::OrbitCamera camera = camera_at(distance, 20.0, 20.0, 2.0);
+        const std::vector<Key> settled = drawn(map, &source, camera, 2.0);
+        REQUIRE_FALSE(settled.empty());
+        CHECK((distance > 1000.0 || std::get<0>(std::ranges::min(settled)) < 0));
+        CHECK(drawn(low, &low_source, lowered(camera, 2.0), 2.0) == settled);
+    }
+
+    // An eye between the sea and the highest ground is at no height over the map.
+    lm::OrbitCamera camera = low_camera(map);
+    camera.target.z += -40.0 - lm::eye_position(camera).z;
+    const lm::DetailView view =
+        lm::detail_view({.camera = camera, .viewport = viewport, .exaggeration = 1.0}, extent,
+                        {-300.0, 50.0}, -60.0);
+    CHECK(view.lod.height_m == 0.0);
 }
 
 TEST_CASE("tiles are made the coarsest first, within the count", "[detail][cache]") {

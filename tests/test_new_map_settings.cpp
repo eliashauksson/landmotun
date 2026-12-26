@@ -97,7 +97,8 @@ TEST_CASE("each setting of a new map changes the value of its key", "[session][n
 
 TEST_CASE("the settings of a new map are those of the help table", "[session][new_map]") {
     const std::set<std::string_view> sections{"map",     "terrain", "boundary",
-                                              "climate", "uplift",  "geology"};
+                                              "climate", "uplift",  "geology",
+                                              "sea"};
     Keys helped;
     for (const lm::SettingHelp& entry : lm::settings_help()) {
         if (sections.contains(entry.section)) {
@@ -107,7 +108,7 @@ TEST_CASE("the settings of a new map are those of the help table", "[session][ne
         }
     }
     CHECK(lm::new_map_main_numbers().size() == 6);
-    CHECK(lm::new_map_more_numbers().size() == 14);
+    CHECK(lm::new_map_more_numbers().size() == 18);
     Keys shown;
     for (const NumberSetting& setting : numbers()) {
         CHECK(shown.insert(name_of(setting.section, setting.key)).second);
@@ -120,7 +121,7 @@ TEST_CASE("the settings of a new map are those of the help table", "[session][ne
         CHECK(shown.insert(name_of("boundary", setting.key)).second);
     }
     CHECK(shown == helped);
-    CHECK(shown.size() == 28);
+    CHECK(shown.size() == 32);
 }
 
 TEST_CASE("only the seven tables of a new map are taken over", "[session][new_map]") {

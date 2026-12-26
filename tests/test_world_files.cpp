@@ -4,18 +4,18 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_exception.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/parallel.hpp"
@@ -35,7 +35,6 @@ namespace {
 namespace fs = std::filesystem;
 
 using Catch::Matchers::ContainsSubstring;
-using Catch::Matchers::Message;
 using Pixel = std::array<int, 3>;
 
 // An empty folder of this name.
@@ -268,30 +267,68 @@ TEST_CASE("threads do not change a world's picture", "[session][world_files]") {
     CHECK((alone.rgb == shared.rgb));
 }
 
-TEST_CASE("the app opens and makes no world whose sea moves", "[session][world_files]") {
-    // What refuse_moving_sea says (sim/world.hpp).
-    const std::string message = "This world's sea level changes over time. The program cannot "
-                                "draw it yet. You can use lmcli run and info with this world.";
+TEST_CASE("worlds whose sea moves open and are made", "[session][world_files]") {
     const lm::Config still = lm::load_config(LM_SOURCE_DIR "/configs/check-64.toml");
     lm::Config moving = still;
     moving.sea.fall_m = 120.0;
+    REQUIRE(moving.sea.fall_yr == 16'000.0);
     const std::string moving_text = lm::format_config(moving, "");
     const fs::path folder = new_folder("world_files_sea");
 
+    // Half of the fall.
+    lm::World world = lm::generate_world(moving);
+    const lm::RunSettings settings = lm::run_settings(moving);
+    lm::CommandQueue commands;
+    lm::run(world, commands, settings.boundary, settings.processes, settings.dt_s,
+            lm::whole_steps(8'000.0, moving.time.dt_yr));
     const fs::path moves = folder / "moves.lmsnap";
-    lm::write_snapshot(moves, lm::to_snapshot(lm::generate_world(moving), moving_text));
-    CHECK_THROWS_MATCHES(lm::load_map(moves, still), std::runtime_error,
-                         Message(moves.string() + ": " + message));
-    CHECK_THROWS_MATCHES(lm::generate_map(moving), std::runtime_error, Message(message));
+    lm::write_snapshot(moves, lm::to_snapshot(world, moving_text));
+    const lm::LoadedMap loaded = lm::load_map(moves, still);
+    CHECK_THAT(loaded.map.water->fill.sea_level_m, Catch::Matchers::WithinAbs(-60.0, 1e-9));
+    CHECK(loaded.settings == moving);
+    const lm::MapData made = lm::generate_map(loaded.settings);
+    CHECK(made.world.sea == moving.sea);
+    CHECK(made.water->fill.sea_level_m == 0.0);
 
-    // A world with a fixed sea that was run with a config that moves it opens, and new maps
-    // can be made from its settings.
+    // A world with a fixed sea whose config moves it keeps its own sea.
     const fs::path fixed = folder / "fixed.lmsnap";
     lm::write_snapshot(fixed, lm::to_snapshot(lm::generate_world(still), moving_text));
-    const lm::LoadedMap loaded = lm::load_map(fixed, still);
-    CHECK((loaded.map.config_text == moving_text));
-    CHECK(loaded.settings == still);
-    CHECK_NOTHROW(lm::generate_map(loaded.settings));
+    const lm::LoadedMap opened = lm::load_map(fixed, still);
+    CHECK((opened.map.config_text == moving_text));
+    CHECK_FALSE(opened.map.world.sea.moves());
+    CHECK(opened.map.water->fill.sea_level_m == 0.0);
+    CHECK(opened.settings == moving);
+}
+
+TEST_CASE("a world's picture has its colours from the lowest level of its sea",
+          "[session][world_files]") {
+    MadeMap high(12, 8);
+    high.sea(0, 0);
+    high.sea(1, 0);
+    MadeMap low = high;
+    low.water = std::make_shared<lm::GroundWater>(*high.water);
+    low.water->fill.sea_level_m = -60.0;
+    low.map.water = low.water;
+    low.map.world.sea = {60.0, 16'000.0, 8'000.0, 4'000.0};
+    for (double& z : low.map.elevation.values()) {
+        z -= 60.0;
+    }
+    // The same place keeps its colour while the sea moves.
+    MadeMap falling = low;
+    falling.water = std::make_shared<lm::GroundWater>(*low.water);
+    falling.water->fill.sea_level_m = -30.0;
+    falling.map.water = falling.water;
+    CHECK((lm::world_picture(falling.map, 12).rgb == lm::world_picture(low.map, 12).rgb));
+
+    const std::vector<unsigned char> want = lm::world_picture(high.map, 12).rgb;
+    const std::vector<unsigned char> got = lm::world_picture(low.map, 12).rgb;
+    REQUIRE(want.size() == 3 * 96);
+    REQUIRE(got.size() == want.size());
+    int most = 0;
+    for (std::size_t k = 0; k < want.size(); ++k) {
+        most = std::max(most, std::abs(int{want[k]} - int{got[k]}));
+    }
+    CHECK(most <= 1);
 }
 
 TEST_CASE("a saved world is the snapshot of its map", "[session][world_files]") {

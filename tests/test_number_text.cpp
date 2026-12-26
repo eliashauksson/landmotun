@@ -13,10 +13,12 @@ TEST_CASE("numbers in words", "[core][number_text]") {
     CHECK(lm::number_text(1e-12) == "1e-12");
     CHECK(lm::number_text(1e10) == "1e+10");
     CHECK(lm::number_text(-1234567.5) == "-1234567.5");
+    CHECK(lm::number_text(-0.0) == "0");
 }
 
 TEST_CASE("commas stand between groups of three digits", "[core][number_text]") {
     CHECK(lm::grouped_text(0.0) == "0");
+    CHECK(lm::grouped_text(-0.0) == "0");
     CHECK(lm::grouped_text(999.0) == "999");
     CHECK(lm::grouped_text(1000.0) == "1,000");
     CHECK(lm::grouped_text(400000.0) == "400,000");

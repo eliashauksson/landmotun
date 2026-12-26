@@ -43,7 +43,6 @@ struct DetailWorld {
     DetailWorld(const fs::path& config_path, const std::optional<fs::path>& from) {
         const lm::Config config = lm::load_config(config_path);
         world = start_world(from, config).world;
-        lm::refuse_moving_sea(world);
         ground = world.elevation();
         std::vector<lm::Timing> timings;
         water = lm::ground_water(ground, config.boundary,

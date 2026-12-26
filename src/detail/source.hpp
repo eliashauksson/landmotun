@@ -24,6 +24,7 @@ struct DetailSource {
     const Field2D<double>* ground = nullptr;      // bedrock + sediment, metres
     const Field2D<double>* lake_depth = nullptr;  // DepressionFill's
     const Field2D<std::uint8_t>* sea = nullptr;   // and its sea
+    double sea_level_m = 0.0;                     // and the level that this stands at
     const Field2D<double>* sediment = nullptr;
     const Field2D<double>* bedrock = nullptr;
     const Geology* geology = nullptr;
@@ -46,10 +47,11 @@ DetailSource detail_source(const World& world, const Field2D<double>& ground,
                            const GroundWater& water);
 
 // What the surface reads of cell k of the map: z, its drawn water value (core/view3d.hpp),
-// 0 on a dry cell, and z'.
+// 0 on a dry cell, its drawn level, and z'.
 struct SourceCell {
     double ground_m;
     double water;
+    double level_m;
     double second_m;
 };
 SourceCell source_cell(const DetailSource& source, std::size_t k);
@@ -69,8 +71,9 @@ inline CellIndex cell_of(const DetailSource& source, std::size_t k) {
 struct SourceWindow {
     static constexpr int margin = 3;
 
-    CellIndex grid_last;  // of the whole map
-    CellIndex first;      // of the fields
+    double sea_level_m = 0.0;  // the source's
+    CellIndex grid_last;       // of the whole map
+    CellIndex first;           // of the fields
     Field2D<double> ground;
     Field2D<double> water;    // the drawn water values, 0 on a dry cell
     Field2D<double> second;   // z'

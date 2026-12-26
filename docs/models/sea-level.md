@@ -48,13 +48,19 @@ At its lowest the sea covers 20 to 22 % on seed 1, 32 to 33 on seed 2 and 38 to 
 - **The step's length** hardly matters: 41.0 % at 497 kyr with 500 years and 41.1 at 495 kyr with 5000, on seed 1. Steps that divide the three lengths meet the curve's corners exactly. Others turn up to one step late: with 3000 years the sea stays at most 4 m above its lowest level.
 - **Cost.** With a fixed sea none. At 4096², a sea that had just dropped made a step 11 to 17 % longer in the trial and 12 % in the finished program, all of it in the rivers' passes. Over 500 kyr seed 1 took 3 % longer.
 
+## How it is shown
+
+Since S63 the app, its pictures, `lmcli tile` and `lmcli detail` draw the sea at the level of the world's water. The land stays and the sea moves: heights are counted from 0 m, and the heights' colours start at the lowest level the sea will reach, so a place keeps its colour. The app's bar and `lmcli info` give the level, what the sea does and for how many years more (`sea_moment_at`).
+
+While the sea moves, the water of a picture can't serve the next step, which uses the level at its own end. At 1024² the app then shows 2.2 to 2.3 pictures a second from afar and not 3.0, at 4096² 0.07 and not 0.08 (one run each, the second in the trial before the step). Close up with finer ground there is hardly a difference.
+
 ## Limits
 
 - **A made-up curve.** Real cycles differ in length and depth, and fall in jerks. A measured curve isn't read.
 - **No tides, waves or currents.** Deltas and coasts are shaped by rivers alone.
 - **The crust doesn't answer** to the weight of the water, and sediment isn't pressed together when it falls dry.
 - **Thin terraces, drowned flats and walls of 20 to 40 m under water** stay where the sea passed, since nothing under water moves sediment on.
-- **The views draw a sea at 0 m.** Until S63 the app, `lmcli tile` and `lmcli detail` refuse a world whose sea moves.
+- **The coast jumps from picture to picture.** The program shows no level between two steps: with a rise of 120 m in 10 000 years and steps of 1000 years, 12 m each time.
 
 ## Tests
 
@@ -63,5 +69,7 @@ At its lowest the sea covers 20 to 22 % on seed 1, 32 to 33 on seed 2 and 38 to 
 | The curve by hand, a fixed sea, refusals; the sea leaves a ramp and comes back; level and ground moved together; deltas built at the level of their step; the ledger over a cycle; saved and continued runs | `tests/test_sea_level.cpp` |
 | Fill, lakes and routing with the sea at -60 m; a fan at another level | `tests/test_depressions.cpp`, `tests/test_flow.cpp`, `tests/test_deltas.cpp` |
 | Water made at another level is not used | `tests/test_evolution.cpp` |
-| The saved curve and the file's version; refusals in the app and in `lmcli tile` | `tests/test_snapshot.cpp`, `tests/test_world_files.cpp`, `tests/CMakeLists.txt` |
+| The saved curve and the file's version; such worlds open and are made in the app, `lmcli info` and `lmcli tile` | `tests/test_snapshot.cpp`, `tests/test_world_files.cpp`, `tests/CMakeLists.txt` |
+| The part of the cycle, the lowest level and the texts of the bar | `tests/test_sea_level.cpp`, `tests/test_sea_text.cpp` |
+| Drawing: finer ground, shores, bounds and the choice of patches with ground and sea 60 m lower; the card and the legend; the same pictures 60 m lower | `tests/test_detail*.cpp`, `tests/test_view3d.cpp`, `tests/test_cell_card.cpp`, `tests/test_legend.cpp`, `landmotun --check-shading` |
 | Second version of the curve, the water and a step while the sea falls and while it rises | `tools/python/check_routing.py`, `tools/python/check_step.py`, on `check-64` with a fall of 120 m |

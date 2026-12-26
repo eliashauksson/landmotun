@@ -11,7 +11,7 @@ namespace lm {
 
 std::string number_text(double value) {
     char shown[32];
-    std::snprintf(shown, sizeof shown, "%.10g", value);
+    std::snprintf(shown, sizeof shown, "%.10g", value + 0.0);  // + 0.0: no "-0"
     std::string text = shown;
     // C writes at least two digits of an exponent: 1.5e-05.
     if (const std::size_t e = text.find('e'); e != std::string::npos && text[e + 2] == '0') {

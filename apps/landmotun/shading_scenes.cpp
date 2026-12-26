@@ -121,7 +121,7 @@ Scene water_scene() {
     });
     for (int j = 0; j < side; ++j) {
         for (int i = 0; i < side; ++i) {
-            if (i < 20 && scene.z(i, j) < lm::sea_level_m) {
+            if (i < 20 && scene.z(i, j) < scene.fill.sea_level_m) {
                 make_sea(scene, i, j);
             } else if (bowl(i, j) < 8.0 && scene.z(i, j) <= 26.0) {
                 make_lake(scene, i, j, 27.0);
@@ -278,7 +278,7 @@ Scene mesh_scene() {
     });
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
-            if (scene.z(i, j) < lm::sea_level_m) {
+            if (scene.z(i, j) < scene.fill.sea_level_m) {
                 make_sea(scene, i, j);
             }
         }
@@ -355,7 +355,7 @@ Scene fine_scene() {
                                              .fold_wavelength_m = 1000.0});
     for (int j = 0; j < ny; ++j) {
         for (int i = 0; i < nx; ++i) {
-            if (i < 12 && scene.z(i, j) < lm::sea_level_m) {
+            if (i < 12 && scene.z(i, j) < scene.fill.sea_level_m) {
                 make_sea(scene, i, j);
             } else if (bowl(i, j) < 4.0 && scene.z(i, j) < 78.0) {
                 make_lake(scene, i, j, 78.0);
@@ -512,11 +512,51 @@ Scene filled_scene() {
     return scene;
 }
 
+// The sea 60 m down, on its way to -120 m, where the colours start.
+Scene low_water_scene() {
+    Scene scene = moved_by(water_scene(), -60.0);
+    scene.name = "shoreline, low sea";
+    scene.colours_from_m = -120.0;
+    return scene;
+}
+
+// The sea at its lowest.
+Scene low_fine_scene() {
+    Scene scene = moved_by(fine_scene(), -60.0);
+    scene.name = "finer ground, low sea";
+    return scene;
+}
+
 }  // namespace
 
 lm::DetailSource detail_of(const Scene& scene) {
     return scene.water ? lm::detail_source(*scene.world, scene.z, *scene.water)
                        : lm::detail_source(*scene.world, scene.z, scene.fill);
+}
+
+Scene moved_by(Scene scene, double metres) {
+    scene.fill.sea_level_m += metres;
+    scene.colours_from_m += metres;
+    if (scene.water) {
+        scene.water->fill.sea_level_m += metres;
+    }
+    if (scene.world) {
+        for (double& z : scene.world->bedrock.values()) {
+            z += metres;
+        }
+        for (double& offset : scene.world->geology.offset_m.values()) {
+            offset -= metres;
+        }
+        scene.z = scene.world->elevation();
+    } else {
+        for (double& z : scene.z.values()) {
+            z += metres;
+        }
+    }
+    for (SceneView& view : scene.views) {
+        view.camera.target.z += metres * view.exaggeration;
+    }
+    return scene;
 }
 
 std::vector<Scene> shading_scenes() {
@@ -540,7 +580,8 @@ std::vector<Scene> shading_scenes() {
                                  {Branch::on_uplift, Branch::river_on_light, Branch::water}),
             coloured_fine_scene("finer ground, sediment", lm::GroundColour::sediment,
                                 {Branch::on_sediment, Branch::fine, Branch::from_cells,
-                                 Branch::sand})};
+                                 Branch::sand}),
+            low_water_scene(), low_fine_scene()};
 }
 
 Scene layers_scene() {
@@ -568,7 +609,7 @@ Scene layers_scene() {
             scene.sediment(i, j) =
                 (i + j) % 9 == 0 ? 0.0 : 200.0 * std::pow(0.5 + 0.5 * std::cos(0.15 * j), 5.0);
             scene.k_factor(i, j) = (i / 6 + j / 7) % 2 == 0 ? 0.3 : 1.0;
-            if (i < sea_ends && scene.z(i, j) < lm::sea_level_m) {
+            if (i < sea_ends && scene.z(i, j) < scene.fill.sea_level_m) {
                 make_sea(scene, i, j);
             } else if (i >= 30 && i < 42 && j >= 24 && j < 38) {
                 make_lake(scene, i, j, scene.z(i, j) + 1.0 + 3.0 * (i - 30));

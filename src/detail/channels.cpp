@@ -62,7 +62,7 @@ double cell_gravel_cover(const DetailSource& source, std::size_t k) {
 // The level that the river of a cell runs at.
 double river_bed_m(const DetailSource& source, std::size_t k) {
     const SourceCell cell = source_cell(source, k);
-    return cell.water != 0.0 ? drawn_level(cell.ground_m, cell.water)
+    return cell.water != 0.0 ? cell.level_m
                              : cell.ground_m + source.lake_depth->values()[k];
 }
 

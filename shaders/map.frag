@@ -66,7 +66,8 @@ uniform vec2 u_origin_offset;
 uniform float u_cells_per_pixel;
 uniform float u_dx;                 // cell size, metres
 // The height colours run from u_ramp_low to the highest ground on the whole
-// map: from sea level where water is shown, since the sea is then painted over,
+// map: from the lowest level the sea reaches where water is shown (upload() in
+// src/render/map_view.hpp), since the sea is then painted over,
 // else from the lowest ground, as in the CPU preview.
 uniform float u_ramp_low;           // metres
 uniform float u_inverse_ramp_span;  // 1 / (highest - u_ramp_low), or 0 if not above 0

@@ -115,7 +115,7 @@ std::optional<lm::vec3> spot_at(const ViewState& views, const lm::MapData& map,
     shown.origin_y += 0.5 * shown.dx;
     const lm::HeightRange levels = lm::map_level_bound(
         {renderer.min_elevation_m(), renderer.max_elevation_m()}, shown.dx,
-        finest_level(views, shown.dx));
+        finest_level(views, shown.dx), renderer.sea_level_m());
     return lm::pick_ground(
         views.camera, viewport, px, py, shown,
         {views.exaggeration * levels.min_m, views.exaggeration * levels.max_m},
