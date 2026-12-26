@@ -45,7 +45,7 @@ Receivers are chosen on the routing surface, so they can differ from steepest de
 
 The accepted values are defined in `parse_config` (`src/io/config.cpp`); this table and the app's help table (`src/io/settings_help.cpp`) copy them. A fully closed map is rejected, since without evaporation its water has nowhere to go.
 
-Sea level is fixed at 0 m (`core/sea_level.hpp`), and ε is part of the definition (`lm::routing_epsilon_m`). Neither is a setting.
+The sea's level is 0 m unless the world's sea moves ([`sea-level.md`](sea-level.md)); it comes from the caller and is kept with the fill. ε is part of the definition (`lm::routing_epsilon_m`) and not a setting.
 
 ## D8 grid bias
 
@@ -180,7 +180,7 @@ All of these are **derived state**: they follow from the ground, the boundary an
 - Rivers are one cell wide in the routing, with no width or depth. Their width and depth follow from the discharge (WIDTH LAW and DEPTH LAW in `src/core/river_shape.hpp`), for the 3D view and for the valley floors ([`valley-floors.md`](valley-floors.md)); the routing sees neither.
 - Lakes are always full. No evaporation, infiltration, groundwater or storage.
 - Rain is uniform and steady, so there are no floods or seasons, and all of it runs off. Of the world's rain on land 35 to 40 % reaches rivers (from summaries, not checked), so the discharges, and the 3D view's river widths, are those of 2.5 times the mean share. Average rain does not give average erosion (D6 in `PLAN.md`), which matters from M3.
-- Sea level is fixed at 0 m.
+- The sea is level everywhere, and has one level for a whole step ([`sea-level.md`](sea-level.md)).
 - The 3D view's way of drawing rivers and shores has its own limits (`HISTORY.md`, S19).
 - Snapshots saved before S16 hold no `[boundary]`, and those before S18 no `[climate]`: Load then keeps the panel's terrain, boundary and climate settings and says so. Config files exported before then are rejected until the missing tables are added by hand. The user decided to leave this as it is (2026-11-30).
 - The app was not run at 16384² with routing.

@@ -32,6 +32,8 @@ constexpr std::array<std::string_view, 1> time_keys = {"dt_yr"};
 constexpr std::array<std::string_view, 7> uplift_keys = {
     "rate_m_per_yr", "fade_inland_m",      "fade_offshore_m",     "sinking_share",
     "smoothing_m",   "full_rise_height_m", "full_sinking_depth_m"};
+constexpr std::array<std::string_view, 4> sea_keys = {"fall_m", "fall_yr", "rise_yr",
+                                                      "high_yr"};
 constexpr std::array<std::string_view, 8> erosion_keys = {
     "k",          "m",          "n",               "g",
     "k_sediment", "g_sediment", "channel_area_m2", "gravel_scale_m"};
@@ -51,13 +53,14 @@ struct TableSchema {
     std::span<const std::string_view> keys;
 };
 
-constexpr std::array<TableSchema, 12> schema = {{
+constexpr std::array<TableSchema, 13> schema = {{
     {"map", map_keys},
     {"terrain", terrain_keys},
     {"boundary", boundary_keys},
     {"climate", climate_keys},
     {"time", time_keys},
     {"uplift", uplift_keys},
+    {"sea", sea_keys},
     {"erosion", erosion_keys},
     {"valley_floors", valley_floor_keys},
     {"hillslope", hillslope_keys},
@@ -341,6 +344,11 @@ std::string format_config(const Config& config, std::string_view header_comment)
     write.number("smoothing_m", config.uplift.smoothing_m);
     write.number("full_rise_height_m", config.uplift.full_rise_height_m);
     write.number("full_sinking_depth_m", config.uplift.full_sinking_depth_m);
+    write.section("sea");
+    write.number("fall_m", config.sea.fall_m);
+    write.number("fall_yr", config.sea.fall_yr);
+    write.number("rise_yr", config.sea.rise_yr);
+    write.number("high_yr", config.sea.high_yr);
     write.section("erosion");
     write.number("k", config.erosion.k);
     write.number("m", config.erosion.m);
@@ -449,6 +457,12 @@ Config parse_config(std::string_view text, std::string_view source) {
     config.uplift.smoothing_m = uplift.non_negative("smoothing_m");
     config.uplift.full_rise_height_m = uplift.positive("full_rise_height_m");
     config.uplift.full_sinking_depth_m = uplift.positive("full_sinking_depth_m");
+
+    const TableReader sea(doc, "sea", source);
+    config.sea.fall_m = sea.non_negative("fall_m");
+    config.sea.fall_yr = sea.positive("fall_yr");
+    config.sea.rise_yr = sea.positive("rise_yr");
+    config.sea.high_yr = sea.non_negative("high_yr");
 
     const TableReader erosion(doc, "erosion", source);
     config.erosion.k = erosion.non_negative("k");

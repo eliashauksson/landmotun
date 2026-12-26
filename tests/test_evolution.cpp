@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -14,6 +15,8 @@
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
 #include "core/ledger.hpp"
+#include "core/sea_level.hpp"
+#include "core/timer.hpp"
 #include "core/units.hpp"
 #include "same_world.hpp"
 #include "sim/commands.hpp"
@@ -1393,4 +1396,52 @@ TEST_CASE("n is checked, and a step that would overflow is refused whole", "[sim
                       ContainsSubstring("would overflow"));
     CHECK(lm::hash_field(world.bedrock) == lm::hash_field(start.bedrock));
     CHECK(world.time_s == 0.0);
+}
+
+TEST_CASE("water that was found at another level of the sea is not used", "[sim][evolution]") {
+    const lm::Config config = terrain_config();
+    const lm::Processes processes =
+        everything(with_channels(one_material(1e-5, 0.5, 1.0, 0.5), 2e5));
+    World start = lm::generate_world(config);
+    start.sea = {120.0, 80'000.0, 10'000.0, 10'000.0};
+    const double dt_s = 5000.0 * year;
+    const auto fill_time = [](const std::vector<lm::Timing>& timings) {
+        double seconds = 0.0;
+        for (const lm::Timing& timing : timings) {
+            seconds += timing.name == "fill" ? timing.seconds : 0.0;
+        }
+        return seconds;
+    };
+    // The first step, from 0 to -7.5 m; one to -60 m falling; one from -120 to -60 m.
+    for (const double from_yr : {0.0, 35'000.0, 80'000.0}) {
+        CAPTURE(from_yr);
+        start.time_s = from_yr * year;
+        std::vector<lm::Timing> unused;
+        const auto water_at = [&](double time_s) {
+            return lm::ground_water(start.elevation(), config.boundary,
+                                    lm::sea_level_at(start.sea, time_s),
+                                    start.forcing.rain_m_per_yr, unused);
+        };
+        const lm::GroundWater before = water_at(start.time_s);
+        const lm::GroundWater after = water_at(start.time_s + dt_s);
+        REQUIRE_FALSE(std::ranges::equal(before.fill.sea.values(), after.fill.sea.values()));
+
+        World alone = start;
+        const lm::StepReport report =
+            lm::advance(alone, config.boundary, processes, dt_s, unused);
+        REQUIRE(report.delta_m3 > 0.0);
+
+        World with_before = start;
+        std::vector<lm::Timing> timings;
+        lm::advance(with_before, config.boundary, processes, dt_s, timings, &before);
+        check_same(with_before, alone);
+        CHECK(fill_time(timings) > 0.0);  // the step found its own
+
+        // Water of the level at the step's end is used, and gives the same.
+        World with_after = start;
+        timings.clear();
+        lm::advance(with_after, config.boundary, processes, dt_s, timings, &after);
+        check_same(with_after, alone);
+        CHECK(fill_time(timings) == 0.0);
+    }
 }

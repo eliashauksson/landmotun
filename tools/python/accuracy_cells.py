@@ -109,6 +109,7 @@ def edge_measures(cells, start, rings) -> dict:
     """The dry edge and the risen cells. start is the ground of the run's start."""
     _, f, z, _, base, _ = cells
     area = f["drainage_area_m2"]
+    # Of two times, so for a sea that stays at 0.
     dry_edge = (rings == 0) & (start > 0.0)
     risen = (rings == 0) & (start <= 0.0) & (z > 0.0)
     to_base = area[base].sum()

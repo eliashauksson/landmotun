@@ -473,6 +473,28 @@ constexpr std::array table = {
                 "Smoothed ground this far below sea level or deeper sinks fastest. Used on "
                 "new maps when \"fastest sinking\" is above 0%.",
                 "From this depth up to sea level, the sinking rate falls evenly to 0."},
+    // No rows on the page yet (S63).
+    SettingHelp{"sea", "fall_m", "m", non_negative, new_map, "sea falls by",
+                "How far the sea falls in metres before it rises again. At 0 it stays at 0 m. "
+                "Set this only in the settings file for lmcli.",
+                "This applies only to a new world. The app cannot yet show a world where the sea "
+                "moves. During the ice ages of the last 800 000 years, the sea fell by about 120 "
+                "m."},
+    SettingHelp{"sea", "fall_yr", "years", positive, new_map, "the fall takes",
+                "How many years the sea takes to fall. This applies only when \"sea falls by\" "
+                "is above 0.",
+                "The sea falls at a steady pace. You can set this only for a new world in the "
+                "settings file for lmcli."},
+    SettingHelp{"sea", "rise_yr", "years", positive, new_map, "the rise takes",
+                "How many years the sea takes to rise again. This applies only when \"sea falls "
+                "by\" is above 0.",
+                "The sea rises at a steady pace. You can set this only for a new world in the "
+                "settings file for lmcli."},
+    SettingHelp{"sea", "high_yr", "years", non_negative, new_map, "high sea lasts",
+                "How many years the sea stays high before it falls again. This applies only when "
+                "\"sea falls by\" is above 0.",
+                "The sea stays at 0 m for this long after each rise. Then it falls again. You "
+                "can set this only for a new world in the settings file for lmcli."},
 
     SettingHelp{"run", "worlds", "", control, worlds, "",
                 "Shows the name of the saved world on screen or its seed until you save it.",

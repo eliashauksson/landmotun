@@ -11,12 +11,14 @@
 // one if either of its two edges is an outlet. Water leaves the map only at
 // outlet cells; nothing crosses a closed edge.
 //
-// SEA. A cell is sea if its height is at or below sea_level_m and it is
+// SEA. A cell is sea if its height is at or below the level of the sea and it is
 // connected to an outlet cell through cells that are all at or below
-// sea_level_m. Ground below sea level that is cut off from them is not sea:
-// it fills as a lake.
+// the level. Ground below it that is cut off from them is not sea:
+// it fills as a lake. The level comes from the caller: a step takes that of THE
+// LEVEL OF A STEP (sim/evolution.hpp), and a saved world's water is found at
+// sea_level_at (core/sea_level.hpp) of its time.
 //
-// BASE LEVEL. Sea cells and outlet cells. Their water surface is fixed: sea
+// BASE LEVEL. Sea cells and outlet cells. Their water surface is fixed: the
 // level on sea, the ground itself on the other outlet cells. M3's erosion is
 // to hold these cells fixed.
 //
@@ -24,7 +26,7 @@
 // to which water must rise, at that cell, to reach a base-level cell: over all
 // paths from the cell to base level, the smallest value of the highest ground
 // on the path (the cell itself included). So filled >= z on every cell, and
-// filled > sea_level_m on every cell that is not sea.
+// filled is above the level on every cell that is not sea.
 
 #include <cstddef>
 #include <cstdint>
@@ -49,6 +51,7 @@ struct DepressionFill {
     Field2D<double> lake_depth;
     Field2D<std::uint8_t> sea;         // 1 on sea cells, else 0
     Field2D<std::uint8_t> base_level;  // 1 on base-level cells, else 0
+    double sea_level_m = 0.0;          // the level SEA was found with
 
     // Whether cell k is a base-level cell or a lake cell. filled is then its
     // water surface (the ground on a dry outlet cell). Erosion, diffusion
@@ -59,14 +62,16 @@ struct DepressionFill {
     }
 };
 
-// Fills the depressions of the ground surface z (metres) by the flood of
-// sim/neighbours.hpp (after Barnes, Lehman & Mulla 2014). Heights are compared
-// and copied exactly, with no epsilon, so lakes are flat; a routing surface that
+// Fills the depressions of the ground surface z (metres), with the sea at level_m, by
+// the flood of sim/neighbours.hpp (after Barnes, Lehman & Mulla 2014). Heights are
+// compared and copied exactly, with no epsilon, so lakes are flat; a routing surface that
 // drains them is a separate step. At least one edge of boundary should be an
 // outlet: with none, there is no base level and this throws. Also throws
 // std::invalid_argument for an empty field, one with 2^32 cells or more, or a
-// height that is not finite.
-DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary);
+// height that is not finite. The default level is for the tests' grounds: the program
+// always gives it.
+DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary,
+                                double level_m = 0.0);
 
 struct LakeSummary {
     std::size_t cells = 0;  // cells with lake_depth > 0
@@ -85,9 +90,10 @@ void add_lake_depth_field(Snapshot& snapshot, const DepressionFill& fill);
 namespace detail {
 
 // fill_depressions in its two halves, so that route_flow's flood can run beside
-// the second (sim/flow.hpp). The first checks the input and sets sea and
-// base_level; the second sets filled and lake_depth, and reads the other two.
-DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary);
+// the second (sim/flow.hpp). The first checks the input and sets sea, base_level and
+// sea_level_m; the second sets filled and lake_depth, and reads the other three.
+DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary,
+                               double level_m);
 void flood_filled(const Field2D<double>& z, DepressionFill& fill);
 
 }  // namespace detail

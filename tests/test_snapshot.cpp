@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_exception.hpp>
@@ -22,7 +23,10 @@
 #include "core/rng.hpp"
 #include "core/snapshot.hpp"
 #include "io/snapshot.hpp"
+#include "same_world.hpp"
+#include "sim/evolution.hpp"
 #include "sim/world.hpp"
+#include "test_worlds.hpp"
 
 using Catch::Matchers::ContainsSubstring;
 using Catch::Matchers::MessageMatches;
@@ -256,10 +260,10 @@ TEST_CASE("a wrong magic word is reported", "[io][snapshot]") {
 
 TEST_CASE("a newer format version is reported, whatever else the file holds", "[io][snapshot]") {
     std::string bytes = sample_bytes("snapshot_version_src.lmsnap");
-    set_at<std::uint32_t>(bytes, 12, 3);
+    set_at<std::uint32_t>(bytes, 12, 4);
     // The header CRC is now wrong too; the version must win.
     check_rejected("snapshot_version.lmsnap", bytes,
-                   "format version 3 is newer than this program supports (2)");
+                   "format version 4 is newer than this program supports (3)");
     check_rejected("snapshot_version_short.lmsnap", bytes.substr(0, 16), "newer");
 
     set_at<std::uint32_t>(bytes, 12, 0);
@@ -456,8 +460,8 @@ TEST_CASE("the head alone gives the grid and the time", "[io][snapshot]") {
     check_refused("no snapshot, but a text that is longer than the head's 56 bytes",
                   "wrong magic word");
     std::string bytes = valid;
-    set_at<std::uint32_t>(bytes, 12, 3);
-    check_refused(bytes, "format version 3 is newer");
+    set_at<std::uint32_t>(bytes, 12, 4);
+    check_refused(bytes, "format version 4 is newer");
     bytes = valid;
     set_at<std::int32_t>(bytes, 16, 0);
     check_refused(bytes, "grid size 0 x 3");
@@ -743,4 +747,203 @@ TEST_CASE("worlds with mismatched grids are refused", "[sim][world]") {
 
     world.sediment = Field2D<double>(2, 2, 1.0);
     CHECK_THROWS_AS(lm::to_snapshot(world, ""), std::invalid_argument);
+}
+
+namespace {
+
+const std::vector<std::string> sea_names = {"sea_fall_m", "sea_fall_yr", "sea_rise_yr",
+                                            "sea_high_yr"};
+
+// The world of small_config with a sea that moves, half way down its fall.
+lm::World moving_sea_world() {
+    lm::Config config = small_config();
+    config.sea = {120.0, 80'000.0, 10'000.0, 5'000.0};
+    lm::World world = lm::generate_world(config);
+    world.time_s = 40'000.0 * year;
+    return world;
+}
+
+// The snapshot with this value for one of its scalars.
+Snapshot with_scalar(Snapshot s, const std::string& name, double value) {
+    std::size_t found = 0;
+    for (lm::NamedScalar& scalar : s.scalars) {
+        if (scalar.name == name) {
+            scalar.value = value;
+            ++found;
+        }
+    }
+    REQUIRE(found == 1);
+    return s;
+}
+
+}  // namespace
+
+TEST_CASE("only a world whose sea moves is saved as version 3", "[sim][world][snapshot]") {
+    const lm::World fixed = lm::generate_world(small_config());
+    const lm::World moving = moving_sea_world();
+    const Snapshot of_fixed = lm::to_snapshot(fixed, "");
+    const Snapshot of_moving = lm::to_snapshot(moving, "");
+    CHECK(of_fixed.least_version == 2);
+    CHECK(of_moving.least_version == 3);
+
+    // The forcing and the seed, as before; then the curve, if there is one.
+    REQUIRE(of_fixed.scalars.size() == 4);
+    for (const char* name : {lm::uplift_scalar_name, lm::rain_scalar_name, lm::seed_low_name,
+                             lm::seed_high_name}) {
+        CHECK(of_fixed.find_scalar(name) != nullptr);
+    }
+    REQUIRE(of_moving.scalars.size() == 8);
+    for (std::size_t n = 0; n < 4; ++n) {
+        CHECK(of_moving.scalars[n].name == of_fixed.scalars[n].name);
+        CHECK(of_moving.scalars[n].value == of_fixed.scalars[n].value);
+        CHECK(of_moving.scalars[4 + n].name == sea_names[n]);
+    }
+    CHECK(of_moving.scalars[4].value == 120.0);
+    CHECK(of_moving.scalars[5].value == 80'000.0);
+    CHECK(of_moving.scalars[6].value == 10'000.0);
+    CHECK(of_moving.scalars[7].value == 5'000.0);
+    CHECK(of_moving.fields.size() == of_fixed.fields.size());
+
+    const fs::path path = tmp_path("snapshot_sea.lmsnap");
+    lm::write_snapshot(path, of_fixed);
+    CHECK(get_at<std::uint32_t>(read_file(path), 12) == 2);
+    check_same(lm::world_from_snapshot(lm::read_snapshot(path), {}).world, fixed);
+
+    lm::write_snapshot(path, of_moving);
+    const std::string bytes = read_file(path);
+    CHECK(get_at<std::uint32_t>(bytes, 12) == 3);
+    const Snapshot read = lm::read_snapshot(path);
+    CHECK(read.format_version == 3);
+    const lm::World loaded = lm::world_from_snapshot(read, {}).world;
+    CHECK(loaded.sea == moving.sea);
+    check_same(loaded, moving);
+    // A file that is read and written again keeps its version.
+    lm::write_snapshot(path, read);
+    CHECK(read_file(path) == bytes);
+}
+
+TEST_CASE("version 3 has the layout of version 2", "[io][snapshot]") {
+    std::string bytes = sample_bytes("snapshot_version_2.lmsnap");
+    Snapshot s = sample_snapshot();
+    CHECK(s.least_version == 2);
+    s.least_version = 3;
+    const fs::path path = tmp_path("snapshot_version_3.lmsnap");
+    lm::write_snapshot(path, s);
+    set_at<std::uint32_t>(bytes, 12, 3);
+    fix_header_crc(bytes);
+    CHECK(read_file(path) == bytes);
+    CHECK(lm::read_snapshot_head(path).nx == s.nx);
+
+    CHECK(lm::read_snapshot(path).least_version == 3);
+    CHECK(lm::read_snapshot(tmp_path("snapshot_version_2.lmsnap")).least_version == 2);
+    // Version 1 is no longer written.
+    write_file(path, version_1_bytes(s));
+    CHECK(lm::read_snapshot(path).least_version == 2);
+}
+
+TEST_CASE("a version other than 2 or 3 is neither written nor read", "[io][snapshot]") {
+    const fs::path path = tmp_path("snapshot_other_version.lmsnap");
+    fs::remove(path);
+    Snapshot s = sample_snapshot();
+    for (const std::uint32_t version : {0u, 1u, 4u}) {
+        CAPTURE(version);
+        s.least_version = version;
+        CHECK_THROWS_MATCHES(lm::write_snapshot(path, s), lm::SnapshotError,
+                             MessageMatches(ContainsSubstring(
+                                 "format version " + std::to_string(version) +
+                                 " is not one this program writes")));
+        CHECK_FALSE(fs::exists(path));
+    }
+    std::string bytes = sample_bytes("snapshot_version_4_src.lmsnap");
+    set_at<std::uint32_t>(bytes, 12, 4);
+    fix_header_crc(bytes);
+    check_rejected("snapshot_version_4.lmsnap", bytes,
+                   "format version 4 is newer than this program supports (3)");
+    CHECK_THROWS_MATCHES(lm::read_snapshot_head(tmp_path("snapshot_version_4.lmsnap")),
+                         lm::SnapshotError,
+                         MessageMatches(ContainsSubstring("format version 4 is newer")));
+}
+
+TEST_CASE("a snapshot has the whole curve of the sea or none of it", "[sim][world]") {
+    const Snapshot whole = lm::to_snapshot(moving_sea_world(), "");
+    const auto refused = [](const Snapshot& s) {
+        CHECK_THROWS_MATCHES(
+            lm::world_from_snapshot(s, {}), std::invalid_argument,
+            MessageMatches(ContainsSubstring("snapshot has only part of the sea's curve (sea_*)")));
+    };
+    for (const std::string& name : sea_names) {
+        CAPTURE(name);
+        Snapshot three = whole;
+        std::erase_if(three.scalars,
+                      [&](const lm::NamedScalar& scalar) { return scalar.name == name; });
+        REQUIRE(three.scalars.size() == 7);
+        refused(three);
+        Snapshot one = whole;
+        std::erase_if(one.scalars, [&](const lm::NamedScalar& scalar) {
+            return scalar.name.starts_with("sea_") && scalar.name != name;
+        });
+        REQUIRE(one.scalars.size() == 5);
+        refused(one);
+    }
+    Snapshot none = whole;
+    std::erase_if(none.scalars,
+                  [](const lm::NamedScalar& scalar) { return scalar.name.starts_with("sea_"); });
+    CHECK(lm::world_from_snapshot(none, {}).world.sea == lm::SeaCurve{});
+}
+
+TEST_CASE("a bad curve of the sea is not saved, loaded or run", "[sim][world]") {
+    const lm::World good = moving_sea_world();
+    const Snapshot snapshot = lm::to_snapshot(good, "");
+    const auto refused = [&snapshot](const std::string& name, double value,
+                                     const std::string& message) {
+        CAPTURE(name, value);
+        CHECK_THROWS_MATCHES(lm::world_from_snapshot(with_scalar(snapshot, name, value), {}),
+                             std::invalid_argument, MessageMatches(ContainsSubstring(message)));
+    };
+    const std::string no_length =
+        "sea: a sea that moves needs a fall and a rise of more than 0 years";
+    CHECK_NOTHROW(lm::world_from_snapshot(with_scalar(snapshot, "sea_high_yr", 0.0), {}));
+    // A fixed sea is saved without a curve, so a fall of 0 does not belong in a file.
+    const std::string no_fall =
+        "snapshot scalar 'sea_fall_m' must be above 0: a fixed sea is saved without its curve";
+    refused("sea_fall_m", 0.0, no_fall);
+    refused("sea_fall_m", -1.0, no_fall);
+    refused("sea_fall_yr", 0.0, no_length);
+    refused("sea_rise_yr", 0.0, no_length);
+    for (const char* length : {"sea_fall_yr", "sea_rise_yr", "sea_high_yr"}) {
+        refused(length, -1.0, "sea: the fall and the three lengths must be finite and at least 0");
+    }
+
+    lm::World bad = good;
+    bad.sea.rise_yr = 0.0;
+    CHECK_THROWS_MATCHES(lm::to_snapshot(bad, ""), std::invalid_argument,
+                         MessageMatches(ContainsSubstring(no_length)));
+    const lm::World before = bad;
+    CHECK_THROWS_MATCHES(step_once(bad, all_outlet, no_erosion, 1000.0 * year),
+                         std::invalid_argument, MessageMatches(ContainsSubstring(no_length)));
+    check_same(bad, before);
+}
+
+TEST_CASE("a time below 0 is refused where the sea moves, and only there", "[sim][world]") {
+    lm::World fixed = lm::generate_world(small_config());
+    lm::World moving = moving_sea_world();
+    Snapshot early = lm::to_snapshot(moving, "");
+    fixed.time_s = -year;
+    moving.time_s = -year;
+    early.time_s = -year;
+
+    const auto too_early = MessageMatches(
+        ContainsSubstring("a world whose sea moves needs a time of at least 0"));
+    CHECK_NOTHROW(lm::world_from_snapshot(lm::to_snapshot(fixed, ""), {}));
+    CHECK_THROWS_MATCHES(lm::to_snapshot(moving, ""), std::invalid_argument, too_early);
+    CHECK_THROWS_MATCHES(lm::world_from_snapshot(early, {}), std::invalid_argument, too_early);
+
+    // A step that ends after time 0 is refused too.
+    const lm::World before = moving;
+    CHECK_THROWS_MATCHES(step_once(moving, all_outlet, no_erosion, 1000.0 * year),
+                         std::invalid_argument, too_early);
+    check_same(moving, before);
+    CHECK_NOTHROW(step_once(fixed, all_outlet, no_erosion, 1000.0 * year));
+    moving.time_s = 0.0;
+    CHECK_NOTHROW(step_once(moving, all_outlet, no_erosion, 1000.0 * year));
 }

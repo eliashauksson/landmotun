@@ -139,8 +139,9 @@ def link_moves(snapshot, receiver):
     return (receiver % nx - every % nx) + 3 * (receiver // nx - every // nx)
 
 
-def sea_of(z, base):
-    return base & (z <= 0.0)
+def sea_of(z, base, level):
+    """The sea cells of a map whose sea stands at `level`, its snapshot's sea_level_m."""
+    return base & (z <= level)
 
 
 def rivers_of(cells, area_m2: float):
@@ -173,7 +174,7 @@ def basic_measures(cells):
         "relief": float(heights.max() - heights.min()),
         "mean": float(heights.mean()),
         "lake_km2": float(lake.sum()) * cell_m2 / 1e6,
-        "sea_km2": float(sea_of(z, base).sum()) * cell_m2 / 1e6,
+        "sea_km2": float(sea_of(z, base, snapshot.sea_level_m).sum()) * cell_m2 / 1e6,
         "density": float(d.sum() / (dry.sum() * cell_m2)) * 1000.0,
     }
     return shared, dry, heights, index, slope

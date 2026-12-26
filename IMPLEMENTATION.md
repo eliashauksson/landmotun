@@ -1481,14 +1481,16 @@ Reported beside Marlborough (41.3 S, 174.0 E, the same measures and cells), neit
 - **Watch out for:** a step of 5000 yr has to meet the curve's corners. A falling sea leaves thin terraces, a rising one drowned flats and walls of 20 to 40 m under water, as deltas leave some today. By the reader's estimate steps of 1000 yr lose 28 % of a fall's signal on its way up the rivers, steps of 5000 yr 67 %. Until S63 the views draw the sea at 0, so S63 follows at once and nobody is shown such a world in the app before it.
 - **Tests:** a level that is moved together with all the ground gives the same world to rounding; a sea that falls and rises over ground without rivers gives the starting sea again; a delta's front follows the level; the ledger closes over a full cycle; a run stopped and gone on with equals one in one go.
 - **Done when:** the trial's shares come out again within a few points (seeds 1, 2 and 3: 41, 50 and 55 % at 497 kyr with S61's sinking). The review is `/code-review high`.
+- **Done** 2026-12-26: 41.1, 49.6 and 55.5 %.
 
 ### S63: The sea level in the views
 - **Goal:** the app, the pictures and `lmcli` show the sea where it is.
 - **Tasks**
   - The 2D map, the 3D view and its shaders, the finer ground with its shores and river mouths (`detail/tile.cpp`, HELD, THE MOVED LINE), and the shading reference and scenes.
   - The level and the part of the cycle where the app shows the time, and in `lmcli info`. Interface text by Codex.
+  - What S62 left for it: take out `refuse_moving_sea` (`sim/world.hpp`) with its calls and the line in `load_map` that sets a fixed sea, and put rows for the four keys of `[sea]` on the New map page. The level of a picture is `sea_level_at(world.sea, world.time_s)`.
 - **For the plan session:** whether the views count heights from the sea of the moment, which keeps `shown_height`'s rule that the sea is at 0, or take the level as a number of its own; and whether the probe gives heights over today's 0 or over the sea.
-- **Watch out for:** the rules that exist twice (colour ramp, mesh vertices, haze). A coast that moves by kilometres remakes tiles over a large area at once, so the frame times are measured while the sea rises.
+- **Watch out for:** the rules that exist twice (colour ramp, mesh vertices, haze). A coast that moves by kilometres remakes tiles over a large area at once, so the frame times are measured while the sea rises. While the sea moves, a picture's water can't serve the next step, which uses the level at its own end: about 2.3 s more for each picture at 4096², where one took about 12 s at S59.
 - **Tests:** `--check-shading` with a sea that is not at 0; the same world with level and ground moved together gives the same picture; no seams at shores.
 - **Done when:** the user has watched a full cycle in the app, in 2D and 3D, and the frame times are within the target.
 
@@ -1523,6 +1525,7 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
   - Seeds 1 to 3 at 50, 100 and 200 m, steps of 500 and 5000 yr on seed 1, and one run to 2 Myr, since a sea that deepens or shrinks slowly shows only then. AF2's targets for hillsides, steepness and mean height beside them, as in S57.
   - `docs/studies/s64-values.md`, `configs/default.toml`, the model cards, Known limits, and the pictures and text of the README. `check-64.toml` keeps both off.
   - The time to make a new map: the smoothing of S61 adds 10 s once at 4096² on 51.2 km and 4 s on 102.4 km, and more on a smaller map with the same cells (one to two minutes on 10 km, scaled). Measure it before the sinking goes on.
+  - The time of a default step at 4096² with the sea moving: 11 to 17 % longer in S62's trial and 12 % in its finished program, where the sea had just dropped 72 m, all of it in the rivers' passes.
 - **Why the floors need it:** a falling sea makes rivers cut about twice as fast (median 0.9 to 1.15 against 0.5 mm a year on seed 1), and a river that cuts fast has a narrow floor (THE NEW WIDTHS, `sim/floors.hpp`).
 - **Watch out for:** part 2 of M4e's check, the straight rivers. The mean over time was about 5.2 % on seed 2 and 4.6 % on seed 3 with the wider floors, 4.3 and 4.0 % without, against 5 % asked (100 m; read at 240, 340 and 440 kyr in place of 250, 350 and 450). It is 2 to 5 % at high sea and 5 to 8 % while the sea is low. Part 3 was not measured.
 - **Done when:** the study is written, the check is met or the user has accepted what is missed, and the user has chosen the set on a look page.

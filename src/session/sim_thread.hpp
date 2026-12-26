@@ -19,8 +19,10 @@
 // computed. The worker keeps hold of that water for the next step, whose ground
 // it is, so it is computed and held once: the picture and the worker (water_,
 // let go of whenever the world is stepped or replaced) share it, and since both
-// threads then read it, nothing changes it (MapData::water is const). While the run plays, one is made only when the last one has been
-// taken, so that steps are not slowed by pictures nobody sees. Once the run has
+// threads then read it, nothing changes it (MapData::water is const). Where the sea
+// moves, the next step needs water of another level and finds its own (THE LEVEL OF A
+// STEP, sim/evolution.hpp). While the run plays, a picture is made only when the last one
+// has been taken, so that steps are not slowed by pictures nobody sees. Once the run has
 // stopped, the latest state is always published. A newer picture replaces an
 // untaken one.
 //
@@ -218,7 +220,7 @@ private:
     // The worker's alone.
     std::optional<World> world_;
     // The water of the world's ground as it is now, from its last picture, for
-    // the next step.
+    // the next step, which uses it only while the sea stands still.
     std::shared_ptr<const GroundWater> water_;
     RunSettings stepped_with_;  // the settings of the last step made
     bool stale_ = false;        // the world has been stepped since the last picture

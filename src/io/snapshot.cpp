@@ -220,6 +220,10 @@ struct TableEntry {
 }  // namespace
 
 void write_snapshot(const fs::path& path, const Snapshot& snapshot) {
+    if (snapshot.least_version < 2 || snapshot.least_version > snapshot_format_version) {
+        throw SnapshotError(path, "format version " + std::to_string(snapshot.least_version) +
+                                      " is not one this program writes");
+    }
     check_header_values(path, snapshot);
     if (snapshot.scalars.size() > max_scalars) {
         throw SnapshotError(path, "more than 1024 scalars");
@@ -244,7 +248,7 @@ void write_snapshot(const fs::path& path, const Snapshot& snapshot) {
 
     std::string header(magic);
     put(header, endian_marker);
-    put(header, snapshot_format_version);
+    put(header, snapshot.least_version);
     put(header, static_cast<std::int32_t>(snapshot.nx));
     put(header, static_cast<std::int32_t>(snapshot.ny));
     put(header, snapshot.dx_m);
@@ -318,6 +322,7 @@ Snapshot read_snapshot(const fs::path& path) {
     Snapshot snapshot;
     Cursor cursor = read_head(path, bytes, snapshot);
     const std::uint32_t version = snapshot.format_version;
+    snapshot.least_version = std::max(std::uint32_t{2}, version);
     for (std::uint64_t& word : snapshot.rng_state) {
         word = cursor.get<std::uint64_t>();
     }

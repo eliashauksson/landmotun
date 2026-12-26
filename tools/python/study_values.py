@@ -14,8 +14,8 @@ of the default config from before AF2 (`git show 94551e7:configs/default.toml`),
 that the runs stay the same when the default changes. Since AF3 that file needs
 `kept_share = 1.0` added under [delta] (the study's own runs had no such key, and
 fans that are shut in end lower now), since S54 `lake_topset_slope = 0.0`, and
-since S55 `gravel_scale_m = 0.0` under [erosion] and since S56 the [valley_floors] of
-configs/check-64.toml.
+since S55 `gravel_scale_m = 0.0` under [erosion], since S56 the [valley_floors] of
+configs/check-64.toml and since S62 its [sea], which stays at 0.
 
 The stage `s57` is the set of S57 (docs/studies/s57-values.md), run with
 `--config configs/default.toml --out out/s57/values`: it sets k and k_sediment, which are

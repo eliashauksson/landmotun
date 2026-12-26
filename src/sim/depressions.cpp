@@ -6,7 +6,6 @@
 #include <stdexcept>
 #include <vector>
 
-#include "core/sea_level.hpp"
 #include "sim/neighbours.hpp"
 
 namespace lm {
@@ -31,15 +30,15 @@ void for_outlet_cells(int nx, int ny, const BoundaryConfig& boundary, Visit visi
 }
 
 // Marks the sea (see the header), by a breadth-first search from the outlet
-// cells at or below sea level. An explicit queue: recursion would overflow the
+// cells at or below level_m. An explicit queue: recursion would overflow the
 // call stack on a large sea.
-void mark_sea(const Field2D<double>& z, const BoundaryConfig& boundary,
+void mark_sea(const Field2D<double>& z, const BoundaryConfig& boundary, double level_m,
               Field2D<std::uint8_t>& sea) {
     const auto height = z.values();
     const auto is_sea = sea.values();
     std::vector<std::uint32_t> found;  // sea cells; those before `next` are done
     const auto add = [&](std::uint32_t k) {
-        if (is_sea[k] == 0 && height[k] <= sea_level_m) {
+        if (is_sea[k] == 0 && height[k] <= level_m) {
             is_sea[k] = 1;
             found.push_back(k);
         }
@@ -66,7 +65,8 @@ bool is_outlet_cell(int nx, int ny, std::uint32_t c, const BoundaryConfig& bound
 
 namespace detail {
 
-DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary) {
+DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary,
+                               double level_m) {
     if (z.empty()) {
         throw std::invalid_argument("fill_depressions: the field is empty");
     }
@@ -86,8 +86,9 @@ DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& b
     const auto field = [&z](auto fill) {
         return Field2D<decltype(fill)>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y(), fill);
     };
-    DepressionFill result{field(0.0), field(0.0), field(std::uint8_t{0}), field(std::uint8_t{0})};
-    mark_sea(z, boundary, result.sea);
+    DepressionFill result{field(0.0), field(0.0), field(std::uint8_t{0}), field(std::uint8_t{0}),
+                          level_m};
+    mark_sea(z, boundary, level_m, result.sea);
 
     const auto base = result.base_level.values();
     std::copy(result.sea.values().begin(), result.sea.values().end(), base.begin());
@@ -102,8 +103,8 @@ void flood_filled(const Field2D<double>& z, DepressionFill& result) {
     const auto count = static_cast<std::uint32_t>(z.size());
 
     // A neighbour no higher than the level is flooded to it.
-    detail::flood(z.nx(), z.ny(), height, sea, result.base_level.values(), filled,
-                  [](double level) { return level; });
+    detail::flood(z.nx(), z.ny(), height, sea, result.base_level.values(),
+                  result.sea_level_m, filled, [](double level) { return level; });
 
     const auto depth = result.lake_depth.values();
     for (std::uint32_t k = 0; k < count; ++k) {
@@ -113,8 +114,9 @@ void flood_filled(const Field2D<double>& z, DepressionFill& result) {
 
 }  // namespace detail
 
-DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary) {
-    DepressionFill result = detail::mark_base_level(z, boundary);
+DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary,
+                                double level_m) {
+    DepressionFill result = detail::mark_base_level(z, boundary, level_m);
     detail::flood_filled(z, result);
     return result;
 }

@@ -288,6 +288,24 @@ TEST_CASE("sea: a basin behind a rim above sea level is a lake", "[depressions]"
     CHECK(fill.base_level(2, 1) == 0);
 }
 
+TEST_CASE("sea: at a level of -60 m", "[depressions]") {
+    // Two cells of sea, land at -50, a ridge at 20 and behind it a pit that is cut off.
+    const lm::Field2D<double> z = grid({{-130, -110, -50, 20, -100, -40, 30}});
+    const lm::DepressionFill fill = lm::fill_depressions(z, only_west, -60.0);
+    CHECK(fill.sea_level_m == -60.0);
+    CHECK(rows_of(fill.sea) == Rows{{1, 1, 0, 0, 0, 0, 0}});
+    CHECK(rows_of(fill.base_level) == Rows{{1, 1, 0, 0, 0, 0, 0}});
+    CHECK(rows_of(fill.filled) == Rows{{-60, -60, -50, 20, 20, 20, 30}});
+    // The pit is a lake up to the ridge, though its ground is below the sea.
+    CHECK(rows_of(fill.lake_depth) == Rows{{0, 0, 0, 0, 120, 60, 0}});
+
+    // With no level given the sea is at 0, and reaches one cell further.
+    const lm::DepressionFill at_0 = lm::fill_depressions(z, only_west);
+    CHECK(at_0.sea_level_m == 0.0);
+    CHECK(rows_of(at_0.sea) == Rows{{1, 1, 1, 0, 0, 0, 0}});
+    CHECK(rows_of(at_0.filled) == Rows{{0, 0, 0, 20, 20, 20, 30}});
+}
+
 TEST_CASE("fill: an all-sea map", "[depressions]") {
     const lm::Field2D<double> z(4, 4, 10.0, 0.0, 0.0, -5.0);
     const lm::DepressionFill fill = lm::fill_depressions(z, only_north);

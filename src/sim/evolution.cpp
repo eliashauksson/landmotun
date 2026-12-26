@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "core/sea_level.hpp"
 #include "core/units.hpp"
 #include "sim/channels.hpp"
 #include "sim/deltas.hpp"
@@ -27,11 +28,12 @@ namespace lm {
 
 namespace {
 
-// Whether water handed to a step can be its water: the same edges and the
-// ground's grid. That it is of this ground is the caller's promise.
+// Whether water handed to a step can be its water: the same edges, the
+// ground's grid and the step's sea level. That it is of this ground is the caller's promise.
 bool water_fits(const GroundWater& water, const Field2D<double>& ground,
-                const BoundaryConfig& boundary) {
-    return water.boundary == boundary && same_grid(water.fill.filled, ground);
+                const BoundaryConfig& boundary, double level_m) {
+    return water.boundary == boundary && same_grid(water.fill.filled, ground) &&
+           water.fill.sea_level_m == level_m;
 }
 
 // A step ready for apply_step: its amounts, the water of its start and the working
@@ -66,17 +68,17 @@ struct PreparedStep {
     const Drainage& drainage() const { return own_drainage ? *own_drainage : handed->drainage; }
 };
 
-// Fills in the water of step 1, taking the caller's where it fits. step.surface
-// must hold the ground if the step moves any.
+// Fills in the water of step 1, with the sea at level_m, taking the caller's where it fits.
+// step.surface must hold the ground if the step moves any.
 void find_water(PreparedStep& step, const World& world, const BoundaryConfig& boundary,
-                const GroundWater* water, std::vector<Timing>& timings) {
-    if (water && water_fits(*water, world.bedrock, boundary)) {
+                double level_m, const GroundWater* water, std::vector<Timing>& timings) {
+    if (water && water_fits(*water, world.bedrock, boundary, level_m)) {
         step.handed = water;
     }
     const double rain = world.forcing.rain_m_per_yr;
     if (step.amounts.erodes()) {
         if (!step.handed) {
-            GroundWater own = ground_water(step.surface, boundary, rain, timings);
+            GroundWater own = ground_water(step.surface, boundary, level_m, rain, timings);
             step.own_fill = std::move(own.fill);
             step.own_routing = std::move(own.routing);
             step.own_drainage = std::move(own.drainage);
@@ -87,13 +89,13 @@ void find_water(PreparedStep& step, const World& world, const BoundaryConfig& bo
     } else if (!step.handed) {
         if (step.amounts.moves()) {
             // The lakes need the routing to find where they spill.
-            FilledAndRouted own = fill_and_route(step.surface, boundary, timings);
+            FilledAndRouted own = fill_and_route(step.surface, boundary, level_m, timings);
             step.own_fill = std::move(own.fill);
             step.own_routing = std::move(own.routing);
         } else {
             const Field2D<double> bare = world.elevation();
             const ScopedTimer timer("fill", timings);
-            step.own_fill = fill_depressions(bare, boundary);
+            step.own_fill = fill_depressions(bare, boundary, level_m);
         }
     }
 }
@@ -131,7 +133,9 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
         step.slides = LandslideSpace(world.bedrock.size());
     }
     timer.reset();
-    find_water(step, world, boundary, water, timings);
+    // THE LEVEL OF A STEP: the same sum as in advance.
+    const double level_m = sea_level_at(world.sea, world.time_s + dt_s);
+    find_water(step, world, boundary, level_m, water, timings);
     timer.emplace("setup", timings);
     if (erodes) {
         // F grows with k, so the larger of the two materials' is enough. Rock

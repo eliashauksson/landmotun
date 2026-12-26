@@ -9,7 +9,6 @@
 #include <utility>
 
 #include "core/parallel.hpp"
-#include "core/sea_level.hpp"
 #include "core/timer.hpp"
 #include "sim/neighbours.hpp"
 
@@ -39,7 +38,8 @@ void check_input(const Field2D<double>& z, const DepressionFill& fill) {
 // Fills s with the ROUTING SURFACE of the header. Takes only what it reads of
 // the fill, since fill_and_route sets the rest while this runs.
 void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& sea_cells,
-                        const Field2D<std::uint8_t>& base_level, Field2D<double>& s) {
+                        const Field2D<std::uint8_t>& base_level, double level_m,
+                        Field2D<double>& s) {
     const auto lift = [](double level) {
         const double lifted = level + routing_epsilon_m;
         // Without this, the cells would not drain.
@@ -50,7 +50,7 @@ void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& s
         return lifted;
     };
     if (!detail::flood(z.nx(), z.ny(), z.values(), sea_cells.values(), base_level.values(),
-                       s.values(), lift)) {
+                       level_m, s.values(), lift)) {
         throw std::invalid_argument("route_flow: the fill has no base-level cell");
     }
 }
@@ -186,25 +186,25 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
 
     FlowRouting routing;
     routing.surface = empty_surface(z);
-    flood_with_epsilon(z, fill.sea, fill.base_level, routing.surface);
+    flood_with_epsilon(z, fill.sea, fill.base_level, fill.sea_level_m, routing.surface);
     set_max_lift(fill, routing);
     order_routing(fill.base_level, routing);
     return routing;
 }
 
 FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
-                               std::vector<Timing>& timings) {
+                               double level_m, std::vector<Timing>& timings) {
     using Clock = std::chrono::steady_clock;
     const auto start = Clock::now();
     FilledAndRouted result;
-    result.fill = detail::mark_base_level(z, boundary);
+    result.fill = detail::mark_base_level(z, boundary, level_m);
     const double marking_s = seconds_since(start);
     result.routing.surface = empty_surface(z);
     double fill_s = 0.0;
     double routing_s = 0.0;
     double order_s = 0.0;
-    // The fill's flood and the routing share only the sea and the base level,
-    // which neither changes.
+    // The fill's flood and the routing share only the sea, the base level
+    // and the sea's level, which neither changes.
     parallel_invoke(
         [&] {
             const auto begun = Clock::now();
@@ -213,7 +213,7 @@ FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& b
         },
         [&] {
             const auto begun = Clock::now();
-            flood_with_epsilon(z, result.fill.sea, result.fill.base_level,
+            flood_with_epsilon(z, result.fill.sea, result.fill.base_level, level_m,
                                result.routing.surface);
             routing_s = seconds_since(begun);
             const auto flooded = Clock::now();

@@ -10,7 +10,6 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/river_shape.hpp"
-#include "core/sea_level.hpp"
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "io/snapshot.hpp"
@@ -46,9 +45,7 @@ double python_constant(const std::string& file, const std::string& name) {
 
 TEST_CASE("the Python checks' constants are the C++ ones") {
     const std::string routing = "check_routing.py";
-    CHECK(python_constant(routing, "SEA_LEVEL_M") == lm::sea_level_m);
     CHECK(python_constant(routing, "EPSILON_M") == lm::routing_epsilon_m);
-    CHECK(python_constant(routing, "SECONDS_PER_YEAR") == lm::seconds_per_year);
 
     const std::string erosion = "step_erosion.py";
     CHECK(python_constant(erosion, "NEWTON_TOLERANCE") == lm::newton_tolerance);
@@ -87,6 +84,7 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
 
 TEST_CASE("the Python reader's and studies' constants are the C++ ones") {
     CHECK(python_constant("lmio.py", "_SNAPSHOT_VERSION") == lm::snapshot_format_version);
+    CHECK(python_constant("lmio.py", "SECONDS_PER_YEAR") == lm::seconds_per_year);
     CHECK(python_constant("landform.py", "DRAWN_DEPTH_M") == lm::min_drawn_depth_m);
     const std::string valleys = "landform_valleys.py";
     CHECK(python_constant(valleys, "RIVER_WIDTH_COEFFICIENT_M") == lm::river_width_coefficient_m);

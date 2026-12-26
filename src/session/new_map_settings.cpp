@@ -105,6 +105,7 @@ Config with_new_map(const Config& base, const Config& from) {
     config.boundary = from.boundary;
     config.climate = from.climate;
     config.uplift = from.uplift;
+    config.sea = from.sea;
     config.geology = from.geology;
     return config;
 }

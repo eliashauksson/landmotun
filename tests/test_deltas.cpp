@@ -183,6 +183,42 @@ TEST_CASE("a fan on a flat sea floor has an area close to volume over depth", "[
     }
 }
 
+TEST_CASE("a fan in a sea at -60 m is the fan at 0 m, 60 m lower", "[sim][delta]") {
+    constexpr double depth = 50.0;
+    for (const double dx : {100.0, 50.0}) {
+        for (const bool coast : {false, true}) {
+            CAPTURE(dx, coast);
+            const int cells = static_cast<int>(8000.0 / dx) + 1;
+            const int mid = cells / 2;
+            // All sea, or land west of the middle column.
+            Sea at_0(cells, dx, depth, [coast, mid](int i, int) { return coast && i < mid; });
+            Sea lower = at_0;
+            for (double& z : lower.bedrock.values()) {
+                z -= 60.0;
+            }
+            // Water over 2500 m around the mouth, or over half of that on the coast. The fan's
+            // front takes a part of it, so its shoreline is nearer than that.
+            const double volume =
+                (coast ? 0.5 : 1.0) * depth * std::numbers::pi * std::pow(2500.0 / dx, 2);
+            const Sources source = {{at_0.index(mid, mid), volume}};
+            const lm::DepressionFill fill =
+                lm::fill_depressions(lower.ground(), all_outlet, -60.0);
+            REQUIRE(fill.sea(mid, mid) == 1);
+            REQUIRE((fill.sea(0, mid) == 0) == coast);  // land at 40 m
+            const lm::DeltaFill expected = pour(at_0, source);
+            const lm::DeltaFill filled = pour(lower, source, fill);
+            CHECK(filled.sources == 1);
+            CHECK(filled.export_m3 == 0.0);
+            CHECK(filled.shut_in == 0);
+            CHECK(std::abs(filled.placed_m3 - expected.placed_m3) <= 1e-12 * expected.placed_m3);
+            CHECK(largest_difference(lower.sediment, at_0.sediment) <= 1e-9);
+            // Its land is above its own sea, by no more than the topset rises over 2500 m.
+            CHECK(lower.highest_fill() > -60.0);
+            CHECK(lower.highest_fill() <= -60.0 + test_delta.topset_slope * 2500.0);
+        }
+    }
+}
+
 TEST_CASE("turning the coast 45 degrees changes a delta's area and shoreline little",
           "[sim][delta]") {
     constexpr double depth = 20.0;

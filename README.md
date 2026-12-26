@@ -224,7 +224,7 @@ Both `tile` and `detail` sample the invented ground between cells. Levels −1 t
 
 ### Resume or change a run
 
-With `--from`, match `[map]` to the snapshot. The snapshot supplies terrain, time, layers, uplift map, uplift rate and rain. Editing `[terrain]`, `[geology]`, `[uplift]` or `[climate]` won't replace those values. The config supplies the boundaries and, for `run`, time step and process settings. See [Older snapshots](#older-snapshots) for exceptions.
+With `--from`, match `[map]` to the snapshot. The snapshot supplies terrain, time, layers, uplift map, uplift rate, rain and sea level curve. Editing `[terrain]`, `[geology]`, `[uplift]`, `[climate]` or `[sea]` won't replace those values. The config supplies the boundaries and, for `run`, time step and process settings. See [Older snapshots](#older-snapshots) for exceptions.
 
 Repeat `--command` for each change. Set `<name>` to `uplift_m_per_yr` or `rain_m_per_yr` and give a nonnegative rate in m/yr. Give the year on the world's clock, including time elapsed before the snapshot. The change takes effect at the nearest step boundary, rounding a halfway time forward. Past changes apply immediately. If the chosen boundary falls at or beyond the end of the run, the run fails without saving. Snapshots store the resulting rates but no commands.
 
@@ -288,6 +288,7 @@ Copy the annotated [default TOML file](configs/default.toml) and edit it. Every 
 | `[climate]` | Uniform `rain_m_per_yr`. All rain runs off. |
 | `[time]` | Years per step (`dt_yr`). |
 | `[uplift]` | `rate_m_per_yr`, `fade_inland_m` and `fade_offshore_m` relative to the initial coast. For sinking ground use `sinking_share`, `smoothing_m`, `full_rise_height_m` and `full_sinking_depth_m`. |
+| `[sea]` | How far the sea falls, `fall_m` (default 0 m, a fixed sea), and how long it falls, `fall_yr` (80 000 years), rises, `rise_yr` (10 000), and stays high, `high_yr` (10 000). |
 | `[geology]` | `layer_thickness_m`, the hard rock multiplier on `k` (`hard_k_factor`), `dip_deg`, `dip_direction_deg`, `fold_amplitude_m` and `fold_wavelength_m`. Set the hard share `hard_fraction` to 0 for uniform rock. |
 | `[erosion]` | Area exponent `m` and slope exponent `n` (0.5 to 4), material coefficients, river threshold and gravel scale. |
 | `[hillslope]` | Soil creep diffusivity in `diffusivity_m2_per_yr`. |
@@ -309,7 +310,7 @@ For rivers to deposit material from hillsides as well as material they erode the
 | Gravel | `[erosion] gravel_scale_m` of at least 0.01 m lets a downcutting river retain a thin sediment cover and erode rock beneath it. It requires positive `k_sediment`. Smaller scales count as 0. |
 | [Valley floors](docs/models/valley-floors.md) | Set `soft_rate_per_yr` and `hard_rate_per_yr` both positive to widen floors, both zero to disable widening. Each river cell draining at least 1 km² tracks floor width as the river wears back its valley walls. Fast downcutting limits the width. When the stored width exceeds one cell, the river can lower neighbouring cells in the next step even if they drain less than `channel_area_m2`. Disabling floors preserves existing widths. |
 
-**Upgrading a config.** To reproduce old worlds bit for bit, keep the old values (`git show 33a1ba7:configs/default.toml`). Copy missing sections from the default, including `[delta]`, `[geology]`, `[landslides]` and `[valley_floors]`. Check older `[erosion]` sections for `k_sediment`, `g_sediment`, `channel_area_m2` and `gravel_scale_m`, and older `[delta]` sections for `roughness`, `kept_share` and `lake_topset_slope`. Use `kept_share = 1` for the former behaviour of sending the entire load to the delta.
+**Upgrading a config.** To reproduce old worlds bit for bit, keep the old values (`git show 33a1ba7:configs/default.toml`). Copy missing sections from the default, including `[delta]`, `[geology]`, `[landslides]`, `[sea]` and `[valley_floors]`. Check older `[erosion]` sections for `k_sediment`, `g_sediment`, `channel_area_m2` and `gravel_scale_m`, and older `[delta]` sections for `roughness`, `kept_share` and `lake_topset_slope`. Use `kept_share = 1` for the former behaviour of sending the entire load to the delta.
 
 ## Accuracy and limits
 
@@ -347,6 +348,12 @@ Submerged lake cells never erode. With level filling and an unchanged spill, the
 **Deltas.** The model places sediment geometrically, with no waves, currents or compaction. The default front slope has no source. By default half the incoming material bypasses each mouth and leaves the map, as fine mud can on real coasts. Real coasts retain a quarter to four fifths. Material reaching an outlet edge, landing there during delta formation or left over when a delta runs out of sea also leaves.
 
 The [sea still fills](docs/studies/af3-coast.md), though more slowly. On the default map it covers 20.1 % after 100 000 years, 3.1 % after 500 000 and 0.2 % (edges only) after 600 000. Real coasts can subside. Here ground sinks only if `sinking_share` is above 0.
+
+**Sea level.** By default the sea stays at 0 m, preserving results bit for bit. With positive `fall_m`, it starts at its maximum (0 m), falls evenly, rises evenly, holds high and repeats. Each step uses its final level throughout. This invented curve ignores tides, waves and crustal bending under water weight.
+
+Rivers cut into exposed seabed and build deltas at the shifting coast, which leaves thin terraces. Dry edge outlets stop following the retreating sea. Flooding leaves submerged flats with 20 to 40 m walls. Less of the sea fills up. At high sea after 497,000 years (seed 1, 102.4 km wide, 200 m cells, `sinking_share = 0.5`), sea covered 41 % with a 120 m fall against 31 % with fixed sea.
+
+For now the app, `lmcli tile` and `lmcli detail` refuse moving seas. Use `lmcli run`, `route` or `info`.
 
 **Uplift.** The uplift pattern stays fixed throughout a run. It ignores faults, crustal bending and compaction. At `sinking_share` 0 (default), nothing sinks and uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
 
@@ -412,6 +419,8 @@ Floors are drawn up to 10 cells wide (4.3 at most in the default world) and look
 *The default world (seed 1, 500 000 years) appears from 1.2 km away at true height (1×) with true river widths.*
 
 ### Older snapshots
+
+Moving seas require snapshot version 3. Older programs report an unsupported newer version. They open fixed seas (version 2), subject to the sinking ground limit below. Earlier snapshots retain fixed seas.
 
 Older versions refuse snapshots with sinking ground and report an uplift map value outside 0 to 1.
 
@@ -539,7 +548,9 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 ## Roadmap
 
-**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — a changing sea level and the rest of the work on sinking ground, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
+The simulation now supports changing sea level.
+
+**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — views for changing sea level and the rest of the work on sinking ground, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
 
 **Completed work**
 

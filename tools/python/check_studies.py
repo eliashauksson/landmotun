@@ -102,7 +102,8 @@ def check_as_before() -> str:
     # What stands before the next header stays, as in the configs of the runs already made.
     stays = "\n# Stays.\n[next]\n"
     added = "".join(f"{key} = 1\n" for key in study_coast.ADDED_SINCE)
-    left = study_coast.as_before(header + "# A comment.\na = 1\n" + stays + added)
+    dropped = "[sea]\nb = 1\n" + header + "# A comment.\na = 1\n"
+    left = study_coast.as_before(dropped + stays + added)
     if left != stays:
         raise ValueError(f"{left!r} is left, not {stays!r}")
     return f"the {sum(map(len, KEYS_BEFORE_AF3.values()))} keys that the older program knew are left"

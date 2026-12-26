@@ -1,6 +1,7 @@
 """What check_step.py puts back after the rivers: lakes filling (src/sim/lakes.hpp,
 FILLING, FANS, LEVEL FILL), the deltas (src/sim/deltas.hpp, THE SHARE, ORDER) and the fans
-of both (src/sim/fan.hpp, SHAPE, ROUGHNESS, FILL, DEPOSITS)."""
+of both (src/sim/fan.hpp, SHAPE, ROUGHNESS, FILL, DEPOSITS). The deltas stand in a sea at
+THE LEVEL OF A STEP (src/sim/evolution.hpp), which is that of the water."""
 
 from __future__ import annotations
 
@@ -8,9 +9,6 @@ import heapq
 import math
 from dataclasses import dataclass
 
-from check_routing import (
-    SEA_LEVEL_M,
-)
 from step_case import (
     Case,
     CompensatedSum,
@@ -326,13 +324,17 @@ def fill_deltas(
         case.nx,
         case.dx,
         {c for c, sea in enumerate(water.sea) if sea},
-        SEA_LEVEL_M,
+        water.level,
         {c for c, edge in enumerate(outlet) if edge},
         case.topset,
         case.foreset,
         case.roughness,
     )
-    was_below = [c for c in range(len(bedrock)) if water.sea[c] and bedrock[c] + sediment[c] <= SEA_LEVEL_M]
+    was_below = [
+        c
+        for c in range(len(bedrock))
+        if water.sea[c] and bedrock[c] + sediment[c] <= water.level
+    ]
     for mouth in sources:
         kept = case.kept_share * arrival[mouth]
         if not kept > 0.0:
@@ -345,5 +347,5 @@ def fill_deltas(
         stats["delta fans with a partly covered last cell"] += fan.partly
         stats["delta fans shut in"] += fan.shut_in
     stats["sea cells raised above sea level"] = sum(
-        1 for c in was_below if bedrock[c] + sediment[c] > SEA_LEVEL_M
+        1 for c in was_below if bedrock[c] + sediment[c] > water.level
     )

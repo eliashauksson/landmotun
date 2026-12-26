@@ -14,7 +14,6 @@ from pathlib import Path
 
 from check_routing import (
     EPSILON_M,
-    SEA_LEVEL_M,
     SECONDS_PER_YEAR,
     choose_receivers,
     count_upstream,
@@ -152,13 +151,16 @@ class Case:
     floor_width: list[float] | None  # the two fields of floors.hpp; None in a file without
     river_cut: list[float] | None
     start_s: float
+    level: float  # of the sea in the step: THE LEVEL OF A STEP of evolution.hpp
     after: Snapshot
 
 
 @dataclass
 class Water:
-    """Step 1: base level, fill, routing and drainage of the ground at the start."""
+    """Step 1: base level, fill, routing and drainage of the ground at the start, with the
+    sea at THE LEVEL OF A STEP."""
 
+    level: float
     base: list[bool]
     sea: list[bool]
     filled: list[float]
@@ -208,6 +210,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         )
         uplift = after.scalars["uplift_m_per_yr"]
         rain = after.scalars["rain_m_per_yr"]
+        level = before.sea_level_at(before.time_s + dt_s)
     except (OSError, ValueError, KeyError) as e:
         raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
     if after.time_s != before.time_s + dt_s:
@@ -268,6 +271,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         floor_width=floor_width,
         river_cut=river_cut,
         start_s=before.time_s,
+        level=level,
         after=after,
     )
 
@@ -282,9 +286,9 @@ def water_at_start(case: Case) -> Water:
     z = ground(case.bedrock, case.sediment)
     neighbours = neighbour_lists(nx, ny)
     outlet = outlet_cells(nx, ny, case.boundary)
-    sea = find_sea(z, outlet, neighbours)
+    sea = find_sea(z, outlet, neighbours, case.level)
     base = [sea[i] or outlet[i] for i in range(count)]
-    fixed = {i: SEA_LEVEL_M if sea[i] else z[i] for i in range(count) if base[i]}
+    fixed = {i: case.level if sea[i] else z[i] for i in range(count) if base[i]}
     filled = relax(fixed, count, neighbours, lambda i, lowest: max(z[i], lowest))
     surface = relax(
         fixed, count, neighbours, lambda i, lowest: z[i] if z[i] > lowest else lowest + EPSILON_M
@@ -299,7 +303,8 @@ def water_at_start(case: Case) -> Water:
     for c in reversed(range(count)):
         if receiver[c] != c:
             donors[receiver[c]].append(c)
-    return Water(base, sea, filled, surface, receiver, area, upstream, lake_depth, wet, order, donors)
+    return Water(case.level, base, sea, filled, surface, receiver, area, upstream, lake_depth, wet,
+                 order, donors)  # fmt: skip
 
 
 def find_rivers(case: Case, water: Water) -> list[bool] | None:

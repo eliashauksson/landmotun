@@ -14,6 +14,8 @@ add_library(lm_core STATIC
     river_shape.cpp
     river_shape.hpp
     rng.hpp
+    sea_level.cpp
+    sea_level.hpp
     snapshot.hpp
     terrain_lod.cpp
     terrain_lod.hpp

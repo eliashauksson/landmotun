@@ -11,7 +11,7 @@ Rivers wear mountains down and fill the sea with what they carry. Something has 
 In a step of `dt` years a cell moves by `U * dt * factor`. The factor lies from -1 to 1. It comes from the uplift map, which is made once from the starting ground and is then part of the world: saved, loaded and never changed by a run. Above 0 the cell rises, below 0 it sinks. Only the bedrock moves; the sediment on it rides along and keeps its thickness, and so do the rock layers in it.
 
 - **The edge of the map.** A dry cell on an outlet edge never rises, since it is the base level of the rivers that reach it. It does sink where its factor is below 0. Otherwise it stays behind as a wall beside ground that sinks: up to 390 m high after 500 kyr in the trials.
-- **Sea cells** move by their factor while the water level stays at 0 m. A cell that rises above it is land at the next step. Land that sinks below it is sea, if water from the sea reaches it.
+- **Sea cells** move by their factor, and the sea's level doesn't follow the ground: it is 0 m, or what the sea's curve gives (`sea-level.md`). Ground above the level of a step is land in that step. Ground at or below it is sea, if water from the sea reaches it.
 - **Lakes.** The bed moves with its own cells and the water level with the cell the lake spills over, so a lake gets deeper where its bed sinks faster than its spill.
 - **The rate** can change during a run ("Uplift" on the bar, or a command). It scales rising and sinking alike, so at 0 nothing moves.
 - **A world with no map** (a file saved before S31) rises by `U * dt` on every cell that is neither sea nor on an outlet edge.

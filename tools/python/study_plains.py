@@ -160,14 +160,14 @@ def history(folder: Path, segment_yr: int, times_kyr=TIMES_KYR):
     ever_lake = ever_sea = None
     for i in range(max(times_kyr) * 1000 // segment_yr + 1):
         cells = cells_of(folder / f"t{i}.lmsnap")
-        _, f, z, _, base, _ = cells
+        snapshot, f, z, _, base, _ = cells
         if ever_lake is None:
             ever_lake, ever_sea = np.zeros(z.size, bool), np.zeros(z.size, bool)
         kyr, rest = divmod(i * segment_yr, 1000)
         if rest == 0 and kyr in times_kyr:
             yield kyr, cells, classify(cells, ever_lake, ever_sea)
         ever_lake |= f["lake_depth_m"] >= DRAWN_DEPTH_M
-        ever_sea |= sea_of(z, base)
+        ever_sea |= sea_of(z, base, snapshot.sea_level_m)
 
 
 def measure_rows(columns, measures=MEASURES) -> list[list[str]]:
@@ -220,7 +220,7 @@ def plot_classes(maps: dict[int, tuple], cells: int, path: Path) -> None:
         shape = shade_map(axis, data, 1.0)
         for index, colour in enumerate(COLOURS):
             overlay(axis, shape, classes == index, colour, 0.75)
-        overlay(axis, shape, sea_of(data[2], data[4]), SEA_COLOUR)
+        overlay(axis, shape, sea_of(data[2], data[4], data[0].sea_level_m), SEA_COLOUR)
         overlay(axis, shape, rivers_of(data, RIVER_AREA_M2), "black")
         axis.set_title(f"{kyr} kyr")
     names = [*CLASSES, "sea", "river of 10 km2 or more"]

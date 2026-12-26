@@ -73,7 +73,7 @@ struct Valley {
             }
         }
         std::vector<lm::Timing> timings;
-        water = lm::ground_water(h, all_outlet, 1.0, timings);
+        water = lm::ground_water(h, all_outlet, 0.0, 1.0, timings);
         river.assign(h.size(), 0);
         for (int j = 0; j < cells; ++j) {
             for (int i = 0; i < cells; ++i) {
@@ -290,7 +290,7 @@ TEST_CASE("a cell between two floors is the larger river's", "[sim][floors]") {
             ground.h(i, 21) = 130.0 + 0.1 * i;
         }
         std::vector<lm::Timing> timings;
-        ground.water = lm::ground_water(ground.h, all_outlet, 1.0, timings);
+        ground.water = lm::ground_water(ground.h, all_outlet, 0.0, 1.0, timings);
         lm::Drainage& drainage = ground.water.drainage;
         lm::RiverCells cells{std::vector<std::uint8_t>(ground.h.size(), 0), 0, 0};
         ground.width = lm::Field2D<double>(41, 41, 100.0);
@@ -338,7 +338,7 @@ TEST_CASE("a cell that the closure gives back is a hillside cell but keeps the f
     }
     const lm::Drainage made_up = one.water.drainage;
     std::vector<lm::Timing> timings;
-    one.water = lm::ground_water(one.h, all_outlet, 1.0, timings);
+    one.water = lm::ground_water(one.h, all_outlet, 0.0, 1.0, timings);
     one.water.drainage = made_up;
     const std::size_t levee = one.h.index(20, 21);
     const std::size_t south = one.h.index(20, 19);
@@ -636,7 +636,8 @@ TEST_CASE("a step with valley floors is the same under the 8 symmetries of the g
     World ground = island(64);
     const lm::Processes processes = all_with_floors(30'000.0);
     std::vector<lm::Timing> timings;
-    const lm::GroundWater water = lm::ground_water(ground.elevation(), all_outlet, 1.0, timings);
+    const lm::GroundWater water =
+        lm::ground_water(ground.elevation(), all_outlet, 0.0, 1.0, timings);
     REQUIRE(std::ranges::max(water.fill.lake_depth.values()) == 0.0);
     ground.floor_width_m = lm::Field2D<double>(64, 64, 100.0);
     ground.river_cut_m_per_yr = ground.floor_width_m;

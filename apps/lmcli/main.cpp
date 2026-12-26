@@ -16,6 +16,7 @@
 
 #include "core/field2d.hpp"
 #include "core/hash.hpp"
+#include "core/sea_level.hpp"
 #include "core/timer.hpp"
 #include "core/units.hpp"
 #include "core/version.hpp"
@@ -76,9 +77,9 @@ void print_usage(std::ostream& out) {
            "                    With it, the snapshot's ground, time and forcing are used;\n"
            "                    [map], [boundary], [time], [erosion], [valley_floors],\n"
            "                    [hillslope], [delta] and [landslides] come from the\n"
-           "                    config ([map] must match the snapshot's grid),\n"
-           "                    [terrain] and [geology] are not used: they make a new\n"
-           "                    world.\n"
+           "                    config ([map] must match the snapshot's grid).\n"
+           "                    The snapshot supplies the values for [terrain], [geology]\n"
+           "                    and [sea]. These config sections apply only to new worlds.\n"
            "                    --command changes the forcing during the run: <name>\n"
            "                    is uplift_m_per_yr or rain_m_per_yr, <time_yr> the\n"
            "                    world's time (a snapshot's, not counted from the\n"
@@ -297,7 +298,9 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& height
     // A copy of the bedrock, since a new world has no sediment; too short to time apart.
     const lm::Field2D<double> z = world.elevation();
     const double rain = config.climate.rain_m_per_yr;
-    const lm::GroundWater water = lm::ground_water(z, config.boundary, rain, timings);
+    const lm::GroundWater water =
+        lm::ground_water(z, config.boundary, lm::sea_level_at(world.sea, world.time_s), rain,
+                         timings);
     const lm::DepressionFill& fill = water.fill;
     const lm::FlowRouting& routing = water.routing;
     const lm::Drainage& drainage = water.drainage;

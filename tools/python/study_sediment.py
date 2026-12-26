@@ -131,9 +131,10 @@ def analyse(folder: Path) -> list[dict[str, float]]:
         row = statistics(cells)
         snapshot, f, z, _, base, _ = cells
         cell_m2 = snapshot.dx_m**2
-        sea = sea_of(z, base)
+        sea = sea_of(z, base, snapshot.sea_level_m)
         if sea_at_start is None:
             sea_at_start = sea
+        # Of two times, so for a sea that stays at 0.
         row["gained_km2"] = float((sea_at_start & (z > 0.0)).sum()) * cell_m2 / 1e6
         covered = sea & (f["sediment"] >= COVER_M)
         row["covered_km2"] = float(covered.sum()) * cell_m2 / 1e6

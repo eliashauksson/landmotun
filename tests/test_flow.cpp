@@ -404,6 +404,29 @@ TEST_CASE("flow: sea cells are where flow ends", "[flow]") {
     CHECK(routing.surface(1, 1) == 0.0);
 }
 
+TEST_CASE("flow: a sea at -60 m is where flow ends", "[flow]") {
+    // Two cells of sea, land at -50, a ridge at 20 and behind it a pit that is cut off.
+    const lm::Field2D<double> z = grid({{-130, -110, -50, 20, -100, -40, 30}});
+    const lm::DepressionFill fill = lm::fill_depressions(z, only_west, -60.0);
+    const lm::FlowRouting routing = lm::route_flow(z, fill);
+    // Epsilon adds height only in the lake.
+    CHECK(same(routing.surface.values(),
+               std::vector<double>{-60, -60, -50, 20, 20.0 + eps, (20.0 + eps) + eps, 30}));
+    CHECK(routing.max_lift_m == ((20.0 + eps) + eps) - 20.0);
+    // Each sea cell is its own receiver, and all land drains towards the sea.
+    CHECK(same(routing.receiver.values(), Indices{0, 1, 1, 2, 3, 4, 5}));
+
+    // The two in one call have the same level.
+    std::vector<lm::Timing> timings;
+    const lm::FilledAndRouted both = lm::fill_and_route(z, only_west, -60.0, timings);
+    CHECK(both.fill.sea_level_m == -60.0);
+    CHECK(same(both.fill.sea.values(), fill.sea.values()));
+    CHECK(same(both.fill.filled.values(), fill.filled.values()));
+    CHECK(same(both.fill.lake_depth.values(), fill.lake_depth.values()));
+    CHECK(same(both.routing.surface.values(), routing.surface.values()));
+    CHECK(same(both.routing.receiver.values(), routing.receiver.values()));
+}
+
 TEST_CASE("flow: an all-sea map", "[flow]") {
     const lm::Field2D<double> z(5, 4, 10.0, 0.0, 0.0, -3.0);
     const lm::FlowRouting routing = route(z, only_south);

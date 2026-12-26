@@ -19,7 +19,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-gravel-log] [--expect-gravel-log-cover]
            [--expect-floors] [--expect-floor-owners] [--expect-floor-closure]
            [--expect-floor-hard] [--expect-floor-narrowing]
-           [--expect-sinking-outlet] [--expect-sinking-exit]
+           [--expect-sinking-outlet] [--expect-sinking-exit] [--expect-moved-sea]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -37,7 +37,7 @@ finds), step_erosion.py (the rivers and what enters each lake cell), step_creep.
 deltas and the fans of both), step_landslides.py and step_floors.py.
 
 This is a second implementation of ONE STEP, written from the header comments of
-src/sim/evolution.hpp (steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
+src/sim/evolution.hpp (THE LEVEL OF A STEP, steps 1 to 5 and TWO LAYERS), src/sim/erosion.hpp
 (ONE EROSION: FLUX, ONE PASS, THE TWO MATERIALS, THE COLUMN, THE SPLIT, THE HELD COEFFICIENT, PASSES,
 SLOPE EXPONENT), src/sim/gravel.hpp (THE GRAVEL COVER),
 src/sim/floors.hpp (VALLEY FLOORS),
@@ -95,7 +95,8 @@ again here: check_uplift_map.py does that for the map of ground that sinks; a fi
 without it rises by M3's rule); the rock layers from BEFORE's field "geology_offset_m" and geology_*
 scalars (not from [geology], which only Generate reads; a file without them has
 uniform rock), with the offsets that uplift moved also checked in AFTER; the widths and
-the cuts of the valley floors from BEFORE's fields, if it has them; the edges,
+the cuts of the valley floors from BEFORE's fields, if it has them; the curve of the sea
+from BEFORE's scalars sea_*, if it has them (lmio.py); the edges,
 [erosion], [valley_floors], [hillslope], [delta] and [landslides] from AFTER's config text.
 """
 
@@ -215,6 +216,7 @@ STATS = (
     "lakes level-filled after fans",
     "lakes with rock no fan had room for",
     "sea cells raised by the map",
+    "sea cells of a sea below 0 m",
     "lake cells that rise unlike their exit",
     "dry outlet cells that sink",
     "lakes whose base-level exit sinks",
@@ -269,6 +271,7 @@ def one_step(case: Case, water: Water) -> Result:
     stats["sea cells raised by the map"] = sum(
         1 for c in range(count) if water.sea[c] and rises[c] > 0.0
     )
+    stats["sea cells of a sea below 0 m"] = sum(water.sea) if water.level < 0.0 else 0
     stats["lake cells that rise unlike their exit"] = sum(
         1 for c, x in lakes.exit.items() if not water.base[x] and rises[c] != rises[x]
     )
@@ -511,6 +514,7 @@ EXPECTATIONS = {
         1,
         "no lake whose base-level exit sinks",
     ),
+    "moved_sea": ("sea cells of a sea below 0 m", 1, "the sea at 0 m or no sea"),
 }
 
 
@@ -536,7 +540,8 @@ def main() -> int:
 
     print(
         f"grid {case.nx} x {case.ny}, dx {case.dx!r} m, one step of {case.dt_s!r} s from "
-        f"{case.start_s!r} s, uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
+        f"{case.start_s!r} s, sea level {case.level!r} m, "
+        f"uplift {case.uplift!r} m/yr, k {case.k!r}, m {case.m!r}, "
         f"n {case.n!r}, g {case.g!r}, k_sediment {case.k_sediment!r}, "
         f"g_sediment {case.g_sediment!r}, channel area {case.channel_area!r} m2, "
         f"gravel scale {case.gravel_scale!r} m, floor rates "

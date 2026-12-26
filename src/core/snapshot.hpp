@@ -30,6 +30,9 @@ struct Snapshot {
     // The version of the file this was read from, or 0 if it was not read from
     // one. A record: write_snapshot ignores it.
     std::uint32_t format_version = 0;
+    // The version write_snapshot writes: 2, or 3 for a world that older programs would run
+    // wrongly.
+    std::uint32_t least_version = 2;
 
     // The grid, shared by every field (see core/field2d.hpp).
     int nx = 0;
