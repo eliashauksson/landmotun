@@ -232,3 +232,10 @@ The review is `/code-review high`, then Codex at `high` (numerics), then the `re
 - An upper limit for `fall_m`, and a warning for a step that misses the corners.
 
 ## Execute notes
+
+**Before the build, 2026-12-26.** A separate tester (on trial, `development-workflow.md`, section 5; the user's choice) wrote tests 1 to 11 from this plan and the headers alone. They lie in `out/s62/tests/`, with their arithmetic in `NOTES.md`. They go into `tests/` first; names, places, includes and calls may be adapted, but not what they expect, their limits or their grids. The one exception is test 4's seed, if it meets a tie. What the tester settled where the plan was open or wrong:
+
+- **Test 8** uses a smoothing of 1000 m. With the default's 6000 m nothing sinks on `terrain_config()`, whose smoothed ground is 14 to 74 m high. Its steps of 1000 yr run on 32 x 24 cells, for time.
+- **Test 1** has a second curve (120 m, 16, 8 and 4 kyr). In the default the rise and the high part are equally long, so a program that swaps them would pass.
+- **Test 7** takes the processes of `configs/default.toml`, with the topset 1e-6 and no roughness. Its limit of 0.1 m is not a bound by hand after all: fans that are shut in can stack. If only that limit is missed, by centimetres, stop and report it.
+- **Messages** that the plan did not give: for a bad curve "sea: the fall and the three lengths must be finite and at least 0" and "sea: a sea that moves needs a fall and a rise of more than 0 years"; for the time "a world whose sea moves needs a time of at least 0", with the function's name in front where its other messages have it.
