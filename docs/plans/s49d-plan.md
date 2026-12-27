@@ -1,0 +1,269 @@
+# S49d plan: Loops, rolls and stalls in the small plane
+
+Planned by: Claude Opus 5.6, 2026-12-27
+Estimated time: building about 1 hour 30 minutes in two rounds, one session; checks and reviews about 2 hours; the user's own flying not counted (S49c: 2 hours 27 minutes and 2 hours 40 minutes)
+Approved by user: 2026-12-27; not to be built yet, the user says when
+Checked before approval: a fresh reader with only the plan and the code, 2026-12-27: 14 points, all of them changed the plan. The largest: five tests would have failed on right code or passed with their rule broken; after a steep bank the plane pulled itself up without a key; frame times in loops were not measured (they are now, and miss 33 ms at 4096² without the reserve too)
+
+## Goal
+
+The plane of S49c gets three real controls: pitch, roll and a rudder (yaw). It can climb and dive at any angle, fly loops and rolls and fly upside down, as far as its speed carries it; pulled too hard when slow, it stalls. The picture tilts with it, and the ground stays sharp in loops. Only the flight, its camera and the reserve of detail tiles change: no simulation code, config key or file. The step: `IMPLEMENTATION.md`, "S49d". It is built on `main` at cd5ecf1, which has S49c and S63a.
+
+## Decided at the start (user, 2026-12-26 and 27)
+
+After the first choice the user flew a throwaway version of the model in the app, three times, and made the others in between.
+
+1. **The model** is the middle one of three: real lift, drag and weight, but the keys ask for a load and a roll rate, and the plane finds the angle that gives them. Not S49c's (no loops), and not a full simulator with moments (without a key it sank 115 m in 40 s, and it reached 20 g with keys that are only on or off).
+2. **The horizon tilts with the plane:** "yes the horizon should tilt". No switch.
+3. **It can stall:** "Pull too hard when slow and it drops; let go of S and it flies again. No spin".
+4. **Q and E are the rudder:** "Would feel more natural". So the motor moves to the up and down arrows. That was Claude's choice; the user was told and did not object.
+5. **Without a key** bank, climb and motor stay as they are (S49c: "No user input makes no plane change"). The rudder goes back to the middle when it is let go. Where the wing cannot hold the climb, the nose drops and the bank stays: beyond about 60 degrees of bank (it would take more than 2 g), when too slow, and slowly upside down. The climb it then has is the one it keeps: levelled after a steep bank, it does not pull itself up (in the app that the user flew, it did, up to a bank of about 75 degrees).
+
+A, D, W, S, the start, the crash, the end and the screen in flight stay as in S49c.
+
+## Conventions touched
+
+- **THE EYE, the free camera:** "a place, a compass heading and a pitch, with a level horizon" becomes a place and three axes. `EyeView` itself does not change, and the orbit camera's pictures stay the same bit for bit.
+- **Flying:** THE FLIGHT and THE KEYS are written anew in `core/flight.hpp`. "Without a key bank, climb and motor stay as they are" is kept, with tolerances now (Tests, 4).
+- **Detail tiles, FRAME** (`detail/tile_cache.hpp`): one more use for what is left of a frame's tiles.
+- **Keys act in `handle_keys` only:** kept. The up and down arrows join the list of flight keys.
+- **Every control and key explains itself:** `key_help()`, the help entry "fly", README's table, `--help`.
+- **`--check-shading`:** its views do not change. **`--smoke`, `--frame-times`:** changed checks, two more rows.
+- **Rules that exist twice, second definitions, config keys, snapshot version, pinned results:** none changes.
+
+## Approach
+
+**THE FLIGHT.** The plane is a point with a direction of flight and wings about it. Its nose stands off that direction by the angle of attack (up) and the slip (to the side). In SI units and radians, with `v` the speed (at least 1), `way` the unit direction of flight, `right` the unit vector to the right wing, `up = cross(right, way)`, `a` the angle of attack, `s` the slip, `m = 1100`, `g = 9.81`:
+
+```
+qS     = 0.5 * 1.225 * 16.2 * v^2
+CL     = lift_at(a)                                      (table below)
+CD     = 0.031 + 0.054 CL^2 + 0.17 |s| + 1.0 max(|a| - 0.28, 0)
+thrust = motor * min(107000 / v, 3200)
+nose   = cos(a) way + sin(a) up
+acc    = (qS CL up + qS 0.31 s right - qS CD way + thrust nose) / m - g z
+```
+
+`lift_at`, linear between these points (angle: lift), and past them:
+
+```
+-0.09: -0.22   0: 0.25     0.09: 0.73  0.10: 0.83  0.12: 0.92  0.14: 1.02  0.16: 1.08  0.17: 1.13  0.19: 1.19
+ 0.21:  1.25   0.24: 1.35  0.26: 1.44  0.28: 1.47  0.30: 1.43  0.32: 1.38  0.34: 1.30  0.36: 1.15
+a > 0.36:   (1 - f) * 1.15 + f * sin(2a),  f = min((a - 0.36) / 0.2, 1)
+a < -0.09:  -min(lift_at(min(-0.096 - a, 0.36)), 1.1)
+```
+
+Sources: 0.031, 0.054 and the table are a Cessna 172's (FlightGear/UIUC `cessna172/linear.html`, CDo and CDK; JSBSim `c172x.xml`, table CLwbh without its hysteresis). Mass, wing and power are S49c's. **Without a source,** set so that it flies well: 0.17, 0.31, 1.0, the 3200 N, both ends of the table and everything under THE KEYS. The header says so.
+
+**THE KEYS.** `pitch`, `roll`, `yaw` are 1, 0 or -1; two opposite keys are none.
+
+```
+climb = asin(way.z),  flat = max(cos(climb), 1e-6)
+wanted load:  S 3.5,  W -1.5,  neither: flat * (flat + v (kept_climb - climb) / g) / u, held in -1 .. 2,
+              with u = up.z, but at least 0.03 from 0 on its own side
+needed CL = (wanted load * m g - thrust sin(a)) / qS
+wanted angle:  the one below the stall that gives needed CL held in -0.9 .. 1.40;
+               with S and needed CL > 1.47: 0.40, THE STALL
+da/dt    = (wanted angle - a) / 0.25
+ds/dt    = (yaw * 14 degrees - s) / 0.35
+wanted roll rate = roll * 75 degrees/s * clamp(v / 61, 0.25, 1.3)
+droll/dt = (wanted roll rate - roll) / 0.15
+dmotor/dt = 0.25 a second, from 0 to 1
+```
+
+The wings turn with the rate `cross(way, acc) / v + (roll + k) way`. The first part carries them round with the path. With no roll key and `flat > 0.2`, `k = h sin(climb)`, which keeps the bank while the path turns; `h = (way.x acc.y - way.y acc.x) / (v flat^2)` is the turn of the heading, anticlockwise from above. Else `k = 0`. (By hand: a bank of a turning, climbing plane changes by the roll rate plus the clockwise turn times sin(climb); `k` cancels that.)
+
+`kept_climb` is the climb when the pitch key was let go. It stays the same within a step. After every step it is set to the new climb if a pitch key is held, or `|up.z| < 0.2` (on its side), or without a pitch key the wanted load was held at -1 or 2 at the half step (too steep a bank), or `|needed CL| > 1.40` there (too slow), or `cos(climb) < 0.2` (near the vertical).
+
+**The step** is the midpoint rule: the rates at the start give the state half a step on, and the rates there move the plane by the whole step. The place moves with the mean of the old and the new velocity; `right` is turned about the rate's axis by its angle, then made square to `way`. The speed is at least 0.5. Steps are at most 1/120 s, as today.
+
+**THE EYE IN FLIGHT.** `eye_way` turns towards `way` by the shortest way, at most 90 degrees a second. `eye_up` is carried along by that turn, then rolls towards the wings' `up` seen along `eye_way`, by `1 - exp(-dt / 0.2)` of what is missing and at most 4 rad/s; where `up` lies within 0.05 of `eye_way`, it stays. The eye is 52 m behind the plane and 7.3 m over its line of flight, as today, both along these axes as drawn.
+
+**As drawn.** Heights are exaggerated, so a direction `d` is drawn as `normalize(d.x, d.y, e d.z)`. The axes that belong to it are carried by the shortest turn from `d` to its drawn direction. This keeps the angles between them right, is continuous through the vertical, and leaves a level turn's bank as it is. The plane's nose then stands `a` and `s` off the drawn direction.
+
+**The reserve ahead.** In a loop the picture turns by up to 90 degrees a second. A frame's spare tiles today go to a view 1.25 times as large, so the ground comes back into the picture without its tiles. Now what is left after that goes to the view the eye will have **1.5 seconds later if the same keys stay held**: a copy of the plane is flown on by that time. It never takes the place of a tile that the present view or its margin uses.
+
+### What was tried
+
+Scripts, results and the app that was flown are in `out/s49d/` (not committed). `check/flight_mid.cpp` is this model with the midpoint step, as throwaway code; `check/flight_model.py` is the same model written a second time in Python from its description, with its own steps (Runge-Kutta of 4th order).
+
+1. **The flight.** Both agree: after 40 s with a loop, a roll, turns and a push they end less than 1 m apart, 2.1 km away. A climbing turn showed a mistake in both, a wrong sign of `k`, which let the bank grow from 37 to 65 degrees; it is corrected there and in the trial app, where the user's first two flights still had it. A loop with S held from cruising speed, the motor raised for the first second, comes round in 13.3 s, 165 m high at the top, slowest 17 m/s, at most 3.75 g. From 180 km/h it does not come round: it stalls. A roll takes 4.8 s and costs 39 m. 20 random pilots of 60 s stay between -1.6 and 3.8 g.
+2. **Frame rates.** With the trial app's simple step the 40 s ended 54 m from the exact flight at 60 frames a second, 39 m at 144. With the midpoint step: 0.7 m at 30 and 60 and 6.2 m at 144. The rest comes from the rules that switch between two steps (`kept_climb`), not from the step's form.
+3. **Sharpness** (`sharp/`; the tiles alone, 1920 x 1200, heights 2x, 30 frames a second, 14 s; share of the wanted patches drawn coarser, worst frame, and frames of 420 with any):
+
+   | flight | cells | today | reserve 1 s | reserve 1.5 s |
+   |---|---|---|---|---|
+   | loop from 300 m | 512² | 89 %, 103 | 17 %, 31 | 0 %, 0 |
+   | loop from 60 m | 512² | 96 %, 80 | 13 %, 27 | 2 %, 4 |
+   | loop from 60 m | 1024² | 95 %, 80 | 5 %, 22 | 5 %, 5 |
+   | half roll, then pulled through to the ground | 512² | 32 %, 60 | 10 %, 42 | 14 %, 37 |
+   | other keys every 0.7 s | 512², 1024² | 0 % | 0 % | 0 % |
+
+   Rolls and steep pulled turns were sharp without it. With the reserve, what is still coarser is so by one level, where it was up to four. At 4096² the loop from 300 m had 7 % and 16 frames, and none with a reserve of 1 s; 1.5 s was not tried there. The reserve makes one or two tiles more a frame in loops, up to five with changing keys; choosing them takes 0.4 to 2.3 ms on a busy computer.
+4. **On screen.** The trial app flew a loop and a roll by real key presses, unseen; the pictures (`trial-sheet.jpg`) show the plane from behind throughout. With heights at 2x a loop shows only sky for about half its time.
+
+5. **Frame times** (`times-*.txt`, `spread-*.txt`; the trial app with the reserve, alone on the computer; 95 % of the frames took at most, in ms, two runs where there are two numbers):
+
+   | row | 1024² without the reserve | with it | 4096² without the reserve | with it |
+   |---|---|---|---|---|
+   | the four of S49c, the slowest | 25.9 | 29.0 | 31.2 | 31.5 |
+   | loop | 34.4, 36.3 | 39.1, 33.4 | 36.6, 36.9 | 35.6, 35.8 |
+   | roll, pull | 36.9, 31.2 | 35.2, 29.1 | 38.2, 38.0 | 39.3, 39.6 |
+
+   With the reserve no frame of any row lost detail; without it up to 72 of the loop's 420 did. The median of the loop and the roll is 17 to 25 ms. So loops miss the milestone's 30 frames a second in their worst moments, without the reserve as well. At 4096² the slow frames spend 28 to 32 ms on drawing and 8 to 10 on tiles, probably as the ground then fills the picture. **Accepted with this plan:** loops and rolls may take up to 42 ms in 95 % of the frames; level flight and turns keep to 33. Drawing faster is not part of this step (S50 collects the frame rates).
+
+### Alternatives dropped
+
+- **A full simulator** (moments, moving control surfaces): see decision 1. Its extra is a plane that swings and has to be trimmed, which keys can't do well.
+- **Tiles for all around the plane:** needs 11,224, the cache holds 4,096, and up to 19 % stayed coarser.
+- **Fewer tiles a frame for the reserve, or a longer lead** (24 or 16 a frame, 1.5 or 2.5 s): at 4096² the 95 % stay at 35 to 39 ms, and at 1024² 16 to 23 frames of a loop lose detail again.
+- **A fixed step with a remainder:** the same at every frame rate, but the plane then stutters or needs a second state to draw between two steps.
+- **Four limits kept from S49c** (bank, climb up and down, climb by speed): the stall and the weight do their work.
+
+## Steps
+
+Round 1 is steps 1 to 4, then **the user flies it**. Round 2 is steps 5 and 6. The `executor` builds both; the main session writes the documents (step 7).
+
+### 1. The free camera: `src/core/view3d.hpp/.cpp`
+
+```cpp
+// A level horizon: heading clockwise from north, pitch above the horizontal, -90 .. 90.
+CameraBasis level_axes(double heading_deg, double pitch_deg);  // today's formulas, moved
+struct FreeCamera {
+    vec3 eye;  // z is a drawn height
+    CameraBasis axes = level_axes(0.0, 0.0);
+};
+```
+
+`EyeView(const FreeCamera&)` copies the axes. The callers that have angles (`frame_times.cpp`, `shading_scenes.cpp`, `test_view3d.cpp`, `test_detail_cache.cpp`) call `level_axes`.
+
+### 2. The flight: `src/core/flight.hpp/.cpp`, `plane_shape.cpp`
+
+```cpp
+struct Flight {
+    vec3 at;                             // true metres
+    double speed_m_s = cruise_speed_m_s;
+    vec3 way{0.0, 1.0, 0.0};             // unit: the direction of flight
+    vec3 right{1.0, 0.0, 0.0};           // unit, square to way: to the right wing
+    double alpha_rad = 0.0;              // the nose above way
+    double slip_rad = 0.0;               // the nose to the right of way
+    double roll_rad_s = 0.0;
+    double kept_climb_rad = 0.0;
+    double motor = motor_at_start;
+    vec3 eye_way{0.0, 1.0, 0.0};         // THE EYE IN FLIGHT
+    vec3 eye_up{0.0, 0.0, 1.0};
+};
+struct HeldKeys { bool left, right, down, up, more, less, nose_left, nose_right; };  // all false
+double climb_rad(const Flight&);    // -pi/2 .. pi/2
+double heading_rad(const Flight&);  // of way, -pi .. pi
+double bank_rad(const Flight&);     // atan2(-right.z, up.z): to the right above 0, -pi .. pi
+double load_g(const Flight&);       // lift / weight
+bool stalled(const Flight&);        // alpha_rad > stall_angle_rad
+double lift_at(double alpha_rad);
+CameraBasis drawn_attitude(const Flight&, double exaggeration);  // forward is the nose
+// chase_camera of the plane flown on by reserve_ahead_s = 1.5 with these keys held, without ground.
+FreeCamera camera_ahead(const Flight&, HeldKeys, double exaggeration);
+```
+
+- `start_flight`, `fly`, `chase_camera`, `place_ahead`, `TrueGround` and `ahead_m` keep their signatures and meaning. `start_flight` sets the angle of attack that carries the plane level at 61 m/s. `line_of_flight` goes; `plane_vertices` uses `drawn_attitude`.
+- `stall_angle_rad = 0.28`, the table's highest lift, also in the drag above.
+- S49c's constants for limits and rates go. The new ones stand at the top of the header, those that decide the feel together, with THE FLIGHT, THE KEYS, THE STALL and THE EYE IN FLIGHT as above.
+- The angle for a wanted lift is read from the table the other way round between -0.22 and 1.40, not searched for; below that it is `-0.096 - (angle for -CL)`.
+
+### 3. The reserve ahead: `src/detail/tile_cache.hpp/.cpp`, `src/render/terrain_view.hpp/.cpp`
+
+- `DetailFrame TileCache::frame(const DetailSource*, const DetailView& view, const DetailView* ahead = nullptr)`. In FRAME, after today's step 4: if no needed tile is missing and tiles are left of the count, it makes the missing needed tiles of `ahead`, in its order. The tiles of the view and of its margin are held by then. The comment says so, and that of `most_bounds` counts three views.
+- `DetailStats` gets `ahead_needed`: the tiles that the view ahead needs, 0 without one or when nothing is left for it.
+- `TerrainRenderer::draw` gets a last parameter `const EyeView* ahead = nullptr` and makes its `DetailView` as it makes the first.
+
+### 4. The app: `view_input.cpp`, `flight_view.hpp/.cpp`, `main.cpp`, `settings_help.cpp`, `smoke*`
+
+- Keys: Q `nose_left`, E `nose_right`, up arrow `more`, down arrow `less`.
+- `FlightView` gets `std::optional<lm::FreeCamera> ahead`. While flying and not paused it is `camera_ahead` with the held keys, seated on the ground by the function that seats the eye (`place_eye`, split). It is empty when paused, after a crash and outside a flight. `draw_view` hands it to `terrain.draw`.
+- The line: while `stalled(plane)`, `stalled: let go of S   ` stands before `motor`, as `paused   ` does.
+- Everything that read `bank_rad`, `climb_rad` and `heading_rad` as fields calls the functions. `smoke_flight_checks.cpp:498` writes the heading: it starts a flight with it instead (`start_flight`) and keeps the motor it sets.
+- `key_help()`: `in flight: A, D` "roll left or right", `in flight: W, S` "push the nose down or pull it up", `in flight: Q, E` "swing the nose left or right (rudder)", `in flight: up, down arrow` "more or less motor power". README's table gets the same lines at once, as `tests/test_settings_help.cpp` compares them. The help entry "fly" gets simple text; Codex writes the final wording.
+- `check_fly_steering`: `SteeringKey::value` becomes a function of the plane. D, A: bank; W, S: climb; E, Q: slip; up, down arrow: motor. When a key is let go it waits until roll rate and slip are below `settled_rad`, and for W and S until the climb is within 0.1 degree of `kept_climb_rad`, before it checks that nothing changes; `flight_changed` allows 0.2 degree in bank and climb. `not_at_start` checks the new fields.
+- New in `smoke_flight_checks.cpp`, `check_fly_tilt`: D held to a bank of 45 degrees and let go; 60 frames later the eye's `right` is within 1 degree of the plane's as drawn (its up is not: the nose stands off the path), `views.drawn.detail.ahead_needed` is above 0 in some frame, and 0 in every frame after `Esc`, and the arrows have moved no focus in the interface (`ImGuiIO::NavVisible` is false in flight and after `Esc`). Then a plane set to 32 m/s without motor, 300 m up, with S held: the line says "stalled" within 5 s, and no longer 1 s after S is let go.
+
+**Then the user flies** (loops, rolls, a stall, the rudder, upside down without keys).
+
+### 5. `--frame-times`: `frame_times.cpp`
+
+The four rows in flight stay and get the reserve too, as the app has it: the camera of the same way 1.5 s later. Two more are flown by `fly`, `chase_camera` and `camera_ahead`, 14 s each, heading 35 degrees from the middle of the map: "loop" (S held, full motor, from 300 m) and "roll, pull" (D for 2.4 s, then S, motor 30 %, from 700 m). The heading of the table no longer gives one number of frames; each row prints its own. `Stage::draw` takes the eye ahead.
+
+### 6. What the reviews and the user's flight change
+
+### 7. Documents and pictures (main session)
+
+- Interface text and README (features, keys, "Flying", limits, frame times) with the skill `write-docs`. Its limits say: no spin, not a flight simulator.
+- `docs/images/flying.jpg` is retaken at the same place and moment, now with the tilted horizon; `docs/images/README.md` says how.
+- `docs/conventions.md` (the entries above), `PLAN.md` decision log (decisions 1 to 5), `IMPLEMENTATION.md` S49d (no longer a draft, what was decided), `STATUS.md` (known limits), `HISTORY.md`.
+
+## Numerics
+
+- True metres, m/s, radians; only `chase_camera` and `drawn_attitude` see the exaggeration.
+- `way`, `right`, `eye_way`, `eye_up` stay unit vectors, and square where they are to be, to 1e-12 at any length of flight.
+- No division by zero: `v >= 1`, `flat >= 1e-6`, `|u| >= 0.03`; straight up and down, at rest and upside down.
+- Bit for bit the same: every picture of an orbit camera, and of a free camera with `level_axes`. With `ahead` null, `TileCache::frame` does what it does today.
+- No simulation code changes; the second definitions are not concerned.
+
+## Tests
+
+Expected values come from `out/s49d/check/flight_model.py`, `more.py` and `steady.py` (the Python model; quoted in the tests as such), from published tables or by hand; never from the new C++ code. Flights are at 60 frames a second from `start_flight` unless said. Where a test starts on a slope, a helper of the test file sets all that belongs to it: `way`, `right`, `kept_climb_rad`, `eye_way` and `eye_up` (square to them). `tests/test_flight.cpp`:
+
+| # | What | Expected | Broken on purpose |
+|---|---|---|---|
+| 1 | `lift_at` at the table's angles, between two, at 0.60 and at -0.186 | the table; at 0.15 1.05; sin(1.2) = 0.9320; -0.73 (all by hand) | one value of the table; the two ends left out |
+| 2 | Steady speeds after 200 s: motor 0.5, 0.75, 1.0 level; 0.75 at -5 and -10 degrees; 1.0 at 4 and 6 | 51.18, 61.02, 68.23; 77.90, 93.07; 55.89, 49.91 m/s, to 0.05; the slope to 0.01 degree | the lift's drag left out; the weight's part along the path left out |
+| 3 | D, A for 0.5 s, then 1 s without; S, W for 0.5 s, then 5 s without | bank ±37.49 to 0.1; climb 6.57 and -6.47 to 0.1 | each sign; `kept_climb` not set |
+| 4 | Without a key, 35 s more: after 0.5 s of D, A, S and W and 5 s without, and after a climbing turn (motor 1.0, S 0.5 s, D 0.5 s, 5 s without) | bank and climb within 0.1 degree of those at the start of the 35 s; the motor equal; the climbing turn at 37.18 and 6.58 to 0.1 | `k` left out (41.7 in the climbing turn), and `k` with the other sign; the feedback of `kept_climb` left out |
+| 4b | A steep bank: D 0.95 s, 8 s without, A until the bank is below 11.5 degrees, 1 s and 10 s more without | climb -22.9 to 0.3 before A; -22.4 and -23.0 to 0.5 after | `kept_climb` not set where the load is held (it climbs back to 0) |
+| 5 | A banked turn: after D 0.5 s and 1 s, the heading's change in 5 s | 35.68 degrees to 0.1 (by hand g tan(bank) / v gives 35.58) | the load not divided by `u` |
+| 6 | A loop: up arrow 1 s, then S until the path has turned by 360 degrees | 13.26 s to 0.1; top 164.96 m to 0.5; slowest 17.06 m/s to 0.1; most load 3.75 to 0.03 | the pull at 3.0 g; the stall at 1.40 |
+| 7 | From 50 m/s, motor 0.5, up arrow and S for 14 s | never steeper than 60 degrees (Python: 49.5): it does not come round | the stall left out |
+| 8 | A roll: D held at full motor until 360 degrees | 4.77 s to 0.05; 38.9 m lower to 1 | the roll's time constant left out; the roll rate not scaled with the speed |
+| 9 | The stall: 32 m/s, no motor, S for 10 s; then no key | `stalled`; 58.4 m lower to 1; not stalled 0.3 s later; 5 s later 40.9 m/s to 0.2 | the angle 0.40 left out (17 m lower); the drag past the stall left out (32 m lower) |
+| 10 | The rudder: E for 3 s, then 3 s without; Q the same mirrored | slip 14.0 to 0.05, heading 6.15 to 0.1, 57.76 m/s to 0.05; then slip 0 to 0.01 | the sign; the side force left out; the slip's drag left out |
+| 11 | A scripted 40 s at 30, 60 and 144 frames a second (below) | at 14 s (0, 235.79, 1996.55) to 0.5 m; at 40 s (427.3, 2096.1, 1677.0) to 10 m and 82.71 m/s to 0.1 | the step without its midpoint (2 m off at 10 s) |
+| 12 | 20 random pilots of 60 s, fixed seeds, keys changed every 0.1 to 3 s | load within -1.8 .. 4.0 (Python: -1.61 .. 3.84); all values finite; the unit vectors to 1e-12 | the pull at 4.5 g; `right` not made square |
+| 13 | Two opposite keys; the motor's keys; crashes; `place_ahead` | as S49c's tests, the dives on a slope of -40 degrees; opposite keys leave bank, slip and motor equal and the climb within 0.01 degree (the start is not exactly in balance: 0.0012 in the trial) | as there |
+| 14 | `chase_camera` at exaggeration 1, 2, 20, climbs -80 to 80 | looks along the drawn way; the plane at (0, -0.339) on screen: 7.3 / 52 / tan(22.5°); at 10 degrees and 2x 19.43 degrees up, by hand | the true climb used |
+| 15 | The picture tilts: 2 s after D 0.5 s both wing tips are at the same height on screen; after D 2.4 s and 2 s the eye's up points down | to 1e-3; `up.z < 0` | `eye_up` held at the horizon |
+| 16 | The eye when the plane falls over: 80 degrees up, no motor, no keys, 12 s | the path turns at more than 300 degrees a second (Python: 367), `eye_way` at more than 89 and at most 90.1 | the limit left out |
+| 16b | `camera_ahead` in a loop, a roll and level | the same as `chase_camera` of a plane flown on by 1.5 s with the same keys, to 1e-9 | 1.0 s; the keys left out |
+| 17 | `drawn_attitude`, level north, alpha 0.2, slip 0.1, at 1 and 2x | nose (0.0998, 0.9752, 0.1977), by hand | the signs of both angles |
+
+Script of 11, from 2000 m: up arrow 0 to 1 s, S 1 to 14, D 16 to 21, A 26 to 26.5, S 28 to 30, W 34 to 35.
+
+S49c's tests of what is gone are removed: the tightest turn, the bank easing into its limit, the nose dropping before it is too slow, and the mean of old and new bank in a step. `tests/test_plane_shape.cpp`: the banked plane sets `right` in place of `bank_rad`, and the eye in the plane (line 68) is a `FreeCamera` at the plane's drawn place in place of `line_of_flight`; its figures stay. `tests/test_view3d.cpp`: as today, through `level_axes`.
+
+`tests/test_detail_cache.cpp`, on its existing world:
+
+| # | What | Expected | Broken on purpose |
+|---|---|---|---|
+| 18 | A settled view with `ahead` turned by 180 degrees, until no frame makes a tile; then that view | nothing missing in its first frame; without `ahead`, some are | `ahead` ignored |
+| 19 | The same with a cache just large enough for the first view | the first view stays settled in every frame | the tiles of the view not spared |
+| 20 | From an empty cache, each frame with `ahead`, until none makes a tile | at most `tiles_per_frame` made in every frame, the one that goes over from the margin to `ahead` too, and that frame makes tiles for both; the drawn patches equal those without `ahead`; `ahead_needed` 0 without it | the count started anew for `ahead` |
+
+## Done when
+
+- `debug`, `release` and `tsan` build without warnings and pass in full.
+- `python3 tools/python/run_hidden.py build/release/bin/landmotun --smoke` and `--check-shading` pass.
+- `--frame-times` (behind the user's windows, alone): at 1024² and 4096² 95 % of the frames take at most 33 ms in S49c's four rows and 42 ms in "loop" and "roll, pull", and no frame of any row loses detail.
+- The flights of `out/s49d/sharp/flight5.cpp`, run by the main session on the finished code with the reserve, are no coarser than in "What was tried".
+- The user has flown it.
+
+## Risks
+
+- **Loops stutter** on a large map (the user has not flown over 4096² yet). Then the choice is the user's: accept it, or a step that draws faster. The reserve is not the cause.
+- **It feels different from the trial,** as the step is more exact and the plane no longer pulls itself up after a steep bank. The user flies it after round 1; the numbers of the feel stand together.
+- **After S or W is let go the nose swings on by up to 3 degrees and comes back** within 5 s. It was so in the trial. If it bothers, 0.25 s and the feedback are the numbers to change.
+- **Someone gets sick of the tilting picture.** Decided; a switch would be a change of its own.
+
+## Out of scope
+
+Spins, wind, flaps, trim, sound, landing, a mouse or joystick, a switch for the horizon, a cockpit, load or attitude in the line, more tiles in the cache, other keys for A, D, W and S.
+
+## Execute notes
+
