@@ -302,6 +302,8 @@ Estimated time: building about 45 minutes, checks in the cloud about 30 (round 1
 
 **Goal:** the keys move a stick, the stick turns the plane's nose, the path follows the nose, and let go, the nose stays where it is. The picture follows the nose. Only THE KEYS, THE EYE IN FLIGHT and what belongs to them change. This round replaces those two parts of the plan above, its decision 1 and its tests 3 to 12, 15, 16 and "straight up and down"; everything else of it holds.
 
+**Checked before approval:** a fresh reader with only the plan and the code, 2026-12-28, who also built it as a throwaway: 12 points. Changed: two tests that right code would have failed, four rules that no test covered, two guards and a condition that did nothing (dropped), and what the picture shows at heights 2x.
+
 **Decisions:** 1 becomes "a stick with help" (the user, 2026-12-28). 2 to 5 stay: the horizon tilts, stalls and no spin, `Q` and `E` for the rudder, and bank, climb and motor stay without a key. A banked plane turns, as a real one does (asked by the user, answered with the figures of the trial). The keys stay the same.
 
 ### What simulators do
@@ -340,7 +342,7 @@ Common to all: **a key moves a control, the control turns the plane's nose, and 
 
 ### THE KEYS, new
 
-Everything that the user flew keeps its number. `sense` of two opposite keys is 0. `climb`, `flat`, `h`, `u`, `acc`, `way`, `up`, `qS`, `v` as in round 1.
+Everything that the user flew keeps its number. `sense` of two opposite keys is 0. `climb`, `h`, `acc`, `way`, `up`, `qS`, `v` as in round 1; `flat = cos(climb)`. The least `flat` and the least `u` of round 1 go: they change nothing any more.
 
 ```
 THE STICK has three parts, pitch, roll and yaw, each from -1 to 1. While a key is held its part goes
@@ -353,7 +355,7 @@ h        = the turn of the heading as in round 1; 0 where flat <= 0.2
 turning  = h * right.z                                       the nose stays as high while it turns
 u2       = up.z, but at least 0.2 from 0 on its own side
 
-level angle:  the angle that keeps the climb as it is now. load = flat^2 / u, held in -1 .. 2;
+level angle:  the angle that keeps the climb as it is now. load = flat^2 / up.z, held in -1 .. 2;
               needed CL = (load * m g - thrust sin(a)) / qS; the angle below the stall that gives it,
               held in -0.9 .. 1.40. OUT OF REACH if the load was held or |needed CL| > 1.40
 
@@ -361,9 +363,9 @@ wanted nose rate
   stick off the middle:   turning + stick * min(45 degrees/s, n g / v),  n = 3.8 - 1 pulling, 1 + 1.5 pushing
   stick in the middle:    turning + (level angle + (kept_climb - climb) / u2 - a) / 0.25
   held within             path_up + (lowest - a) / 0.20  ..  path_up + (highest - a) / 0.20
-highest = the angle for 3.8 g, if that needs CL <= 1.40; else 0.40 while S is held and the stick pulls
-          (THE STALL), else 0.24
-lowest  = the angle for max(-1.5 m g / qS, -0.9)
+highest = the angle for CL = 3.8 m g / qS, if that is at most 1.40; else 0.40 while S is held and the
+          stick pulls (THE STALL), else 0.24
+lowest  = the angle for CL = max(-1.5 m g / qS, -0.9). Both without the thrust's part
 
 dnose/dt = (wanted nose rate - nose) / 0.07
 da/dt    = nose - path_up
@@ -372,7 +374,7 @@ ds/dt    = (stick yaw * 14 degrees - s) / 0.35
 dmotor/dt as in round 1. The wings turn as in round 1; k acts while the roll stick is in the middle.
 ```
 
-`kept_climb` after every step: the new climb, if OUT OF REACH at the half step, `|up.z| < 0.2` or `cos(climb) < 0.2`. Else, if the pitch stick was off the middle at the start or at the end of the step, the climb that the path comes to when the nose has come to rest, from the new state: `climb + (a + (nose - turning) * 0.07 - level angle) * u2`. Else it stays. So the nose has nothing to go back to when the stick is let go.
+`kept_climb` after every step: the new climb, if OUT OF REACH at the half step or `|up.z| < 0.2` (on its side and near the vertical). Else, if the pitch stick is off the middle at the end of the step, the climb that the path comes to when the nose has come to rest, from the new state: `climb + (a + (nose - turning) * 0.07 - level angle) * u2`. Else it stays. So the nose has nothing to go back to when the stick is let go.
 
 **A step** is the midpoint rule as in round 1. The state half a step on has the stick of that moment too.
 
@@ -380,36 +382,40 @@ dmotor/dt as in round 1. The wings turn as in round 1; k acts while the roll sti
 
 `eye_way` turns towards the nose without the slip, `cos(a) way + sin(a) up`, and no longer towards `way`: by `1 - exp(-dt / 0.10)` of what is missing, at most 90 degrees a second. The rest of its rules, `chase_camera`, `camera_ahead` and `drawn_attitude` stay. `start_flight` sets `eye_way` to that nose and `eye_up` square to it.
 
+With heights at 2x `chase_camera` stretches all of `eye_way`, the angle of attack too, while `drawn_attitude` adds that angle to the drawn path as it is. So in slow flight the picture points further up than the drawn nose (level at 151 km/h: 7.7 and 3.9 degrees). The user flew it so and chose it, and it stays; the header says it.
+
 ### Steps
 
 1. **`src/core/flight.hpp/.cpp`.** `Flight` gets `stick_pitch`, `stick_roll`, `stick_yaw` and `nose_rad_s` (the nose's turn up), all 0 at the start. The header comment has THE STICK, THE KEYS, THE STALL and THE EYE IN FLIGHT as above. The numbers of the feel stay together at the top: `pull_load` 3.8, `push_load`, `least_held_load`, `most_held_load`, `least_wanted_lift`, `most_wanted_lift`, `stalled_angle_rad`, new `held_angle_rad` 0.24, `stick_out_s`, `stick_back_s`, `nose_most_rad_s`, `nose_time_s`, `hold_time_s`, `limit_time_s`, `eye_time_s`; `roll_time_s` 0.10. What nothing uses any more goes (`angle_time_s`, `stall_lift`). `docs/plans/s49d-trial/stick/trial-app.patch` shows the trial's form of it, for comparing only: it holds all three ways, moves the stick in whole steps and takes `kept_climb` from the half step. Nothing of ways 1 and 3 is built.
-2. **`apps/landmotun/smoke_flight_checks.cpp`.** `not_at_start`: the stick and `nose_rad_s` are 0, `eye_way` is within 1e-9 of the nose, `eye_up` within 1e-9 of the plane's up square to it. `check_fly_steering` waits, after a key is let go, also until the stick is in the middle. `picture_not_tilted`: 3 degrees in place of 1, as the picture now follows the nose 0.1 s late (1.6 degrees at 45 degrees of bank and heights at 2x). Its comments that speak of the climb "swinging past" say what holds now. The key texts and the help entry "fly" stay true and don't change.
+2. **`apps/landmotun/smoke_flight_checks.cpp`.** `not_at_start`: the stick and `nose_rad_s` are 0, `eye_way` is within 1e-9 of the nose, `eye_up` within 1e-9 of the plane's up square to it. `check_fly_steering` waits, after a key is let go, also until the stick is in the middle. `picture_not_tilted`: 3 degrees in place of 1, as the picture now follows the nose 0.1 s late (at heights 2x and the 55 to 74 degrees of bank that this check reaches, up to 2.5 degrees). Its comments that speak of the climb "swinging past" say what holds now. The key texts and the help entry "fly" stay true and don't change.
 3. **`--frame-times`:** step 5 of the plan above, as it stands there.
 4. **Tests** (below). Then `debug`, `release`, `tsan` and both window checks.
 
 ### Tests
 
-Expected values come from `docs/plans/s49d-trial/stick/stick_model.py` (the rules above a second time, in Python, with Runge-Kutta steps of 4th order, written from this description; run at 240 and 480 steps a second) or are worked out by hand; never from the C++ code. 60 frames a second from `start_flight` unless said. The numbers are those of the plan above. Tests 1, 2, 13, 14, 16b and 17 keep their values. The helper `flying` keeps `eye_way = way`: test 14 needs a known direction, and in the others the eye settles in half a second.
+Expected values come from `docs/plans/s49d-trial/stick/stick_model.py` (the rules above a second time, in Python, with Runge-Kutta steps of 4th order, written from this description; run at 240 steps a second) or are worked out by hand; never from the C++ code. 60 frames a second from `start_flight` unless said. The numbers are those of the plan above. Tests 1, 2, 13, 14, 16b and 17 keep their values. The helper `flying` keeps `eye_way = way`: test 14 needs a known direction, and in the others the eye settles in half a second.
 
 | # | What | Expected | Broken on purpose |
 |---|---|---|---|
-| 2a, new | The stick, with 120 steps a second: `D` for 0.15 s, 0.30 s; let go for 0.04 s, 0.08 s; from the end of `D`, `A` for 0.08 s and 0.23 s; the same for `S`, `W` and `Q`, `E` | 0.5, 1; 0.5, 0; 0, -0.5, to 1e-9, by hand | 0.30 and 0.08 exchanged; the way back at the speed of the way out |
+| 2a, new | The stick, each time one call of `fly` with just these seconds: `D` for 0.15 s, 0.30 s; let go for 0.04 s, 0.08 s; from the end of `D`, `A` for 0.08 s and 0.23 s; the same for `S`, `W` and `Q`, `E`. The roll rate after `D` for 0.25 s | 0.5, 1; 0.5, 0; 0, -0.5, to 1e-9; 39.55 degrees/s to 0.2, all by hand: 250 (0.25 - 0.1 (1 - exp(-2.5))) | 0.30 and 0.08 exchanged; the way back at the speed of the way out; the stick of the step's start at the half step |
 | 2b, new | **The nose stays:** `S` for 0.1, 0.3, 0.5 and 1 s, `W` for 0.5 s. From letting go, 3 s: how far the picture's angle comes back from its farthest | at most 0.15 degree (model: 0.07; round 1: 1.3 to 4.4) | `kept_climb` set to the climb when let go; without `(nose - turning) * 0.07` |
 | 2c, new | `S` for 1 s: the picture's angle when let go, and 0.5 s later | 18.14 to 0.15; 23.68 to 0.1 | the eye following `way`; the eye's 0.10 s left out |
+| 2d, new | How fast the nose turns when slow: 20 m/s, no motor, `W` for 1 s | at most 45.0 degrees/s to 0.1 (67 without the limit) | the 45 degrees a second left out |
+| 2e, new | Let go near the vertical: 85 m/s, full motor, `S` until the climb is over 75 degrees, 2 s without | climb 81.25 to 0.4 (without the rule 79.0) | `kept_climb` not set where `|up.z| < 0.2` |
 | 3 | `D`, `A` for 0.1 and 0.5 s, 1 s later; `S`, `W` for 0.5 s, 5 s later; `S` for 0.1 s, 5 s later | bank 1.583 to 0.05, 29.25 to 0.1; climb 10.03, -8.96 to 0.1; 0.547 to 0.05 | each sign; the stick at its end at once |
-| 4 | As round 1 | the climbing turn at 29.24 and 10.06 to 0.1; all within 0.1 for 35 s | `k` left out, and with the other sign; `level angle` left out of the wanted nose rate |
+| 4 | As round 1 | the climbing turn at 29.24 and 10.05 to 0.1; all within 0.1 for 35 s | `k` left out, and with the other sign; `level angle` left out of the wanted nose rate |
 | 4b | A steep bank: `D` 1.1 s, 8 s without, `A` until below 11.5 degrees, 1 s and 10 s more | bank 74.2 to 0.4, climb -27.0 to 0.7; -27.4 to 0.7; -27.4 to 0.7 | `kept_climb` not set where the climb is OUT OF REACH |
-| 5 | The turn in 5 s | 25.88 to 0.1 (by hand 25.90) | the load not divided by `u` |
+| 5 | The turn in 5 s, and the climb after it | 25.88 to 0.1 (by hand 25.90); 0 to 0.1 | the load not divided by `up.z` (climb -0.40) |
 | 6 | The loop | 13.19 s to 0.1; top 161.62 to 0.5; slowest 20.76 to 0.1; most load 4.10 to 0.03 | the pull at 3.5 g; 0.40 at 0.28 |
 | 7 | From 50 m/s | steepest between 40 and 70 (model 60.4): it does not come round | THE STALL left out |
 | 8 | The roll | 4.88 s to 0.05; 36.6 m lower to 1 | the roll's time constant left out; the rate not scaled with the speed |
 | 9 | The stall | `stalled`; 56.6 m lower to 1; not stalled 0.4 s later (model 0.26); 5 s later 32.17 m/s to 0.2 | 0.40 left out; the drag past the stall left out; 0.40 also without `S` |
 | 10 | The rudder | slip 14.0 to 0.05, heading 5.81 to 0.1, 57.91 m/s to 0.05; then slip 0 to 0.01 | as round 1 |
-| 11 | The script at 30, 60 and 144 frames a second | at 14 s (0, 236.33, 1981.52) to 0.5 m; at 40 s (-258.7, 543.2, 1825.4) to 12 m and 76.77 m/s to 0.6 | the step without its midpoint |
+| 11 | The script at 30, 60 and 144 frames a second | at 14 s (0, 236.33, 1981.52) to 0.5 m; at 40 s (-258.0, 543.9, 1826.5) to 12 m and 76.65 m/s to 0.6 | the step without its midpoint |
 | 12 | Random pilots | load within -1.8 .. 4.3 (model: -1.61 .. 4.13) | the pull at 4.5 g; `lowest` left out; `right` not made square |
 | 15 | The picture tilts | as round 1 | `eye_up` held at the horizon |
-| 16 | The eye when the plane falls over; from a look straight back | the path faster than 300 degrees a second (model 347), the eye at more than 89 and at most 90.1; straight back: 0.75 degree in the first step, and after 6 s within 1e-9 of the nose | the limit left out |
-| zero | Straight up and down, at rest, upside down; and a plane exactly on its side with climb and kept climb 0 | as round 1; finite (0 / 0 without the least `u2`) | each guard: the least `u`, `u2`, speed and `flat` |
+| 16 | The eye when the plane falls over; from a look straight back | the path faster than 300 degrees a second (model 347), the eye at more than 89 and at most 90.1; straight back: 0.75 degree in the first step, and after 6 s `dot(eye_way, nose) > 1 - 1e-9` | the limit left out |
+| zero | Straight up and down, at rest, upside down; and a plane exactly on its side with climb and kept climb 0 | as round 1, but the eye within 0.99 of the nose, not of `way`; finite (0 / 0 without the least `u2`) | the least `u2` |
 | slow | A plane that hardly moves, 0.1 s | 1.101 m/s to 0.0005, climb -62.944 to 0.002 | the least speed |
 
 ### Done when

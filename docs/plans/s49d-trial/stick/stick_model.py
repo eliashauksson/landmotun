@@ -28,10 +28,10 @@ def slopes(s, sticks, keys, kept):
     cl = lift(a); cd = CD0 + CDK * cl * cl + 0.17 * abs(slip) + max(abs(a) - 0.28, 0)
     acc = add((qs * cl / MASS + thrust * math.sin(a) / MASS, up), (qs * 0.31 * slip / MASS, right), ((thrust * math.cos(a) - qs * cd) / MASS, way), (-G, (0, 0, 1)))
     path = tuple(x / v for x in cross(way, acc)); path_up = dot(path, right)
-    climb = math.asin(clamp(way[2], -1, 1)); flat = max(math.cos(climb), 1e-6)
+    climb = math.asin(clamp(way[2], -1, 1)); flat = math.cos(climb)
     h = (way[0] * acc[1] - way[1] * acc[0]) / (v * flat * flat) if flat > 0.2 else 0.0
     # the angle that keeps the climb as it is
-    u = math.copysign(max(abs(up[2]), 0.03), up[2]); raw = flat * flat / u; load = clamp(raw, -1, 2)
+    raw = flat * flat / up[2] if up[2] else math.inf; load = clamp(raw, -1, 2)
     need = (load * W - thrust * math.sin(a)) / qs
     i = Info(); i.level = angle(clamp(need, -0.9, 1.40)); i.out = load != raw or abs(need) > 1.40
     # the nose
@@ -60,9 +60,9 @@ class Plane:
         a, _ = slopes(p.s, on(0), keys, p.kept); b, i = slopes(m(a, dt / 2), on(dt / 2), keys, p.kept)
         c, _ = slopes(m(b, dt / 2), on(dt / 2), keys, p.kept); d, _ = slopes(m(c, dt), on(dt), keys, p.kept)
         p.s = [x + dt / 6 * (e + 2 * f + 2 * g + h) for x, e, f, g, h in zip(p.s, a, b, c, d)]
-        way = p.way; r = p.s[6:9]; p.s[6:9] = unit(add((1, r), (-dot(r, way), way))); p.s[13] = clamp(p.s[13], 0, 1); before = p.sticks; p.sticks = on(dt)
-        if i.out or abs(p.up[2]) < 0.2 or math.cos(p.climb) < 0.2: p.kept = p.climb
-        elif before[0] or p.sticks[0]: p.kept = slopes(p.s, p.sticks, keys, p.kept)[1].rest
+        way = p.way; r = p.s[6:9]; p.s[6:9] = unit(add((1, r), (-dot(r, way), way))); p.s[13] = clamp(p.s[13], 0, 1); p.sticks = on(dt)
+        if i.out or abs(p.up[2]) < 0.2: p.kept = p.climb
+        elif p.sticks[0]: p.kept = slopes(p.s, p.sticks, keys, p.kept)[1].rest
         # the eye
         to = p.nose_way; axis = cross(p.eye, to); sine = math.sqrt(dot(axis, axis)); off = math.atan2(sine, dot(p.eye, to))
         if sine > 1e-14: p.eye = unit(turned(p.eye, tuple(x / sine for x in axis), min(off * (1 - math.exp(-dt / 0.10)), 90 * DEG * dt)))
@@ -107,6 +107,12 @@ def rest():
     def fast(): c = cross(before[0], p.way); most[0] = max(most[0], math.atan2(math.sqrt(dot(c, c)), dot(before[0], p.way)) * N / DEG); before[0] = p.way
     hold(p, 12, seen=fast); print("falls over from 80 degrees: the path turns at most", most[0], "degrees a second")
     p = Plane(speed=.5, motor=0); hold(p, .1); say("hardly moving, 0.1 s", p)
+def more():
+    p = Plane(speed=20, motor=0); fast = [0]; hold(p, 1, pitch=-1, seen=lambda: fast.append(-p.s[12] / DEG)); say(f"20 m/s, no motor, W 1 s: the nose turns down at most {max(fast):.3f} degrees a second", p)
+    p = Plane(); hold(p, .25, roll=1); print("D 0.25 s: roll rate", p.s[11] / DEG)
+    for slope in (70, 75, 80, 85):
+        p = Plane(speed=85, motor=1); hold(p, 9, pitch=1, seen=lambda: p.climb > slope * DEG); say(f"85 m/s, S until {slope} degrees", p)
+        for w in (1, 1, 2): hold(p, w); say(f"  {w} s on", p)
 def script():
     p = Plane(z=2000)
     for i in range(40 * N):
@@ -123,7 +129,7 @@ def pilots(seed):
 if __name__ == "__main__":
     if args and args[0] == "pilots": pilots(int(args[1]))
     else:
-        parts = [steady, presses, steep, loops, rest, script]
+        parts = [steady, presses, steep, loops, rest, more, script]
         kids = []
         for part in parts:
             r, w = os.pipe(); pid = os.fork()
