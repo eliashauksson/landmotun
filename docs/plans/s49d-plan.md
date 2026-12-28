@@ -5,6 +5,8 @@ Estimated time: building about 1 hour 30 minutes in two rounds, one session; che
 Approved by user: 2026-12-27; not to be built yet, the user says when
 Checked before approval: a fresh reader with only the plan and the code, 2026-12-27: 14 points, all of them changed the plan. The largest: five tests would have failed on right code or passed with their rule broken; after a steep bank the plane pulled itself up without a key; frame times in loops were not measured (they are now, and miss 33 ms at 4096² without the reserve too)
 
+**Round 2 below replaces decision 1, THE KEYS and THE EYE IN FLIGHT, and most tests of the flight.**
+
 ## Goal
 
 The plane of S49c gets three real controls: pitch, roll and a rudder (yaw). It can climb and dive at any angle, fly loops and rolls and fly upside down, as far as its speed carries it; pulled too hard when slow, it stalls. The picture tilts with it, and the ground stays sharp in loops. Only the flight, its camera and the reserve of detail tiles change: no simulation code, config key or file. The step: `IMPLEMENTATION.md`, "S49d". It is built on `main` at cd5ecf1, which has S49c and S63a.
@@ -291,7 +293,16 @@ Spins, wind, flaps, trim, sound, landing, a mouse or joystick, a switch for the 
 
 ## Round 2: a stick, as flight simulators have it
 
-**Draft, not approved. Nothing of it is built but a throwaway app.** The user after the first flight, 2026-12-28: "it feels a bit off", then: "I want you to look at flight simulators how they handle flying and take those controls." That changes the approved design (decisions 1 and 5), so it is a round of its own. The user flies the three ways below first; the full plan of this round, with its tests, follows from the choice.
+**Draft, not approved.**
+
+Planned by: Claude Opus 5.6, 2026-12-28
+Estimated time: building about 45 minutes, checks in the cloud about 30 (round 1: 66 and 15); the user's flight not counted; the finish on the laptop about 2 hours as planned at the top
+
+**Why:** the user after the first flight, 2026-12-28: "it feels a bit off", then: "I want you to look at flight simulators how they handle flying and take those controls." The user then flew a throwaway app with three ways of steering and chose: "I like 2 the most".
+
+**Goal:** the keys move a stick, the stick turns the plane's nose, the path follows the nose, and let go, the nose stays where it is. The picture follows the nose. Only THE KEYS, THE EYE IN FLIGHT and what belongs to them change. This round replaces those two parts of the plan above, its decision 1 and its tests 3 to 12, 15, 16 and "straight up and down"; everything else of it holds.
+
+**Decisions:** 1 becomes "a stick with help" (the user, 2026-12-28). 2 to 5 stay: the horizon tilts, stalls and no spin, `Q` and `E` for the rudder, and bank, climb and motor stay without a key. A banked plane turns, as a real one does (asked by the user, answered with the figures of the trial). The keys stay the same.
 
 ### What simulators do
 
@@ -321,22 +332,102 @@ Common to all: **a key moves a control, the control turns the plane's nose, and 
 | 300 random pilots: load | -1.7 to 3.8 g | -1.7 to 4.2 g | -11.9 to 22.0 g |
 | A simulated pilot who holds a climb by keys: off by | 1.4 degrees | 3.8 degrees | 3.5 degrees |
 
-**Way 2, recommended.** A key moves a stick to its end in 0.30 s, and let go it is back in 0.08 s, so that a tap is a small correction. The stick turns the nose, at most 45 degrees a second and 3.8 g. Let go, the nose stops and stays, and the path comes up to it and is kept. The help is that of War Thunder's instructor: rudder in turns, height kept in turns up to 60 degrees of bank, no stall without `S`. The picture looks along the nose, not along the path, so it answers at once.
+**Way 2, chosen.** A key moves a stick to its end in 0.30 s, and let go it is back in 0.08 s, so that a tap is a small correction. The stick turns the nose, at most 45 degrees a second and 3.8 g. Let go, the nose stops and stays, and the path comes up to it and is kept. The help is that of War Thunder's instructor: rudder in turns, height kept in turns up to 60 degrees of bank, no stall without `S`. The picture looks along the nose, not along the path, so it answers at once.
 
 **Way 3** is the plain simulator: a Cessna 172's pitching moments (FlightGear/UIUC `linear.html`) and no help. Let go, the nose goes back to the angle that it is trimmed for. In a turn `S` has to be tapped all the time.
 
-**Against way 2:** the simulated pilot, whose habits were set for round 1, holds a climb less exactly with it. That is why the user flies it before it is planned.
+**Against way 2:** the simulated pilot, whose habits were set for round 1, holds a climb less exactly with it.
 
-### What stays of round 1, and what would change
+### THE KEYS, new
 
-- Stays: lift, drag, weight, thrust and the stall's lift, the step, no spin, the keys (`W`, `A`, `S`, `D`, `Q`, `E`, arrows for the motor), the reserve ahead, the free camera, the app's part, decisions 2, 3 and 4.
-- Changes: THE KEYS, THE EYE IN FLIGHT and the state of `Flight` (the stick, and how fast the nose turns). Decision 1: the keys turn the nose and no longer ask for a load. Decision 5 stays with way 2 and falls with way 3.
-- Tests 3 to 12, 15, 16 and 16b of round 1 get new expected values, from a second version in Python as before.
+Everything that the user flew keeps its number. `sense` of two opposite keys is 0. `climb`, `flat`, `h`, `u`, `acc`, `way`, `up`, `qS`, `v` as in round 1.
 
-### Open
+```
+THE STICK has three parts, pitch, roll and yaw, each from -1 to 1. While a key is held its part goes
+to the key's end, the whole way from the middle in 0.30 s; without a key it goes back to the middle,
+the whole way in 0.08 s. On the other side of the middle it first goes back, as fast as without a key,
+and uses what is left of the time for the way out.
 
-- Which way, and what still feels off in it.
-- The simulators' own keys (arrows to fly, Page Up and Page Down for the motor): only if the user wants them.
+path_up  = (cross(way, acc) / v) . right                     how fast the path turns up
+h        = the turn of the heading as in round 1; 0 where flat <= 0.2
+turning  = h * right.z                                       the nose stays as high while it turns
+u2       = up.z, but at least 0.2 from 0 on its own side
+
+level angle:  the angle that keeps the climb as it is now. load = flat^2 / u, held in -1 .. 2;
+              needed CL = (load * m g - thrust sin(a)) / qS; the angle below the stall that gives it,
+              held in -0.9 .. 1.40. OUT OF REACH if the load was held or |needed CL| > 1.40
+
+wanted nose rate
+  stick off the middle:   turning + stick * min(45 degrees/s, n g / v),  n = 3.8 - 1 pulling, 1 + 1.5 pushing
+  stick in the middle:    turning + (level angle + (kept_climb - climb) / u2 - a) / 0.25
+  held within             path_up + (lowest - a) / 0.20  ..  path_up + (highest - a) / 0.20
+highest = the angle for 3.8 g, if that needs CL <= 1.40; else 0.40 while S is held and the stick pulls
+          (THE STALL), else 0.24
+lowest  = the angle for max(-1.5 m g / qS, -0.9)
+
+dnose/dt = (wanted nose rate - nose) / 0.07
+da/dt    = nose - path_up
+droll/dt = (stick roll * 75 degrees/s * clamp(v / 61, 0.25, 1.3) - roll) / 0.10
+ds/dt    = (stick yaw * 14 degrees - s) / 0.35
+dmotor/dt as in round 1. The wings turn as in round 1; k acts while the roll stick is in the middle.
+```
+
+`kept_climb` after every step: the new climb, if OUT OF REACH at the half step, `|up.z| < 0.2` or `cos(climb) < 0.2`. Else, if the pitch stick was off the middle at the start or at the end of the step, the climb that the path comes to when the nose has come to rest, from the new state: `climb + (a + (nose - turning) * 0.07 - level angle) * u2`. Else it stays. So the nose has nothing to go back to when the stick is let go.
+
+**A step** is the midpoint rule as in round 1. The state half a step on has the stick of that moment too.
+
+### THE EYE IN FLIGHT, new
+
+`eye_way` turns towards the nose without the slip, `cos(a) way + sin(a) up`, and no longer towards `way`: by `1 - exp(-dt / 0.10)` of what is missing, at most 90 degrees a second. The rest of its rules, `chase_camera`, `camera_ahead` and `drawn_attitude` stay. `start_flight` sets `eye_way` to that nose and `eye_up` square to it.
+
+### Steps
+
+1. **`src/core/flight.hpp/.cpp`.** `Flight` gets `stick_pitch`, `stick_roll`, `stick_yaw` and `nose_rad_s` (the nose's turn up), all 0 at the start. The header comment has THE STICK, THE KEYS, THE STALL and THE EYE IN FLIGHT as above. The numbers of the feel stay together at the top: `pull_load` 3.8, `push_load`, `least_held_load`, `most_held_load`, `least_wanted_lift`, `most_wanted_lift`, `stalled_angle_rad`, new `held_angle_rad` 0.24, `stick_out_s`, `stick_back_s`, `nose_most_rad_s`, `nose_time_s`, `hold_time_s`, `limit_time_s`, `eye_time_s`; `roll_time_s` 0.10. What nothing uses any more goes (`angle_time_s`, `stall_lift`). `docs/plans/s49d-trial/stick/trial-app.patch` shows the trial's form of it, for comparing only: it holds all three ways, moves the stick in whole steps and takes `kept_climb` from the half step. Nothing of ways 1 and 3 is built.
+2. **`apps/landmotun/smoke_flight_checks.cpp`.** `not_at_start`: the stick and `nose_rad_s` are 0, `eye_way` is within 1e-9 of the nose, `eye_up` within 1e-9 of the plane's up square to it. `check_fly_steering` waits, after a key is let go, also until the stick is in the middle. `picture_not_tilted`: 3 degrees in place of 1, as the picture now follows the nose 0.1 s late (1.6 degrees at 45 degrees of bank and heights at 2x). Its comments that speak of the climb "swinging past" say what holds now. The key texts and the help entry "fly" stay true and don't change.
+3. **`--frame-times`:** step 5 of the plan above, as it stands there.
+4. **Tests** (below). Then `debug`, `release`, `tsan` and both window checks.
+
+### Tests
+
+Expected values come from `docs/plans/s49d-trial/stick/stick_model.py` (the rules above a second time, in Python, with Runge-Kutta steps of 4th order, written from this description; run at 240 and 480 steps a second) or are worked out by hand; never from the C++ code. 60 frames a second from `start_flight` unless said. The numbers are those of the plan above. Tests 1, 2, 13, 14, 16b and 17 keep their values. The helper `flying` keeps `eye_way = way`: test 14 needs a known direction, and in the others the eye settles in half a second.
+
+| # | What | Expected | Broken on purpose |
+|---|---|---|---|
+| 2a, new | The stick, with 120 steps a second: `D` for 0.15 s, 0.30 s; let go for 0.04 s, 0.08 s; from the end of `D`, `A` for 0.08 s and 0.23 s; the same for `S`, `W` and `Q`, `E` | 0.5, 1; 0.5, 0; 0, -0.5, to 1e-9, by hand | 0.30 and 0.08 exchanged; the way back at the speed of the way out |
+| 2b, new | **The nose stays:** `S` for 0.1, 0.3, 0.5 and 1 s, `W` for 0.5 s. From letting go, 3 s: how far the picture's angle comes back from its farthest | at most 0.15 degree (model: 0.07; round 1: 1.3 to 4.4) | `kept_climb` set to the climb when let go; without `(nose - turning) * 0.07` |
+| 2c, new | `S` for 1 s: the picture's angle when let go, and 0.5 s later | 18.14 to 0.15; 23.68 to 0.1 | the eye following `way`; the eye's 0.10 s left out |
+| 3 | `D`, `A` for 0.1 and 0.5 s, 1 s later; `S`, `W` for 0.5 s, 5 s later; `S` for 0.1 s, 5 s later | bank 1.583 to 0.05, 29.25 to 0.1; climb 10.03, -8.96 to 0.1; 0.547 to 0.05 | each sign; the stick at its end at once |
+| 4 | As round 1 | the climbing turn at 29.24 and 10.06 to 0.1; all within 0.1 for 35 s | `k` left out, and with the other sign; `level angle` left out of the wanted nose rate |
+| 4b | A steep bank: `D` 1.1 s, 8 s without, `A` until below 11.5 degrees, 1 s and 10 s more | bank 74.2 to 0.4, climb -27.0 to 0.7; -27.4 to 0.7; -27.4 to 0.7 | `kept_climb` not set where the climb is OUT OF REACH |
+| 5 | The turn in 5 s | 25.88 to 0.1 (by hand 25.90) | the load not divided by `u` |
+| 6 | The loop | 13.19 s to 0.1; top 161.62 to 0.5; slowest 20.76 to 0.1; most load 4.10 to 0.03 | the pull at 3.5 g; 0.40 at 0.28 |
+| 7 | From 50 m/s | steepest between 40 and 70 (model 60.4): it does not come round | THE STALL left out |
+| 8 | The roll | 4.88 s to 0.05; 36.6 m lower to 1 | the roll's time constant left out; the rate not scaled with the speed |
+| 9 | The stall | `stalled`; 56.6 m lower to 1; not stalled 0.4 s later (model 0.26); 5 s later 32.17 m/s to 0.2 | 0.40 left out; the drag past the stall left out; 0.40 also without `S` |
+| 10 | The rudder | slip 14.0 to 0.05, heading 5.81 to 0.1, 57.91 m/s to 0.05; then slip 0 to 0.01 | as round 1 |
+| 11 | The script at 30, 60 and 144 frames a second | at 14 s (0, 236.33, 1981.52) to 0.5 m; at 40 s (-258.7, 543.2, 1825.4) to 12 m and 76.77 m/s to 0.6 | the step without its midpoint |
+| 12 | Random pilots | load within -1.8 .. 4.3 (model: -1.61 .. 4.13) | the pull at 4.5 g; `lowest` left out; `right` not made square |
+| 15 | The picture tilts | as round 1 | `eye_up` held at the horizon |
+| 16 | The eye when the plane falls over; from a look straight back | the path faster than 300 degrees a second (model 347), the eye at more than 89 and at most 90.1; straight back: 0.75 degree in the first step, and after 6 s within 1e-9 of the nose | the limit left out |
+| zero | Straight up and down, at rest, upside down; and a plane exactly on its side with climb and kept climb 0 | as round 1; finite (0 / 0 without the least `u2`) | each guard: the least `u`, `u2`, speed and `flat` |
+| slow | A plane that hardly moves, 0.1 s | 1.101 m/s to 0.0005, climb -62.944 to 0.002 | the least speed |
+
+### Done when
+
+- `debug`, `release` and `tsan` build without warnings and pass in full; `--smoke` and `--check-shading` pass in the cloud and on the laptop.
+- `docs/plans/s49d-trial/sharp/flight6.cpp` on the finished code: at 512² no frame has a coarser patch in the loops, the half roll and the changing keys (measured already with the trial's code in the form of this plan: 0 frames in all four, where round 1 had 0, 5, 41 and 0).
+- `--frame-times` as in the plan above, on the laptop.
+- The user has flown it.
+
+### Risks
+
+- **It feels different from the trial app:** the stick now moves within a step and the kept climb is exact. The differences are below 0.1 degree in the picture after a key press.
+- **Holding an exact climb by keys:** the simulated pilot was 3.8 degrees off, and 1.4 with round 1. The user flew it and chose it; if it bothers later, 0.30 s and 45 degrees a second are the numbers to change.
+- **Loads up to 4.1 g,** not 3.8, as the nose follows its limit 0.2 s late. It is only a number of the feel.
+
+### Out of scope
+
+Way 3 and a switch between ways, trim, a key that centres the stick, the simulators' own key layout, a joystick or mouse, and what the plan above names.
 
 ## Hand-over
 
