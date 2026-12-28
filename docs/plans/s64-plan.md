@@ -17,6 +17,7 @@ What to weigh before approving:
 - **In soft rock the valley floors widen twice as fast as in any measured valley.** The soft rate becomes 7.0e-10 a year; fits to real valleys give 1.2e-10 to 3.4e-10. The hard rate, 2.8e-10, stays inside. Rivers cut about twice as fast while the sea falls, and a floor narrows with that, so rates inside the range leave seed 1 with too few wide floors (25.9 %).
 - **The alternative is closer to the measurements, but loses the difference between the rocks:** 5.0e-10 and 3.4e-10 with `k_sediment` 3.9e-5 also passes on all three seeds, seed 1 just (30.8 % where 30 are asked, one world each). Its floors are about as wide in hard rock as in soft: medians of 88 and 90 m on seed 1, 101 and 103 m on seed 2 (seed 3 keeps a difference, 77 and 101 m), against 83 and 116 m, 93 and 124 m with the values above. Floors that are narrow in hard rock were the user's choice (2026-12-21) and M4e's goal, so I recommend the values above.
 - **Straight rivers (part 2) lie at their limit of 5 % on seeds 2 and 3,** with either set: 4.5 to 5.4 % and 3.9 to 5.1 % with the recommended one, in four worlds each that differ by a hair (What was tried, 2). The exact values pass, but two of those eight worlds don't. Most of it comes from the size of the cells: 0.7 % at 50 m on seed 1, 18 to 25 % at 200 m.
+- **The values were set on seeds 1 to 3, and two of four other seeds miss a part** (What was tried, 10). Seeds 4 and 5 pass everything. Seed 7 has too few rivers that could braid (11.9 %, 15 asked). Seed 6 has a large hollow inland, which now sinks for ever and stays a lake with crescent-shaped shores and straight rivers around it (10.6 %, at most 5). About one map in ten has such a hollow. Both become known limits; the hollow needs a rule of its own (Out of scope).
 - **A step takes longer on the largest map:** 12 % at 4096² by S62's measurement, more than the tenth from which M4f's rules ask you. S64 measures it again with the final values.
 - **A new map with many small cells takes longer.** The smoothing under the sinking costs more the smaller the cells. With 4096² cells a new map took 11.5 s instead of 4.1 on the default 51.2 km and 52 s instead of 4 on 10 km (here in the cloud, four cores, nothing beside it, twice each; the laptop took 15.1 s on 51.2 km in S61). The app stays usable meanwhile; only quitting waits.
 
@@ -108,6 +109,23 @@ S57's worlds behaved alike (part 2: 0.8 % at 50 m, 18.0 % at 200 m, 5.5 % at 500
 
 **9. Second definitions and tests.** One step of the new default on 256² cells of 100 m, after 40 and 150 kyr (sea at -60 and -76.5 m), equals `check_step.py` bit for bit, with valley floors, marshes, slides and both rocks in it. All 973 tests ran with the new values in place of the default (release): two fail, those of Steps, 2.
 
+**10. Four more seeds** (asked for by the user, 2026-12-28), that no value was set on; as in 1:
+
+| Seed, values | Sea, % of that at 97 kyr | Part 1 | Part 2 | Part 3 (pairs) | Part 4 | Largest hollow at the start, % of the map |
+|---|---|---|---|---|---|---|
+| 4, new | 92 to 97 | 51.8 | 4.74 | 3.4 (1) | 16.6 | under 1 |
+| 5, new | 101 to 103 | 49.0 | 4.13 | 1.3 (5) | 21.2 | under 1 |
+| 6, new | 101 to 105 | **100** (30 cells) | **10.64** | **7.6** (7) | 17.3 | 8.0 |
+| 7, new | 100 | 57.1 | 4.85 | 1.6 (4) | **11.9** | under 1 |
+| 6, 5.0 / 3.4, 3.9 | 102 to 105 | **100** (42 cells) | **8.62** | **7.0** (7) | 21.8 | |
+| 7, 5.0 / 3.4, 3.9 | 100 | 41.9 | **5.27** | 4.0 (4) | **13.7** | |
+| 6, today's default | **29 to 80** | 59.7 | **5.14** | **7.4** (7) | 23.3 | |
+| 7, today's default | **28 to 77** | 54.2 | 3.12 | 3.9 (3) | 21.3 | |
+
+The sea lasts on all four. **Seed 6** starts with 841 km² inland that lie below 0 m, down to -701 m, and that no sea reaches. Today rivers fill such a hollow and drain it. Where the ground sinks (`sim/uplift.hpp` looks at heights only and not at what is sea; `docs/models/uplift.md` says so), it sinks on, and at 500 kyr holds 280 km² of lakes, up to 255 m deep. Of the river cells on sinking low ground 22.7 % run straight there, 5.1 % elsewhere on the map (seed 2: 0.5 and 5.5 %). Part 1 means nothing on it, as it finds only 30 cells to count (184 to 396 on the others). **Seed 7** has no such hollow; both sets miss part 4 on it, and today's default doesn't. The new values lower part 4 on every seed (21.4 / 25.3 / 19.1 % in S57 on seeds 1 to 3).
+
+**How common the hollows are** (`hollows.py`, seeds 1 to 60, 256² cells, the start only): one of more than 3 % of the map on 7 seeds with a map of 102.4 km (6, 8, 60, 52, 36, 42, 11) and on 4 with 51.2 km (52, 59, 26, 57). The default map (seed 1) has none.
+
 ### Alternatives dropped
 
 - **Floors twice as fast, `k_sediment` as today** (the draft's start): seed 1 misses part 1, seed 2 part 2.
@@ -136,7 +154,7 @@ The cloud does 1 to 7, the laptop the rest.
    - New: `docs/studies/s64-values.md` (tables, how to run it, what was tried, what remains unknown).
    - Model cards: `valley-floors.md` (values, and that they lie outside the fits), `stream-power.md` (`k_sediment`; "off by default" of sinking and marshes; the sea on the default map), `sea-level.md`, `uplift.md` (defaults, "off by default"), `sediment.md` (today's defaults).
    - `docs/conventions.md` (above). `README.md`: features on by default, the overlays' text ("Nothing sinks here"), `[sea]` and `[uplift]` in Configuration, how to get old worlds back (the commit before this step), Accuracy and limits, times, the study, the roadmap.
-   - `IMPLEMENTATION.md` (S64 as built, M4f's check table), `PLAN.md` (decision log), `STATUS.md` (Known limits, Next action: S65), `HISTORY.md`.
+   - `IMPLEMENTATION.md` (S64 as built, M4f's check table), `PLAN.md` (decision log), `STATUS.md` (Known limits: seeds 6 and 7; Open questions: the hollows; Next action: the rule for hollows, then S65), `HISTORY.md`.
 11. **Pictures:** all in `docs/images/` that show a world, as its README says, from the new default at 500 kyr; `new-map.jpg` too, whose rows show the new values. `flying.jpg` belongs to S49d if that is merged later. First look that the world holds no tower.
 
 ## The look
@@ -170,11 +188,13 @@ After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the han
 
 - **Part 2 on seeds 2 and 3 can tip** with any later change to the simulation. S65 and S47a then have to look at it before blaming their own change.
 - **One bay can decide part 1 of M4f's check** (`STATUS.md`, Open questions, S60). It has not in any of the trial's worlds.
+- **Other seeds can miss parts of the check,** as 6 and 7 do. The study's text has their table from the trial (10), named as not judged.
 - **50 m cells and steps of 5000 yr** are reported and not judged, as in S57.
 - **S49d runs beside this step.** Both change `README.md`, `settings_help.cpp` and the records. S49d is merged first; then `main` is merged into this branch before the documents are written, and `--frame-times` is measured after that.
 
 ## Out of scope
 
+- **A rule for hollows inland,** such as that ground which starts below 0 m, but which no sea reaches, doesn't sink. Not tried. That is 8.4 % of the map on seed 6 and 0.0 to 0.5 % on seeds 1 to 5 and 7, so their worlds would change little, but M4f's check has to run again (about 7 minutes in the cloud). Letting all ground inland stay would touch about 7 % of the map on seeds 1 to 3, on which the values were set. It changes S61's rule and its second definition, so it is a step of its own. S64 puts it into `STATUS.md`, Known limits and Open questions, with seed 6 as its test. My suggestion: before S65, so that M4f ends with it.
 - Any change to a rule, a new key, a search of `k`, `g`, creep, the landslide slopes, the gravel scale, the belt, `kept_share` or the sea's curve.
 - Judging part 2 over the whole cycle: that changes the check, which is the user's to decide (S65).
 - S47a's and M4c's start conditions (S65).
