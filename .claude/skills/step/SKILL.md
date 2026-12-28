@@ -22,7 +22,7 @@ Go on where the step stands: an approved plan starts at "Build", finished code a
 
 ## Two places
 
-A step is planned, built and changed in a cloud session and finished on the user's computer, where the graphics card, Codex, `out/` and the large worlds are. `CLAUDE.md` says how to tell where you are. If the user starts a step on their computer, it can run there from start to end, without hand-overs.
+A step is planned, built and changed in a cloud session and finished on the user's computer, where the graphics card, Codex, `out/` and the large worlds are. `CLAUDE.md` says how to tell where you are. If the user starts a step on their computer, it can run there from start to end, without hand-overs. A cloud session merges only other work (small fixes, bounded changes, documents), once the user has approved it, never a step.
 
 1. **Cloud: "do sNN".** "Plan" and "Build" below. When the `executor`'s work is committed, run what the cloud can: check 1 with all presets, checks 2, 3 and 6, and the window checks. Then write **the hand-over** and stop. No reviews and no documents yet.
 2. **Laptop: the user runs `tools/try.sh sNN`** and tries the program. The script pushes its results to `docs/plans/sNN-results/`.

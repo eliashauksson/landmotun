@@ -15,7 +15,7 @@ Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, 
 | A buffer step | The review that ends a milestone | The skills `buffer-step` and `step` |
 | A milestone draft or a `PLAN.md` decision | No code changes | Discussed and approved like a plan, then written by you |
 
-Load the skill before you start. If it isn't available, read `.claude/skills/step/SKILL.md`. The `executor` and `reviewer` follow their own files and start none of these skills; an `executor`'s plan is already approved.
+Load the skill before you start. If it isn't available, read `.claude/skills/step/SKILL.md`. The `executor` and `reviewer` follow their own files and start none of these skills; an `executor`'s plan is approved.
 
 **Bounded change.** Show a plan of at most 250 words in the terminal (goal, files, Conventions touched, tests with their expected values, done when, out of scope) and wait for approval. Build it yourself. If it changes what the program shows, the user looks first. Then `/code-review medium` and, once the documents are done, the `reviewer` with the plan and the full diff. Codex reviews it only if it touches a part reviewed at `high` ("This project"). Run checks 1, 2, 4, 7 and 8 of `.claude/skills/step/checks.md`, show the findings and ask for approval to merge. `HISTORY.md` gets one line; `STATUS.md` changes only if its Next action, limits or open questions do. If it grows past these limits, stop and plan it as a step.
 
@@ -29,11 +29,11 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 
 ## Two places
 
-**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, reviewed and merged there ("finish sNN").** Other work: either.
+**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, reviewed and merged there ("finish sNN").**
 
-- The cloud pushes its branch, `step/...` included, never `main`.
+- Other work: either place, approval and merge too. The cloud pushes its branch, but never merges a step.
 - One place works at a time: fetch and merge the branch first.
-- Worlds and `out/` never travel: the laptop makes them from pushed scripts.
+- Worlds and `out/` never travel: scripts do.
 
 ## Every session
 

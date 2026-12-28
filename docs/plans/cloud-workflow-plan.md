@@ -17,14 +17,14 @@ A step is planned, built and changed in a cloud session. The user tries it on th
 - Large worlds never travel: the cloud pushes configs and scripts, the laptop makes the worlds.
 - One side works at a time, and each pulls the branch before it starts. A hand-over section in the step's plan file says what to run, what to look at and what is open.
 - If a review finding changes what the user tried, they try it again before approving.
-- Small fixes, bounded changes and documents can be done entirely in either place.
+- Small fixes, bounded changes and documents can be done entirely in either place, the merge included (the user, 2026-12-28).
 
 ## Steps
 
 1. A cloud environment "Landmotun" with a setup script: system libraries, Python packages, git hooks, and `executor`, `reviewer`, `heavy.sh` and the global rules from the workflow's repository. Not a file of this repository, so not in the diff.
 2. `tools/try.sh` for stage 2, with the test `tools/try-test.sh`. It works in a folder of its own.
 3. `tools/cloud-window.sh`, which runs `--smoke` and `--check-shading` without a graphics card.
-4. The rules: `CLAUDE.md` (under 1,400 words, by cutting only what is said elsewhere), the skills `step` and `buffer-step`, `checks.md`, `development-workflow.md`, the decision log in `PLAN.md`. Cloud sessions may push `step/...` branches, never `main`.
+4. The rules: `CLAUDE.md` (under 1,400 words, by cutting only what is said elsewhere), the skills `step` and `buffer-step`, `checks.md`, `development-workflow.md`, the decision log in `PLAN.md`. Cloud sessions may push `step/...` branches, but never merge a step.
 
 No program code, config key or file format changes.
 
@@ -46,3 +46,10 @@ No program code, config key or file format changes.
 ## Out of scope
 
 A laptop part that starts by itself, moving worlds through a storage service, changes to the workflow's repository.
+
+## Execute notes
+
+- The user had renamed the environment that the session ran in to "Landmotun", so it got the setup script and no new one was made.
+- `try.sh` refuses a `claude/...` branch, as the branch guard allows no commit of the results there. It says so when a plan asks for nothing to be run, pushes only the end of a log over 1 MB, and cleans up when the results can't be committed.
+- The plan said both that small work can be done entirely in the cloud and that the cloud never pushes `main`. The user decided for the first.
+- Merged before S49d's trial, as `tools/try.sh` has to be on the laptop's `main` for it.
