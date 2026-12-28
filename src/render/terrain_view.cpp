@@ -209,7 +209,7 @@ HeightRange drawn_heights(const MapRenderer& map, double exaggeration) {
 
 DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
                                 ViewportPx viewport, double exaggeration,
-                                const DetailSource* detail, Look look) {
+                                const DetailSource* detail, Look look, const EyeView* ahead) {
     if (map.elevation_texture() == 0) {
         drawn_.clear();
         return {};
@@ -225,15 +225,19 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
     const MapExtent& extent = map.extent();
     const double aspect =
         static_cast<double>(viewport.width) / static_cast<double>(viewport.height);
-    const DetailView view =
-        detail_view(eye, viewport, exaggeration, extent,
-                    {map.min_elevation_m(), map.max_elevation_m()}, map.sea_level_m());
+    const auto view_from = [&](const EyeView& from) {
+        return detail_view(from, viewport, exaggeration, extent,
+                           {map.min_elevation_m(), map.max_elevation_m()}, map.sea_level_m());
+    };
+    const DetailView view = view_from(eye);
     const vec3 anchor = view.anchor;
     const LodView& lod = view.lod;
     const auto mvp = to_float_array(view.view_projection);
 
     const auto tiles_start = std::chrono::steady_clock::now();
-    DetailFrame frame = tiles_.frame(detail, view);
+    const std::optional<DetailView> view_ahead =
+        ahead != nullptr ? std::optional(view_from(*ahead)) : std::nullopt;
+    DetailFrame frame = tiles_.frame(detail, view, view_ahead ? &*view_ahead : nullptr);
     for (const auto& [slot, tile] : frame.made) {
         upload_tile(slot, tile);
     }

@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <map>
 #include <set>
+#include <span>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -36,6 +37,14 @@ lm::OrbitCamera low_camera(const DetailMap& map) {
     camera.azimuth_deg = 20.0;
     camera.elevation_deg = 20.0;
     camera.distance_m = 60.0;
+    return camera;
+}
+
+// The same eye, looking this much further to the right.
+lm::OrbitCamera turned_by(lm::OrbitCamera camera, double degrees) {
+    const lm::vec3 eye = lm::eye_position(camera);
+    camera.azimuth_deg += degrees;
+    camera.target = camera.target + (eye - lm::eye_position(camera));
     return camera;
 }
 
@@ -99,9 +108,10 @@ struct Drawer {
         }
     }
 
-    lm::DetailFrame frame(const lm::DetailSource* source, const lm::DetailView& view) {
+    lm::DetailFrame frame(const lm::DetailSource* source, const lm::DetailView& view,
+                          const lm::DetailView* ahead = nullptr) {
         const std::set<Key> before = cached();
-        lm::DetailFrame frame = cache.frame(source, view);
+        lm::DetailFrame frame = cache.frame(source, view, ahead);
         for (const lm::DetailFrame::Made& made : frame.made) {
             slots[made.slot] = key(made.tile.patch);
             levels[key(made.tile.patch)] = made.tile.levels;
@@ -215,8 +225,7 @@ TEST_CASE("an eye far outside the map still gives a picture's levels, anchor and
           lm::vec3{0.0, far_m, -50000.0}, lm::vec3{far_m, -far_m, 50000.0}}) {
         CAPTURE(off.x, off.y, off.z);
         const lm::FreeCamera camera{.eye = {centre.x + off.x, centre.y + off.y, off.z},
-                                    .heading_deg = 30.0,
-                                    .pitch_deg = 20.0};
+                                    .axes = lm::level_axes(30.0, 20.0)};
         const lm::DetailView view =
             lm::detail_view(camera, viewport, 2.0, map, {-100.0, 600.0}, 0.0);
         CHECK((view.anchor_cell.i >= 0 && view.anchor_cell.i < map.nx));
@@ -699,4 +708,91 @@ TEST_CASE("a cache that adopts another keeps its own count of tiles a frame",
 
     CHECK_THROWS_AS(drawer.cache.adopt(lm::TileCache(999, 8)), std::invalid_argument);
     CHECK(drawer.cache.size() == made.size() + 8);
+}
+
+TEST_CASE("a view ahead finds its tiles ready", "[detail][cache]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::OrbitCamera camera = low_camera(map);
+    const lm::DetailView view = view_of(map, camera);
+    const lm::DetailView behind = view_of(map, turned_by(camera, 180.0));
+    // The tiles missing in the first frame of the view behind, after frames of the first one.
+    const auto missing_then = [&](const lm::DetailView* ahead) {
+        Drawer drawer{lm::TileCache(4000, 48)};
+        drawer.settle(source, view);
+        for (int n = 0; !drawer.frame(&source, view, ahead).made.empty(); ++n) {
+            REQUIRE(n < 500);
+        }
+        return drawer.frame(&source, behind).stats.missing;
+    };
+    CHECK(missing_then(&behind) == 0);
+    CHECK(missing_then(nullptr) > 0);
+}
+
+TEST_CASE("a view ahead takes no tile from the view or from around it", "[detail][cache]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::OrbitCamera camera = low_camera(map);
+    const lm::DetailView view = view_of(map, camera);
+    const lm::DetailView behind = view_of(map, turned_by(camera, 180.0));
+    Drawer probe{lm::TileCache(4000, 48)};
+    probe.settle(source, view);
+    while (!probe.frame(&source, view).made.empty()) {
+    }
+    const std::size_t needed = probe.frame(&source, view).stats.needed;
+    REQUIRE(needed < probe.cache.size());
+    // Just room for the view, and for it and those around it.
+    for (const std::size_t room : {needed, probe.cache.size()}) {
+        CAPTURE(room);
+        Drawer drawer{lm::TileCache(static_cast<int>(room), 48)};
+        drawer.settle(source, view);
+        while (!drawer.frame(&source, view).made.empty()) {
+        }
+        const std::set<Key> before = drawer.cached();
+        for (int n = 0; n < 20; ++n) {
+            const lm::DetailFrame frame = drawer.frame(&source, view, &behind);
+            CHECK(frame.stats.settled());
+            CHECK(frame.stats.ahead_needed > 0);
+        }
+        CHECK(drawer.cached() == before);
+    }
+}
+
+TEST_CASE("a view ahead gets what is left of a frame's tiles, and changes no picture",
+          "[detail][cache]") {
+    const DetailMap map = wet_map(24, 24, 100.0);
+    const lm::DetailSource source = map.source();
+    const lm::OrbitCamera camera = low_camera(map);
+    const lm::DetailView view = view_of(map, camera);
+    const lm::DetailView behind = view_of(map, turned_by(camera, 180.0));
+    constexpr std::size_t count = 11;  // the last tile around the view is not a frame's last
+    Drawer with{lm::TileCache(4000, count)};
+    Drawer without{lm::TileCache(4000, count)};
+    int for_both = 0;
+    for (bool more = true; more;) {
+        const lm::DetailFrame ahead = with.frame(&source, view, &behind);
+        const lm::DetailFrame alone = without.frame(&source, view);
+        CHECK(ahead.made.size() <= count);
+        CHECK(ahead.stats.made == ahead.made.size());
+        CHECK(ahead.stats.missing == alone.stats.missing);
+        CHECK(keys_of(ahead) == keys_of(alone));
+        CHECK(alone.stats.ahead_needed == 0);
+        // Only with something left for it.
+        CHECK((ahead.stats.ahead_needed > 0) == (alone.made.size() < count));
+        // The view's own tiles and those around it come first.
+        REQUIRE(ahead.made.size() >= alone.made.size());
+        CHECK(std::ranges::equal(alone.made, std::span(ahead.made).first(alone.made.size()),
+                                 [](const auto& a, const auto& b) {
+                                     return a.tile.patch == b.tile.patch;
+                                 }));
+        for_both += !alone.made.empty() && ahead.made.size() > alone.made.size() ? 1 : 0;
+        more = !ahead.made.empty();
+    }
+    CHECK(for_both == 1);
+    CHECK(with.cache.size() > without.cache.size());
+
+    // Without finer ground there is nothing to make for it.
+    const lm::DetailFrame cells = with.frame(nullptr, view, &behind);
+    CHECK(cells.made.empty());
+    CHECK(cells.stats.ahead_needed == 0);
 }

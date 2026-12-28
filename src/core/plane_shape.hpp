@@ -34,9 +34,9 @@ struct PlaneVertex {
     std::array<float, 3> colour;
 };
 
-// The corners of plane_shape's triangles, three each, for the plane as drawn: its nose along
-// line_of_flight and rolled about that by its bank. It keeps its proportions whatever the
-// exaggeration. sea_m is the level of the map's sea (core/view3d.hpp), for the haze.
+// The corners of plane_shape's triangles, three each, for the plane as drawn, along the axes of
+// drawn_attitude (core/flight.hpp). It keeps its proportions whatever the exaggeration. sea_m is
+// the level of the map's sea (core/view3d.hpp), for the haze.
 std::vector<PlaneVertex> plane_vertices(const Flight& flight, double exaggeration,
                                         const EyeView& eye, vec3 sun, double sea_m);
 

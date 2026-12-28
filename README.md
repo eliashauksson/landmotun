@@ -104,9 +104,10 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 | 2D: drag, wheel | move, zoom |
 | 3D: drag, right drag, wheel | turn, move, zoom |
 | click | pin a spot and read its values |
-| in flight: `A`, `D` | roll left or right to turn |
-| in flight: `W`, `S` | point the nose down or up |
-| in flight: `E`, `Q` | increase or decrease motor power |
+| in flight: `A`, `D` | roll left or right |
+| in flight: `W`, `S` | push the nose down or pull it up |
+| in flight: `Q`, `E` | swing the nose left or right (rudder) |
+| in flight: up, down arrow | more or less motor power |
 
 - `Space` works even when a button has the keyboard's focus. `Enter` presses that button.
 - `+` and `-` move by one place in the pace list.

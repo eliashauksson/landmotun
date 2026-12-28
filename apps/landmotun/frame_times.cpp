@@ -352,8 +352,7 @@ lm::FreeCamera camera_on(const Stage& stage, const OnWay& at, const Way& way, do
     const double pitch_deg =
         way.nose_swings ? -8.0 + 51.0 * std::sin(std::numbers::pi * seconds / 3.0) : 0.0;
     return {.eye = {at.place.x, at.place.y, highest + over_ground_m},
-            .heading_deg = at.heading_deg,
-            .pitch_deg = pitch_deg};
+            .axes = lm::level_axes(at.heading_deg, pitch_deg)};
 }
 
 void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {

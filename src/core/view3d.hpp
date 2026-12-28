@@ -441,12 +441,16 @@ struct CameraBasis {
 
 CameraBasis camera_basis(const OrbitCamera& camera);
 
-// THE FREE CAMERA stands anywhere and looks anywhere. The horizon is level: it has no roll.
-// Its axes come from the angles, so it also looks straight up and down.
+// The axes of a view with a level horizon: a compass heading, clockwise from north, and a pitch
+// above the horizontal, within -90 .. 90. They come from the angles, so it also looks straight up
+// and down.
+CameraBasis level_axes(double heading_deg, double pitch_deg);
+
+// THE FREE CAMERA stands anywhere and looks anywhere, with any roll: a place and three axes, which
+// are unit vectors at right angles to one another, with cross(right, forward) = up.
 struct FreeCamera {
-    vec3 eye;                  // z is a drawn height
-    double heading_deg = 0.0;  // compass bearing, clockwise from north
-    double pitch_deg = 0.0;    // above the horizontal, within -90 .. 90
+    vec3 eye;  // z is a drawn height
+    CameraBasis axes = level_axes(0.0, 0.0);
 };
 
 // THE EYE: all that drawing needs of a camera: the renderer, the choice of patches and the

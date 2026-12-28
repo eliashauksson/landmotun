@@ -11,7 +11,7 @@
 namespace lm {
 namespace {
 
-// Far more than the two views of one frame go through (some 2000 to 4000 each), and 10 MB.
+// Far more than the three views of one frame go through (some 2000 to 4000 each), and 10 MB.
 constexpr std::size_t most_bounds = 1u << 17;
 
 HeightRange times(HeightRange levels, double exaggeration) {
@@ -219,13 +219,14 @@ void TileCache::add_drawn(std::span<const ChosenPatch> chosen, const DetailView&
     }
 }
 
-DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view) {
-    return frame_making(static_cast<std::size_t>(tiles_per_frame_), source, view);
+DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view,
+                             const DetailView* ahead) {
+    return frame_making(static_cast<std::size_t>(tiles_per_frame_), source, view, ahead);
 }
 
 std::vector<DetailFrame::Made> TileCache::fill(const DetailSource& source,
                                                const DetailView& view) {
-    return frame_making(slots_.size(), &source, view).made;
+    return frame_making(slots_.size(), &source, view, nullptr).made;
 }
 
 void TileCache::adopt(TileCache&& filled) {
@@ -239,7 +240,7 @@ void TileCache::adopt(TileCache&& filled) {
 }
 
 DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source,
-                                    const DetailView& asked) {
+                                    const DetailView& asked, const DetailView* ahead) {
     ++frame_;
     if (bounds_.size() > most_bounds) {
         bounds_.clear();
@@ -265,6 +266,13 @@ DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source
         add_drawn(wanted.patches, view, result);
         if (view.lod.floor_level < 0 && result.made.size() < most) {
             make(*source, hold(want(source, view, margin_widening).needed), most, result);
+        }
+        if (ahead != nullptr && view.lod.floor_level < 0 && result.made.size() < most) {
+            DetailView later = *ahead;
+            later.lod.floor_level = view.lod.floor_level;
+            const std::vector<PatchId> needed = want(source, later, 1.0).needed;
+            stats.ahead_needed = needed.size();
+            make(*source, hold(needed), most, result);
         }
     } else {
         const std::vector<ChosenPatch> chosen =
