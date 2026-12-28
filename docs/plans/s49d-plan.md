@@ -448,24 +448,32 @@ Way 3 and a switch between ways, trim, a key that centres the stick, the simulat
 
 ## Hand-over
 
-**Round 2, a trial to fly before it is planned.** The program of the branch is that of round 1. The block below makes a throwaway app beside it, in `out/s49d/stick-app/`, with three ways of steering to switch between in the air. The first time it is built in full, which takes a few minutes and 200 MB; after that it opens at once.
+**Round 2, first time.** The program itself now has the steering that the user chose in the trial app: the keys move a stick, the stick turns the nose, and let go, the nose stays where it is. The keys `1`, `2` and `3` of the trial are gone, and so are the other two ways. `--frame-times` has two new rows, a loop and a roll.
 
-```bash open
-app=$(realpath out)/s49d/stick-app
-patch=$PWD/docs/plans/s49d-trial/stick/trial-app.patch
-[ -e "$app" ] || git worktree add -q --detach "$app" a61b0e7
-[ -e "$app/out" ] || ln -s "$(realpath out)" "$app/out"
-cd "$app"
-if git diff --quiet; then git apply "$patch"; fi
-build="cmake --preset release && cmake --build --preset release --target landmotun"
-if [ -x ~/.claude/tools/heavy.sh ]; then ~/.claude/tools/heavy.sh bash -c "$build"; else bash -c "$build"; fi
-exec build/release/bin/landmotun
+The commands below run the two window checks on the real graphics card, unseen. They take some minutes, need no space and make no world.
+
+```bash run
+check() {
+    local name=$1
+    shift
+    if ~/.claude/tools/heavy.sh python3 tools/python/run_hidden.py build/release/bin/landmotun "$@" >"$RESULTS/$name.log" 2>&1; then
+        echo "$name: OK"
+    else
+        echo "$name: FAILED, exit $?"
+    fi
+}
+check smoke --smoke
+check shading --check-shading
 ```
 
-**What to try.** **Fly** or `F` and a click on the land. The keys are the same in all three ways; `1`, `2` and `3` switch between them in flight, and the line at the bottom says which one is on. It starts with 2.
+**What to try.** **Fly** or `F` and a click on the land; a saved world shows more than the new map at the start.
 
-1. In each way: tap `S` shortly, then hold it for a second and let go. Does the nose stay where you leave it?
-2. In each way: tap `D`, then a turn at about 45 degrees without a key. In way 3 the plane sinks unless you tap `S`.
-3. A loop, and a flight low along a valley.
-4. In way 2: is the stick too slow or too quick, and is it comfortable that the picture follows the nose?
+1. **Does it feel like way 2 of the trial?** Tap `S`, then hold it for a second and let go: the nose stays there. Tap `D`: a small tilt.
+2. **A loop:** the up arrow until the motor is at 100 %, then hold `S`, about 13 s. Is the ground sharp when it comes back, and does the picture stutter?
+3. **A roll:** hold `D` for about 5 s. Let go half way round to fly upside down.
+4. **A stall:** the down arrow to 0 %, then hold `S` until the line says "stalled: let go of S". Let go and it flies again.
+5. **Some minutes along a valley:** is holding a height easy enough, and is the tilting picture comfortable?
 
+**If it feels right,** the next step is "finish s49d" in a session on the laptop. **If not,** what is off goes back to the cloud session; the numbers of the feel stand together at the top of `src/core/flight.hpp`.
+
+**Open for the finish:** the frame times on the laptop (at 1024² and 4096², limits 33 ms in level flight and turns, 42 ms in loops and rolls, for 95 % of the frames), `/simplify`, the reviews, the texts and pictures, and `docs/conventions.md`, whose group "Flying" still describes S49c and names `line_of_flight`, which is gone. Clean-up: the trial app's worktree `out/s49d/stick-app` on the laptop; its link `out` has to be deleted before `git worktree remove --force`, so that nothing follows it into the real `out/`. Sizes to name: `smoke_flight_checks.cpp` has 785 lines, `steer_with` 65 and `check_fly_tilt` 73.
