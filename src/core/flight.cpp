@@ -31,7 +31,7 @@ double between(double x, double x0, double y0, double x1, double y1) {
     return y0 + (y1 - y0) * (x - x0) / (x1 - x0);
 }
 
-// The angle below the stall whose lift_at is this, from least_wanted_lift to stall_lift.
+// The angle below the stall whose lift_at is this, from least_wanted_lift to most_wanted_lift.
 double angle_for(double lift) {
     if (lift < lift_points.front().lift) {
         return mirror_sum - angle_for(-lift);
@@ -63,36 +63,29 @@ vec3 up_of(const Flight& flight) { return cross(flight.right, flight.way); }
 
 double speed_of(const Flight& flight) { return std::max(flight.speed_m_s, 1.0); }
 
-double flat_of(double climb) { return std::max(std::cos(climb), 1e-6); }
+// THE EYE IN FLIGHT: the nose without the slip.
+vec3 nose_of(const Flight& flight) {
+    return std::cos(flight.alpha_rad) * flight.way + std::sin(flight.alpha_rad) * up_of(flight);
+}
 
 double thrust_n(const Flight& flight) {
     return flight.motor * std::min(flight_full_power_w / speed_of(flight), flight_most_thrust_n);
 }
 
-// THE KEYS: the angle of attack that they want.
-struct WantedAngle {
-    double angle;
-    bool out_of_reach;  // the wing cannot hold the climb
-};
-WantedAngle wanted_angle(const Flight& flight, int pitch) {
-    const double v = speed_of(flight);
-    double load = pitch > 0 ? pull_load : push_load;
-    bool at_limit = false;
-    if (pitch == 0) {
-        const double climb = climb_rad(flight);
-        const double flat = flat_of(climb);
-        const double up_z = up_of(flight).z;
-        const double u = std::copysign(std::max(std::abs(up_z), 0.03), up_z);
-        const double holding = flat * (flat + v * (flight.kept_climb_rad - climb) / g) / u;
-        load = std::clamp(holding, least_held_load, most_held_load);
-        at_limit = load != holding;
+// THE STICK: one of its parts, moved on by these seconds with the key's sense.
+double moved_stick(double stick, int key, double seconds) {
+    if (key == 0 || key * stick < 0.0) {
+        const double back = seconds / stick_back_s;
+        if (std::abs(stick) > back) {
+            return stick - std::copysign(back, stick);
+        }
+        if (key == 0) {
+            return 0.0;
+        }
+        seconds -= std::abs(stick) * stick_back_s;
+        stick = 0.0;
     }
-    const double needed =
-        (load * weight_n - thrust_n(flight) * std::sin(flight.alpha_rad)) / (q * v * v);
-    const bool stall = pitch > 0 && needed > stall_lift;
-    return {.angle = stall ? stalled_angle_rad
-                           : angle_for(std::clamp(needed, least_wanted_lift, most_wanted_lift)),
-            .out_of_reach = at_limit || std::abs(needed) > most_wanted_lift};
+    return std::clamp(stick + key * seconds / stick_out_s, -1.0, 1.0);
 }
 
 // THE FLIGHT.
@@ -103,46 +96,113 @@ vec3 acceleration(const Flight& flight) {
         flight_shape_drag + flight_lift_drag * lift * lift +
         flight_slip_drag * std::abs(flight.slip_rad) +
         flight_stall_drag * std::max(std::abs(flight.alpha_rad) - stall_angle_rad, 0.0);
-    const vec3 up = up_of(flight);
-    const vec3 nose = std::cos(flight.alpha_rad) * flight.way + std::sin(flight.alpha_rad) * up;
-    const vec3 force_n = (qs * lift) * up +
+    const vec3 force_n = (qs * lift) * up_of(flight) +
                          (qs * flight_side_force * flight.slip_rad) * flight.right -
-                         (qs * drag) * flight.way + thrust_n(flight) * nose;
+                         (qs * drag) * flight.way + thrust_n(flight) * nose_of(flight);
     return force_n / flight_mass_kg - vec3{0.0, 0.0, g};
+}
+
+// THE KEYS: how the path turns.
+struct Path {
+    vec3 velocity;  // its change by the second
+    vec3 turn;      // axis and speed
+    double up;
+    double heading;  // h
+    double turning;
+};
+Path path_of(const Flight& flight) {
+    const double v = speed_of(flight);
+    const vec3 faster = acceleration(flight);
+    const vec3 across = cross(flight.way, faster);
+    const double flat = std::cos(climb_rad(flight));
+    const double heading = flat > 0.2 ? across.z / (v * flat * flat) : 0.0;
+    return {.velocity = faster,
+            .turn = across / v,
+            .up = dot(across, flight.right) / v,
+            .heading = heading,
+            .turning = heading * flight.right.z};
+}
+
+// THE KEYS: the angle of attack that keeps the climb as it is now.
+struct LevelAngle {
+    double angle;
+    bool out_of_reach;
+};
+LevelAngle level_angle(const Flight& flight) {
+    const double v = speed_of(flight);
+    const double flat = std::cos(climb_rad(flight));
+    const double keeping = flat * flat / up_of(flight).z;  // infinite exactly on its side
+    const double load = std::clamp(keeping, least_held_load, most_held_load);
+    const double needed =
+        (load * weight_n - thrust_n(flight) * std::sin(flight.alpha_rad)) / (q * v * v);
+    return {.angle = angle_for(std::clamp(needed, least_wanted_lift, most_wanted_lift)),
+            .out_of_reach = load != keeping || std::abs(needed) > most_wanted_lift};
+}
+
+// up.z, but not too near 0: by how much a turn of the nose changes the climb.
+double climb_by_nose(const Flight& flight) {
+    const double up_z = up_of(flight).z;
+    return std::copysign(std::max(std::abs(up_z), 0.2), up_z);
+}
+
+// THE KEYS: how fast the nose is to turn up.
+double wanted_nose_rad_s(const Flight& flight, HeldKeys keys, const Path& path, double level) {
+    const double v = speed_of(flight);
+    const double stick = flight.stick_pitch;
+    double wanted = path.turning;
+    if (stick != 0.0) {
+        const double load = stick > 0.0 ? pull_load - 1.0 : 1.0 - push_load;
+        wanted += stick * std::min(nose_most_rad_s, load * g / v);
+    } else {
+        wanted += (level + (flight.kept_climb_rad - climb_rad(flight)) / climb_by_nose(flight) -
+                   flight.alpha_rad) / hold_time_s;
+    }
+    const double lift_of_weight = weight_n / (q * v * v);
+    const double pulled = pull_load * lift_of_weight;
+    const bool stall = stick > 0.0 && sense(keys.up, keys.down) > 0;
+    const double highest = pulled <= most_wanted_lift ? angle_for(pulled)
+                           : stall                    ? stalled_angle_rad
+                                                      : held_angle_rad;
+    const double lowest = angle_for(std::max(push_load * lift_of_weight, least_wanted_lift));
+    return std::clamp(wanted, path.up + (lowest - flight.alpha_rad) / limit_time_s,
+                      path.up + (highest - flight.alpha_rad) / limit_time_s);
 }
 
 // What changes at a moment, by the second.
 struct Rates {
     vec3 velocity;
     vec3 wings;  // the axis and speed of their turn
-    double alpha, slip, roll, motor;
-    bool out_of_reach;  // WantedAngle
+    double alpha, slip, roll, nose, motor;
+    bool out_of_reach;  // LevelAngle
 };
 Rates rates_of(const Flight& flight, HeldKeys keys) {
-    const double v = speed_of(flight);
-    const vec3 faster = acceleration(flight);
-    const int roll = sense(keys.right, keys.left);
-    double keeps_bank = 0.0;  // k
-    const double climb = climb_rad(flight);
-    const double flat = flat_of(climb);
-    if (roll == 0 && flat > 0.2) {
-        keeps_bank = cross(flight.way, faster).z / (v * flat * flat) * std::sin(climb);
-    }
-    const double wanted_roll =
-        roll * key_roll_rad_s * std::clamp(v / cruise_speed_m_s, 0.25, 1.3);
-    const WantedAngle wanted = wanted_angle(flight, sense(keys.up, keys.down));
-    return {.velocity = faster,
-            .wings = cross(flight.way, faster) / v + (flight.roll_rad_s + keeps_bank) * flight.way,
-            .alpha = (wanted.angle - flight.alpha_rad) / angle_time_s,
-            .slip = (sense(keys.nose_right, keys.nose_left) * rudder_rad - flight.slip_rad) /
-                    slip_time_s,
+    const Path path = path_of(flight);
+    const LevelAngle level = level_angle(flight);
+    const double keeps_bank =  // k
+        flight.stick_roll == 0.0 ? path.heading * std::sin(climb_rad(flight)) : 0.0;
+    const double wanted_roll = flight.stick_roll * key_roll_rad_s *
+                               std::clamp(speed_of(flight) / cruise_speed_m_s, 0.25, 1.3);
+    return {.velocity = path.velocity,
+            .wings = path.turn + (flight.roll_rad_s + keeps_bank) * flight.way,
+            .alpha = flight.nose_rad_s - path.up,
+            .slip = (flight.stick_yaw * rudder_rad - flight.slip_rad) / slip_time_s,
             .roll = (wanted_roll - flight.roll_rad_s) / roll_time_s,
+            .nose = (wanted_nose_rad_s(flight, keys, path, level.angle) - flight.nose_rad_s) /
+                    nose_time_s,
             .motor = motor_per_s * sense(keys.more, keys.less),
-            .out_of_reach = wanted.out_of_reach};
+            .out_of_reach = level.out_of_reach};
 }
 
-// The plane after these seconds with these rates; the eye and the kept climb stay.
-Flight moved(const Flight& flight, const Rates& rates, double seconds) {
+// The climb that the path comes to when the nose has come to rest.
+double resting_climb_rad(const Flight& flight) {
+    const double swing = (flight.nose_rad_s - path_of(flight).turning) * nose_time_s;
+    return climb_rad(flight) + (flight.alpha_rad + swing - level_angle(flight).angle) *
+                                   climb_by_nose(flight);
+}
+
+// The plane and the stick after these seconds with these rates and keys; the eye and the kept climb
+// stay.
+Flight moved(const Flight& flight, const Rates& rates, HeldKeys keys, double seconds) {
     Flight to = flight;
     const vec3 before = flight.speed_m_s * flight.way;
     const vec3 after = before + seconds * rates.velocity;
@@ -159,25 +219,26 @@ Flight moved(const Flight& flight, const Rates& rates, double seconds) {
     to.alpha_rad += seconds * rates.alpha;
     to.slip_rad += seconds * rates.slip;
     to.roll_rad_s += seconds * rates.roll;
+    to.nose_rad_s += seconds * rates.nose;
     to.motor = std::clamp(flight.motor + seconds * rates.motor, 0.0, 1.0);
+    to.stick_pitch = moved_stick(flight.stick_pitch, sense(keys.up, keys.down), seconds);
+    to.stick_roll = moved_stick(flight.stick_roll, sense(keys.right, keys.left), seconds);
+    to.stick_yaw = moved_stick(flight.stick_yaw, sense(keys.nose_right, keys.nose_left), seconds);
     return to;
 }
 
 // THE EYE IN FLIGHT, after the plane has moved.
 void move_eye(Flight& flight, double seconds) {
     const vec3 before = flight.eye_way;
-    const vec3 across = cross(before, flight.way);
+    const vec3 nose = nose_of(flight);
+    const vec3 across = cross(before, nose);
     const double sine = length(across);
-    const double cosine = dot(before, flight.way);
-    const double off = std::atan2(sine, cosine);
-    const double most = eye_turn_rad_s * seconds;
-    if (off <= most) {
-        flight.eye_way = flight.way;
-    } else {
-        // Exactly behind itself every way is the shortest: over the top.
-        const vec3 axis = sine > 1e-12 ? across / sine : cross(before, flight.eye_up);
-        flight.eye_way = normalize(turned(before, axis, most));
-    }
+    const double off = std::atan2(sine, dot(before, nose));
+    const double turn =
+        std::min(off * (1.0 - std::exp(-seconds / eye_time_s)), eye_turn_rad_s * seconds);
+    // Exactly behind itself every way is the shortest: over the top.
+    const vec3 axis = sine > 1e-12 ? across / sine : cross(before, flight.eye_up);
+    flight.eye_way = normalize(turned(before, axis, turn));
     flight.eye_up = square_to(carried(flight.eye_up, before, flight.eye_way), flight.eye_way);
 
     const vec3 up = up_of(flight);
@@ -193,13 +254,13 @@ void move_eye(Flight& flight, double seconds) {
 }
 
 void step(Flight& flight, HeldKeys keys, double seconds) {
-    const Flight halfway = moved(flight, rates_of(flight, keys), 0.5 * seconds);
+    const Flight halfway = moved(flight, rates_of(flight, keys), keys, 0.5 * seconds);
     const Rates rates = rates_of(halfway, keys);
-    flight = moved(flight, rates, seconds);
-    const double climb = climb_rad(flight);
-    if (sense(keys.up, keys.down) != 0 || rates.out_of_reach ||
-        std::abs(up_of(flight).z) < 0.2 || std::cos(climb) < 0.2) {
-        flight.kept_climb_rad = climb;
+    flight = moved(flight, rates, keys, seconds);
+    if (rates.out_of_reach || std::abs(up_of(flight).z) < 0.2) {
+        flight.kept_climb_rad = climb_rad(flight);
+    } else if (flight.stick_pitch != 0.0) {
+        flight.kept_climb_rad = resting_climb_rad(flight);
     }
     move_eye(flight, seconds);
 }
@@ -244,11 +305,13 @@ double lift_at(double alpha_rad) {
 
 Flight start_flight(vec3 at, double heading_rad) {
     const vec3 way{std::sin(heading_rad), std::cos(heading_rad), 0.0};
-    return {.at = at,
-            .way = way,
-            .right = {way.y, -way.x, 0.0},
-            .alpha_rad = angle_for(weight_n / (q * cruise_speed_m_s * cruise_speed_m_s)),
-            .eye_way = way};
+    Flight flight{.at = at,
+                  .way = way,
+                  .right = {way.y, -way.x, 0.0},
+                  .alpha_rad = angle_for(weight_n / (q * cruise_speed_m_s * cruise_speed_m_s))};
+    flight.eye_way = nose_of(flight);
+    flight.eye_up = cross(flight.right, flight.eye_way);
+    return flight;
 }
 
 bool fly(Flight& flight, HeldKeys keys, double seconds, const TrueGround& ground) {

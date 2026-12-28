@@ -435,6 +435,17 @@ Expected values come from `docs/plans/s49d-trial/stick/stick_model.py` (the rule
 
 Way 3 and a switch between ways, trim, a key that centres the stick, the simulators' own key layout, a joystick or mouse, and what the plan above names.
 
+### Execute notes, round 2
+
+**Steps 1 to 4, built in the cloud on 2026-12-28** (74 minutes with all checks). Way 2 as described, nothing of ways 1 and 3. What came out differently or was added:
+
+- **One test more:** "too slow for its climb the plane drops its nose and keeps the climb it comes to". The table's tests missed the "too slow" half of OUT OF REACH. `S` for 1 s: climb 22.69 after 5 s and -7.09 after 40 s, both of `stick_model.py`; 11.77 with that half left out.
+- **A condition that no test can see:** "the stick pulls" of THE STALL makes no difference while `S` is held. It is built as planned; for `/simplify` to judge.
+- **Broken on purpose:** every rule of the table, and 6 in `--smoke`, all caught. "The stick at its end at once" was seen to fail in test 2a, not 3. "`level angle` left out" fails in test 4 (climb 5.96 for 8.88) and nine others.
+- **Tests:** `debug`, `release` and `tsan`, 992 each, no warnings. `--smoke` (113 checks) and `--check-shading` pass in the cloud. The two steering checks of `--smoke` take 36 and 38 s there and may take 60: on a busy cloud computer they can run out of time, which happened once beside another program.
+- **Sharpness on the finished code,** `flight6.cpp` at 512² with the reserve: no frame with a coarser patch in the loops from 300 and 60 m, the half roll and the changing keys.
+- **`--frame-times`** has the rows "loop" and "roll, pull", and the four old rows have the reserve now too. In the cloud only the flight table was run, on `check-64`, to see that it works. The times come from the laptop.
+
 ## Hand-over
 
 **Round 2, a trial to fly before it is planned.** The program of the branch is that of round 1. The block below makes a throwaway app beside it, in `out/s49d/stick-app/`, with three ways of steering to switch between in the air. The first time it is built in full, which takes a few minutes and 200 MB; after that it opens at once.

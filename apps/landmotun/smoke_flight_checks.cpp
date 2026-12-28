@@ -21,10 +21,13 @@ constexpr double start_azimuth_deg = 40.0;
 constexpr double steered_rad = 4.0 * lm::radians_per_degree;  // what a held key has to reach
 // Below this in radians, and radians a second, a turn has ended.
 constexpr double settled_rad = 1e-4;
-// How near the climb has to be to the one that is kept, for so many frames: it also starts there
-// and swings past.
+// How near the climb has to be to the one that is kept, for so many frames: the nose stops when
+// the key is let go, and the path comes up to it a little later.
 constexpr double kept_rad = 0.1 * lm::radians_per_degree;
 constexpr int kept_frames = 10;
+// How far the picture may be off the wings: it follows the nose eye_time_s late, which at heights
+// 2x and the 55 to 74 degrees of bank that check_fly_tilt reaches is up to 2.5 degrees.
+constexpr double most_off_wings_deg = 3.0;
 // By how much bank and climb may change without a key.
 constexpr double steady_rad = 0.2 * lm::radians_per_degree;
 constexpr double beyond_edge_s = 1.0;
@@ -57,6 +60,10 @@ constexpr std::array steering_keys{
 constexpr std::size_t first_other_key = 4;
 
 bool nearly(double value, double expected) { return std::abs(value - expected) <= 1e-6; }
+
+bool stick_in_middle(const lm::Flight& plane) {
+    return plane.stick_pitch == 0.0 && plane.stick_roll == 0.0 && plane.stick_yaw == 0.0;
+}
 
 double heading_deg_of(const lm::Flight& plane) {
     return lm::heading_rad(plane) / lm::radians_per_degree;
@@ -114,12 +121,17 @@ std::optional<std::string> Smoke::not_at_start(double heading_deg) const {
         return "the plane is " + num(plane.at.z - *ground) + " m above the ground, not 300";
     }
     if (plane.speed_m_s != 61.0 || lm::climb_rad(plane) != 0.0 || lm::bank_rad(plane) != 0.0 ||
-        plane.kept_climb_rad != 0.0 || plane.roll_rad_s != 0.0 || plane.slip_rad != 0.0 ||
-        !nearly(lm::load_g(plane), 1.0) || plane.motor != 0.75) {
+        plane.kept_climb_rad != 0.0 || plane.roll_rad_s != 0.0 || plane.nose_rad_s != 0.0 ||
+        plane.slip_rad != 0.0 || !nearly(lm::load_g(plane), 1.0) || plane.motor != 0.75) {
         return "the plane is not level at cruising speed";
     }
-    if (plane.eye_way != plane.way || plane.eye_up != lm::vec3{0.0, 0.0, 1.0}) {
-        return "the eye is not level behind the plane";
+    if (!stick_in_middle(plane)) {
+        return "the stick is not in the middle";
+    }
+    const lm::CameraBasis nose = lm::drawn_attitude(plane, 1.0);  // without slip
+    if (lm::length(plane.eye_way - nose.forward) > 1e-9 ||
+        lm::length(plane.eye_up - nose.up) > 1e-9) {
+        return "the eye does not look along the nose, with its up the plane's";
     }
     if (!nearly(heading_deg_of(plane), heading_deg)) {
         return "the plane heads " + num(heading_deg_of(plane)) + ", not " + num(heading_deg);
@@ -396,6 +408,9 @@ Smoke::Verdict Smoke::steer_with(std::size_t first, std::size_t end, const char*
             return go_on(3, "the key let go");
         }
         case 3:
+            if (!stick_in_middle(plane)) {
+                return wait("the stick to be back in the middle");
+            }
             if (std::abs(plane.roll_rad_s) > settled_rad ||
                 std::abs(plane.slip_rad) > settled_rad) {
                 return wait("the plane to stop turning about itself");
@@ -404,7 +419,7 @@ Smoke::Verdict Smoke::steer_with(std::size_t first, std::size_t end, const char*
                 const double off = std::abs(lm::climb_rad(plane) - plane.kept_climb_rad);
                 still_frames_ = off < kept_rad ? still_frames_ + 1 : 0;
                 if (still_frames_ < kept_frames) {
-                    return wait("the plane to go back to the climb it keeps");
+                    return wait("the plane to come to the climb it keeps");
                 }
             }
             kept_flight_ = plane;
@@ -443,7 +458,7 @@ std::optional<std::string> Smoke::picture_not_tilted() {
     const FlightView& flight = views().flight;
     const lm::vec3 wings = lm::drawn_attitude(flight.plane, views().exaggeration).right;
     kept_value_ = lm::length(flight.camera.axes.right - wings) / lm::radians_per_degree;
-    if (kept_value_ > 1.0) {
+    if (kept_value_ > most_off_wings_deg) {
         return "the picture is " + num(kept_value_) + " degrees off the wings";
     }
     return lm::bank_rad(flight.plane) < 40.0 * lm::radians_per_degree

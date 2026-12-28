@@ -5,11 +5,14 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "core/flight.hpp"
 #include "core/math.hpp"
 #include "core/terrain_lod.hpp"
 #include "core/timer.hpp"
@@ -61,15 +64,22 @@ public:
         const int finest = lm::detail_finest_level(data_.elevation.dx());
         return views_.exaggeration * lm::drawn_level_at(source_, finest, place);
     }
+    // Behind the plane, or where it will be, over the ground as the app has it.
+    lm::FreeCamera seated(lm::FreeCamera camera) const {
+        camera.eye.z += lm::eye_lift(camera, ground({camera.eye.x, camera.eye.y}));
+        return camera;
+    }
+    double exaggeration() const { return views_.exaggeration; }
     lm::OrbitCamera& camera() { return views_.camera; }
 
-    // Draws a frame and returns the milliseconds until the GPU has finished.
-    double draw() {
+    // Draws a frame, with tiles for the eye ahead too if there is one, and returns the
+    // milliseconds until the GPU has finished.
+    double draw(const lm::EyeView* ahead = nullptr) {
         update_camera(views_, data_, map_, picture);
         const lm::EyeView eye = shown_eye(views_);
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
-                                     views_.detail ? &source_ : nullptr, views_.look);
+                                     views_.detail ? &source_ : nullptr, views_.look, ahead);
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
     }
@@ -355,31 +365,84 @@ lm::FreeCamera camera_on(const Stage& stage, const OnWay& at, const Way& way, do
             .axes = lm::level_axes(at.heading_deg, pitch_deg)};
 }
 
+constexpr double flight_frames_per_s = 30.0;
+
+// Where the eye is in a frame, and where it will be lm::reserve_ahead_s later.
+struct Eyes {
+    lm::FreeCamera now;
+    lm::FreeCamera ahead;
+};
+
+// Prints a row for a flight of so many frames, from 1 on, after the tiles of its start.
+void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start, int frames,
+                    const std::function<Eyes(int frame)>& eyes) {
+    settle_around(stage, start);
+    Coarseness coarseness;
+    std::vector<double> ms;
+    for (int frame = 1; frame <= frames; ++frame) {
+        const Eyes at = eyes(frame);
+        stage.look(at.now);
+        const lm::EyeView ahead(at.ahead);
+        ms.push_back(stage.draw(&ahead));
+        coarseness.add(stage.drawn().detail);
+    }
+    const double middle = median(ms);
+    // 95 % of the frames took no longer.
+    const double most = ms[(95 * ms.size() + 99) / 100 - 1];
+    char more[64];
+    std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, most, ms.back());
+    coarseness.print(name, more);
+}
+
+// A flight by the rules of core/flight.hpp, 14 s from the middle of the map.
+struct Flown {
+    const char* name;
+    double over_ground_m;
+    double motor;
+    double pull_from_s;  // S held from then on, and D before
+};
+constexpr std::array<Flown, 2> flown = {{{"loop", 300.0, 1.0, 0.0},
+                                         {"roll, pull", 700.0, 0.3, 2.4}}};
+
 void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
-    constexpr double frames_per_second = 30.0;
-    constexpr int flight_frames = 300;
-    std::printf("\nin flight, %d tiles a frame, %d frames of 1/%g s\n", lm::detail_tiles_per_frame,
-                flight_frames, frames_per_second);
+    constexpr int way_frames = 300;
+    constexpr int flown_frames = 420;
+    constexpr double heading_deg = 35.0;
+    const lm::WorldPoint middle = lm::map_centre(map.extent());
+    std::printf("\nin flight, %d tiles a frame, frames of 1/%g s\n", lm::detail_tiles_per_frame,
+                flight_frames_per_s);
     char more[64];
     std::snprintf(more, sizeof more, " %10s %10s %10s", "median ms", "95 % ms", "slowest ms");
     Coarseness::print_heading(more);
     for (const Way& way : ways) {
         Stage stage(map, data, true, lm::detail_tiles_per_frame);
-        OnWay at{.place = lm::map_centre(map.extent()), .heading_deg = 35.0};
-        settle_around(stage, camera_on(stage, at, way, 0.0));
-        Coarseness coarseness;
-        std::vector<double> ms;
-        for (int frame = 1; frame <= flight_frames; ++frame) {
-            at = moved_on(at, way, 1.0 / frames_per_second);
-            stage.look(camera_on(stage, at, way, frame / frames_per_second));
-            ms.push_back(stage.draw());
-            coarseness.add(stage.drawn().detail);
-        }
-        const double middle = median(ms);
-        // 95 % of the frames took no longer.
-        const double most = ms[(95 * ms.size() + 99) / 100 - 1];
-        std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, most, ms.back());
-        coarseness.print(way.name, more);
+        OnWay at{.place = middle, .heading_deg = heading_deg};
+        measure_frames(stage, way.name, camera_on(stage, at, way, 0.0), way_frames,
+                       [&](int frame) -> Eyes {
+                           const double seconds = frame / flight_frames_per_s;
+                           at = moved_on(at, way, 1.0 / flight_frames_per_s);
+                           return {.now = camera_on(stage, at, way, seconds),
+                                   .ahead = camera_on(stage, moved_on(at, way, lm::reserve_ahead_s),
+                                                      way, seconds + lm::reserve_ahead_s)};
+                       });
+    }
+    for (const Flown& flight : flown) {
+        Stage stage(map, data, true, lm::detail_tiles_per_frame);
+        const double heights = stage.exaggeration();
+        lm::Flight plane = lm::start_flight(
+            {middle.x, middle.y, stage.ground(middle) / heights + flight.over_ground_m},
+            heading_deg * lm::radians_per_degree);
+        plane.motor = flight.motor;
+        measure_frames(
+            stage, flight.name, stage.seated(lm::chase_camera(plane, heights)), flown_frames,
+            [&](int frame) -> Eyes {
+                const bool pull = (frame - 1) / flight_frames_per_s > flight.pull_from_s - 1e-6;
+                const lm::HeldKeys keys{.right = !pull, .up = pull};
+                lm::fly(plane, keys, 1.0 / flight_frames_per_s,
+                        [](lm::WorldPoint) { return std::nullopt; });
+                return {.now = stage.seated(lm::chase_camera(plane, heights)),
+                        .ahead = stage.seated(lm::camera_ahead(plane, keys, heights))};
+            });
     }
 }
 
