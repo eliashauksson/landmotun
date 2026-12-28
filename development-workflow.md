@@ -10,7 +10,7 @@ Sections 1, 12 and 13 (setting up a new project, working habits, templates) are 
 2. For each step the main session reads the records and the code, tries the plan's riskiest claim on real data, settles the open choices with the user, and writes a plan, which a fresh subagent checks (sections 5 and 7).
 3. **The user approves the plan.** Nothing is built before that. The approved plan is committed as a file.
 4. The `executor` subagent builds the approved plan, with tests, and stops if the plan does not fit the code.
-5. The user looks at anything visible, as early as possible.
+5. The user looks at anything visible, as early as possible. Points 2 to 4 run in the cloud, and the user tries the result on the laptop, back and forth until it is right. What follows runs on the laptop.
 6. Claude cleans up. `/code-review` and OpenAI's Codex, which gets the plan and the changed code, then review the code while the documents are written and checked, and the `reviewer` subagent gets only the plan and the full diff, documents included. Claude fixes those findings that hold up and belong to the step, shows the user all of them and runs the other checks (section 8).
 7. **The user reviews and approves the step.** Claude then writes the records, commits, builds the commit from a clean checkout, merges and pushes `main` (sections 5 and 10).
 8. A buffer step ends every milestone: no new features, everything unchecked gets checked (section 9).
@@ -21,7 +21,7 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 
 - **Claude and Codex write, the user reviews.** Nothing is merged into `main` until all tests pass and the user has approved the review.
 - **One step, one branch, one review.** The branch is opened before the first edit, so that a plan and its notes never lie uncommitted on `main` or on another step's branch. `main` always builds and passes.
-- **Commit each working stage.** Work that lies uncommitted is lost with the laptop, which has stopped without warning before. In S54 to S59 everything after the plan came in one commit, 2 to 5 hours later. So each stage that works is committed, and a hook pushes the branch at once. A pushed branch is not amended or rebased, as GitHub then refuses the next push. `out/` is not covered: it stays on the laptop.
+- **Commit each working stage.** Work that lies uncommitted is lost with the laptop, which has stopped without warning before. In S54 to S59 everything after the plan came in one commit, 2 to 5 hours later. So each stage that works is committed, and a hook pushes the branch at once. A pushed branch is not amended or rebased, as GitHub then refuses the next push. `out/` is not covered: it stays where it was made, and in the cloud it is lost with the session.
 - **Plan, then build.** Anything that is not a small fix gets a plan, and the user approves it before any code changes. The `executor` builds from the plan file without planning again.
 - **Fresh eyes review.** The `reviewer` gets the plan and the full diff and nothing else: not the conversation, and not what Claude thinks of the change. It cannot edit. Codex, a model of another company, gets the plan and the changed code, because planner, builder and `reviewer` are one model and can share a blind spot.
 - **Try before deciding.** The claim a plan depends on most, and is least sure of, is tried on real data before the plan is approved.
@@ -64,6 +64,8 @@ A bounded change, whose behaviour changes in a known way, has a short process of
 | `.claude/hooks/branch-guard.sh`, `.githooks/pre-commit` and their test `tools/branch-guard-test.sh` | Refuses Claude's edits and ordinary commits on `main`, on `claude/...` and on a detached checkout; trials under `out/` may be edited. It can't tell whether another branch is the right one, and git doesn't ask it about merges, cherry-picks and reverts that run without a conflict. The commit half is switched on once per clone: `git config core.hooksPath .githooks`. Neither half works on a branch cut before the guard was merged until `main` is merged into it, and the edit half needs that in the main folder too, whose copy the app's worktree sessions run | Rarely |
 | `.githooks/post-commit` and its test `tools/post-commit-test.sh` | Pushes the branch to GitHub after every commit, never `main`. A merge without conflicts goes along with the next commit, as git runs no hook for it that pushes. If that fails, it says so and the commit stays. It sets no upstream, or `git branch -d` would delete a branch that is on GitHub but not in `main`. Switched on with `pre-commit`, and like it missing on a branch until `main` is merged into it | Rarely |
 | `~/.claude/tools/heavy.sh`, and `heavy-names.sh` beside it | Runs heavy jobs side by side, whichever session, project or folder starts them, and gives a timing the whole computer to itself. Whoever has to wait is told for what and about how long. The hook uses it too. The second file has the names of this computer's own heavy programs and timings. The script and its test are in `dot-claude/tools/` of the workflow's repository | Rarely; one copy for all projects |
+| `tools/try.sh` and its test `tools/try-test.sh` | Tries a step on the laptop that was built in the cloud: fetches, builds, runs the hand-over's commands, pushes the results, opens the program | Rarely |
+| `tools/cloud-window.sh` | Runs a program that opens windows in the cloud, without a screen or graphics card | Rarely |
 | `out/` (gitignored) | Throwaway scripts, runs, pictures, worktrees and downloaded sources of plans and studies, and the diff given to the reviewer, one folder per step (`out/s12/`, `out/<topic>/`) | Any session; Claude cleans it up at the end of every step |
 
 ## 4. Milestones and steps
@@ -103,8 +105,13 @@ A milestone draft holds: what the user sees today and why it falls short; the mi
 
 The procedure is in the skill `step` (`.claude/skills/step/SKILL.md`): plan, build, look, clean up, review, merge, and what happens when a plan proves wrong, a step doesn't finish or planning pauses. `CLAUDE.md` says which work gets it and what holds for work of every size. The skill `write-docs` says how Codex writes. "do S12" starts a step. The reasons:
 
-- **One session on Opus takes a step from plan to merge.** The **main session** plans, talks to the user, runs the checks and writes the records. The **`executor`** builds. The **`reviewer`** and **Codex** review.
+- **One session on Opus takes a step from plan to hand-over, another from the user's trial to the merge.** In each the **main session** plans, talks to the user, runs the checks and writes the records. The **`executor`** builds. The **`reviewer`** and **Codex** review.
 - **Three sizes of work.** A small fix needs no plan. A bounded change changes the behaviour in a known way, so a plan in the terminal and two reviews are enough. Everything larger, and everything that touches what later work depends on, gets the whole process.
+- **Built in the cloud, finished on the laptop** (the user, 2026-12-28). A cloud session needs nothing of the laptop while it plans and builds. The laptop has what the cloud lacks: the graphics card, Codex, the large worlds and the user's eyes. The branch on GitHub is the hand-over both ways, so nothing else has to be connected. One command, `tools/try.sh`, does what the user would otherwise type, and reads what to run from the plan file, so that it is written once. It is started by hand, as timings need a quiet computer and the user has to be there to look.
+- **The reviews come after the user's trial,** on the laptop: before it the code still changes, and Codex is only there.
+- **Small work can be merged in the cloud,** after the user's approval as everywhere (the user, 2026-12-28): a typo should not wait for the laptop. A step can't, as its review and final build belong to the laptop.
+- **Worlds are made where they are used.** A study can take 45 GB, and GitHub takes no file over 100 MB. The recipe is small, and the same program should make the same world (not yet compared between the two for a long run).
+- **The cloud environment** is called "Landmotun". Its setup script installs the system libraries, `tools/.venv`, the git hooks and, from the workflow's repository, `~/.claude`'s agents, `heavy.sh` and `CLAUDE.md`.
 - **The branch comes first,** also before planning. Until 2026-12-26 it was opened after the plan's approval, and by then the work had been done on whatever branch was open. The written rule alone did not hold, so a script refuses work on `main`, on the app's own branches and on a detached checkout. That work belongs to the branch it is on is still for Claude to see.
 - **The plan must stand on its own,** because the `executor` and the `reviewer` have not seen the conversation.
 - **A fresh subagent checks the plan** before the user sees it. It knows nothing but the plan and the code, like the `executor` later, so it finds the questions that the `executor` could only answer by stopping.
@@ -187,6 +194,9 @@ What the step must not do, even if tempting.
 
 ## Execute notes
 Filled in while the step is built: where reality differed from the plan. A second round of the plan, if one was needed, goes below it, dated, with the user's approval.
+
+## Hand-over
+Only while the step goes between the cloud and the laptop (`step` skill, "Two places").
 ```
 
 ## 8. Checks before the user reviews
@@ -229,7 +239,7 @@ Claude's main session writes the records and the commit message.
   - **Built:** what exists now, and where.
   - **Decided** (user, <date>): the choices made, with the values, and the options that were not chosen.
   - **Measured** / **Found:** numbers and surprises, with the command, script or document they come from.
-  - **Written:** documents changed, branch, who wrote them, how many statements Claude corrected, and Codex's tokens.
+  - **Written:** documents changed, branch, who wrote them (Claude, if Codex didn't run), how many statements Claude corrected, and Codex's tokens.
   - **By eye** (user, <date>): what the user looked at, and what they found.
   - **Checks:** the presets that passed, the programs started (smoke, shading, timings), the rules broken on purpose and whether each was caught, outputs before and after a refactor or `/simplify`; what was run beyond the tests.
   - **Reviews:** `reviewer`, <n> findings, <n> held up, <n> of those only it found. `/code-review <level>`, <n> findings, <n> held up, <n> of those only it found. Codex (<model>, <n> tokens), <n> findings, <n> held up, <n> of those only it found; or why it didn't run. <What was left unfixed.> `/simplify` <ran or skipped, and why>. <Whether the changes made after the review were reviewed again.>
@@ -271,7 +281,7 @@ These are for projects whose results are numerical or visual. Use what fits.
 
 ## 14. Keeping it working
 
-- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/` or a hook, run its own test (`branch-guard-test.sh`, `post-commit-test.sh`, `stop-hook-test.sh`, `codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`, `test_run_hidden.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
+- When the workflow itself changes, change this file, `CLAUDE.md` and the skills together, on a branch of their own (`chore/...`), with the same review. After a change to a script in `tools/` or a hook, run its own test (`branch-guard-test.sh`, `post-commit-test.sh`, `stop-hook-test.sh`, `try-test.sh`, `codex-review-test.sh`, `codex-write-test.sh`, `test_check_docs.py`, `test_run_hidden.py`), as the project's test run doesn't. Write the reason into `PLAN.md`'s decision log or the commit body.
 - Measure the workflow too: the model lines in `HISTORY.md` show whether a change (another model, another split of the work, earlier looks) gave fewer review rounds, fewer plan changes and fewer later fixes. Before a decision such as a plan renewal, fill in the open "Fixes needed after merge" lines and compare the steps since the change with a baseline. Record the decision in `PLAN.md`'s decision log.
 - Look for lost time in the session logs now and then. A slow stop hook can take a large share of a session; running the tests in parallel and building debug at `-O1` can make it many times faster.
 - Keep the stop hook fast. A slow hook makes every stop expensive; speed up the debug build before cutting tests.

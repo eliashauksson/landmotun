@@ -55,7 +55,7 @@ Read this first after a break. Claude updates it at the end of every step. Step 
 
 **The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c was moved forward (the user, 2026-12-26); S49d, better flight mechanics, is drafted and has no place in the order yet.
 
-**How a step runs** is in `CLAUDE.md` and the skills in `.claude/skills/` since 2026-12-25; `development-workflow.md` has the reasons. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it.
+**How a step runs** is in `CLAUDE.md` and the skills in `.claude/skills/` since 2026-12-25, and since 2026-12-28 it is built in the cloud and finished on the laptop (skill `step`, "Two places"); `development-workflow.md` has the reasons. A branch cut before that, such as `plan/ground-near-rivers`, has no stop hook when it is checked out: merge `main` into it before going on with it.
 
 ## Done
 
@@ -224,6 +224,8 @@ The M4d check-up closed the entries of S45 to S47c.
 Moved to `docs/conventions.md` (grouped by area: frozen definitions and routing; stepping, erosion and the ledger; config and snapshots; the app and its thread; rendering; build and tooling). Read the groups the step touches.
 
 ## Next action
+
+**First, on the laptop: review the cloud workflow again, with Codex** (the user, 2026-12-28; `docs/plans/cloud-workflow-plan.md`). It was built, reviewed by Claude alone and merged in a cloud session, which has no Codex. Open a branch from the merge itself, so that later work isn't in the diff: `git switch --no-track -c chore/review-cloud-workflow $(git log --merges --format=%h --grep '^Merge cloud workflow' -1 main)`. Then run `REVIEW_BASE=cd5ecf1 tools/codex-review.sh cloud-workflow docs/plans/cloud-workflow-plan.md` (it reviews the scripts, not the rules in the documents), `/code-review medium` on the diff against `cd5ecf1`, and the `reviewer` with the plan and that diff. The last fixes to `tools/try.sh` and its test have been read by no reviewer. Run `tools/try-test.sh` on the laptop too. After that S49d, whose plan is approved and waits for the user's word (`step/s49d-flight-mechanics`), is the trial of all five stages. The scripts and tables in `out/s49d/` that its build or finish needs go onto its branch first. Then S64:
 
 **Plan S64, the values set again, both on by default** (`IMPLEMENTATION.md`, M4f): one set of values with which M4f's check is met, and new worlds with ground that sinks and a sea that moves. Read first: M4f's rules for all steps and S64's text, `docs/studies/s57-values.md` (how S57 set the values), `docs/studies/s60-sea.md`, `docs/plans/s63a-plan.md` (What was tried, 3: the parts of M4e's check with the marshes), and the model cards `uplift.md`, `sea-level.md` and `stream-power.md` (Marshes). What stands against it so far: with floors that widen twice as fast, M4e's part 2 is 5.15 % on seed 2 (5 asked) and part 1 is 24.5 % on seed 1 (30 to 60 asked). Two things wait on M4f's worlds and are measured again in S65: S47a (braided beds) and M4c (meanders), which needs rivers that merge on plains.
 
