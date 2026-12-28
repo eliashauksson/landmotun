@@ -633,6 +633,34 @@ add_test(NAME "${test}"
         --save "${lm_py_tmp}/floors-long.lmsnap")
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_layered_before)
 
+# One step of the default itself (S64), on fewer cells of its size: every rule it has on at
+# once, while the sea moves (-15 m and falling after 110 kyr). It fails if a later default
+# has one of them off, or if the step no longer holds what the flags ask for.
+set(default_config "${PROJECT_SOURCE_DIR}/configs/default.toml")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_config}")
+write_check_variant(width_m 25600.0 default_width_config "${default_config}")
+write_check_variant(nx 256 default_nx_config "${default_width_config}")
+write_check_variant(ny 256 default_small_config "${default_nx_config}")
+set(default_ran "${lm_py_tmp}/default-110-kyr.lmsnap")
+set(default_after "${lm_py_tmp}/after-default-110-kyr.lmsnap")
+set(test "python: a run of the default to 110 kyr")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${default_small_config}" --years 110000 --save "${default_ran}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_default)
+set(test "python: one step of the default")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${default_small_config}" --from "${default_ran}" --years 1000
+        --save "${default_after}")
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_default FIXTURES_SETUP lm_py_after_default)
+set(test "python: check_step.py on the default")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_step.py"
+        --expect-load --expect-moved-sea --expect-floors --expect-marsh --expect-hard-rock
+        --expect-soft-rock --expect-slides --expect-gravel --expect-lake-fan
+        --expect-handover-creep --expect-sinking-outlet "${default_ran}" "${default_after}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_default;lm_py_after_default")
+
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what
 # `lmcli run --command` refuses. On the variant with the most state to carry: two

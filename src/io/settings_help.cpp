@@ -241,8 +241,8 @@ constexpr std::array table = {
                 "sediment in the walls. Set to 0 to switch floors off.",
                 "Multiply this rate by the area draining through the cell in m² to get the rock "
                 "moved sideways in m² a year per metre of valley. Measured valleys give rates of "
-                "1.2e-10 to 3.4e-10. The default of 3.0e-10 was chosen together with the defaults "
-                "for \"cut rock\" and \"cut sediment\". Floors narrow when rivers cut down fast. "
+                "1.2e-10 to 3.4e-10. The default of 7.0e-10 is higher, because rivers cut down "
+                "faster while the sea falls, and floors narrow when rivers cut down fast. "
                 "With one height per cell, the ground shows floors about two cells wide or wider. "
                 "In 2D you see only this ground. With \"detail between cells\" on, 3D draws even "
                 "narrow floors. The pinned card shows the stored width. Floors need river cells "
@@ -255,8 +255,8 @@ constexpr std::array table = {
                 RealRange{0.0, false, max_floor_rate_per_yr}, processes, "wear hard walls",
                 "How fast a river wears away valley walls of hard rock with little or no "
                 "sediment. Set to 0 to switch floors off.",
-                "The default of 1.2e-10 is the lowest rate found by fitting the formula to "
-                "measured valleys. Both wall rates must be 0 to switch floors off. See \"wear "
+                "The default of 2.8e-10 lies inside the range that measured valleys give, "
+                "1.2e-10 to 3.4e-10. Both wall rates must be 0 to switch floors off. See \"wear "
                 "soft walls\". Counts from the next step."},
     SettingHelp{"valley_floors", "belt_depths", "",
                 RealRange{0.0, true, max_belt_depths}, processes, "widest, in river depths",
