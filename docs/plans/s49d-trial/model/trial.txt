@@ -1,0 +1,65 @@
+
+== 1 point
+no key 60 s:      speed 61.0, height +0, bank -0.0, climb 0.0
+D 0.5 s, then 40 s: bank 32, 45, at the end 45; turned 381 deg, height +0, speed 58.0, climb 0.0
+loop from 50 m/s: round in 8.1 s, top +81 m, end +28 m, slowest 5, most load 4.1 g, most alpha 0, bank at end -0, end speed 31
+loop from 55 m/s: round in 8.4 s, top +96 m, end +44 m, slowest 5, most load 4.3 g, most alpha 0, bank at end -0, end speed 31
+loop from 61 m/s: round in 8.9 s, top +118 m, end +65 m, slowest 5, most load 4.5 g, most alpha 0, bank at end -0, end speed 31
+loop from 68 m/s: round in 9.6 s, top +146 m, end +89 m, slowest 5, most load 4.7 g, most alpha 0, bank at end -0, end speed 31
+loop from 75 m/s: round in 9.3 s, top +176 m, end +113 m, slowest 18, most load 4.8 g, most alpha 0, bank at end -0, end speed 33
+loop from 85 m/s: round in 10.4 s, top +221 m, end +122 m, slowest 30, most load 4.8 g, most alpha 0, bank at end -0, end speed 43
+roll, D held:     4.1 s, height +0 m, climb 0, heading -1, bank 0
+   5 s later:     bank 13, climb 0, speed 58, height +0
+motor off, S held 25 s: slowest 5 m/s, most alpha 0, then bank -0, yaw 0 deg/s; 10 s without keys: height -50, speed 5, bank -0, climb -90
+rudder 2 s:       slip 0 deg, bank -0; 3 s later slip 0.0, bank -0, heading 30
+pilot by keys, 120 s: off by bank 6.9, climb 2.5 deg (rms), 295 presses a minute, height -181
+400 random pilots, 60 s: stalled over 4 s 0, not finite 0, load 0.0 to 4.9 g, speed 5 to 180, nose at most 43 deg/s
+
+== 2 wing
+no key 60 s:      speed 60.9, height -4, bank -0.0, climb 0.2
+D 0.5 s, then 40 s: bank 27, 37, at the end 39; turned 286 deg, height -27, speed 60.8, climb -0.2
+loop from 50 m/s: round in 12.2 s, top +134 m, end +1 m, slowest 12, most load 3.6 g, most alpha 15, bank at end -0, end speed 53
+loop from 55 m/s: round in 11.6 s, top +142 m, end -1 m, slowest 19, most load 3.7 g, most alpha 15, bank at end -0, end speed 56
+loop from 61 m/s: round in 11.4 s, top +155 m, end +4 m, slowest 25, most load 3.7 g, most alpha 15, bank at end -0, end speed 58
+loop from 68 m/s: round in 11.5 s, top +175 m, end +16 m, slowest 30, most load 3.8 g, most alpha 15, bank at end -0, end speed 61
+loop from 75 m/s: round in 11.6 s, top +199 m, end +33 m, slowest 35, most load 3.8 g, most alpha 15, bank at end -0, end speed 63
+loop from 85 m/s: round in 12.0 s, top +240 m, end +63 m, slowest 39, most load 3.8 g, most alpha 15, bank at end -0, end speed 66
+roll, D held:     4.8 s, height -50 m, climb -16, heading 7, bank 2
+   5 s later:     bank 12, climb -16, speed 78, height -150
+motor off, S held 25 s: slowest 8 m/s, most alpha 16, then bank -0, yaw 0 deg/s; 10 s without keys: height -89, speed 49, bank -0, climb -11
+rudder 2 s:       slip -12 deg, bank 0; 3 s later slip -0.0, bank -0, heading 4
+pilot by keys, 120 s: off by bank 6.1, climb 0.8 deg (rms), 249 presses a minute, height -262
+400 random pilots, 60 s: stalled over 4 s 0, not finite 0, load -8.4 to 12.2 g, speed 5 to 182, nose at most 103 deg/s
+
+(with a stall)
+== 2 wing
+no key 60 s:      speed 60.9, height -4, bank -0.0, climb 0.2
+D 0.5 s, then 40 s: bank 27, 37, at the end 39; turned 286 deg, height -27, speed 60.8, climb -0.2
+loop from 50 m/s: NOT ROUND 40.0 s, top +135 m, end +135 m, slowest 14, most load 3.4 g, most alpha 24, bank at end -0, end speed 29
+loop from 55 m/s: round in 13.4 s, top +145 m, end -7 m, slowest 5, most load 3.4 g, most alpha 25, bank at end -0, end speed 50
+loop from 61 m/s: round in 13.0 s, top +164 m, end -6 m, slowest 16, most load 3.7 g, most alpha 24, bank at end -0, end speed 55
+loop from 68 m/s: round in 12.8 s, top +184 m, end +8 m, slowest 24, most load 3.8 g, most alpha 24, bank at end -0, end speed 58
+loop from 75 m/s: round in 12.7 s, top +207 m, end +27 m, slowest 29, most load 3.8 g, most alpha 24, bank at end -0, end speed 60
+loop from 85 m/s: round in 12.8 s, top +245 m, end +60 m, slowest 36, most load 3.8 g, most alpha 24, bank at end -0, end speed 63
+roll, D held:     4.8 s, height -50 m, climb -16, heading 7, bank 2
+   5 s later:     bank 12, climb -16, speed 78, height -150
+motor off, S held 25 s: slowest 3 m/s, most alpha 75, then bank -0, yaw 0 deg/s; 10 s without keys: height -141, speed 54, bank -0, climb -18
+rudder 2 s:       slip -12 deg, bank 0; 3 s later slip -0.0, bank -0, heading 4
+pilot by keys, 120 s: off by bank 5.9, climb 1.5 deg (rms), 247 presses a minute, height -201
+400 random pilots, 60 s: stalled over 4 s 17, not finite 0, load -8.4 to 12.2 g, speed 2 to 182, nose at most 103 deg/s
+
+== 3 full
+no key 60 s:      speed 60.9, height +1, bank -0.0, climb 0.0
+D 0.5 s, then 40 s: bank 13, 24, at the end 24; turned 142 deg, height -115, speed 65.5, climb -3.6
+loop from 50 m/s: NOT ROUND 40.0 s, top +69 m, end -165 m, slowest 17, most load 3.5 g, most alpha 49, bank at end -0, end speed 31
+loop from 55 m/s: NOT ROUND 40.0 s, top +90 m, end -155 m, slowest 13, most load 4.2 g, most alpha 61, bank at end -0, end speed 31
+loop from 61 m/s: NOT ROUND 40.0 s, top +116 m, end -147 m, slowest 8, most load 5.1 g, most alpha 94, bank at end -0, end speed 30
+loop from 68 m/s: round in 14.8 s, top +145 m, end -26 m, slowest 0, most load 6.3 g, most alpha 179, bank at end -0, end speed 47
+loop from 75 m/s: round in 13.8 s, top +166 m, end -8 m, slowest 10, most load 7.6 g, most alpha 29, bank at end -0, end speed 49
+loop from 85 m/s: round in 11.9 s, top +181 m, end +5 m, slowest 21, most load 9.6 g, most alpha 29, bank at end -0, end speed 50
+roll, D held:     5.4 s, height -98 m, climb -33, heading 0, bank 6
+   5 s later:     bank 13, climb -17, speed 89, height -275
+motor off, S held 25 s: slowest 14 m/s, most alpha 69, then bank -0, yaw 0 deg/s; 10 s without keys: height -315, speed 76, bank -0, climb -30
+rudder 2 s:       slip -12 deg, bank 43; 3 s later slip -0.7, bank 43, heading 25
+pilot by keys, 120 s: off by bank 6.7, climb 3.1 deg (rms), 203 presses a minute, height -278
+400 random pilots, 60 s: stalled over 4 s 4, not finite 0, load -19.6 to 27.5 g, speed 9 to 143, nose at most 361 deg/s

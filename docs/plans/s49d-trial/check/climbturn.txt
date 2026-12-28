@@ -1,0 +1,2 @@
+as it is climb, bank 6.582 37.183 -> 6.620 37.183, speed 47.20
+k left out climb, bank 6.545 41.670 -> -5.779 44.062, speed 67.79
