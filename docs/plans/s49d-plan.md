@@ -289,36 +289,75 @@ Spins, wind, flaps, trim, sound, landing, a mouse or joystick, a switch for the 
   So "no coarser than in the trial" is met but for a frame or four and 1 to 3 % of the patches, always by one level. The flights are not the same to the metre: the step is more exact than the trial app's. The user judges it in the air.
 - `level_axes` has today's formulas word for word, and `EyeView` of an orbit camera did not change.
 
+## Round 2: a stick, as flight simulators have it
+
+**Draft, not approved. Nothing of it is built but a throwaway app.** The user after the first flight, 2026-12-28: "it feels a bit off", then: "I want you to look at flight simulators how they handle flying and take those controls." That changes the approved design (decisions 1 and 5), so it is a round of its own. The user flies the three ways below first; the full plan of this round, with its tests, follows from the choice.
+
+### What simulators do
+
+| Program | What a key does | When it is let go | Help |
+|---|---|---|---|
+| FlightGear (`keyboard.xml`, `controls.nas` of fgdata, branch next; read) | Arrows or number pad move elevator and ailerons by 0.05 of their way a press, repeated while held | The control stays where it is; `5` puts all in the middle | Trim on Home and End; rudder with the ailerons by a switch |
+| Microsoft Flight Simulator (an old handbook at flightsimbooks.com, read) | Number pad 8, 2, 4, 6; rudder 0 and Enter | `5` puts ailerons and rudder in the middle | Not stated there |
+| GeoFS (instructions, read) | Arrows tilt and roll | Enter "recenter keyboard control input" | Roll is "mixed with yaw by default" |
+| War Thunder (wiki, axis settings, read) | A key stands for a control's axis | "releasing the corresponding button will immediately return the axis value to neutral", unless set otherwise | An "instructor" trims, so that the plane keeps its path when let go, and keeps it out of stalls (only from a search engine's summary of its old wiki; the page could not be read) |
+| X-Plane (manual, read) | Flying by keys is called "cumbersome and unrealistic" | Not stated | Without a rudder axis it "will attempt to stabilize it for you" |
+
+Common to all: **a key moves a control, the control turns the plane's nose, and the path follows the nose.** Round 1 asks for a load instead, so the path is steered and the nose has to hurry ahead.
+
+**A likely reason for "a bit off":** NASA TM-86795 (Berry, "A Flightpath Overshoot Flying Qualities Metric for the Landing Task", read) compared pilots' ratings with how far the path runs on after the stick is let go: 77 % of the ratings lay within one point of what that alone predicts. "If the aircraft significantly overshoots the flightpath angle that the pilot sees when he releases the controls, it is difficult for him to anticipate the response." It is about landings of large aircraft, so it is a hint, not a proof.
+
+### What was tried
+
+`docs/plans/s49d-trial/stick/`: `trial-app.patch` (on a61b0e7), `compare.cpp` and `compare.sh`, `results.txt`. The same presses, 60 frames a second, from level flight at 61 m/s:
+
+| | 1: round 1 | 2: a stick, with help | 3: a stick, without help |
+|---|---|---|---|
+| `S` for 1 s: the picture's angle when let go, 0.5 s, 2 s and 4 s later | 17.8, 22.0, 18.4, 17.5 | 18.3, 23.7, 23.9, 25.0 | 20.5, 21.7, 19.6, 16.5 |
+| `S` for 0.3 s: highest within a second, after 5 s | 5.7, 2.8 | 5.4, 5.7 | 6.2, 3.6 |
+| `D` for 0.1 s: bank | 7.5 | 1.6 | 1.6 |
+| Turn at about 45 degrees of bank, 40 s without a key: height | -1 m (at 52.5) | 0 m | -555 m |
+| Loop from 61 m/s | 13.3 s | 13.2 s | 17.0 s |
+| 300 random pilots: load | -1.7 to 3.8 g | -1.7 to 4.2 g | -11.9 to 22.0 g |
+| A simulated pilot who holds a climb by keys: off by | 1.4 degrees | 3.8 degrees | 3.5 degrees |
+
+**Way 2, recommended.** A key moves a stick to its end in 0.30 s, and let go it is back in 0.08 s, so that a tap is a small correction. The stick turns the nose, at most 45 degrees a second and 3.8 g. Let go, the nose stops and stays, and the path comes up to it and is kept. The help is that of War Thunder's instructor: rudder in turns, height kept in turns up to 60 degrees of bank, no stall without `S`. The picture looks along the nose, not along the path, so it answers at once.
+
+**Way 3** is the plain simulator: a Cessna 172's pitching moments (FlightGear/UIUC `linear.html`) and no help. Let go, the nose goes back to the angle that it is trimmed for. In a turn `S` has to be tapped all the time.
+
+**Against way 2:** the simulated pilot, whose habits were set for round 1, holds a climb less exactly with it. That is why the user flies it before it is planned.
+
+### What stays of round 1, and what would change
+
+- Stays: lift, drag, weight, thrust and the stall's lift, the step, no spin, the keys (`W`, `A`, `S`, `D`, `Q`, `E`, arrows for the motor), the reserve ahead, the free camera, the app's part, decisions 2, 3 and 4.
+- Changes: THE KEYS, THE EYE IN FLIGHT and the state of `Flight` (the stick, and how fast the nose turns). Decision 1: the keys turn the nose and no longer ask for a load. Decision 5 stays with way 2 and falls with way 3.
+- Tests 3 to 12, 15, 16 and 16b of round 1 get new expected values, from a second version in Python as before.
+
+### Open
+
+- Which way, and what still feels off in it.
+- The simulators' own keys (arrows to fly, Page Up and Page Down for the motor): only if the user wants them.
+
 ## Hand-over
 
-**Round 1, first time.** The plane flies loops and rolls, has a rudder and stalls, the picture tilts with it, and the ground's tiles are made for the view 1.5 s ahead. `--frame-times` does not know loops yet (step 5), and the texts of the app are simple ones that Codex replaces at the finish.
+**Round 2, a trial to fly before it is planned.** The program of the branch is that of round 1. The block below makes a throwaway app beside it, in `out/s49d/stick-app/`, with three ways of steering to switch between in the air. The first time it is built in full, which takes a few minutes and 200 MB; after that it opens at once.
 
-The commands below run the two window checks on the real graphics card, unseen. They take some minutes, need no space and make no world.
-
-```bash run
-check() {
-    local name=$1
-    shift
-    if ~/.claude/tools/heavy.sh python3 tools/python/run_hidden.py build/release/bin/landmotun "$@" >"$RESULTS/$name.log" 2>&1; then
-        echo "$name: OK"
-    else
-        echo "$name: FAILED, exit $?"
-    fi
-}
-check smoke --smoke
-check shading --check-shading
+```bash open
+app=$(realpath out)/s49d/stick-app
+patch=$PWD/docs/plans/s49d-trial/stick/trial-app.patch
+[ -e "$app" ] || git worktree add -q --detach "$app" a61b0e7
+[ -e "$app/out" ] || ln -s "$(realpath out)" "$app/out"
+cd "$app"
+if git diff --quiet; then git apply "$patch"; fi
+build="cmake --preset release && cmake --build --preset release --target landmotun"
+if [ -x ~/.claude/tools/heavy.sh ]; then ~/.claude/tools/heavy.sh bash -c "$build"; else bash -c "$build"; fi
+exec build/release/bin/landmotun
 ```
 
-**What to try.** The new map at the start works, but a saved world shows more: the page of worlds has those of `out/worlds/`. Then **Fly** or `F` and a click on the land.
+**What to try.** **Fly** or `F` and a click on the land. The keys are the same in all three ways; `1`, `2` and `3` switch between them in flight, and the line at the bottom says which one is on. It starts with 2.
 
-1. **A loop:** hold the up arrow until the motor is at 100 %, then hold `S`. It comes round in about 13 s. Is the ground sharp when it comes back into the picture, and does the picture stutter?
-2. **A roll:** hold `D` for about 5 s.
-3. **Upside down:** let go of `D` half way round.
-4. **A steep turn:** `D` for about a second, then no key. Beyond about 60 degrees the nose drops. Roll back with `A`: the plane now keeps the climb it has and does not pull itself up. That is new since the trial app.
-5. **A stall:** the down arrow to 0 %, then hold `S`. The line says "stalled: let go of S"; let go and it flies again.
-6. **The rudder:** `Q` and `E`. The nose goes back when the key is let go.
-7. **After `S` or `W`** the nose swings on by up to 3 degrees and comes back within 5 s. Does it bother?
-8. **The tilting picture:** comfortable for some minutes?
-9. If there is time, a loop on a map with 4096 x 4096 cells, where the trial had its slowest frames.
+1. In each way: tap `S` shortly, then hold it for a second and let go. Does the nose stay where you leave it?
+2. In each way: tap `D`, then a turn at about 45 degrees without a key. In way 3 the plane sinks unless you tap `S`.
+3. A loop, and a flight low along a valley.
+4. In way 2: is the stick too slow or too quick, and is it comfortable that the picture follows the nose?
 
-**Open:** the numbers of the feel stand together at the top of `src/core/flight.hpp`, and what this flight changes comes into round 2 (step 6), with step 5. Not measured here: frame times.
