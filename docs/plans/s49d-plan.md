@@ -293,7 +293,7 @@ Spins, wind, flaps, trim, sound, landing, a mouse or joystick, a switch for the 
 
 ## Round 2: a stick, as flight simulators have it
 
-**Draft, not approved.**
+**Approved by the user, 2026-12-28.**
 
 Planned by: Claude Opus 5.6, 2026-12-28
 Estimated time: building about 45 minutes, checks in the cloud about 30 (round 1: 66 and 15); the user's flight not counted; the finish on the laptop about 2 hours as planned at the top
