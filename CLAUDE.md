@@ -2,7 +2,7 @@
 
 Before starting, read `STATUS.md` (Current step, Not yet checked, Known limits, Open questions) and the groups of `docs/conventions.md` the work touches. `HISTORY.md` has the past steps, `development-workflow.md` the reasons; read only the section that a skill sends you to.
 
-**"What's the next step?"** needs no skill. Read `STATUS.md` (Current step, Next action) and `git log`, fetch and list the branches not merged into `main`, and say where the next step stands: to be planned, ready to build, to be tried or to be finished.
+**"What's the next step?"** needs no skill. Read `STATUS.md` (Current step, Next action) and `git log`, fetch and list the branches not merged into `main` and the worktrees, and say where the next step stands: to be planned, ready to build, to be tried or to be finished.
 
 ## Which way a piece of work goes
 
@@ -21,31 +21,31 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 
 **Work of every size**
 
-- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, in a worktree beside another session's unsaved work. Delete merged branches, on GitHub too.
+- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, beside another session's unsaved work in a worktree. Delete merged branches, on GitHub too.
 - If a small fix turns out bigger, stop and plan. Otherwise run the stop hook, and checks 7 and 8 of `.claude/skills/step/checks.md` if they apply.
 - **Commit each working stage:** the approved plan, the `executor`'s report, the user's look, review fixes, any pause. `post-commit` pushes the branch: don't amend or rebase it, merge `main` in.
 - Commit messages: a subject (what changed, or "unfinished"), short bullets, attribution lines.
-- Two approvals: the plan, before any code changes, and the finished work, before the merge. The second covers records, merge (`git merge --no-ff`) and pushing `main`. Branch commits and pushes need none.
+- Two approvals: the plan, before any code changes, and the finished work, before the merge. The second covers records, merge (`git merge --no-ff`) and pushing `main`. Don't ask again. Branch commits and pushes need none.
 
 ## Two places
 
-**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, then reviewed and merged there ("finish sNN").** Details: skill `step`. Other work: either place.
+**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, then reviewed and merged there ("finish sNN").** Other work: either place.
 
 - The cloud pushes the work's branch, `step/...` included, never `main`.
-- One place works at a time. Fetch and merge the branch before you start.
-- Worlds and `out/` never travel: the laptop makes the worlds from pushed configs and scripts.
+- One place works at a time: fetch the branch first.
+- Worlds and `out/` never travel: the laptop makes them from pushed scripts.
 
 ## Every session
 
 - **One question at a time,** in each message or AskUserQuestion call, with your recommendation.
-- **Models.** Claude runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision, and let the user decide. Don't change the model in a session.
+- **Models.** Claude runs on Opus 5.6. Suggest Fable only for vague, open-ended planning or a second opinion on a major architecture decision, also when asked for the next step; say why, and let the user decide. Don't change the model in a session.
 - Don't pass a model or effort when starting the `executor` or `reviewer`; their files set both.
 - **Build only what is asked:** no options or extension points for later, and no abstraction without a second user now. Out-of-scope findings go into `STATUS.md` Open questions, not the code.
 - **Tests come with every code change** and prove what it does: unit tests in the project's framework, or check scripts that the test run starts. Each new test is seen to fail once: break the rule it checks on purpose, run it, restore the code. The report names each rule and whether it was caught; a test that misses its broken rule is strengthened.
 - **You write** plans, records, conventions, model cards, commit messages, the workflow's files, prompts, model inputs, comments, docstrings and isolated version, date or count updates. Codex writes the texts for readers.
 - **Reports.** Start with the result and what it means for the user, then what they need to decide. Use plain, full sentences, explain terms and step numbers the first time, and leave side details to the records. Show a chart where figures are compared or change over time, a table for exact values.
 - **Time.** Give a rough time, based on similar steps, with every plan (building and checks separately), trial and long run. Say when it takes much longer, and the actual time at the end.
-- **Slow commands,** for the `executor` too: drop none. Run independent ones together, except timings, and make checking or measuring scripts finish in about a minute, unless accuracy needs longer.
+- **Slow commands:** drop none. Run independent ones together, except timings, and make checking or measuring scripts finish in about a minute, unless accuracy needs longer.
 
 ## Without Codex
 

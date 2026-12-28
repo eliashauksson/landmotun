@@ -10,7 +10,9 @@
 # blocks two are run, each with bash from the top of the checkout, stopping at the first
 # command that fails:
 #   ```bash run     large worlds, studies, timings. What it writes to $RESULTS is
-#                   pushed; its output is too, as run.log. Worlds go to out/.
+#                   pushed; its output is too, as run.log. Worlds go to out/. Heavy
+#                   jobs and timings are started with heavy.sh there, as this script
+#                   does so only for the build.
 #   ```bash open    opens the program. Without this block: the app as it starts.
 # A branch without a plan, or a plan without the section, is only built and opened.
 #
@@ -50,7 +52,7 @@ if [[ $1 =~ ^[sS][0-9]+[a-z]*$ ]]; then
 else
     branch=$1
     step=${branch##*/}
-    [[ $branch =~ ^step/([sS][0-9]+[a-z]*)(-|$) ]] && step=${BASH_REMATCH[1],,}
+    [[ $branch =~ (^|[/-])([sS][0-9]+[a-z]*)(-|$) ]] && step=${BASH_REMATCH[2],,}
     git show-ref -q --verify "refs/remotes/origin/$branch" || die "there is no branch $branch on GitHub."
 fi
 [ "$branch" != main ] || die "main is not tried here."
@@ -64,6 +66,7 @@ cd "$folder" || exit 1
 [ -z "$(git status --porcelain | grep -vE '^\?\? (out|tools/\.venv)$')" ] ||
     die "$folder has work that is not committed. Look at it first: git -C $folder status"
 git switch -q --detach || exit 1
+trap 'git -C "$folder" switch -q --detach' EXIT   # a branch that stays open here is closed to sessions
 if git show-ref -q --verify "refs/heads/$branch"; then
     git switch -q "$branch" || die "$branch is open in another folder. Close the work there first."
     git merge -q --ff-only "origin/$branch" ||
@@ -71,7 +74,6 @@ if git show-ref -q --verify "refs/heads/$branch"; then
 else
     git switch -q --no-track -c "$branch" "origin/$branch" || exit 1
 fi
-trap 'git -C "$folder" switch -q --detach' EXIT
 mkdir -p "$main/out"
 [ -e out ] || ln -s "$main/out" out
 [ -e tools/.venv ] || [ ! -d "$main/tools/.venv" ] || ln -s "$main/tools/.venv" tools/.venv
@@ -98,15 +100,22 @@ block() {   # the code block of the hand-over with this name, without its fences
 
 status=0
 commands=$(block run)
+[ -n "$commands" ] || echo "try: $plan asks for nothing to be run."
 if [ -n "$commands" ]; then
     export RESULTS=$main/out/$step/results
     rm -rf "$RESULTS" && mkdir -p "$RESULTS" || exit 1
     echo "try: runs the hand-over's commands:"
     printf '%s\n' "$commands" | sed 's/^/    /'
     tested=$(git rev-parse --short HEAD)
-    { echo "On $tested, $(date '+%F %H:%M')"; bash -euo pipefail -c "$commands" 2>&1; echo "Exit status: $?"; } |
-        sed -u "s|$HOME|~|g" | tee "$RESULTS/run.log"
-    [ "$(tail -n 1 "$RESULTS/run.log")" = "Exit status: 0" ] || status=1
+    log=$RESULTS/run.log
+    echo "On $tested, $(date '+%F %H:%M')" >"$log"
+    bash -euo pipefail -c "$commands" 2>&1 | sed -u "s|$HOME|~|g" | tee -a "$log"
+    status=${PIPESTATUS[0]}
+    printf '\nExit status: %s\n' "$status" >>"$log"
+    if [ "$(stat -c %s "$log")" -gt 1048576 ]; then   # its end says most
+        mv "$log" "$RESULTS/run-full.log"
+        { head -n 1 "$RESULTS/run-full.log"; echo "(only the end)"; tail -c 500000 "$RESULTS/run-full.log"; } >"$log"
+    fi
     pushed=docs/plans/$step-results
     rm -rf "$pushed"
     while IFS= read -r -d '' file; do

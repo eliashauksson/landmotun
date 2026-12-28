@@ -105,7 +105,7 @@ A milestone draft holds: what the user sees today and why it falls short; the mi
 
 The procedure is in the skill `step` (`.claude/skills/step/SKILL.md`): plan, build, look, clean up, review, merge, and what happens when a plan proves wrong, a step doesn't finish or planning pauses. `CLAUDE.md` says which work gets it and what holds for work of every size. The skill `write-docs` says how Codex writes. "do S12" starts a step. The reasons:
 
-- **One session on Opus takes a step from plan to merge.** The **main session** plans, talks to the user, runs the checks and writes the records. The **`executor`** builds. The **`reviewer`** and **Codex** review.
+- **One session on Opus takes a step from plan to hand-over, another from the user's trial to the merge.** In each the **main session** plans, talks to the user, runs the checks and writes the records. The **`executor`** builds. The **`reviewer`** and **Codex** review.
 - **Three sizes of work.** A small fix needs no plan. A bounded change changes the behaviour in a known way, so a plan in the terminal and two reviews are enough. Everything larger, and everything that touches what later work depends on, gets the whole process.
 - **Built in the cloud, finished on the laptop** (the user, 2026-12-28). A cloud session needs nothing of the laptop while it plans and builds. The laptop has what the cloud lacks: the graphics card, Codex, the large worlds and the user's eyes. The branch on GitHub is the hand-over both ways, so nothing else has to be connected. One command, `tools/try.sh`, does what the user would otherwise type, and reads what to run from the plan file, so that it is written once. It is started by hand, as timings need a quiet computer and the user has to be there to look.
 - **The reviews come after the user's trial,** on the laptop: before it the code still changes, and Codex is only there.
@@ -238,7 +238,7 @@ Claude's main session writes the records and the commit message.
   - **Built:** what exists now, and where.
   - **Decided** (user, <date>): the choices made, with the values, and the options that were not chosen.
   - **Measured** / **Found:** numbers and surprises, with the command, script or document they come from.
-  - **Written:** documents changed, branch, who wrote them, how many statements Claude corrected, and Codex's tokens.
+  - **Written:** documents changed, branch, who wrote them (Claude, if Codex didn't run), how many statements Claude corrected, and Codex's tokens.
   - **By eye** (user, <date>): what the user looked at, and what they found.
   - **Checks:** the presets that passed, the programs started (smoke, shading, timings), the rules broken on purpose and whether each was caught, outputs before and after a refactor or `/simplify`; what was run beyond the tests.
   - **Reviews:** `reviewer`, <n> findings, <n> held up, <n> of those only it found. `/code-review <level>`, <n> findings, <n> held up, <n> of those only it found. Codex (<model>, <n> tokens), <n> findings, <n> held up, <n> of those only it found; or why it didn't run. <What was left unfixed.> `/simplify` <ran or skipped, and why>. <Whether the changes made after the review were reviewed again.>

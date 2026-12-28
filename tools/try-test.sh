@@ -133,8 +133,27 @@ git -C "$root/laptop" switch -q main
 echo more >"$root/cloud/more" && cloud_commit "S7 goes on"
 check "commits on both sides are left to a session" not try s7
 check "and it says so" says "GitHub lacks"
+check "which can then take the branch" not git -C "$tree" symbolic-ref -q HEAD
 check "main is refused" not try main
 check "by name" says "main is not tried"
+
+# --- The hand-over under another branch name, and its log --------------------------------
+cloud switch -q --no-track -c claude/s8-abc origin/main
+plan s8 <<'P'
+## Hand-over
+```bash run
+head -c 1500000 /dev/zero | tr '\0' 'x' | fold -w 99
+printf "no newline at the end"
+```
+```bash open
+echo s8 >"$HOME/opened"
+```
+P
+cloud_commit "S8 built"
+check "the step's number is found in any name" try claude/s8-abc
+check "a log without a last newline is no failure" grep -qx s8 "$HOME/opened"
+check "the end of a long log is pushed" origin_has claude/s8-abc:docs/plans/s8-results/run.log "no newline at the end"
+check "but not all of it" origin_lacks claude/s8-abc:docs/plans/s8-results/run-full.log
 
 # --- A branch without a plan --------------------------------------------------------
 cloud switch -q --no-track -c other origin/main
@@ -144,6 +163,7 @@ chmod +x "$root/cloud/build/release/bin/landmotun"
 cloud add -f build/release/bin/landmotun && cloud commit -qm app && cloud push -q origin HEAD
 before=$(git -C "$root/origin.git" rev-parse other)
 check "any branch by its name" try other
+check "says that nothing is run" says "asks for nothing"
 check "opens the app" [ -e "$HOME/app" ]
 check "and pushes nothing" [ "$(git -C "$root/origin.git" rev-parse other)" = "$before" ]
 

@@ -18,7 +18,7 @@ You are the main session: you plan, talk to the user, run the checks and write t
 
 **`.claude/skills/step/checks.md`** has the checks before the user reviews, their order and the form of the summary. Read it when the `executor` is done, before you clean up, and again if the conversation was compacted since.
 
-Go on where the step stands: an approved plan starts at "Build", finished code at "Look, clean up, review".
+Go on where the step stands: an approved plan starts at "Build", finished code at "Look, clean up, review", but in the cloud at the hand-over ("Two places").
 
 ## Two places
 
@@ -27,11 +27,11 @@ A step is planned, built and changed in a cloud session and finished on the user
 1. **Cloud: "do sNN".** "Plan" and "Build" below. When the `executor`'s work is committed, run what the cloud can: check 1 with all presets, checks 2, 3 and 6, and the window checks. Then write **the hand-over** and stop. No reviews and no documents yet.
 2. **Laptop: the user runs `tools/try.sh sNN`** and tries the program. The script pushes its results to `docs/plans/sNN-results/`.
 3. **Cloud: the user says what they found.** Fetch and merge the branch, read the results, make the changes, test, renew the hand-over, push. Again from 2 until the user is satisfied. A change of the design goes back to the plan.
-4. **Laptop: "finish sNN".** A fresh session switches to the branch and goes on at "Look, clean up, review", point 2, with everything that is left: `/simplify`, the reviews, documents, timings, clean-up. If a fix changes what the user has tried, they try it again (`tools/try.sh` or the program itself). Then "The user reviews" and "Merge".
+4. **Laptop: "finish sNN".** A fresh session switches to the branch and goes on at "Look, clean up, review", point 2, with everything that is left: `/simplify`, the reviews, documents, timings, clean-up. If a fix changes what the user has tried, they try it again, in the program that this session has built (`tools/try.sh` can't take a branch that a session has open). Then "The user reviews" and "Merge".
 
 **The hand-over** is the section "## Hand-over" of the plan file, after "Execute notes", renewed each time. It says what changed since the last time, what to look at and what is still open, for a session that knows nothing else. `tools/try.sh` runs two of its code blocks, whose first lines are ` ```bash run ` and ` ```bash open ` without the spaces around:
 
-- `run`: large worlds, studies and timings, and what the cloud could not measure. A command that makes a world skips it if it is there and its config and the program's version are the same. Small results go to `$RESULTS`, worlds to `out/sNN/`.
+- `run`: large worlds, studies and timings, and what the cloud could not measure. A command that makes a world skips it if it is there and its config and the program's version are the same. Small results go to `$RESULTS`, worlds to `out/sNN/`. Heavy jobs start with `~/.claude/tools/heavy.sh`, timings with its `--timing`, as `tools/try.sh` does so only for the build.
 - `open`: the program at the place to look at. Without it the app opens as it starts.
 
 Say how long the run takes and how much space it needs. A study that decides how the step goes on (a trial for the plan, values to choose) is handed over in the same way, before the approval if the plan needs it.
