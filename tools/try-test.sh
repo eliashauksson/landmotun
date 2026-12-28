@@ -38,7 +38,7 @@ mkdir -p "$root/cloud/tools" "$root/cloud/.claude"
 cp -r "$source_dir/.githooks" "$root/cloud/"
 cp -r "$source_dir/.claude/hooks" "$root/cloud/.claude/"
 cp "$source_dir/tools/try.sh" "$root/cloud/tools/"
-printf 'build/\nout/\n.claude/worktrees/\ntools/.venv\n' >"$root/cloud/.gitignore"
+printf 'build/\nout/\n.claude/worktrees/\ntools/.venv\npictures/\n' >"$root/cloud/.gitignore"
 cloud_commit first
 git clone -q "$root/origin.git" "$root/laptop"
 git -C "$root/laptop" config core.hooksPath .githooks
@@ -55,12 +55,17 @@ echo wrong block >"$RESULTS/wrong"
 ```
 
 ## Hand-over
-Look at the hills.
+Look at the hills. The table should begin with:
+
+```
+## Ponds
+```
 
 ```bash run
 cat out/world
 echo "table for $HOME/x" | tee "$RESULTS/table.txt"
 mkdir "$RESULTS/sub" && echo deep >"$RESULTS/sub/deep.txt"
+mkdir "$RESULTS/pictures" && echo hills >"$RESULTS/pictures/hills.svg"
 head -c 1048577 /dev/zero >"$RESULTS/large.bin"
 echo new >out/new-world
 ```
@@ -76,6 +81,7 @@ check "a step is found by its number" try s7
 check "built, then opened by the hand-over's command" grep -qx "opened 2" "$HOME/opened"
 check "the results are pushed" origin_has step/s7-flight:docs/plans/s7-results/table.txt "table for"
 check "in folders too" origin_has step/s7-flight:docs/plans/s7-results/sub/deep.txt deep
+check "in a folder whose name git ignores too" origin_has step/s7-flight:docs/plans/s7-results/pictures/hills.svg hills
 check "the log with the older world's content" origin_has step/s7-flight:docs/plans/s7-results/run.log old
 check "without the home folder" not origin_has step/s7-flight:docs/plans/s7-results/run.log "$HOME"
 check "no block of another section" origin_lacks step/s7-flight:docs/plans/s7-results/wrong

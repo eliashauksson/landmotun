@@ -93,10 +93,11 @@ plan=docs/plans/$step-plan.md
 block() {   # the code block of the hand-over with this name, without its fences
     [ -f "$plan" ] || return 0
     awk -v fence="\`\`\`bash $1" '
-        inside && /^```/ { exit }
-        inside           { print; next }
-        /^## /           { section = ($0 == "## Hand-over") }
-        section && $0 == fence { inside = 1 }' "$plan"
+        code && /^```+[ \t]*$/ { if (inside) exit; code = 0; next }
+        inside                 { print; next }
+        code                   { next }   # a "## " in another block is no heading
+        /^```/                 { code = 1; inside = section && $0 == fence }
+        /^## /                 { section = ($0 == "## Hand-over") }' "$plan"
 }
 
 status=0
@@ -126,7 +127,7 @@ if [ -n "$commands" ]; then
             install -D -m 644 "$RESULTS/$file" "$pushed/$file" || exit 1
         fi
     done < <(cd "$RESULTS" && find . -type f -printf '%P\0')
-    git add -A -- "$pushed" || exit 1
+    git add -A -f -- "$pushed" || exit 1   # -f: git ignores folders named pictures/ or out/ here too
     if ! git commit -q -m "${step^^}: results from the user's computer, for $tested"; then
         git reset -q --hard   # or the next try would find work that is not committed
         die "the results could not be committed. They are in out/$step/results."
