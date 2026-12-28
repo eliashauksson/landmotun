@@ -17,6 +17,7 @@ What to weigh before approving:
 - **In soft rock the valley floors widen twice as fast as in any measured valley.** The soft rate becomes 7.0e-10 a year; fits to real valleys give 1.2e-10 to 3.4e-10. The hard rate, 2.8e-10, stays inside. @TOPSHORT@
 - **Part 2, straight rivers, lies at its limit of 5 % on seeds 2 and 3:** 4.5 to 5.4 % and 3.9 to 5.1 % in worlds that differ by a hair (What was tried, 2), so the pass of the exact values is partly chance.
 - **A step takes longer on the largest map:** 12 % at 4096² by S62's measurement, more than the tenth from which M4f's rules ask you. S64 measures it again with the final values.
+- **A new map can take minutes in the worst case.** The smoothing under the sinking costs more the smaller the cells. With 4096² cells it adds about 10 s on the default 51.2 km (S61, laptop) and 4 s on 102.4 km, but on 10 km a new map took 177 s instead of 15 s here (a cloud machine with four cores, busy with other runs). The app stays usable meanwhile; only quitting waits.
 
 ## The values
 
@@ -125,7 +126,7 @@ The cloud does 1 to 7, the laptop the rest.
 
 ## The look
 
-After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the hand-over's `run` block or in the cloud with `tools/cloud-window.sh`: the default map (seed 1, 512², 500 kyr) with today's and with the new values, in 2D and 3D, at the same places and scale; the new one at the lowest sea too (480 kyr); a valley floor close up, as that is what the faster rates change; and table 1 as a small chart. The question: is this the new default? Then the user plays a new map in the app through one fall and rise.
+After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the hand-over's `run` block (`docs/plans/s64-trial/look.sh`, no changed program needed): the default map (seed 1, 512², 500 kyr) with today's and with the new values at the same places and scale, the new one also at the lowest sea (480 kyr), and a valley floor close up, all from `lmcli detail` (2D, shaded and coloured, with finer ground); and table 1 as a small chart. The app can't save such pictures by itself, so 3D is looked at in the app: the `open` block starts it, and the user loads the two worlds under Files. The question: is this the new default? Then the user plays a new map through one fall and rise.
 
 ## Numerics
 
@@ -136,18 +137,19 @@ After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the han
 ## Tests
 
 1. **`test_config.cpp`** holds the five new values. Expected values: this plan. Seen to fail before step 1 is done.
-2. **New in `ctest`: one step of the default itself against `check_step.py`.** From `configs/default.toml`, read at configure time as `check-64.toml` is, with `width_m = 25600.0` and `nx = ny = 256` (100 m cells): a run of 40 000 years, one step of 1000 yr from it, then `check_step.py` with `--expect-load --expect-moved-sea --expect-floors --expect-marsh --expect-hard-rock --expect-soft-rock --expect-slides`. Expected: bit for bit equal, by the second definition; all seven were met in the trial. It takes about 8 s in release. If it takes more than a minute in debug, the run is shortened and the `--expect` flags say whether it still sees everything. Until now no case has everything of the default at once with a sea that moves. Broken on purpose, each caught by this case: the level at the start of a step instead of its end (`world.time_s + dt_s` in `sim/evolution.cpp:138`), and the default with `fall_m = 0.0` (`--expect-moved-sea` fails; seen in the trial). Changing a value in the config between the run and the step breaks nothing, as `check_step.py` reads the values of the step from the snapshot (tried).
+2. **New in `ctest`: one step of the default itself against `check_step.py`.** From `configs/default.toml`, read at configure time as `check-64.toml` is, with `width_m = 25600.0` and `nx = ny = 256` (100 m cells): a run of 110 000 years, one step of 1000 yr from it, then `check_step.py` with `--expect-load --expect-moved-sea --expect-floors --expect-marsh --expect-hard-rock --expect-soft-rock --expect-slides --expect-gravel --expect-lake-fan --expect-handover-creep --expect-sinking-outlet`. Expected: bit for bit equal, by the second definition. Seen in the trial (release, about 9 s; about 50 s in `debug`, scaled from 5 steps), and there the step has @T2@. The tests are written out (`add_test`), as `add_step_check_from` calls every case "check-64" and `add_check_run` runs 20 000 years; their names say "the default".
+   What it is for: no case has all rules of the default at once while the sea moves, and a later change of the default is checked by itself. The flags guard that: broken on purpose, each caught by its flag, by a default with `fall_m = 0.0`, with `gravel_scale_m = 0.0` and with `sinking_share = 0.0` (the first seen in the trial). One break of a rule: marshes that take the sea at 0 m instead of the step's level (`sim/marshes.cpp`), in the C++ alone. Changing a value in the config between the run and the step breaks nothing, as `check_step.py` reads the step's values from the snapshot (tried).
 3. **`test_process_settings.cpp`**: the rates that come back from the default. Broken by leaving the old ones.
 4. **Must not change:** the pinned hashes, every case of `check_step.py` on `check-64`, the ledger tests, `check_studies.py`.
 
 ## Done when
 
 1. `debug`, `release` and `tsan` pass in full; `--smoke` and `--check-shading` pass in the cloud and on the laptop with the new default.
-2. The new default gives the trial's worlds: `study_sea.py` prints "pass" for every part of the check, with the row "**new**" of table 1.
-3. `study_values.py --stage s64`: what misses AF2's targets is only what may give way. Anything else goes to the user before the documents are written.
+2. The new default gives the trial's worlds: `study_sea.py` prints the row "**new**" of table 1, with its verdicts.
+3. `study_values.py --stage s64`: at 200 and 100 m, what misses AF2's targets is only what may give way. Target (a) at 50 m has no real land beside it and is reported (@LAND50@). Anything else goes to the user before the documents are written.
 4. The ledger closes in every run, the one to 2 Myr too, and the sea there stays within 80 to 120 % of that at 97 kyr.
 5. The user has looked and has chosen the set.
-6. The times are measured, and the user has accepted a step that is more than a tenth longer.
+6. The times are measured, and the user has accepted a step that is more than a tenth longer and the longest wait for a new map.
 
 ## Risks
 
