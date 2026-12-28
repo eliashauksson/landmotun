@@ -9,6 +9,8 @@ Load the `step` skill too: a buffer step runs as that says, with a plan the user
 
 A buffer step ends every milestone. It reviews what was built and adds no features.
 
+The entries that the user tries, and those that need the graphics card or a large world, go into the hand-over of the `step` skill, "Two places".
+
 ## Planning
 
 Do what is done by reading, and sort the Not-yet-checked entries of `STATUS.md` into those the user must try and those you check.

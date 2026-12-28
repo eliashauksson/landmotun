@@ -20,11 +20,31 @@ You are the main session: you plan, talk to the user, run the checks and write t
 
 Go on where the step stands: an approved plan starts at "Build", finished code at "Look, clean up, review".
 
+## Two places
+
+A step is planned, built and changed in a cloud session and finished on the user's computer, where the graphics card, Codex, `out/` and the large worlds are. `CLAUDE.md` says how to tell where you are. If the user starts a step on their computer, it can run there from start to end, without hand-overs.
+
+1. **Cloud: "do sNN".** "Plan" and "Build" below. When the `executor`'s work is committed, run what the cloud can: check 1 with all presets, checks 2, 3 and 6, and the window checks. Then write **the hand-over** and stop. No reviews and no documents yet.
+2. **Laptop: the user runs `tools/try.sh sNN`** and tries the program. The script pushes its results to `docs/plans/sNN-results/`.
+3. **Cloud: the user says what they found.** Fetch and merge the branch, read the results, make the changes, test, renew the hand-over, push. Again from 2 until the user is satisfied. A change of the design goes back to the plan.
+4. **Laptop: "finish sNN".** A fresh session switches to the branch and goes on at "Look, clean up, review", point 2, with everything that is left: `/simplify`, the reviews, documents, timings, clean-up. If a fix changes what the user has tried, they try it again (`tools/try.sh` or the program itself). Then "The user reviews" and "Merge".
+
+**The hand-over** is the section "## Hand-over" of the plan file, after "Execute notes", renewed each time. It says what changed since the last time, what to look at and what is still open, for a session that knows nothing else. `tools/try.sh` runs two of its code blocks, whose first lines are ` ```bash run ` and ` ```bash open ` without the spaces around:
+
+- `run`: large worlds, studies and timings, and what the cloud could not measure. A command that makes a world skips it if it is there and its config and the program's version are the same. Small results go to `$RESULTS`, worlds to `out/sNN/`.
+- `open`: the program at the place to look at. Without it the app opens as it starts.
+
+Say how long the run takes and how much space it needs. A study that decides how the step goes on (a trial for the plan, values to choose) is handed over in the same way, before the approval if the plan needs it.
+
+**What only one place has must be on the branch before the other needs it:** scripts, configs, expected values and the figures that a decision rests on. Not in git: worlds, builds, downloaded data.
+
+**At the finish** delete `docs/plans/sNN-results/` once its figures are in the study, the plan or the record, and with it the "Hand-over" section.
+
 ## Plan
 
 1. Open the branch `step/sNN-name` from an up-to-date `main` before anything else (`CLAUDE.md`, "Branch first"): `git fetch origin && git switch --no-track -c step/sNN-name origin/main`, or `git switch --no-track -c step/sNN-name main` if the local `main` has commits that `origin/main` lacks (`git log origin/main..main`). Then read `STATUS.md`, the step in `IMPLEMENTATION.md`, the groups of `docs/conventions.md` it touches and the code it changes. Your first message names the conventions it touches: frozen definitions, rules that exist twice, config keys, file format versions, second definitions. The plan lists them too.
 2. Put the step's "Decide at the start" choices to the user, each with your recommendation.
-3. Try the claim the plan depends on most, and is least sure of, with a throwaway script or program on real data, in `out/sNN/`. It is measured on what the user will see (the real map, the real view), not on a toy. The plan gives the result under Approach, "What was tried". If the trial needs a changed program, build it in a worktree of its own (`git worktree add --detach out/sNN/wt HEAD`) and keep the change as a patch (`out/sNN/<name>.patch`). Remove the worktree afterwards.
+3. Try the claim the plan depends on most, and is least sure of, with a throwaway script or program on real data, in `out/sNN/`. It is measured on what the user will see (the real map, the real view), not on a toy. The plan gives the result under Approach, "What was tried". A trial that needs large worlds or the graphics card is handed over ("Two places"). If the trial needs a changed program, build it in a worktree of its own (`git worktree add --detach out/sNN/wt HEAD`) and keep the change as a patch (`out/sNN/<name>.patch`). Remove the worktree afterwards.
 4. A trial can show that the step should not be built as drafted. Then the user chooses how to go on (postpone, split, change the step), and you record that decision on the branch in place of a plan.
 5. Write the plan in `docs/plans/sNN-plan.md`, with the template of `development-workflow.md`, section 7. It names the documents to change and the pictures to add or retake. Don't commit it yet. Only before a pause it is committed as a draft, with "**Draft, not approved.**" as its first line, so that no session builds from it.
 6. **A fresh reader checks it.** When the draft is ready, start one general-purpose subagent with only the path of the plan and this task: "You will build this plan and know nothing but it and the code. Change nothing. List, most important first: what you would still have to ask; what contradicts the code, with file and line, or another part of the plan; the claim most likely wrong and how to try it; tests whose expected value has no source or that would pass with their rule broken. Don't rewrite the plan or remark on its style. At most 600 words." Check each point against the code, answer or fix what holds up, and take open choices to the user. One pass, no second round. The user sees the plan with one line on what the check changed.
@@ -45,7 +65,7 @@ If a test can't pass as planned, a file turns out different or a number is off, 
 
 ## Look, clean up, review
 
-1. If there is something to see (a window, a picture), ask the user for a look as soon as the change works and the tests that cover it pass. Name what to open and what to look for. Pictures to judge or versions to choose between go on one look page (below). Before you ask, start in the background what doesn't depend on the answer ("Order" in `checks.md`). `/simplify`, the reviews and the documents come after that look. Commit what the look changed.
+1. If there is something to see (a window, a picture), ask the user for a look as soon as the change works and the tests that cover it pass. In a step built in the cloud, `tools/try.sh` is that look, and it is over when the user says "finish sNN". Name what to open and what to look for. Pictures to judge or versions to choose between go on one look page (below). Before you ask, start in the background what doesn't depend on the answer ("Order" in `checks.md`). `/simplify`, the reviews and the documents come after that look. Commit what the look changed.
 2. Read `checks.md`. `/simplify` runs if the step is large enough (check 4). What Codex writes comes from the `write-docs` skill, in one run once the code is final, or before that if the step has interface text ("Order").
 3. As soon as the code is final, start `/code-review`, Codex and what can run beside them ("Order"), and do the documents and pictures of checks 7 and 8 meanwhile. The `reviewer` starts when those are done. Deal with the findings as check 5 says, and commit the fixes.
 4. Run the remaining checks and write the summary.

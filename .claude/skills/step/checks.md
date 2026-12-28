@@ -2,6 +2,8 @@
 
 The numbers are for the summary, not a queue: "Order" below says what waits for what. The presets, paths and parts of this project are in `CLAUDE.md`, under "This project". An entry that is missing there doesn't apply.
 
+In a step built in the cloud, checks 1, 2, 3 and 6 and the window checks run there before each hand-over, and all of them, with the reviews, at the finish on the user's computer (`SKILL.md`, "Two places"). A pass in the cloud doesn't count on the user's computer, which has another compiler and graphics driver.
+
 For a step on top of one that is not merged yet, that step's branch takes the place of `main` in every diff here and in `SKILL.md`: for `/code-review`, for the `reviewer`, for the size that decides on `/simplify`, and in what the user reads.
 
 Before the first diff, bring the local `main` up to date with `git fetch origin main:main`. It lies behind if another session has merged since, and every diff against it would then show that session's work as part of this step. If git refuses because `main` is checked out in another folder, `origin/main` takes its place in the diffs, for Codex with `REVIEW_BASE=origin/main`. If it refuses because the local `main` has commits of its own, or there is no remote, the local `main` is right.
