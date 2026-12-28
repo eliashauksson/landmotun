@@ -1,0 +1,87 @@
+diff --git a/apps/landmotun/smoke_bar_checks.cpp b/apps/landmotun/smoke_bar_checks.cpp
+index ef7788c..cfd1722 100644
+--- a/apps/landmotun/smoke_bar_checks.cpp
++++ b/apps/landmotun/smoke_bar_checks.cpp
+@@ -412,6 +412,17 @@ Smoke::Verdict Smoke::check_sea_in_bar() {
+     // Widths at the display's scale 1: 85, 77 and 60 font sizes.
+     constexpr std::array<float, 3> widths{1280.0f, 1160.0f, 900.0f};
+     ControlsState& state = controls();
++    const auto make_map = [this, &state](const char* fall_m) {
++        click_new_map();
++        click_control("page/more");
++        enter_number("page/map.nx", "64", {});
++        enter_number("page/map.ny", "64", {});
++        // Down to the last rows.
++        queue(wheel_step(-wheel_to_limit, {}));
++        enter_number("page/sea.fall_m", fall_m, {});
++        click_control("page/create", expect([&state] { return state.open_page == Page::none; },
++                                            "Create did not close the page"));
++    };
+     switch (phase_) {
+         case 0:
+             set_name("fixed sea");
+@@ -420,9 +431,12 @@ Smoke::Verdict Smoke::check_sea_in_bar() {
+             state.settings.time.dt_yr = 1000.0;
+             asked_window_ = start_window_ = window_size();
+             still_frames_ = 0;
+-            phase_ = 1;
+-            [[fallthrough]];
++            make_map("0");
++            return go_on(1, "the map with a fixed sea");
+         case 1:
++            if (state.map.world.sea.moves() || state.map.world.bedrock.nx() != 64) {
++                return wait("the map with a fixed sea");
++            }
+             if (const auto waiting = settle_at(scaled({1160.0f, 800.0f}))) {
+                 return *waiting;
+             }
+@@ -435,15 +449,7 @@ Smoke::Verdict Smoke::check_sea_in_bar() {
+             if (const auto waiting = settle_at(start_window_)) {
+                 return *waiting;
+             }
+-            click_new_map();
+-            click_control("page/more");
+-            enter_number("page/map.nx", "64", {});
+-            enter_number("page/map.ny", "64", {});
+-            // Down to the last rows.
+-            queue(wheel_step(-wheel_to_limit, {}));
+-            enter_number("page/sea.fall_m", "120", {});
+-            click_control("page/create", expect([&state] { return state.open_page == Page::none; },
+-                                                "Create did not close the page"));
++            make_map("120");
+             return go_on(3, "the events");
+         case 3:
+             if (!state.map.world.sea.moves() || state.run.status.steps != 0) {
+diff --git a/apps/landmotun/smoke_colour_checks.cpp b/apps/landmotun/smoke_colour_checks.cpp
+index a174e28..7705461 100644
+--- a/apps/landmotun/smoke_colour_checks.cpp
++++ b/apps/landmotun/smoke_colour_checks.cpp
+@@ -187,9 +187,11 @@ Smoke::Verdict Smoke::check_water() {
+     if (std::abs(f_->map.min_elevation_m()) < 1.0) {
+         return fail("the lowest ground is at sea level; the script is void");
+     }
+-    const auto water_is = [this](bool on, const char* otherwise) {
+-        return expect([this, on] {
+-            const bool from_sea = controls().legend_shown.front() == "0 m";
++    // The colours start at the sea's lowest level (S63).
++    const char* const start = controls().map.world.sea.moves() ? "-120 m" : "0 m";
++    const auto water_is = [this, start](bool on, const char* otherwise) {
++        return expect([this, on, start] {
++            const bool from_sea = controls().legend_shown.front() == start;
+             return f_->map.show_water() == on && from_sea == on;
+         }, otherwise);
+     };
+@@ -211,10 +213,10 @@ Smoke::Verdict Smoke::check_water() {
+     click_control("colours/water", water_is(false, "the water was not hidden for 3D"));
+     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
+     press(SDLK_V, SDL_SCANCODE_V);
+-    queue_frame(expect([this] {
++    queue_frame(expect([this, start] {
+         return views().mode == ViewMode::terrain_3d && !f_->map.show_water() &&
+-               controls().legend_shown.front() == "0 m";
+-    }, "the legend does not start at 0 m in 3D while 2D hides the water"));
++               controls().legend_shown.front() == start;
++    }, "the legend does not start at the sea in 3D while 2D hides the water"));
+     press(SDLK_V, SDL_SCANCODE_V);
+     click_control(button);
+     click_control("colours/water", water_is(true, "the water did not come back in 2D"));
