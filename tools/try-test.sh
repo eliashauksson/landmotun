@@ -131,7 +131,7 @@ cloud rm -q fail-build && cloud_commit "S7 repaired"
 git -C "$root/laptop" switch -q step/s7-flight
 check "a branch that is open elsewhere" not try s7
 check "is named" says "open in another folder"
-git -C "$root/laptop" commit -q --allow-empty -m own
+git -C "$root/laptop" commit -q --allow-empty -m own >/dev/null 2>&1
 git -C "$root/laptop" switch -q main
 echo more >"$root/cloud/more" && cloud_commit "S7 goes on"
 check "commits on both sides are left to a session" not try s7
@@ -167,8 +167,11 @@ mkdir "$root/hooks" && mv "$root/refuse" "$root/hooks/pre-commit"
 git -C "$root/laptop" config core.hooksPath "$root/hooks"
 check "results that can't be committed" not try work-s8-abc
 check "are named" says "out/s8/results"
-git -C "$root/laptop" config core.hooksPath .githooks
+rm "$root/hooks/pre-commit"
+before=$(git -C "$root/origin.git" rev-parse work-s8-abc)
 check "and don't block the next try" try work-s8-abc
+check "which pushes without the hook that pushes" [ "$(git -C "$root/origin.git" rev-parse work-s8-abc)" != "$before" ]
+git -C "$root/laptop" config core.hooksPath .githooks
 
 # --- A branch without a plan --------------------------------------------------------
 cloud switch -q --no-track -c other origin/main
