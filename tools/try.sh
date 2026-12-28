@@ -16,6 +16,8 @@
 #                   does so only for the build.
 #   ```bash open    opens the program. Without this block: the app as it starts.
 # A branch without a plan, or a plan without the section, is only built and opened.
+# What has succeeded on this computer is NOT RUN AGAIN until the branch holds something new
+# besides the results. Deleting out/<step>/results runs it all the same.
 #
 # THE FOLDER is a worktree of its own, .claude/worktrees/try, kept from one time to the
 # next so that a build takes little. Its out/ and tools/.venv are the main folder's, so
@@ -129,9 +131,20 @@ else
     build || die "it doesn't build. Tell the cloud session."
 fi
 
+export RESULTS=$main/out/$step/results
+pushed=docs/plans/$step-results
+ran_before() {   # NOT RUN AGAIN: the last run is this computer's, succeeded, and is of this code
+    local said tested
+    said=$(head -n 1 "$pushed/run.log" 2>/dev/null) || return 1
+    [ "$said" = "$(head -n 1 "$RESULTS/run.log" 2>/dev/null)" ] || return 1
+    [ "$(tail -n 1 "$pushed/run.log")" = "Exit status: 0" ] || return 1
+    tested=${said#On } && tested=${tested%%,*}
+    git diff --quiet "$tested" HEAD -- . ":(exclude)$pushed" 2>/dev/null || return 1
+    echo "try: the hand-over's commands succeeded on this code (${said,}), so they are not run again."
+    echo "try: to run them all the same, delete out/$step/results."
+}
 status=0
-if [ -n "$commands" ]; then
-    export RESULTS=$main/out/$step/results
+if [ -n "$commands" ] && ! ran_before; then
     rm -rf "$RESULTS" && mkdir -p "$RESULTS" || exit 1
     echo "try: runs the hand-over's commands:"
     printf '%s\n' "$commands" | sed 's/^/    /'
@@ -147,7 +160,6 @@ if [ -n "$commands" ]; then
         mv "$log" "$RESULTS/run-full.log"
         { head -n 1 "$RESULTS/run-full.log"; echo "(only the end)"; tail -c 500000 "$RESULTS/run-full.log"; } >"$log"
     fi
-    pushed=docs/plans/$step-results
     home=$(printf '%s' "$HOME" | sed 's/[][\.*^$|]/\\&/g')   # as a pattern
     rm -rf "$pushed"
     while IFS= read -r -d '' file; do
