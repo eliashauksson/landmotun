@@ -1,0 +1,15 @@
+== 7.0_2.8_4.2
+256 cells: ksn 29.7..48.1  hill <= 0.303  mean 251..1047  relief 641..2739
+  seed 1: a 1.044 (0.1-0.3)      ksn 40.7  hill 0.399  mean 290  relief 926  towers 0  balance 0.991
+  seed 2: a 1.071 (30-100)       ksn 41.0  hill 0.410  mean 279  relief 886  towers 0  balance 0.966
+  seed 3: a 1.026 (0.1-0.3)      ksn 42.2  hill 0.425  mean 305  relief 885  towers 0  balance 0.983
+512 cells: ksn 32.4..45.0  hill <= 0.416  mean 251..1048  relief 653..2771
+  seed 1: a 1.064 (30-100)       ksn 39.6  hill 0.371  mean 299  relief 973  towers 0  balance 0.985
+  seed 2: a 1.092 (30-100)       ksn 40.4  hill 0.385  mean 285  relief 921  towers 0  balance 1.012
+  seed 3: a 1.033 (3-10)         ksn 41.3  hill 0.396  mean 315  relief 938  towers 0  balance 1.007
+  seed 1: mean height a halving ['+3.6 %'] (at most 9)
+  seed 2: mean height a halving ['+2.3 %'] (at most 9)
+  seed 3: mean height a halving ['+3.4 %'] (at most 9)
+== 7.0_2.8_4.2_50m
+1024 cells: no real squares
+  seed 2: a 1.120 (30-100)       ksn 40.1  hill 0.390  mean 288  relief 913  towers 0  balance 1.001
