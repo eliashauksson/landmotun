@@ -52,6 +52,9 @@ constexpr std::array steering_keys{
     SteeringKey{"Q", SDLK_Q, SDL_SCANCODE_Q, slip_rad, -steered_rad},
     SteeringKey{"up arrow", SDLK_UP, SDL_SCANCODE_UP, motor, 0.1},
     SteeringKey{"down arrow", SDLK_DOWN, SDL_SCANCODE_DOWN, motor, -0.1}};
+// D, A, W and S have a check, and the others, from E on, a second one: a computer without a
+// graphics card needs more than check_timeout_s for all of them.
+constexpr std::size_t first_other_key = 4;
 
 bool nearly(double value, double expected) { return std::abs(value - expected) <= 1e-6; }
 
@@ -343,11 +346,20 @@ void Smoke::use_mouse_in_flight() {
     queue_frame(nothing_done);
 }
 
-// Each key is held until it has done something and let go; then the plane has to fly on so.
 Smoke::Verdict Smoke::check_fly_steering() {
+    return steer_with(0, first_other_key, "D, A, W and S; then it flew on so");
+}
+
+Smoke::Verdict Smoke::check_fly_rudder_and_motor() {
+    return steer_with(first_other_key, steering_keys.size(),
+                      "E, Q and the arrows; then it flew on so, and the mouse did nothing");
+}
+
+// Each key is held until it has done something and let go; then the plane has to fly on so.
+Smoke::Verdict Smoke::steer_with(std::size_t first, std::size_t end, const char* done) {
     lm::Flight& plane = views().flight.plane;
     if (phase_ == 0) {
-        flight_key_ = 0;
+        flight_key_ = first;
     }
     if (const std::optional<Verdict> waiting = after_take_off()) {
         return *waiting;
@@ -355,15 +367,17 @@ Smoke::Verdict Smoke::check_fly_steering() {
     switch (phase_) {
         case 1:
             // Level, where the flight began.
-            if (flight_key_ == 0) {
+            if (flight_key_ == first) {
                 spot_ = plane.at;
                 start_camera_ = views().camera;
             }
             plane = kept_flight_ = lm::start_flight(spot_, 0.0);
-            if (flight_key_ == steering_keys.size()) {
-                use_mouse_in_flight();
+            if (flight_key_ == end) {
+                if (end == steering_keys.size()) {
+                    use_mouse_in_flight();
+                }
                 end_flight();
-                return go_on(5, "the mouse");
+                return go_on(5, "Esc");
             }
             queue(key_step(steering_keys[flight_key_].key, steering_keys[flight_key_].scancode,
                            true, SDL_KMOD_NONE));
@@ -401,7 +415,7 @@ Smoke::Verdict Smoke::check_fly_steering() {
             ++flight_key_;
             return go_on(1, "the next key");
         default:
-            return pass("the eight keys; then it flew on so, and the mouse did nothing");
+            return pass(done);
     }
 }
 

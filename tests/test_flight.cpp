@@ -343,6 +343,24 @@ TEST_CASE("straight up and down, at rest and upside down nothing divides by zero
             }
         }
     }
+    // Exactly on its side with a kept climb of -g / v, the wanted load without a key is 0 / 0
+    // but for the least u.
+    lm::Flight side = lm::start_flight({}, 0.0);
+    side.speed_m_s = 8.0 * lm::flight_gravity_m_s2;
+    side.right = {0.0, 0.0, -1.0};
+    side.kept_climb_rad = -1.0 / 8.0;
+    hold(side, {}, 0.1);
+    CHECK(std::isfinite(side.speed_m_s));
+}
+
+TEST_CASE("a plane that hardly moves falls as one with the least speed does") {
+    // From flight_model.py; without the least speed of 1 m/s the climb is -62.978.
+    lm::Flight flight = lm::start_flight({}, 0.0);
+    flight.speed_m_s = 0.5;
+    flight.motor = 0.0;
+    hold(flight, {}, 0.1);
+    CHECK_THAT(flight.speed_m_s, WithinAbs(1.1009, 0.0002));
+    CHECK_THAT(climb_deg(flight), WithinAbs(-62.9709, 0.002));
 }
 
 TEST_CASE("two opposite keys are none") {

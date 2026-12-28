@@ -267,3 +267,58 @@ Spins, wind, flaps, trim, sound, landing, a mouse or joystick, a switch for the 
 
 ## Execute notes
 
+**Round 1 (steps 1 to 4), built in the cloud on 2026-12-28.** `out/s49d/` of the plan's text is now `docs/plans/s49d-trial/`. What came out differently or was added:
+
+- **`--smoke`: steering is two checks,** "steering in flight" (D, A, W, S) and "the rudder and the motor in flight" (E, Q, the arrows). Eight keys in one check took 75 s in the cloud, which draws a few frames a second, and a check may take 60. The limit and every rule stayed; the halves took 45 and 38 s there.
+- After W and S that check waits until the climb was within 0.1 degree of the kept one for 10 frames in a row, as the climb also starts there and swings past.
+- `check_fly_tilt` waits for a second in the air in place of 60 frames, so that it also holds on a fast screen, and for tiles needed by the view ahead before it goes on. It looks at the interface's focus before the mouse moves, which hides it.
+- Test 20 makes 11 tiles a frame: with 10 no frame made tiles for both views.
+- Not in the plan: an eye that looks exactly against the flight turns over the top, and `way` stays if the speed is exactly 0.
+- One test more than planned, that nothing divides by zero straight up and down, at rest and upside down. It passed with each guard left out, so it was strengthened: a plane exactly on its side with a kept climb of -g / v (0 / 0 without the least `u`), and a slow fall against `flight_model.py` (climb -62.971, without the least speed -62.978).
+- **Broken on purpose:** 48 rules in the unit tests and 9 in `--smoke`, all caught in the end. Missed at first: the eye against the flight (16b), the two guards above, and the interface's focus.
+- **Sharpness on the finished code,** measured in the cloud with `docs/plans/s49d-trial/sharp/flight6.cpp` (the trial's `flight5.cpp` with `camera_ahead` and `TileCache::frame`; all figures in `finished.csv` beside it). The 512² world was made anew, the default map at 500 kyr. Worst frame, and frames of 420 with any patch drawn coarser:
+
+  | flight | cells | without the reserve | with it | the trial, 1.5 s |
+  |---|---|---|---|---|
+  | loop from 300 m | 512² | 90 %, 103 | 0 %, 0 | 0 %, 0 |
+  | loop from 60 m | 512² | 95 %, 80 | 5.4 %, 5 | 2 %, 4 |
+  | loop from 60 m | 1024² | 94 %, 79 | 6.0 %, 4 | 5 %, 5 |
+  | half roll, then pulled through to the ground | 512² | 32 %, 60 | 12.6 %, 41 | 14 %, 37 |
+  | other keys every 0.7 s | 512², 1024² | 0 % | 0 % | 0 % |
+
+  So "no coarser than in the trial" is met but for a frame or four and 1 to 3 % of the patches, always by one level. The flights are not the same to the metre: the step is more exact than the trial app's. The user judges it in the air.
+- `level_axes` has today's formulas word for word, and `EyeView` of an orbit camera did not change.
+
+## Hand-over
+
+**Round 1, first time.** The plane flies loops and rolls, has a rudder and stalls, the picture tilts with it, and the ground's tiles are made for the view 1.5 s ahead. `--frame-times` does not know loops yet (step 5), and the texts of the app are simple ones that Codex replaces at the finish.
+
+The commands below run the two window checks on the real graphics card, unseen. They take some minutes, need no space and make no world.
+
+```bash run
+check() {
+    local name=$1
+    shift
+    if ~/.claude/tools/heavy.sh python3 tools/python/run_hidden.py build/release/bin/landmotun "$@" >"$RESULTS/$name.log" 2>&1; then
+        echo "$name: OK"
+    else
+        echo "$name: FAILED, exit $?"
+    fi
+}
+check smoke --smoke
+check shading --check-shading
+```
+
+**What to try.** The new map at the start works, but a saved world shows more: the page of worlds has those of `out/worlds/`. Then **Fly** or `F` and a click on the land.
+
+1. **A loop:** hold the up arrow until the motor is at 100 %, then hold `S`. It comes round in about 13 s. Is the ground sharp when it comes back into the picture, and does the picture stutter?
+2. **A roll:** hold `D` for about 5 s.
+3. **Upside down:** let go of `D` half way round.
+4. **A steep turn:** `D` for about a second, then no key. Beyond about 60 degrees the nose drops. Roll back with `A`: the plane now keeps the climb it has and does not pull itself up. That is new since the trial app.
+5. **A stall:** the down arrow to 0 %, then hold `S`. The line says "stalled: let go of S"; let go and it flies again.
+6. **The rudder:** `Q` and `E`. The nose goes back when the key is let go.
+7. **After `S` or `W`** the nose swings on by up to 3 degrees and comes back within 5 s. Does it bother?
+8. **The tilting picture:** comfortable for some minutes?
+9. If there is time, a loop on a map with 4096 x 4096 cells, where the trial had its slowest frames.
+
+**Open:** the numbers of the feel stand together at the top of `src/core/flight.hpp`, and what this flight changes comes into round 2 (step 6), with step 5. Not measured here: frame times.

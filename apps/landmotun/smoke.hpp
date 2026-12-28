@@ -285,6 +285,8 @@ private:
     std::optional<Verdict> after_take_off();
     // What is wrong unless the plane still flies as kept_flight_ does and the mouse did nothing.
     std::optional<std::string> flight_changed() const;
+    // A check that goes through the steering keys from first to before end.
+    Verdict steer_with(std::size_t first, std::size_t end, const char* done);
     // Queues a motion of the mouse, a click and a turn of the wheel, which must do nothing.
     void use_mouse_in_flight();
     // What is wrong in a kept bank with the picture's tilt, whose degrees off the wings it notes in
@@ -424,6 +426,7 @@ private:
     Verdict check_fly_start();
     Verdict check_fly_after_failed_picture();
     Verdict check_fly_steering();
+    Verdict check_fly_rudder_and_motor();
     Verdict check_fly_tilt();
     Verdict check_fly_screen();
     Verdict check_fly_crash();
@@ -459,7 +462,7 @@ private:
     std::size_t panel_case_ = 0;
     int cards_shown_ = 0;
     int asked_round_ = 0;  // of check_world_asked
-    std::size_t flight_key_ = 0;  // of check_fly_steering
+    std::size_t flight_key_ = 0;  // of steer_with
     lm::Flight kept_flight_;
     std::size_t most_ahead_ = 0;  // tiles needed by the view ahead, of check_fly_tilt
     double air_s_ = 0.0;          // flown since it was set
