@@ -1,10 +1,8 @@
-**Draft, not approved.**
-
 # S64 plan: the values set again, sinking ground and a moving sea on by default
 
 Planned by: Claude Opus 5.6, 2026-12-28
 Estimated time: building about 35 minutes, with the cloud's checks; then on the laptop the study's runs, about 3 hours in the background, and timings, pictures, documents and reviews, about 2 hours 30 minutes (S57: 30 minutes, 2 hours 30 minutes and 1 hour 30 minutes, without timings of steps and new maps). The user's look is not counted
-Approved by user: -
+Approved by user: 2026-12-28, with the values 7.0e-10, 2.8e-10 and 4.2e-5, and the hollows inland fixed in a step of their own before S65
 Checked before approval: by a fresh reader, 2026-12-28: `--smoke` fails with the new default without step 3 (tried: it did); a target that a 50 m map misses (tried: it does, What was tried, 6); the timing's world, the old stage of the values' study, the look page's pictures and a sturdier step test
 
 ## Goal
@@ -194,7 +192,7 @@ After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the han
 
 ## Out of scope
 
-- **A rule for hollows inland,** such as that ground which starts below 0 m, but which no sea reaches, doesn't sink. Not tried. That is 8.4 % of the map on seed 6 and 0.0 to 0.5 % on seeds 1 to 5 and 7, so their worlds would change little, but M4f's check has to run again (about 7 minutes in the cloud). Letting all ground inland stay would touch about 7 % of the map on seeds 1 to 3, on which the values were set. It changes S61's rule and its second definition, so it is a step of its own. S64 puts it into `STATUS.md`, Known limits and Open questions, with seed 6 as its test. My suggestion: before S65, so that M4f ends with it.
+- **A rule for hollows inland,** such as that ground which starts below 0 m, but which no sea reaches, doesn't sink. Not tried. That is 8.4 % of the map on seed 6 and 0.0 to 0.5 % on seeds 1 to 5 and 7, so their worlds would change little, but M4f's check has to run again (about 7 minutes in the cloud). Letting all ground inland stay would touch about 7 % of the map on seeds 1 to 3, on which the values were set. It changes S61's rule and its second definition, so it is a step of its own. S64 puts it into `STATUS.md`, Known limits and Open questions, with seed 6 as its test. The user decided on 2026-12-28 that this step comes after S64 and before S65; it gets its own plan.
 - Any change to a rule, a new key, a search of `k`, `g`, creep, the landslide slopes, the gravel scale, the belt, `kept_share` or the sea's curve.
 - Judging part 2 over the whole cycle: that changes the check, which is the user's to decide (S65).
 - S47a's and M4c's start conditions (S65).
