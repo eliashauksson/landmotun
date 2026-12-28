@@ -1,16 +1,20 @@
 #!/usr/bin/env bash
-# Test for tools/try.sh, in a made-up repository with a made-up origin and a cmake that
-# only writes a file. Takes a few seconds. Not tested: a real build, and heavy.sh.
+# Test for tools/try.sh, in a made-up repository with a made-up origin, and a cmake and a
+# heavy.sh that only note how they are called. Takes a few seconds. Not tested: a real
+# build, and the real heavy.sh.
 set -uo pipefail
 
 source_dir=$(dirname "$(readlink -f "$0")")/..
-root=$(mktemp -d)
+root=$(mktemp -d) || exit 1   # or the paths below would begin at /
 trap 'rm -rf "$root"' EXIT
-export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME=$root/home
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null HOME="$root/ho.me[1]"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid
 mkdir -p "$root/bin" "$HOME"
-printf '#!/bin/sh\n[ ! -e fail-build ] || exit 1\nmkdir -p build && echo built >>build/calls\n' >"$root/bin/cmake"
-chmod +x "$root/bin/cmake"
+printf '#!/bin/sh\n[ ! -e fail-build ] || exit 1\nmkdir -p build && echo "$*" >>build/calls\n' >"$root/bin/cmake"
+heavy=$HOME/.claude/tools/heavy.sh
+mkdir -p "$(dirname "$heavy")"
+printf '#!/bin/bash\necho "$*" >>"$HOME/heavy-calls"\nexec "$@"\n' >"$heavy"
+chmod +x "$root/bin/cmake" "$heavy"
 export PATH=$root/bin:$PATH
 failed=0
 
@@ -63,6 +67,7 @@ Look at the hills. The table should begin with:
 
 ```bash run
 cat out/world
+[ -L tools/.venv ] && echo "python is there"
 echo "table for $HOME/x" | tee "$RESULTS/table.txt"
 mkdir "$RESULTS/sub" && echo deep >"$RESULTS/sub/deep.txt"
 mkdir "$RESULTS/pictures" && echo hills >"$RESULTS/pictures/hills.svg"
@@ -75,15 +80,21 @@ echo "opened $(cat build/calls | wc -l)" >"$HOME/opened"
 ```
 P
 cloud_commit "S7 built"
+cloud push -q origin main:refs/heads/step/s70-other main:refs/heads/step/s7b-other
 
 # --- A step ----------------------------------------------------------------------
-check "a step is found by its number" try s7
+check "a step is found by its number, not S70 or S7b" try s7
 check "built, then opened by the hand-over's command" grep -qx "opened 2" "$HOME/opened"
+check "as release, configured first" [ "$(cat "$tree/build/calls")" = $'--preset release\n--build --preset release' ]
+check "through heavy.sh" grep -qx "bash -c build" "$HOME/heavy-calls"
 check "the results are pushed" origin_has step/s7-flight:docs/plans/s7-results/table.txt "table for"
 check "in folders too" origin_has step/s7-flight:docs/plans/s7-results/sub/deep.txt deep
 check "in a folder whose name git ignores too" origin_has step/s7-flight:docs/plans/s7-results/pictures/hills.svg hills
 check "the log with the older world's content" origin_has step/s7-flight:docs/plans/s7-results/run.log old
+check "which says what was tested" origin_has step/s7-flight:docs/plans/s7-results/run.log "On $(cloud rev-parse --short HEAD), "
+check "with the main folder's Python" origin_has step/s7-flight:docs/plans/s7-results/run.log "python is there"
 check "without the home folder" not origin_has step/s7-flight:docs/plans/s7-results/run.log "$HOME"
+check "nor in a table" origin_has step/s7-flight:docs/plans/s7-results/table.txt "table for ~/x"
 check "no block of another section" origin_lacks step/s7-flight:docs/plans/s7-results/wrong
 check "no large file" origin_lacks step/s7-flight:docs/plans/s7-results/large.bin
 check "which is named" says large.bin
@@ -141,12 +152,101 @@ git -C "$root/laptop" commit -q --allow-empty -m own >/dev/null 2>&1
 git -C "$root/laptop" switch -q main
 echo more >"$root/cloud/more" && cloud_commit "S7 goes on"
 check "commits on both sides are left to a session" not try s7
-check "and it says so" says "GitHub lacks"
+check "and it says so" says "others on GitHub"
 check "which can then take the branch" not git -C "$tree" symbolic-ref -q HEAD
 check "main is refused" not try main
 check "by name" says "main is not tried"
 
+# --- The folder ------------------------------------------------------------------------
+cloud switch -q --no-track -c step/s9-hills origin/main
+plan s9 <<'P'
+## Hand-over
+```bash run
+echo a >out/s9-world
+```
+```bash open
+git symbolic-ref -q HEAD >"$HOME/branch-while-open" || true
+git switch -q step/s9-hills
+```
+P
+cloud_commit "S9 built"
+git -C "$root/laptop" worktree remove --force "$tree"
+mkdir "$tree"
+check "a plain folder in its place" not try s9
+check "is named" says "is no checkout"
+check "and the main folder stays on its branch" [ "$(git -C "$root/laptop" symbolic-ref --short HEAD)" = main ]
+rmdir "$tree"
+check "without it" try s9
+check "the program is opened on no branch" [ ! -s "$HOME/branch-while-open" ]
+check "and what is done here meanwhile stays" [ "$(git -C "$tree" symbolic-ref --short HEAD)" = step/s9-hills ]
+rm "$tree/out" && mkdir "$tree/out"
+check "an out/ of its own" not try s9
+check "is named too" says "is a folder of its own"
+rmdir "$tree/out"
+git -C "$tree" switch -q step/s9-hills && git -C "$tree" commit -q --allow-empty --no-verify -m "only here"
+check "commits that only the laptop has" try s9
+check "are pushed" [ -n "$(git -C "$root/origin.git" log --grep "only here" --format=%h step/s9-hills)" ]
+printf '#!/bin/sh\ncat\nexit 1\n' >"$root/bin/tee" && chmod +x "$root/bin/tee"
+before=$(git -C "$root/origin.git" rev-parse step/s9-hills)
+check "a log that can't be written" not try s9
+check "is no success" says "could not be written"
+check "and nothing is pushed" [ "$(git -C "$root/origin.git" rev-parse step/s9-hills)" = "$before" ]
+rm "$root/bin/tee"
+
+# --- What stops the commands, and how blocks may be written ------------------------------
+cloud switch -q --no-track -c step/s10-stops origin/main
+plan s10 <<'P'
+## Hand-over
+```bash run
+false | cat
+echo never
+```
+P
+cloud_commit "S10 pipe"
+check "a command that fails in a pipe" not try s10
+check "stops the rest" not grep -qx never "$root/said"
+cloud pull -q --ff-only origin step/s10-stops
+plan s10 <<'P'
+## Hand-over
+```bash run
+echo "$no_such_name"
+```
+P
+cloud_commit "S10 name"
+check "an unknown variable too" not try s10
+check "is a failure" origin_has step/s10-stops:docs/plans/s10-results/run.log "Exit status: 1"
+cloud pull -q --ff-only origin step/s10-stops
+{
+    printf '## Hand-over\r\n````md\n```bash run\necho example\n```\n````\n'
+    printf '```bash run \r\necho first >"$RESULTS/first"\r\n```\n'
+    printf '```bash  run\necho second >"$RESULTS/second"\n```\n```bash open\ntrue\n```\n'
+} | plan s10
+cloud_commit "S10 fences"
+check "blanks, line ends of Windows and an example in longer fences" try s10
+check "the first block" origin_has step/s10-stops:docs/plans/s10-results/first first
+check "and the second are run" origin_has step/s10-stops:docs/plans/s10-results/second second
+check "but not the example" not origin_has step/s10-stops:docs/plans/s10-results/run.log example
+
 # --- The hand-over under another branch name, and its log --------------------------------
+cloud switch -q --no-track -c main-x1y2 origin/main
+plan s11 <<'P'
+## Hand-over
+```bash run
+echo eleven >"$RESULTS/eleven"
+```
+```bash open
+true
+```
+P
+plan s12 <<<'# S12 plan'
+cloud_commit "S11 built"
+check "a branch that doesn't name its step" try main-x1y2
+check "takes the plan with a hand-over" origin_has main-x1y2:docs/plans/s11-results/eleven eleven
+cloud pull -q --ff-only origin main-x1y2
+plan s12 <<<'## Hand-over'
+cloud_commit "S12 too"
+check "of two such plans" not try main-x1y2
+check "it takes none" says "s11-plan.md docs/plans/s12-plan.md"
 cloud switch -q --no-track -c work-s8-abc origin/main
 plan s8 <<'P'
 ## Hand-over
@@ -180,6 +280,7 @@ check "which pushes without the hook that pushes" [ "$(git -C "$root/origin.git"
 git -C "$root/laptop" config core.hooksPath .githooks
 
 # --- A branch without a plan --------------------------------------------------------
+rm "$heavy"   # nor is there a heavy.sh
 cloud switch -q --no-track -c other origin/main
 mkdir -p "$root/cloud/build/release/bin"
 printf '#!/bin/sh\necho app >"$HOME/app"\n' >"$root/cloud/build/release/bin/landmotun"
@@ -187,7 +288,7 @@ chmod +x "$root/cloud/build/release/bin/landmotun"
 cloud add -f build/release/bin/landmotun && cloud commit -qm app && cloud push -q origin HEAD
 before=$(git -C "$root/origin.git" rev-parse other)
 check "any branch by its name" try other
-check "says that nothing is run" says "asks for nothing"
+check "says that nothing is run" says "so nothing is run"
 check "opens the app" [ -e "$HOME/app" ]
 check "and pushes nothing" [ "$(git -C "$root/origin.git" rev-parse other)" = "$before" ]
 

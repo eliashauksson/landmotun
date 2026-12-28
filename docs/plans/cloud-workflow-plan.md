@@ -53,3 +53,4 @@ A laptop part that starts by itself, moving worlds through a storage service, ch
 - `try.sh` refuses a `claude/...` branch, as the branch guard allows no commit of the results there. It says so when a plan asks for nothing to be run, pushes only the end of a log over 1 MB, and cleans up when the results can't be committed.
 - The plan said both that small work can be done entirely in the cloud and that the cloud never pushes `main`. The user decided for the first.
 - Merged before S49d's trial, as `tools/try.sh` has to be on the laptop's `main` for it.
+- Reviewed again on the laptop after the merge, with Codex. `try.sh` now leaves the branch before the program opens, runs every `run` and `open` block of the hand-over, finds the plan when the branch doesn't name its step, writes the home folder `~` in all text results, and refuses a try folder that is no checkout.
