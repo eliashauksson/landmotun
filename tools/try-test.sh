@@ -104,6 +104,17 @@ check "no link got into git" origin_lacks step/s7-flight:out
 check "the main folder stays on main" [ "$(git -C "$root/laptop" symbolic-ref --short HEAD)" = main ]
 check "the try folder ends on no branch" not git -C "$tree" symbolic-ref -q HEAD
 
+# --- Again, with nothing new --------------------------------------------------------
+before=$(git -C "$root/origin.git" rev-parse step/s7-flight)
+rm "$HOME/opened"
+check "a second try" try s7
+check "runs nothing again" [ "$(git -C "$root/origin.git" rev-parse step/s7-flight)" = "$before" ]
+check "says since when" says "succeeded on this code (on $(cloud rev-parse --short HEAD), "
+check "and opens the program" [ -e "$HOME/opened" ]
+rm -r "$root/laptop/out/s7/results"
+check "without the results in out/" try s7
+check "it runs them" [ "$(git -C "$root/origin.git" rev-parse step/s7-flight)" != "$before" ]
+
 # --- Again, after the cloud went on -------------------------------------------------
 cloud pull -q --ff-only origin step/s7-flight
 echo changed >"$root/cloud/code"
@@ -128,6 +139,7 @@ check "with its status" origin_has step/s7-flight:docs/plans/s7-results/run.log 
 check "nothing after it is run" origin_lacks step/s7-flight:docs/plans/s7-results/never.txt
 check "the results of the time before are gone" origin_lacks step/s7-flight:docs/plans/s7-results/table.txt
 check "and nothing is opened" [ ! -e "$HOME/not-opened" ]
+check "what failed is run again" not try S7
 
 # --- What it refuses -----------------------------------------------------------------
 echo mine >"$tree/code"
@@ -279,6 +291,8 @@ cloud push -q origin HEAD:refs/heads/claude/s8-abc
 rm "$HOME/opened"
 check "a branch that takes no commits is refused" not try claude/s8-abc
 check "with that reason" says "branch guard"
+cloud pull -q --ff-only origin work-s8-abc
+echo new >"$root/cloud/code" && cloud_commit "S8 goes on"   # or nothing would be run
 printf '#!/bin/sh\nexit 1\n' >"$root/refuse" && chmod +x "$root/refuse"
 mkdir "$root/hooks" && mv "$root/refuse" "$root/hooks/pre-commit"
 git -C "$root/laptop" config core.hooksPath "$root/hooks"

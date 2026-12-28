@@ -34,6 +34,8 @@ A step is planned, built and changed in a cloud session and finished on the user
 - `run`: large worlds, studies and timings, and what the cloud could not measure. A command that makes a world skips it if it is there and its config and the program's version are the same. Small results go to `$RESULTS`, worlds to `out/sNN/`. Heavy jobs start with `~/.claude/tools/heavy.sh`, timings with its `--timing`, as `tools/try.sh` does so only for the build.
 - `open`: the program at the place to look at. Without it the app opens as it starts.
 
+What has succeeded is not run again until something new is on the branch, so push nothing there while the user tries the program unless they need it.
+
 Say how long the run takes and how much space it needs. A study that decides how the step goes on (a trial for the plan, values to choose) is handed over in the same way, before the approval if the plan needs it.
 
 **What only one place has must be on the branch before the other needs it:** scripts, configs, expected values and the figures that a decision rests on. Not in git: worlds, builds, downloaded data.
