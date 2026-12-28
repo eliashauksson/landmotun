@@ -21,7 +21,7 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 
 **Work of every size**
 
-- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, in a worktree if another session has unsaved work here. Delete merged branches, on GitHub too.
+- **Branch first.** Before the first edit, a plan's included, open a branch from an up-to-date `main` that passes its tests: `step/...`, `fix/...`, `docs/...`, `chore/...`, `plan/...`. Unrelated work gets its own, in a worktree beside another session's unsaved work. Delete merged branches, on GitHub too.
 - If a small fix turns out bigger, stop and plan. Otherwise run the stop hook, and checks 7 and 8 of `.claude/skills/step/checks.md` if they apply.
 - **Commit each working stage:** the approved plan, the `executor`'s report, the user's look, review fixes, any pause. `post-commit` pushes the branch: don't amend or rebase it, merge `main` in.
 - Commit messages: a subject (what changed, or "unfinished"), short bullets, attribution lines.
@@ -29,7 +29,7 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 
 ## Two places
 
-**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, then reviewed and merged there ("finish sNN").** The skill `step` has the details. Other work goes in either place.
+**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, then reviewed and merged there ("finish sNN").** Details: skill `step`. Other work: either place.
 
 - The cloud pushes the work's branch, `step/...` included, never `main`.
 - One place works at a time. Fetch and merge the branch before you start.
