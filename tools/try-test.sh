@@ -34,11 +34,14 @@ tree=$root/laptop/.claude/worktrees/try
 git init -q --bare -b main "$root/origin.git"
 git clone -q "$root/origin.git" "$root/cloud" 2>/dev/null
 cloud switch -q -c main 2>/dev/null
-mkdir "$root/cloud/tools"
+mkdir -p "$root/cloud/tools" "$root/cloud/.claude"
+cp -r "$source_dir/.githooks" "$root/cloud/"
+cp -r "$source_dir/.claude/hooks" "$root/cloud/.claude/"
 cp "$source_dir/tools/try.sh" "$root/cloud/tools/"
 printf 'build/\nout/\n.claude/worktrees/\ntools/.venv\n' >"$root/cloud/.gitignore"
 cloud_commit first
 git clone -q "$root/origin.git" "$root/laptop"
+git -C "$root/laptop" config core.hooksPath .githooks
 mkdir -p "$root/laptop/out" "$root/laptop/tools/.venv"
 echo old >"$root/laptop/out/world"
 
@@ -138,7 +141,7 @@ check "main is refused" not try main
 check "by name" says "main is not tried"
 
 # --- The hand-over under another branch name, and its log --------------------------------
-cloud switch -q --no-track -c claude/s8-abc origin/main
+cloud switch -q --no-track -c work-s8-abc origin/main
 plan s8 <<'P'
 ## Hand-over
 ```bash run
@@ -150,10 +153,22 @@ echo s8 >"$HOME/opened"
 ```
 P
 cloud_commit "S8 built"
-check "the step's number is found in any name" try claude/s8-abc
+check "the step's number is found in any name" try work-s8-abc
 check "a log without a last newline is no failure" grep -qx s8 "$HOME/opened"
-check "the end of a long log is pushed" origin_has claude/s8-abc:docs/plans/s8-results/run.log "no newline at the end"
-check "but not all of it" origin_lacks claude/s8-abc:docs/plans/s8-results/run-full.log
+check "the end of a long log is pushed" origin_has work-s8-abc:docs/plans/s8-results/run.log "no newline at the end"
+check "but not all of it" origin_lacks work-s8-abc:docs/plans/s8-results/run-full.log
+
+cloud push -q origin HEAD:refs/heads/claude/s8-abc
+rm "$HOME/opened"
+check "a branch that takes no commits is refused" not try claude/s8-abc
+check "with that reason" says "branch guard"
+printf '#!/bin/sh\nexit 1\n' >"$root/refuse" && chmod +x "$root/refuse"
+mkdir "$root/hooks" && mv "$root/refuse" "$root/hooks/pre-commit"
+git -C "$root/laptop" config core.hooksPath "$root/hooks"
+check "results that can't be committed" not try work-s8-abc
+check "are named" says "out/s8/results"
+git -C "$root/laptop" config core.hooksPath .githooks
+check "and don't block the next try" try work-s8-abc
 
 # --- A branch without a plan --------------------------------------------------------
 cloud switch -q --no-track -c other origin/main

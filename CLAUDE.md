@@ -29,10 +29,10 @@ Load the skill before you start. If it isn't available, read `.claude/skills/ste
 
 ## Two places
 
-**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, then reviewed and merged there ("finish sNN").** Other work: either place.
+**A step is planned, built and changed in the cloud (`CLAUDE_CODE_REMOTE` is `true`), tried by the user on the laptop with `tools/try.sh sNN`, reviewed and merged there ("finish sNN").** Other work: either.
 
-- The cloud pushes the work's branch, `step/...` included, never `main`.
-- One place works at a time: fetch the branch first.
+- The cloud pushes its branch, `step/...` included, never `main`.
+- One place works at a time: fetch and merge the branch first.
 - Worlds and `out/` never travel: the laptop makes them from pushed scripts.
 
 ## Every session

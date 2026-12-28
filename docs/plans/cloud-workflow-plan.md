@@ -40,7 +40,7 @@ No program code, config key or file format changes.
 
 ## Risks
 
-- Pushing `step/...` from the cloud is untested. If it is refused, the cloud uses its own branch name, and `try.sh` takes that name.
+- Pushing `step/...` from the cloud is untested. If it is refused, the cloud uses the name of the branch it was given, if that is not `claude/...`, where the guard allows no commits.
 - `try.sh` has not run on the user's desktop. Its first real run is S49d's.
 
 ## Out of scope

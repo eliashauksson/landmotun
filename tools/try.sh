@@ -56,6 +56,7 @@ else
     git show-ref -q --verify "refs/remotes/origin/$branch" || die "there is no branch $branch on GitHub."
 fi
 [ "$branch" != main ] || die "main is not tried here."
+[[ $branch != claude/* ]] || die "the branch guard allows no commits on claude/..., so the results could not be pushed. The work needs a branch of its own."
 
 # --- The folder ------------------------------------------------------------------
 folder=$main/.claude/worktrees/try
@@ -126,7 +127,10 @@ if [ -n "$commands" ]; then
         fi
     done < <(cd "$RESULTS" && find . -type f -printf '%P\0')
     git add -A -- "$pushed" || exit 1
-    git commit -q -m "${step^^}: results from the user's computer, for $tested" || exit 1
+    if ! git commit -q -m "${step^^}: results from the user's computer, for $tested"; then
+        git reset -q --hard   # or the next try would find work that is not committed
+        die "the results could not be committed. They are in out/$step/results."
+    fi
     git push -q origin "HEAD:refs/heads/$branch" || die "the results are committed here but not pushed."
     echo "try: pushed $pushed"
 fi
