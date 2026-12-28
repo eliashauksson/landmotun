@@ -200,4 +200,43 @@ After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the han
 
 ## Execute notes
 
+**2026-12-28, steps 1 to 6 (cloud).** Built by the `executor` in 17 minutes. Its deviations and what was found:
+
+- **Help texts (step 6).** "Its default is the lowest fitted rate" describes the text from before: 2.8e-10 is not the lowest fit, so the hard rate's text says that the default lies inside the measured range. The soft rate's text says why its default lies above it. Both get their final wording at the finish.
+- **Broken on purpose, all caught:** the old default file against `test_config.cpp` (4 checks) and `test_process_settings.cpp` (2 lines); the default with `fall_m`, `gravel_scale_m` or `sinking_share` 0 against `check_step.py`, each by its flag; marshes that take the sea at 0 m (218 cells differ); the old smoke checks with the new default (two); in the app, colours that start at 0 m and a bar that shows a fixed sea. The other eight flags of the step test were not broken.
+- **The step test** holds what the plan counted: 75 cells lowered by slides, 22 floor cells that the river cuts, 10 fans in lakes, 10 outlets that sink, 6 marsh cells. In `debug` the run takes 35 s, the step and its check 6 s.
+- **`--smoke` can't run twice at once in one checkout,** as both runs write to `out/smoke`.
+- **The study (step 8) has moved to the finish:** the user chooses the set first, so the hand-over's `run` block makes only the look page. The session that finishes the step starts the study in the background, with the commands in the hand-over.
+- `docs/studies/s57-values.md` says how to get the default it was run with (step 5).
+
+Checks in the cloud: `debug`, `release` and `tsan` pass in full (976 tests; the one for huge pages is skipped here). `--smoke` (111 checks) and `--check-shading` pass with the new default. The second definitions run in `ctest`, the new step test included. `look.sh` ran as the laptop will run it, and its worlds have the same bits as the trial's.
+
 ## Hand-over
+
+**Round 1, 2026-12-28.** The new default is built: sinking ground, a sea that falls by 120 m, and the values the user approved. The `run` block makes a page with the old and the new default side by side. It takes about 3 minutes and 40 MB.
+
+```bash run
+docs/plans/s64-trial/look.sh
+```
+
+```bash open
+xdg-open out/s64/look.html > /dev/null 2>&1 &
+exec build/release/bin/landmotun
+```
+
+**What to look at.**
+
+1. The page `out/s64/look.html`: is this the new default? Does the sea have the right size, and do the valley floors look natural?
+2. In the app: the two worlds of the page, `out/s64/look-page/new-500.lmsnap` and `old-500.lmsnap`, load under Files. Look at the coast and a valley in 3D.
+3. In the app: a new map as it comes, played for 100,000 years. The sea falls for 80,000 years, rises in 10,000 and stays high for 10,000. Is that nice to watch?
+
+**Known, and not part of this step:** straight rivers on the dry sea floor at low sea; on about one map in ten a large hollow inland that keeps sinking (seed 6 at 102.4 km), which gets its own step before S65.
+
+**Still open, for the session that finishes:** steps 8 to 11. The study, both in the background, about 3 hours and 57 GB; `long.sh` needs the first one's world of seed 1:
+
+```bash
+~/.claude/tools/heavy.sh tools/.venv/bin/python -I tools/python/study_sea.py --spread --out out/s64/study --jobs 2
+~/.claude/tools/heavy.sh tools/.venv/bin/python -I tools/python/study_values.py --stage s64 --config configs/default.toml --out out/s64/values --jobs 2
+```
+
+Expected: table 1's row "new" exactly, and table 6. Then `docs/plans/s64-trial/long.sh` with that world's folder. After it the timings (step 9), whose results the user has to accept if a step takes more than a tenth longer, then documents, pictures and reviews. The rule for hollows is planned after the merge, before S65.
