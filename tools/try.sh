@@ -7,8 +7,8 @@
 #        tools/try.sh <branch>     any other branch on GitHub
 #
 # THE HAND-OVER is the section "## Hand-over" of docs/plans/<step>-plan.md. If the
-# branch's name has no step in it, the one plan with such a section is taken. Two kinds of
-# its code blocks are run, each with bash from the top of the checkout, stopping at the
+# branch is no step/... and has no such file, the one plan with a hand-over is taken. Two
+# kinds of its code blocks are run, each with bash from the top of the checkout, stopping at the
 # first command that fails. Several of one kind are run as one:
 #   ```bash run     large worlds, studies, timings. What it writes to $RESULTS is
 #                   pushed; its output is too, as run.log. Worlds go to out/. Heavy
@@ -80,11 +80,45 @@ if git show-ref -q --verify "refs/heads/$branch"; then
 else
     git switch -q --no-track -c "$branch" "origin/$branch" || exit 1
 fi
+if [ -n "$(git rev-list -n 1 "origin/$branch..HEAD")" ]; then
+    git push -q origin "HEAD:refs/heads/$branch" || die "commits that only this computer has could not be pushed."
+fi
 mkdir -p "$main/out"
 [ -L out ] || [ ! -e out ] || die "$folder/out is a folder of its own. Move what it holds to $main/out and remove it."
 [ -L out ] || ln -s "$main/out" out
 [ -e tools/.venv ] || [ ! -d "$main/tools/.venv" ] || ln -s "$main/tools/.venv" tools/.venv
 echo "try: $branch at $(git log -1 --format='%h, %s')"
+
+# --- The hand-over -----------------------------------------------------------------
+block() {   # block <name> <plan>: the hand-over's code blocks with this name, without their fences
+    # A block ends at a bare fence at least as long as its first. What it holds is no heading.
+    awk -v name="$1" '
+        { sub(/\r$/, "") }
+        match($0, /^```+/) && (!ticks || (RLENGTH >= ticks && $0 ~ /^`+[ \t]*$/)) {
+            ticks = ticks ? 0 : RLENGTH
+            inside = section && $0 ~ ("^```bash +" name "[ \t]*$")
+            next
+        }
+        ticks  { if (inside) print; next }
+        /^## / { section = ($0 ~ /^## Hand-over[ \t]*$/) }' "$2"
+}
+plan=docs/plans/$step-plan.md
+if [ ! -f "$plan" ] && [[ $branch != step/* ]]; then   # what looks like a step in another name may be none
+    found=()
+    for file in docs/plans/*-plan.md; do
+        [ -f "$file" ] && [ -n "$(block run "$file"; block open "$file")" ] && found+=("$file")
+    done
+    [ ${#found[@]} -le 1 ] || die "more than one plan has a hand-over: ${found[*]}"
+    [ ${#found[@]} -eq 0 ] || { plan=${found[0]}; step=$(basename "$plan" -plan.md); }
+fi
+commands= open=
+if [ ! -f "$plan" ]; then
+    echo "try: there is no $plan, so nothing is run."
+else
+    commands=$(block run "$plan")
+    [ -n "$commands" ] || echo "try: $plan asks for nothing to be run."
+    open=$(block open "$plan")
+fi
 
 # --- Build, run, push, open --------------------------------------------------------
 heavy=$HOME/.claude/tools/heavy.sh
@@ -95,33 +129,7 @@ else
     build || die "it doesn't build. Tell the cloud session."
 fi
 
-plan=docs/plans/$step-plan.md
-if [[ ! $step =~ ^s[0-9]+[a-z]*$ ]] && [ ! -f "$plan" ]; then
-    mapfile -t found < <(grep -l '^## Hand-over' docs/plans/*-plan.md 2>/dev/null)
-    [ ${#found[@]} -le 1 ] || die "more than one plan has a hand-over: ${found[*]}"
-    [ ${#found[@]} -eq 0 ] || { plan=${found[0]}; step=$(basename "$plan" -plan.md); }
-fi
-block() {   # the code blocks of the hand-over with this name, without their fences
-    [ -f "$plan" ] || return 0
-    # A block ends at a bare fence at least as long as its first. What it holds is no heading.
-    awk -v name="$1" '
-        { sub(/\r$/, "") }
-        match($0, /^```+/) && (!ticks || (RLENGTH >= ticks && $0 ~ /^`+[ \t]*$/)) {
-            ticks = ticks ? 0 : RLENGTH
-            inside = section && $0 ~ ("^```bash +" name "[ \t]*$")
-            next
-        }
-        ticks  { if (inside) print; next }
-        /^## / { section = ($0 ~ /^## Hand-over[ \t]*$/) }' "$plan"
-}
-
 status=0
-commands=$(block run)
-if [ ! -f "$plan" ]; then
-    echo "try: there is no $plan, so nothing is run."
-elif [ -z "$commands" ]; then
-    echo "try: $plan asks for nothing to be run."
-fi
 if [ -n "$commands" ]; then
     export RESULTS=$main/out/$step/results
     rm -rf "$RESULTS" && mkdir -p "$RESULTS" || exit 1
@@ -147,7 +155,8 @@ if [ -n "$commands" ]; then
             echo "try: not pushed, as it is over 1 MB: out/$step/results/$file"
         else
             install -D -m 644 "$RESULTS/$file" "$pushed/$file" || exit 1
-            if LC_ALL=C grep -qI '' "$pushed/$file"; then   # text
+            # Text files, and the log whatever a command wrote into it.
+            if [ "$file" = run.log ] || LC_ALL=C grep -qI '' "$pushed/$file"; then
                 LC_ALL=C sed -i "s|$home|~|g" "$pushed/$file" || exit 1
             fi
         fi
@@ -164,6 +173,5 @@ fi
 
 git switch -q --detach || exit 1
 trap - EXIT   # by the time the program is closed, another try may work here
-commands=$(block open)
 echo "try: opens the program. Then tell the cloud session what you found."
-bash -euo pipefail -c "${commands:-$open_command}"
+bash -euo pipefail -c "${open:-$open_command}"

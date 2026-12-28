@@ -163,6 +163,7 @@ plan s9 <<'P'
 ## Hand-over
 ```bash run
 echo a >out/s9-world
+printf "\0 %s\n" "$HOME" | tee "$RESULTS/picture"
 ```
 ```bash open
 git symbolic-ref -q HEAD >"$HOME/branch-while-open" || true
@@ -177,15 +178,25 @@ check "is named" says "is no checkout"
 check "and the main folder stays on its branch" [ "$(git -C "$root/laptop" symbolic-ref --short HEAD)" = main ]
 rmdir "$tree"
 check "without it" try s9
+check "a log with a zero byte lacks the home folder too" not grep -qaF "$HOME" "$tree/docs/plans/s9-results/run.log"
+check "and a file that is no text stays as it is" cmp -s "$root/laptop/out/s9/results/picture" "$tree/docs/plans/s9-results/picture"
 check "the program is opened on no branch" [ ! -s "$HOME/branch-while-open" ]
 check "and what is done here meanwhile stays" [ "$(git -C "$tree" symbolic-ref --short HEAD)" = step/s9-hills ]
 rm "$tree/out" && mkdir "$tree/out"
 check "an out/ of its own" not try s9
 check "is named too" says "is a folder of its own"
 rmdir "$tree/out"
-git -C "$tree" switch -q step/s9-hills && git -C "$tree" commit -q --allow-empty --no-verify -m "only here"
+git -C "$tree" switch -q step/s9-hills && git -C "$tree" rm -q docs/plans/s9-results/picture
+printf '## Hand-over\n```bash open\ntrue\n```\n' >"$tree/docs/plans/s9-plan.md"
+git -C "$tree" -c core.hooksPath=/dev/null commit -qam "only here"
+only_here() { [ -n "$(git -C "$root/origin.git" log --grep "only here" --format=%h step/s9-hills)" ]; }
+check "a commit that GitHub lacks" not only_here
 check "commits that only the laptop has" try s9
-check "are pushed" [ -n "$(git -C "$root/origin.git" log --grep "only here" --format=%h step/s9-hills)" ]
+check "are pushed, though nothing is to be run" only_here
+check "which is said" says "s9-plan.md asks for nothing to be run"
+cloud pull -q --ff-only origin step/s9-hills
+printf '## Hand-over\n```bash run\ntrue\n```\n' | plan s9
+cloud_commit "S9 runs again"
 printf '#!/bin/sh\ncat\nexit 1\n' >"$root/bin/tee" && chmod +x "$root/bin/tee"
 before=$(git -C "$root/origin.git" rev-parse step/s9-hills)
 check "a log that can't be written" not try s9
@@ -228,7 +239,7 @@ check "and the second are run" origin_has step/s10-stops:docs/plans/s10-results/
 check "but not the example" not origin_has step/s10-stops:docs/plans/s10-results/run.log example
 
 # --- The hand-over under another branch name, and its log --------------------------------
-cloud switch -q --no-track -c main-x1y2 origin/main
+cloud switch -q --no-track -c main-s4xyz origin/main
 plan s11 <<'P'
 ## Hand-over
 ```bash run
@@ -238,14 +249,14 @@ echo eleven >"$RESULTS/eleven"
 true
 ```
 P
-plan s12 <<<'# S12 plan'
+printf '## Hand-over notes\n```bash run\nfalse\n```\n' | plan s12
 cloud_commit "S11 built"
-check "a branch that doesn't name its step" try main-x1y2
-check "takes the plan with a hand-over" origin_has main-x1y2:docs/plans/s11-results/eleven eleven
-cloud pull -q --ff-only origin main-x1y2
-plan s12 <<<'## Hand-over'
+check "a branch that doesn't name its step" try main-s4xyz
+check "takes the plan with a hand-over" origin_has main-s4xyz:docs/plans/s11-results/eleven eleven
+cloud pull -q --ff-only origin main-s4xyz
+printf '## Hand-over\n```bash run\nfalse\n```\n' | plan s12
 cloud_commit "S12 too"
-check "of two such plans" not try main-x1y2
+check "of two such plans" not try main-s4xyz
 check "it takes none" says "s11-plan.md docs/plans/s12-plan.md"
 cloud switch -q --no-track -c work-s8-abc origin/main
 plan s8 <<'P'
