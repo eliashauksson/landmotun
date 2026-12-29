@@ -23,6 +23,7 @@
 #include "page.hpp"
 #include "panels.hpp"
 #include "pictures.hpp"
+#include "plane_choice.hpp"
 #include "plane_models.hpp"
 #include "probe_card.hpp"
 #include "replace_world.hpp"
@@ -142,13 +143,14 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
 }
 
 // The groups of controls over the picture, and the open panel.
-void draw_groups(ControlsState& controls, lm::MapRenderer& map, ViewState& views,
-                 lm::ViewportPx viewport) {
+void draw_groups(ControlsState& controls, lm::MapRenderer& map, const PlaneModels& planes,
+                 Pictures& pictures, ViewState& views, lm::ViewportPx viewport) {
     colour_group(controls, map, views);
     numbers(controls, views, map, viewport);
     bar(controls);
     top_buttons(controls);
     view_group(controls, views, map, viewport);
+    plane_choice(controls, views, planes, pictures);
     const double exaggeration = views.exaggeration;
     open_panel(controls, views);
     if (views.exaggeration != exaggeration) {
@@ -159,8 +161,8 @@ void draw_groups(ControlsState& controls, lm::MapRenderer& map, ViewState& views
 
 // Takes the frame's input and the worker's pictures, and builds the controls.
 void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, Pictures& pictures, ViewState& views,
-              ViewDrags& drags, const std::string& typed, const FrameSize& frame) {
+              lm::TerrainRenderer& terrain, const PlaneModels& planes, Pictures& pictures,
+              ViewState& views, ViewDrags& drags, const std::string& typed, const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -187,7 +189,7 @@ void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
     } else if (in_flight(views)) {
         flight_line(controls, views);
     } else if (!controls.hidden) {
-        draw_groups(controls, map, views, frame.viewport);
+        draw_groups(controls, map, planes, pictures, views, frame.viewport);
     }
     show_wanted_help(controls);
     if (!in_flight(views) || controls.status_is_error) {
@@ -293,7 +295,7 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(window, controls, map, terrain, pictures, views, drags, typed, *frame);
+        build_ui(window, controls, map, terrain, planes, pictures, views, drags, typed, *frame);
         typed.clear();
         draw_frame(controls, map, terrain, planes, scene, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {

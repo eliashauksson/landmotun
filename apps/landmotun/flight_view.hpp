@@ -1,6 +1,6 @@
 // Flying over the land in 3D. "Fly" (view_group.hpp) or F, then a click on the ground, starts a
-// flight above that place, in the small plane or the jet: the buttons under "Fly" and the keys 1
-// and 2 choose until it begins. A, D, W, S, Q and E steer, the up and down arrows set the motor,
+// flight above that place, in the small plane or the jet: the cards beside "Fly" (plane_choice.hpp)
+// and the keys 1 and 2 choose until it begins. A, D, W, S, Q and E steer, the up and down arrows set the motor,
 // and Esc ends it. The mouse does nothing. How the plane flies and the numbers that decide how it
 // feels are in core/flight.hpp, its shape in models/plane.py. A flight runs in the mode
 // ViewMode::terrain_3d with a camera of its own; the orbit camera waits.
@@ -77,6 +77,10 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
 // What is drawn over the picture in flight, in place of the controls: the line at the bottom,
 // recorded as "bar", and after a crash the message, recorded as "crash".
 void flight_line(ControlsState& state, ViewState& views);
+
+// How the plane is called in a sentence, and how fast a flight in it starts, to 10 km/h.
+std::string plane_text(const lm::PlaneKind& kind);
+std::string speed_text(const lm::PlaneKind& kind);
 
 // At the mouse, while a start is chosen or waited for.
 void flight_tooltip(const ViewState& views);

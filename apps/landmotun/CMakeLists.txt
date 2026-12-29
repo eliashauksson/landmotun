@@ -11,7 +11,7 @@ add_executable(landmotun
     number_field.cpp number_field.hpp numbers.cpp numbers.hpp page.cpp page.hpp
     panels.cpp panels.hpp
     path_field.cpp path_field.hpp pictures.cpp pictures.hpp places.cpp places.hpp
-    plane_models.hpp probe_card.cpp probe_card.hpp process_panel.cpp process_panel.hpp
+    plane_choice.cpp plane_choice.hpp plane_models.hpp probe_card.cpp probe_card.hpp process_panel.cpp process_panel.hpp
     replace_world.cpp replace_world.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
     model_check.cpp model_check.hpp

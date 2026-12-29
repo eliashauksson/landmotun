@@ -39,15 +39,6 @@ bool compass(double azimuth_deg, float column) {
     return pressed;
 }
 
-// Chooses the plane of the flight that is about to start.
-void plane_button(ControlsState& state, ViewState& views, const char* label, const char* place,
-                  const lm::PlaneKind& kind, float column) {
-    if (lit_button(label, views.flight.chosen == &kind, ImVec2(column, 0.0f))) {
-        views.flight.chosen = &kind;
-    }
-    mark_explained(state.places, place, "view", "planes");
-}
-
 }  // namespace
 
 void compass_needle(ImDrawList* draw, ImVec2 centre, float radius, double azimuth_deg) {
@@ -96,10 +87,6 @@ void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& m
         toggle_flight_choice(state, views);
     }
     mark_explained(state.places, "view/fly", "view", "fly");
-    if (before_flight(views)) {
-        plane_button(state, views, "small\nplane", "view/small plane", lm::small_plane, column);
-        plane_button(state, views, "jet", "view/jet", lm::jet_plane, column);
-    }
 
     // The space puts the shorter word in the middle: every letter has the same width.
     if (ImGui::Button("whole\n map", ImVec2(column, 0.0f))) {

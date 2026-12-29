@@ -137,7 +137,7 @@ LevelAngle level_angle(const Flight& flight) {
     const double v = speed_of(flight);
     const double flat = std::cos(climb_rad(flight));
     const double keeping = flat * flat / up_of(flight).z;  // infinite exactly on its side
-    const double load = std::clamp(keeping, least_held_load, most_held_load);
+    const double load = std::clamp(keeping, least_held_load, flight.kind->most_held_load);
     const double needed =
         (load * weight_n(*flight.kind) - thrust_n(flight) * std::sin(flight.alpha_rad)) /
         (press(*flight.kind) * v * v);

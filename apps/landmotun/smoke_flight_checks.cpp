@@ -725,7 +725,7 @@ Smoke::Verdict Smoke::check_fly_crash() {
     }
 }
 
-// Chosen by the buttons, flown, crashed and flown again; the choice outlives the flight.
+// Chosen by the cards, flown, crashed and flown again; the choice outlives the flight.
 Smoke::Verdict Smoke::check_fly_jet() {
     FlightView& flight = views().flight;
     const auto chosen = [this](const lm::PlaneKind& kind, const char* otherwise) {
@@ -735,13 +735,13 @@ Smoke::Verdict Smoke::check_fly_jet() {
         case 0:
             show_all_of_map(ViewMode::terrain_3d);
             views().camera.azimuth_deg = start_azimuth_deg;
-            queue_frame(expect([this] { return !drawn("view/jet"); },
+            queue_frame(expect([this] { return !drawn("planes/jet"); },
                                "the planes are offered before Fly"));
             click_control("view/fly");
-            click_control("view/jet", chosen(lm::jet_plane, "the button did not choose the jet"));
-            click_control("view/small plane",
-                          chosen(lm::small_plane, "the button did not choose the small plane"));
-            click_control("view/jet", chosen(lm::jet_plane, "the jet was not chosen again"));
+            click_control("planes/jet", chosen(lm::jet_plane, "the card did not choose the jet"));
+            click_control("planes/small plane",
+                          chosen(lm::small_plane, "the card did not choose the small plane"));
+            click_control("planes/jet", chosen(lm::jet_plane, "the jet was not chosen again"));
             click(land_point(), false);
             return go_on(1, "the clicks");
         case 1:

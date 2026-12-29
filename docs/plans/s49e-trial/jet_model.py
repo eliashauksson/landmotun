@@ -11,10 +11,11 @@ def swap(old, new, times):
     assert source.count(old) == times, (old, source.count(old))
     source = source.replace(old, new)
 swap("import G, MASS, RHO, WING, POWER, MOST_THRUST, CD0, CDK,", "import G, RHO,", 1)
-swap("W = MASS * G", "MASS, WING, POWER, MOST_THRUST, CD0, CDK = 12000.0, 27.87, math.inf, 76300.0, 0.034, 0.12\nW = MASS * G", 1)
-swap("2.8 if pitch", "6.0 if pitch", 1); swap("3.8 * W", "7.0 * W", 1)
-swap("bank * 75 * DEG * clamp(v / 61,", "bank * 140 * DEG * clamp(v / 250,", 1)
+swap("W = MASS * G", "MASS, WING, POWER, MOST_THRUST, CD0, CDK = 12000.0, 27.87, math.inf, 76300.0, 0.035, 0.03\nW = MASS * G", 1)
+swap("2.8 if pitch", "11.0 if pitch", 1); swap("3.8 * W", "12.0 * W", 1)
+swap("bank * 75 * DEG * clamp(v / 61,", "bank * 180 * DEG * clamp(v / 250,", 1)
 swap("speed=61.0, motor=0.75", "speed=250.0, motor=0.5", 1); swap("61.0 ** 2", "250.0 ** 2", 1)
+swap("clamp(raw, -1, 2)", "clamp(raw, -1, 6)", 1)
 swap("low=99,", "low=999,", 1)
 sys.argv = ["stick_model.py", N]
 model = {"__file__": os.path.join(here, "../s49d-trial/stick/stick_model.py")}
@@ -26,7 +27,7 @@ for motor, slope in ((.5, 0), (1, 0), (.5, -10), (1, 10)):
 q = 0.5 * 1.225 * 27.87
 for motor in (.5, 1):
     v = 200.0
-    for _ in range(200): v = math.sqrt(motor * 76300 / (q * (0.034 + 0.12 * (12000 * 9.81 / (q * v * v)) ** 2)))
+    for _ in range(200): v = math.sqrt(motor * 76300 / (q * (0.035 + 0.03 * (12000 * 9.81 / (q * v * v)) ** 2)))
     print(f"by hand, motor {motor}: {v:.2f}")
 print("stall speed by hand", math.sqrt(12000 * 9.81 / (q * 1.47)))
 for name, k, s in (("D 0.3", dict(roll=1), .3), ("S 0.5", dict(pitch=1), .5), ("W 0.5", dict(pitch=-1), .5)):

@@ -111,9 +111,8 @@ inline constexpr double stick_out_s = 0.30;   // to its end while a key is held
 inline constexpr double stick_back_s = 0.08;  // to the middle when let go
 inline constexpr double nose_most_rad_s = 45.0 * radians_per_degree;
 inline constexpr double nose_time_s = 0.07;
-// What the plane does by itself to keep its climb. 2 carries a bank of 60 degrees.
+// What the plane does by itself to keep its climb; how much at most is its kind's.
 inline constexpr double least_held_load = -1.0;
-inline constexpr double most_held_load = 2.0;
 inline constexpr double least_wanted_lift = -0.9;
 inline constexpr double most_wanted_lift = 1.40;
 inline constexpr double hold_time_s = 0.25;
@@ -153,6 +152,7 @@ struct PlaneKind {
     // How it is steered: judged by the user in the air, without a source.
     double pull_load;       // S
     double push_load;       // W
+    double most_held_load;  // without a key: 2 carries a bank of 60 degrees, 6 one of 80
     double key_roll_rad_s;  // A and D, at cruising speed
     // How a flight starts. It flies level at cruise_speed_m_s with motor_at_start.
     double motor_at_start;
@@ -173,6 +173,7 @@ inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
                                        .lift_drag = 0.054,
                                        .pull_load = 3.8,
                                        .push_load = -1.5,
+                                       .most_held_load = 2.0,
                                        .key_roll_rad_s = 75.0 * radians_per_degree,
                                        .motor_at_start = 0.75,
                                        .cruise_speed_m_s = 61.0,
@@ -181,16 +182,18 @@ inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
 // Mass, wing and thrust are rounded from an F-16C (aerospaceweb.org, "F-16 Fighting Falcon": wing
 // 27.88 m2, normal take-off 12,295 kg, 79.2 kN without afterburner, 9 g at most). Without a source:
 // the drag, set for 250 m/s at half the motor, which stands in for the drag near the speed of
-// sound, and the 7 g, which still loop with the keys. The lift by angle is the small plane's.
+// sound; the lift's drag is low, so that a hard turn costs little speed; and the 12 g, more than a
+// real one's, because at this speed 9 g still turn slowly. The lift by angle is the small plane's.
 inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
                                      .wing_m2 = 27.87,
                                      .full_power_w = std::numeric_limits<double>::infinity(),
                                      .most_thrust_n = 76300.0,
-                                     .shape_drag = 0.034,
-                                     .lift_drag = 0.12,
-                                     .pull_load = 7.0,
+                                     .shape_drag = 0.035,
+                                     .lift_drag = 0.03,
+                                     .pull_load = 12.0,
                                      .push_load = -1.5,
-                                     .key_roll_rad_s = 140.0 * radians_per_degree,
+                                     .most_held_load = 6.0,
+                                     .key_roll_rad_s = 180.0 * radians_per_degree,
                                      .motor_at_start = 0.50,
                                      .cruise_speed_m_s = 250.0,
                                      .start_over_ground_m = 600.0};

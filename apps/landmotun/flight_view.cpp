@@ -1,6 +1,7 @@
 #include "flight_view.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 
@@ -202,12 +203,21 @@ void flight_line(ControlsState& state, ViewState& views) {
     }
 }
 
+std::string plane_text(const lm::PlaneKind& kind) {
+    return &kind == &lm::jet_plane ? "the jet" : "the small plane";
+}
+
+std::string speed_text(const lm::PlaneKind& kind) {
+    return std::format("{:.0f} km/h",
+                       10.0 * std::round(km_h_per_m_s * kind.cruise_speed_m_s / 10.0));
+}
+
 void flight_tooltip(const ViewState& views) {
     if (ImGui::GetIO().WantCaptureMouse || !ImGui::IsMousePosValid()) {
         return;
     }
     if (views.flight.phase == FlightPhase::choosing) {
-        ImGui::SetTooltip("click the land to choose where to start");
+        ImGui::SetTooltip("click the land to start in %s", plane_text(*views.flight.chosen).c_str());
     } else if (views.flight.phase == FlightPhase::waiting) {
         ImGui::SetTooltip("waiting for the time step to finish");
     }

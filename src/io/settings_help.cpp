@@ -81,7 +81,7 @@ constexpr std::array table = {
     SettingHelp{"view", "planes", "", control, looking, "small plane or jet",
                 "The plane for the next flight. The jet starts at 900 km/h, four times as fast as "
                 "the small plane.",
-                "Choose before you click the land. The keys are the same in both. The jet turns "
+                "Choose before you click the land, by a click on its picture. The keys are the same in both. The jet turns "
                 "wider, so begin a turn or a climb early.",
                 "1 and 2"},
     SettingHelp{"view", "whole map", "", control, looking, "",

@@ -26,6 +26,32 @@ std::vector<std::uint8_t> flip_rows(std::span<const std::uint8_t> pixels, int wi
     return flipped;
 }
 
+std::vector<std::uint8_t> shrunk(std::span<const std::uint8_t> rgb, int width, int height,
+                                 int by) {
+    if (width < 1 || height < 1 || by < 1 || width % by != 0 || height % by != 0) {
+        throw std::invalid_argument("shrunk: the sizes must be multiples of by");
+    }
+    const std::size_t w = static_cast<std::size_t>(width);
+    const std::size_t h = static_cast<std::size_t>(height);
+    const std::size_t n = static_cast<std::size_t>(by);
+    if (rgb.size() != 3 * w * h) {
+        throw std::invalid_argument("shrunk: the buffer does not match the sizes");
+    }
+    std::vector<std::size_t> sums(3 * (w / n) * (h / n));
+    for (std::size_t y = 0; y < h; ++y) {
+        for (std::size_t x = 0; x < w; ++x) {
+            for (std::size_t c = 0; c < 3; ++c) {
+                sums[3 * (y / n * (w / n) + x / n) + c] += rgb[3 * (y * w + x) + c];
+            }
+        }
+    }
+    std::vector<std::uint8_t> small(sums.size());
+    std::ranges::transform(sums, small.begin(), [n](std::size_t sum) {
+        return static_cast<std::uint8_t>((sum + n * n / 2) / (n * n));
+    });
+    return small;
+}
+
 std::string screenshot_file_name(const std::tm& local_time, bool is_3d, double exaggeration,
                                  bool scenic_rivers) {
     char time[32];
