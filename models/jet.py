@@ -77,7 +77,7 @@ def build():
             lambda s, k: 1 if k < 6 else 0)
     surface("fin", [(.55, -2.2, -5.55, 0, .035), (1.0, -3.0, -5.65, 0, .040), (3.05, -5.0, -6.2, 0, .035),
                     (3.45, -5.40, -6.25, 0, .030)], lambda s, k: 2 if s == 2 else 1, True, False)
-    surface("keel", [(-1.45, -4.75, -5.2, .52, .05), (-.60, -3.9, -5.1, .48, .05)], lambda s, k: 0, True)
+    surface("keel", [(-1.45, -4.75, -5.2, .52, .05), (-.42, -3.75, -5.08, .47, .05)], lambda s, k: 0, True)
 
     # NOZZLE: its outside to the rim at the back, then its dark inside.
     lathe([(0, .66), (-.30, .665), (-.85, .50), (-.82, .46), (-.10, .42)], (0, -5.50, 0),

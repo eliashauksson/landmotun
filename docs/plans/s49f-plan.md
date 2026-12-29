@@ -95,3 +95,21 @@ check shading --check-shading
 `out/models/plane.blend` isn't on the laptop unless you run `tools/model.sh plane` there, which downloads about 450 MB once. You don't need it to fly.
 
 **The user's first flight** (2026-12-29, on `step/s49e-jet`, which has this step in it): "I like the camera". So 30 m stays. The plane's looks, the propeller and how smoothly it flies are still open.
+
+## Finish
+
+**The `reviewer`** (2026-12-29) had eight findings, all of which held up:
+
+1. At 30 pictures a second the propeller seemed to run backwards at full motor (108 degrees a picture, blades alike after 180). Now 7 turns a second instead of 9.
+2. With four samples, ground seen edge-on was shaded outside its triangles: blue dots on far slopes. Gone since the land has one sample again (below); the model's shader inputs are `centroid`.
+3. `--frame-times` left out the plane in level flight. It is in now, smooth edges and all.
+4. "Faces outwards" was tested for a whole part, so a strut turned inside out would have passed. Now for each piece; seen to fail.
+5. Nothing tests that the drawn propeller turns: `docs/open-questions.md`.
+6. The mirror test compared only places. Now colours and normals too; seen to fail.
+7. and 8. Two sentences that were no longer true.
+
+**Frame times on the laptop** (`docs/plans/s49f-results/`): with four samples for the whole 3D view every limit was missed on both maps, up to 77 ms in level flight at 4096² against 33, and with two samples most. With one the times are S49d's within 3 ms. So choice 2 no longer held, and the user chose on 2026-12-29: **"Smooth the plane only"**. `lm::SmoothEdges` draws the plane with four samples in its own part of the picture, over a copy of what is there. The ridges are as they were before this step.
+
+**Codex** had ten findings, all true. Fixed: the main legs and the wing struts began a few centimetres outside the body; the propeller's blades were set for thrust backwards; `make.py` refuses an object that was moved as a whole, and a part's name with a space; the sheet's picture "as in the app" cut off the wing tips; the propeller stands when the line says 0 %; `--check-shading` takes a colour for each corner; the mirror test also compares the skin's area; an included shader file needs no newline at its end. Left: one angle for all turning parts (`docs/open-questions.md`).
+
+New checks, each seen to fail: `--check-shading` draws the model with smooth edges too, alone and behind a nearer one (depth or colour not copied, one sample, part of the picture too small); `shown_box` and `model_radius_m` in `tests/test_model.cpp`.

@@ -360,6 +360,10 @@ ModelPlace plane_place(const Flight& flight, double exaggeration, double propell
 
 double propeller_after(double propeller_rad, double motor, double seconds) {
     constexpr double turn = 2.0 * std::numbers::pi;
+    // As the line in the app, which says 0 % below this.
+    if (motor < 0.005) {
+        return propeller_rad;
+    }
     return std::fmod(propeller_rad + turn * propeller_turns_per_s * motor * seconds, turn);
 }
 

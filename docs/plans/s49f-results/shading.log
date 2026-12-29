@@ -1,0 +1,95 @@
+landmotun 0.1.0 (git m4e-223-gb4287f23263a)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+shading check, 2D map, 512 x 512 cells, shader against CPU (bytes, 0..255):
+  largest channel difference: 1 (limit 1), over it: 0 of 262144 pixels
+  pixels differing at all: 972
+OK
+shading check, 2D layers, 64 x 64 cells, shader against CPU (bytes, 0..255):
+  21 pictures, largest channel difference 1 (limit 1)
+  a colour without its map is natural ground: yes
+  cells: water 11704, rivers 6208, scale 50576, natural 17528; a river's area under the lake: yes, under the sea: yes
+OK
+shading check, 3D scenes, shader against CPU (bytes, 0..255):
+  normal, ramp, sun      largest   1 (limit 1), over it: 0 of 93988, left out 1284, stray 0
+                         pixels: land 93988 rock 23341 unlit 14115  OK
+  normal, ramp, sun      60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  drawn level, shoreline largest   1 (limit 1), over it: 0 of 124880, left out 1391, stray 0
+                         pixels: land 83849 water 41031  OK
+  drawn level, shoreline 60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  river paint            largest   1 (limit 1), over it: 0 of 435596, left out 2372, stray 0
+                         pixels: river 25171 river capped 349 line 1839 law 18052 widened 4910 width cap 370 water 3616  OK
+  river paint            60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  scenic from afar       largest   1 (limit 1), over it: 0 of 1293, left out 97, stray 0
+                         pixels: river 292 widened 218  OK
+  scenic from afar       60 m lower: of 7500 pixels 0 differ, 0 by more than 1  OK
+  scenic lines from afar largest   1 (limit 1), over it: 0 of 1293, left out 97, stray 0
+                         pixels: river 152 line 152  OK
+  scenic lines from afar 60 m lower: of 7500 pixels 0 differ, 0 by more than 1  OK
+  largest river          largest   1 (limit 1), over it: 0 of 81120, left out 526, stray 0
+                         pixels: river 3691 width cap 3691  OK
+  largest river          60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  haze                   largest   1 (limit 1), over it: 0 of 98608, left out 1109, stray 0
+                         pixels: land 98608  OK
+  haze                   60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  patches and sliding    largest   1 (limit 1), over it: 0 of 58401, left out 877, stray 0
+                         pixels: land 57281 water 1120 last band 988 part sand 57281 gravel 57281 coarse 8692 sliding 9936  OK
+  patches and sliding    60 m lower: of 120000 pixels 4 differ, 0 by more than 1  OK
+  sediment tint          largest   1 (limit 1), over it: 0 of 93988, left out 1284, stray 0
+                         pixels: land 93988 rock 23341 sand 20048 part sand 62867 gravel 93988  OK
+  sediment tint          60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  finer ground           largest   1 (limit 1), over it: 0 of 691449, left out 37967, stray 0
+                         pixels: land 640011 water 51438 rock 308 sand 555 fine 690507 fine sliding 161507 finest 322064 to cells 14248 from cells 942 fine water beyond 261 fine land beyond 70108  OK
+  finer ground           60 m lower: of 120000 pixels 13 differ, 0 by more than 1  OK
+  finer ground           60 m lower, in flight: of 120000 pixels 2 differ, 0 by more than 1  OK
+  tiles missing          largest   1 (limit 1), over it: 0 of 1285759, left out 15885, stray 0
+                         pixels: land 1250030 fine 1214955 held 3119 held to cells 4212 held corner 32 from cells 70804  OK
+  tiles missing          60 m lower: of 120000 pixels 13 differ, 0 by more than 1  OK
+  finer ground, filled   largest   1 (limit 1), over it: 0 of 199146, left out 10733, stray 0
+                         pixels: land 173049 water 26097 fine 199146 finest 87672  OK
+  finer ground, filled   60 m lower: of 120000 pixels 13 differ, 0 by more than 1  OK
+  valley floor           largest   1 (limit 1), over it: 0 of 244646, left out 8545, stray 0
+                         pixels: gravel 91101 fine 244646 fine gravel 85271 to cells 10210 river 29450  OK
+  valley floor           60 m lower: of 120000 pixels 3 differ, 0 by more than 1  OK
+  depth, near and far    largest   1 (limit 1), over it: 0 of 191125, left out 173, stray 0
+                         pixels: land 191125 sand 831  OK
+  depth, near and far    60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  river paint, hardness  largest   1 (limit 1), over it: 0 of 435596, left out 2372, stray 0
+                         hard rock's edge: largest 1 (limit 3), over it: 0 of 22288 (at most 22, by no more than 20)
+                         pixels: on hardness 431980 hard edge 22288 river on rock 25171 water 3616  OK
+  river paint, hardness  60 m lower: of 120000 pixels 2 differ, 0 by more than 1  OK
+  finer ground, hardness largest   1 (limit 1), over it: 0 of 564364, left out 24045, stray 0
+                         hard rock's edge: largest 5 (limit 3), over it: 2 of 14747 (at most 14, by no more than 20)
+                         pixels: on hardness 524111 hard edge 14747 fine 563422 from cells 942 unlit 1  OK
+  finer ground, hardness 60 m lower: of 120000 pixels 4 differ, 0 by more than 1  OK
+  finer ground, area     largest   1 (limit 1), over it: 0 of 107007, left out 5821, stray 0
+                         pixels: on area 79369 sea cell's land 1541  OK
+  finer ground, area     60 m lower: of 120000 pixels 3 differ, 1 by more than 1  OK
+  valley floor, area     largest   1 (limit 1), over it: 0 of 244524, left out 8667, stray 0
+                         pixels: on area 244524 fine 244524  OK
+  valley floor, area     60 m lower: of 120000 pixels 1 differ, 0 by more than 1  OK
+  river paint, sediment  largest   1 (limit 1), over it: 0 of 435586, left out 2382, stray 0
+                         pixels: on sediment 431970 river on dark 6338 river on light 18823 water 3616  OK
+  river paint, sediment  60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  river paint, uplift    largest   1 (limit 1), over it: 0 of 435596, left out 2372, stray 0
+                         pixels: on uplift 431980 river on light 25171 water 3616  OK
+  river paint, uplift    60 m lower: of 120000 pixels 0 differ, 0 by more than 1  OK
+  finer ground, sediment largest   1 (limit 1), over it: 0 of 564364, left out 24045, stray 0
+                         pixels: on sediment 524111 fine 563422 from cells 942 sand 555  OK
+  finer ground, sediment 60 m lower: of 120000 pixels 1 differ, 0 by more than 1  OK
+  shoreline, low sea     largest   1 (limit 1), over it: 0 of 124880, left out 1391, stray 0
+                         pixels: land 83849 water 41031  OK
+  shoreline, low sea     60 m lower: of 120000 pixels 3 differ, 0 by more than 1  OK
+  finer ground, low sea  largest   1 (limit 1), over it: 0 of 691449, left out 37967, stray 0
+                         pixels: land 640011 water 51438 rock 308 sand 555 fine 690507 fine sliding 161507 finest 322064 to cells 14248 from cells 942 fine water beyond 261 fine land beyond 70108  OK
+  finer ground, low sea  60 m lower: of 120000 pixels 6 differ, 0 by more than 1  OK
+  finer ground, low sea  60 m lower, in flight: of 120000 pixels 5 differ, 0 by more than 1  OK
+shading check, 3D model, shader against CPU (bytes, 0..255):
+  from behind            largest   1 (limit 1), over it: 0 of 5410, left out 235, stray 0  OK
+  from the front         largest   1 (limit 1), over it: 0 of 11630, left out 317, stray 0  OK
+  from afar              largest   1 (limit 1), over it: 0 of 4240, left out 231, stray 0  OK
+OK

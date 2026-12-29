@@ -32,4 +32,4 @@ Then show the user the sheet. **They decide how it looks.** Changes they make in
 
 - `lm::read_model` and `lm::ModelRenderer` (`src/render/model_view.hpp`) draw any model; only a new kind of thing needs C++, to say where it stands.
 - `ctest` checks of every `.model` that it is up to date, closed and faces outwards. A size that matters gets a test of its own, as in `tests/test_model_file.cpp`.
-- Look at it in the app too, in the light of the land: in the cloud `tools/cloud-window.sh`, which draws without smooth edges.
+- Look at it in the app too, in the light of the land: in the cloud `tools/cloud-window.sh`.

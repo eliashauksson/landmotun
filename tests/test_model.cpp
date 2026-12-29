@@ -71,11 +71,15 @@ TEST_CASE("a part turns about its axis, and the others stay") {
 
 TEST_CASE("the propeller turns with the motor and stands without") {
     CHECK(lm::propeller_after(1.0, 0.0, 10.0) == 1.0);
-    // Nine turns a second at full motor: a 60th of a second is 54 degrees.
-    CHECK_THAT(lm::propeller_after(0.0, 1.0, 1.0 / 60.0), WithinAbs(54.0 * degree, 1e-12));
-    CHECK_THAT(lm::propeller_after(0.0, 0.5, 1.0 / 60.0), WithinAbs(27.0 * degree, 1e-12));
+    CHECK(lm::propeller_after(1.0, 0.0042, 10.0) == 1.0);  // shown as 0 %
+    CHECK(lm::propeller_after(1.0, 0.0051, 10.0) != 1.0);
+    // Seven turns a second at full motor: a 60th of a second is 42 degrees.
+    CHECK_THAT(lm::propeller_after(0.0, 1.0, 1.0 / 60.0), WithinAbs(42.0 * degree, 1e-12));
+    CHECK_THAT(lm::propeller_after(0.0, 0.5, 1.0 / 60.0), WithinAbs(21.0 * degree, 1e-12));
     CHECK_THAT(lm::propeller_after(350.0 * degree, 1.0, 1.0 / 60.0),
-               WithinAbs(44.0 * degree, 1e-12));
+               WithinAbs(32.0 * degree, 1e-12));
+    // Two blades: from a quarter turn a picture on it would seem to run backwards.
+    CHECK(lm::propeller_after(0.0, 1.0, 1.0 / 30.0) < 90.0 * degree);
 }
 
 TEST_CASE("a model is lit and hazed as the ground is") {
@@ -91,4 +95,57 @@ TEST_CASE("a model is lit and hazed as the ground is") {
     check(lm::model_colour(white, up, sun, 0.0), {0.7803, 0.7803, 0.7803});
     check(lm::model_colour(white, up, sun, 0.5), {0.7502, 0.7902, 0.8302});
     check(lm::model_colour(white, up * -1.0, sun, 0.0), {0.25, 0.25, 0.25});
+}
+
+TEST_CASE("a model's radius holds its parts however they are turned") {
+    lm::Model model;
+    model.parts.resize(2);
+    model.parts[0].vertices.resize(1);
+    model.parts[0].vertices[0].at = {0.0, 3.0, 4.0};
+    CHECK_THAT(lm::model_radius_m(model), WithinAbs(5.0, 1e-12));
+    // An axis 6 m away and a corner 2 m from it, now on the near side.
+    model.parts[1].vertices.resize(1);
+    model.parts[1].vertices[0].at = {4.0, 0.0, 0.0};
+    model.parts[1].turns = lm::ModelAxis{.at = {6.0, 0.0, 0.0}, .way = {0.0, 1.0, 0.0}};
+    CHECK_THAT(lm::model_radius_m(model), WithinAbs(8.0, 1e-12));
+}
+
+TEST_CASE("the box around a ball in the picture holds every point of it") {
+    constexpr lm::ViewportPx viewport{800, 600};
+    const lm::CameraBasis axes = lm::level_axes(70.0, 15.0);
+    const lm::EyeView eye(lm::FreeCamera{.eye = {100.0, 200.0, 300.0}, .axes = axes});
+    const auto placed = [&](double right, double forward, double up) {
+        return eye.position + right * axes.right + forward * axes.forward + up * axes.up;
+    };
+    const auto matrix = lm::view_projection(eye, 800.0 / 600.0, eye.position);
+    for (const lm::vec3 centre : {placed(0.0, 30.0, -4.0), placed(9.0, 25.0, 6.0),
+                                  placed(-14.0, 20.0, 2.0)}) {
+        const lm::PixelBox box = lm::shown_box(eye, viewport, centre, 6.0);
+        int inside = 0;
+        for (int k = 0; k < 2000; ++k) {
+            // Points spread over the ball's skin.
+            const double z = 1.0 - (2.0 * k + 1.0) / 2000.0;
+            const double turn = 2.399963 * k;
+            const double r = std::sqrt(1.0 - z * z);
+            const lm::vec3 at = centre + 6.0 * lm::vec3{r * std::cos(turn), r * std::sin(turn), z};
+            const lm::vec4 clip = matrix * lm::vec4{at.x - eye.position.x, at.y - eye.position.y,
+                                                    at.z - eye.position.z, 1.0};
+            const double x = 400.0 * (1.0 + clip.x / clip.w);
+            const double y = 300.0 * (1.0 + clip.y / clip.w);
+            if (x < 0.0 || x >= 800.0 || y < 0.0 || y >= 600.0) {
+                continue;
+            }
+            ++inside;
+            CHECK((x >= box.left && x < box.right && y >= box.bottom && y < box.top));
+        }
+        CHECK(inside > 500);
+        // Not much too large: the ball is about 2 * 6 / 30 * 724 = 290 pixels wide.
+        CHECK(box.right - box.left < 500);
+    }
+    const lm::PixelBox whole{.left = 0, .bottom = 0, .right = 800, .top = 600};
+    CHECK(lm::shown_box(eye, viewport, placed(0.0, 5.0, 0.0), 6.0) == whole);
+    const lm::PixelBox behind = lm::shown_box(eye, viewport, placed(0.0, -30.0, 0.0), 6.0);
+    CHECK(behind.left >= behind.right);
+    const lm::PixelBox beside = lm::shown_box(eye, viewport, placed(90.0, 30.0, 0.0), 6.0);
+    CHECK(beside.left >= beside.right);
 }

@@ -81,7 +81,8 @@ public:
         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
                                      views_.detail ? &source_ : nullptr, views_.look, ahead);
         if (plane_ != nullptr) {
-            plane_->draw(plane_place_, eye, picture, views_.exaggeration, map_.sea_level_m());
+            plane_->draw_smooth(edges_, plane_place_, eye, picture, views_.exaggeration,
+                                map_.sea_level_m());
         }
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
@@ -109,6 +110,7 @@ private:
     lm::DetailSource source_;
     ViewState views_;
     lm::TerrainRenderer terrain_;
+    lm::SmoothEdges edges_;
     const lm::ModelRenderer* plane_ = nullptr;
     lm::ModelPlace plane_place_;
 };
@@ -419,7 +421,7 @@ constexpr std::array<Flown, 4> flown = {
     {{"loop", &lm::small_plane, 300.0, 1.0, 0.0, 0.0, 14.0},
      {"roll, pull", &lm::small_plane, 700.0, 0.3, 2.4, 2.4, 14.0},
      {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s, 14.0},
-     {"jet, loop", &lm::jet_plane, 600.0, 1.0, 0.0, 0.0, 25.0}}};
+     {"jet, loop", &lm::jet_plane, 1500.0, 1.0, 0.0, 0.0, 25.0}}};
 
 void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
                     const PlaneModels& planes) {
@@ -434,11 +436,17 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
     for (const Way& way : ways) {
         Stage stage(map, data, true, lm::detail_tiles_per_frame);
         OnWay at{.place = middle, .heading_deg = heading_deg};
-        measure_frames(stage, way.name, camera_on(stage, at, way, 0.0), way_frames,
+        const auto show_ahead_of = [&](const lm::FreeCamera& camera) {
+            const lm::vec3 ahead = camera.eye + lm::eye_behind_m * camera.axes.forward -
+                                   lm::eye_over_line_m * camera.axes.up;
+            stage.show_plane(planes.small_plane, {.at = ahead, .axes = camera.axes});
+            return camera;
+        };
+        measure_frames(stage, way.name, show_ahead_of(camera_on(stage, at, way, 0.0)), way_frames,
                        [&](int frame) -> Eyes {
                            const double seconds = frame / flight_frames_per_s;
                            at = moved_on(at, way, 1.0 / flight_frames_per_s);
-                           return {.now = camera_on(stage, at, way, seconds),
+                           return {.now = show_ahead_of(camera_on(stage, at, way, seconds)),
                                    .ahead = camera_on(stage, moved_on(at, way, lm::reserve_ahead_s),
                                                       way, seconds + lm::reserve_ahead_s)};
                        });
@@ -485,9 +493,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("GPU:     %s\n", lm::query_gl_info().renderer.c_str());
     std::printf("map:     %d x %d cells of %g m\n", map.extent().nx, map.extent().ny,
                 map.extent().dx);
-    lm::SceneTarget scene;
-    std::printf("picture: %d x %d pixels, %d samples each\n", picture.width, picture.height,
-                scene.samples());
+    std::printf("picture: %d x %d pixels\n", picture.width, picture.height);
     std::printf("build:   %s\n", build);
     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
                 lm::detail_tiles_per_frame);
@@ -497,6 +503,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("%-24s %11s %9s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "", "",
                 "tiles", "tiles", "to settle");
 
+    lm::SceneTarget scene;
     scene.bind(picture);
     const std::array<Pose, 8> cameras = poses(map, data);
     for (const Pose& pose : cameras) {

@@ -8,7 +8,9 @@
 //   - The chunks depend on the count and grain, or on the data (the pieces of
 //     the stack, sim/flow.hpp), never on the number of threads.
 //   - Each output value is written by one chunk only, and no chunk reads what
-//     another writes.
+//     another writes. One exception: mark_downstream (sim/river_stack.cpp), whose
+//     chunks set the same marks, through atomics; the marks at the end are the same in
+//     any order.
 //   - No sum is built up across chunks: a floating-point sum depends on its
 //     order. Add up in one thread, in the serial order.
 // Test "threads do not change results" (tests/test_parallel.cpp) holds the

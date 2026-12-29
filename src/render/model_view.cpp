@@ -27,7 +27,8 @@ std::array<float, 3> floats(vec3 v) { return floats(v.x, v.y, v.z); }
 }  // namespace
 
 ModelRenderer::ModelRenderer(const std::filesystem::path& shader_dir, const Model& model)
-    : program_(shader_dir / "model.vert", shader_dir / "model.frag") {
+    : program_(shader_dir / "model.vert", shader_dir / "model.frag"),
+      radius_m_(model_radius_m(model)) {
     std::vector<Vertex> vertices;
     std::vector<std::uint32_t> indices;
     for (const ModelPart& part : model.parts) {
@@ -108,6 +109,12 @@ void ModelRenderer::draw(const ModelPlace& place, const EyeView& eye, ViewportPx
     glBindVertexArray(0);
     glUseProgram(0);
     end_reversed_depth();
+}
+
+void ModelRenderer::draw_smooth(SmoothEdges& edges, const ModelPlace& place, const EyeView& eye,
+                                ViewportPx viewport, double exaggeration, double sea_m) const {
+    edges.draw(viewport, shown_box(eye, viewport, place.at, radius_m_),
+               [&] { draw(place, eye, viewport, exaggeration, sea_m); });
 }
 
 }  // namespace lm

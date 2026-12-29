@@ -40,6 +40,16 @@ struct ViewportPx {
     bool operator==(const ViewportPx&) const = default;
 };
 
+// A part of a picture, in pixels from its lower left corner.
+struct PixelBox {
+    int left = 0;
+    int bottom = 0;
+    int right = 0;  // one past the last
+    int top = 0;
+
+    bool operator==(const PixelBox&) const = default;
+};
+
 struct WorldPoint {
     double x = 0.0;
     double y = 0.0;

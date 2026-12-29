@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <numbers>
 #include <vector>
 
@@ -25,6 +26,7 @@ constexpr int pixels = viewport.width * viewport.height;
 constexpr int channel_limit = 1;
 constexpr double grid_px = 1.0 / 64.0;
 constexpr int fewest_compared = 4000;
+constexpr int fewest_between = 100;  // pixels on the outline
 constexpr double exaggeration = 2.0;
 constexpr double sea_m = -60.0;
 
@@ -42,7 +44,7 @@ constexpr std::array views{View{"from behind", 1.0, {5.0, -14.0, 6.0}, 0.0},
 struct Triangle {
     std::array<lm::vec3, 3> at;
     std::array<lm::vec3, 3> normal;
-    lm::Rgb colour;
+    std::array<lm::Rgb, 3> colour;
 };
 
 // A bend and a bank, so that no axis of the model is one of the world.
@@ -76,7 +78,7 @@ std::vector<Triangle> drawn_triangles(const lm::Model& model, const lm::ModelPla
                 const lm::ModelVertex& vertex = part.vertices[corners[c]];
                 triangle.at[c] = place.at - eye + axes.offset + axes.turned(vertex.at);
                 triangle.normal[c] = axes.turned(vertex.normal);
-                triangle.colour = vertex.colour;
+                triangle.colour[c] = vertex.colour;
             }
         }
     }
@@ -159,14 +161,90 @@ std::vector<PixelHits> hits_of(const std::vector<Triangle>& triangles,
 lm::Rgb shade(const Triangle& triangle, const std::array<double, 3>& weights, double eye_over_sea) {
     lm::vec3 at;
     lm::vec3 normal;
+    lm::Rgb colour{};
     for (std::size_t c = 0; c < 3; ++c) {
+        for (std::size_t channel = 0; channel < colour.size(); ++channel) {
+            colour[channel] += weights[c] * triangle.colour[c][channel];
+        }
         at = at + weights[c] * triangle.at[c];
         normal = normal + weights[c] * triangle.normal[c];
     }
     const lm::SunDirection sun = lm::sun_direction(lm::hillshade_default_azimuth_deg,
                                                    lm::hillshade_default_altitude_deg);
-    return lm::model_colour(triangle.colour, lm::normalize(normal), {sun.east, sun.north, sun.up},
+    return lm::model_colour(colour, lm::normalize(normal), {sun.east, sun.north, sun.up},
                             lm::haze_amount(lm::length(at), eye_over_sea, eye_over_sea + at.z));
+}
+
+// The same picture with smooth edges must be as plain away from the model's outline, all there,
+// and in between on the outline.
+bool smooth_edges_fit(const char* name, const lm::OffscreenImage& plain,
+                      const std::function<void(lm::SmoothEdges&)>& draw) {
+    lm::SmoothEdges edges;
+    const lm::OffscreenImage smooth =
+        lm::draw_offscreen(viewport.width, viewport.height, true, [&] {
+            lm::clear_framebuffer(viewport.width, viewport.height, 0.0f, 0.0f, 0.0f);
+            lm::clear_reversed_depth();
+            draw(edges);
+        });
+    // The model's colours are never so dark, and the ground's here is 0.
+    const auto light = [](const lm::OffscreenImage& image, std::size_t k) {
+        return image.rgb[3 * k] + image.rgb[3 * k + 1] + image.rgb[3 * k + 2];
+    };
+    int wrong = 0;
+    int between = 0;
+    for (int y = 1; y < viewport.height - 1; ++y) {
+        for (int x = 1; x < viewport.width - 1; ++x) {
+            const auto k = static_cast<std::size_t>(y * viewport.width + x);
+            int of_model = 0;
+            for (int near = 0; near < 9; ++near) {
+                const auto beside =
+                    k + static_cast<std::size_t>((near / 3) * viewport.width + near % 3) -
+                    static_cast<std::size_t>(viewport.width + 1);
+                of_model += plain.depth[beside] > 0.0f ? 1 : 0;
+            }
+            wrong += of_model == 0 && light(smooth, k) > 0 ? 1 : 0;
+            wrong += of_model == 9 && light(smooth, k) == 0 ? 1 : 0;
+            between += of_model > 0 && of_model < 9 && light(smooth, k) > 0 &&
+                               light(smooth, k) < 3 * light(plain, k) / 4
+                           ? 1
+                           : 0;
+        }
+    }
+    const bool passed = wrong == 0 && between >= fewest_between;
+    std::printf("  %-22s smooth edges: %d pixels in between, %d wrong  %s\n", name, between, wrong,
+                passed ? "OK" : "FAILED");
+    return passed;
+}
+
+// Behind the same model at half the way a smooth one must not show.
+bool smooth_edges_hidden(const char* name, const std::function<void()>& draw_nearer,
+                         const std::function<void(lm::SmoothEdges&)>& draw) {
+    lm::SmoothEdges edges;
+    const auto picture = [&](bool both) {
+        return lm::draw_offscreen(viewport.width, viewport.height, true, [&] {
+            lm::clear_framebuffer(viewport.width, viewport.height, 0.0f, 0.0f, 0.0f);
+            lm::clear_reversed_depth();
+            draw_nearer();
+            if (both) {
+                draw(edges);
+            }
+        });
+    };
+    const lm::OffscreenImage alone = picture(false);
+    const lm::OffscreenImage both = picture(true);
+    int wrong = 0;
+    int changed = 0;
+    for (std::size_t k = 0; k < alone.depth.size(); ++k) {
+        const bool same = std::equal(alone.rgb.begin() + static_cast<std::ptrdiff_t>(3 * k),
+                                     alone.rgb.begin() + static_cast<std::ptrdiff_t>(3 * k + 3),
+                                     both.rgb.begin() + static_cast<std::ptrdiff_t>(3 * k));
+        wrong += alone.depth[k] > 0.0f && !same ? 1 : 0;
+        changed += same ? 0 : 1;
+    }
+    const bool passed = wrong == 0 && changed >= fewest_between;
+    std::printf("  %-22s smooth and partly hidden: %d pixels seen, %d wrong  %s\n", name, changed,
+                wrong, passed ? "OK" : "FAILED");
+    return passed;
 }
 
 bool check_view(const lm::Model& of_true_size, const View& view) {
@@ -223,7 +301,18 @@ bool check_view(const lm::Model& of_true_size, const View& view) {
         largest = std::max(largest, worst);
         over += worst > channel_limit ? 1 : 0;
     }
-    const bool passed = over == 0 && stray == 0 && compared >= fewest_compared;
+    const auto draw_smooth = [&](lm::SmoothEdges& edges) {
+        renderer.draw_smooth(edges, place, eye, viewport, exaggeration, sea_m);
+    };
+    lm::ModelPlace nearer = place;
+    nearer.at = place.at - 0.5 * (place.at - eye.position);
+    const bool smooth_passed =
+        smooth_edges_fit(view.name, gpu, draw_smooth) &&
+        smooth_edges_hidden(
+            view.name, [&] { renderer.draw(nearer, eye, viewport, exaggeration, sea_m); },
+            draw_smooth);
+    const bool passed =
+        smooth_passed && over == 0 && stray == 0 && compared >= fewest_compared;
     std::printf("  %-22s largest %3d (limit %d), over it: %d of %d, left out %d, stray %d  %s\n",
                 view.name, largest, channel_limit, over, compared, left_out, stray,
                 passed ? "OK" : "FAILED");

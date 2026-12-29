@@ -194,9 +194,7 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
     return image;
 }
 
-SceneTarget::SceneTarget()
-    // OpenGL 4.6 has four samples everywhere.
-    : samples_(is_software_renderer(gl_string(GL_RENDERER)) ? 1 : 4) {
+SceneTarget::SceneTarget() {
     glCreateRenderbuffers(2, renderbuffers_);
     glCreateFramebuffers(1, &framebuffer_);
 }
@@ -210,7 +208,7 @@ void SceneTarget::bind(ViewportPx size) {
     if (size_.width == 0 || size.width != size_.width || size.height != size_.height) {
         size_ = {};  // until it has worked, so that a failure is tried again
         attach_buffers(framebuffer_, renderbuffers_, size.width, size.height, true,
-                       samples_, "SceneTarget");
+                       1, "SceneTarget");
         size_ = size;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
@@ -220,6 +218,42 @@ void SceneTarget::copy_to_window() const {
     glBlitNamedFramebuffer(framebuffer_, 0, 0, 0, size_.width, size_.height, 0, 0, size_.width,
                            size_.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+SmoothEdges::SmoothEdges() {
+    glCreateRenderbuffers(2, renderbuffers_);
+    glCreateFramebuffers(1, &framebuffer_);
+}
+
+SmoothEdges::~SmoothEdges() {
+    glDeleteFramebuffers(1, &framebuffer_);
+    glDeleteRenderbuffers(2, renderbuffers_);
+}
+
+void SmoothEdges::draw(ViewportPx picture, const PixelBox& box,
+                       const std::function<void()>& draw) {
+    if (box.left >= box.right || box.bottom >= box.top) {
+        return;
+    }
+    if (picture != size_) {
+        size_ = {};  // until it has worked, so that a failure is tried again
+        // OpenGL 4.6 has four samples everywhere.
+        attach_buffers(framebuffer_, renderbuffers_, picture.width, picture.height, true, 4,
+                       "SmoothEdges");
+        size_ = picture;
+    }
+    GLint bound = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &bound);
+    const auto target = static_cast<GLuint>(bound);
+    const auto copy = [&box](GLuint from, GLuint to, GLbitfield what) {
+        glBlitNamedFramebuffer(from, to, box.left, box.bottom, box.right, box.top, box.left,
+                               box.bottom, box.right, box.top, what, GL_NEAREST);
+    };
+    copy(target, framebuffer_, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
+    draw();
+    copy(framebuffer_, target, GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
 }
 
 }  // namespace lm

@@ -1,0 +1,41 @@
+diff --git a/apps/landmotun/frame_times.cpp b/apps/landmotun/frame_times.cpp
+index 10480d7..0398da6 100644
+--- a/apps/landmotun/frame_times.cpp
++++ b/apps/landmotun/frame_times.cpp
+@@ -1,5 +1,6 @@
+ #include "frame_times.hpp"
+ 
++#include <cstdlib>
+ #include <algorithm>
+ #include <array>
+ #include <chrono>
+@@ -493,6 +494,10 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+     std::printf("build:   %s\n", build);
+     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
+                 lm::detail_tiles_per_frame);
++    if (std::getenv("LM_FLIGHT_ONLY") != nullptr) {
++        measure_flight(map, data, plane_model);
++        return 0;
++    }
+     std::printf("%-24s %11s %9s %7s %9s %10s %8s %8s %7s %7s %7s %8s\n", "camera",
+                 "distance km", "look", "detail", "median ms", "slowest ms", "tiles ms", "patches",
+                 "needed", "cached", "frames", "seconds");
+diff --git a/src/render/gl_context.cpp b/src/render/gl_context.cpp
+index ac51394..d79ea0e 100644
+--- a/src/render/gl_context.cpp
++++ b/src/render/gl_context.cpp
+@@ -1,5 +1,6 @@
+ #include "render/gl_context.hpp"
+ 
++#include <cstdlib>
+ #include <glad/gl.h>
+ 
+ #include <cstddef>
+@@ -197,6 +198,7 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
+ SceneTarget::SceneTarget(int samples)
+     // OpenGL 4.6 has four samples everywhere.
+     : samples_(samples > 0                                      ? samples
++               : std::getenv("LM_SAMPLES") != nullptr           ? std::atoi(std::getenv("LM_SAMPLES"))
+                : is_software_renderer(gl_string(GL_RENDERER)) ? 1
+                                                                 : 4) {
+     glCreateRenderbuffers(2, renderbuffers_);

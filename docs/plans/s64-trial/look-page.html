@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>S64: is this the new default?</title>
+<style>
+:root { color-scheme: light; --page: #f7f7f5; --surface: #ffffff; --ink: #191919; --quiet: #666666; --line: #e4e4e0; --set0: #257de0; --set1: #f47230; }
+@media (prefers-color-scheme: dark) { :root { color-scheme: dark; --page: #111111; --surface: #191919; --ink: #efefef; --quiet: #9c9c9c; --line: #333333; --set0: #338ced; --set1: #e76624; } }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.55 system-ui, sans-serif; }
+main { max-width: 1240px; margin: 0 auto; padding: 40px 24px 80px; }
+h1 { font-size: 32px; line-height: 1.2; margin: 0 0 12px; }
+h2 { font-size: 21px; margin: 52px 0 6px; }
+p { max-width: 74ch; margin: 0 0 14px; }
+.quiet, figcaption { color: var(--quiet); }
+.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+figure { margin: 0; }
+img { display: block; width: 100%; border-radius: 6px; }
+figcaption { font-size: 14px; padding-top: 6px; }
+.three, .panels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 14px; }
+.panel figcaption { display: flex; justify-content: space-between; gap: 8px; padding: 0 0 8px; }
+.panel b { color: var(--ink); }
+svg { display: block; width: 100%; overflow: visible; }
+svg text { fill: var(--quiet); font-size: 11px; }
+.grid { stroke: var(--line); stroke-width: 1; }
+.limit { stroke: var(--quiet); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.set0 { fill: var(--set0); } .set1 { fill: var(--set1); }
+.set0, .set1 { stroke: var(--surface); stroke-width: 2; paint-order: stroke; }
+.hit { fill: transparent; }
+.dot { outline: none; } .dot:hover .set0, .dot:hover .set1, .dot:focus .set0, .dot:focus .set1 { r: 7px; }
+.key { display: flex; gap: 20px; font-size: 14px; color: var(--quiet); margin: 0 0 10px; flex-wrap: wrap; }
+.key i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+.key .dash { width: 18px; height: 0; border-radius: 0; border-top: 2px dashed var(--quiet); vertical-align: 4px; }
+#tip { position: fixed; display: none; background: var(--ink); color: var(--page); font-size: 13px; padding: 4px 8px; border-radius: 4px; pointer-events: none; }
+table { border-collapse: collapse; margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+td, th { border-bottom: 1px solid var(--line); padding: 5px 14px 5px 0; text-align: left; }
+summary { cursor: pointer; margin-top: 14px; }
+@media (max-width: 800px) { .pair, .three, .panels { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body><main>
+<h1>Is this the new default?</h1>
+<p>Ground low down now sinks, and the sea falls by 120 m and rises again every 100,000 years. Every seed gives another world than before. All pictures show the default map: seed 1, 51.2 km wide.</p>
+
+<h2>The whole map</h2>
+<p class="quiet">The frames mark the two places shown closer below.</p>
+<div class="three"><!--MAPS--></div>
+
+<h2>The coast in the south, 6.4 km wide</h2>
+<p>Look for: when the sea is low, rivers cross the dry sea floor. Some run straight. When it rises, the floor is under water again.</p>
+<div class="pair"><!--SEA--></div>
+
+<h2>A valley in the north, 6.4 km wide</h2>
+<p>Look for: do the valley floors look natural in width? In soft rock they now widen more than twice as fast.</p>
+<div class="pair"><!--VALLEY--></div>
+
+<h2>The check on seven seeds</h2>
+<p>Maps of 102.4 km with 100 m cells after 500,000 years. The values were set on seeds 1 to 3. Seed 6 has a large hollow inland that keeps sinking, which gets a step of its own before S65.</p>
+<div class="key"><span><i style="background:var(--set0)"></i>New default</span><span><i style="background:var(--set1)"></i>The other set, closer to measured valleys (seeds 1, 2, 3, 6, 7)</span><span><i class="dash"></i>Limit</span></div>
+<div class="panels"><!--CHARTS--></div>
+<p class="quiet" style="margin-top:8px">One group of dots for each seed, 1 to 7, in per cent.</p>
+<!--TABLE-->
+<div id="tip" role="status"></div>
+</main>
+<script>
+const tip = document.getElementById("tip");
+for (const dot of document.querySelectorAll(".dot")) {
+  const show = () => {
+    const box = dot.getBoundingClientRect();
+    tip.textContent = dot.dataset.told;
+    tip.style.display = "block";
+    tip.style.left = Math.min(box.left + 16, innerWidth - tip.offsetWidth - 8) + "px";
+    tip.style.top = box.top - 26 + "px";
+  };
+  dot.addEventListener("pointerenter", show);
+  dot.addEventListener("focus", show);
+  for (const off of ["pointerleave", "blur"]) dot.addEventListener(off, () => tip.style.display = "none");
+}
+</script>
+</body></html>

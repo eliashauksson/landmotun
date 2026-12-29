@@ -21,6 +21,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-floor-hard] [--expect-floor-narrowing]
            [--expect-sinking-outlet] [--expect-sinking-exit] [--expect-moved-sea]
            [--expect-marsh] [--expect-marsh-short] [--expect-marsh-lake] [--expect-marsh-top]
+           [--expect-large-tree]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -196,6 +197,7 @@ STATS = (
     "sea cells that debris reached",
     "river cells",
     "hillside cells",
+    "dry cells in the largest river tree",
     "cells that a floor covers",
     "cells that a floor covers and the river cuts",
     "cells under two floors",
@@ -248,6 +250,15 @@ class Result:
     stats: dict
 
 
+def largest_tree(water: Water) -> int:
+    root = list(range(len(water.receiver)))
+    dry = [0] * len(root)
+    for c in water.order:  # receivers first
+        root[c] = root[water.receiver[c]]
+        dry[root[c]] += 0 if water.wet[c] else 1
+    return max(dry)
+
+
 def one_step(case: Case, water: Water) -> Result:
     """FLOOR CELLS of step 1, and steps 2 to 4c."""
     bedrock = list(case.bedrock)
@@ -274,6 +285,7 @@ def one_step(case: Case, water: Water) -> Result:
     if rivers is not None:
         stats["river cells"] = sum(rivers)
         stats["hillside cells"] = water.wet.count(False) - sum(rivers)
+    stats["dry cells in the largest river tree"] = largest_tree(water)
     stats["sea cells raised by the map"] = sum(
         1 for c in range(count) if water.sea[c] and rises[c] > 0.0
     )
@@ -440,6 +452,8 @@ EXPECTATIONS = {
         1,
         "no hillside cell below a river cell beside it",
     ),
+    # More than split_above of sim/river_stack.hpp, if every dry cell erodes.
+    "large_tree": ("dry cells in the largest river tree", 8193, "no river tree that is cut"),
     "deposits": ("cells raised by rivers", 1, "no cell raised by a river"),
     "sediment_cut": (
         "river changes that cut through sediment",

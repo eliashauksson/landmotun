@@ -121,9 +121,9 @@ TEST_CASE("the process settings are those of the help table", "[session][process
 TEST_CASE("the two valley floor rates are both 0 or both above 0", "[session][processes]") {
     const Rates usual{3e-10, 1.2e-10};
     CHECK(rates_after(usual, "soft_rate_per_yr", 0.0) == Rates{0.0, 0.0});
-    CHECK(rates_after({0.0, 0.0}, "soft_rate_per_yr", 2e-10) == Rates{2e-10, 1.2e-10});
+    CHECK(rates_after({0.0, 0.0}, "soft_rate_per_yr", 2e-10) == Rates{2e-10, 2.8e-10});
     CHECK(rates_after(usual, "hard_rate_per_yr", 0.0) == Rates{0.0, 0.0});
-    CHECK(rates_after({0.0, 0.0}, "hard_rate_per_yr", 2e-10) == Rates{3e-10, 2e-10});
+    CHECK(rates_after({0.0, 0.0}, "hard_rate_per_yr", 2e-10) == Rates{7e-10, 2e-10});
     CHECK(rates_after(usual, "soft_rate_per_yr", 2e-10) == Rates{2e-10, 1.2e-10});
 }
 

@@ -204,7 +204,7 @@ Before fixing thresholds download rock maps and measure Valley and Ridge, Sila a
 
 ## 7 What to try first
 
-None of these tests ran.
+None of these tests had run when this was written. All five ran on 2026-12-29: `docs/studies/rock-trials.md`.
 
 | Test | What it needs | What it answers |
 | --- | --- | --- |

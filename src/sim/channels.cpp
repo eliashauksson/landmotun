@@ -33,34 +33,36 @@ PassingSpace::PassingSpace(const FlowRouting& routing, const LakeGroups& lakes)
 PassedDown pass_down(const HandOver& hand_over, const FlowRouting& routing, LakeGroups& lakes,
                      RiverMouths& mouths, std::span<double> q, PassingSpace& space,
                      double dx_m) {
+    const auto receiver = routing.receiver.values();
     detail::start_flux(lakes, q);
     for_stack_pieces(routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
         detail::WalkTerms::Writer rounding(space.rounding, i);
         detail::WalkTerms::Writer lake_taken(space.taken, i);
-        detail::walk_flux(
-            routing, piece, lakes, q,
-            [&hand_over](std::uint32_t c) { return hand_over.handed[c]; },
-            [&](std::size_t g) {
-                const double left = lakes.capacity[g] - lakes.river[g];
-                rounding.add(half_spacing(left));
-                return left;
-            },
-            [&](std::size_t g, double taken) {
-                const double river = lakes.river[g] + taken;
-                lakes.river[g] = std::min(lakes.capacity[g], river);
-                rounding.add(half_spacing(river));
-                lake_taken.add(taken);
-            },
-            [&rounding](double out, double sum) {
-                rounding.add(half_spacing(out) + half_spacing(sum));
-            });
+        for (auto it = piece.rbegin(); it != piece.rend(); ++it) {
+            detail::pass_flux_on(
+                receiver, *it, lakes, q,
+                [&hand_over](std::uint32_t c) { return hand_over.handed[c]; },
+                [&](std::size_t g) {
+                    const double left = lakes.capacity[g] - lakes.river[g];
+                    rounding.add(half_spacing(left));
+                    return left;
+                },
+                [&](std::size_t g, double taken) {
+                    const double river = lakes.river[g] + taken;
+                    lakes.river[g] = std::min(lakes.capacity[g], river);
+                    rounding.add(half_spacing(river));
+                    lake_taken.add(taken);
+                },
+                [&rounding](double out, double sum) {
+                    rounding.add(half_spacing(out) + half_spacing(sum));
+                });
+        }
     });
     double rounding_m = hand_over.rounding_m;  // a bound, so a plain sum is enough
     space.rounding.add_in_walk_order([&rounding_m](double term) { rounding_m += term; });
     CompensatedSum lake_m;
     space.taken.add_in_walk_order([&lake_m](double taken) { lake_m.add(taken); });
     CompensatedSum out_m;
-    const auto receiver = routing.receiver.values();
     for (std::size_t c = 0; c < q.size(); ++c) {
         if (receiver[c] == c) {
             out_m.add(q[c]);

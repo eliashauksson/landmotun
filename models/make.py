@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 import bpy
+from mathutils import Matrix
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
@@ -46,6 +47,8 @@ def parts_of(objects):
         if "turns_at" in ob:
             turns = "turns " + text([*ob["turns_at"], *ob["turns_about"]], 4)
         _, corners, triangles = parts.setdefault(ob.get("part", "body"), (turns, {}, []))
+        if ob.matrix_world != Matrix.Identity(4) or " " in ob.get("part", ""):
+            sys.exit(f"{ob.name}: place the corners, not the object, and give its part one word")
         mesh = ob.data
         mesh.calc_loop_triangles()
         for triangle in mesh.loop_triangles:
@@ -76,6 +79,7 @@ def main():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     model = importlib.import_module(name)
     model.build()
+    bpy.context.view_layer.update()
     objects = [ob for ob in bpy.context.scene.objects if ob.type == "MESH"]
     path = HERE / f"{name}.model"
     count = write_model(name, objects, path)

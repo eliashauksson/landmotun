@@ -250,23 +250,23 @@ constexpr std::array table = {
                 "sediment in the walls. Set to 0 to switch floors off.",
                 "Multiply this rate by the area draining through the cell in m² to get the rock "
                 "moved sideways in m² a year per metre of valley. Measured valleys give rates of "
-                "1.2e-10 to 3.4e-10. The default of 3.0e-10 was chosen together with the defaults "
-                "for \"cut rock\" and \"cut sediment\". Floors narrow when rivers cut down fast. "
-                "With one height per cell, the ground shows floors about two cells wide or wider. "
-                "In 2D you see only this ground. With \"detail between cells\" on, 3D draws even "
-                "narrow floors. The pinned card shows the stored width. Floors need river cells "
-                "draining at least 1 km², \"a river starts at\" above 0, river erosion on and "
-                "either \"drop load on rock\" or \"drop load on sediment\" above 0. Both wall "
-                "rates must be 0 to switch floors off. In Processes, setting either to 0 sets "
-                "both to 0. The app refuses a settings file with only one at 0. Counts from the "
-                "next step."},
+                "1.2e-10 to 3.4e-10. The default of 7.0e-10 is higher. By default the sea falls "
+                "for 80,000 years at a time. Rivers cut down faster then, narrowing floors. Rates "
+                "in that range left too few wide floors. With one height per cell, the ground "
+                "shows floors about two cells wide or wider. 2D shows only this ground. With "
+                "\"detail between cells\" on, 3D draws even narrow floors. The pinned card shows "
+                "stored width. Floors require river cells draining at least 1 km², \"a river "
+                "starts at\" above 0, river erosion on and \"drop load on rock\" or \"drop load "
+                "on sediment\" above 0. Both rates must be 0 to disable floors. In Processes, "
+                "zeroing either sets both to 0. The app rejects settings files with only one at "
+                "0. Counts from the next step."},
     SettingHelp{"valley_floors", "hard_rate_per_yr", "1/yr",
                 RealRange{0.0, false, max_floor_rate_per_yr}, processes, "wear hard walls",
                 "How fast a river wears away valley walls of hard rock with little or no "
                 "sediment. Set to 0 to switch floors off.",
-                "The default of 1.2e-10 is the lowest rate found by fitting the formula to "
-                "measured valleys. Both wall rates must be 0 to switch floors off. See \"wear "
-                "soft walls\". Counts from the next step."},
+                "The default of 2.8e-10 falls within the measured range of 1.2e-10 to 3.4e-10. "
+                "Both wall rates must be 0 to switch floors off. See \"wear soft walls\". Counts "
+                "from the next step."},
     SettingHelp{"valley_floors", "belt_depths", "",
                 RealRange{0.0, true, max_belt_depths}, processes, "widest, in river depths",
                 "On open ground, where the river does not cut down, the floor can grow this many "

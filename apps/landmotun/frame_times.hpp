@@ -16,8 +16,8 @@
 // frame, however long the frame took. On four movements of 10 s it goes over the land by itself,
 // 100 m (drawn) over the highest ground of the next 600 m of its way. On two flights of 14 s it is
 // behind a plane that flies by the rules of core/flight.hpp as if there were no ground: "loop", S
-// held from 300 m above the ground, and "roll, pull", D and then S from 700 m. Not in it: the
-// drawing of the plane.
+// held from 300 m above the ground, and "roll, pull", D and then S from 700 m. On all six
+// the plane is drawn with its smooth edges, as far ahead of the eye as in the app.
 //
 // Last, how fast the map plays (run_times.hpp).
 #pragma once

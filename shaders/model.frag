@@ -5,9 +5,9 @@
 
 #include "haze.glsl"
 
-in vec3 v_from_eye;
-in vec3 v_normal;
-in vec3 v_colour;
+centroid in vec3 v_from_eye;
+centroid in vec3 v_normal;
+centroid in vec3 v_colour;
 out vec4 out_colour;
 
 uniform vec3 u_sun;               // unit vector towards the sun: east, north, up
