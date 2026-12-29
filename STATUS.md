@@ -4,7 +4,7 @@ Read this first after a break. Rewritten at the end of every step, and kept to a
 
 ## Where it stands
 
-E1 and M0 to M4e are complete, M4d in part (S45 to S47c). In M4f, ground that sinks and a sea that moves, S60 to S63a are merged. So are the new interface (UI 1 to UI 8) and flying (S49c), with loops, rolls and stalls (S49d).
+E1 and M0 to M4e are complete, M4d in part (S45 to S47c). In M4f, ground that sinks and a sea that moves, S60 to S64 are merged, so new worlds have both. So are the new interface (UI 1 to UI 8) and flying (S49c), with loops, rolls and stalls (S49d).
 
 **The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c and S49d, flying, were moved forward and are done.
 
@@ -12,14 +12,14 @@ E1 and M0 to M4e are complete, M4d in part (S45 to S47c). In M4f, ground that si
 
 In this order, each on its branch:
 
-1. **S64,** the values set again, sinking ground and a moving sea on by default (`step/s64-values`): built, and the user likes the new default (2026-12-29). Next is "finish S64" on the laptop, with its long study and timings.
-2. **S64a,** hollows inland that sink for ever (`step/s64a-hollows`): the plan is approved. It is built once S64 is merged.
-3. **S65,** the review that ends M4f (`step/s65-m4f-review`): a draft, to be brought up to date and approved once the two are merged.
+1. **S64a,** hollows inland that sink for ever (`step/s64a-hollows`): built, and the user likes its look (2026-12-29). Next: merge `main` in, test, and "finish S64a" on the laptop.
+2. **S65,** the review that ends M4f (`step/s65-m4f-review`): a draft, to be brought up to date and approved once S64a is merged.
 
 Their plans were written before 2026-12-29 and name the `executor`, a fresh reader, `checks.md` and, as reviews, `/code-review`. What the skill `step` says now takes the place of that; what a plan says about the program stays.
 
 ## Not yet checked
 
+- S64: the app's memory and pictures a second on a 4096² world with the new default, and steps there later than 60 kyr. The speed-up's fixes after the reviews were tested, not reviewed again.
 - S63a: the user's run in the app (2026-12-26, judged right) had 19 pictures from 450 kyr on, so it probably ended before the marshes show; the picture beside it had both coasts, and `out/worlds/` has the two worlds. Marshes on cells of 50 m or less, and over more than 500 kyr. The rounding term of the ledger's outputs in a step where marshes keep something and deltas nothing: no test sees its condition.
 - S49c, S49d: the flight on another graphics card or screen, with a sea that moves (tests and the picture check cover it, nobody has flown there), and without room for finer ground on the GPU (a check, not a flight). The user has not flown over a 4096² world. The pause while the window has no focus, and a page or a new map that ends a flight, have no check of their own.
 - S63: nobody has watched a moving coast from low down with finer ground; the user's run (2026-12-26, judged right) drew none. The user did not say whether they saw a full cycle in both 2D and 3D. The frame times are from before the clean-up of the code.
