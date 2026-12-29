@@ -466,6 +466,10 @@ struct EyeView {
     WorldPoint anchor_at;  // its cell is the ANCHOR: the orbit's target, the free eye itself
 };
 
+// The pixels that a ball can cover, and up to a few more; those of the whole picture if it
+// reaches to the eye, and none if it lies outside. centre is as drawn.
+PixelBox shown_box(const EyeView& eye, ViewportPx viewport, vec3 centre, double radius_m);
+
 // The whole map in view: the target at the map's centre, at height ground_z_m,
 // looking north from 35 degrees up. The distance is large enough that the box
 // around the map stays in view from every azimuth and elevation, so it leaves

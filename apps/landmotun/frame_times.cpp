@@ -43,8 +43,7 @@ public:
     Stage(const lm::MapRenderer& map, const lm::MapData& data, bool detail,
           int tiles_per_frame, lm::Look look = lm::Look::scenic)
         : map_(map), data_(data), source_(lm::detail_of(data)),
-          terrain_(LM_SHADER_DIR, tiles_per_frame), shown_(1) {
-        shown_.bind(picture);
+          terrain_(LM_SHADER_DIR, tiles_per_frame) {
         views_.camera_fitted = true;
         views_.mode = ViewMode::terrain_3d;
         views_.detail = detail;
@@ -77,15 +76,13 @@ public:
     // milliseconds until the GPU has finished.
     double draw(const lm::EyeView* ahead = nullptr) {
         update_camera(views_, data_, map_, picture);
-        scene_.bind(picture);
         const lm::EyeView eye = shown_eye(views_);
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
                                      views_.detail ? &source_ : nullptr, views_.look, ahead);
         if (plane_ != nullptr) {
-            plane_->draw(plane_place_, eye, picture, views_.exaggeration, map_.sea_level_m());
+            plane_->draw_smooth(edges_, plane_place_, eye, picture, views_.exaggeration, map_.sea_level_m());
         }
-        scene_.copy_to(shown_);
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
     }
@@ -112,8 +109,7 @@ private:
     lm::DetailSource source_;
     ViewState views_;
     lm::TerrainRenderer terrain_;
-    lm::SceneTarget scene_;
-    lm::SceneTarget shown_;  // in the window's place, whose size may be another
+    lm::SmoothEdges edges_;
     const lm::ModelRenderer* plane_ = nullptr;
     lm::ModelPlace plane_place_;
 };
@@ -484,12 +480,11 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
 #else
     const char* build = "debug";
 #endif
-    std::printf("frame times of the 3D view, drawing only (no panel or swap)\n");
+    std::printf("frame times of the 3D view, drawing only (no copy, panel or swap)\n");
     std::printf("GPU:     %s\n", lm::query_gl_info().renderer.c_str());
     std::printf("map:     %d x %d cells of %g m\n", map.extent().nx, map.extent().ny,
                 map.extent().dx);
-    std::printf("picture: %d x %d pixels, %d samples each\n", picture.width, picture.height,
-                lm::SceneTarget().samples());
+    std::printf("picture: %d x %d pixels\n", picture.width, picture.height);
     std::printf("build:   %s\n", build);
     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
                 lm::detail_tiles_per_frame);
@@ -499,6 +494,8 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("%-24s %11s %9s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "", "",
                 "tiles", "tiles", "to settle");
 
+    lm::SceneTarget scene;
+    scene.bind(picture);
     const std::array<Pose, 8> cameras = poses(map, data);
     for (const Pose& pose : cameras) {
         for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
@@ -521,8 +518,6 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
         measure_wheel(map, data, closest_low, tiles_per_frame);
     }
     measure_flight(map, data, plane_model);
-    lm::SceneTarget scene;
-    scene.bind(picture);
     run_times(settings, data, picture, named("whole map"), closest_low);
     return 0;
 }

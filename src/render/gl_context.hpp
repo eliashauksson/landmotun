@@ -83,14 +83,11 @@ struct OffscreenImage {
                                             const std::function<void()>& draw);
 
 // A framebuffer for the 3D view: RGBA8 colour and a float depth buffer, which a
-// window cannot have and reversed depth needs (core/math.hpp, NDC), both with
-// several samples a pixel, so that edges are smooth and thin rods don't break up. Drawn by the
-// CPU it has one, as each costs as much again there. Must be made
+// window cannot have and reversed depth needs (core/math.hpp, NDC). Must be made
 // and destroyed while its GL context is current.
 class SceneTarget {
 public:
-    // With so many samples a pixel, or if 0 with four, and one where the CPU draws.
-    explicit SceneTarget(int samples = 0);
+    SceneTarget();
     ~SceneTarget();
     SceneTarget(const SceneTarget&) = delete;
     SceneTarget& operator=(const SceneTarget&) = delete;
@@ -99,17 +96,36 @@ public:
     // contents, when the size differs from the last call's. Throws
     // std::runtime_error if they cannot be made or the size is not positive.
     void bind(ViewportPx size);
-    // Copies the mean of the samples' colours to the window's back buffer, whose size in pixels must be
+    // Copies the colour to the window's back buffer, whose size in pixels must be
     // bind's, and makes the next drawing go to the window.
     void copy_to_window() const;
-    // The same into another one with one sample a pixel, whose last bind was of the same size.
-    void copy_to(const SceneTarget& other) const;
-    int samples() const { return samples_; }  // a pixel
 
 private:
     unsigned renderbuffers_[2] = {};  // colour, depth
     unsigned framebuffer_ = 0;
-    int samples_ = 1;
+    ViewportPx size_{};  // 0 x 0 until the buffers are made
+};
+
+// Smooth edges for one thing in the picture, with four samples a pixel in its own part of it, so
+// that thin rods don't break up. With several samples for the whole 3D view a laptop's graphics
+// chip took twice as long (docs/plans/s49f-results/). Must be made and destroyed while its GL
+// context is current.
+class SmoothEdges {
+public:
+    SmoothEdges();
+    ~SmoothEdges();
+    SmoothEdges(const SmoothEdges&) = delete;
+    SmoothEdges& operator=(const SmoothEdges&) = delete;
+
+    // Calls draw, which draws inside box over the bound framebuffer and against its depth, and
+    // leaves the mean of the samples there. The framebuffer has one sample a pixel, the size
+    // picture, RGBA8 colour and a float depth buffer, as SceneTarget's; its depth stays as it
+    // was. Throws std::runtime_error as SceneTarget::bind.
+    void draw(ViewportPx picture, const PixelBox& box, const std::function<void()>& draw);
+
+private:
+    unsigned renderbuffers_[2] = {};  // colour, depth
+    unsigned framebuffer_ = 0;
     ViewportPx size_{};  // 0 x 0 until the buffers are made
 };
 

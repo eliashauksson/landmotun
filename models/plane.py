@@ -65,7 +65,7 @@ def build():
     loft(wing, "wing", paints, lambda s, k: 1 if s >= 3 else 0, closed=True, caps=(False, True),
          mirror=True, smooth_deg=50)
     # The bracing.
-    strut((.52, .55, -.42), (2.65, .50, 1.03), .075, .06, "strut", white, 8, .4, mirror=True)
+    strut((.46, .55, -.38), (2.65, .50, 1.03), .075, .06, "strut", white, 8, .4, mirror=True)
 
     # TAIL.
     tail = [section(x, l, c, .33, t) for x, l, c, t in (
@@ -88,7 +88,7 @@ def build():
         lathe([(-.62 * length, .015), (-.42 * length, .45 * w), (-.1 * length, .92 * w),
                (.15 * length, w), (.32 * length, .8 * w), (.40 * length, .02)],
               (x, y, z), (0, 1, .04), "spat", [red], 12, mirror=mirror, smooth_deg=60)
-    strut((.45, -.25, -.50), (1.22, -.32, -1.18), .085, .055, "leg", white, 8, .4, mirror=True)
+    strut((.40, -.25, -.43), (1.22, -.32, -1.18), .085, .055, "leg", white, 8, .4, mirror=True)
     wheel(1.27, -.32, -1.24, .23, .08, True)
     spat(1.27, -.32, -1.13, .95, .16, True)
     strut((0, 2.35, -.5), (0, 2.50, -1.05), .05, .045, "nose leg", metal, 8)
@@ -105,7 +105,8 @@ def build():
         side = Vector((-out.z, 0, out.x))
         outlines = []
         for r, chord, twist in ((.10, .10, 1.0), (.35, .17, .75), (.70, .15, .45), (.95, .08, .32)):
-            across = cos(twist) * side + sin(twist) * Vector((0, 1, 0))
+            # It turns towards -side, so that edge is the one further forwards.
+            across = cos(twist) * side - sin(twist) * Vector((0, 1, 0))
             thick = .018 * across.cross(out)
             mid = hub + Vector((0, .09, 0)) + r * out
             outlines.append([mid - .5 * chord * across, mid + thick, mid + .5 * chord * across,

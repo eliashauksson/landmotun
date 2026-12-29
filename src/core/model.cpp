@@ -31,6 +31,17 @@ PartAxes part_axes(const std::optional<ModelAxis>& turns, const ModelPlace& plac
             .offset = drawn(axis.at - turned(axis.at))};
 }
 
+double model_radius_m(const Model& model) {
+    double radius = 0.0;
+    for (const ModelPart& part : model.parts) {
+        const vec3 middle = part.turns ? part.turns->at : vec3{};
+        for (const ModelVertex& vertex : part.vertices) {
+            radius = std::max(radius, length(middle) + length(vertex.at - middle));
+        }
+    }
+    return radius;
+}
+
 Rgb model_colour(const Rgb& colour, vec3 normal, vec3 sun, double haze) {
     const double light =
         terrain_ambient + (1.0 - terrain_ambient) * std::max(dot(normal, sun), 0.0);

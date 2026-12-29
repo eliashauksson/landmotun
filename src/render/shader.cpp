@@ -34,7 +34,7 @@ std::string read_source(const std::filesystem::path& path) {
         const std::size_t end = line.rfind('"');
         if (line.starts_with(start) && end >= start.size()) {
             const std::string name = line.substr(start.size(), end - start.size());
-            source += read_text(path.parent_path() / name) + "#line " +
+            source += read_text(path.parent_path() / name) + "\n#line " +
                       std::to_string(number + 1) + "\n";
         } else {
             source += line + "\n";

@@ -71,6 +71,9 @@ struct PartAxes {
 // turns is the part's.
 PartAxes part_axes(const std::optional<ModelAxis>& turns, const ModelPlace& place);
 
+// No corner is ever drawn further than this from place.at, however the parts are turned.
+double model_radius_m(const Model& model);
+
 // The colour of a surface that faces normal, with sun the direction to the sun, both of
 // length 1, and haze from 0 to 1.
 Rgb model_colour(const Rgb& colour, vec3 normal, vec3 sun, double haze);

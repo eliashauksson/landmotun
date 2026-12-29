@@ -74,15 +74,12 @@ uniform float u_slide_end;
 // Patches that share a vertex must put it on the same pixel.
 invariant gl_Position;
 out float gl_ClipDistance[4];
-// centroid: with several samples a pixel, a triangle can cover a pixel but not its centre. Values
-// at the centre would then lie outside the triangle, far outside on ground seen edge-on.
-centroid out float v_elevation;  // true elevation of the ground, metres
-centroid out float v_water_depth;  // water where above 0; not a true depth (PatchVertex)
-centroid out vec2 v_slope;       // true (dz/dx, dz/dy)
-centroid out float v_sand;       // share of the sediment tint, 0 to 1
-centroid out float v_gravel;     // share of the gravel tint, 0 to 1
-out vec3 v_position;    // as drawn, relative to the anchor
-centroid out vec3 v_seen;  // the same
+out float v_elevation;  // true elevation of the ground, metres
+out float v_water_depth;  // water where above 0; not a true depth (PatchVertex)
+out vec2 v_slope;       // true (dz/dx, dz/dy)
+out float v_sand;       // share of the sediment tint, 0 to 1
+out float v_gravel;     // share of the gravel tint, 0 to 1
+out vec3 v_position;    // as drawn, relative to the anchor, for the haze
 
 // texelFetch outside the texture is undefined, so callers clamp the cell.
 float elevation(int i, int j) {
@@ -275,7 +272,6 @@ void main() {
     v_sand = v.sand;
     v_gravel = v.gravel;
     v_position = vec3(drawn.offset * u_dx, v.level * u_exaggeration);
-    v_seen = v_position;
     gl_Position = u_mvp * vec4(v_position, 1.0);
     vec2 from_south_west = v_position.xy - u_shown_south_west;
     vec2 to_north_east = u_shown_north_east - v_position.xy;

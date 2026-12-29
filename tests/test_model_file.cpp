@@ -226,4 +226,19 @@ TEST_CASE("the small plane is 11 m wide, 8.3 m long and the same on both sides")
     }
     CHECK(alone == 0);
     CHECK(body.vertices.size() > 500);
+    // And as much skin between them. Not triangle by triangle: a face with four corners may be
+    // cut along the other diagonal, which makes 0.03 m2. The smallest rod has 0.08 m2.
+    double left_m2 = 0.0;
+    double right_m2 = 0.0;
+    for (const auto& triangle : body.triangles) {
+        const lm::vec3 a = at(body, triangle[0]);
+        const lm::vec3 b = at(body, triangle[1]);
+        const lm::vec3 c = at(body, triangle[2]);
+        const double m2 = 0.5 * lm::length(lm::cross(b - a, c - a));
+        const double x = a.x + b.x + c.x;
+        left_m2 += x < -1e-3 ? m2 : 0.0;
+        right_m2 += x > 1e-3 ? m2 : 0.0;
+    }
+    CHECK(left_m2 > 10.0);
+    CHECK_THAT(left_m2, WithinAbs(right_m2, 0.05));
 }

@@ -12,6 +12,7 @@
 #include "core/model.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
+#include "render/gl_context.hpp"
 #include "render/shader.hpp"
 
 namespace lm {
@@ -30,6 +31,9 @@ public:
     // the haze over the map's sea, which stands at sea_m.
     void draw(const ModelPlace& place, const EyeView& eye, ViewportPx viewport,
               double exaggeration, double sea_m) const;
+    // The same with smooth edges; leaves the depth as it was.
+    void draw_smooth(SmoothEdges& edges, const ModelPlace& place, const EyeView& eye,
+                     ViewportPx viewport, double exaggeration, double sea_m) const;
 
 private:
     struct Part {
@@ -39,6 +43,7 @@ private:
     };
     ShaderProgram program_;
     std::vector<Part> parts_;
+    double radius_m_ = 0.0;  // model_radius_m
     unsigned vao_ = 0;
     unsigned vertex_buffer_ = 0;
     unsigned index_buffer_ = 0;

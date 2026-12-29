@@ -83,12 +83,12 @@ def draw(objects, seen_from, path):
                       ("below", (.4, .5, -.75))):
         eye = middle + 3.0 * size * Vector(way).normalized()
         pictures.append((name, shot(eye, middle, 13.0, WIDTH, HEIGHT)))
-    # As many pixels as in the app's window, then every pixel three times as large.
+    # As many pixels as in the app's window, then every pixel twice as large.
     eye = Vector(seen_from) if seen_from else middle + size * Vector((0, -4.0, 0.5))
-    share = HEIGHT / 3 / WINDOW_HEIGHT
+    share = HEIGHT / 2 / WINDOW_HEIGHT
     fov = degrees(2 * atan(share * tan(radians(FOV_DEG) / 2)))
-    small = shot(eye, (0, 0, 0) if seen_from else middle, fov, WIDTH // 3, HEIGHT // 3)
-    pictures.append((f"as in the app, 3x, from {eye.length:.0f} m",
+    small = shot(eye, (0, 0, 0) if seen_from else middle, fov, WIDTH // 2, HEIGHT // 2)
+    pictures.append((f"as in the app, 2x, from {eye.length:.0f} m",
                      small.resize((WIDTH, HEIGHT), Image.NEAREST)))
 
     sheet = Image.new("RGB", (3 * WIDTH + 20, 2 * HEIGHT + 10), "white")
