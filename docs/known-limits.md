@@ -8,7 +8,7 @@ What is accepted as it is, each with its reason and where it was measured. Moved
   - With heights at 2x the picture points further up than the drawn nose in slow flight: level at 151 km/h by 7.7 degrees against 3.9. The user flew it so and chose it.
   - Holding an exact climb by keys is harder than it was in S49d's first round: a simulated pilot was 3.8 degrees off, and 1.4 there. The user flew both and chose this one.
   - The wing is a few pixels thin when seen from straight behind.
-  - Turning at full bank takes at most 30.6 ms in 95 % of the frames at 4096² (limit 33, Iris Xe, 1920 x 1200, drawing alone) and 26.9 at 1024²; single frames take up to 38 ms. No patch is drawn coarser than wanted. A steeper bank, as in S49d, turns faster and has to be measured again.
+  - In 95 % of the frames level flight and turns take at most 31.7 ms at 4096² (limit 33, Iris Xe, 1920 x 1200, drawing alone) and 25.7 at 1024². Loops and rolls take up to 40.6 ms at 4096² and 32.7 at 1024² (limit 42, accepted by the user with S49d's plan), so they fall below 30 frames a second in their worst moments; single frames take up to 53 ms. No patch is drawn coarser than wanted.
   - `--check-shading` compares neither the sky nor the plane with a second version.
   - Below the sea beside the map the haze thickens as its rule says: with heights at 20x and 1 km under the sea it hides the plane.
 - On the page Worlds, while the path field's match list is open it covers what lies under it, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).

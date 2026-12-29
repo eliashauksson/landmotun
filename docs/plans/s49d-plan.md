@@ -446,6 +446,24 @@ Way 3 and a switch between ways, trim, a key that centres the stick, the simulat
 - **Sharpness on the finished code,** `flight6.cpp` at 512² with the reserve: no frame with a coarser patch in the loops from 300 and 60 m, the half roll and the changing keys.
 - **`--frame-times`** has the rows "loop" and "roll, pull", and the four old rows have the reserve now too. In the cloud only the flight table was run, on `check-64`, to see that it works. The times come from the laptop.
 
+### Finish, on the laptop, 2026-12-29
+
+- **The user flew it:** "flying looks good".
+- **Reviews:** Codex (9 findings) and the `reviewer`. Changed: the line says "let go of S" only while `S` is held (falling over after a steep climb takes the angle past the stall for up to half a second without it); tests for the drawn nose in a climb, the eye's roll, bank and climb at every moment of the 35 s, the eye's axes finite, the view ahead in `--smoke`. "The stick pulls" of THE STALL does matter, while `S` brings the stick back from `W`: it has a test now, and the note above that no test can see it is wrong.
+- **Not changed:** the kept climb slowly upside down (`docs/open-questions.md`). The rest was too small to see or can't be met in a flight: exactly on its side, a stall 3 m above the ground, 0.7 m in the way of a measured turn.
+- **Broken on purpose:** 7 rules in the unit tests and 2 in `--smoke`, all caught.
+- **Clean checkout of fa14bb5:** `debug`, `release` and `tsan`, 994 tests each; `--smoke` and `--check-shading` pass on the laptop.
+- **Frame times** (`s49d-results/times-*.txt`; Iris Xe, 1920 x 1200, alone on the computer; ms in 95 % of the frames). No frame lost detail.
+
+  | row | 1024² | 4096² | limit |
+  |---|---|---|---|
+  | 61 m/s straight | 19.6 | 25.0 | 33 |
+  | 61 m/s turning | 25.7 | 31.7 | 33 |
+  | 61 m/s swinging | 17.8 | 24.8 | 33 |
+  | 120 m/s straight | 21.8 | 28.0 | 33 |
+  | loop | 32.7 | 35.1 | 42 |
+  | roll, pull | 29.8 | 40.6 | 42 |
+
 ## Hand-over
 
 **Round 2, first time.** The program itself now has the steering that the user chose in the trial app: the keys move a stick, the stick turns the nose, and let go, the nose stays where it is. The keys `1`, `2` and `3` of the trial are gone, and so are the other two ways. `--frame-times` has two new rows, a loop and a roll.
