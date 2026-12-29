@@ -16,6 +16,7 @@ swap("2.8 if pitch", "11.0 if pitch", 1); swap("3.8 * W", "12.0 * W", 1)
 swap("bank * 75 * DEG * clamp(v / 61,", "bank * 180 * DEG * clamp(v / 250,", 1)
 swap("speed=61.0, motor=0.75", "speed=250.0, motor=0.5", 1); swap("61.0 ** 2", "250.0 ** 2", 1)
 swap("clamp(raw, -1, 2)", "clamp(raw, -1, 6)", 1)
+swap("else 0.40 if pitch", "else 0.27 if pitch", 1)
 swap("low=99,", "low=999,", 1)
 sys.argv = ["stick_model.py", N]
 model = {"__file__": os.path.join(here, "../s49d-trial/stick/stick_model.py")}

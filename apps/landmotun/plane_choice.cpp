@@ -13,6 +13,7 @@
 #include "flight_view.hpp"
 #include "help.hpp"
 #include "io/screenshot.hpp"
+#include "panels.hpp"
 #include "pictures.hpp"
 #include "places.hpp"
 #include "plane_models.hpp"
@@ -32,8 +33,8 @@ struct PlaneCard {
     double eye_m;  // how far the picture's eye is from the plane, so that it fills the picture
 };
 constexpr PlaneCard cards[] = {
-    {"planes/small plane", "small plane", lm::small_plane, 12.5},
-    {"planes/jet", "jet", lm::jet_plane, 15.5},
+    {"planes/small plane", "small plane", lm::small_plane, 9.5},
+    {"planes/jet", "jet", lm::jet_plane, 12.5},
 };
 
 // The plane heading north, seen from ahead on its left and from above, on the side of the sun.
@@ -92,16 +93,15 @@ bool card_button(const PlaneCard& card, bool lit, ImTextureID picture, ImVec2 si
 
 void plane_choice(ControlsState& state, ViewState& views, const PlaneModels& planes,
                   Pictures& pictures) {
-    const std::optional<Box> group = last_box(state.places, "view");
     const std::optional<Box> fly = last_box(state.places, "view/fly");
-    if (!before_flight(views) || !group || !fly) {
+    if (!before_flight(views) || !fly) {
         return;
     }
     const ImVec2 size(std::round(font_sizes(picture_size.x)),
                       std::round(font_sizes(picture_size.y)));
-    // Its upper edge in line with that of "Fly".
+    // Beside "Fly", or beside the open panel.
     begin_place("planes",
-                ImVec2(group->min.x - place_gap(),
+                ImVec2(free_right(state),
                        fly->min.y - ImGui::GetStyle().WindowPadding.y),
                 ImVec2(1.0f, 0.0f));
     ImGui::TextUnformatted("Choose a plane, then click the land");

@@ -188,6 +188,19 @@ TEST_CASE("steeply banked, the jet keeps its height without a key and turns fast
     CHECK_THAT(turned / by_hand, WithinAbs(1.0, 0.01));
 }
 
+TEST_CASE("the jet never stalls, however long and slowly it is pulled") {
+    for (const double speed : {40.0, 90.0, 250.0}) {
+        for (const double roll_s : {0.0, 0.3}) {
+            CAPTURE(speed, roll_s);
+            lm::Flight flight = flying(speed, 0.5, 0.0, {}, 0.0, lm::jet_plane);
+            hold(flight, {.right = true}, roll_s);
+            const double stalled_s =
+                hold(flight, {.up = true}, 20.0, [&] { return lm::stalled(flight); });
+            CHECK(stalled_s == 20.0);
+        }
+    }
+}
+
 TEST_CASE("a held key moves the stick to its end, and let go it goes back to the middle") {
     // Each part of the stick with the key to its end at 1, the key to the other and its value.
     struct Part {
@@ -425,10 +438,10 @@ TEST_CASE("the jet flies a loop and a roll") {
         return turned >= 2.0 * std::numbers::pi;
     });
     // All of the model.
-    CHECK_THAT(loop_s, WithinAbs(19.23, 0.2));
-    CHECK_THAT(top, WithinAbs(1057.1, 3.0));
-    CHECK_THAT(slowest, WithinAbs(176.55, 0.3));
-    CHECK_THAT(most_load, WithinAbs(10.87, 0.05));
+    CHECK_THAT(loop_s, WithinAbs(14.82, 0.15));
+    CHECK_THAT(top, WithinAbs(1005.4, 3.0));
+    CHECK_THAT(slowest, WithinAbs(195.04, 0.3));
+    CHECK_THAT(most_load, WithinAbs(10.92, 0.05));
 
     lm::Flight rolling = flying(250.0, 1.0, 0.0, {}, 0.0, lm::jet_plane);
     double rolled = 0.0;
@@ -523,8 +536,8 @@ TEST_CASE("a flight in the jet is the same at every frame rate") {
                                   no_ground));
         }
         // Of the model.
-        CHECK(lm::length(flight.at - lm::vec3{0.0, -72.88, 2557.54}) < 1.0);
-        CHECK_THAT(flight.speed_m_s, WithinAbs(186.93, 0.3));
+        CHECK(lm::length(flight.at - lm::vec3{0.0, 279.53, 2208.47}) < 1.0);
+        CHECK_THAT(flight.speed_m_s, WithinAbs(224.74, 0.3));
     }
 }
 

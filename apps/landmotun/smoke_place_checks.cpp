@@ -307,6 +307,7 @@ Smoke::Verdict Smoke::check_groups_clear() {
     if (phase_ == 0) {
         begin_sizes();
         pin_middle();
+        toggle_flight_choice(controls(), views());
         phase_ = 1;
     }
     if (const std::optional<Verdict> waiting = settle_at(check_size(window_size_))) {
@@ -314,9 +315,15 @@ Smoke::Verdict Smoke::check_groups_clear() {
     }
     if (window_size_ == window_sizes.size()) {
         end_expected_error();
+        give_up_start(controls(), views());
         controls().pin.reset();
         controls().show_numbers = false;
         return pass("at 1280 x 800, 1600 x 900 and 900 x 800, also of the card and the numbers");
+    }
+    // The planes may lie over the card, which is of a click before.
+    if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
+                                                "notice", "planes"})) {
+        return fail(*problem);
     }
     // The message may lie over the card.
     if (const auto problem = crowded(std::array{"bar", "top", "view", "colours", "legend",
@@ -396,6 +403,14 @@ std::optional<std::string> Smoke::crowded_beside(const char* panel) const {
     if (const auto problem = crowded(with_message)) {
         return problem;
     }
+    // The planes stand beside the panel. In the narrow window they may lie over what is left there.
+    std::vector<const char*> beside{"bar", "top", "view", "planes"};
+    if (open) {
+        beside.push_back(panel);
+    }
+    if (const auto problem = crowded(beside)) {
+        return problem;
+    }
     if (open) {
         const bool over = rect(state.places.now.at("message"))
                               .Overlaps(rect(state.places.now.at(panel)));
@@ -422,6 +437,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
             state.process_panel.all_of_group.insert(setting.group);
         }
         state.open_panel = panels[0];
+        toggle_flight_choice(state, views());
         phase_ = 1;
     }
     if (window_size_ == window_sizes.size()) {
@@ -454,6 +470,7 @@ Smoke::Verdict Smoke::check_groups_clear_with_panel() {
         if (++window_size_ == window_sizes.size()) {
             state.open_panel = Panel::none;
             state.process_panel = {};
+            give_up_start(state, views());
             return wait("the first size");
         }
     }

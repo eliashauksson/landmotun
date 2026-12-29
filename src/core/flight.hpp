@@ -69,7 +69,7 @@
 //   - else what it was.
 //
 // THE STALL. Where even most_wanted_lift is less than the pull asks for, highest is
-// stalled_angle_rad while S is held and the stick pulls, past the highest lift: there is less lift
+// the plane's most_pulled_rad while S is held and the stick pulls, past the highest lift: there is less lift
 // and much more drag, and the plane drops. Let go of S and the angle goes back below the stall,
 // and it flies again. There is no spin. It is a feeling of flight and not a simulator.
 //
@@ -116,9 +116,8 @@ inline constexpr double least_held_load = -1.0;
 inline constexpr double least_wanted_lift = -0.9;
 inline constexpr double most_wanted_lift = 1.40;
 inline constexpr double hold_time_s = 0.25;
-// The highest angle of attack when slow, without S and with it, and how soon a limit is reached.
+// The highest angle of attack when slow and without S, and how soon a limit is reached.
 inline constexpr double held_angle_rad = 0.24;
-inline constexpr double stalled_angle_rad = 0.40;
 inline constexpr double limit_time_s = 0.20;
 inline constexpr double roll_time_s = 0.10;
 inline constexpr double rudder_rad = 14.0 * radians_per_degree;  // Q and E
@@ -153,6 +152,8 @@ struct PlaneKind {
     double pull_load;       // S
     double push_load;       // W
     double most_held_load;  // without a key: 2 carries a bank of 60 degrees, 6 one of 80
+    // The highest angle of attack when slow and with S: past stall_angle_rad the plane can stall.
+    double most_pulled_rad;
     double key_roll_rad_s;  // A and D, at cruising speed
     // How a flight starts. It flies level at cruise_speed_m_s with motor_at_start.
     double motor_at_start;
@@ -174,6 +175,7 @@ inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
                                        .pull_load = 3.8,
                                        .push_load = -1.5,
                                        .most_held_load = 2.0,
+                                       .most_pulled_rad = 0.40,
                                        .key_roll_rad_s = 75.0 * radians_per_degree,
                                        .motor_at_start = 0.75,
                                        .cruise_speed_m_s = 61.0,
@@ -183,7 +185,9 @@ inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
 // 27.88 m2, normal take-off 12,295 kg, 79.2 kN without afterburner, 9 g at most). Without a source:
 // the drag, set for 250 m/s at half the motor, which stands in for the drag near the speed of
 // sound; the lift's drag is low, so that a hard turn costs little speed; and the 12 g, more than a
-// real one's, because at this speed 9 g still turn slowly. The lift by angle is the small plane's.
+// real one's, because at this speed 9 g still turn slowly.
+// Below some 240 m/s its wing can't carry them. Then S pulls to just below the stall, so that a
+// hard turn stays the tightest there is. The lift by angle is the small plane's.
 inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
                                      .wing_m2 = 27.87,
                                      .full_power_w = std::numeric_limits<double>::infinity(),
@@ -193,6 +197,7 @@ inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
                                      .pull_load = 12.0,
                                      .push_load = -1.5,
                                      .most_held_load = 6.0,
+                                     .most_pulled_rad = 0.27,
                                      .key_roll_rad_s = 180.0 * radians_per_degree,
                                      .motor_at_start = 0.50,
                                      .cruise_speed_m_s = 250.0,

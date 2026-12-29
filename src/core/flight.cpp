@@ -168,7 +168,7 @@ double wanted_nose_rad_s(const Flight& flight, HeldKeys keys, const Path& path, 
     const double pulled = kind.pull_load * lift_of_weight;
     const bool stall = stick > 0.0 && sense(keys.up, keys.down) > 0;
     const double highest = pulled <= most_wanted_lift ? angle_for(pulled)
-                           : stall                    ? stalled_angle_rad
+                           : stall                    ? kind.most_pulled_rad
                                                       : held_angle_rad;
     const double lowest = angle_for(std::max(kind.push_load * lift_of_weight, least_wanted_lift));
     return std::clamp(wanted, path.up + (lowest - flight.alpha_rad) / limit_time_s,

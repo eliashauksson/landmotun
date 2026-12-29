@@ -551,7 +551,7 @@ Smoke::Verdict Smoke::check_fly_tilt() {
                 return fail("a second after S was let go: \"" + flight.line + "\"");
             }
             // As when it falls over by itself.
-            plane.alpha_rad = lm::stalled_angle_rad;
+            plane.alpha_rad = lm::small_plane.most_pulled_rad;
             queue_frame([this]() -> std::optional<std::string> {
                 return views().flight.line.starts_with("motor")
                            ? std::nullopt

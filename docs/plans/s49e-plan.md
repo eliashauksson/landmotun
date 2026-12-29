@@ -61,21 +61,25 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 - The keys `1` and `2` are taken by the character typed, as `+` and `-` are, since `+` lies on the key "1" of a Swiss keyboard.
 - S49f is merged into this branch (08d9462), so it goes into `main` first. The jet is `models/jet.py` (2,220 triangles); `apps/landmotun/plane_models.hpp` holds the model of each kind.
 - `/code-review medium` (2026-12-29): `--frame-times` flew the jet's loop for 14 s of its 25, so its way down was not measured; fixed.
+- The user flew it on 2026-12-29: "ok the turns feel a bit slow. And I like the camera", and "Also choosing the plane feels weird. Make it more intuitive". So:
+  - **Turns.** `S` pulls 12 g instead of 7, the roll is 180 degrees a second instead of 140, the lift's drag 0.03 instead of 0.12 (the shape's 0.035), and without a key the jet carries up to 6 g, a bank of 80 degrees, instead of 2 g. A pulled half circle takes about 7 s; the loop is 1,005 m high and takes 15 s. Full motor level is 356.7 m/s (1,284 km/h). At a gentle bank the turn is as before, since there only speed and bank count.
+  - **No stall in the jet.** With 12 g it would stall within 2 s of a hard turn, which `/code-review medium` found. Its `S` now stops just below the stall (`PlaneKind::most_pulled_rad`), so THE STALL is the small plane's alone.
+  - **Choosing.** Not two words under "Fly" but two cards beside it, with a picture of each plane drawn from its model, its name and its speed (`apps/landmotun/plane_choice.cpp`). `1` and `2` stay. The text at the mouse says which plane a click starts.
+  - The table of the trial above has the numbers of before.
 - The interface text is Claude's until Codex writes it at the finish.
 
 ## Hand-over
 
-**Round 1, 2026-12-29.** The jet flies and has its own shape. All checks passed in the cloud, which has no graphics card, so nothing is known yet about how smoothly it runs.
+**Round 2, 2026-12-29.** The jet turns harder and no longer stalls, and the plane is chosen from pictures.
 
 ```bash open
 exec build/release/bin/landmotun
 ```
 
-**What to look at.** Press `F`, then `2` (or the button "jet"), then click the land.
+**What to look at.** Press "Fly" (or `F`), click the jet's picture, then click the land.
 
-1. The speed: 900 km/h at the start, 1,300 with the up arrow held. Right for crossing the map?
-2. Turns and loops: is it too stiff or too lively? Pull and roll rate stand together in `PlaneKind`.
+1. Choosing the plane: is it clear now?
+2. Turns: roll with `A` or `D` until the jet is steeply on its side, then hold `S`. Without `S` a steep bank turns too.
 3. The jet's look, from behind and in a roll.
-4. `1` still gives the small plane, which flies as before; its new look and the closer camera are S49f's.
 
 **Still open, for the finish on the laptop:** `--frame-times` at 1024² and 4096², rows "jet, level" (95 % within 33 ms) and "jet, loop" (42 ms); Codex for the review and the texts; a flight over an eroded world.

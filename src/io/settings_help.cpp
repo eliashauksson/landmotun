@@ -82,7 +82,7 @@ constexpr std::array table = {
                 "The plane for the next flight. The jet starts at 900 km/h, four times as fast as "
                 "the small plane.",
                 "Choose before you click the land, by a click on its picture. The keys are the same in both. The jet turns "
-                "wider, so begin a turn or a climb early.",
+                "wider, so begin a turn or a climb early. It does not stall.",
                 "1 and 2"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",
