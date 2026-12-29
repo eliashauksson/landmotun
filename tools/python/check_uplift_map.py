@@ -27,7 +27,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check_routing import compare, find_sea, neighbour_lists, outlet_cells
+from check_routing import compare, find_sea, outlet_cells
 from lmio import read_snapshot
 
 
@@ -106,10 +106,25 @@ def broad_pattern(z: np.ndarray, dx: float, uplift: dict[str, float]) -> tuple[n
     return np.where(s >= 0.0, rising, sinking), m
 
 
+class Neighbours:
+    """neighbour_lists of check_routing.py, each made when asked for: all at once would take some
+    12 GB on 4096 x 4096 cells (an estimate)."""
+
+    def __init__(self, nx: int, ny: int):
+        self.nx, self.ny = nx, ny
+
+    def __getitem__(self, k: int) -> list[tuple[int, bool]]:
+        j, i = divmod(k, self.nx)
+        return [(q * self.nx + p, p != i and q != j)
+                for q in range(max(j - 1, 0), min(j + 2, self.ny))
+                for p in range(max(i - 1, 0), min(i + 2, self.nx)) if (p, q) != (i, j)]  # fmt: skip
+
+
 def hollow_cells(z: np.ndarray, boundary: dict[str, str]) -> np.ndarray:
     """Where the ground lies at or below 0 m and no sea reaches it."""
     ny, nx = z.shape
-    sea = find_sea(z.reshape(-1).tolist(), outlet_cells(nx, ny, boundary), neighbour_lists(nx, ny), 0.0)
+    outlet = outlet_cells(nx, ny, boundary)
+    sea = find_sea(z.reshape(-1).tolist(), outlet, Neighbours(nx, ny), 0.0)
     return (z <= 0.0) & ~np.array(sea).reshape(ny, nx)
 
 

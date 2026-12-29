@@ -213,6 +213,11 @@ S64 is built and handed over, but not approved or merged.
 - **After S64's merge (2026-12-29):** `main` is merged in, with S64's faster smoothing in blocks and rivers' erosion. All 1018 tests pass in `debug`, `release` and `tsan`. Seed 6 at 497 kyr has the same land and water, bit for bit, as the world the user judged.
 - **The `reviewer`** ran in the cloud and found no fault in the program. Fixed: a test of a hollow at a closed edge and of a map without sea (broken on purpose by passing outlets on every edge, caught), and seven statements in the model card, known limits, this plan and comments.
 
+**2026-12-29, the finish on the laptop** by Claude Opus 5.6:
+
+- **Codex's limit for writing was reached,** so Claude wrote the help text and the README's lines. The README's figures of the check are now those with this rule.
+- **Codex's review** compared with a local `main` from before S64, so it read S64's code too. Seven findings. Fixed: a single cell of land, and one at exactly 0 m, with sea on all sides (new test, both broken on purpose and caught); `check_uplift_map.py` made all neighbour lists at once, too much memory at 4096²; the help of "fastest sinking" names the hollows; a comment in `test_uplift.cpp`. Two are about S64's code and stand in `docs/open-questions.md`. None is about the rule's results.
+
 ## Hand-over
 
 **Round 1, 2026-12-29.** Hollows inland that start below the sea's level no longer sink. The command below makes seed 6 on a large map, the worst one before this step, at 497,000 years. It takes about 3 to 5 minutes (3 min 20 s on four cores in the cloud) and 100 MB.

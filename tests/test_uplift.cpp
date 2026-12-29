@@ -354,6 +354,16 @@ TEST_CASE("ground that starts in a hollow doesn't sink", "[sim][uplift]") {
         island(10, 10) = 0.0;
         CHECK(smoothed(island)(10, 10) == 0.0);
         CHECK(smoothed(island)(9, 9) < -0.05);
+
+        // One cell with sea on all eight sides sinks too: above 0 m it is land and no hollow,
+        // at exactly 0 m it is sea.
+        for (const double height : {5.0, 0.0}) {
+            CAPTURE(height);
+            Field2D<double> rock(21, 21, dx);
+            rock.fill(-100.0);
+            rock(10, 10) = height;
+            CHECK(smoothed(rock)(10, 10) < -0.05);
+        }
     }
 }
 
@@ -369,7 +379,7 @@ TEST_CASE("a block is the largest common divisor that 1/120 of the smoothing hol
              Case{4096, 4096, 12.5, 6000.0, 4},    // 4 * 12.5 * 120 = 6000, the limit itself
              Case{4096, 4096, 12.5, 5999.0, 2},
              Case{4096, 4096, 2.44140625, 6000.0, 16},  // 32 would be 9375 m
-             Case{1024, 1024, 50.0, 6000.0, 1},    // the default world
+             Case{1024, 1024, 50.0, 6000.0, 1},    // 51.2 km, as the default
              Case{1024, 1024, 25.0, 6000.0, 2},
              Case{360, 30, 100.0, 36000.0, 3},     // odd
              Case{360, 32, 100.0, 36000.0, 2},     // 3 does not divide 32
