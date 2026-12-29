@@ -192,8 +192,10 @@ void handle_flight_keys(ControlsState& state, ViewState& views, const lm::MapRen
                          .right = ImGui::IsKeyDown(ImGuiKey_D),
                          .down = ImGui::IsKeyDown(ImGuiKey_W),
                          .up = ImGui::IsKeyDown(ImGuiKey_S),
-                         .more = ImGui::IsKeyDown(ImGuiKey_E),
-                         .less = ImGui::IsKeyDown(ImGuiKey_Q)};
+                         .more = ImGui::IsKeyDown(ImGuiKey_UpArrow),
+                         .less = ImGui::IsKeyDown(ImGuiKey_DownArrow),
+                         .nose_left = ImGui::IsKeyDown(ImGuiKey_Q),
+                         .nose_right = ImGui::IsKeyDown(ImGuiKey_E)};
 }
 
 // The character that a key press types on the user's keyboard, such as '+', which Dear

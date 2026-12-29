@@ -1,6 +1,6 @@
 # Model card: what moves the ground
 
-How fast the rock under each cell rises or sinks. Exact definition: `src/sim/uplift.hpp` (UPLIFT MAP, THE FADE, THE BROAD PATTERN, RISE). What rivers and slopes then do to the ground is in [`stream-power.md`](stream-power.md). Sinking exists since S61 and is off by default.
+How fast the rock under each cell rises or sinks. Exact definition: `src/sim/uplift.hpp` (UPLIFT MAP, THE FADE, THE BROAD PATTERN, RISE). What rivers and slopes then do to the ground is in [`stream-power.md`](stream-power.md). Sinking exists since S61 and is on by default since S64.
 
 ## Purpose
 
@@ -20,9 +20,9 @@ In a step of `dt` years a cell moves by `U * dt * factor`. The factor lies from 
 
 `[uplift] sinking_share` chooses. Each way ignores the other's keys.
 
-**The fade** (share 0, the default): nothing sinks. With `n` the distance in cells from a cell's centre to the nearest centre of the other kind (sea or land; sea as found by the boundary rules of `depressions.hpp`), `s = n * dx - dx / 2` inland of the coast and the same below 0 at sea, the factor is `clamp((s + offshore) / (inland + offshore), 0, 1)`: 1 from `fade_inland_m` inland, 0 from `fade_offshore_m` out to sea, straight between. The distance is exact Euclidean (Felzenszwalb & Huttenlocher), so the fade has no grid pattern. With both widths 0 it is 1 on land and 0 on sea.
+**The fade** (share 0, the default until S64): nothing sinks. With `n` the distance in cells from a cell's centre to the nearest centre of the other kind (sea or land; sea as found by the boundary rules of `depressions.hpp`), `s = n * dx - dx / 2` inland of the coast and the same below 0 at sea, the factor is `clamp((s + offshore) / (inland + offshore), 0, 1)`: 1 from `fade_inland_m` inland, 0 from `fade_offshore_m` out to sea, straight between. The distance is exact Euclidean (Felzenszwalb & Huttenlocher), so the fade has no grid pattern. With both widths 0 it is 1 on land and 0 on sea.
 
-**The broad pattern** (share above 0, S61): the starting ground is smoothed with a Gaussian of `smoothing_m`, mirrored at the map's edges. With `s` the smoothed height over the sea:
+**The broad pattern** (share above 0, S61; the default since S64, with a share of 0.5): the starting ground is smoothed with a Gaussian of `smoothing_m`, mirrored at the map's edges. With `s` the smoothed height over the sea:
 
     factor = min(s / full_rise_height_m, 1)                      where s >= 0
     factor = sinking_share * max(s / full_sinking_depth_m, -1)   where s < 0
@@ -35,7 +35,7 @@ So high ground rises in full, ground at the height of the sea stays, and deep gr
 |---|---|---|---|
 | `rate_m_per_yr` | finite, ≥ 0 | 0.001 | a fast range; the starting value of a new world |
 | `fade_inland_m`, `fade_offshore_m` | finite, ≥ 0 | 2000, 5000 | chosen (S31) |
-| `sinking_share` | 0 to 1 | 0 | 0.5 is meant for the later default (S64): with 1 mm of uplift that is 0.5 mm a year, ordinary beside active mountains (0.2 to 1.6 measured). At 1 mm a year the sea got deeper without end in the trials |
+| `sinking_share` | 0 to 1 | 0.5 | the default since S64: with 1 mm of uplift that is 0.5 mm a year, ordinary beside active mountains (0.2 to 1.6 measured). At 1 mm a year the sea got deeper without end in the trials |
 | `smoothing_m` | finite, ≥ 0 | 6000 | the user's choice among trial worlds: broad enough that the pattern doesn't copy the starting coast |
 | `full_rise_height_m` | finite, > 0 | 100 | chosen with it; no source |
 | `full_sinking_depth_m` | finite, > 0 | 200 | chosen with it; no source |
@@ -56,6 +56,7 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **The pattern is fixed for the whole run.** No faults, no half-grabens, no uplift that moves on.
 - **The ground doesn't answer to weight.** Neither sediment nor erosion bends the crust, and sediment isn't pressed together under its own load.
 - **Sinking follows the uplift rate.** It has no rate of its own: a world with less uplift also sinks less.
+- **A large hollow inland can sink for ever.** The rule doesn't know what is sea, so a hollow that starts below 0 m and that no sea reaches keeps sinking and stays a lake, with straight rivers around it (seed 6 at 102.4 km). S64a is to change that.
 - **Hills on the map's edge** that no river wears down stay, since they never rise and hardly erode (up to 288 m above the ground beside them in the trials).
 - **The coast of plains that sink has more small ponds and islands** than one that stays. Marshes (S63a; `stream-power.md`, Marshes) hold most of it closed: with a sea that moves 11 to 13 ponds of at most 1 km² are left for every 100 km of coast at 497 kyr, 30 to 37 without marshes and 2 to 5 without sinking (three seeds, 100 m cells). With a fixed sea it is 3, 39 and 2 (seed 1, 200 m cells, 500 kyr).
 - **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² would take one to two minutes (scaled, not measured).

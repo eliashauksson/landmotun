@@ -105,8 +105,7 @@ SceneView flying_view(const Scene& scene, double i, double j, double over_ground
         detail_of(scene), lm::detail_finest_level(scene.z.dx()), place);
     SceneView view;
     view.free = {.eye = {place.x, place.y, exaggeration * ground_m + over_ground_m},
-                 .heading_deg = heading_deg,
-                 .pitch_deg = pitch_deg};
+                 .axes = lm::level_axes(heading_deg, pitch_deg)};
     view.exaggeration = exaggeration;
     return view;
 }

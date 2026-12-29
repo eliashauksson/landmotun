@@ -28,7 +28,7 @@ This is the order with both `g` at 0, or without river cells. A step with river 
 5. **Diffusion:** explicit fluxes between 4-neighbours, all taken from the heights at the start of the substep. Substeps are `ceil(4 * D * dt / dx^2)`, at least 1, more than 1000 refused. Sea, outlet and lake cells are fixed at their water surface (a dry outlet cell at its ground). Nothing crosses the map's edge. Creep into a lake cell is added to the lake's volume, and what does not fit leaves.
 6. **Lakes fill:** after diffusion, each lake takes what the rivers brought it and what creep gave it, up to its room, and every cell of it rises by the same fraction of its depth (`sim/lakes.hpp`). With `lake_topset_slope` ≥1e-6 and THE LOAD the rivers build fans into it first (Fans in lakes).
 7. **Deltas:** what rivers and creep brought to the sea is placed around each river mouth (below).
-8. **Marshes:** where low ground sank in step 2, some of the mud that the deltas let go makes up for it (below). Off by default, since nothing sinks.
+8. **Marshes:** where low ground sank in step 2, some of the mud that the deltas let go makes up for it (below). On by default since S64, as ground sinks.
 
 Commands that change uplift or rain act between steps.
 
@@ -87,13 +87,13 @@ This is a geometric rule, not a transport model: there are no waves, currents, t
 
 ## Marshes
 
-On ground that sinks (`[uplift] sinking_share` above 0; off by default) the plains that deltas build sink too, by up to 0.5 m in a step of 1000 yr, and lie within decimetres of the sea. Rivers and fans lay sediment down only where they pass. About half of the plain drains only itself (48 % in the trial), so nothing makes up for its sinking, and every cell that goes under is a pond. Since S63a the mud does it (MARSHES, `sim/marshes.hpp`): after the deltas, every cell that is not base level and has at least 1 m of sediment is raised by what it sank in this step, but never to more than 0.5 m above the sea.
+On ground that sinks (`[uplift] sinking_share` above 0; the default since S64) the plains that deltas build sink too, by up to 0.5 m in a step of 1000 yr, and lie within decimetres of the sea. Rivers and fans lay sediment down only where they pass. About half of the plain drains only itself (48 % in the trial), so nothing makes up for its sinking, and every cell that goes under is a pond. Since S63a the mud does it (MARSHES, `sim/marshes.hpp`): after the deltas, every cell that is not base level and has at least 1 m of sediment is raised by what it sank in this step, but never to more than 0.5 m above the sea.
 
 - **The mud** is what the deltas let go in the same step, `1 - kept_share` of what reaches the mouths. What the marshes don't need leaves the map as before, and nothing is kept for the next step. If there is too little, every cell gets the same part of its need. So at `kept_share = 1`, or without a river that reaches the sea, there are no marshes.
 - **They keep up with any sinking,** at any step length, and do no more: a pond that is already deep stays as deep as it is. They follow the level of a sea that moves.
 - **Two constants, both chosen:** 0.5 m above the sea and 1 m of sediment. A top of 1 m gives nearly the same coast, and a least sediment from nothing to 10 m changes the count by about one pond for every 100 km. Real salt marshes keep up with several mm a year if the water carries enough mud (Kirwan et al. 2010, known from its summary only). Sinking here is at most 0.5 mm a year with the default uplift and a share of 0.5.
 
-**What it does** (102.4 km, 100 m cells, `sinking_share` 0.5, a sea that falls by 120 m, valley floors that widen twice as fast; for every 100 km of coast at 497 kyr, 7000 years after the sea has risen; ponds and islands of at most 1 km², ponds within 2 km of the sea):
+**What it does** (102.4 km, 100 m cells, `sinking_share` 0.5, a sea that falls by 120 m, valley floors that widen twice as fast as with the default of that time; for every 100 km of coast at 497 kyr, 7000 years after the sea has risen; ponds and islands of at most 1 km², ponds within 2 km of the sea):
 
 | Seeds 1, 2, 3 | Ponds | Of them 0.5 m deep or more | Islands |
 |---|---|---|---|
@@ -121,7 +121,7 @@ This is the deltas' geometric rule again, with its limits. It knows nothing of t
 
 ## The uplift map
 
-Which share of the uplift each cell gets, and where ground sinks, is in [`uplift.md`](uplift.md). By default the map fades from 1 at 2000 m inland of the starting coast to 0 at 5000 m out to sea, and nothing sinks.
+Which share of the uplift each cell gets, and where ground sinks, is in [`uplift.md`](uplift.md). By default (since S64) it follows the starting ground smoothed over 6 km: high ground rises in full, and deep ground sinks at up to half the rate. With `sinking_share` 0 it fades from 1 at 2000 m inland of the starting coast to 0 at 5000 m out to sea, and nothing sinks.
 
 ## Quantities and parameters
 
@@ -138,12 +138,12 @@ Which share of the uplift each cell gets, and where ground sinks, is in [`uplift
 | `[uplift] rate_m_per_yr` | finite, ≥ 0 | 0.001 | `U`; starting value of a new world |
 | `[uplift] fade_inland_m` | finite, ≥ 0 | 2000 | Distance inland of the starting coast from which the map is 1; only shapes a new world, as do the next five keys |
 | `[uplift] fade_offshore_m` | finite, ≥ 0 | 5000 | Distance out to sea from which the map is 0 |
-| `[uplift] sinking_share` | 0 to 1 | 0 | Fastest sinking, as a share of `U`. 0: nothing sinks and the two distances above make the map; above 0 the three keys below do (`uplift.md`) |
+| `[uplift] sinking_share` | 0 to 1 | 0.5 | Fastest sinking, as a share of `U`. 0: nothing sinks and the two distances above make the map; above 0 the three keys below do (`uplift.md`) |
 | `[uplift] smoothing_m` | finite, ≥ 0 | 6000 | Length over which the starting ground is smoothed |
 | `[uplift] full_rise_height_m` | finite, > 0 | 100 | Smoothed height from which the ground rises in full |
 | `[uplift] full_sinking_depth_m` | finite, > 0 | 200 | Smoothed depth below the sea from which it sinks in full |
 | `[erosion] k` | finite, ≥ 0 | 1.5e-5 | `K` of bedrock, in m^(1 − 2m) per year whatever `n` is; erosion is off with this and `k_sediment` both 0 |
-| `[erosion] k_sediment` | finite, ≥ 0 | 3.75e-5 | `K` of sediment. The ratio of 2.5 to soft rock's has no source |
+| `[erosion] k_sediment` | finite, ≥ 0 | 4.2e-5 | `K` of sediment, set in S64 (`docs/studies/s64-values.md`). The ratio of 2.8 to soft rock's has no source |
 | `[erosion] m` | 0 to 2 | 0.5 | Area exponent |
 | `[erosion] n` | 0.5 to 4 | 1 | Slope exponent. 1 allows the direct solver and is a convenience: field data mostly give more, near 2 (Harel et al. 2016; `docs/studies/accuracy-review.md`) |
 | `[erosion] g` | 0 to 10 | 1 | Deposition coefficient on bare bedrock, no unit. Yuan et al. cite estimates of order 1 or more for natural systems (their section 2, by way of a personal communication) |
@@ -178,11 +178,13 @@ With gravel on river beds a steady river that is handed all of its hillsides' up
 
     Ks * A^m * S^n = (g + Ks / Kr) * U        H = H* * ln(1 + g * Kr / Ks)
 
-At the defaults (`Ks = 2.5 K`, `g = 1`, `H* = 1 m`), gravel thickness is independent of drainage area. Soft rock carries 0.34 m and hard rock 0.18 m (`Kr = 0.5 K`). For `n = 1`, `S * A^m = (g * K / Ks + K / Kr) * U / K`. Thus `S * sqrt(A)` is 93 m on soft rock and 160 m on hard. Without gravel, cutting each step’s deposit at the rock’s `K` gives 2 and 4 times `U / K`. At `Ks = 2 K`, S55 and S56 had 0.41 and 0.22 m, with steepness factors 1.5 and 2.5. Taking three quarters of S54’s `K` preserved soft-rock steepness.
+At the defaults (`Ks = 2.8 K`, `g = 1`, `H* = 1 m`), gravel thickness is independent of drainage area. Soft rock carries 0.31 m and hard rock 0.16 m (`Kr = 0.5 K`). For `n = 1`, `S * A^m = (g * K / Ks + K / Kr) * U / K`. Thus `S * sqrt(A)` is 90 m on soft rock and 157 m on hard. From S57 to S64, at `Ks = 2.5 K`, it was 0.34 and 0.18 m, 93 and 160 m. Without gravel, cutting each step’s deposit at the rock’s `K` gives 2 and 4 times `U / K`. At `Ks = 2 K`, S55 and S56 had 0.41 and 0.22 m, with steepness factors 1.5 and 2.5. Taking three quarters of S54’s `K` preserved soft-rock steepness.
 
 ## Valid range
 
-**[S57 defaults](../studies/s57-values.md)** at 2 Myr, 51.2 km, seeds 1–3, 1000 yr steps. From 200 to 100 to 50 m, each halving raised second-half mean height 1.2–3.7 %. Export/uplift was 0.99–1.02. Drainage classes from 0.1 to 100 km² averaged within 10 % of steady incision after dividing `K A^m S / U` by 1.4 on soft rock and 1.2 on hard. River steepness and heights matched measured ranges at 100 and 200 m. Median hillslopes exceeded the 200 m limit by 25/18/22 %.
+**[Today's default](../studies/s64-values.md)** (S64: sinking ground, a moving sea) at 2 Myr, 51.2 km, seeds 1–3, 1000 yr steps. At 100 m cells everything lies within the measured ranges. Drainage classes average within 10 % of steady incision, after dividing `K A^m S / U` by 1.357 on soft rock and 1.179 on hard, seed 2 only just (1.092). At 200 m median hillslopes exceed the limit by 32/35/40 %. At 50 m rivers of 30 to 100 km² on seed 2 cut 1.12 times the steady rate; why is not known.
+
+**[S57 defaults](../studies/s57-values.md)** (until S64) at 2 Myr, 51.2 km, seeds 1–3, 1000 yr steps. From 200 to 100 to 50 m, each halving raised second-half mean height 1.2–3.7 %. Export/uplift was 0.99–1.02. Drainage classes from 0.1 to 100 km² averaged within 10 % of steady incision after dividing `K A^m S / U` by 1.4 on soft rock and 1.2 on hard. River steepness and heights matched measured ranges at 100 and 200 m. Median hillslopes exceeded the 200 m limit by 25/18/22 %.
 
 On seed 1 at 200 and 100 m, 500 yr steps changed mean height by at most 0.4 %, 5000 yr steps by −0.4 % and +1.3 % respectively. At 100 m the latter gave 1.19 and 1.26 times steady incision for 10–30 and 30–100 km². S57 skipped 25 m and 250 and 2000 yr steps.
 
@@ -234,13 +236,13 @@ On seed 1 at 200 and 100 m, 500 yr steps changed mean height by at most 0.4 %, 5
 - D8 gives one receiver per cell, with its grid bias (`flow-routing.md`).
 - Each step uses the water of its start, so a lake's level follows its spill one step late. A river mouth below a lake level raised by uplift has not been tested.
 - Lake cells never erode while they are water. A lake keeps the sediment that reaches it, each cell rising by the same fraction of its depth, or as fans (Fans in lakes); a lake that fills to its spill is dry at the next step and erodes then (`sim/lakes.hpp`). Under uplift, a lake whose spill erodes faster than uplift raises it disappears, since the lake bed rises and the spill does not.
-- Outlet cells that are not sea are neither uplifted nor eroded: a dry cell of the map's edge keeps the height the noise gave it, or sinks where the map is below 0 (off by default), and is base level for the rivers that reach it (3 to 7 % of the default map's area drains to such cells). Sea cells are moved by the map and not eroded. So an edge cell under the sea rises, where the map's factor is above 0, until it is above the sea's level, and then stands still. Where the sea moves (`sea-level.md`), an edge cell also falls dry when the sea drops below it, and moves with the map again once the sea is back. The coast moves out through uplift and through deltas.
+- Outlet cells that are not sea are neither uplifted nor eroded: a dry cell of the map's edge keeps the height the noise gave it, or sinks where the map is below 0, and is base level for the rivers that reach it (3 to 7 % of the default map's area drains to such cells). Sea cells are moved by the map and not eroded. So an edge cell under the sea rises, where the map's factor is above 0, until it is above the sea's level, and then stands still. Where the sea moves (`sea-level.md`), an edge cell also falls dry when the sea drops below it, and moves with the map again once the sea is back. The coast moves out through uplift and through deltas.
 - Landslides are described in `sediment.md`. Outlet cells take no sediment: what rivers or creep bring to them is gone.
 - Marshes have their limits in their section.
 - Deltas (above): besides the share, only what a fan puts on the one row of edge cells, or has no sea left for, leaves the map; nothing is counted for ground beyond it. On the default map (seeds 1 to 3, 100 m, 1 Myr; `docs/studies/af3-coast.md`) the sea lets go 50 % of what reaches its mouths, loses another 3 to 8 % over the edge, and keeps the rest. More leaves late in a run, when most fans are shut in: with a share of 1 the fans keep 71 to 79 % over 1 Myr.
 - A world saved before AF3 keeps the towers and sand mounds it was saved with; slides and creep lower them slowly.
 - Land built by a delta rises by the uplift map's factor of its cell, which was made from the starting coast.
-- On the S57 default map the sea covers 20.1 % at 100 kyr, 3.1 % at 500 kyr and 0.2 % at 600 kyr (edges only). AF3 showed that the share delays filling. On AF3’s default map the sea (initially 34 %, 168 km³) is 20 % at 100 kyr, 13 % at 200, 2.9 % at 500 and only the edge cells (0.2 %) from 600 kyr; on two other seeds 3 and 2 % are left then. With a share of 1 it is full after 0.4 to 0.6 Myr. Part of the filling is the sea floor's own rise under the uplift map (a third, measured with the default before AF2). Real coasts also sink, by up to some mm a year, and the sea stands about 130 m lower in every ice age; here, by default, nothing sinks (`uplift.md`) and the sea stays at 0 m (`sea-level.md`).
+- **The sea.** With today's default (S64) it falls and rises and low ground sinks, so it lasts. On maps of 102.4 km it keeps 95 to 103 % of its size. On the default map (51.2 km, seed 1) it still shrinks slowly, at high sea from 27.5 % of the map at 97 kyr to 21.3 at 497 and 19.7 at 997 kyr. The rest of this point is of defaults where nothing sinks. On the S57 default map the sea covered 20.1 % at 100 kyr, 3.1 % at 500 kyr and 0.2 % at 600 kyr (edges only). AF3 showed that the share delays filling. On AF3’s default map the sea (initially 34 %, 168 km³) is 20 % at 100 kyr, 13 % at 200, 2.9 % at 500 and only the edge cells (0.2 %) from 600 kyr; on two other seeds 3 and 2 % are left then. With a share of 1 it is full after 0.4 to 0.6 Myr. Part of the filling is the sea floor's own rise under the uplift map (a third, measured with the default before AF2). Real coasts also sink, by up to some mm a year, and the sea stands about 130 m lower in every ice age; both are in the default since S64 (`uplift.md`, `sea-level.md`).
 - Straight-line distance: land in front of a mouth casts no shadow beyond its own cells.
 - D8 gives a river one cell to arrive in, so each fan is centred on one cell, and the centre jumps when the river changes course.
 - The deltas were not compared at different time steps or cell sizes in whole runs, and not with real deltas.

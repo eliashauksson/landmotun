@@ -787,7 +787,7 @@ S47a postponed 2026-12-20 at its plan session, which measured where a river woul
 
 Paused 2026-12-20, the same day, after S47c and S47a's plan session: the user chose to work on the simulation in large steps first (`PLAN.md`, decision log; "Large scale first" under Later milestones). S47b, S48, S49, S49b, S49c, S50 and S51 keep their names and drafts and wait, as S47a does. What is built stays in use: the patches, the finer ground, its shores and the channels. Not settled: whether a short buffer step closes the built part first (`STATUS.md`, Open questions).
 
-S49c moved forward and built 2026-12-26, at the user's request, beside M4f: it needs only what is built, and no other step of M4d needs it. S50 still measures it, with rocks and trees in view. The same day the user asked for better flight mechanics as a step of its own (S49d, a draft right after S49c). Its place in the order is not decided.
+S49c moved forward and built 2026-12-26, at the user's request, beside M4f: it needs only what is built, and no other step of M4d needs it. S50 still measures it, with rocks and trees in view. The same day the user asked for better flight mechanics as a step of its own (S49d, right after S49c), built 2026-12-28.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1194,25 +1194,20 @@ Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to 
 - **Measured at the plan session:** the ground stays as sharp as wanted up to 500 m/s straight ahead and in turns of 30 degrees a second at 200 m/s; the plane reaches 149 m/s at most.
 - **Done when:** the tests pass; `--frame-times` has the flight, and it runs at 30 frames a second or more on this GPU at 4096² (D10); README has the controls and a picture; the user has flown and accepts how it feels.
 
-### S49d: Flight mechanics like a simulator's (draft)
-Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Its place in the order is not decided.
+### S49d: Flight mechanics like a simulator's
+Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Planned 2026-12-27 and built 2026-12-28 in the cloud (`docs/plans/s49d-plan.md`).
+- **Decided** (the user, 2026-12-26 to 28): real lift, drag and weight, but no full simulator with moments; the keys move a stick, the stick turns the nose, and let go, the nose stays where it is (chosen in the air among three ways of steering); the horizon tilts with the plane, without a switch; it can stall and does not spin; `Q` and `E` are the rudder, and the up and down arrows set the motor; without a key bank, climb and motor stay as they are. Loops and rolls may take up to 42 ms in 95 % of the frames, level flight and turns 33.
 - **Tasks:**
   - Research first, from sources: how flight simulators work out a plane's motion, from simple to full (forces and moments with six degrees of freedom, as in JSBSim; blade elements, as in X-Plane; the simpler models of games), how they turn keys, which are only on or off, into rudder, ailerons and elevator, and what they do about stalls. It ends in two or three models to choose from, each with what it adds in the air and what it costs.
   - Yaw, roll and pitch as three controls. The plane's attitude is kept apart from its direction of flight, so that it can slip sideways and fly with its nose higher than its path.
   - No limit to the angle up or down: steep climbs and dives, loops and flying upside down, as far as the speed carries the plane. S49c holds the climb within -40 and 25 degrees and the bank within 60.
-- **Decide at the start:**
-  - Which model (recommended after the research, not before it).
-  - Whether the horizon tilts with the plane. S49c's stays level, and a view that follows a loop cannot keep it so.
-  - Whether the plane can stall and spin, and how it is caught again by keys.
-  - The keys for the rudder. `Q` and `E`, usual for it in games, set the motor now.
-  - What happens without a key. In S49c nothing changes; a real plane goes back to its trimmed speed by itself.
 - **Watch out for:**
-  - `FreeCamera` has a heading and a pitch and no roll, and headings have no meaning straight up: the attitude needs a rotation (a matrix or a quaternion). `EyeView` takes any axes, so the renderer and the tiles need no change.
+  - Headings have no meaning straight up, so `Flight` and `FreeCamera` hold axes and no angles. `EyeView` takes any axes, so the drawing needed no change.
   - Heights are drawn exaggerated, so angles in the picture are not the true ones. A loop is a circle in true metres and stretched on screen.
   - How fast the ground must be made: S49c measured turns of 30 degrees a second at 200 m/s as sharp and of 45 as not. Fast rolls and loops with a tilting horizon were not tried.
   - S49c's tests hold its limits and its rule for the keys; which of them go is part of the plan.
 - **Tests:** steady flight and turns against values worked out by hand or by a second version in Python; the energy without motor and drag; a full loop and a full roll end in the attitude they began with; the same flight at 30 and 144 frames a second.
-- **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to S49c's limit, and the user has flown and accepts how it feels.
+- **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to the limits above, and the user has flown and accepts how it feels.
 
 ### S50: Study and model card
 - **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.

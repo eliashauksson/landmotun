@@ -25,15 +25,27 @@ constexpr float crash_height = 0.4f;   // of the window's, from the top
 void set_phase(ControlsState& state, ViewState& views, FlightPhase phase) {
     views.flight.phase = phase;
     state.run.held = phase == FlightPhase::waiting || in_flight(views);
+    if (phase != FlightPhase::flying) {
+        views.flight.ahead.reset();
+    }
 }
 
-// Behind the plane, and over the ground.
-void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer) {
-    lm::FreeCamera& camera = views.flight.camera;
-    camera = lm::chase_camera(views.flight.plane, views.exaggeration);
+// The camera raised as far as its eye needs to stay over the ground.
+lm::FreeCamera seated(lm::FreeCamera camera, const ViewState& views, const lm::MapData& map,
+                      const lm::MapRenderer& renderer) {
     if (const auto ground = ground_shown(views, map, renderer, {camera.eye.x, camera.eye.y})) {
         camera.eye.z += lm::eye_lift(camera, views.exaggeration * *ground);
     }
+    return camera;
+}
+
+// Behind the plane, now and a little later.
+void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer) {
+    FlightView& flight = views.flight;
+    flight.camera =
+        seated(lm::chase_camera(flight.plane, views.exaggeration), views, map, renderer);
+    flight.ahead = seated(lm::camera_ahead(flight.plane, flight.keys, views.exaggeration), views,
+                          map, renderer);
 }
 
 // Level over a place, at cruising speed.
@@ -56,7 +68,7 @@ void move_plane(ControlsState& state, ViewState& views, const lm::MapRenderer& m
         flight.message_left_s -= frame_s;
         if (flight.message_left_s <= 0.0) {
             const lm::Flight& plane = flight.plane;
-            take_off(state, views, map, {plane.at.x, plane.at.y}, plane.heading_rad);
+            take_off(state, views, map, {plane.at.x, plane.at.y}, lm::heading_rad(plane));
         }
         return;
     }
@@ -123,7 +135,8 @@ void leave_flight(ControlsState& state, ViewState& views, const lm::MapRenderer&
         const lm::Flight& plane = views.flight.plane;
         show_place(views, state.map, map, viewport,
                    lm::place_ahead(plane, lm::shown_extent(map.extent())),
-                   plane.heading_rad / lm::radians_per_degree);
+                   lm::heading_rad(plane) / lm::radians_per_degree);
+        views.flight.keys = {};
     }
     set_phase(state, views, FlightPhase::off);
 }
@@ -143,7 +156,9 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
         }
     } else if (in_flight(views)) {
         flight.paused = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) == 0;
-        if (!flight.paused) {
+        if (flight.paused) {
+            flight.ahead.reset();
+        } else {
             move_plane(state, views, map);
         }
     }
@@ -151,8 +166,12 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
 
 void flight_line(ControlsState& state, ViewState& views) {
     FlightView& flight = views.flight;
-    flight.line = std::format("{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
-                              flight.paused ? "paused   " : "", 100.0 * flight.plane.motor,
+    // Falling over after a steep climb takes the angle past the stall for a moment without S too.
+    const bool let_go = lm::stalled(flight.plane) && flight.keys.up;
+    flight.line = std::format("{}{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
+                              flight.paused ? "paused   " : "",
+                              let_go ? "stalled: let go of S   " : "",
+                              100.0 * flight.plane.motor,
                               km_h_per_m_s * flight.plane.speed_m_s,
                               flight.ground_m
                                   ? std::format("{:.0f} m", flight.plane.at.z - *flight.ground_m)
@@ -165,7 +184,7 @@ void flight_line(ControlsState& state, ViewState& views) {
     const ImVec2 low = ImGui::GetCursorScreenPos();
     compass_needle(ImGui::GetWindowDrawList(),
                    ImVec2(low.x + 0.5f * size, low.y + 0.5f * size), 0.5f * size,
-                   flight.plane.heading_rad / lm::radians_per_degree);
+                   lm::heading_rad(flight.plane) / lm::radians_per_degree);
     ImGui::Dummy(ImVec2(size, size));
     ImGui::SameLine(0.0f, font_sizes(between_parts));
     ImGui::TextUnformatted("Esc ends the flight");

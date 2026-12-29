@@ -1,0 +1,907 @@
+diff -ruN src/core/flight.cpp src/core/flight.cpp
+--- src/core/flight.cpp	2026-12-26 23:13:40.000000000 +0100
++++ src/core/flight.cpp	2026-12-27 00:33:44.458211375 +0100
+@@ -2,6 +2,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <numbers>
+ 
+ namespace lm {
+ namespace {
+@@ -9,79 +10,166 @@
+ constexpr double g = flight_gravity_m_s2;
+ constexpr double weight_n = flight_mass_kg * g;
+ constexpr double q = 0.5 * flight_air_kg_m3 * flight_wing_m2;
+-constexpr double shape_drag = q * flight_shape_drag;                     // D0
+-constexpr double lift_drag = flight_lift_drag * weight_n * weight_n / q;  // D1
+ 
+ // 1, 0 or -1 for two opposite keys.
+ int sense(bool more, bool less) { return (more ? 1 : 0) - (less ? 1 : 0); }
+ 
+-// The rate that THE KEYS want for a value between two limits, most being the fastest.
+-double wanted_rate(int side, double most, double value, double lowest, double highest) {
+-    const double held = std::min(std::max(side * most, (lowest - value) / limit_time_s),
+-                                 (highest - value) / limit_time_s);
+-    return std::clamp(held, -most, most);
+-}
+-
+-// Moves a rate towards the wanted one, and the value by the mean of the old and the new rate.
+-void follow_rate(double& value, double& rate, double wanted, double seconds) {
+-    const double before = rate;
+-    rate += seconds * (wanted - rate) / rate_time_s;
+-    value += seconds * 0.5 * (before + rate);
+-}
+-
+-// THE KEYS, for one step.
+-void steer(Flight& flight, HeldKeys keys, double seconds) {
+-    const double v = flight.speed_m_s;
+-    const double carried = carrying_speed_m_s / v;
+-    const double most_bank =
+-        std::min(most_bank_rad, std::acos(std::min(carried * carried, 1.0)));
+-    const double top_climb =
+-        std::min(highest_climb_rad, (v - least_climb_speed_m_s) * climb_by_speed);
+-    const double climb_speed = std::min(key_climb_rad_s, pull_g * g / v);
+-    follow_rate(flight.bank_rad, flight.bank_rate_rad_s,
+-                wanted_rate(sense(keys.right, keys.left), key_bank_rad_s, flight.bank_rad,
+-                            -most_bank, most_bank),
+-                seconds);
+-    follow_rate(flight.climb_rad, flight.climb_rate_rad_s,
+-                wanted_rate(sense(keys.up, keys.down), climb_speed, flight.climb_rad,
+-                            lowest_climb_rad, top_climb),
+-                seconds);
+-    flight.motor = std::clamp(
+-        flight.motor + seconds * motor_per_s * sense(keys.more, keys.less), 0.0, 1.0);
+-}
+-
+-// THE FLIGHT, for one step with this bank and climb.
+-void move_on(Flight& flight, double bank_rad, double climb_rad, double seconds) {
+-    const double v = flight.speed_m_s;
+-    const double load = 1.0 / std::cos(bank_rad);
+-    const double drag_n = shape_drag * v * v + lift_drag * load * load / (v * v);
+-    const double faster = flight.motor * flight_full_power_w / (flight_mass_kg * v) -
+-                          drag_n / flight_mass_kg - g * std::sin(climb_rad);
+-    const double turned = seconds * g * std::tan(bank_rad) / v;
+-    const double way = seconds * (v + 0.5 * seconds * faster);
+-    const double heading = flight.heading_rad + 0.5 * turned;
+-    const double along_ground = way * std::cos(climb_rad);
+-    flight.at = flight.at + vec3{along_ground * std::sin(heading),
+-                                 along_ground * std::cos(heading),
+-                                 way * std::sin(climb_rad)};
+-    flight.speed_m_s = v + seconds * faster;
+-    flight.heading_rad += turned;
++// Lift against the angle of attack: JSBSim's c172x (CLwbh without hysteresis); past 0.36 it goes
++// over to a flat plate, and below -0.09 it is mirrored about zero lift (both without a source).
++double lift_at(double alpha) {
++    static constexpr double angle[] = {-0.09, 0.0,  0.09, 0.10, 0.12, 0.14, 0.16, 0.17, 0.19,
++                                       0.21,  0.24, 0.26, 0.28, 0.30, 0.32, 0.34, 0.36};
++    static constexpr double lift[] = {-0.22, 0.25, 0.73, 0.83, 0.92, 1.02, 1.08, 1.13, 1.19,
++                                      1.25,  1.35, 1.44, 1.47, 1.43, 1.38, 1.30, 1.15};
++    constexpr double no_lift = -0.048;
++    if (alpha < -0.09) {
++        return -std::min(lift_at(std::min(2.0 * no_lift - alpha, 0.36)), 1.1);
++    }
++    if (alpha > 0.36) {
++        const double f = std::clamp((alpha - 0.36) / 0.2, 0.0, 1.0);
++        return (1.0 - f) * 1.15 + f * 2.0 * std::sin(alpha) * std::cos(alpha);
++    }
++    int k = 1;
++    while (angle[k] < alpha) {
++        ++k;
++    }
++    return lift[k - 1] +
++           (lift[k] - lift[k - 1]) * (alpha - angle[k - 1]) / (angle[k] - angle[k - 1]);
++}
++
++// The angle below the stall that gives this lift.
++double angle_for(double lift) {
++    double low = -0.25;
++    double high = stall_angle_rad;
++    for (int k = 0; k < 30; ++k) {
++        const double middle = 0.5 * (low + high);
++        (lift_at(middle) < lift ? low : high) = middle;
++    }
++    return low;
++}
++
++vec3 spun(vec3 v, vec3 axis, double angle) {
++    return std::cos(angle) * v + std::sin(angle) * cross(axis, v) +
++           ((1.0 - std::cos(angle)) * dot(axis, v)) * axis;
++}
++
++// Turns v as the shortest turn from one direction to another does.
++vec3 carried(vec3 v, vec3 from, vec3 to) {
++    const vec3 axis = cross(from, to);
++    const double sine = length(axis);
++    return sine < 1e-12 ? v : spun(v, axis / sine, std::atan2(sine, dot(from, to)));
++}
++
++vec3 square_to(vec3 v, vec3 axis) { return normalize(v - dot(v, axis) * axis); }
++
++constexpr double pull_load = 3.5;
++constexpr double push_load = -1.5;
++constexpr double roll_rad_s = 75.0 * radians_per_degree;  // at cruising speed
++constexpr double rudder_rad = 14.0 * radians_per_degree;
++
++void one_step(Flight& f, HeldKeys keys, double dt) {
++    const double v = std::max(f.speed_m_s, 1.0);
++    const double qs = q * v * v;
++    const int pitch = sense(keys.up, keys.down);
++    const int roll = sense(keys.right, keys.left);
++    f.motor = std::clamp(f.motor + dt * motor_per_s * sense(keys.more, keys.less), 0.0, 1.0);
++    const double thrust = f.motor * std::min(flight_full_power_w / v, 3200.0);
++    const double climb = std::asin(std::clamp(f.way.z, -1.0, 1.0));
++    const double flat = std::max(std::cos(climb), 1e-6);
++
++    // The load: the keys', or what keeps the climb as it was when they were let go.
++    double wanted = pitch > 0 ? pull_load : push_load;
++    bool held = false;
++    if (pitch == 0) {
++        const double upright = std::copysign(std::max(std::abs(f.up.z), 0.03), f.up.z);
++        const double back = v * (f.kept_climb_rad - climb) / g;
++        const double hold = flat * (flat + back) / upright;
++        wanted = std::clamp(hold, -1.0, 2.0);
++        held = hold != wanted;
++    }
++    const double needed = (wanted * weight_n - thrust * std::sin(f.alpha_rad)) / qs;
++    double alpha = angle_for(std::clamp(needed, -0.9, 1.40));
++    if (trial_stalls && pitch > 0 && needed > 1.47) {
++        alpha = 0.40;
++    }
++    f.alpha_rad += dt * (alpha - f.alpha_rad) / 0.25;
++    f.slip_rad += dt * (sense(keys.nose_right, keys.nose_left) * rudder_rad - f.slip_rad) / 0.35;
++
++    const double lift = lift_at(f.alpha_rad);
++    const double past = std::max(std::abs(f.alpha_rad) - stall_angle_rad, 0.0);
++    const double drag = flight_shape_drag + flight_lift_drag * lift * lift +
++                        0.17 * std::abs(f.slip_rad) + 1.0 * past;
++    const vec3 nose = std::cos(f.alpha_rad) * f.way + std::sin(f.alpha_rad) * f.up;
++    const vec3 force = (qs * lift) * f.up + (qs * 0.31 * f.slip_rad) * f.right -
++                       (qs * drag) * f.way + thrust * nose;
++    const vec3 faster = force / flight_mass_kg - vec3{0.0, 0.0, g};
++    const vec3 before = f.speed_m_s * f.way;
++    const vec3 after = before + dt * faster;
++    f.at = f.at + (0.5 * dt) * (before + after);
++    f.speed_m_s = std::max(length(after), 0.5);
++    const vec3 way = normalize(after);
++
++    // The wing goes round with the path; the keys roll it, and without one the bank stays.
++    f.right = carried(f.right, f.way, way);
++    const double wanted_roll = roll * roll_rad_s * std::clamp(v / cruise_speed_m_s, 0.25, 1.3);
++    f.bank_rate_rad_s += dt * (wanted_roll - f.bank_rate_rad_s) / rate_time_s;
++    const double round = flat > 0.2 ? cross(before, faster).z / (v * v * flat * flat) : 0.0;
++    f.right = spun(f.right, way,
++                   dt * (f.bank_rate_rad_s + (roll == 0 ? round * std::sin(climb) : 0.0)));
++
++    // The eye: at most a quarter turn a second, its up with the plane or back to the horizon.
++    const double off = std::acos(std::clamp(dot(f.eye_way, way), -1.0, 1.0));
++    const double share = off > 1e-9 ? std::min(1.0, dt * 0.5 * std::numbers::pi / off) : 1.0;
++    const vec3 axis = cross(f.eye_way, way);
++    const vec3 eye_way =
++        length(axis) > 1e-12 ? spun(f.eye_way, normalize(axis), share * off) : f.eye_way;
++    f.eye_up = square_to(carried(f.eye_up, f.eye_way, eye_way), eye_way);
++    f.eye_way = eye_way;
++    f.way = way;
++    f.right = square_to(f.right, way);
++    f.up = cross(f.right, way);
++    const vec3 aim = trial_tilts ? f.up : vec3{0.0, 0.0, 1.0};
++    const vec3 aim_flat = aim - dot(aim, eye_way) * eye_way;
++    if (length(aim_flat) > 0.05) {
++        const vec3 to = normalize(aim_flat);
++        const double roll_off =
++            std::atan2(dot(cross(f.eye_up, to), eye_way), dot(f.eye_up, to));
++        const double most = trial_tilts ? 4.0 : 1.6 * length(aim_flat);
++        f.eye_up = spun(f.eye_up, eye_way,
++                        dt * std::clamp(roll_off / (trial_tilts ? 0.2 : 0.35), -most, most));
++    }
++
++    // What the rest of the app reads.
++    f.load = qs * lift / weight_n;
++    f.climb_rad = std::asin(std::clamp(way.z, -1.0, 1.0));
++    f.heading_rad = std::atan2(way.x, way.y);
++    f.bank_rad = std::atan2(-f.right.z, f.up.z);
++    if (pitch != 0 || held || std::abs(f.up.z) < 0.2 || std::abs(needed) > 1.40 || flat < 0.2) {
++        f.kept_climb_rad = f.climb_rad;
++    }
++}
++
++// The direction as drawn, with heights exaggerated.
++vec3 drawn(vec3 way, double exaggeration) {
++    return normalize(vec3{way.x, way.y, exaggeration * way.z});
+ }
+ 
+ }  // namespace
+ 
+ Flight start_flight(vec3 at, double heading_rad) {
+-    return {.at = at, .heading_rad = heading_rad};
++    Flight f{.at = at, .heading_rad = heading_rad};
++    f.way = {std::sin(heading_rad), std::cos(heading_rad), 0.0};
++    f.right = {std::cos(heading_rad), -std::sin(heading_rad), 0.0};
++    f.eye_way = f.way;
++    f.alpha_rad = angle_for(weight_n / (q * f.speed_m_s * f.speed_m_s));
++    return f;
+ }
+ 
+ bool fly(Flight& flight, HeldKeys keys, double seconds, const TrueGround& ground) {
+     // Less a little, so that a whole number of steps is not rounded up to one more.
+     const int steps = static_cast<int>(std::ceil(seconds / flight_step_s - 1e-9));
+     for (int k = 0; k < steps; ++k) {
+-        const Flight before = flight;
+-        steer(flight, keys, seconds / steps);
+-        move_on(flight, 0.5 * (before.bank_rad + flight.bank_rad),
+-                0.5 * (before.climb_rad + flight.climb_rad), seconds / steps);
++        one_step(flight, keys, seconds / steps);
+         const std::optional<double> level = ground({flight.at.x, flight.at.y});
+         if (level && flight.at.z < *level + crash_height_m) {
+             return true;
+@@ -93,14 +181,26 @@
+ FreeCamera line_of_flight(const Flight& flight, double exaggeration) {
+     return {.eye = {flight.at.x, flight.at.y, exaggeration * flight.at.z},
+             .heading_deg = flight.heading_rad / radians_per_degree,
+-            .pitch_deg =
+-                std::atan(exaggeration * std::tan(flight.climb_rad)) / radians_per_degree};
++            .pitch_deg = 0.0,
++            .axes = drawn_attitude(flight, exaggeration)};
++}
++
++CameraBasis drawn_attitude(const Flight& f, double exaggeration) {
++    const vec3 way = drawn(f.way, exaggeration);
++    const vec3 right = carried(f.right, f.way, way);
++    const vec3 up = carried(f.up, f.way, way);
++    const vec3 nose = std::cos(f.alpha_rad) * way + std::sin(f.alpha_rad) * up;
++    return {.forward = std::cos(f.slip_rad) * nose + std::sin(f.slip_rad) * right,
++            .right = std::cos(f.slip_rad) * right - std::sin(f.slip_rad) * nose,
++            .up = std::cos(f.alpha_rad) * up - std::sin(f.alpha_rad) * way};
+ }
+ 
+ FreeCamera chase_camera(const Flight& flight, double exaggeration) {
+-    FreeCamera camera = line_of_flight(flight, exaggeration);
+-    const CameraBasis axes = EyeView(camera).basis;
+-    camera.eye = camera.eye - eye_behind_m * axes.forward + eye_over_line_m * axes.up;
++    FreeCamera camera{.eye = {flight.at.x, flight.at.y, exaggeration * flight.at.z}, .axes = {}};
++    const vec3 forward = drawn(flight.eye_way, exaggeration);
++    const vec3 up = carried(flight.eye_up, flight.eye_way, forward);
++    camera.axes = CameraBasis{.forward = forward, .right = cross(forward, up), .up = up};
++    camera.eye = camera.eye - eye_behind_m * forward + eye_over_line_m * up;
+     return camera;
+ }
+ 
+diff -ruN src/core/flight.hpp src/core/flight.hpp
+--- src/core/flight.hpp	2026-12-26 23:13:40.000000000 +0100
++++ src/core/flight.hpp	2026-12-26 23:48:32.024739475 +0100
+@@ -83,7 +83,23 @@
+ inline constexpr double flight_step_s = 1.0 / 120.0;  // the longest step
+ inline constexpr double crash_height_m = 2.0;
+ 
++// ---- S49d trial: the middle model (throwaway) ---------------------------------------------
++// right and up are the wing's axes about the direction of flight; the plane's nose stands
++// alpha_rad above it and slip_rad beside it. Switched in flight by the keys 1 and 2.
++inline bool trial_tilts = true;
++inline bool trial_stalls = true;
++inline constexpr double stall_angle_rad = 0.28;
++
+ struct Flight {
++    vec3 way{0.0, 1.0, 0.0};
++    vec3 right{1.0, 0.0, 0.0};
++    vec3 up{0.0, 0.0, 1.0};
++    vec3 eye_way{0.0, 1.0, 0.0};
++    vec3 eye_up{0.0, 0.0, 1.0};
++    double alpha_rad = 0.0;
++    double slip_rad = 0.0;
++    double load = 1.0;
++    double kept_climb_rad = 0.0;
+     vec3 at;
+     double speed_m_s = cruise_speed_m_s;
+     double climb_rad = 0.0;
+@@ -101,6 +117,8 @@
+     bool up = false;
+     bool more = false;  // motor
+     bool less = false;
++    bool nose_left = false;
++    bool nose_right = false;
+ };
+ 
+ // The height of the ground at a place, or nothing where there is none.
+@@ -117,6 +135,9 @@
+ // atan(exaggeration * tan(climb)).
+ FreeCamera line_of_flight(const Flight& flight, double exaggeration);
+ 
++// The plane's axes as drawn: its nose, its right wing and up.
++CameraBasis drawn_attitude(const Flight& flight, double exaggeration);
++
+ // The eye behind the plane, looking along its line of flight.
+ FreeCamera chase_camera(const Flight& flight, double exaggeration);
+ 
+diff -ruN src/core/plane_shape.cpp src/core/plane_shape.cpp
+--- src/core/plane_shape.cpp	2026-12-26 23:13:40.000000000 +0100
++++ src/core/plane_shape.cpp	2026-12-26 23:38:14.674597658 +0100
+@@ -149,12 +149,11 @@
+ 
+ std::vector<PlaneVertex> plane_vertices(const Flight& flight, double exaggeration,
+                                         const EyeView& eye, vec3 sun, double sea_m) {
+-    const EyeView level(line_of_flight(flight, exaggeration));
+-    const double c = std::cos(flight.bank_rad);
+-    const double s = std::sin(flight.bank_rad);
+-    const vec3 right = c * level.basis.right - s * level.basis.up;
+-    const vec3 up = c * level.basis.up + s * level.basis.right;
+-    const vec3 from_eye = level.position - eye.position;
++    const CameraBasis axes = drawn_attitude(flight, exaggeration);
++    const vec3 right = axes.right;
++    const vec3 up = axes.up;
++    const vec3 from_eye =
++        vec3{flight.at.x, flight.at.y, exaggeration * flight.at.z} - eye.position;
+     const double eye_over_sea_m = eye.position.z - exaggeration * sea_m;
+     std::vector<PlaneVertex> vertices;
+     vertices.reserve(3 * plane_shape().size());
+@@ -162,7 +161,7 @@
+         std::array<vec3, 3> at;
+         for (std::size_t k = 0; k < at.size(); ++k) {
+             const vec3& corner = triangle.corners[k];
+-            at[k] = from_eye + corner.x * right + corner.y * level.basis.forward + corner.z * up;
++            at[k] = from_eye + corner.x * right + corner.y * axes.forward + corner.z * up;
+         }
+         const vec3 normal = normalize(cross(at[1] - at[0], at[2] - at[0]));
+         for (const vec3& corner : at) {
+diff -ruN src/core/view3d.cpp src/core/view3d.cpp
+--- src/core/view3d.cpp	2026-12-26 23:13:40.000000000 +0100
++++ src/core/view3d.cpp	2026-12-26 23:38:14.673452684 +0100
+@@ -400,6 +400,10 @@
+ 
+ EyeView::EyeView(const FreeCamera& camera)
+     : position(camera.eye), near_m(free_near_m), anchor_at{camera.eye.x, camera.eye.y} {
++    if (camera.axes) {
++        basis = *camera.axes;
++        return;
++    }
+     const double heading = radians(camera.heading_deg);
+     const double pitch = radians(camera.pitch_deg);
+     const double s = std::sin(heading);
+diff -ruN src/core/view3d.hpp src/core/view3d.hpp
+--- src/core/view3d.hpp	2026-12-26 23:13:40.000000000 +0100
++++ src/core/view3d.hpp	2026-12-26 23:48:32.024739475 +0100
+@@ -447,6 +447,7 @@
+     vec3 eye;                  // z is a drawn height
+     double heading_deg = 0.0;  // compass bearing, clockwise from north
+     double pitch_deg = 0.0;    // above the horizontal, within -90 .. 90
++    std::optional<CameraBasis> axes;  // S49d trial: in place of the angles
+ };
+ 
+ // THE EYE: all that drawing needs of a camera: the renderer, the choice of patches and the
+diff -ruN src/detail/tile_cache.cpp src/detail/tile_cache.cpp
+--- src/detail/tile_cache.cpp	2026-12-26 23:13:40.000000000 +0100
++++ src/detail/tile_cache.cpp	2026-12-27 00:54:21.266595100 +0100
+@@ -219,8 +219,8 @@
+     }
+ }
+ 
+-DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view) {
+-    return frame_making(static_cast<std::size_t>(tiles_per_frame_), source, view);
++DetailFrame TileCache::frame(const DetailSource* source, const DetailView& view, const DetailView* ahead) {
++    return frame_making(static_cast<std::size_t>(tiles_per_frame_), source, view, ahead);
+ }
+ 
+ std::vector<DetailFrame::Made> TileCache::fill(const DetailSource& source,
+@@ -239,7 +239,7 @@
+ }
+ 
+ DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source,
+-                                    const DetailView& asked) {
++                                    const DetailView& asked, const DetailView* ahead) {
+     ++frame_;
+     if (bounds_.size() > most_bounds) {
+         bounds_.clear();
+@@ -266,6 +266,12 @@
+         if (view.lod.floor_level < 0 && result.made.size() < most) {
+             make(*source, hold(want(source, view, margin_widening).needed), most, result);
+         }
++        if (ahead != nullptr && view.lod.floor_level < 0 && result.made.size() < most) {
++            DetailView later = *ahead;
++            later.lod.floor_level = view.lod.floor_level;
++            make(*source, hold(want(source, later, 1.0).needed),
++                 std::min(most, result.made.size() + trial_ahead_most), result);
++        }
+     } else {
+         const std::vector<ChosenPatch> chosen =
+             choose_ready(view.lod, view.map, any_in_view(view),
+diff -ruN src/detail/tile_cache.hpp src/detail/tile_cache.hpp
+--- src/detail/tile_cache.hpp	2026-12-26 23:13:40.000000000 +0100
++++ src/detail/tile_cache.hpp	2026-12-27 00:54:21.266416371 +0100
+@@ -60,6 +60,7 @@
+ // (docs/plans/s46a-plan.md, Execute notes).
+ inline constexpr int detail_tiles_per_frame = 48;
+ inline constexpr double margin_widening = 1.25;
++inline std::size_t trial_ahead_most = 48;  // S49d trial: of the tiles for the view ahead, a frame
+ 
+ // What a 3D picture of the orbit camera is drawn with, whatever the map.
+ struct DetailCamera {
+@@ -137,7 +138,7 @@
+ 
+     // source is null where the cells alone are to be drawn, and else of the same map in
+     // every call since clear().
+-    DetailFrame frame(const DetailSource* source, const DetailView& view);
++    DetailFrame frame(const DetailSource* source, const DetailView& view, const DetailView* ahead = nullptr);
+ 
+     // FILLED: returns the tiles made, each to be copied to its slot.
+     std::vector<DetailFrame::Made> fill(const DetailSource& source, const DetailView& view);
+@@ -164,7 +165,7 @@
+ 
+     // FRAME, making at most `most` tiles.
+     DetailFrame frame_making(std::size_t most, const DetailSource* source,
+-                             const DetailView& view);
++                             const DetailView& view, const DetailView* ahead = nullptr);
+     // Step 1, for a view widened so many times. The view's floor is FINEST, here and below.
+     Wanted want(const DetailSource* source, const DetailView& view, double widening);
+     // Step 2: marks those to hold as used in this frame, and returns those to make.
+diff -ruN src/render/terrain_view.cpp src/render/terrain_view.cpp
+--- src/render/terrain_view.cpp	2026-12-26 23:13:40.000000000 +0100
++++ src/render/terrain_view.cpp	2026-12-27 00:34:19.156261188 +0100
+@@ -209,7 +209,7 @@
+ 
+ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+                                 ViewportPx viewport, double exaggeration,
+-                                const DetailSource* detail, Look look) {
++                                const DetailSource* detail, Look look, const EyeView* ahead) {
+     if (map.elevation_texture() == 0) {
+         drawn_.clear();
+         return {};
+@@ -233,7 +233,12 @@
+     const auto mvp = to_float_array(view.view_projection);
+ 
+     const auto tiles_start = std::chrono::steady_clock::now();
+-    DetailFrame frame = tiles_.frame(detail, view);
++    std::optional<DetailView> later;
++    if (ahead != nullptr && detail != nullptr) {
++        later = detail_view(*ahead, viewport, exaggeration, extent,
++                            {map.min_elevation_m(), map.max_elevation_m()}, map.sea_level_m());
++    }
++    DetailFrame frame = tiles_.frame(detail, view, later ? &*later : nullptr);
+     for (const auto& [slot, tile] : frame.made) {
+         upload_tile(slot, tile);
+     }
+diff -ruN src/render/terrain_view.hpp src/render/terrain_view.hpp
+--- src/render/terrain_view.hpp	2026-12-26 23:13:40.000000000 +0100
++++ src/render/terrain_view.hpp	2026-12-27 00:34:19.155548929 +0100
+@@ -80,7 +80,8 @@
+     // cells alone (also drawn alone: DrawStats::no_room_on_gpu). look is how wide the
+     // rivers are drawn.
+     DrawStats draw(const MapRenderer& map, const EyeView& eye, ViewportPx viewport,
+-                   double exaggeration, const DetailSource* detail, Look look);
++                   double exaggeration, const DetailSource* detail, Look look,
++                   const EyeView* ahead = nullptr);
+ 
+     // Takes over the tiles made for the map just uploaded (FILLED in detail/tile_cache.hpp)
+     // in place of all those here: filled, of detail_cache_tiles slots, and what its fill()
+diff -ruN apps/landmotun/flight_view.cpp apps/landmotun/flight_view.cpp
+--- apps/landmotun/flight_view.cpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/flight_view.cpp	2026-12-27 00:34:19.156622829 +0100
+@@ -28,12 +28,23 @@
+ }
+ 
+ // Behind the plane, and over the ground.
+-void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer) {
+-    lm::FreeCamera& camera = views.flight.camera;
+-    camera = lm::chase_camera(views.flight.plane, views.exaggeration);
++lm::FreeCamera seated_eye(const ViewState& views, const lm::Flight& plane, const lm::MapData& map, const lm::MapRenderer& renderer) {
++    lm::FreeCamera camera = lm::chase_camera(plane, views.exaggeration);
+     if (const auto ground = ground_shown(views, map, renderer, {camera.eye.x, camera.eye.y})) {
+         camera.eye.z += lm::eye_lift(camera, views.exaggeration * *ground);
+     }
++    return camera;
++}
++
++void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& renderer) {
++    FlightView& flight = views.flight;
++    flight.camera = seated_eye(views, flight.plane, map, renderer);
++    flight.ahead.reset();
++    if (flight.phase == FlightPhase::flying) {
++        lm::Flight later = flight.plane;
++        lm::fly(later, flight.keys, 1.5, [](lm::WorldPoint) { return std::optional<double>{}; });
++        flight.ahead = seated_eye(views, later, map, renderer);
++    }
+ }
+ 
+ // Level over a place, at cruising speed.
+@@ -151,8 +162,13 @@
+ 
+ void flight_line(ControlsState& state, ViewState& views) {
+     FlightView& flight = views.flight;
+-    flight.line = std::format("{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
+-                              flight.paused ? "paused   " : "", 100.0 * flight.plane.motor,
++    flight.line = std::format("{}[1] horizon {}   [2] stall {}   {}   load {:4.1f} g   "
++                              "motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
++                              flight.paused ? "paused   " : "",
++                              lm::trial_tilts ? "tilts" : "level",
++                              lm::trial_stalls ? "on " : "off",
++                              flight.plane.alpha_rad > lm::stall_angle_rad ? "STALLED" : "       ",
++                              flight.plane.load, 100.0 * flight.plane.motor,
+                               km_h_per_m_s * flight.plane.speed_m_s,
+                               flight.ground_m
+                                   ? std::format("{:.0f} m", flight.plane.at.z - *flight.ground_m)
+diff -ruN apps/landmotun/flight_view.hpp apps/landmotun/flight_view.hpp
+--- apps/landmotun/flight_view.hpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/flight_view.hpp	2026-12-27 00:34:19.156452602 +0100
+@@ -37,6 +37,7 @@
+     std::optional<double> ground_m;  // under the plane; nothing beside the land
+     double message_left_s = 0.0;  // of the message after a crash
+     lm::FreeCamera camera;
++    std::optional<lm::FreeCamera> ahead;  // 1.5 s later with the keys held now: its tiles are made in time
+     lm::HeldKeys keys;    // held now (handle_keys)
+     bool paused = false;  // the window has no focus
+     std::string line;     // what flight_line drew last
+diff -ruN apps/landmotun/frame_times.cpp apps/landmotun/frame_times.cpp
+--- apps/landmotun/frame_times.cpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/frame_times.cpp	2026-12-27 00:54:21.266810276 +0100
+@@ -1,6 +1,9 @@
+ #include "frame_times.hpp"
+ 
+ #include <algorithm>
++#include <cstdlib>
++#include <optional>
++#include <string>
+ #include <array>
+ #include <chrono>
+ #include <cmath>
+@@ -62,6 +65,7 @@
+         return views_.exaggeration * lm::drawn_level_at(source_, finest, place);
+     }
+     lm::OrbitCamera& camera() { return views_.camera; }
++    std::optional<lm::EyeView> ahead;  // S49d trial
+ 
+     // Draws a frame and returns the milliseconds until the GPU has finished.
+     double draw() {
+@@ -69,7 +73,7 @@
+         const lm::EyeView eye = shown_eye(views_);
+         const auto start = std::chrono::steady_clock::now();
+         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
+-                                     views_.detail ? &source_ : nullptr, views_.look);
++                                     views_.detail ? &source_ : nullptr, views_.look, ahead ? &*ahead : nullptr);
+         lm::finish_drawing();
+         return 1000.0 * lm::seconds_since(start);
+     }
+@@ -356,31 +360,79 @@
+             .pitch_deg = pitch_deg};
+ }
+ 
++// S49d trial: every row without and with the reserve for the view 1.5 s ahead; the last two are flown by the plane.
+ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
+-    constexpr double frames_per_second = 30.0;
+-    constexpr int flight_frames = 300;
+-    std::printf("\nin flight, %d tiles a frame, %d frames of 1/%g s\n", lm::detail_tiles_per_frame,
+-                flight_frames, frames_per_second);
++    constexpr double fps = 30.0;
++    std::printf("\nin flight, %d tiles a frame\n", lm::detail_tiles_per_frame);
+     char more[64];
+     std::snprintf(more, sizeof more, " %10s %10s %10s", "median ms", "95 % ms", "slowest ms");
+     Coarseness::print_heading(more);
+-    for (const Way& way : ways) {
+-        Stage stage(map, data, true, lm::detail_tiles_per_frame);
+-        OnWay at{.place = lm::map_centre(map.extent()), .heading_deg = 35.0};
+-        settle_around(stage, camera_on(stage, at, way, 0.0));
+-        Coarseness coarseness;
+-        std::vector<double> ms;
+-        for (int frame = 1; frame <= flight_frames; ++frame) {
+-            at = moved_on(at, way, 1.0 / frames_per_second);
+-            stage.look(camera_on(stage, at, way, frame / frames_per_second));
+-            ms.push_back(stage.draw());
+-            coarseness.add(stage.drawn().detail);
++    const auto none = [](lm::WorldPoint) { return std::optional<double>{}; };
++    for (std::size_t row = 0; row < ways.size() + 2; ++row) {
++        for (const bool reserve : {false, true}) {
++            const bool flown = row >= ways.size();
++            const bool loop = row == ways.size();
++            const Way& way = ways[flown ? 0 : row];
++            Stage stage(map, data, true, lm::detail_tiles_per_frame);
++            OnWay at{.place = lm::map_centre(map.extent()), .heading_deg = 35.0};
++            lm::Flight plane = lm::start_flight({at.place.x, at.place.y, stage.ground(at.place) / 2.0 + (loop ? 300.0 : 700.0)}, 35.0 * lm::radians_per_degree);
++            plane.motor = loop ? 1.0 : 0.3;
++            const auto keys = [&](double t) { return loop ? lm::HeldKeys{.up = true} : lm::HeldKeys{.right = t < 2.4, .up = t >= 2.4}; };
++            const auto seat = [&](const lm::Flight& f) { lm::FreeCamera c = lm::chase_camera(f, 2.0); c.eye.z += lm::eye_lift(c, stage.ground({c.eye.x, c.eye.y})); return c; };
++            settle_around(stage, flown ? seat(plane) : camera_on(stage, at, way, 0.0));
++            Coarseness coarseness;
++            std::vector<double> ms;
++            for (int frame = 1; frame <= (flown ? 420 : 300); ++frame) {
++                const double t = frame / fps;
++                if (flown) {
++                    lm::fly(plane, keys(t), 1.0 / fps, none);
++                    stage.look(seat(plane));
++                    if (reserve) { lm::Flight later = plane; lm::fly(later, keys(t), 1.5, none); stage.ahead.emplace(seat(later)); }
++                } else {
++                    at = moved_on(at, way, 1.0 / fps);
++                    stage.look(camera_on(stage, at, way, t));
++                    if (reserve) stage.ahead.emplace(camera_on(stage, moved_on(at, way, 1.5), way, t + 1.5));
++                }
++                ms.push_back(stage.draw());
++                coarseness.add(stage.drawn().detail);
++            }
++            const double middle = median(ms);
++            std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, ms[(95 * ms.size() + 99) / 100 - 1], ms.back());
++            coarseness.print((std::string(flown ? (loop ? "loop" : "roll, pull") : way.name) + (reserve ? " +" : "")).c_str(), more);
++            std::fflush(stdout);
++        }
++    }
++}
++
++// S49d trial: the two flown rows with other leads and counts, and where the time of the slow frames goes.
++void measure_spread(const lm::MapRenderer& map, const lm::MapData& data) {
++    struct Try { double lead_s; std::size_t most; };
++    const auto none = [](lm::WorldPoint) { return std::optional<double>{}; };
++    std::printf("\n%-6s %6s %6s %8s %8s %8s %8s %8s %10s %10s %10s %10s\n", "row", "lead", "most", "median", "95 %", "slowest", ">33 ms", "coarser", "slow:tiles", "slow:draw", "slow:made", "patches");
++    for (const bool loop : {true, false}) {
++        for (const Try& way : {Try{0.0, 0}, Try{1.5, 48}, Try{1.5, 24}, Try{2.5, 24}, Try{2.5, 16}}) {
++            lm::trial_ahead_most = way.most;
++            Stage stage(map, data, true, lm::detail_tiles_per_frame);
++            const lm::WorldPoint middle = lm::map_centre(map.extent());
++            lm::Flight plane = lm::start_flight({middle.x, middle.y, stage.ground(middle) / 2.0 + (loop ? 300.0 : 700.0)}, 35.0 * lm::radians_per_degree);
++            plane.motor = loop ? 1.0 : 0.3;
++            const auto keys = [&](double t) { return loop ? lm::HeldKeys{.up = true} : lm::HeldKeys{.right = t < 2.4, .up = t >= 2.4}; };
++            const auto seat = [&](const lm::Flight& f) { lm::FreeCamera c = lm::chase_camera(f, 2.0); c.eye.z += lm::eye_lift(c, stage.ground({c.eye.x, c.eye.y})); return c; };
++            settle_around(stage, seat(plane));
++            std::vector<double> ms; int slow = 0, coarser = 0; double tiles = 0, draw = 0, made = 0, patches = 0;
++            for (int frame = 1; frame <= 420; ++frame) {
++                const double t = frame / 30.0;
++                lm::fly(plane, keys(t), 1.0 / 30.0, none);
++                stage.look(seat(plane));
++                if (way.lead_s > 0) { lm::Flight later = plane; lm::fly(later, keys(t), way.lead_s, none); stage.ahead.emplace(seat(later)); }
++                const double took = stage.draw(); ms.push_back(took);
++                const lm::DrawStats& d = stage.drawn(); coarser += d.detail.coarser_patches > 0;
++                if (took > 33.0) { ++slow; tiles += d.tiles_ms; draw += took - d.tiles_ms; made += double(d.detail.made); patches += double(d.detail.wanted); }
++            }
++            const double mid = median(ms); const double n = std::max(slow, 1);
++            std::printf("%-6s %6.1f %6zu %8.2f %8.2f %8.2f %8d %8d %10.1f %10.1f %10.1f %10.0f\n", loop ? "loop" : "roll", way.lead_s, way.most, mid, ms[398], ms.back(), slow, coarser, tiles / n, draw / n, made / n, patches / n);
++            std::fflush(stdout);
+         }
+-        const double middle = median(ms);
+-        // 95 % of the frames took no longer.
+-        const double most = ms[(95 * ms.size() + 99) / 100 - 1];
+-        std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, most, ms.back());
+-        coarseness.print(way.name, more);
+     }
+ }
+ 
+@@ -414,6 +466,14 @@
+ 
+     lm::SceneTarget scene;
+     scene.bind(picture);
++    if (std::getenv("LM_TRIAL_SPREAD")) {
++        measure_spread(map, data);
++        return 0;
++    }
++    if (std::getenv("LM_TRIAL_FLIGHT")) {
++        measure_flight(map, data);
++        return 0;
++    }
+     const std::array<Pose, 8> cameras = poses(map, data);
+     for (const Pose& pose : cameras) {
+         for (const lm::Look look : {lm::Look::accurate, lm::Look::scenic}) {
+diff -ruN apps/landmotun/main.cpp apps/landmotun/main.cpp
+--- apps/landmotun/main.cpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/main.cpp	2026-12-27 00:34:19.156805546 +0100
+@@ -45,6 +45,7 @@
+ #include <imgui_impl_sdl3.h>
+ 
+ #include <cstdio>
++#include <cstdlib>
+ #include <exception>
+ #include <filesystem>
+ #include <optional>
+@@ -226,8 +227,13 @@
+         scene.bind(viewport);
+         const lm::DetailSource detail = lm::detail_of(controls.map);
+         const lm::EyeView eye = shown_eye(views);
++        std::optional<lm::EyeView> ahead;
++        if (in_flight(views) && views.flight.ahead) {
++            ahead.emplace(*views.flight.ahead);
++        }
+         views.drawn = terrain.draw(map, eye, viewport, views.exaggeration,
+-                                   views.detail ? &detail : nullptr, views.look);
++                                   views.detail ? &detail : nullptr, views.look,
++                                   ahead ? &*ahead : nullptr);
+         if (in_flight(views)) {
+             plane.draw(views.flight.plane, eye, viewport, views.exaggeration,
+                        map.sea_level_m());
+@@ -314,7 +320,11 @@
+     ControlsState controls;
+     controls.defaults = lm::load_config(LM_SOURCE_DIR "/configs/default.toml");
+     controls.settings = lm::load_config(options.config);
+-    controls.map = lm::generate_map(controls.settings);
++    if (const char* world = std::getenv("LM_TRIAL_WORLD")) {  // S49d trial
++        controls.map = lm::load_map(world, controls.settings).map;
++    } else {
++        controls.map = lm::generate_map(controls.settings);
++    }
+     use_default_paths(controls);
+     std::optional<Smoke> smoke;
+     if (options.smoke) {
+diff -ruN apps/landmotun/smoke.cpp apps/landmotun/smoke.cpp
+--- apps/landmotun/smoke.cpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/smoke.cpp	2026-12-26 23:48:32.024739475 +0100
+@@ -1,5 +1,6 @@
+ #include "smoke.hpp"
+ 
++#include <cstdlib>
+ #include <cmath>
+ #include <cstdio>
+ #include <stdexcept>
+@@ -44,6 +45,10 @@
+ }
+ 
+ const std::vector<Smoke::Entry>& Smoke::entries() {
++    if (std::getenv("LM_TRIAL_PICTURES")) {  // S49d trial
++        static const std::vector<Entry> trial = {{"trial", &Smoke::check_trial}};
++        return trial;
++    }
+     static const std::vector<Entry> list = {
+         {"generate", &Smoke::check_generate},
+         {"play", &Smoke::check_play},
+diff -ruN apps/landmotun/smoke_flight_checks.cpp apps/landmotun/smoke_flight_checks.cpp
+--- apps/landmotun/smoke_flight_checks.cpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/smoke_flight_checks.cpp	2026-12-27 00:01:06.946162163 +0100
+@@ -4,6 +4,8 @@
+ #include <array>
+ #include <cmath>
+ #include <cstdint>
++#include <cstdio>
++#include <cstdlib>
+ #include <memory>
+ #include <string>
+ 
+@@ -622,3 +624,117 @@
+             return pass("the line and the corner's text at " + size_text(scaled(smallest_size)));
+     }
+ }
++
++// S49d trial: S held for a loop, then D for a roll, both by pushed keys, with a picture about
++// every LM_TRIAL_PICTURES seconds and a line of what the plane did.
++Smoke::Verdict Smoke::check_trial() {
++    if (const std::optional<Verdict> waiting = after_take_off()) {
++        return *waiting;
++    }
++    lm::Flight& plane = views().flight.plane;
++    if (std::getenv("LM_TRIAL_POSES")) {  // the same moments with both horizons, held still
++        constexpr std::size_t poses = 4;
++        if (phase_ == 1) {
++            flight_key_ = 0;
++            trial_shots_ = 0;
++            spot_ = {plane.at.x, plane.at.y, plane.at.z + 100.0};
++        }
++        if (trial_shots_ == 0) {
++            lm::trial_tilts = flight_key_ % 2 == 0;
++            lm::Flight f = lm::start_flight(spot_, plane.heading_rad);
++            if (phase_ == 1) {
++                kept_value_ = plane.heading_rad;
++            }
++            f = lm::start_flight(spot_, kept_value_);
++            f.motor = 1.0;
++            const auto none = [](lm::WorldPoint) { return std::optional<double>{}; };
++            const bool looped = flight_key_ >= 2;
++            lm::trial_stalls = false;
++            for (int k = 0; k < (looped ? 100 : 9); ++k) {
++                lm::fly(f, {.right = !looped, .up = looped}, 0.1, none);
++            }
++            if (!looped) {
++                for (int k = 0; k < 10; ++k) lm::fly(f, {}, 0.1, none);
++            }
++            kept_flight_ = f;
++            std::printf("pose %zu: climb %.0f bank %.0f\n", flight_key_,
++                        f.climb_rad / lm::radians_per_degree, f.bank_rad / lm::radians_per_degree);
++        }
++        plane = kept_flight_;
++        if (++trial_shots_ == 60) {
++            press(SDLK_F12, SDL_SCANCODE_F12);
++        }
++        if (trial_shots_ == 75) {
++            trial_shots_ = 0;
++            if (++flight_key_ == poses) {
++                end_flight();
++                return go_on(3, "Esc");
++            }
++        }
++        return phase_ == 3 ? pass("pictures") : go_on(2, "the poses");
++    }
++    if (std::getenv("LM_TRIAL_KEYS")) {  // each key held until it has done its own thing
++        struct Held {
++            const char* name;
++            SDL_Keycode key;
++            SDL_Scancode scancode;
++            bool (*done)(const lm::Flight&);
++        };
++        static constexpr std::array held{
++            Held{"E", SDLK_E, SDL_SCANCODE_E, [](const lm::Flight& f) { return f.slip_rad > 0.15; }},
++            Held{"Q", SDLK_Q, SDL_SCANCODE_Q, [](const lm::Flight& f) { return f.slip_rad < -0.15; }},
++            Held{"up", SDLK_UP, SDL_SCANCODE_UP, [](const lm::Flight& f) { return f.motor > 0.9; }},
++            Held{"down", SDLK_DOWN, SDL_SCANCODE_DOWN, [](const lm::Flight& f) { return f.motor < 0.5; }}};
++        if (phase_ == 1) {
++            flight_key_ = 0;
++        }
++        if (phase_ == 1 || (phase_ == 2 && held[flight_key_].done(plane))) {
++            if (phase_ == 2) {
++                const Held& key = held[flight_key_++];
++                std::printf("%s: slip %.1f, motor %.2f, bank %.1f\n", key.name,
++                            plane.slip_rad / lm::radians_per_degree, plane.motor,
++                            plane.bank_rad / lm::radians_per_degree);
++                queue(key_step(key.key, key.scancode, false, SDL_KMOD_NONE));
++            }
++            if (flight_key_ == held.size()) {
++                press(SDLK_1, SDL_SCANCODE_1, expect([] { return !lm::trial_tilts; }, "1 did nothing"));
++                press(SDLK_2, SDL_SCANCODE_2, expect([] { return !lm::trial_stalls; }, "2 did nothing"));
++                end_flight();
++                return go_on(3, "1, 2 and Esc");
++            }
++            queue(key_step(held[flight_key_].key, held[flight_key_].scancode, true, SDL_KMOD_NONE));
++            return go_on(2, held[flight_key_].name);
++        }
++        return phase_ == 3 ? pass("E, Q, up, down, 1 and 2") : wait(held[flight_key_].name);
++    }
++    const double every_s = std::atof(std::getenv("LM_TRIAL_PICTURES"));
++    if (phase_ == 1) {
++        trial_s_ = 0.0;
++        trial_shots_ = 0;
++        plane.at.z += 200.0;
++        plane.motor = 1.0;
++        queue(key_step(SDLK_S, SDL_SCANCODE_S, true, SDL_KMOD_NONE));
++        return go_on(2, "the loop");
++    }
++    trial_s_ += ImGui::GetIO().DeltaTime;
++    if (trial_s_ > every_s * trial_shots_) {
++        ++trial_shots_;
++        press(SDLK_F12, SDL_SCANCODE_F12);
++        std::printf("trial %5.1f s phase %d: climb %4.0f bank %4.0f speed %3.0f load %4.1f up %4.1f over ground %.0f\n",
++                    trial_s_, phase_, plane.climb_rad / lm::radians_per_degree,
++                    plane.bank_rad / lm::radians_per_degree, plane.speed_m_s, plane.load, plane.up.z,
++                    plane.at.z - ground_under(plane.at).value_or(0.0));
++    }
++    if (phase_ == 2 && trial_s_ > 14.0) {
++        queue(key_step(SDLK_S, SDL_SCANCODE_S, false, SDL_KMOD_NONE));
++        plane = lm::start_flight({plane.at.x, plane.at.y, plane.at.z + 200.0}, plane.heading_rad);
++        queue(key_step(SDLK_D, SDL_SCANCODE_D, true, SDL_KMOD_NONE));
++        return go_on(3, "the roll");
++    }
++    if (phase_ == 3 && trial_s_ > 19.0) {
++        queue(key_step(SDLK_D, SDL_SCANCODE_D, false, SDL_KMOD_NONE));
++        end_flight();
++        return go_on(4, "Esc");
++    }
++    return phase_ == 4 ? pass("flown") : wait("the trial");
++}
+diff -ruN apps/landmotun/smoke.hpp apps/landmotun/smoke.hpp
+--- apps/landmotun/smoke.hpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/smoke.hpp	2026-12-26 23:48:32.024739475 +0100
+@@ -291,6 +291,7 @@
+     std::optional<std::string> plane_not_in_picture() const;
+     // Queues F12 in flight, which must show the plane, Esc, and F12 again, which must not.
+     void take_flight_pictures();
++    Verdict check_trial();
+     // Queues Esc, which must end the flight; then seen.
+     void end_flight(Seen seen = {});
+     struct KeyLine {
+@@ -452,6 +453,8 @@
+     int cards_shown_ = 0;
+     int asked_round_ = 0;  // of check_world_asked
+     std::size_t flight_key_ = 0;  // of check_fly_steering
++    double trial_s_ = 0.0;
++    int trial_shots_ = 0;
+     lm::Flight kept_flight_;
+     std::size_t counted_files_ = 0;
+     lm::Config kept_settings_;  // to put back
+diff -ruN apps/landmotun/view_input.cpp apps/landmotun/view_input.cpp
+--- apps/landmotun/view_input.cpp	2026-12-26 23:13:40.000000000 +0100
++++ apps/landmotun/view_input.cpp	2026-12-26 23:56:34.710974657 +0100
+@@ -192,8 +192,16 @@
+                          .right = ImGui::IsKeyDown(ImGuiKey_D),
+                          .down = ImGui::IsKeyDown(ImGuiKey_W),
+                          .up = ImGui::IsKeyDown(ImGuiKey_S),
+-                         .more = ImGui::IsKeyDown(ImGuiKey_E),
+-                         .less = ImGui::IsKeyDown(ImGuiKey_Q)};
++                         .more = ImGui::IsKeyDown(ImGuiKey_UpArrow),
++                         .less = ImGui::IsKeyDown(ImGuiKey_DownArrow),
++                         .nose_left = ImGui::IsKeyDown(ImGuiKey_Q),
++                         .nose_right = ImGui::IsKeyDown(ImGuiKey_E)};
++    if (ImGui::IsKeyPressed(ImGuiKey_1, false)) {
++        lm::trial_tilts = !lm::trial_tilts;
++    }
++    if (ImGui::IsKeyPressed(ImGuiKey_2, false)) {
++        lm::trial_stalls = !lm::trial_stalls;
++    }
+ }
+ 
+ // The character that a key press types on the user's keyboard, such as '+', which Dear

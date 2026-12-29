@@ -1,0 +1,18 @@
+script 5 s: height +2112.43 speed 33.557 climb 88.399 bank -0.000 heading 0.000 angle 22.907 slip 0.000 load 1.102 at 0.00 204.70
+script 14 s: height +1996.55 speed 56.005 climb -6.438 bank -0.000 heading 0.000 angle 11.252 slip 0.000 load 3.487 at 0.00 235.79
+script 15 s: height +1994.27 speed 56.770 climb -2.686 bank -0.000 heading 0.000 angle -0.425 slip 0.000 load 0.626 at 0.00 292.02
+roll key 1 0.5 s, 1.5 s later: height -0.42 speed 60.944 climb -0.160 bank 37.499 heading 11.053 angle 1.355 slip 0.000 load 1.285 at 9.22 121.39
+  40 s after the start: height -0.66 speed 59.378 climb -0.001 bank 37.500 heading -75.445 angle 1.480 slip 0.000 load 1.257 at 375.73 -417.05
+roll key -1 0.5 s, 1.5 s later: height -0.42 speed 60.944 climb -0.160 bank -37.499 heading -11.053 angle 1.355 slip 0.000 load 1.285 at -9.22 121.39
+  40 s after the start: height -0.66 speed 59.378 climb -0.001 bank -37.500 heading 75.445 angle 1.480 slip 0.000 load 1.257 at -375.73 -417.05
+S 0.5 s, 2 s later: height +19.30 speed 57.498 climb 7.249 bank -0.000 heading 0.000 angle 0.435 slip 0.000 load 0.883 at 0.00 146.45
+  30 s later: height +185.37 speed 42.404 climb 6.605 bank -0.000 heading 0.000 angle 3.696 slip 0.000 load 0.982 at 0.00 1582.35
+W 0.5 s, 2 s later: height -20.32 speed 63.993 climb -7.168 bank -0.000 heading 0.000 angle 0.492 slip 0.000 load 1.114 at 0.00 154.50
+  30 s later: height -269.55 speed 78.883 climb -6.515 bank -0.000 heading 0.000 angle -0.835 slip 0.000 load 0.995 at 0.00 2338.90
+D 2.4 s: height -8.29 speed 62.186 climb -8.506 bank 169.251 heading 9.742 angle -5.695 slip 0.000 load -0.953 at 16.92 144.93
+  5 s later, no key: height -54.67 speed 68.081 climb -7.790 bank -179.319 heading 9.995 angle -5.324 slip 0.000 load -0.997 at 71.66 463.51
+roll rate after 1 s 74.89811405104203
+E 3 s, 3 s later: height -0.26 speed 57.830 climb 0.009 bank -0.000 heading 6.942 angle 0.803 slip 0.003 load 0.999 at 29.21 349.82
+from 50 m/s: steepest 49.5: height +46.75 speed 40.612 climb -6.289 bank -0.000 heading 0.000 angle 22.918 slip 0.000 load 1.613 at 0.00 356.80
+S 5 s from 32.0 without motor: height -11.81 speed 28.489 climb -15.151 bank -0.000 heading 0.000 angle 22.918 slip 0.000 load 0.794 at 0.00 143.20
+S 5 s from 40.0 without motor: height +21.75 speed 24.323 climb -2.967 bank -0.000 heading 0.000 angle 22.918 slip 0.000 load 0.579 at 0.00 154.14

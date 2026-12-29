@@ -52,6 +52,14 @@ std::vector<std::vector<lm::PlaneTriangle>> parts() {
     return found;
 }
 
+// The plane level, heading north, with this bank to the right.
+lm::Flight banked(double degrees) {
+    lm::Flight flight = lm::start_flight({3000.0, -2000.0, 450.0}, 0.0);
+    flight.alpha_rad = 0.0;  // the nose along the flight
+    flight.right = {std::cos(degrees * degree), 0.0, -std::sin(degrees * degree)};
+    return flight;
+}
+
 // Where the corner of plane_shape() that is furthest to the right is drawn, from the plane.
 lm::vec3 right_wing_tip(const lm::Flight& flight) {
     std::size_t tip = 0;
@@ -65,7 +73,7 @@ lm::vec3 right_wing_tip(const lm::Flight& flight) {
         }
     }
     // An eye in the plane itself.
-    const lm::EyeView eye(lm::line_of_flight(flight, 2.0));
+    const lm::EyeView eye(lm::FreeCamera{.eye = {flight.at.x, flight.at.y, 2.0 * flight.at.z}});
     const std::array<float, 3> at =
         lm::plane_vertices(flight, 2.0, eye, {0.0, 0.0, 1.0}, 0.0)[tip].from_eye;
     return {at[0], at[1], at[2]};
@@ -124,15 +132,12 @@ TEST_CASE("the plane's parts are closed and face outwards") {
 }
 
 TEST_CASE("the plane is drawn banked and along its flight") {
-    lm::Flight flight = lm::start_flight({3000.0, -2000.0, 450.0}, 0.0);
-    CHECK_THAT(right_wing_tip(flight).x, WithinAbs(5.5, 1e-5));
-    const double level_z = right_wing_tip(flight).z;
-    flight.bank_rad = 30.0 * degree;
+    CHECK_THAT(right_wing_tip(banked(0.0)).x, WithinAbs(5.5, 1e-5));
+    const double level_z = right_wing_tip(banked(0.0)).z;
     // By hand: the tip is 5.5 m to the right, so half of that lower, but for its height.
-    CHECK_THAT(right_wing_tip(flight).z, WithinAbs(-2.75 + level_z * std::cos(30.0 * degree),
-                                                   1e-5));
-    flight.bank_rad = -30.0 * degree;
-    CHECK(right_wing_tip(flight).z > 2.75);
+    CHECK_THAT(right_wing_tip(banked(30.0)).z,
+               WithinAbs(-2.75 + level_z * std::cos(30.0 * degree), 1e-5));
+    CHECK(right_wing_tip(banked(-30.0)).z > 2.75);
     // Heading east, the right wing points south.
     CHECK_THAT(right_wing_tip(lm::start_flight({}, 90.0 * degree)).y, WithinAbs(-5.5, 1e-5));
 }

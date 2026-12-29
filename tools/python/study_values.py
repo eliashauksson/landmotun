@@ -1,4 +1,4 @@
-"""AF2 and S57: the tuned values against real land, with rivers and hillsides on
+"""AF2, S57 and S64: the tuned values against real land, with rivers and hillsides on
 separate cells.
 
 Usage: tools/.venv/bin/python -I tools/python/study_values.py --stage a
@@ -17,10 +17,13 @@ fans that are shut in end lower now), since S54 `lake_topset_slope = 0.0`, and
 since S55 `gravel_scale_m = 0.0` under [erosion], since S56 the [valley_floors] of
 configs/check-64.toml and since S62 its [sea], which stays at 0.
 
-The stage `s57` is the set of S57 (docs/studies/s57-values.md), run with
-`--config configs/default.toml --out out/s57/values`: it sets k and k_sediment, which are
-the default's, and the rules of M4e and their other values come from the config. It has
-three seeds at 200, 100 and 50 m cells to 2 Myr, longer runs, and other time steps.
+The stages `s57` and `s64` are the sets of S57 and S64 (docs/studies/s57-values.md and
+s64-values.md). Each sets k and k_sediment, which are the default's of its time, and the
+rules of M4e and M4f and their other values come from the config: `s64` is run with
+`--config configs/default.toml --out out/s64/values`, `s57` with the default from before S64
+(`git show 2fb7f93:configs/default.toml`, which S57's study_valleys.py needs too) and
+`--out out/s57/values`. Both have three seeds at 200, 100 and 50 m cells to 2 Myr, longer
+runs, and other time steps.
 
 Runs are made as study_accuracy.py makes them (`simulate`): in ten segments, and a
 segment already there is not run again; after a change to lmcli or the simulation,
@@ -185,6 +188,8 @@ STAGES: dict[str, list[Values]] = {
     "chosen": [Values(0.4, "0.8"), Values(0.4, "0.8", softer=1.0)],
     # The user's choice, 2026-12-24.
     "s57": [Values(0.4, "0.8", k=1.5, softer=2.5)],
+    # The user's choice, 2026-12-28.
+    "s64": [Values(0.4, "0.8", k=1.5, softer=2.8)],
 }
 
 
@@ -197,7 +202,7 @@ def runs_of(stage: str) -> list[Run]:
             *(Run(as_hard, 1, cells, years=5 * MYR) for cells in (256, 512, 1024)),
             *(Run(chosen, 1, cells) for cells in (256, 512, 1024, 2048)),
         ]
-    if stage == "s57":
+    if stage in ("s57", "s64"):
         (chosen,) = STAGES[stage]
         return [
             *(Run(chosen, seed, cells) for seed in (1, 2, 3) for cells in (256, 512, 1024)),

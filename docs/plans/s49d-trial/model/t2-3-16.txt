@@ -1,0 +1,16 @@
+elevator 16 deg
+== 3 full
+no key 60 s:      speed 60.9, height +1, bank -0.0, climb 0.0
+D 0.5 s, then 40 s: bank 13, 24, at the end 24; turned 142 deg, height -115, speed 65.5, climb -3.6
+loop from 50 m/s: round in 13.3 s, top +134 m, end -18 m, slowest 12, most load 4.2 g, most alpha 16, bank at end -0, end speed 56
+loop from 55 m/s: round in 12.2 s, top +143 m, end -11 m, slowest 19, most load 4.4 g, most alpha 16, bank at end -0, end speed 57
+loop from 61 m/s: round in 11.1 s, top +149 m, end -7 m, slowest 26, most load 4.8 g, most alpha 15, bank at end -0, end speed 59
+loop from 68 m/s: round in 10.1 s, top +154 m, end -4 m, slowest 33, most load 5.8 g, most alpha 15, bank at end -0, end speed 61
+loop from 75 m/s: round in 9.2 s, top +157 m, end -2 m, slowest 39, most load 6.9 g, most alpha 15, bank at end -0, end speed 63
+loop from 85 m/s: round in 8.2 s, top +159 m, end -0 m, slowest 48, most load 8.6 g, most alpha 14, bank at end -0, end speed 66
+roll, D held:     5.4 s, height -98 m, climb -33, heading 0, bank 6
+   5 s later:     bank 13, climb -17, speed 89, height -275
+motor off, S held 25 s: slowest 9 m/s, most alpha 76, then bank -0, yaw 0 deg/s; 10 s without keys: height -206, speed 67, bank -0, climb -23
+rudder 2 s:       slip -12 deg, bank 43; 3 s later slip -0.7, bank 43, heading 25
+pilot by keys, 120 s: off by bank 5.4, climb 2.4 deg (rms), 223 presses a minute, height -349
+60 random pilots, 60 s: stalled over 4 s 0, not finite 0, load -19.1 to 20.0 g, speed 4 to 137, nose at most 170 deg/s

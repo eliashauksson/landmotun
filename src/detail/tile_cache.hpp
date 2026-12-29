@@ -19,7 +19,11 @@
 //   4. gives what is left of its count to the same for a view margin_widening times as wide
 //      and as high, so that a short turn of the camera finds its tiles ready. It takes the
 //      place only of tiles that this frame has no use for;
-//   5. draws the wanted patches if no needed tile is missing. Else it draws choose_ready
+//   5. gives what is then left to the needed tiles of the view ahead, if there is one: where
+//      the eye will be a little later (core/flight.hpp, camera_ahead). The tiles of the view and
+//      of the wider one are held by then, so it never takes the place of one of those. The
+//      drawing knows nothing of it;
+//   6. draws the wanted patches if no needed tile is missing. Else it draws choose_ready
 //      (HELD BACK) with the same floor, where a square is ready unless it is needed and
 //      missing. So a missing tile makes its own place coarser, and at most the squares
 //      beside its parent (LOCAL).
@@ -97,7 +101,8 @@ DetailView detail_view(const EyeView& eye, ViewportPx viewport, double exaggerat
 struct DetailStats {
     std::size_t needed = 0;   // tiles
     std::size_t missing = 0;  // of those, the ones still not there
-    std::size_t made = 0;     // in this frame, also for around the view
+    std::size_t made = 0;     // in this frame, also for around the view and the view ahead
+    std::size_t ahead_needed = 0;  // by the view ahead; 0 without one or with nothing left for it
     // The wanted patches, how many of them are drawn coarser than wanted, the sum of the
     // levels they are coarser by, and the most.
     std::size_t wanted = 0;
@@ -136,8 +141,9 @@ public:
     std::size_t size() const { return slot_of_.size(); }
 
     // source is null where the cells alone are to be drawn, and else of the same map in
-    // every call since clear().
-    DetailFrame frame(const DetailSource* source, const DetailView& view);
+    // every call since clear(). ahead is the view ahead (FRAME, 5), of the same map, or null.
+    DetailFrame frame(const DetailSource* source, const DetailView& view,
+                      const DetailView* ahead = nullptr);
 
     // FILLED: returns the tiles made, each to be copied to its slot.
     std::vector<DetailFrame::Made> fill(const DetailSource& source, const DetailView& view);
@@ -164,7 +170,7 @@ private:
 
     // FRAME, making at most `most` tiles.
     DetailFrame frame_making(std::size_t most, const DetailSource* source,
-                             const DetailView& view);
+                             const DetailView& view, const DetailView* ahead);
     // Step 1, for a view widened so many times. The view's floor is FINEST, here and below.
     Wanted want(const DetailSource* source, const DetailView& view, double widening);
     // Step 2: marks those to hold as used in this frame, and returns those to make.
