@@ -6,6 +6,7 @@
 #include <numbers>
 #include <stdexcept>
 
+#include "core/parallel.hpp"
 #include "core/river_shape.hpp"
 
 namespace lm {
@@ -308,6 +309,43 @@ RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up) {
         paint.shade = darkest / paint.coverage;
     }
     return paint;
+}
+
+Field2D<float> nearby_river_areas(const Field2D<std::uint8_t>& links,
+                                  const Field2D<double>& area_m2) {
+    if (links.nx() != area_m2.nx() || links.ny() != area_m2.ny()) {
+        throw std::invalid_argument("nearby_river_areas: the areas are on a different grid");
+    }
+    const auto blocks = [](int cells) {
+        return (cells + river_block_cells - 1) / river_block_cells;
+    };
+    Field2D<float> own(blocks(links.nx()), blocks(links.ny()), links.dx() * river_block_cells);
+    parallel_for(static_cast<std::size_t>(own.ny()), 16, [&](std::size_t begin, std::size_t end) {
+        const int last = std::min(static_cast<int>(end) * river_block_cells, links.ny());
+        for (int j = static_cast<int>(begin) * river_block_cells; j < last; ++j) {
+            for (int i = 0; i < links.nx(); ++i) {
+                if ((links(i, j) & river_source_bit) != 0) {
+                    float& block = own(i / river_block_cells, j / river_block_cells);
+                    block = std::max(block, static_cast<float>(area_m2(i, j)));
+                }
+            }
+        }
+    });
+    Field2D<float> nearby(own.nx(), own.ny(), own.dx());
+    parallel_for(static_cast<std::size_t>(own.ny()), 16, [&](std::size_t begin, std::size_t end) {
+        for (int j = static_cast<int>(begin); j < static_cast<int>(end); ++j) {
+            for (int i = 0; i < own.nx(); ++i) {
+                float most = 0.0f;
+                for (int v = std::max(j - 1, 0); v <= std::min(j + 1, own.ny() - 1); ++v) {
+                    for (int u = std::max(i - 1, 0); u <= std::min(i + 1, own.nx() - 1); ++u) {
+                        most = std::max(most, own(u, v));
+                    }
+                }
+                nearby(i, j) = most;
+            }
+        }
+    });
+    return nearby;
 }
 
 double shown_height(double z_m, double exaggeration, double sea_m) {

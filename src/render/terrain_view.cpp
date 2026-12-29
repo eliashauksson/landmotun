@@ -54,6 +54,7 @@ void set_look(GLuint program) {
     glProgramUniform1ui(program, uniform("u_river_source_bit"), river_source_bit);
     glProgramUniform1ui(program, uniform("u_river_direction_mask"), river_direction_mask);
     glProgramUniform1i(program, uniform("u_river_line_parts"), river_line_parts);
+    glProgramUniform1i(program, uniform("u_river_block_cells"), river_block_cells);
     set_uniform(program, "u_river_width_coefficient", river_width_coefficient_m);
     set_uniform(program, "u_river_width_exponent", river_width_exponent);
     set_uniform(program, "u_river_small_discharge", river_small_discharge_m3_s);
@@ -342,6 +343,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
     glBindTextureUnit(7, tile_textures_[2]);
     glBindTextureUnit(8, map.gravel_texture());
     glBindTextureUnit(9, map.ground_texture(layers.ground));
+    glBindTextureUnit(10, map.nearby_area_texture());
     glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
                             static_cast<GLsizei>(drawn_.size()));
     glBindVertexArray(0);

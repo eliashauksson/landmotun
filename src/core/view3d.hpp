@@ -203,6 +203,15 @@ double shown_height(double z_m, double exaggeration, double sea_m);
 // from it, which bounds the search and lets a piece be skipped whose three points' box is
 // further from the pixel. shaders/terrain.frag repeats the rule; the renderer
 // passes it the constants below.
+//
+// NEARBY. The shader alone first asks whether a river can be near at all, as most of the
+// land has none: the cells are grouped in blocks of river_block_cells along each side,
+// from cell (0, 0) on, and each block has the largest drainage area of a cell with the
+// source bit in it or in the eight blocks around it, 0 without one. A cell that can cover
+// a pixel lies at most 1.5 + river_max_reach_cells from its centre along each axis, and
+// at most half a cell more from the cell the centre is in. That is less than a block's
+// side and one cell, so it is in that cell's block or beside it. Where the block's area is below
+// the threshold the pixel has no river, and nothing is searched; the picture is the same.
 inline constexpr std::uint8_t river_source_bit = 16;
 inline constexpr std::uint8_t river_direction_mask = 15;
 inline constexpr int river_line_parts = 4;
@@ -218,6 +227,8 @@ inline constexpr double river_max_half_width_cells =
     river_large_line_px * river_max_cells_per_pixel;
 inline constexpr double river_max_reach_cells =
     river_max_half_width_cells + 0.5 * river_max_cells_per_pixel;
+inline constexpr int river_block_cells = 4;
+static_assert(0.5 + 1.5 + river_max_reach_cells < river_block_cells + 1.0, "NEARBY");
 
 // How wide rivers are drawn in 3D. It changes the picture, never the world.
 enum class Look { accurate, scenic };
@@ -288,6 +299,12 @@ struct Rivers {
 // The paint of a pixel centred at `at`. at, across and up must be finite. Throws
 // std::invalid_argument for grids of different sizes.
 RiverPaint river_paint(const Rivers& rivers, vec2 at, vec2 across, vec2 up);
+
+// Each block's area (NEARBY), as the floats that the shader compares; block (0, 0) holds
+// cell (0, 0), and the last ones can be narrower. Throws std::invalid_argument for grids
+// of different sizes.
+Field2D<float> nearby_river_areas(const Field2D<std::uint8_t>& links,
+                                  const Field2D<double>& area_m2);
 
 // LOOK of the 3D surface (shaders/terrain.frag, which the renderer passes these).
 // Colours are RGB, each in [0, 1].

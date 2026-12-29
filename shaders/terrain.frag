@@ -35,11 +35,15 @@
 // Water values (src/core/view3d.hpp), below 0 on sea; read for the drainage area only, which
 // is not there without them. Texel (i, j) is cell (i, j): i east, j north.
 layout(binding = 1) uniform sampler2D u_water;
-// Drainage area in m^2, same layout. This and
-// u_flow are bound only when u_show_rivers is true.
+// Drainage area in m^2, same layout. This, u_flow and u_nearby_area are bound only when
+// u_show_rivers is true.
 layout(binding = 2) uniform sampler2D u_area;
 // Each cell's link byte, same layout.
 layout(binding = 3) uniform usampler2D u_flow;
+// The largest area of a river near each block of cells (NEARBY in src/core/view3d.hpp): texel
+// (i, j) is block (i, j).
+layout(binding = 10) uniform sampler2D u_nearby_area;
+uniform int u_river_block_cells;
 uniform bool u_show_rivers;
 uniform float u_river_threshold;      // m^2: rivers have at least this area
 uniform float u_discharge_per_area;   // m^3/s per m^2 of drainage area
@@ -206,6 +210,11 @@ vec2 piece_paint(float area, vec2 away, vec2 along, vec2 across, vec2 up) {
 // How much of this pixel the rivers cover, and their shade. `at` is the pixel's centre in
 // cells from the anchor cell's centre.
 vec2 river_paint(vec2 at, vec2 across, vec2 up) {
+    ivec2 size = textureSize(u_flow, 0);
+    ivec2 own = clamp(u_anchor_cell + ivec2(floor(at + 0.5)), ivec2(0), size - 1);
+    if (!(texelFetch(u_nearby_area, own / u_river_block_cells, 0).r >= u_river_threshold)) {
+        return vec2(0.0);
+    }
     // How far any piece can reach in this pixel: k above is never more than
     // the length of (across, up), and no river is larger than the map's largest.
     float stretch = sqrt(dot(across, across) + dot(up, up));
@@ -216,8 +225,7 @@ vec2 river_paint(vec2 at, vec2 across, vec2 up) {
     // A piece stays within 1.5 cells of its cell's centre along each axis. Cell centres
     // are whole numbers.
     ivec2 first = max(u_anchor_cell + ivec2(ceil(at - 1.5 - reach)), ivec2(0));
-    ivec2 last = min(u_anchor_cell + ivec2(floor(at + 1.5 + reach)),
-                     textureSize(u_flow, 0) - 1);
+    ivec2 last = min(u_anchor_cell + ivec2(floor(at + 1.5 + reach)), size - 1);
     float covered = 0.0;
     float darkest = 0.0;  // the largest coverage * size
     for (int j = first.y; j <= last.y; ++j) {
