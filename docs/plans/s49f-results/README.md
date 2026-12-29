@@ -34,3 +34,18 @@ Cases D and E have `terrain.vert` and `terrain.frag` of 08d9462, without `centro
 | roll, pull | **42.2** / 27.2 | **63.5** / 40.1 | **89.1** / 51.9 | **89.2** / 51.5 | **45.0** / 28.2 |
 
 The samples cost the time; `centroid` costs nothing that can be measured. Two samples don't hold the limits either. With one they hold at 1024², and at 4096² two rows miss by about 1 ms or less, which is within chance. No frame lost detail in any run.
+
+## The final version: smooth edges for the plane alone
+
+`final/`, on 049b18b: the window checks (both pass) and the full `--frame-times`, once at 1024² and twice at 4096², as two rows missed there by less than 2 ms. 95 % of the frames took at most, in ms; **bold:** over the limit. S49d's figures leave out the plane in the first four rows; case A is the whole picture with 1 sample.
+
+| movement | 1024²: S49d | case A | final | 4096²: S49d | case A | final | again | limit |
+|---|---|---|---|---|---|---|---|---|
+| 61 m/s straight | 19.6 | 20.1 | 20.6 | 25.0 | 26.6 | 31.6 | 26.8 | 33 |
+| 61 m/s turning | 25.7 | 26.4 | 32.7 | 31.7 | **34.2** | **33.9** | **34.5** | 33 |
+| 61 m/s swinging | 17.8 | 18.8 | 18.3 | 24.8 | 25.7 | 26.3 | 26.0 | 33 |
+| 120 m/s straight | 21.8 | 24.0 | 22.4 | 28.0 | 30.3 | 32.0 | 30.9 | 33 |
+| loop | 32.7 | 33.6 | 32.1 | 35.1 | 36.6 | 36.0 | 36.2 | 42 |
+| roll, pull | 29.8 | 32.4 | 29.8 | 40.6 | **42.2** | **42.1** | **42.0** | 42 |
+
+At 1024² every limit holds, turning only just. At 4096² turning misses by 0.9 and 1.5 ms, and "roll, pull" by 0.2 and 0.01 ms. No frame lost detail.
