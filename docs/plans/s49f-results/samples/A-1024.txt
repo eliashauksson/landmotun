@@ -1,0 +1,28 @@
+case A: 1 samples, shaders new, centroid lines 6, 11:32:52
+heavy.sh, 11:32: waiting for: bash -c npm ci && make build && .claude/skills/smoke-test/serve.sh seed (in /home/eliash/Documents/garmin-claude-coach/out/release-next/wt, since 11:32) and 2 more: no earlier run to estimate from
+heavy.sh, 11:33: waiting for: bash -c npm ci && make build && .claude/skills/smoke-test/serve.sh seed (in /home/eliash/Documents/garmin-claude-coach/out/release-next/wt, since 11:32) and 1 more: no earlier run to estimate from
+heavy.sh, 11:36: waiting for: .claude/hooks/test-on-stop.sh (in /home/eliash/Documents/landmotun/.claude/worktrees/s49f-finish, since 11:31): about 2 min left
+heavy.sh, 11:37: starts after waiting 5 min 2 s
+landmotun 0.1.0 (git m4e-260-ga13cb73bc660-dirty)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     1024 x 1024 cells of 50 m
+picture: 1920 x 1200 pixels, 1 samples each
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+
+in flight, 48 tiles a frame, frames of 1/30 s
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames  median ms    95 % ms slowest ms
+61 m/s straight            5.7        0.00         0.00         0.00            0       0 of 300      17.21      20.15      24.91
+61 m/s turning            21.4        0.00         0.00         0.00            0       0 of 300      22.65      26.40      32.87
+61 m/s swinging            5.1        0.00         0.00         0.00            0       0 of 300      10.77      18.82      22.76
+120 m/s straight          11.1        0.00         0.00         0.00            0       0 of 300      18.48      23.99      35.48
+loop                      16.1        0.00         0.00         0.00            0       0 of 420      14.53      33.56      45.24
+roll, pull                15.6        0.00         0.00         0.00            0       0 of 420      21.43      32.44      41.01
+exit 0, 11:38:39
