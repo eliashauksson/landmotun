@@ -219,6 +219,8 @@ S64 is built and handed over, but not approved or merged.
 docs/plans/s64a-trial/look.sh
 ```
 
+**The user's answer, 2026-12-29:** the filled plain looks alright, judged from a before and after picture of seed 6. Whether they also looked in 3D is not known, and question 2 below was not answered. The merge is not approved yet. S64 is being made faster at 4096² first, so merge it in again and test before the finish.
+
 **What to look at.** On the **Worlds** page open `out/s64a/seed-6-497.lmsnap`. The hollow is the large plain in the north-west. `docs/plans/s64a-trial/seed-6-rules.png` shows it before (left) and now (second).
 
 1. Does the filled plain look right, in 2D and in 3D? It is very flat, with many rivers side by side and small shallow lakes.
