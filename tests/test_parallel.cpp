@@ -369,6 +369,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     struct Results {
         lm::Field2D<double> bedrock;
         lm::Field2D<double> smoothed;  // THE BROAD PATTERN's s
+        lm::Field2D<double> smoothed_in_blocks;  // of 2 cells, on another map
         lm::FilledAndRouted together;
         lm::Drainage drainage;
         // The world after a run and its report: every cell a river's, then rivers
@@ -384,8 +385,11 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.map.nx = 300;
         large.map.ny = 217;
         large.geology.hard_fraction = 0.5;  // check-64's rock is uniform
-        Results made{lm::generate_bedrock(large), {}, {}, {}, {}};
+        Results made{lm::generate_bedrock(large), {}, {}, {}, {}, {}};
         made.smoothed = lm::smoothed_ground(made.bedrock, 3000.0);
+        lm::Config even = large;
+        even.map.ny = 210;
+        made.smoothed_in_blocks = lm::smoothed_ground(lm::generate_bedrock(even), 1e6);
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, 0.0, timings);
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
@@ -434,6 +438,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));
         CHECK(same(many.smoothed, one.smoothed));
+        CHECK(same(many.smoothed_in_blocks, one.smoothed_in_blocks));
         CHECK(same(many.together.fill, one.together.fill));
         CHECK(same(many.together.routing, one.together.routing));
         CHECK(same(many.drainage, one.drainage));

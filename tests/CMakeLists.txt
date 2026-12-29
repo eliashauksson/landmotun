@@ -262,6 +262,9 @@ write_check_variant(sinking_share 0.5 sinking_config)
 write_check_variant(ny 40 sinking_oblong_config "${sinking_config}")
 write_check_variant(seed 6 sinking_seed_config "${sinking_config}")
 write_check_variant(smoothing_m 100000.0 sinking_smooth_config "${sinking_seed_config}")
+# Smoothed in blocks of 3 cells (THE BLOCK): 360 cells are three smoothing blocks' worth of 120.
+write_check_variant(nx 360 sinking_wide_config "${sinking_smooth_config}")
+write_check_variant(ny 30 sinking_blocks_config "${sinking_wide_config}")
 function(add_uplift_map_check name config snapshot fixture)
     set(test "python: routing snapshot of ${name}")
     add_test(NAME "${test}"
@@ -270,7 +273,7 @@ function(add_uplift_map_check name config snapshot fixture)
     set(test "python: check_uplift_map.py on ${name}")
     add_test(NAME "${test}"
         COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_uplift_map.py"
-            "${snapshot}")
+            "${snapshot}" ${ARGN})
     set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED ${fixture})
 endfunction()
 set(sinking_before "${lm_py_tmp}/before-sinking.lmsnap")
@@ -280,6 +283,8 @@ add_uplift_map_check("sinking ground, ny = 40" "${sinking_oblong_config}"
     "${lm_py_tmp}/before-sinking-oblong.lmsnap" lm_py_before_sinking_oblong)
 add_uplift_map_check("sinking ground, a long smoothing" "${sinking_smooth_config}"
     "${lm_py_tmp}/before-sinking-smooth.lmsnap" lm_py_before_sinking_smooth)
+add_uplift_map_check("sinking ground, smoothed in blocks" "${sinking_blocks_config}"
+    "${lm_py_tmp}/before-sinking-blocks.lmsnap" lm_py_before_sinking_blocks --expect-blocks)
 add_step_check_from("sinking ground" "${sinking_config}" "${sinking_before}"
     lm_py_before_sinking --expect-sinking-outlet)
 add_check_run(sinking "${sinking_config}" "${sinking_before}" lm_py_before_sinking)

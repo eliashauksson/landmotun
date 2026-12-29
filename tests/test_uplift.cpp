@@ -275,6 +275,106 @@ TEST_CASE("a turned or mirrored map gives the turned or mirrored pattern, bit fo
     }
 }
 
+TEST_CASE("a block is the largest common divisor that 1/120 of the smoothing holds",
+          "[sim][uplift]") {
+    // By hand from THE BLOCK: m * dx * 120 <= used.
+    struct Case {
+        int nx, ny;
+        double dx, used_m;
+        int block;
+    };
+    for (const Case& c : {
+             Case{4096, 4096, 12.5, 6000.0, 4},    // 4 * 12.5 * 120 = 6000, the limit itself
+             Case{4096, 4096, 12.5, 5999.0, 2},
+             Case{4096, 4096, 2.44140625, 6000.0, 16},  // 32 would be 9375 m
+             Case{1024, 1024, 50.0, 6000.0, 1},    // the default world
+             Case{1024, 1024, 25.0, 6000.0, 2},
+             Case{360, 30, 100.0, 36000.0, 3},     // odd
+             Case{360, 32, 100.0, 36000.0, 2},     // 3 does not divide 32
+             Case{4093, 4093, 2.5, 6000.0, 1},     // a prime
+             Case{8, 4, 1.0, 1e6, 4},              // no more than the shorter side
+             Case{64, 64, 100.0, 0.0, 1},          // no smoothing
+         }) {
+        CAPTURE(c.nx, c.ny, c.dx, c.used_m);
+        CHECK(lm::smoothing_block(c.nx, c.ny, c.dx, c.used_m) == c.block);
+        CHECK(lm::smoothing_block(c.ny, c.nx, c.dx, c.used_m) == c.block);
+    }
+}
+
+TEST_CASE("smoothed in blocks, a slope stays the slope", "[sim][uplift]") {
+    // Where the reach, 3 smoothing lengths, stays on the map, in each cell of a block.
+    for (const auto& [nx, m] : {std::pair{1600, 2}, {2400, 3}, {3200, 4}}) {
+        CAPTURE(m);
+        const double dx = 2.0;
+        const double smoothing_m = m * dx * lm::smoothing_blocks;
+        REQUIRE(lm::smoothing_block(nx, m, dx, smoothing_m) == m);
+        Field2D<double> ground(nx, m, dx);
+        for (int j = 0; j < m; ++j) {
+            for (int i = 0; i < nx; ++i) {
+                ground(i, j) = 0.2 * ((i + 0.5) * dx - 1000.0);
+            }
+        }
+        const Field2D<double> s = lm::smoothed_ground(ground, smoothing_m);
+        const int reach = 361 * m;
+        int off = 0;
+        for (int j = 0; j < m; ++j) {
+            for (int i = reach; i < nx - reach; ++i) {
+                off += std::abs(s(i, j) - ground(i, j)) <= 1e-9 ? 0 : 1;  // or NaN
+            }
+        }
+        CHECK(off == 0);
+        // The mirrored ground beyond the lower end raises it there.
+        CHECK(s(0, 0) > ground(0, 0) + 1.0);
+    }
+}
+
+TEST_CASE("smoothing in blocks changes the smoothed ground by 2e-5 of the heights at most",
+          "[sim][uplift]") {
+    // Rows that are all alike: 4 of them are smoothed in blocks of 4 cells, 5 cell by cell.
+    const int nx = 3200;
+    const double dx = 1.0;
+    REQUIRE(lm::smoothing_block(nx, 4, dx, 500.0) == 4);
+    REQUIRE(lm::smoothing_block(nx, 5, dx, 500.0) == 1);
+    const Field2D<double> row = random_ground(nx, 1, dx);
+    Field2D<double> four(nx, 4, dx);
+    Field2D<double> five(nx, 5, dx);
+    for (int i = 0; i < nx; ++i) {
+        // Noise, long waves and a cliff.
+        const double z = row(i, 0) + (i < 1301 ? 0.0 : 400.0) + 100.0 * std::cos(i / 200.0);
+        for (int j = 0; j < 5; ++j) {
+            five(i, j) = z;
+            if (j < 4) {
+                four(i, j) = z;
+            }
+        }
+    }
+    const auto [low, high] = std::ranges::minmax(five.values());
+    const Field2D<double> blocks = lm::smoothed_ground(four, 500.0);
+    const Field2D<double> cells = lm::smoothed_ground(five, 500.0);
+    double most = 0.0;
+    for (int i = 0; i < nx; ++i) {
+        most = std::max(most, std::abs(blocks(i, 0) - cells(i, 0)));
+    }
+    CAPTURE(low, high, most);
+    CHECK(most > 0.0);
+    CHECK(most <= 2e-5 * (high - low));
+}
+
+TEST_CASE("smoothed in blocks, a turned or mirrored map gives the same bits", "[sim][uplift]") {
+    for (const auto& [nx, ny, m] : {std::tuple{240, 20, 2}, {360, 30, 3}, {480, 40, 4}}) {
+        const double smoothing_m = m * 100.0 * lm::smoothing_blocks;
+        REQUIRE(lm::smoothing_block(nx, ny, 100.0, smoothing_m) == m);
+        const Field2D<double> ground = random_ground(nx, ny, 100.0);
+        const Field2D<double> s = lm::smoothed_ground(ground, smoothing_m);
+        for (int symmetry = 0; symmetry < 8; ++symmetry) {
+            CAPTURE(m, symmetry);
+            CHECK(lm::hash_field(
+                      lm::smoothed_ground(turned_field(ground, symmetry), smoothing_m)) ==
+                  lm::hash_field(turned_field(s, symmetry)));
+        }
+    }
+}
+
 TEST_CASE("a smoothing longer than the map counts as its longer side", "[sim][uplift]") {
     const Field2D<double> ground = random_ground(30, 20, 100.0);
     CHECK(lm::hash_field(lm::smoothed_ground(ground, 1e9)) ==

@@ -31,24 +31,42 @@
 // other names are keys of [uplift]. With the rules of IEEE double arithmetic (no
 // fused multiply-add):
 //   used    = min(smoothing_m, double(max(nx, ny)) * dx)
-//   r       = floor(3.0 * used / dx), and 0 if used is 0
-//   w[d]    = exp(-0.5 * (q * q)),  q = double(d) * dx / used,  d = 0..r   (w[0] = 1)
+//   m       = THE BLOCK, below: how many cells of a line are smoothed as one
+//   wide    = double(m) * dx
+//   r       = floor(3.0 * used / wide), and 0 if used is 0
+//   w[d]    = exp(-0.5 * (q * q)),  q = double(d) * wide / used,  d = 0..r   (w[0] = 1)
 //   total   = w[0] + 2.0 * (w[1] + w[2] + ... + w[r]), added in that order; each
 //             w[d] is then divided by it
-//   line(p) = w[0] * z[p], then for d = 1..r in this order: + w[d] * (z[p - d] + z[p + d])
-//             beyond an edge the ground is mirrored about the edge itself (cell -1 is
-//             cell 0, cell n is cell n - 1), as often as needed
+//   line    = what a line of n cells z[0..n-1] becomes:
+//     c[i]  = the mean of block i, the cells i * m to i * m + m - 1; c = z if m = 1. Else
+//             the sum, from 0.0, of z[first + k] + z[last - k] for k = 0..floor(m / 2) - 1
+//             in this order, then + the middle cell if m is odd, divided by double(m)
+//     s[i]  = w[0] * c[i], then for d = 1..r in this order: + w[d] * (c[i - d] + c[i + d])
+//     cell  = s if m = 1. Else, for cell o = 0..m - 1 of block i, with t = 2 * o + 1:
+//             s[i] if t = m, else near * s[i] + far * s[j], where
+//             j = i - 1 if t < m and i + 1 if t > m, far = double(|m - t|) / double(2 * m)
+//             and near = 1.0 - far: straight lines between the blocks' centres
+//             beyond an edge c and s are mirrored about the edge itself (block -1 is
+//             block 0, block n / m is the last one), as often as needed
 //   s       = 0.5 * (A + B),  A = the lines along the rows, then the columns of that;
 //                             B = the lines along the columns, then the rows of that
 //   factor  = min(s / full_rise_height_m, 1.0)                      if s >= 0
 //           = sinking_share * max(s / full_sinking_depth_m, -1.0)   if s < 0
-// The sum of the two neighbours before the weight makes a mirrored map give the
-// mirrored bits, the mean of the two orders makes a transposed one give the transposed
-// bits. The pattern does not ask what is sea, nor which edges are outlets: a hollow
-// inland whose surroundings lie below 0 m sinks too. `used` bounds the time: a
+// The sum of two mirrored values before anything else is done with them makes a mirrored
+// map give the mirrored bits, the mean of the two orders makes a transposed one give the
+// transposed bits. The pattern does not ask what is sea, nor which edges are outlets: a
+// hollow inland whose surroundings lie below 0 m sinks too. `used` bounds the time: a
 // smoothing as long as the longer side already leaves less than 1 % of the longest
 // wave that a mirrored map holds (exp(-pi^2 / 2)).
 // tools/python/check_uplift_map.py is the second version.
+//
+// THE BLOCK (S64). The largest m that divides both nx and ny and for which
+// double(m) * dx * smoothing_blocks <= used; 1 if there is none. The smoothed ground is so
+// even over 1/120 of the smoothing length that nothing is lost: straight lines between
+// such points are off by about 1e-5 of the ground's heights. Without blocks the
+// work for each cell grows as the cells shrink: 6 km on 4096 x 4096 cells of 2.4 m took
+// a minute. With the default 6 km, m is 1 on cells above 25 m. A
+// count of cells with few divisors, such as a prime, can leave m at 1 and be slow.
 //
 // RISE. What cell k moves up by in a step of rise_m = rate * dt (metres), by
 // CellRise below, the one place that says it. Below 0 the cell sinks.
@@ -76,6 +94,11 @@ namespace lm {
 // source is not 0, exact; -1 where there is none. source is on the grid of the
 // result.
 Field2D<std::int64_t> squared_distance_to(const Field2D<std::uint8_t>& source);
+
+// How many blocks the smoothing length holds at least (THE BLOCK), and how many cells of a
+// line make one block. used_m is `used`.
+inline constexpr double smoothing_blocks = 120.0;
+int smoothing_block(int nx, int ny, double dx, double used_m);
 
 // The s of THE BROAD PATTERN, m: the ground smoothed over smoothing_m, which must be
 // finite and >= 0. Uses all threads (core/parallel.hpp).
