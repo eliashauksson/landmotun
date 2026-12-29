@@ -41,9 +41,12 @@ WORLDS = SPEED / "worlds"
 EVOLVED_4096 = WORLDS / "n4096-200kyr.lmsnap"
 EVOLVED_1024 = WORLDS / "n1024-500kyr.lmsnap"
 DT_YR = 1000
-# The rules that the default has on since S57, off: the default until then ran this code.
-RULES_OFF = {"g": 0.0, "g_sediment": 0.0, "gravel_scale_m": 0.0, "lake_topset_slope": 0.0,
-             "soft_rate_per_yr": 0.0, "hard_rate_per_yr": 0.0}  # fmt: skip
+# The default from S57 until S64, as far as the code it runs: a fixed sea, nothing sinking, so
+# THE FADE makes the uplift map.
+FIXED_SEA = {"sinking_share": 0.0, "fall_m": 0.0}
+# Without the rules on since S57 either: the default until then ran this code.
+RULES_OFF = FIXED_SEA | {"g": 0.0, "g_sediment": 0.0, "gravel_scale_m": 0.0, "lake_topset_slope": 0.0,
+                         "soft_rate_per_yr": 0.0, "hard_rate_per_yr": 0.0}  # fmt: skip
 STAGES_HEADING = "time per stage"
 
 
@@ -150,6 +153,7 @@ def bit_cases(old: Path, shared: Path) -> list[BitCase]:
                 evolved),  # fmt: skip
         simple("n2", 10, n=2.0),
         simple("n05", 10, n=0.5),
+        simple("fixed-sea", 10, **FIXED_SEA),
         simple("rules-off", 10, **RULES_OFF),
         simple("deposition", 10, **(RULES_OFF | {"g": 1.0, "g_sediment": 1.0})),
         simple("one-rule", 10, channel_area_m2=0.0),
