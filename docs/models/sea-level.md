@@ -1,6 +1,6 @@
 # Model card: the sea's level
 
-How high the sea stands at each moment. Exact definition: `src/core/sea_level.hpp` (THE CURVE) and `src/sim/evolution.hpp` (THE LEVEL OF A STEP). What the level then does to water is in [`flow-routing.md`](flow-routing.md), to rivers and deltas in [`stream-power.md`](stream-power.md). It exists since S62 and is off by default.
+How high the sea stands at each moment. Exact definition: `src/core/sea_level.hpp` (THE CURVE) and `src/sim/evolution.hpp` (THE LEVEL OF A STEP). What the level then does to water is in [`flow-routing.md`](flow-routing.md), to rivers and deltas in [`stream-power.md`](stream-power.md). It exists since S62 and is on by default since S64.
 
 ## Purpose
 
@@ -25,7 +25,7 @@ and then the cycle starts over. It never stands above 0, which is where a world 
 
 | Key | Accepted | Default | From |
 |---|---|---|---|
-| `fall_m` | finite, ≥ 0 | 0 (the sea stays at 0) | 120 is meant for the later default (S64): four published records reach about -125 m |
+| `fall_m` | finite, ≥ 0 | 120 (0: the sea stays at 0) | four published records reach about -125 m; the default since S64 |
 | `fall_yr` | finite, > 0 | 80 000 | with the next two a cycle of 100 000 years; the records fall for about 90 000 |
 | `rise_yr` | finite, > 0 | 10 000 | the records |
 | `high_yr` | finite, ≥ 0 | 10 000 | the present high sea has lasted about 7000 years. Without it plains had no time to form: about 1 % of the land at high sea, 3 to 5 % with it |
@@ -34,7 +34,7 @@ The records, the trials and their sources are in [`sinking-ground.md`](../resear
 
 ## What it gives
 
-Sea in % of the map, 7000 years after each rise (measured again with S63a's marshes, 102.4 km, steps of 1000 yr, `sinking_share` 0.5, a fall of 120 m):
+Sea in % of the map, 7000 years after each rise (measured with S63a's marshes and the floor rates and `k_sediment` from before S64; 102.4 km, steps of 1000 yr, `sinking_share` 0.5, a fall of 120 m):
 
 | kyr | 97 | 197 | 297 | 397 | 497 |
 |---|---|---|---|---|---|
@@ -43,11 +43,13 @@ Sea in % of the map, 7000 years after each rise (measured again with S63a's mars
 | Seed 3, 100 m cells | 54.3 | 54.5 | 54.9 | 55.2 | 55.5 |
 | Seed 1, a fixed sea | 38.7 | 34.8 | 32.5 | 30.2 | 27.1 |
 
+With today's default (S64) it is nearly the same: 95 to 98 % of the sea at 97 kyr is there at each later high sea on seed 1, 101 to 103 and 101 to 102 on seeds 2 and 3.
+
 At its lowest the sea covers 20 to 22 % on seed 1, 32 to 33 on seed 2 and 38 to 39 on seed 3.
 
 - **Marshes** (S63a, `stream-power.md`) hardly change it where the sea moves: 41.1 % on seed 1 at 497 kyr with and without them. In a fixed sea plains grow out further, since they don't sink away: 27.1 and not 30.9 %.
 - **The step's length** hardly matters: 41.0 % at 497 kyr with 500 years and 41.1 at 495 kyr with 5000, on seed 1 (S62, before the marshes). Steps that divide the three lengths meet the curve's corners exactly. Others turn up to one step late: with 3000 years the sea stays at most 4 m above its lowest level.
-- **Cost.** With a fixed sea none. At 4096², a sea that had just dropped made a step 11 to 17 % longer in the trial and 12 % in the finished program, all of it in the rivers' passes. Over 500 kyr seed 1 took 3 % longer.
+- **Cost.** With a fixed sea none. At 4096², a sea that had just dropped made a step 11 to 17 % longer in the trial and 12 % in the finished program, all of it in the rivers' passes. Over 500 kyr seed 1 took 3 % longer. S64's default against S57's, with the same program and each in its own world: 28 % longer at 4096² at 60 kyr (sea at -90 m; medians, 18 % by the lowest times), about half of it erosion; at 1024² as long over the first cycle and 8 % shorter over the second (`docs/studies/s64-values.md`).
 
 ## How it is shown
 

@@ -44,6 +44,8 @@ add_library(lm_sim STATIC
     neighbours.hpp
     noise.cpp
     noise.hpp
+    river_stack.cpp
+    river_stack.hpp
     run.cpp
     step_checks.cpp
     step_checks.hpp

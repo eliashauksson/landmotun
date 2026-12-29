@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <optional>
 #include <string>
 #include <utility>
@@ -184,18 +185,23 @@ Smoke::Verdict Smoke::check_water() {
     if (phase_ == 1) {
         return pass("hidden and shown in 2D, always shown in 3D");
     }
-    if (std::abs(f_->map.min_elevation_m()) < 1.0) {
-        return fail("the lowest ground is at sea level; the script is void");
+    // The colours start at the sea's lowest level (S63), and at the lowest ground without water.
+    const bool moves = controls().map.world.sea.moves();
+    const char* const start = moves ? "-120 m" : "0 m";
+    const double lowest_m = f_->map.min_elevation_m();
+    if (std::abs(lowest_m - (moves ? -120.0 : 0.0)) < 1.0) {
+        return fail("the lowest ground is at the sea's lowest level; the script is void");
     }
-    const auto water_is = [this](bool on, const char* otherwise) {
-        return expect([this, on] {
-            const bool from_sea = controls().legend_shown.front() == "0 m";
-            return f_->map.show_water() == on && from_sea == on;
+    const std::string ground = std::format("{:.0f} m", lowest_m);
+    const auto water_is = [this, start, ground](bool on, const char* otherwise) {
+        return expect([this, on, start, ground] {
+            return f_->map.show_water() == on &&
+                   controls().legend_shown.front() == (on ? start : ground);
         }, otherwise);
     };
     click_control(button);
     click_control("colours/water",
-                  water_is(false, "the box did not switch the water and the legend's 0 m off"));
+                  water_is(false, "the box did not switch the water and the legend's sea off"));
     click_control("colours/water", water_is(true, "the box did not switch the water on"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
 
@@ -211,10 +217,10 @@ Smoke::Verdict Smoke::check_water() {
     click_control("colours/water", water_is(false, "the water was not hidden for 3D"));
     press(SDLK_ESCAPE, SDL_SCANCODE_ESCAPE);
     press(SDLK_V, SDL_SCANCODE_V);
-    queue_frame(expect([this] {
+    queue_frame(expect([this, start] {
         return views().mode == ViewMode::terrain_3d && !f_->map.show_water() &&
-               controls().legend_shown.front() == "0 m";
-    }, "the legend does not start at 0 m in 3D while 2D hides the water"));
+               controls().legend_shown.front() == start;
+    }, "the legend does not start at the sea in 3D while 2D hides the water"));
     press(SDLK_V, SDL_SCANCODE_V);
     click_control(button);
     click_control("colours/water", water_is(true, "the water did not come back in 2D"));
