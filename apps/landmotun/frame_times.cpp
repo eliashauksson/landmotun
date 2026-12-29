@@ -477,8 +477,9 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("GPU:     %s\n", lm::query_gl_info().renderer.c_str());
     std::printf("map:     %d x %d cells of %g m\n", map.extent().nx, map.extent().ny,
                 map.extent().dx);
-    std::printf("picture: %d x %d pixels of %d samples\n", picture.width, picture.height,
-                lm::SceneTarget::samples);
+    lm::SceneTarget scene;
+    std::printf("picture: %d x %d pixels, %d samples each\n", picture.width, picture.height,
+                scene.samples());
     std::printf("build:   %s\n", build);
     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
                 lm::detail_tiles_per_frame);
@@ -488,7 +489,6 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("%-24s %11s %9s %7s %9s %10s %8s %8s %7s %7s %16s\n", "", "", "", "", "", "", "", "",
                 "tiles", "tiles", "to settle");
 
-    lm::SceneTarget scene;
     scene.bind(picture);
     const std::array<Pose, 8> cameras = poses(map, data);
     for (const Pose& pose : cameras) {

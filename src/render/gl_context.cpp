@@ -54,7 +54,7 @@ void GLAD_API_PTR debug_callback(GLenum source, GLenum type, GLuint id, GLenum s
                  source_name(source), type_name(type), id, message);
 }
 
-// Gives framebuffer new storage of this size and so many samples a pixel, 0 for none: RGBA8 in renderbuffers[0] and, if
+// Gives framebuffer new storage of this size and samples a pixel: RGBA8 in renderbuffers[0] and, if
 // asked, a float depth buffer in renderbuffers[1]. The names must exist. what
 // begins the message of the std::runtime_error thrown if that fails.
 void attach_buffers(GLuint framebuffer, const GLuint (&renderbuffers)[2], int width_px,
@@ -64,11 +64,12 @@ void attach_buffers(GLuint framebuffer, const GLuint (&renderbuffers)[2], int wi
     if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
         throw std::runtime_error(std::string(what) + ": no offscreen buffer can have this size");
     }
-    glNamedRenderbufferStorageMultisample(renderbuffers[0], samples, GL_RGBA8, width_px, height_px);
+    const int several = samples > 1 ? samples : 0;  // 0 is a buffer without any
+    glNamedRenderbufferStorageMultisample(renderbuffers[0], several, GL_RGBA8, width_px, height_px);
     glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
                                    renderbuffers[0]);
     if (with_depth) {
-        glNamedRenderbufferStorageMultisample(renderbuffers[1], samples, GL_DEPTH_COMPONENT32F,
+        glNamedRenderbufferStorageMultisample(renderbuffers[1], several, GL_DEPTH_COMPONENT32F,
                                               width_px, height_px);
         glNamedFramebufferRenderbuffer(framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
                                        renderbuffers[1]);
@@ -177,7 +178,7 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
         }
     } buffers;
     attach_buffers(buffers.framebuffer, buffers.renderbuffers, width_px, height_px, with_depth,
-                   0, "draw_offscreen");
+                   1, "draw_offscreen");
     const std::size_t pixels =
         static_cast<std::size_t>(width_px) * static_cast<std::size_t>(height_px);
     OffscreenImage image{std::vector<std::uint8_t>(3 * pixels),
@@ -193,7 +194,9 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
     return image;
 }
 
-SceneTarget::SceneTarget() {
+SceneTarget::SceneTarget()
+    // OpenGL 4.6 has four samples everywhere.
+    : samples_(is_software_renderer(gl_string(GL_RENDERER)) ? 1 : 4) {
     glCreateRenderbuffers(2, renderbuffers_);
     glCreateFramebuffers(1, &framebuffer_);
 }
@@ -207,7 +210,7 @@ void SceneTarget::bind(ViewportPx size) {
     if (size_.width == 0 || size.width != size_.width || size.height != size_.height) {
         size_ = {};  // until it has worked, so that a failure is tried again
         attach_buffers(framebuffer_, renderbuffers_, size.width, size.height, true,
-                       samples, "SceneTarget");
+                       samples_, "SceneTarget");
         size_ = size;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
