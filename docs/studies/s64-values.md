@@ -97,7 +97,7 @@ Seed 7 lacks such a hollow. Both candidates miss part 4 there. S64 lowers it on 
 
 ## Real land
 
-AF2's targets at 51.2 km, 2 Myr, 1000 yr steps, seeds 1 / 2 / 3, from the trial before the default was set. S57 had fixed sea and no sinking.
+AF2's targets at 51.2 km, 2 Myr, 1000 yr steps, seeds 1 / 2 / 3. The full default study matched the pre-default trial. S57 had fixed sea and no sinking.
 
 | Measure | Targets 200 m, 100 m | S64 200 m | S64 100 m | S57 100 m |
 |---|---|---|---|---|
@@ -112,6 +112,18 @@ AF2's targets at 51.2 km, 2 Myr, 1000 yr steps, seeds 1 / 2 / 3, from the trial 
 All targets pass at 100 m. At 200 m only hillsides miss (32 / 35 / 40 %, S57 25 / 18 / 22 %). They give way first. No towers appeared. Export was 0.966 to 1.012 of uplift, putting seed 2 at 200 m outside the script's steady range of 0.97 to 1.03.
 
 As in S57 the script counts 50 m for (a), flagging seed 2 (30–100 km² rivers, 1.120 against S57's 1.017). S64 reports the figure at 50 m without judging it, as its plan said beforehand, because there is no real land at that cell size.
+
+Seed 1 (51.2 km, 2 Myr). Target (a) allows ±10 % for rivers ≤100 km².
+
+5000 yr steps fit worse than S57's default.
+
+Cells | Second-half mean cutting/steady (10–30/30–100/>100 km²) | Mean height vs 1000 yr
+---|---|---
+100 m|1.42/1.75/1.26|+6.3 %
+S57 100 m|1.19/1.26/1.16|+1.3 %
+200 m|—/1.17/1.33|+1.2 %
+
+Both sizes miss (a) at 5000 yr and pass at 500 yr (mean height within 0.5 % of 1000 yr).
 
 At 497 kyr simulated valleys are narrower and sea arms shorter. Each Marlborough grid had ≤0.72 % shear and zero missing ocean tiles. Minimum samples per cell were 48 / 12 / 2 at 512 / 1024 / 2048 cells.
 
@@ -232,5 +244,7 @@ At 60 kyr the young world's sea has fallen to -90 m. Costs vary through the cycl
 | Second cycle mean | 12 % shorter (0.194 vs 0.220 s) |
 
 ## What remains unknown
+
+Why do 5000 yr steps fit worse now? One untested guess is that sea rise and high stand each last 10,000 years, just two steps each.
 
 Seed 2's cutting excess at 50 m remains unexplained. So does the larger slowdown at 4096² than at 1024². Measurements omit later steps beyond 60 kyr at 4096² and app memory.

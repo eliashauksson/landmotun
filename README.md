@@ -352,7 +352,7 @@ Start with **100 m cells and 1000-year steps**. [S57](docs/studies/s57-values.md
 - **Height.** Halving cell size from 200 to 50 m raised average height 1.2 to 3.7 % per halving. Rock export reached 0.99 to 1.02 times uplift.
 - **Local slopes.** At 50 m even rivers draining 0.1–0.3 km² cut within 10 % of the steady rate.
 - **Coarse grids.** At ≥224 m, one cell exceeds the default 50 000 m² channel threshold. All eligible dry cells become river cells, disabling creep and landslides. Raise `channel_area_m2` or set it to 0. Zero disables river deposition of hillside material, lake fans, gravel cover and valley widening, all on by default.
-- **Time.** On seed 1 at 200 and 100 m, 500-year steps kept average heights within 0.4 %. At 5000 years heights changed −0.4 % and +1.3 % respectively, but at 100 m rivers draining 30–100 km² cut 1.26 times the steady rate.
+- **Time.** Use 1000-year steps for results. With S64 (seed 1, 51.2 km, 2 million years), 500-year steps kept average heights within 0.5 % of that baseline at 200 and 100 m. With 5000-year steps, averages rose 1.2 % and 6.3 % respectively. At 100 m, rivers draining 30–100 km² cut 1.75 times the steady rate (1.26 times with the pre-S64 default).
 
 [AF2](docs/models/stream-power.md#valid-range) found roughly 10 % height variation between seeds and near-steady terrain at 1 Myr, balancing uplift around 1.5 Myr. Its smallest rivers lagged at 50 m and large ones developed steep steps at 25 m. S57 didn’t repeat the 25 m or 250- and 2000-year trials.
 
