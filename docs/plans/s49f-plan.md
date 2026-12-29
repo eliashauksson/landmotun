@@ -93,3 +93,5 @@ check shading --check-shading
 4. **The propeller** turns with the motor (the arrow keys) and stands at 0 %. Does its pace look right?
 
 `out/models/plane.blend` isn't on the laptop unless you run `tools/model.sh plane` there, which downloads about 450 MB once. You don't need it to fly.
+
+**The user's first flight** (2026-12-29, on `step/s49e-jet`, which has this step in it): "I like the camera". So 30 m stays. The plane's looks, the propeller and how smoothly it flies are still open.
