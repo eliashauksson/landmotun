@@ -95,3 +95,15 @@ check shading --check-shading
 `out/models/plane.blend` isn't on the laptop unless you run `tools/model.sh plane` there, which downloads about 450 MB once. You don't need it to fly.
 
 **The user's first flight** (2026-12-29, on `step/s49e-jet`, which has this step in it): "I like the camera". So 30 m stays. The plane's looks, the propeller and how smoothly it flies are still open.
+
+## Finish
+
+**The `reviewer`** (2026-12-29) had eight findings, all of which held up:
+
+1. At 30 pictures a second the propeller seemed to run backwards at full motor (108 degrees a picture, blades alike after 180). Now 7 turns a second instead of 9.
+2. With four samples, ground seen edge-on was shaded outside its triangles: blue dots on far slopes (`s49f-trial/dots.png`, before and after, one frame of a flight drawn with four samples in the cloud). The shaders' inputs are `centroid` now. At one sample nothing changes. No automatic check draws with four samples.
+3. `--frame-times` left out the averaging of the samples, and the plane in level flight. Both are in it now, so its figures can't be compared with those of S49d without saying so.
+4. "Faces outwards" was tested for a whole part, so a strut turned inside out would have passed. Now for each piece; seen to fail.
+5. Nothing tests that the drawn propeller turns: `docs/open-questions.md`.
+6. The mirror test compared only places. Now colours and normals too; seen to fail.
+7. and 8. Two sentences that were no longer true.
