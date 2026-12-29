@@ -253,7 +253,7 @@ constexpr std::array table = {
                 "starts at\" above 0, river erosion on and \"drop load on rock\" or \"drop load "
                 "on sediment\" above 0. Both rates must be 0 to disable floors. In Processes, "
                 "zeroing either sets both to 0. The app rejects settings files with only one at "
-                "0. Applies next step."},
+                "0. Counts from the next step."},
     SettingHelp{"valley_floors", "hard_rate_per_yr", "1/yr",
                 RealRange{0.0, false, max_floor_rate_per_yr}, processes, "wear hard walls",
                 "How fast a river wears away valley walls of hard rock with little or no "

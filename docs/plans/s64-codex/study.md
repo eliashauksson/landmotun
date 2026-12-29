@@ -31,7 +31,12 @@ Sea in % of the map at high sea:
 So here the sea still shrinks: at 497 kyr it has 77 % of its size at 97 kyr, under the 80 % that the check asks for at 102.4 km. A new map starts with 34 %.
 
 ## Facts for "Time and memory"
-TO BE FILLED IN on the laptop (step 9 of the plan). In the cloud, a new map with 4096 x 4096 cells took 11.5 s instead of 4.1 on 51.2 km and 52 s instead of 4 on 10 km (four cores, twice each).
+Laptop, 8 threads, on mains, nothing else running, clock limit 4700 MHz (the timings of S57 and S62 ran at 2350 MHz, so don't compare seconds with theirs).
+- A new map with 4096 x 4096 cells, twice each: on 51.2 km 10.7 and 10.8 s, before 3.0 and 3.1; on 10 km 63.2 and 63.7 s, before 3.0 and 3.0. The smoothing under the sinking costs more the smaller the cells. It is paid once, when a map is made.
+- A step of 1000 yr at 4096 x 4096 cells of 100 m, each default from its own world of 60 kyr, two steps a run, three pairs in turn: 5.12 s against 3.50 on average, 46 % longer. The runs of one default differ by at most 0.09 s. Nearly all of it is erosion, 2.66 s against 1.21. S62 had measured 12 %, right after a drop of the sea in one and the same world.
+- That moment is a costly one: the sea has fallen for 60 kyr and stands at -90 m, in a young world. Over 200 kyr at 1024 x 1024 cells of 100 m (one run each, in turn, pieces of 10 kyr) a step of the new default is 3 to 10 % longer up to 40 kyr, 13 to 17 % longer from 40 to 80 kyr, and shorter from 80 kyr on, but for one piece that is 2 % longer. Mean of the first cycle: 6 % longer (0.201 s against 0.189); of the second: 12 % shorter (0.194 against 0.220).
+- `lmcli run` peaks at 3.54 GiB for such a step at 4096 x 4096, before 3.51 (one run each): no real change. The app's memory was not measured.
+- Not measured: a step at 4096 x 4096 later than 60 kyr. Why the difference is larger there than at 1024 x 1024 isn't known.
 
 ## The study's tables, from study_sea.py (use the check, the sea at each high and low sea, and the coast beside Marlborough)
 ### The check
