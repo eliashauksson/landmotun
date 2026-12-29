@@ -219,7 +219,8 @@ void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
 // Draws the 2D map, or by way of scene the 3D view, in flight with the plane, and asks the worker
 // for the detail it needs.
 void draw_view(ControlsState& controls, const lm::MapRenderer& map,
-               lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene, lm::SmoothEdges& edges,
+               lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
+               lm::SmoothEdges& edges,
                ViewState& views, lm::ViewportPx viewport) {
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
@@ -249,7 +250,8 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
 // Draws the view and the built UI into the back buffer, taking a screenshot that
 // was asked for. scene is where the 3D view is drawn first.
 void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene, lm::SmoothEdges& edges,
+                lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
+                lm::SmoothEdges& edges,
                 ViewState& views, lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
@@ -267,7 +269,8 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene, lm::SmoothEdges& edges,
+              lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
+              lm::SmoothEdges& edges,
               Pictures& pictures, ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
