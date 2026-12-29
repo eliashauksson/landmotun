@@ -78,7 +78,7 @@ Written beside it: other seeds miss parts (6, 7, 8, 52; `docs/known-limits.md`);
 
 Cloud, 2026-12-29.
 
-- **Tests:** 1019, passing in `debug`, `release` and `tsan` (the one for huge pages skips itself in two of them). `--smoke` (114 checks) and `--check-shading` pass on the software renderer. The first `--smoke` on the final code ran beside `tsan` and the picture check and stopped at "steering in flight: not done after 60 s"; alone it passed.
+- **Tests:** 1019, passing in `debug`, `release` and `tsan` (the one for huge pages skips itself in two of them). `--smoke` (114 checks) and `--check-shading` pass on the software renderer. The first `--smoke` on the final code ran beside `tsan` and the picture check and stopped at "steering in flight: not done after 60 s"; alone it passed. With S49f taken in, all of it again: 1024 tests in the three presets, the window checks and the picture check pass.
 - **Bit for bit:** `speed_compare.py bits` against the program from before S65, 18 of 18 cases the same. `lmcli detail` at levels -1 and -4 writes the same files but for the version line; a tile takes as long as before the split of `ground.cpp`. The README's pictures are compared on the laptop.
 - **Both new tests** were seen to fail: with the marshes left out of the condition, and with the end of the flight taken out for a page and for a new map.
 - **`check_uplift_map.py` at 4096²** ran here and not on the laptop: the same bit for bit with cells of 100 m (391 475 hollow cells held) and of 12.5 m (smoothed in blocks of 4), 1.7 GiB, up to 2.5 minutes. The entry is closed.
