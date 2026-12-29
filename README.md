@@ -394,7 +394,7 @@ Sinking sand plains used to break into ponds and islands where rivers left no se
 
 ### Rivers on plains and valley floors
 
-**[S64 defaults](docs/studies/s64-values.md)** (with S64a's rule for hollows) pass all four checks, defined for 100 m cells and 1000-year steps. On 102.4 km maps (seeds 1/2/3), 31.4/53.7/49.0 % of river cells draining 100–300 km² have stored valley floors ≥100 m wide (target 30–60 %). Straight reaches include 3.6/4.9/4.5 % of lowland river cells (water <0.5 m) and 3.2 % across qualifying dried lakes (limit 5 % each), averaged every 50 kyr from 200 to 500 kyr. Of river cells draining ≥10 km², 16.7/21.1/16.2 % have the slope, room and gravel to braid (minimum 15 %).
+**[S64 defaults](docs/studies/s64-values.md)** (with S64a's rule for hollows) pass all four checks, defined for 100 m cells and 1000-year steps. On 102.4 km maps (seeds 1/2/3), 31.4/53.7/49.0 % of river cells draining 100–300 km² have stored valley floors ≥100 m wide (target 30–60 %). Straight reaches include 3.6/4.9/4.5 % of lowland river cells (water <0.5 m) and 3.1 % across qualifying dried lakes (limit 5 % each), averaged every 50 kyr from 200 to 500 kyr. Of river cells draining ≥10 km², 16.7/21.1/16.2 % have the slope, room and gravel to braid (minimum 15 %).
 
 [Seed 1, one change](docs/studies/s64-values.md). Straight reaches (low ground/dried lakes) average 18.0/18.1 % at 200 m and 5.7/4.3 % at 500-year steps. At 5000-year steps 42 % span ≥100 m and 13.3 % could braid. At 50 m the four shares are 41.1/0.7/0.4/14.2 %, missing the braid target.
 

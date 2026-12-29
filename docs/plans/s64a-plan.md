@@ -77,7 +77,7 @@ Once the hollow is filled (500 kyr) it is like the rest of the map. At low sea t
 | 2 | 53.7 (55.1) | 4.88 (4.77) | 21.1 (21.2) | 101 to 103 |
 | 3 | 49.0 (48.9) | 4.53 (3.87) | 16.2 (16.7) | 101 to 102 |
 
-All pass. Part 3 is 3.2 % over 12 pairs (3.3). The ledger's largest residual is 0.033 of its limit.
+All pass. Part 3 is 3.1 % over 12 pairs (3.3). The ledger's largest residual is 0.033 of its limit.
 
 **4. Trenches and pillars.** Held cells against the sinking ground two cells away, at 497 kyr. On seeds 1, 2, 3 and 6 there are 67 pieces of held ground. Four stand more than 20 m above their surroundings, the highest by 86 m (one cell). All four are under the sea at that moment, with tops from 77 to 116 m down. So while the sea is low (down to -120 m) they show as small islands. The large hollow of seed 6 has no trench: no inland lake in it is deeper than 4 m.
 
@@ -217,6 +217,7 @@ S64 is built and handed over, but not approved or merged.
 
 - **Codex's limit for writing was reached,** so Claude wrote the help text and the README's lines. The README's figures of the check are now those with this rule.
 - **Codex's review** compared with a local `main` from before S64, so it read S64's code too. Seven findings. Fixed: a single cell of land, and one at exactly 0 m, with sea on all sides (new test, both broken on purpose and caught); `check_uplift_map.py` made all neighbour lists at once, too much memory at 4096²; the help of "fastest sinking" names the hollows; a comment in `test_uplift.cpp`. Two are about S64's code and stand in `docs/open-questions.md`. None is about the rule's results.
+- **`study_sea.py` on the finished program** passes on seeds 1, 2 and 3 with table 3's figures. Only part 3 is 3.1 % and not the 3.2 written there before: the trial's own numbers give 3.14.
 
 ## Hand-over
 
