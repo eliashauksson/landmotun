@@ -51,6 +51,9 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
 // the 2D map and ImGui are drawn with.
 void begin_reversed_depth();
 void end_reversed_depth();
+// Clears the depth to infinitely far. The depth mask must be on, as it is after
+// begin_reversed_depth and at first.
+void clear_reversed_depth();
 
 // Clears the GL error flags, so that the next glGetError() is about what follows.
 void clear_gl_errors();
@@ -80,10 +83,13 @@ struct OffscreenImage {
                                             const std::function<void()>& draw);
 
 // A framebuffer for the 3D view: RGBA8 colour and a float depth buffer, which a
-// window cannot have and reversed depth needs (core/math.hpp, NDC). Must be made
+// window cannot have and reversed depth needs (core/math.hpp, NDC), both with
+// samples samples a pixel, so that edges are smooth and thin rods don't break up. Must be made
 // and destroyed while its GL context is current.
 class SceneTarget {
 public:
+    static constexpr int samples = 4;  // OpenGL 4.6 has as many everywhere
+
     SceneTarget();
     ~SceneTarget();
     SceneTarget(const SceneTarget&) = delete;
@@ -93,7 +99,7 @@ public:
     // contents, when the size differs from the last call's. Throws
     // std::runtime_error if they cannot be made or the size is not positive.
     void bind(ViewportPx size);
-    // Copies the colour to the window's back buffer, whose size in pixels must be
+    // Copies the mean of the samples' colours to the window's back buffer, whose size in pixels must be
     // bind's, and makes the next drawing go to the window.
     void copy_to_window() const;
 

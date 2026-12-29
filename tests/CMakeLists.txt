@@ -35,6 +35,8 @@ add_executable(lm_tests
     test_marshes.cpp
     test_math.cpp
     test_messages.cpp
+    test_model.cpp
+    test_model_file.cpp
     test_new_map_settings.cpp
     test_noise.cpp
     test_number_text.cpp
@@ -42,7 +44,6 @@ add_executable(lm_tests
     test_parallel.cpp
     test_path_complete.cpp
     test_pgm16.cpp
-    test_plane_shape.cpp
     test_png.cpp
     test_preview.cpp
     test_process_settings.cpp

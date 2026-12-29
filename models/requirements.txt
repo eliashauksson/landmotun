@@ -1,0 +1,6 @@
+# What makes the 3D models: Blender as a Python package, and Pillow for the sheet of pictures.
+# bpy 5.3 needs Python 3.13. Installed by tools/model.sh into models/.venv (about 1.1 GB), which
+# git ignores. Building and running landmotun needs none of it.
+bpy==5.3.1
+numpy==2.6.0
+pillow==13.0.0

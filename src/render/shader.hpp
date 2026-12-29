@@ -11,8 +11,9 @@ namespace lm {
 // context is still current.
 class ShaderProgram {
 public:
-    // Reads and builds the two files. Throws std::runtime_error naming the
-    // file, with the driver's log for a compile or link error.
+    // Reads and builds the two files. A line `#include "<name>"` in one stands for the
+    // text of that file beside it, which has none of its own. Throws std::runtime_error
+    // naming the file, with the driver's log for a compile or link error.
     ShaderProgram(const std::filesystem::path& vertex_path,
                   const std::filesystem::path& fragment_path);
     ~ShaderProgram();
@@ -28,5 +29,8 @@ private:
 // Sets a program's uniform float or vec3. A program keeps its uniforms.
 void set_uniform(unsigned program, const char* name, double value);
 void set_uniform(unsigned program, const char* name, const std::array<double, 3>& value);
+
+// The constants of shaders/haze.glsl.
+void set_haze(unsigned program);
 
 }  // namespace lm

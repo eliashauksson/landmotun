@@ -563,7 +563,7 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (!picture) {
         return "the picture cannot be read";
     }
-    // Only the plane's wing tips and fin are so red.
+    // Only the plane's paint is so red.
     ImVec2 low(static_cast<float>(picture->w), static_cast<float>(picture->h));
     ImVec2 high(0.0f, 0.0f);
     for (int y = 0; y < picture->h; ++y) {
@@ -580,13 +580,13 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (high.x == 0.0f) {
         return "the plane is not drawn";
     }
-    // 11 m wide in the middle, 52 m ahead and 7.3 m below the line of sight, whose half picture
-    // is 21.5 m high there.
+    // 11 m wide in the middle, 30 m ahead and 4.2 m below the line of sight, whose half picture
+    // is 12.4 m high there.
     const float half = 0.5f * static_cast<float>(picture->h);
     const float wide = (high.x - low.x) / half;
     const float middle = (0.5f * (high.x + low.x) - 0.5f * static_cast<float>(picture->w)) / half;
     const float below = 0.5f * (high.y + low.y) / half - 1.0f;
-    return std::abs(wide - 0.511f) < 0.02f && std::abs(middle) < 0.01f &&
+    return std::abs(wide - 0.885f) < 0.02f && std::abs(middle) < 0.01f &&
                    std::abs(below - 0.34f) < 0.1f
                ? std::nullopt
                : std::optional<std::string>("the plane is " + num(wide) + " wide, " +

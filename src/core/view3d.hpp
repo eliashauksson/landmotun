@@ -364,8 +364,8 @@ double value_change(const std::array<double, 4>& corners, vec2 within, vec2 acro
 // Heights and distances are the drawn ones, so with a vertical exaggeration
 // other than 1 the haze is that of the stretched scene. The heights are counted
 // from the drawn sea: the caller takes sea_m times the exaggeration off both, so a
-// view over the sea has the same haze at every level. shaders/terrain.frag
-// repeats haze_amount, and takes the sea's level off itself.
+// view over the sea has the same haze at every level. shaders/haze.glsl
+// repeats haze_amount.
 inline constexpr double haze_distance_m = 40000.0;
 inline constexpr double haze_scale_height_m = 2000.0;
 

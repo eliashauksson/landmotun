@@ -14,6 +14,7 @@
 #include "flight_view.hpp"
 #include "frame_times.hpp"
 #include "io/config.hpp"
+#include "io/model_file.hpp"
 #include "io/settings_help.hpp"
 #include "look_panel.hpp"
 #include "message_box.hpp"
@@ -26,7 +27,7 @@
 #include "replace_world.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
-#include "render/plane_view.hpp"
+#include "render/model_view.hpp"
 #include "render/terrain_view.hpp"
 #include "run_controls.hpp"
 #include "shading_check.hpp"
@@ -218,7 +219,7 @@ void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
 // Draws the 2D map, or by way of scene the 3D view, in flight with the plane, and asks the worker
 // for the detail it needs.
 void draw_view(ControlsState& controls, const lm::MapRenderer& map,
-               lm::TerrainRenderer& terrain, lm::PlaneRenderer& plane, lm::SceneTarget& scene,
+               lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
                ViewState& views, lm::ViewportPx viewport) {
     if (views.mode == ViewMode::map_2d) {
         map.draw(views.flat, viewport, background_r, background_g, background_b);
@@ -234,8 +235,9 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
                                    views.detail ? &detail : nullptr, views.look,
                                    ahead ? &*ahead : nullptr);
         if (in_flight(views)) {
-            plane.draw(views.flight.plane, eye, viewport, views.exaggeration,
-                       map.sea_level_m());
+            const FlightView& flight = views.flight;
+            plane.draw(lm::plane_place(flight.plane, views.exaggeration, flight.propeller_rad),
+                       eye, viewport, views.exaggeration, map.sea_level_m());
         }
         scene.copy_to_window();
     }
@@ -245,7 +247,7 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
 // Draws the view and the built UI into the back buffer, taking a screenshot that
 // was asked for. scene is where the 3D view is drawn first.
 void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                lm::TerrainRenderer& terrain, lm::PlaneRenderer& plane, lm::SceneTarget& scene,
+                lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
                 ViewState& views, lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
@@ -263,7 +265,7 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, lm::PlaneRenderer& plane, lm::SceneTarget& scene,
+              lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
               Pictures& pictures, ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
     ViewDrags drags;
@@ -336,15 +338,16 @@ int run(const Options& options) {
     // Declared after the window, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     lm::TerrainRenderer terrain(LM_SHADER_DIR);
-    lm::PlaneRenderer plane(LM_SHADER_DIR);
+    const lm::Model plane_model = lm::read_model(LM_MODEL_DIR "/plane.model");
+    const lm::ModelRenderer plane(LM_SHADER_DIR, plane_model);
     lm::SceneTarget scene;
     Pictures pictures;
     upload_map(map, controls.map);
     if (options.check_shading) {
-        return check_shading(map, controls.map.elevation, terrain);
+        return check_shading(map, controls.map.elevation, terrain, plane_model);
     }
     if (options.frame_times) {
-        return frame_times(map, controls.map, controls.settings);
+        return frame_times(map, controls.map, controls.settings, plane);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {

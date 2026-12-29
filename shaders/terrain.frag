@@ -28,8 +28,9 @@
 // (ground_value, hard_share and value_change) and THE RIVER'S COLOUR in
 // src/core/colour_scales.hpp; change both together.
 //
-// Distant ground fades into the sky's horizon colour. The rule is haze_amount in
-// src/core/view3d.hpp; change both together.
+// Distant ground fades into the sky's horizon colour (haze.glsl).
+
+#include "haze.glsl"
 
 // Water values (src/core/view3d.hpp), below 0 on sea; read for the drainage area only, which
 // is not there without them. Texel (i, j) is cell (i, j): i east, j north.
@@ -56,9 +57,6 @@ uniform float u_ramp_low;             // metres: where the heights' colours star
 uniform float u_exaggeration;         // drawn height / true height
 uniform float u_inverse_land_height;  // 1 / (highest - u_ramp_low), or 0 if not above 0
 uniform vec3 u_eye;                   // as drawn, relative to the anchor
-uniform float u_haze_distance;        // metres, along level ground at sea level
-uniform float u_haze_scale_height;    // metres over which the air thins by 1/e
-uniform vec3 u_haze_colour;           // the sky's horizon colour
 
 in float v_elevation;  // true elevation of the ground, metres
 in float v_water_depth;  // water where above 0, metres
@@ -278,18 +276,6 @@ float lit(vec3 normal) {
     return u_ambient + (1.0 - u_ambient) * max(dot(normal, u_sun), 0.0);
 }
 
-// The share of the colour replaced by haze, between the eye and this fragment. The air thins
-// with the height over the drawn sea.
-float haze_amount() {
-    float low = min(u_eye.z, v_position.z) - u_sea_level * u_exaggeration;
-    float x = abs(u_eye.z - v_position.z) / u_haze_scale_height;
-    // (1 - exp(-x)) / x loses its precision in float near 0.
-    float mean = x > 1e-3 ? (1.0 - exp(-x)) / x : 1.0 - 0.5 * x;
-    float depth = distance(u_eye, v_position) / u_haze_distance *
-                  exp(-low / u_haze_scale_height) * mean;
-    return 1.0 - exp(-depth);
-}
-
 void main() {
     // Taken here: derivatives are undefined inside a branch that neighbouring
     // pixels may not share. x and y are true metres, whatever the exaggeration. Fine, the
@@ -361,5 +347,7 @@ void main() {
         light = 1.0 - light_share + light_share * light;
     }
     vec3 colour = mix(albedo * light, river_colour * lit(flat_normal), river.x);
-    out_colour = vec4(mix(colour, u_haze_colour, haze_amount()), 1.0);
+    float sea = u_sea_level * u_exaggeration;
+    float haze = haze_amount(distance(u_eye, v_position), u_eye.z - sea, v_position.z - sea);
+    out_colour = vec4(mix(colour, u_haze_colour, haze), 1.0);
 }

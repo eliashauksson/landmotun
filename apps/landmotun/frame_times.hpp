@@ -26,6 +26,7 @@
 
 #include "core/config.hpp"
 #include "render/map_view.hpp"
+#include "render/model_view.hpp"
 #include "session/map_data.hpp"
 
 // The middle one of these, at least one; sorts them.
@@ -34,4 +35,4 @@ double median(std::vector<double>& values);
 // map and data are the same map, made from settings. Prints a table, one line a camera,
 // then the others, and returns the exit status, 0.
 int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
-                const lm::Config& settings);
+                const lm::Config& settings, const lm::ModelRenderer& plane_model);

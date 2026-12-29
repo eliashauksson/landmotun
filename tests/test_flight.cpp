@@ -558,9 +558,9 @@ TEST_CASE("the eye flies behind the plane and looks where it is drawn to fly") {
             const lm::FreeCamera camera = lm::chase_camera(flight, exaggeration);
             // Where the plane is drawn.
             const OnScreen plane = on_screen(camera, {3000.0, -2000.0, 450.0 * exaggeration});
-            CHECK_THAT(plane.w, WithinAbs(52.0, 1e-9));
+            CHECK_THAT(plane.w, WithinAbs(30.0, 1e-9));
             CHECK_THAT(plane.x, WithinAbs(0.0, 1e-9));
-            CHECK_THAT(plane.y, WithinAbs(-7.3 / 52.0 / std::tan(22.5 * degree), 1e-9));  // -0.339
+            CHECK_THAT(plane.y, WithinAbs(-4.2 / 30.0 / std::tan(22.5 * degree), 1e-9));  // -0.338
             // A second later the plane is further along the line of sight.
             const lm::vec3 way{std::sin(130.0 * degree) * std::cos(climb * degree),
                                std::cos(130.0 * degree) * std::cos(climb * degree),

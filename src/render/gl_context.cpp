@@ -54,21 +54,22 @@ void GLAD_API_PTR debug_callback(GLenum source, GLenum type, GLuint id, GLenum s
                  source_name(source), type_name(type), id, message);
 }
 
-// Gives framebuffer new storage of this size: RGBA8 in renderbuffers[0] and, if
+// Gives framebuffer new storage of this size and so many samples a pixel, 0 for none: RGBA8 in renderbuffers[0] and, if
 // asked, a float depth buffer in renderbuffers[1]. The names must exist. what
 // begins the message of the std::runtime_error thrown if that fails.
 void attach_buffers(GLuint framebuffer, const GLuint (&renderbuffers)[2], int width_px,
-                    int height_px, bool with_depth, const char* what) {
+                    int height_px, bool with_depth, int samples, const char* what) {
     GLint limit = 0;
     glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
     if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
         throw std::runtime_error(std::string(what) + ": no offscreen buffer can have this size");
     }
-    glNamedRenderbufferStorage(renderbuffers[0], GL_RGBA8, width_px, height_px);
+    glNamedRenderbufferStorageMultisample(renderbuffers[0], samples, GL_RGBA8, width_px, height_px);
     glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
                                    renderbuffers[0]);
     if (with_depth) {
-        glNamedRenderbufferStorage(renderbuffers[1], GL_DEPTH_COMPONENT32F, width_px, height_px);
+        glNamedRenderbufferStorageMultisample(renderbuffers[1], samples, GL_DEPTH_COMPONENT32F,
+                                              width_px, height_px);
         glNamedFramebufferRenderbuffer(framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
                                        renderbuffers[1]);
     }
@@ -136,6 +137,11 @@ void end_reversed_depth() {
     glDepthFunc(GL_LESS);
 }
 
+void clear_reversed_depth() {
+    const float infinitely_far = 0.0f;
+    glClearBufferfv(GL_DEPTH, 0, &infinitely_far);
+}
+
 void clear_gl_errors() {
     while (glGetError() != GL_NO_ERROR) {
     }
@@ -171,7 +177,7 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
         }
     } buffers;
     attach_buffers(buffers.framebuffer, buffers.renderbuffers, width_px, height_px, with_depth,
-                   "draw_offscreen");
+                   0, "draw_offscreen");
     const std::size_t pixels =
         static_cast<std::size_t>(width_px) * static_cast<std::size_t>(height_px);
     OffscreenImage image{std::vector<std::uint8_t>(3 * pixels),
@@ -201,7 +207,7 @@ void SceneTarget::bind(ViewportPx size) {
     if (size_.width == 0 || size.width != size_.width || size.height != size_.height) {
         size_ = {};  // until it has worked, so that a failure is tried again
         attach_buffers(framebuffer_, renderbuffers_, size.width, size.height, true,
-                       "SceneTarget");
+                       samples, "SceneTarget");
         size_ = size;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);

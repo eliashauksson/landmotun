@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 
 namespace lm {
 namespace {
@@ -337,6 +338,17 @@ CameraBasis drawn_attitude(const Flight& flight, double exaggeration) {
     return {.forward = std::cos(s) * raised + std::sin(s) * right,
             .right = std::cos(s) * right - std::sin(s) * raised,
             .up = std::cos(a) * up - std::sin(a) * way};
+}
+
+ModelPlace plane_place(const Flight& flight, double exaggeration, double propeller_rad) {
+    return {.at = {flight.at.x, flight.at.y, exaggeration * flight.at.z},
+            .axes = drawn_attitude(flight, exaggeration),
+            .turned_rad = propeller_rad};
+}
+
+double propeller_after(double propeller_rad, double motor, double seconds) {
+    constexpr double turn = 2.0 * std::numbers::pi;
+    return std::fmod(propeller_rad + turn * propeller_turns_per_s * motor * seconds, turn);
 }
 
 FreeCamera chase_camera(const Flight& flight, double exaggeration) {

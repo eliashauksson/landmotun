@@ -97,6 +97,7 @@
 #include <optional>
 
 #include "core/math.hpp"
+#include "core/model.hpp"
 #include "core/view2d.hpp"
 #include "core/view3d.hpp"
 
@@ -128,12 +129,16 @@ inline constexpr double motor_at_start = 0.75;
 inline constexpr double motor_per_s = 0.25;  // the up and down arrows
 inline constexpr double start_over_ground_m = 300.0;
 // The eye, in the drawn scene: this far behind the plane, and this far above its line of sight.
-inline constexpr double eye_behind_m = 52.0;
-inline constexpr double eye_over_line_m = 7.3;
+inline constexpr double eye_behind_m = 30.0;
+inline constexpr double eye_over_line_m = 4.2;
 inline constexpr double eye_time_s = 0.10;
 inline constexpr double eye_turn_rad_s = 90.0 * radians_per_degree;
 inline constexpr double eye_roll_time_s = 0.2;
 inline constexpr double eye_roll_rad_s = 4.0;
+
+// The propeller at full motor, 0 turns without. A real one turns some 40 times a second, which
+// in pictures 60 times a second would seem to stand or to run backwards.
+inline constexpr double propeller_turns_per_s = 9.0;
 
 // ---- the plane --------------------------------------------------------------------------
 
@@ -219,6 +224,12 @@ bool fly(Flight& flight, HeldKeys keys, double seconds, const TrueGround& ground
 
 // The plane's own axes AS DRAWN: forward is the nose.
 CameraBasis drawn_attitude(const Flight& flight, double exaggeration);
+
+// Where its model is drawn (AS DRAWN, core/model.hpp), with the propeller turned so far.
+ModelPlace plane_place(const Flight& flight, double exaggeration, double propeller_rad);
+
+// The propeller's angle, from 0 to 2 pi, this many seconds later with this motor, 0 to 1.
+double propeller_after(double propeller_rad, double motor, double seconds);
 
 // The eye behind the plane (THE EYE IN FLIGHT, AS DRAWN).
 FreeCamera chase_camera(const Flight& flight, double exaggeration);
