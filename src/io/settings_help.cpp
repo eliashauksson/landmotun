@@ -66,23 +66,24 @@ constexpr std::array table = {
                 "to move. In both views the wheel zooms towards the mouse.",
                 "V"},
     SettingHelp{"view", "fly", "", control, looking, "",
-                "Click the land to choose where to start flying in a small plane. If the world "
-                "is playing, it pauses and stays paused after the flight.",
-                "You see the small plane from behind as you fly over land. Steer with keys only. "
-                "The mouse does nothing. Tap for small changes. Press longer for bigger ones. A "
-                "rolls left, D right. Hold for a full roll. The view tilts too. You keep turning "
-                "the way you tilt until you roll back. W lowers the nose, S raises it. With "
-                "speed, hold S to loop, or W to loop downwards. Q swings the nose left, E right. Let go to centre it. Up "
-                "arrow adds motor power, down cuts it back. Nose, tilt, climb and power stay as "
-                "set. Tilt past about 60° or fly too slowly and the nose drops. Dive to gain "
-                "speed. Climb to slow down. Pull too hard with S when slow and you stall and "
-                "drop. Let go of S to fly again. Esc ends the flight.",
+                "Choose a plane, then click the land to start there. If the world is playing, "
+                "it pauses and stays paused after the flight.",
+                "Fly by keys only. The mouse does nothing. Tap for small changes, hold for "
+                "bigger ones. A rolls left, D right. The view tilts too. You turn until you "
+                "roll back. W lowers the nose as hard as S raises it. With speed, hold S to "
+                "loop or W to loop downwards. Q swings the nose left, E right. Release to "
+                "centre it. Up arrow adds power, down reduces it. Nose, tilt, climb and power "
+                "stay set. With no key held, you hold height to about 60° of tilt in the small "
+                "plane, 80° in the jet. Beyond that or too slow, the nose drops. Dive to "
+                "speed up, climb to slow down. When slow in the small plane, hold S too long "
+                "and you stall and drop. Release S to recover. Esc ends the flight.",
                 "F"},
     SettingHelp{"view", "planes", "", control, looking, "small plane or jet",
-                "The plane for the next flight. The jet starts at 900 km/h, four times as fast as "
-                "the small plane.",
-                "Choose before you click the land, by a click on its picture. The keys are the same in both. The jet turns "
-                "wider, so begin a turn or a climb early. It does not stall.",
+                "The jet starts at 900 km/h, about four times as fast as the small plane at "
+                "220 km/h.",
+                "Fly or F shows two cards beside Fly. Click one. Both use the same keys. S "
+                "can't stall the jet. It turns wide at a gentle tilt. For a quick turn, tilt "
+                "steeply and hold S.",
                 "1 and 2"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",
@@ -544,7 +545,7 @@ constexpr std::array keys = {
     KeyHelp{"N", "turn the 3D view north"},
     KeyHelp{"Home", "show the whole map"},
     KeyHelp{"F", "fly: click the land to start"},
-    KeyHelp{"1 and 2", "before a flight: small plane or jet"},
+    KeyHelp{"1 and 2", "before a flight: 1 small plane, 2 jet"},
     KeyHelp{"Ctrl+S", "save the world"},
     KeyHelp{"F12", "save a picture without the controls"},
     KeyHelp{"F1", "open or close the help"},

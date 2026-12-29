@@ -70,6 +70,9 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
   - The table of the trial above has the numbers of before.
 - The interface text is Claude's until Codex writes it at the finish.
 
+- **The finish** (2026-12-29). The `reviewer` and Codex found eleven things that held up. Fixed: the line "stalled: let go of S" could show in the jet for a moment; `F` and `2` in one slow frame started the plane chosen before; the checks didn't see which plane is drawn, where the jet is after a crash, or whether "Fly" keeps the choice; a row "jet, W loop" in `--frame-times`; texts and comments. The texts are Codex's, put in with one correction ("S can't stall the jet" instead of "never stalls") and "no key held" for "keys up".
+- **Frame times** (`docs/plans/s49e-results/`, 95 % of the frames, measured before S64a was merged in): at 1024² 28.7 ms in level flight (limit 33), 22.8 and 35.3 in the loops (42). At 4096² two runs gave 38.6 and 42.7 level, 39.0 and 44.8 in the loop, 41.8 and 50.4 in the reverse loop, so "Done when" isn't met there. No tile was coarser than wanted.
+
 ## Hand-over
 
 **The user flew round 4 on 2026-12-29: "Yes flying is good now."** The look of both planes is "ok for now". What is left is the finish, once S49f is final and the laptop free.

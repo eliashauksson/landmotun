@@ -768,17 +768,40 @@ Smoke::Verdict Smoke::check_fly_jet() {
             if (flight.phase != FlightPhase::crashed) {
                 return wait("the crash");
             }
+            kept_flight_ = flight.plane;
             return go_on(3, "the message");
         case 3:
             if (flight.phase != FlightPhase::flying) {
                 return wait("the jet to be in the air again");
             }
-            if (const auto problem = not_at_start(heading_deg_of(flight.plane))) {
+            if (flight.plane.at.x != kept_flight_.at.x || flight.plane.at.y != kept_flight_.at.y) {
+                return fail("the jet is not above the place of the crash");
+            }
+            if (const auto problem = not_at_start(heading_deg_of(kept_flight_))) {
                 return fail(*problem);
             }
             end_flight(chosen(lm::jet_plane, "the choice did not outlive the flight"));
-            return go_on(4, "Esc");
+            click_control("view/fly", chosen(lm::jet_plane, "Fly forgot the choice"));
+            click_control("view/fly", expect([this] { return !before_flight(views()); },
+                                             "Fly did not give the start up"));
+            // F and 2 in one frame.
+            queue_frame([this]() -> std::optional<std::string> {
+                views().flight.chosen = &lm::small_plane;
+                Step fly = key_step(SDLK_F, SDL_SCANCODE_F, true, SDL_KMOD_NONE);
+                Step two = typed_step('2', {});
+                SDL_PushEvent(&fly.event);
+                SDL_PushEvent(&two.event);
+                return std::nullopt;
+            });
+            queue_frames(1);
+            queue_frame(expect([this] {
+                return before_flight(views()) && views().flight.chosen == &lm::jet_plane;
+            }, "2 in the frame of F did not choose the jet"));
+            queue(key_step(SDLK_F, SDL_SCANCODE_F, false, SDL_KMOD_NONE));
+            queue(key_step(SDLK_2, SDL_SCANCODE_2, false, SDL_KMOD_NONE));
+            return go_on(4, "Esc and the choice");
         default:
+            give_up_start(controls(), views());
             flight.chosen = &lm::small_plane;
             return pass("1500 m up at 900 km/h, and again after a crash");
     }

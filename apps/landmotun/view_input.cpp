@@ -281,6 +281,10 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
         state.hidden = !state.hidden;
         give_up_start(state, views);
     }
+    // Before what was typed: a 1 or 2 of the same frame chooses the plane.
+    if (!state.hidden && pressed_outside_text(ImGuiKey_F)) {
+        toggle_flight_choice(state, views);
+    }
     handle_typed(state, views, typed);
     if (pressed_outside_text(ImGuiKey_V)) {
         switch_view(views,
@@ -292,9 +296,6 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     }
     if (pressed_outside_text(ImGuiKey_Home)) {
         whole_map(views, state.map, map, viewport);
-    }
-    if (!state.hidden && pressed_outside_text(ImGuiKey_F)) {
-        toggle_flight_choice(state, views);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
         state.show_numbers = !state.show_numbers;

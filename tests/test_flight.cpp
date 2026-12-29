@@ -225,15 +225,15 @@ TEST_CASE("with W held a plane flies a reverse loop, which fits between its star
     }
 }
 
-TEST_CASE("the jet never stalls, however long and slowly it is pulled") {
+TEST_CASE("S does not stall the jet, however long and slowly it is pulled") {
     for (const double speed : {40.0, 90.0, 250.0}) {
         for (const double roll_s : {0.0, 0.3}) {
             CAPTURE(speed, roll_s);
             lm::Flight flight = flying(speed, 0.5, 0.0, {}, 0.0, lm::jet_plane);
             hold(flight, {.right = true}, roll_s);
-            const double stalled_s =
-                hold(flight, {.up = true}, 20.0, [&] { return lm::stalled(flight); });
-            CHECK(stalled_s == 20.0);
+            bool stalled = false;
+            hold(flight, {.up = true}, 20.0, [&] { return stalled = lm::stalled(flight); });
+            CHECK_FALSE(stalled);
         }
     }
     // Falling over at the top of a climb takes it past the stall for a moment, but not by S.
