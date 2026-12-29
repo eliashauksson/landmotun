@@ -1,0 +1,74 @@
+-- stall on
+  motor 0% from 32: S 2.5 s: height   -1 speed 28 climb   -4 angle 23 load 0.8
+  motor 0% from 32: S 5.0 s: height  -12 speed 29 climb  -15 angle 23 load 0.8
+  motor 0% from 32: S 7.5 s: height  -34 speed 32 climb  -18 angle 23 load 1.0
+  motor 0% from 32: S 10.0 s: height  -58 speed 33 climb  -15 angle 23 load 1.1
+    let go 5 s: height  -43 speed 41 climb  -14
+    35 m/s again after 1.3 s
+  motor 0% from 40: S 2.5 s: height  +13 speed 31 climb   12 angle 23 load 0.9
+  motor 0% from 40: S 5.0 s: height  +21 speed 24 climb   -2 angle 23 load 0.6
+  motor 0% from 40: S 7.5 s: height   +7 speed 27 climb  -22 angle 23 load 0.7
+  motor 0% from 40: S 10.0 s: height  -24 speed 33 climb  -24 angle 23 load 1.1
+    let go 5 s: height  -77 speed 48 climb  -23
+    35 m/s again after 0.8 s
+  motor 40% from 32: S 2.5 s: height   +2 speed 30 climb    1 angle 23 load 0.9
+  motor 40% from 32: S 5.0 s: height   +0 speed 29 climb   -4 angle 23 load 0.8
+  motor 40% from 32: S 7.5 s: height   -9 speed 30 climb   -8 angle 23 load 0.9
+  motor 40% from 32: S 10.0 s: height  -20 speed 32 climb   -8 angle 23 load 1.0
+    let go 5 s: height  -21 speed 39 climb   -7
+    35 m/s again after 2.2 s
+  motor 40% from 40: S 2.5 s: height  +16 speed 32 climb   16 angle 23 load 1.0
+  motor 40% from 40: S 5.0 s: height  +34 speed 25 climb    9 angle 23 load 0.6
+  motor 40% from 40: S 7.5 s: height  +32 speed 25 climb  -12 angle 23 load 0.6
+  motor 40% from 40: S 10.0 s: height  +12 speed 31 climb  -18 angle 23 load 1.0
+    let go 5 s: height  -59 speed 47 climb  -18
+    35 m/s again after 1.2 s
+  motor 100% from 32: S 2.5 s: height   +6 speed 32 climb    8 angle 23 load 1.0
+  motor 100% from 32: S 5.0 s: height  +20 speed 30 climb   12 angle 23 load 0.9
+  motor 100% from 32: S 7.5 s: height  +34 speed 28 climb    9 angle 23 load 0.8
+  motor 100% from 32: S 10.0 s: height  +42 speed 28 climb    3 angle 23 load 0.8
+    let go 5 s: height  +10 speed 35 climb    4
+    35 m/s again after 4.8 s
+  motor 100% from 40: S 2.5 s: height  +20 speed 35 climb   22 angle 23 load 1.2
+  motor 100% from 40: S 5.0 s: height  +53 speed 26 climb   27 angle 23 load 0.7
+  motor 100% from 40: S 7.5 s: height  +73 speed 22 climb    9 angle 23 load 0.5
+  motor 100% from 40: S 10.0 s: height  +70 speed 27 climb  -11 angle 23 load 0.7
+    let go 5 s: height  -31 speed 44 climb  -10
+    35 m/s again after 2.2 s
+-- stall off
+  motor 0% from 32: S 2.5 s: height   +3 speed 28 climb    5 angle 14 load 1.0
+  motor 0% from 32: S 5.0 s: height   +7 speed 25 climb   -0 angle 14 load 0.8
+  motor 0% from 32: S 7.5 s: height   +0 speed 26 climb  -12 angle 14 load 0.8
+  motor 0% from 32: S 10.0 s: height  -16 speed 29 climb  -13 angle 14 load 1.1
+    let go 5 s: height  -34 speed 35 climb  -12
+    35 m/s again after 4.8 s
+  motor 0% from 40: S 2.5 s: height  +18 speed 31 climb   24 angle 14 load 1.3
+  motor 0% from 40: S 5.0 s: height  +44 speed 19 climb   16 angle 14 load 0.5
+  motor 0% from 40: S 7.5 s: height  +39 speed 20 climb  -26 angle 14 load 0.5
+  motor 0% from 40: S 10.0 s: height   +7 speed 31 climb  -27 angle 14 load 1.2
+    let go 5 s: height  -89 speed 49 climb  -27
+    35 m/s again after 1.2 s
+  motor 40% from 32: S 2.5 s: height   +6 speed 30 climb   10 angle 14 load 1.2
+  motor 40% from 32: S 5.0 s: height  +21 speed 25 climb   13 angle 14 load 0.8
+  motor 40% from 32: S 7.5 s: height  +28 speed 23 climb   -1 angle 14 load 0.7
+  motor 40% from 32: S 10.0 s: height  +20 speed 27 climb  -10 angle 14 load 1.0
+    let go 5 s: height  -26 speed 37 climb   -9
+    35 m/s again after 4.1 s
+  motor 40% from 40: S 2.5 s: height  +21 speed 33 climb   28 angle 14 load 1.4
+  motor 40% from 40: S 5.0 s: height  +57 speed 20 climb   33 angle 14 load 0.5
+  motor 40% from 40: S 7.5 s: height  +66 speed 17 climb  -15 angle 14 load 0.4
+  motor 40% from 40: S 10.0 s: height  +40 speed 29 climb  -28 angle 14 load 1.1
+    let go 5 s: height  -95 speed 53 climb  -28
+    35 m/s again after 1.2 s
+  motor 100% from 32: S 2.5 s: height  +10 speed 33 climb   18 angle 14 load 1.4
+  motor 100% from 32: S 5.0 s: height  +43 speed 26 climb   34 angle 14 load 0.9
+  motor 100% from 32: S 7.5 s: height  +73 speed 19 climb   24 angle 14 load 0.5
+  motor 100% from 32: S 10.0 s: height  +78 speed 22 climb   -8 angle 14 load 0.6
+    let go 5 s: height  -33 speed 42 climb  -12
+    35 m/s again after 3.2 s
+  motor 100% from 40: S 2.5 s: height  +25 speed 35 climb   34 angle 14 load 1.6
+  motor 100% from 40: S 5.0 s: height  +77 speed 22 climb   57 angle 14 load 0.6
+  motor 100% from 40: S 7.5 s: height +107 speed  9 climb   26 angle 14 load 0.1
+  motor 100% from 40: S 10.0 s: height  +92 speed 23 climb  -40 angle 14 load 0.7
+    let go 5 s: height -136 speed 62 climb  -39
+    35 m/s again after 1.4 s

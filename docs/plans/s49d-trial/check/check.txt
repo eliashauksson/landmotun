@@ -1,0 +1,58 @@
+
+-- horizon tilts, stall on
+no key 60 s: height +0.0 speed 61.0 bank -0.00 climb 0.00
+D 0.5 s: bank 37.4, 40 s later 37.4, height -0.2, speed 59.4
+A 0.5 s: bank -37.4, 40 s later -37.4, height -0.2, speed 59.4
+S 1 s: climb 17.9, 1 s later 20.8, 6 s later 17.7, speed 45.7
+loop from 50: NOT ROUND 30.0 s, top 119, slowest 12, load 3.3, picture turns up to 70, its up 70 deg/s
+loop from 61: round 13.3 s, top 165, slowest 17, load 3.7, picture turns up to 91, its up 91 deg/s
+loop from 68: round 13.0 s, top 184, slowest 25, load 3.8, picture turns up to 78, its up 78 deg/s
+loop from 85: round 12.9 s, top 243, slowest 37, load 3.8, picture turns up to 74, its up 74 deg/s
+roll: 4.8 s, height -39, climb -13, picture turns up to 25, its up 81 deg/s; 5 s later bank 9 climb -13 speed 75
+motor off, S 25 s: angle 23, slowest 1; 10 s without keys: height -186 speed 61 climb -24
+rudder 2 s: nose 14 beside the path; after 3 s 0.0, bank -0.0, heading 5
+60 random pilots: load -1.6 to 3.8, speed 1 to 183, picture turns up to 180, its up 180 deg/s, finite 1
+
+-- horizon tilts, stall off
+no key 60 s: height +0.0 speed 61.0 bank -0.00 climb 0.00
+D 0.5 s: bank 37.4, 40 s later 37.4, height -0.2, speed 59.4
+A 0.5 s: bank -37.4, 40 s later -37.4, height -0.2, speed 59.4
+S 1 s: climb 17.9, 1 s later 20.8, 6 s later 17.7, speed 45.7
+loop from 50: round 12.7 s, top 135, slowest 12, load 3.5, picture turns up to 115, its up 115 deg/s
+loop from 61: round 11.8 s, top 155, slowest 25, load 3.6, picture turns up to 84, its up 84 deg/s
+loop from 68: round 11.8 s, top 175, slowest 31, load 3.7, picture turns up to 84, its up 84 deg/s
+loop from 85: round 12.2 s, top 238, slowest 40, load 3.7, picture turns up to 88, its up 88 deg/s
+roll: 4.8 s, height -39, climb -13, picture turns up to 25, its up 81 deg/s; 5 s later bank 9 climb -13 speed 75
+motor off, S 25 s: angle 14, slowest 8; 10 s without keys: height -123 speed 55 climb -16
+rudder 2 s: nose 14 beside the path; after 3 s 0.0, bank -0.0, heading 5
+60 random pilots: load -1.6 to 3.8, speed 11 to 183, picture turns up to 121, its up 121 deg/s, finite 1
+
+-- horizon level, stall on
+no key 60 s: height +0.0 speed 61.0 bank -0.00 climb 0.00
+D 0.5 s: bank 37.4, 40 s later 37.4, height -0.2, speed 59.4
+A 0.5 s: bank -37.4, 40 s later -37.4, height -0.2, speed 59.4
+S 1 s: climb 17.9, 1 s later 20.8, 6 s later 17.7, speed 45.7
+loop from 50: NOT ROUND 30.0 s, top 119, slowest 12, load 3.3, picture turns up to 70, its up 70 deg/s
+loop from 61: round 13.3 s, top 165, slowest 17, load 3.7, picture turns up to 91, its up 119 deg/s
+loop from 68: round 13.0 s, top 184, slowest 25, load 3.8, picture turns up to 78, its up 112 deg/s
+loop from 85: round 12.9 s, top 243, slowest 37, load 3.8, picture turns up to 74, its up 111 deg/s
+roll: 4.8 s, height -39, climb -13, picture turns up to 25, its up 20 deg/s; 5 s later bank 9 climb -13 speed 75
+motor off, S 25 s: angle 23, slowest 1; 10 s without keys: height -186 speed 61 climb -24
+rudder 2 s: nose 14 beside the path; after 3 s 0.0, bank -0.0, heading 5
+60 random pilots: load -1.6 to 3.8, speed 1 to 183, picture turns up to 180, its up 127 deg/s, finite 1
+
+-- horizon level, stall off
+no key 60 s: height +0.0 speed 61.0 bank -0.00 climb 0.00
+D 0.5 s: bank 37.4, 40 s later 37.4, height -0.2, speed 59.4
+A 0.5 s: bank -37.4, 40 s later -37.4, height -0.2, speed 59.4
+S 1 s: climb 17.9, 1 s later 20.8, 6 s later 17.7, speed 45.7
+loop from 50: round 12.7 s, top 135, slowest 12, load 3.5, picture turns up to 115, its up 115 deg/s
+loop from 61: round 11.8 s, top 155, slowest 25, load 3.6, picture turns up to 84, its up 115 deg/s
+loop from 68: round 11.8 s, top 175, slowest 31, load 3.7, picture turns up to 84, its up 114 deg/s
+loop from 85: round 12.2 s, top 238, slowest 40, load 3.7, picture turns up to 88, its up 112 deg/s
+roll: 4.8 s, height -39, climb -13, picture turns up to 25, its up 20 deg/s; 5 s later bank 9 climb -13 speed 75
+motor off, S 25 s: angle 14, slowest 8; 10 s without keys: height -123 speed 55 climb -16
+rudder 2 s: nose 14 beside the path; after 3 s 0.0, bank -0.0, heading 5
+60 random pilots: load -1.6 to 3.8, speed 11 to 183, picture turns up to 121, its up 123 deg/s, finite 1
+
+loop and roll, 40 s: 30 and 144 frames a second end 0.00 and 10.91 m from 60

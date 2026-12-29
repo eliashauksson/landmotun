@@ -10,11 +10,14 @@
 // ground between them, whose tiles are made anew for it. Then what those tiles cost: the time
 // of a frame's, and how turning and the wheel keep up.
 //
-// "In flight": the same for the free camera on four movements of 10 s, in the scenic look with
-// the app's own number of tiles a frame: how long each frame takes, and how much of it is drawn
-// coarser than wanted. The camera goes over the land by itself, 100 m (drawn) over the highest
-// ground of the next 600 m of its way, and moves on by 1/30 s a frame, however long the frame
-// took. Not in it: the rules of flight (core/flight.hpp) and the plane.
+// "In flight": the same for the free camera, in the scenic look with the app's own number of tiles
+// a frame, those of the reserve for the eye 1.5 s later included (lm::reserve_ahead_s): how long
+// each frame takes, and how much of it is drawn coarser than wanted. It moves on by 1/30 s a
+// frame, however long the frame took. On four movements of 10 s it goes over the land by itself,
+// 100 m (drawn) over the highest ground of the next 600 m of its way. On two flights of 14 s it is
+// behind a plane that flies by the rules of core/flight.hpp as if there were no ground: "loop", S
+// held from 300 m above the ground, and "roll, pull", D and then S from 700 m. Not in it: the
+// drawing of the plane.
 //
 // Last, how fast the map plays (run_times.hpp).
 #pragma once

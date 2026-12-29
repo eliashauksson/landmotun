@@ -163,8 +163,8 @@ TEST_CASE("a free camera in an orbit camera's place sees the same") {
     for (int k = 0; k < 200; ++k) {
         const lm::OrbitCamera orbit = random_camera(random);
         const lm::FreeCamera free{.eye = lm::eye_position(orbit),
-                                  .heading_deg = orbit.azimuth_deg,
-                                  .pitch_deg = -orbit.elevation_deg};
+                                  .axes = lm::level_axes(orbit.azimuth_deg,
+                                                         -orbit.elevation_deg)};
         const lm::vec3 anchor{orbit.target.x, orbit.target.y, 0.0};
         const lm::mat4 expected = lm::view_projection(orbit, 1.6, anchor);
         const lm::mat4 actual = lm::view_projection(free, 1.6, anchor);
@@ -185,7 +185,7 @@ TEST_CASE("a free camera in an orbit camera's place sees the same") {
 TEST_CASE("a free camera shows what is ahead, to the right and above") {
     const lm::vec3 eye{3000.0, 500.0, 300.0};
     const auto check = [&eye](double heading_deg, lm::vec3 point) {
-        const lm::FreeCamera camera{.eye = eye, .heading_deg = heading_deg, .pitch_deg = 0.0};
+        const lm::FreeCamera camera{.eye = eye, .axes = lm::level_axes(heading_deg, 0.0)};
         const Ndc at = project(lm::view_projection(camera, 1.6, {}), eye + point);
         CHECK_THAT(at.x, WithinAbs(0.3018, 5e-5));
         CHECK_THAT(at.y, WithinAbs(0.2414, 5e-5));
@@ -200,9 +200,10 @@ TEST_CASE("a free camera's axes are unit vectors at right angles") {
         for (int pitch = -90; pitch <= 90; pitch += 5) {
             CAPTURE(heading, pitch);
             const lm::CameraBasis axes =
-                lm::EyeView(lm::FreeCamera{.eye = {},
-                                           .heading_deg = static_cast<double>(heading),
-                                           .pitch_deg = static_cast<double>(pitch)})
+                lm::EyeView(lm::FreeCamera{
+                                .eye = {},
+                                .axes = lm::level_axes(static_cast<double>(heading),
+                                                       static_cast<double>(pitch))})
                     .basis;
             CHECK_THAT(lm::length(axes.forward), WithinAbs(1.0, 1e-12));
             CHECK_THAT(lm::length(axes.right), WithinAbs(1.0, 1e-12));

@@ -1,0 +1,16 @@
+
+== 2b wing, by angles
+no key 60 s:      speed 59.8, height +16, bank -0.0, climb 0.5
+D 0.5 s, then 40 s: bank 27, 37, at the end 37; turned 275 deg, height -4, speed 59.4, climb 0.3
+loop from 50 m/s: NOT ROUND 40.0 s, top +133 m, end +133 m, slowest 12, most load 3.4 g, most alpha 23, bank at end -0, end speed 29
+loop from 55 m/s: round in 13.3 s, top +145 m, end -6 m, slowest 6, most load 3.4 g, most alpha 23, bank at end -0, end speed 50
+loop from 61 m/s: round in 12.8 s, top +163 m, end -4 m, slowest 16, most load 3.8 g, most alpha 23, bank at end -0, end speed 55
+loop from 68 m/s: round in 12.6 s, top +183 m, end +9 m, slowest 24, most load 3.8 g, most alpha 23, bank at end -0, end speed 58
+loop from 75 m/s: round in 12.4 s, top +205 m, end +26 m, slowest 30, most load 3.9 g, most alpha 23, bank at end -0, end speed 60
+loop from 85 m/s: round in 12.6 s, top +242 m, end +58 m, slowest 36, most load 3.9 g, most alpha 23, bank at end -0, end speed 63
+roll, D held:     4.8 s, height -39 m, climb -14, heading 11, bank 0
+   5 s later:     bank 9, climb -13, speed 75, height -122
+motor off, S held 25 s: slowest 2 m/s, most alpha 23, then bank -0, yaw 0 deg/s; 10 s without keys: height -137, speed 54, bank -0, climb -17
+rudder 2 s:       slip -12 deg, bank 0; 3 s later slip -0.0, bank -0, heading 4
+pilot by keys, 120 s: off by bank 6.5, climb 2.1 deg (rms), 185 presses a minute, height -508
+60 random pilots, 60 s: stalled over 4 s 2, not finite 0, load -1.6 to 3.9 g, speed 3 to 184, nose at most 168 deg/s
