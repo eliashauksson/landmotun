@@ -62,7 +62,7 @@ Placing rocks and trees, many copies of one model, simpler versions for far away
 - **The rock** (`s49f-trial/rock.py`) went from script to picture in the app in two rounds, with no change to C++ but the throwaway line that placed it. It isn't kept.
 - `out/` holds nothing that a script can't make again. The pictures of `s49f-trial/built.jpg` came from a throwaway change to `main.cpp`, as in `app-trial.patch`, with four samples.
 
-Each rule was broken once to see its check fail: the light, the haze's lengths and colour, the sea's level, the normals and the turn in the shaders; the place, the bank, the turn and its axis, the propeller's pace and the eye's distance in C++; every refusal of the reader; an old hash, a triangle facing inwards and a corner moved in the plane's file. The propeller's two lines in `--smoke` were not.
+Each rule was broken once to see its check fail: the light, the haze's lengths and colour, the sea's level, the normals and the turn in the shaders; the place, the bank, the turn and its axis, the propeller's pace and the eye's distance in C++; every refusal of the reader; an old hash, a triangle facing inwards and a corner moved in the plane's file. The propeller's two lines in `--smoke` too.
 
 ## Hand-over
 
