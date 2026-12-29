@@ -13,7 +13,7 @@ Newest first. Read the entries of the area you change. Moved out of `STATUS.md` 
 - The keys alone fly the plane, and without a key bank, climb and motor stay as they are. After a crash it goes on 300 m above the place, and the edge of the map doesn't stop it (all the user, 2026-12-26).
 - A run is paused by the start and held until the end (`RunState::held`), so no new picture moves the ground in flight. What plays a world in flight has to change that first.
 - `--frame-times` has a table "in flight", and `--check-shading` sees the finer ground from the free camera too.
-- Better flight mechanics, with loops, are a step of their own (S49d, `IMPLEMENTATION.md`, drafted), and its place in the order is open.
+- S49d gave the plane pitch, roll and a rudder, loops, stalls and a horizon that tilts (`docs/plans/s49d-plan.md`; only the flight, its camera and the reserve of tiles changed). A `FreeCamera` now has three axes, and `TerrainRenderer::draw` takes the eye ahead, whose tiles are made in time.
 
 **S63, the sea level in the views, is done** (`docs/plans/s63-plan.md`; `docs/models/sea-level.md`, How it is shown), the fourth of M4f's seven steps: the app, its pictures, `lmcli tile`, `detail` and `info` show the sea at its level of the moment, and the New map page has the four settings of `[sea]`. No simulation code, config key or snapshot field changed, and with a fixed sea every picture is the same. What the next steps need to know:
 - The land stays and the sea moves (the user, 2026-12-26). Heights are counted from 0 m, and what draws takes the level of the water it draws, `DepressionFill::sea_level_m`, as a parameter without a default. Members that carry it (`DetailSource`, `DetailView`) are 0 if forgotten.

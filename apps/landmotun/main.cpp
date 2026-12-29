@@ -226,8 +226,13 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
         scene.bind(viewport);
         const lm::DetailSource detail = lm::detail_of(controls.map);
         const lm::EyeView eye = shown_eye(views);
+        std::optional<lm::EyeView> ahead;
+        if (views.flight.ahead) {
+            ahead.emplace(*views.flight.ahead);
+        }
         views.drawn = terrain.draw(map, eye, viewport, views.exaggeration,
-                                   views.detail ? &detail : nullptr, views.look);
+                                   views.detail ? &detail : nullptr, views.look,
+                                   ahead ? &*ahead : nullptr);
         if (in_flight(views)) {
             plane.draw(views.flight.plane, eye, viewport, views.exaggeration,
                        map.sea_level_m());

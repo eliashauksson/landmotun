@@ -1,0 +1,31 @@
+landmotun 0.1.0 (git m4e-153-g850f543eaff3)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no copy, panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     1024 x 1024 cells of 50 m
+picture: 1920 x 1200 pixels
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+camera                   distance km      look  detail median ms slowest ms tiles ms  patches  needed  cached  frames  seconds
+                                                                                                tiles   tiles        to settle
+
+in flight, 48 tiles a frame
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames  median ms    95 % ms slowest ms
+61 m/s straight            4.9        0.00         0.00         0.00            0       0 of 300      15.89      18.85      22.28
+61 m/s straight +           5.7        0.00         0.00         0.00            0       0 of 300      16.84      24.41      30.18
+61 m/s turning            19.2        0.00         0.00         0.00            0       0 of 300      21.29      25.90      38.56
+61 m/s turning +          21.4        0.00         0.00         0.00            0       0 of 300      22.17      29.00      36.73
+61 m/s swinging            4.7        0.00         0.00         0.00            0       0 of 300      10.08      20.39      29.85
+61 m/s swinging +           5.1        0.00         0.00         0.00            0       0 of 300      12.01      18.52      26.10
+120 m/s straight           9.8        0.00         0.00         0.00            0       0 of 300      17.62      21.64      27.60
+120 m/s straight +          11.1        0.00         0.00         0.00            0       0 of 300      18.07      24.87      35.24
+loop                      15.2        7.04        78.80         1.17            3      72 of 420      13.24      34.36      45.49
+loop +                    16.1        0.00         0.00         0.00            0       0 of 420      17.30      39.10      66.44
+roll, pull                13.2        0.01         2.36         1.00            1       4 of 420      19.79      36.90      48.55
+roll, pull +              13.3        0.00         0.00         0.00            0       0 of 420      19.87      35.20      50.26
+exit 0 for 1024

@@ -1,0 +1,16 @@
+1024;half roll and down through;none;0;made 11.3;share 0.01;worst 2.0;levels 1;frames 4;needed 1659;ahead 0;load 3.74;low 370
+1024;half roll and down through;reserve;0;made 11.3;share 0.00;worst 0.0;levels 0;frames 0;needed 1659;ahead 1659;load 3.74;low 370
+1024;loop near the ground;none;0;made 13.7;share 9.58;worst 94.4;levels 4;frames 79;needed 2220;ahead 0;load 3.75;low 52
+1024;loop near the ground;reserve;0;made 15.5;share 0.03;worst 6.0;levels 1;frames 4;needed 2220;ahead 2220;load 3.75;low 52
+1024;loop;none;0;made 15.0;share 5.41;worst 79.8;levels 3;frames 49;needed 1790;ahead 0;load 3.75;low 292
+1024;loop;reserve;0;made 15.7;share 0.00;worst 0.0;levels 0;frames 0;needed 1790;ahead 1790;load 3.75;low 292
+1024;other keys every 0.7 s;none;0;made 10.6;share 0.00;worst 0.0;levels 0;frames 0;needed 1348;ahead 0;load 3.61;low -171
+1024;other keys every 0.7 s;reserve;0;made 12.4;share 0.00;worst 0.0;levels 0;frames 0;needed 1348;ahead 1616;load 3.61;low -171
+512;half roll and down through;none;1;made 17.7;share 3.13;worst 31.6;levels 1;frames 60;needed 3059;ahead 0;load 3.74;low 374
+512;half roll and down through;reserve;1;made 18.2;share 0.70;worst 12.6;levels 1;frames 41;needed 3059;ahead 2929;load 3.74;low 374
+512;loop near the ground;none;1;made 15.6;share 10.37;worst 94.8;levels 4;frames 80;needed 2582;ahead 0;load 3.75;low 59
+512;loop near the ground;reserve;1;made 17.5;share 0.03;worst 5.4;levels 1;frames 5;needed 2582;ahead 2582;load 3.75;low 59
+512;loop;none;1;made 18.1;share 12.74;worst 89.8;levels 3;frames 103;needed 2296;ahead 0;load 3.75;low 299
+512;loop;reserve;1;made 19.4;share 0.00;worst 0.0;levels 0;frames 0;needed 2296;ahead 2296;load 3.75;low 299
+512;other keys every 0.7 s;none;1;made 12.4;share 0.00;worst 0.0;levels 0;frames 0;needed 1758;ahead 0;load 3.61;low -245
+512;other keys every 0.7 s;reserve;1;made 15.8;share 0.00;worst 0.0;levels 0;frames 0;needed 1758;ahead 1877;load 3.61;low -245

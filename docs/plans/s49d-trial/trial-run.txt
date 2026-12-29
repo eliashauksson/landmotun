@@ -1,0 +1,30 @@
+landmotun 0.1.0 (git m4e-152-g107476b1bb08)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+trial   0.2 s phase 2: climb    0 bank   -0 speed  61 load  1.8 up  1.0 over ground 495
+trial   1.1 s phase 2: climb    5 bank   -0 speed  61 load  3.0 up  1.0 over ground 488
+trial   2.1 s phase 2: climb   16 bank   -0 speed  59 load  3.4 up  1.0 over ground 484
+trial   3.0 s phase 2: climb   28 bank   -0 speed  57 load  3.3 up  0.9 over ground 489
+trial   4.0 s phase 2: climb   47 bank   -0 speed  52 load  3.2 up  0.7 over ground 504
+trial   5.0 s phase 2: climb   68 bank   -0 speed  44 load  1.9 up  0.4 over ground 533
+trial   6.0 s phase 2: climb   85 bank   -0 speed  35 load  1.2 up  0.1 over ground 564
+trial   7.0 s phase 2: climb   74 bank -180 speed  26 load  0.7 up -0.3 over ground 595
+trial   8.0 s phase 2: climb   46 bank -180 speed  19 load  0.4 up -0.7 over ground 617
+trial   9.0 s phase 2: climb   17 bank -180 speed  17 load  0.3 up -1.0 over ground 626
+trial  10.1 s phase 2: climb  -10 bank -180 speed  18 load  0.3 up -1.0 over ground 628
+trial  11.0 s phase 2: climb  -36 bank -180 speed  22 load  0.5 up -0.8 over ground 628
+trial  12.8 s phase 2: climb  -43 bank -180 speed  24 load  0.5 up -0.7 over ground 626
+trial  13.6 s phase 2: climb  -52 bank -180 speed  26 load  0.7 up -0.6 over ground 621
+trial  16.4 s phase 2: climb  -58 bank -180 speed  28 load  0.7 up -0.5 over ground 617
+trial  16.4 s phase 3: climb    4 bank    0 speed  61 load  2.3 up  1.0 over ground 824
+trial  16.7 s phase 3: climb    5 bank    4 speed  61 load  1.7 up  1.0 over ground 826
+trial  17.1 s phase 3: climb    5 bank   10 speed  60 load  1.3 up  1.0 over ground 828
+trial  18.0 s phase 3: climb    4 bank   65 speed  60 load  1.4 up  0.4 over ground 850
+trial  19.0 s phase 3: climb   -0 bank  107 speed  60 load  0.1 up -0.3 over ground 868
+smoke: ok  trial                                          flown
+smoke: OK, 1 checks passed
+exit 0

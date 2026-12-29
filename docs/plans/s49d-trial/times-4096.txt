@@ -1,0 +1,32 @@
+landmotun 0.1.0 (git m4e-153-g850f543eaff3)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no copy, panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     4096 x 4096 cells of 12.5 m
+picture: 1920 x 1200 pixels
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+camera                   distance km      look  detail median ms slowest ms tiles ms  patches  needed  cached  frames  seconds
+                                                                                                tiles   tiles        to settle
+
+in flight, 48 tiles a frame
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames  median ms    95 % ms slowest ms
+61 m/s straight            4.8        0.00         0.00         0.00            0       0 of 300      22.14      24.34      26.85
+61 m/s straight +           5.4        0.00         0.00         0.00            0       0 of 300      22.93      25.46      32.83
+61 m/s turning            13.4        0.00         0.00         0.00            0       0 of 300      26.01      31.15      34.52
+61 m/s turning +          14.9        0.00         0.00         0.00            0       0 of 300      26.96      31.46      34.48
+61 m/s swinging            4.3        0.00         0.00         0.00            0       0 of 300       9.63      25.68      33.16
+61 m/s swinging +           4.6        0.00         0.00         0.00            0       0 of 300      12.28      24.50      28.55
+120 m/s straight           9.4        0.00         0.00         0.00            0       0 of 300      23.68      26.55      31.58
+120 m/s straight +          10.6        0.00         0.00         0.00            0       0 of 300      24.51      28.26      39.24
+loop                      11.7        0.57        15.35         1.00            1      24 of 420      18.52      36.58      53.85
+loop +                    11.8        0.00         0.00         0.00            0       0 of 420      18.66      35.64      50.02
+roll, pull                10.4        0.00         0.56         1.00            1       1 of 420      24.99      38.22      44.64
+roll, pull +              10.4        0.00         0.00         0.00            0       0 of 420      25.15      39.27      69.98
+exit 0 for 4096
+ 00:53:56 up 1 day,  4:02,  1 user,  load average: 1.57, 12.66, 21.75

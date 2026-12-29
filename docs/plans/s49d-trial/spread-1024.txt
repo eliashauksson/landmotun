@@ -1,0 +1,28 @@
+landmotun 0.1.0 (git m4e-153-g850f543eaff3)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no copy, panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     1024 x 1024 cells of 50 m
+picture: 1920 x 1200 pixels
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+camera                   distance km      look  detail median ms slowest ms tiles ms  patches  needed  cached  frames  seconds
+                                                                                                tiles   tiles        to settle
+
+row      lead   most   median     95 %  slowest   >33 ms  coarser slow:tiles  slow:draw  slow:made    patches
+loop      0.0      0    13.64    36.25    45.55       38       72       17.1       19.8       44.5       1087
+loop      1.5     48    17.59    33.40    44.52       25        0       16.3       21.0       45.5       1038
+loop      1.5     24    13.76    32.66    39.04       19       19       15.1       20.1       45.8       1023
+loop      2.5     24    13.41    30.67    39.92       15       16       14.0       21.8       39.9       1100
+loop      2.5     16    13.66    31.07    43.79       12       23       15.2       20.2       44.0        967
+roll      0.0      0    19.13    31.23    43.35        9        4       17.3       20.9       45.7       1110
+roll      1.5     48    19.07    29.09    50.39       14        0       15.4       22.3       48.0       1037
+roll      1.5     24    20.57    27.92    41.28       10        0       13.7       21.5       32.2       1052
+roll      2.5     24    20.55    30.79    44.13        8        0       14.2       21.6       35.8       1017
+roll      2.5     16    20.81    29.91    50.78       10        0       14.2       23.0       32.6        962
+exit 0 for 1024

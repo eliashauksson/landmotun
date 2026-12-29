@@ -398,16 +398,21 @@ EyeView::EyeView(const OrbitCamera& camera)
       near_m(near_distance(camera)),
       anchor_at{camera.target.x, camera.target.y} {}
 
-EyeView::EyeView(const FreeCamera& camera)
-    : position(camera.eye), near_m(free_near_m), anchor_at{camera.eye.x, camera.eye.y} {
-    const double heading = radians(camera.heading_deg);
-    const double pitch = radians(camera.pitch_deg);
+CameraBasis level_axes(double heading_deg, double pitch_deg) {
+    const double heading = radians(heading_deg);
+    const double pitch = radians(pitch_deg);
     const double s = std::sin(heading);
     const double c = std::cos(heading);
-    basis = {.forward = {s * std::cos(pitch), c * std::cos(pitch), std::sin(pitch)},
-             .right = {c, -s, 0.0},
-             .up = {-s * std::sin(pitch), -c * std::sin(pitch), std::cos(pitch)}};
+    return {.forward = {s * std::cos(pitch), c * std::cos(pitch), std::sin(pitch)},
+            .right = {c, -s, 0.0},
+            .up = {-s * std::sin(pitch), -c * std::sin(pitch), std::cos(pitch)}};
 }
+
+EyeView::EyeView(const FreeCamera& camera)
+    : position(camera.eye),
+      basis(camera.axes),
+      near_m(free_near_m),
+      anchor_at{camera.eye.x, camera.eye.y} {}
 
 OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
                       double aspect) {

@@ -1,0 +1,220 @@
+diff --git a/apps/landmotun/flight_view.cpp b/apps/landmotun/flight_view.cpp
+index 8180a25..dcf478e 100644
+--- a/apps/landmotun/flight_view.cpp
++++ b/apps/landmotun/flight_view.cpp
+@@ -166,8 +166,9 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
+ 
+ void flight_line(ControlsState& state, ViewState& views) {
+     FlightView& flight = views.flight;
+-    flight.line = std::format("{}{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
+-                              flight.paused ? "paused   " : "",
++    const char* const ways[] = {"1 as now", "2 stick, with help", "3 stick, no help"};
++    flight.line = std::format("[{}]   {}{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
++                              ways[lm::trial_way - 1], flight.paused ? "paused   " : "",
+                               lm::stalled(flight.plane) ? "stalled: let go of S   " : "",
+                               100.0 * flight.plane.motor,
+                               km_h_per_m_s * flight.plane.speed_m_s,
+diff --git a/apps/landmotun/view_input.cpp b/apps/landmotun/view_input.cpp
+index c358fe9..74ea31a 100644
+--- a/apps/landmotun/view_input.cpp
++++ b/apps/landmotun/view_input.cpp
+@@ -1,6 +1,7 @@
+ #include "view_input.hpp"
+ 
+ #include <cmath>
++#include <utility>
+ 
+ #include <imgui_internal.h>  // ClearActiveID
+ 
+@@ -188,6 +189,12 @@ void handle_flight_keys(ControlsState& state, ViewState& views, const lm::MapRen
+     if (ImGui::IsKeyPressed(ImGuiKey_F12, false)) {
+         state.screenshot_requested = true;
+     }
++    // TRIAL: which way it is steered
++    for (const auto& [key, way] : {std::pair{ImGuiKey_1, 1}, {ImGuiKey_2, 2}, {ImGuiKey_3, 3}}) {
++        if (ImGui::IsKeyPressed(key, false)) {
++            lm::trial_way = way;
++        }
++    }
+     views.flight.keys = {.left = ImGui::IsKeyDown(ImGuiKey_A),
+                          .right = ImGui::IsKeyDown(ImGuiKey_D),
+                          .down = ImGui::IsKeyDown(ImGuiKey_W),
+diff --git a/src/core/flight.cpp b/src/core/flight.cpp
+index 77222f0..81dd159 100644
+--- a/src/core/flight.cpp
++++ b/src/core/flight.cpp
+@@ -116,6 +116,7 @@ struct Rates {
+     vec3 velocity;
+     vec3 wings;  // the axis and speed of their turn
+     double alpha, slip, roll, motor;
++    double nose = 0.0, resting_climb = 0.0;  // TRIAL
+     bool out_of_reach;  // WantedAngle
+ };
+ Rates rates_of(const Flight& flight, HeldKeys keys) {
+@@ -141,6 +142,73 @@ Rates rates_of(const Flight& flight, HeldKeys keys) {
+             .out_of_reach = wanted.out_of_reach};
+ }
+ 
++// TRIAL, ways 2 and 3: the stick turns the nose, and the path follows it.
++Rates stick_rates(const Flight& flight, HeldKeys keys) {
++    Rates rates = rates_of(flight, {.more = keys.more, .less = keys.less});
++    const double v = speed_of(flight);
++    const double qs = q * v * v;
++    const vec3 faster = rates.velocity;
++    const double climb = climb_rad(flight);
++    const double flat = flat_of(climb);
++    const vec3 path = cross(flight.way, faster) / v;
++    const double path_up = dot(path, flight.right);
++    const double heading = flat > 0.2 ? cross(flight.way, faster).z / (v * flat * flat) : 0.0;
++    if (flight.stick_roll != 0.0) {
++        rates.wings = path + flight.roll_rad_s * flight.way;
++    }
++    rates.slip = (flight.stick_yaw * rudder_rad - flight.slip_rad) / slip_time_s;
++    rates.roll = (flight.stick_roll * key_roll_rad_s * std::clamp(v / cruise_speed_m_s, 0.25, 1.3) -
++                  flight.roll_rad_s) / stick_roll_time_s;
++    rates.alpha = flight.nose_rad_s - path_up;
++    if (trial_way == 3) {
++        // The Cessna's pitching moments (FlightGear/UIUC linear.html), trimmed for the start.
++        constexpr double chord = 1.49, inertia = 1825.0;
++        const double trimmed = angle_for(weight_n / (q * cruise_speed_m_s * cruise_speed_m_s));
++        const double moment = -0.89 * (flight.alpha_rad - trimmed) +
++                              1.28 * flight.stick_pitch * free_elevator_rad -
++                              (12.4 + 5.2) * flight.nose_rad_s * chord / (2.0 * v);
++        rates.nose = qs * chord * moment / inertia;
++        rates.resting_climb = climb;
++        return rates;
++    }
++    // The angle that would keep the climb the path has now.
++    Flight now = flight;
++    now.kept_climb_rad = climb;
++    const WantedAngle level = wanted_angle(now, 0);
++    const double up_z = up_of(flight).z;
++    const double u = std::copysign(std::max(std::abs(up_z), 0.2), up_z);
++    const double turning = heading * flight.right.z;  // the nose stays as high while it turns
++    double wanted = turning;
++    if (flight.stick_pitch != 0.0) {
++        const double most = flight.stick_pitch > 0.0 ? stick_pull_load - 1.0 : 1.0 - push_load;
++        wanted += flight.stick_pitch * std::min(nose_most_rad_s, most * g / v);
++    } else {
++        wanted += (level.angle + (flight.kept_climb_rad - climb) / u - flight.alpha_rad) / hold_time_s;
++    }
++    const double most_cl = stick_pull_load * weight_n / qs;
++    const double highest = most_cl <= most_wanted_lift ? angle_for(most_cl)
++                           : flight.stick_pitch > 0.0 && keys.up ? stalled_angle_rad
++                                                                : unstalled_angle_rad;
++    const double lowest = angle_for(std::max(push_load * weight_n / qs, least_wanted_lift));
++    wanted = std::clamp(wanted, path_up + (lowest - flight.alpha_rad) / limit_time_s,
++                        path_up + (highest - flight.alpha_rad) / limit_time_s);
++    rates.nose = (wanted - flight.nose_rad_s) / nose_time_s;
++    rates.out_of_reach = level.out_of_reach;
++    // Where the path comes to when the nose comes to rest.
++    rates.resting_climb =
++        climb + (flight.alpha_rad + (flight.nose_rad_s - turning) * nose_time_s - level.angle) * u;
++    return rates;
++}
++
++Rates rates_now(const Flight& flight, HeldKeys keys) {
++    return trial_way == 1 ? rates_of(flight, keys) : stick_rates(flight, keys);
++}
++
++void move_stick(double& stick, int key, double seconds) {
++    const double most = seconds / (key * stick > 0.0 || (key != 0 && stick == 0.0) ? stick_on_s : stick_off_s);
++    stick += std::clamp(key - stick, -most, most);
++}
++
+ // The plane after these seconds with these rates; the eye and the kept climb stay.
+ Flight moved(const Flight& flight, const Rates& rates, double seconds) {
+     Flight to = flight;
+@@ -159,6 +227,7 @@ Flight moved(const Flight& flight, const Rates& rates, double seconds) {
+     to.alpha_rad += seconds * rates.alpha;
+     to.slip_rad += seconds * rates.slip;
+     to.roll_rad_s += seconds * rates.roll;
++    to.nose_rad_s += seconds * rates.nose;
+     to.motor = std::clamp(flight.motor + seconds * rates.motor, 0.0, 1.0);
+     return to;
+ }
+@@ -166,13 +235,20 @@ Flight moved(const Flight& flight, const Rates& rates, double seconds) {
+ // THE EYE IN FLIGHT, after the plane has moved.
+ void move_eye(Flight& flight, double seconds) {
+     const vec3 before = flight.eye_way;
+-    const vec3 across = cross(before, flight.way);
++    // TRIAL: ways 2 and 3 look along the nose.
++    const vec3 target = trial_way == 1 ? flight.way
++                                       : std::cos(flight.alpha_rad) * flight.way +
++                                             std::sin(flight.alpha_rad) * up_of(flight);
++    const vec3 across = cross(before, target);
+     const double sine = length(across);
+-    const double cosine = dot(before, flight.way);
++    const double cosine = dot(before, target);
+     const double off = std::atan2(sine, cosine);
+-    const double most = eye_turn_rad_s * seconds;
++    double most = eye_turn_rad_s * seconds;
++    if (trial_way != 1) {
++        most = std::min(most, off * (1.0 - std::exp(-seconds / stick_eye_time_s)));
++    }
+     if (off <= most) {
+-        flight.eye_way = flight.way;
++        flight.eye_way = target;
+     } else {
+         // Exactly behind itself every way is the shortest: over the top.
+         const vec3 axis = sine > 1e-12 ? across / sine : cross(before, flight.eye_up);
+@@ -193,10 +269,22 @@ void move_eye(Flight& flight, double seconds) {
+ }
+ 
+ void step(Flight& flight, HeldKeys keys, double seconds) {
+-    const Flight halfway = moved(flight, rates_of(flight, keys), 0.5 * seconds);
+-    const Rates rates = rates_of(halfway, keys);
++    move_stick(flight.stick_pitch, sense(keys.up, keys.down), seconds);
++    move_stick(flight.stick_roll, sense(keys.right, keys.left), seconds);
++    move_stick(flight.stick_yaw, sense(keys.nose_right, keys.nose_left), seconds);
++    const Flight halfway = moved(flight, rates_now(flight, keys), 0.5 * seconds);
++    const Rates rates = rates_now(halfway, keys);
+     flight = moved(flight, rates, seconds);
+     const double climb = climb_rad(flight);
++    if (trial_way != 1) {
++        if (rates.out_of_reach || std::abs(up_of(flight).z) < 0.2 || std::cos(climb) < 0.2) {
++            flight.kept_climb_rad = climb;
++        } else if (flight.stick_pitch != 0.0) {
++            flight.kept_climb_rad = rates.resting_climb;
++        }
++        move_eye(flight, seconds);
++        return;
++    }
+     if (sense(keys.up, keys.down) != 0 || rates.out_of_reach ||
+         std::abs(up_of(flight).z) < 0.2 || std::cos(climb) < 0.2) {
+         flight.kept_climb_rad = climb;
+diff --git a/src/core/flight.hpp b/src/core/flight.hpp
+index d01673b..6892348 100644
+--- a/src/core/flight.hpp
++++ b/src/core/flight.hpp
+@@ -130,6 +130,21 @@ inline constexpr double crash_height_m = 2.0;
+ // How far ahead of the eye's place and view the ground's tiles are made (camera_ahead).
+ inline constexpr double reserve_ahead_s = 1.5;
+ 
++// S49d round 2, TRIAL, throwaway. How it is steered: 1 as in round 1 (the keys ask for a load),
++// 2 the keys move a stick, which turns the nose, with help, 3 the same without help.
++inline int trial_way = 2;
++inline constexpr double stick_on_s = 0.30;    // to the end while a key is held
++inline constexpr double stick_off_s = 0.08;   // back to the middle
++inline constexpr double nose_most_rad_s = 45.0 * radians_per_degree;
++inline constexpr double nose_time_s = 0.07;
++inline constexpr double stick_roll_time_s = 0.10;
++inline constexpr double hold_time_s = 0.25;
++inline constexpr double limit_time_s = 0.20;
++inline constexpr double stick_pull_load = 3.8;
++inline constexpr double unstalled_angle_rad = 0.24;  // the most that the help gives by itself
++inline constexpr double stick_eye_time_s = 0.10;
++inline constexpr double free_elevator_rad = 9.0 * radians_per_degree;
++
+ struct Flight {
+     vec3 at;
+     double speed_m_s = cruise_speed_m_s;
+@@ -140,6 +155,8 @@ struct Flight {
+     double roll_rad_s = 0.0;    // by the keys, to the right above 0
+     double kept_climb_rad = 0.0;
+     double motor = motor_at_start;  // 0 to 1
++    // TRIAL: the stick, -1 to 1, and how fast the nose turns up
++    double stick_pitch = 0.0, stick_roll = 0.0, stick_yaw = 0.0, nose_rad_s = 0.0;
+     // THE EYE IN FLIGHT: unit and square to each other.
+     vec3 eye_way{0.0, 1.0, 0.0};
+     vec3 eye_up{0.0, 0.0, 1.0};
