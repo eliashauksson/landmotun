@@ -27,6 +27,8 @@ In a step of `dt` years a cell moves by `U * dt * factor`. The factor lies from 
     factor = min(s / full_rise_height_m, 1)                      where s >= 0
     factor = sinking_share * max(s / full_sinking_depth_m, -1)   where s < 0
 
+On cells of 25 m and smaller (with the default 6 km) the smoothing works on square blocks of cells, at most 1/120 of the smoothing length wide, with straight lines between their centres (THE BLOCK, `src/sim/uplift.hpp`, S64). That changes the smoothed ground by at most 2e-5 of the range of its heights in the test, and larger cells not at all.
+
 So high ground rises in full, ground at the height of the sea stays, and deep ground sinks at `sinking_share` times the rate. The pattern looks at heights only, not at what is sea, so part of the starting land and sea floor changes sides (on seed 1, 14 % of the starting land sinks and 21 % of the starting sea floor rises).
 
 **Hollows inland don't sink** (S64a). Ground that starts at or below 0 m, but isn't sea, gets a factor of at least 0. Else a deep hollow would sink for as long as the world runs, and on some maps rivers never fill it. Only the start counts: a bay that a falling sea cuts off started as sea and goes on sinking, and so does low land beside a hollow that starts above 0 m.
@@ -51,7 +53,7 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **Cell size and step.** The pattern is in metres. A wave of 3.2 km keeps the same share of its height at 100 and 400 m cells to within 0.6 %. In the trials with a changing sea steps from 500 to 5000 yr gave the same sea within half a percent of the map.
 - **Its bits.** A mirrored or turned map gives the mirrored or turned factors bit for bit, since both ways of making the map have a fixed order of adding.
 - **The ledger** books what rises as an input and what sinks as an output of its own ("out: sinking"), both as intended by the rule, so a cell that doesn't move as it should shows up.
-- **Its cost** is paid once, when a map is made: 4.3 s at 4096² on 102.4 km and 10.2 s on 51.2 km (8 threads). It grows with the reach in cells, so a smaller map at the same cells takes longer still. A step costs the same.
+- **Its cost** is paid once, when a map is made: next to nothing at 4096² (S64, 8 threads). A new map takes 3.2 s on 51.2 km and 2.5 s on 10 km, against 3.5 and 3.2 s with nothing sinking. On 102.4 km, where the blocks have two cells a side, it takes about 5 s. A step's uplift costs the same.
 
 ## Limits
 
@@ -62,16 +64,16 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **The factor jumps at a hollow's shore,** from 0 to that of the low ground beside it, by 0.41 at most on seed 6. No trench was seen beside the large hollows. Tiny hollows near the coast can stand up to 86 m above the sea floor that sank around them (four of 67 by more than 20 m), under water but for the lowest sea.
 - **Hills on the map's edge** that no river wears down stay, since they never rise and hardly erode (up to 288 m above the ground beside them in the trials).
 - **The coast of plains that sink has more small ponds and islands** than one that stays. Marshes (S63a; `stream-power.md`, Marshes) hold most of it closed: with a sea that moves 11 to 13 ponds of at most 1 km² are left for every 100 km of coast at 497 kyr, 30 to 37 without marshes and 2 to 5 without sinking (three seeds, 100 m cells). With a fixed sea it is 3, 39 and 2 (seed 1, 200 m cells, 500 kyr).
-- **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² takes a new map 63 s, against 3 s with nothing sinking (S64, 8 threads).
+- **The smoothing is slow on fine cells if the map's two cell counts share no suitable divisor,** as with a prime number of cells: the blocks must divide both. A count such as 4096 has all it needs.
 
 ## Tests
 
 | What is checked | Where |
 |---|---|
 | The fade: exact distances against brute force, a straight coast, mirror and transpose bit for bit, no fade | `tests/test_uplift.cpp` |
-| The broad pattern: a slope by hand, a wave that keeps its share, all eight turns bit for bit, a very long smoothing, refusals, the same bits on 1 to 8 threads | `tests/test_uplift.cpp`, `tests/test_parallel.cpp` |
+| The broad pattern: a slope by hand, a wave that keeps its share, all eight turns bit for bit, a very long smoothing, the choice of the blocks, a slope and all eight turns with blocks, blocks against single cells, refusals, the same bits on 1 to 8 threads | `tests/test_uplift.cpp`, `tests/test_parallel.cpp` |
 | Hollows inland: by hand with and without a channel to the sea, a cell at exactly 0 m, low land in deep sea, a run in which only the sea floor sinks | `tests/test_uplift.cpp` |
 | The rise of every kind of cell, ground without rivers sinks by speed times time, ledger, saved and continued runs, snapshots with and without the map | `tests/test_uplift.cpp` |
 | A lake whose exit sinks, and no lake left a rounding deep | `tests/test_lakes.cpp` |
-| Second version of the map | `tools/python/check_uplift_map.py`, on `check-64` as it is (109 hollow cells held), not square, and with a smoothing longer than the map |
+| Second version of the map | `tools/python/check_uplift_map.py`, on `check-64` as it is (109 hollow cells held), not square, with a smoothing longer than the map, and smoothed in blocks |
 | Second version of a step on ground that sinks | `tools/python/check_step.py`, on `check-64` and on `sinking_edge.py`'s ground, whose lake spills onto an outlet cell that sinks |

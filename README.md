@@ -352,7 +352,7 @@ Start with **100 m cells and 1000-year steps**. [S57](docs/studies/s57-values.md
 - **Height.** Halving cell size from 200 to 50 m raised average height 1.2 to 3.7 % per halving. Rock export reached 0.99 to 1.02 times uplift.
 - **Local slopes.** At 50 m even rivers draining 0.1–0.3 km² cut within 10 % of the steady rate.
 - **Coarse grids.** At ≥224 m, one cell exceeds the default 50 000 m² channel threshold. All eligible dry cells become river cells, disabling creep and landslides. Raise `channel_area_m2` or set it to 0. Zero disables river deposition of hillside material, lake fans, gravel cover and valley widening, all on by default.
-- **Time.** On seed 1 at 200 and 100 m, 500-year steps kept average heights within 0.4 %. At 5000 years heights changed −0.4 % and +1.3 % respectively, but at 100 m rivers draining 30–100 km² cut 1.26 times the steady rate.
+- **Time.** Use 1000-year steps for results. With S64 (seed 1, 51.2 km, 2 million years), 500-year steps kept average heights within 0.5 % of that baseline at 200 and 100 m. With 5000-year steps, averages rose 1.2 % and 6.3 % respectively. At 100 m, rivers draining 30–100 km² cut 1.75 times the steady rate (1.26 times with the pre-S64 default).
 
 [AF2](docs/models/stream-power.md#valid-range) found roughly 10 % height variation between seeds and near-steady terrain at 1 Myr, balancing uplift around 1.5 Myr. Its smallest rivers lagged at 50 m and large ones developed steep steps at 25 m. S57 didn’t repeat the 25 m or 250- and 2000-year trials.
 
@@ -386,7 +386,7 @@ The shore jumps between steps, by up to 12 m vertically per 1000 years for a 120
 
 **Uplift.** The uplift pattern stays fixed throughout a run. It ignores faults, crustal bending and compaction. At `sinking_share` 0, nothing sinks and uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
 
-Above zero, smoothed initial heights replace both distances. Even inland lows sink. Generating 4096² cells (laptop, 8 threads) takes 11 s at 51.2 km, just over a minute at 10 km, 3 s without sinking. In 3 of 60 seeds at 102.4 km a sinking inland hollow stays a lake surrounded by straight rivers.
+Above zero, smoothed initial heights replace both distances. Even inland lows sink. Generating 4096² cells (laptop, 8 threads) takes about 3 s at both 51.2 km and 10 km, with or without sinking. In 3 of 60 seeds at 102.4 km a sinking inland hollow stays a lake surrounded by straight rivers.
 
 Sinking sand plains used to break into ponds and islands where rivers left no sediment. Marshes now replace each step’s sinking up to 0.5 m above sea level wherever sediment is at least 1 m thick, however far inland. Counts per 100 km of coast include ponds within 2 km of the sea and islands, each at most 1 km². With fixed sea (seed 1, 200 m cells, 500,000 years), ponds fell from 39 to 3 versus 2 without sinking. After a 120 m fall and recovery (three seeds, 100 m cells, high sea at 497,000 years), ponds fell from 30–37 to 11–13 and islands from about 20 to 9–14. For several thousand years after sea rise, 12–23 ponds remain until rivers and deltas fill them, which they do with or without marshes.
 
@@ -469,7 +469,7 @@ App measurements at 4096² (evolved world, including picture intervals and frame
 
 | Grid | Measured use and estimates |
 |---|---|
-| 4096² | About 8.8 GiB peak playing in 3D (a picture about every 12 s), about 3.5 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
+| 4096² | About 8.8 GiB peak playing in 3D (a picture about every 12 s), about 3.6 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
 | 16384² | Generation worked in 4 minutes at 18 GiB peak, with an 8.6 GB snapshot. Estimates for loading and stepping reach about 45 GiB, or about 78 GiB in the app. A machine with 31 GB can't step this map in memory. |
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
@@ -479,7 +479,7 @@ Allow for these costs when comparing settings. The app keeps several copies of a
 - Deposition needs another 8 bytes per cell during erosion. Starting from a 200 000-year-old 4096² world, the [S53 run](docs/studies/s53-load.md) with both deposition coefficients set to 1 took about 11 % longer per step and `lmcli` peaked at 3.4 GiB instead of 3.2 GiB.
 - At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots after stepping (268 MB at 4096²). `generate` snapshots omit both floor fields. `lmcli run` then peaked near 3.6 GiB.
 - In [S57](docs/studies/s57-values.md#time-and-memory), the median time per step rose from 6.45 s to 10.27 s (about 59 % longer) and peak memory from 3.25 to 3.59 GiB. We alternated the old and new defaults three times each on mains at half CPU clock speed. Each run took two steps from S56’s evolved world of 4096² cells of 100 m.
-- S64 (laptop, 8 threads, 4096²) took 5.1 s per step versus 3.5 s (+46 %) at 60 000 years (sea −90 m). `lmcli run` still peaked at 3.5 GiB. At 1024² steps took 6 % longer over the first 100 000 years and 12 % less over the second.
+- S64 (laptop, 8 threads, 4096²) vs pre-S64 default at 60 000 years (sea −90 m): 4.6 vs 3.6 s/step (+28 %, medians of three). Both peak at 3.6 GiB in `lmcli run`. 1024² step times: equal for 100 000 years, 8 % lower for the next.
 
 On Linux both programs request transparent huge pages for large arrays. At 4096² this speeds up a step when `/sys/kernel/mm/transparent_hugepage/enabled` is set to `madvise` or `always`. With `never` they still run, more slowly.
 

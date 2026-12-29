@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <vector>
 
@@ -149,13 +150,14 @@ std::size_t mirrored(std::size_t place, std::size_t reach, std::size_t cells) {
     return static_cast<std::size_t>(p < n ? p : 2 * n - 1 - p);
 }
 
-// The w of THE BROAD PATTERN, w[0] to w[r], already divided by their total.
-std::vector<double> smoothing_weights(double used_m, double dx) {
+// The w of THE BROAD PATTERN, w[0] to w[r], already divided by their total. wide_m is the
+// width of a block.
+std::vector<double> smoothing_weights(double used_m, double wide_m) {
     std::vector<double> w{1.0};
-    const int reach = static_cast<int>(std::floor(3.0 * used_m / dx));
+    const int reach = static_cast<int>(std::floor(3.0 * used_m / wide_m));
     double beside = 0.0;
     for (int d = 1; d <= reach; ++d) {
-        const double q = static_cast<double>(d) * dx / used_m;
+        const double q = static_cast<double>(d) * wide_m / used_m;
         w.push_back(std::exp(-0.5 * (q * q)));
         beside += w.back();
     }
@@ -166,8 +168,31 @@ std::vector<double> smoothing_weights(double used_m, double dx) {
     return w;
 }
 
-// The `line` of `count` cells beside each other, from middle on. A cell's neighbours on its
-// line are `step` values apart.
+// A LANE is a value of each of `count` lines beside each other; the lanes of the cells or
+// blocks of a line are `step` values apart.
+
+// The c of `line`: out becomes the lane of the block of m cells that starts at first.
+void mean_of_block(const double* first, std::size_t step, std::size_t count, std::size_t m,
+                   double* out) {
+    if (m == 1) {
+        std::copy_n(first, count, out);
+        return;
+    }
+    std::fill_n(out, count, 0.0);
+    for (std::size_t k = 0; k < m / 2; ++k) {
+        const double* const before = first + k * step;
+        const double* const after = first + (m - 1 - k) * step;
+        for (std::size_t i = 0; i < count; ++i) {
+            out[i] += before[i] + after[i];
+        }
+    }
+    const double* const middle = first + (m / 2) * step;
+    for (std::size_t i = 0; i < count; ++i) {
+        out[i] = (m % 2 == 1 ? out[i] + middle[i] : out[i]) / static_cast<double>(m);
+    }
+}
+
+// The s of `line` for the lane at middle.
 void add_lines(const double* middle, std::size_t step, std::size_t count,
                const std::vector<double>& w, double* out) {
     for (std::size_t i = 0; i < count; ++i) {
@@ -183,43 +208,86 @@ void add_lines(const double* middle, std::size_t step, std::size_t count,
     }
 }
 
-// Each cell becomes the `line` of its row.
-void smooth_rows(Field2D<double>& field, const std::vector<double>& w) {
+// The `cell` of `line`, for cell o of a block of m cells: s is the lane of its block.
+void between_blocks(const double* s, std::size_t step, std::size_t count, std::size_t m,
+                    std::size_t o, double* out) {
+    const std::size_t t = 2 * o + 1;
+    if (t == m) {  // the block's centre; always so for m = 1
+        std::copy_n(s, count, out);
+        return;
+    }
+    const double* const beside = t < m ? s - step : s + step;
+    const double far_share =
+        static_cast<double>(t < m ? m - t : t - m) / static_cast<double>(2 * m);
+    const double near_share = 1.0 - far_share;
+    for (std::size_t i = 0; i < count; ++i) {
+        out[i] = near_share * s[i] + far_share * beside[i];
+    }
+}
+
+// Each cell becomes the `cell` of its row, smoothed in blocks of m cells.
+void smooth_rows(Field2D<double>& field, const std::vector<double>& w, std::size_t m) {
     const auto nx = static_cast<std::size_t>(field.nx());
+    const std::size_t blocks = nx / m;
     const std::size_t reach = w.size() - 1;
     const auto values = field.values();
     parallel_for(static_cast<std::size_t>(field.ny()), 16, [&](std::size_t begin, std::size_t end) {
-        std::vector<double> padded(nx + 2 * reach);  // a row with its mirrored cells
+        std::vector<double> mean(blocks);
+        std::vector<double> padded(blocks + 2 * reach);  // the means with the mirrored ones
+        std::vector<double> smooth(blocks + 2);          // with one mirrored block at each end
         for (std::size_t j = begin; j < end; ++j) {
             double* const row = values.data() + j * nx;
-            for (std::size_t p = 0; p < padded.size(); ++p) {
-                padded[p] = row[mirrored(p, reach, nx)];
+            for (std::size_t b = 0; b < blocks; ++b) {
+                mean_of_block(row + b * m, 1, 1, m, &mean[b]);
             }
-            add_lines(padded.data() + reach, 1, nx, w, row);
+            for (std::size_t p = 0; p < padded.size(); ++p) {
+                padded[p] = mean[mirrored(p, reach, blocks)];
+            }
+            add_lines(padded.data() + reach, 1, blocks, w, smooth.data() + 1);
+            smooth.front() = smooth[1];
+            smooth.back() = smooth[blocks];
+            for (std::size_t b = 0; b < blocks; ++b) {
+                for (std::size_t o = 0; o < m; ++o) {
+                    between_blocks(&smooth[b + 1], 1, 1, m, o, row + b * m + o);
+                }
+            }
         }
     });
 }
 
-// Each cell becomes the `line` of its column. Blocks of columns are copied into a strip
-// of their own first: along the columns of a large map nearly every read would miss the
-// cache. Narrow ones, so that a strip as long as the reach stays in it too.
-void smooth_columns(Field2D<double>& field, const std::vector<double>& w) {
+// Each cell becomes the `cell` of its column. Columns beside each other are copied into a
+// strip of their own first: along the columns of a large map nearly every read would miss
+// the cache. Narrow ones, so that a strip as long as the reach stays in it too.
+void smooth_columns(Field2D<double>& field, const std::vector<double>& w, std::size_t m) {
     constexpr std::size_t wide = 16;
     const auto nx = static_cast<std::size_t>(field.nx());
-    const auto ny = static_cast<std::size_t>(field.ny());
+    const std::size_t blocks = static_cast<std::size_t>(field.ny()) / m;
     const std::size_t reach = w.size() - 1;
     const auto values = field.values();
     parallel_for(nx, wide, [&](std::size_t begin, std::size_t end) {
         const std::size_t columns = end - begin;
-        std::vector<double> strip((ny + 2 * reach) * wide);  // with the mirrored cells
-        for (std::size_t p = 0; p < ny + 2 * reach; ++p) {
-            std::copy_n(values.data() + mirrored(p, reach, ny) * nx + begin, columns,
+        std::vector<double> mean(blocks * wide);
+        std::vector<double> strip((blocks + 2 * reach) * wide);  // with the mirrored blocks
+        std::vector<double> smooth((blocks + 2) * wide);  // with one mirrored at each end
+        for (std::size_t b = 0; b < blocks; ++b) {
+            mean_of_block(values.data() + b * m * nx + begin, nx, columns, m,
+                          mean.data() + b * wide);
+        }
+        for (std::size_t p = 0; p < blocks + 2 * reach; ++p) {
+            std::copy_n(mean.data() + mirrored(p, reach, blocks) * wide, wide,
                         strip.data() + p * wide);
         }
-        std::array<double, wide> sum{};
-        for (std::size_t j = 0; j < ny; ++j) {
-            add_lines(strip.data() + (j + reach) * wide, wide, wide, w, sum.data());
-            std::copy_n(sum.data(), columns, values.data() + j * nx + begin);
+        for (std::size_t b = 0; b < blocks; ++b) {
+            add_lines(strip.data() + (b + reach) * wide, wide, wide, w,
+                      smooth.data() + (b + 1) * wide);
+        }
+        std::copy_n(smooth.data() + wide, wide, smooth.data());
+        std::copy_n(smooth.data() + blocks * wide, wide, smooth.data() + (blocks + 1) * wide);
+        for (std::size_t b = 0; b < blocks; ++b) {
+            for (std::size_t o = 0; o < m; ++o) {
+                between_blocks(smooth.data() + (b + 1) * wide, wide, columns, m, o,
+                               values.data() + (b * m + o) * nx + begin);
+            }
         }
     });
 }
@@ -260,17 +328,30 @@ void hold_hollows(Field2D<double>& factor, const Field2D<double>& ground,
 
 }  // namespace
 
+int smoothing_block(int nx, int ny, double dx, double used_m) {
+    const int common = std::gcd(nx, ny);
+    for (int m = common; m > 1; --m) {
+        if (common % m == 0 && static_cast<double>(m) * dx * smoothing_blocks <= used_m) {
+            return m;
+        }
+    }
+    return 1;
+}
+
 Field2D<double> smoothed_ground(const Field2D<double>& ground, double smoothing_m) {
     const double longer_side_m =
         static_cast<double>(std::max(ground.nx(), ground.ny())) * ground.dx();
+    const double used_m = std::min(smoothing_m, longer_side_m);
+    const int block = smoothing_block(ground.nx(), ground.ny(), ground.dx(), used_m);
+    const auto m = static_cast<std::size_t>(block);
     const std::vector<double> w =
-        smoothing_weights(std::min(smoothing_m, longer_side_m), ground.dx());
+        smoothing_weights(used_m, static_cast<double>(block) * ground.dx());
     Field2D<double> rows_first = ground;
-    smooth_rows(rows_first, w);
-    smooth_columns(rows_first, w);
+    smooth_rows(rows_first, w, m);
+    smooth_columns(rows_first, w, m);
     Field2D<double> columns_first = ground;
-    smooth_columns(columns_first, w);
-    smooth_rows(columns_first, w);
+    smooth_columns(columns_first, w, m);
+    smooth_rows(columns_first, w, m);
     const auto a = rows_first.values();
     const auto b = columns_first.values();
     for (std::size_t k = 0; k < a.size(); ++k) {

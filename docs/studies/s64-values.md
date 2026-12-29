@@ -97,7 +97,7 @@ Seed 7 lacks such a hollow. Both candidates miss part 4 there. S64 lowers it on 
 
 ## Real land
 
-AF2's targets at 51.2 km, 2 Myr, 1000 yr steps, seeds 1 / 2 / 3, from the trial before the default was set. S57 had fixed sea and no sinking.
+AF2's targets at 51.2 km, 2 Myr, 1000 yr steps, seeds 1 / 2 / 3. The full default study matched the pre-default trial. S57 had fixed sea and no sinking.
 
 | Measure | Targets 200 m, 100 m | S64 200 m | S64 100 m | S57 100 m |
 |---|---|---|---|---|
@@ -112,6 +112,18 @@ AF2's targets at 51.2 km, 2 Myr, 1000 yr steps, seeds 1 / 2 / 3, from the trial 
 All targets pass at 100 m. At 200 m only hillsides miss (32 / 35 / 40 %, S57 25 / 18 / 22 %). They give way first. No towers appeared. Export was 0.966 to 1.012 of uplift, putting seed 2 at 200 m outside the script's steady range of 0.97 to 1.03.
 
 As in S57 the script counts 50 m for (a), flagging seed 2 (30–100 km² rivers, 1.120 against S57's 1.017). S64 reports the figure at 50 m without judging it, as its plan said beforehand, because there is no real land at that cell size.
+
+Seed 1 (51.2 km, 2 Myr). Target (a) allows ±10 % for rivers ≤100 km².
+
+5000 yr steps fit worse than S57's default.
+
+Cells | Second-half mean cutting/steady (10–30/30–100/>100 km²) | Mean height vs 1000 yr
+---|---|---
+100 m|1.42/1.75/1.26|+6.3 %
+S57 100 m|1.19/1.26/1.16|+1.3 %
+200 m|—/1.17/1.33|+1.2 %
+
+Both sizes miss (a) at 5000 yr and pass at 500 yr (mean height within 0.5 % of 1000 yr).
 
 At 497 kyr simulated valleys are narrower and sea arms shorter. Each Marlborough grid had ≤0.72 % shear and zero missing ocean tiles. Minimum samples per cell were 48 / 12 / 2 at 512 / 1024 / 2048 cells.
 
@@ -209,28 +221,24 @@ Sea still shrinks. At 497 kyr it retains 77 % of its 97 kyr area, below the 80 %
 
 ## Time and memory
 
-Otherwise idle laptop on mains, eight threads, 4700 MHz limit. S57 and S62 used 2350 MHz, precluding direct timing comparisons.
+We alternated S64 and the S57 default in the same program on a laptop on mains (eight threads, 4700 MHz limit). Other programs used about one core, so individual steps vary by up to a fifth. S57 and S62 timings at 2350 MHz aren’t directly comparable.
 
-| 4096² cells | S64 | Before |
+| 4096² cells, medians of three runs each | S64 | S57 default |
 |---|---|---|
-| Create 51.2 km map, s | 10.7 and 10.8 | 3.0 and 3.1 |
-| Create 10 km map, s | 63.2 and 63.7 | 3.0 and 3.0 |
-| Mean 1000 yr step at 60 kyr, 100 m cells, s | 5.12 | 3.50 |
-| Erosion within step, s | 2.66 | 1.21 |
-| lmcli run peak per such step, GiB, one run each | 3.54 | 3.51 |
+| Create 51.2 km map | 3.2 s | 3.5 s |
+| Create 10 km map | 2.5 s | 3.2 s |
+| One 1000 yr step at 60 kyr, 100 m cells | 4.6 s | 3.6 s |
+| Erosion within step | 1.65 s | 1.12 s |
+| `lmcli run` peak | 3.62 GiB | 3.57 GiB |
 
-Smoothing for sinking costs more with smaller cells, once at creation. Memory barely changed. Three alternating pairs ran two steps each from each default's own 60 kyr world. Runs per default differed by ≤0.09 s. Erosion accounts for nearly all the 46 % slowdown. S62 measured 12 % immediately after a sea drop in a shared world.
+For cells of 25 m or less, smoothing the ground under the sinking in blocks at creation costs almost nothing.
 
-At 60 kyr the young world's sea has fallen to -90 m. Costs vary through the cycle.
+Each default used its own young world at 60 kyr, a costly point with sea level down to -90 m. S64 steps took 28 % longer by median and 18 % longer by minimum (4.1 vs 3.5 s).
 
-| 1024² cells of 100 m, one run each alternating 10 kyr pieces | S64 step vs previous |
-|---|---|
-| Through 40 kyr | 3 to 10 % longer |
-| 40 to 80 kyr | 13 to 17 % longer |
-| 80 to 200 kyr | shorter except one piece 2 % longer |
-| First cycle mean | 6 % longer (0.201 vs 0.189 s) |
-| Second cycle mean | 12 % shorter (0.194 vs 0.220 s) |
+At 1024² cells of 100 m we alternated 10 kyr pieces over 200 kyr, one run each. Both averaged 0.200 s per 1000 yr step in the first cycle. In the second, S64 averaged 0.196 s against 0.214 s, 8 % shorter.
 
 ## What remains unknown
+
+Why do 5000 yr steps fit worse now? One untested guess is that sea rise and high stand each last 10,000 years, just two steps each.
 
 Seed 2's cutting excess at 50 m remains unexplained. So does the larger slowdown at 4096² than at 1024². Measurements omit later steps beyond 60 kyr at 4096² and app memory.

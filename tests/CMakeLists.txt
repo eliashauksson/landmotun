@@ -6,6 +6,7 @@ add_executable(lm_tests
     test_config.cpp
     test_deltas.cpp
     test_deposition.cpp
+    test_river_stack.cpp
     test_materials.cpp
     test_lakes.cpp
     test_depressions.cpp
@@ -263,6 +264,11 @@ write_check_variant(sinking_share 0.5 sinking_config)
 write_check_variant(ny 40 sinking_oblong_config "${sinking_config}")
 write_check_variant(seed 6 sinking_seed_config "${sinking_config}")
 write_check_variant(smoothing_m 100000.0 sinking_smooth_config "${sinking_seed_config}")
+# Smoothed in blocks of 3 and of 4 cells (THE BLOCK): 360 and 480 cells are 120 of those.
+write_check_variant(nx 360 sinking_wide_config "${sinking_smooth_config}")
+write_check_variant(ny 30 sinking_blocks_config "${sinking_wide_config}")
+write_check_variant(nx 480 sinking_wider_config "${sinking_smooth_config}")
+write_check_variant(ny 40 sinking_even_blocks_config "${sinking_wider_config}")
 function(add_uplift_map_check name config snapshot fixture)
     set(test "python: routing snapshot of ${name}")
     add_test(NAME "${test}"
@@ -271,7 +277,7 @@ function(add_uplift_map_check name config snapshot fixture)
     set(test "python: check_uplift_map.py on ${name}")
     add_test(NAME "${test}"
         COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_uplift_map.py"
-            ${ARGN} "${snapshot}")
+            "${snapshot}" ${ARGN})
     set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED ${fixture})
 endfunction()
 set(sinking_before "${lm_py_tmp}/before-sinking.lmsnap")
@@ -281,6 +287,11 @@ add_uplift_map_check("sinking ground, ny = 40" "${sinking_oblong_config}"
     "${lm_py_tmp}/before-sinking-oblong.lmsnap" lm_py_before_sinking_oblong)
 add_uplift_map_check("sinking ground, a long smoothing" "${sinking_smooth_config}"
     "${lm_py_tmp}/before-sinking-smooth.lmsnap" lm_py_before_sinking_smooth)
+add_uplift_map_check("sinking ground, smoothed in blocks" "${sinking_blocks_config}"
+    "${lm_py_tmp}/before-sinking-blocks.lmsnap" lm_py_before_sinking_blocks --expect-blocks)
+add_uplift_map_check("sinking ground, smoothed in even blocks" "${sinking_even_blocks_config}"
+    "${lm_py_tmp}/before-sinking-even-blocks.lmsnap" lm_py_before_sinking_even_blocks
+    --expect-blocks)
 add_step_check_from("sinking ground" "${sinking_config}" "${sinking_before}"
     lm_py_before_sinking --expect-sinking-outlet)
 add_check_run(sinking "${sinking_config}" "${sinking_before}" lm_py_before_sinking)
@@ -343,6 +354,18 @@ foreach(g_value 2.0 1.0)  # 1.0 last: the runs below use its config
     add_step_check_from("g = ${g_value}" "${deposit_config}" "${before}" lm_py_before
         --expect-deposits)
 endforeach()
+# River trees of more than 8192 cells, which the erosion cuts into tasks (sim/river_stack.hpp).
+write_check_variant(nx 200 large_nx_config "${deposit_config}")
+write_check_variant(ny 180 large_ny_config "${large_nx_config}")
+write_check_variant(east "\"closed\"" large_east_config "${large_ny_config}")
+write_check_variant(south "\"closed\"" large_tree_config "${large_east_config}")
+set(large_before "${lm_py_tmp}/before-large-tree.lmsnap")
+set(test "python: routing snapshot of large river trees")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${large_tree_config}" --save "${large_before}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_large_tree)
+add_step_check_from("large river trees" "${large_tree_config}" "${large_before}"
+    lm_py_before_large_tree --expect-large-tree --expect-deposits --expect-lake-river)
 set(deposited "${lm_py_tmp}/deposited.lmsnap")
 set(test "python: a run of check-64 with deposition")
 add_test(NAME "${test}"
