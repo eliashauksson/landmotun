@@ -73,3 +73,55 @@ Written beside it: other seeds miss parts (6, 7, 8, 52; `docs/known-limits.md`);
 - Any change to the simulation, its values, the check's limits or the look, whatever turns up: that goes to the user or into `docs/open-questions.md`.
 - Whether a bay that land closes counts as sea (S60): no world needs it now, so it stays an open question.
 - A draft of the next milestone, which the skill `step` asks for: S47a comes first and is drafted. The rock milestone is drafted after it.
+
+## Execute notes
+
+Cloud, 2026-12-29.
+
+- **Tests:** 1019, passing in `debug`, `release` and `tsan` (the one for huge pages skips itself in two of them). `--smoke` (114 checks) and `--check-shading` pass on the software renderer. The first `--smoke` on the final code ran beside `tsan` and the picture check and stopped at "steering in flight: not done after 60 s"; alone it passed.
+- **Bit for bit:** `speed_compare.py bits` against the program from before S65, 18 of 18 cases the same. `lmcli detail` at levels -1 and -4 writes the same files but for the version line; a tile takes as long as before the split of `ground.cpp`. The README's pictures are compared on the laptop.
+- **Both new tests** were seen to fail: with the marshes left out of the condition, and with the end of the flight taken out for a page and for a new map.
+- **`check_uplift_map.py` at 4096²** ran here and not on the laptop: the same bit for bit with cells of 100 m (391 475 hollow cells held) and of 12.5 m (smoothed in blocks of 4), 1.7 GiB, up to 2.5 minutes. The entry is closed.
+- **S47a's reaches:** S59's scripts are on the laptop only, so `s65-trial/braid_reaches.py` counts them anew. On S57's default map at 500 kyr, made again here, it gives S59's row exactly (20.4 % and 0.8 %; 43 reaches from 1 km, 8 from 3 km, the longest 10.3 km).
+- **Tidying:** `solve_slope_exponent`, `source.cpp`, `scene_parts.*` and `shading_fine_scenes.cpp` are files of their own. `/simplify`'s four readers brought one function for a world's water (`water_of`) in place of four copies, one Python class for a cell's neighbours, and simpler loops. What was left stands in `docs/open-questions.md`, S65.
+- **Left long:** `check_sea_in_bar`, as it waits from phase to phase and a cut would hide the order. `view3d.*` and `smoke_flight_checks.cpp` wait for S49e and S49f, which aren't merged.
+- **"Fixes needed after merge"** in `HISTORY.md` is filled in for every step since S59. Later steps had to put right S61 (slow new maps, hollows), S62 (slow steps at low sea) and S63 (two window checks that assumed a fixed sea); S65 adds a missing test for S63a and S49c. No world had to be given up.
+
+**What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
+
+| Kind | Example |
+|---|---|
+| Inputs that are alike, so a mix-up doesn't show | S62: the sea rises and stays high for equally long; S49c: the ground of the cells and the finest ground were equal where the flight began; S64: every lake starts at -7, never at +7 |
+| A combination missing that new worlds have | S61: sinking ground with rock layers, and with valley floors; S64: a bit case with a fixed sea |
+| A comparison that lets NaN pass | S61, and S63a's `largest_difference` |
+| Only a total or an end is compared | S49c: a plane with one part inside out |
+| It was so before the action already | UI 3: the 2D button's place |
+| The test never ran | S61: a name typed wrong; S63a: a comma in the name |
+
+Breaking a rule shows that a test sees the plain mistake, not the likely one. **Proposed remedy, for the user at the finish:** in `CLAUDE.md`, "See each new test fail once with its rule broken" becomes "See each new test run and fail once with its rule broken in the least visible way (two inputs swapped, one sign, one part), with inputs that all differ and the default's other processes on." One sentence for another, no new step.
+
+## Hand-over
+
+**Round 1, 2026-12-29.** The review's cloud part is built. The `run` block measures; it takes about 30 minutes (guess) and 3 GB in `out/s65/`, keeps the graphics card busy for about 5 minutes of them, and opens a window for that. The laptop shouldn't be in use for anything heavy meanwhile. Expected: `braid.txt` gives 16 to 21 % for the three seeds at 500 kyr and 29 to 37 % at 480; a step takes about 5 s (4.6 at 60 kyr in S64); both window checks say OK.
+
+```bash run
+docs/plans/s65-trial/measure.sh
+```
+
+```bash open
+docs/plans/s65-trial/look.sh
+exec build/release/bin/landmotun
+```
+
+**What to look at,** about 25 minutes. The worlds are in `out/s65/look/`; on the page Worlds, type that path or use Browse.
+
+1. **`1-sea-lowest`** (default map, 480 kyr), in 3D: go low over the coast, finer ground on, and play 20,000 years. The sea rises by 120 m in the first 10,000. Does the coast move in a believable way, and is the land that comes and goes free of holes and flicker?
+2. The same world in 2D: play on for a whole cycle, 100,000 years. Anything odd on the way?
+3. **`2-sinking-plain`** (102 km, high sea), in 3D: the coast of the flat land. Are the ponds and islands alright?
+4. **`3-filled-hollow`** (seed 6), in 3D: the large flat plain inland. You judged it from a picture. Is it alright from the ground too?
+5. **`4-largest`** (4096², the sea at -90 m): turn the map from afar in 3D with the drainage area as the ground's colour. Does it flicker so that it bothers you?
+6. The same world, natural colours: fly over the mountains and over the coast. While flying, switch to another window and back. Does the plane wait, and is it smooth enough?
+
+**Known, and not part of this step:** straight rivers on the dry sea floor while the sea is low.
+
+**Still open, for "finish s65":** the README's pictures compared with the program before; `IMPLEMENTATION.md` gets the reaches for S47a and `docs/known-limits.md` the figures at 4096²; the remedy above; Codex, the `reviewer` and `/code-review high`; then the records, the merge and the tag `m4f`.

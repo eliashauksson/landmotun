@@ -10,23 +10,17 @@ E1 and M0 to M4e are complete, M4d in part (S45 to S47c). In M4f, ground that si
 
 ## Next action
 
-**S65,** the review that ends M4f (`step/s65-m4f-review`): a draft, whose scope the user agreed to on 2026-12-29. Merge `main` in, bring it up to date and put it to the user for approval. The worlds it reads are in `out/s64a/` on the laptop (`docs/out-folder.md`).
+**S65,** the review that ends M4f (`step/s65-m4f-review`, approved 2026-12-29): the cloud part is built. On the laptop: `tools/try.sh s65`, which measures for about 30 minutes and then opens the app for the user's one sitting (`docs/plans/s65-plan.md`, Hand-over). Then "finish s65": the reviews, the merge and the tag `m4f`.
 
-Its plan was written before 2026-12-29 and names the `executor`, a fresh reader, `checks.md` and, as reviews, `/code-review`. What the skill `step` says now takes the place of that; what the plan says about the program stays.
+M4f's check is met on seeds 1, 2 and 3 (`IMPLEMENTATION.md`, S65).
 
 ## Not yet checked
 
-- S64a: the user judged the filled hollow from a picture of seed 6; whether they saw it in 3D is not known. `check_uplift_map.py` has not run at 4096².
-- S64: the app's memory and pictures a second on a 4096² world with the new default, and steps there later than 60 kyr. The speed-up's fixes after the reviews were tested, not reviewed again.
-- S63a: the user's run in the app (2026-12-26, judged right) had 19 pictures from 450 kyr on, so it probably ended before the marshes show; the picture beside it had both coasts, and `out/worlds/` has the two worlds. Marshes on cells of 50 m or less, and over more than 500 kyr. The rounding term of the ledger's outputs in a step where marshes keep something and deltas nothing: no test sees its condition.
-- S49c, S49d: the flight on another graphics card or screen, with a sea that moves (tests and the picture check cover it, nobody has flown there), and without room for finer ground on the GPU (a check, not a flight). The user has not flown over a 4096² world. The pause while the window has no focus, and a page or a new map that ends a flight, have no check of their own.
-- S63: nobody has watched a moving coast from low down with finer ground; the user's run (2026-12-26, judged right) drew none. The user did not say whether they saw a full cycle in both 2D and 3D. The frame times are from before the clean-up of the code.
-- UI 1 to UI 8: the user ran the whole app and approved it (2026-12-26), without a word on single points. Open is the drainage area in 3D from afar on a 4096 x 4096 map, which is fine speckle and may flicker while the view turns.
-- UI 1 to UI 8, not tried: a display with a scale other than 1, and a keyboard layout other than this laptop's.
+All of it is in S65's hand-over; what isn't there is closed or a known limit.
 
-S59 closed the last three entries before these: S58's look on other worlds is judged right by the user, its measurements are under Known limits, and the time that the faster checks take stands in the records of S58 and S59 in `HISTORY.md` (two steps, too few to say how much they save).
-
-The M4d check-up closed the entries of S45 to S47c.
+- **The user, in one sitting:** the sea through a cycle in 2D and 3D; a coast from low down while the sea rises; the coast of a plain that sinks; the filled hollow of seed 6 in 3D; the drainage area from afar at 4096²; a flight over a 4096² world and a coast at low sea, and switching windows in flight.
+- **Measured by the same script:** the app's memory and pictures a second at 4096², a step there at 160 kyr, S47a's reaches, and the window checks on the real card.
+- S64's speed-up: the fixes after its reviews were tested, not reviewed again. S65's reviews read them.
 
 ## Elsewhere
 

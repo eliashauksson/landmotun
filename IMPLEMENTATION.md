@@ -1548,14 +1548,28 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 ### S65: Buffer and M4f review
 - The skill `step`, "Buffer step". Finish any overruns and tidy up.
 - The check's table, part by part: met, or not met and recorded with the reason.
-- The start conditions of the waiting pieces are measured on the new worlds: **S47a** (braided beds; at which moment of the cycle its beds are judged is part of it) and **M4c** (rivers that merge).
+- The start conditions of the waiting pieces are measured on the new worlds: **S47a** (braided beds; judged at high sea, the user, 2026-12-29) and **M4c** (rivers that merge).
+- **The check, met** (S64a's worlds, 102.4 km, 100 m cells, 1000 yr; nothing in the simulation has changed since):
+
+  | Part | Asked | Seeds 1 / 2 / 3 | |
+  |---|---|---|---|
+  | 1. Sea at each later high sea, of its share at 97 kyr | 80 to 120 % | 95 to 98 / 101 to 103 / 101 to 102 | met |
+  | 2. M4e's 1, wide valley floors | 30 to 60 % | 31.4 / 53.7 / 49.0 | met, seed 1 just |
+  | 2. M4e's 2, straight rivers | at most 5 % | 3.6 / 4.9 / 4.5 | met, seed 2 just |
+  | 2. M4e's 3, the same on dried lakes | at most 5 % | 3.1 over all | met |
+  | 2. M4e's 4, could braid | at least 15 % | 16.7 / 21.1 / 16.2 | met |
+  | 3. The ledger closes, `check_step.py` matches | | residual at most 0.033 of its limit | met |
+
+  Beside it: seeds 6, 7, 8 and 52 miss parts, straight rivers over whole cycles are above 5 % on seeds 2 and 3, and the default map of 51.2 km keeps 77 % of its sea at 497 kyr (`docs/known-limits.md`).
+- **M4c can't start:** 3.4, 3.5 and 3.2 rivers cross every 10 km of plain at 500 kyr, where real plains have 1.0 to 1.9.
+- **S47a stands as at S59:** with room as the simulation stores it, 16 to 21 % of the river cells from 10 km² could braid (29 to 37 % at the lowest sea); with room on the ground 0.4 to 0.5 %.
 - You review the whole milestone, then tag `m4f`. Next in the order: S47a.
 
 ## M4c: Meanders (waiting; 5 coarse drafts)
 
 Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed when it starts, with what S38's research found on meanders. It waits since S44 (`PLAN.md`, decision log, 2026-12-11), and has no place in the order and no step numbers until then. PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
 
-**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43). **Not met at M4e's end either** (S59): 4.28, 4.17 and 3.32 rivers cross every 10 km of plain on seeds 1, 2 and 3 (3.47, 3.33 and 3.03 at S52), where real plains have 1.0 to 1.9. The largest river's share of a crossing, 65 to 71 %, is inside the real range (47 to 83 %), as it was before. So M4c goes on waiting.
+**Start condition:** rivers on the plains merge into single large ones. M4b did not give this (S43). **Not met at M4e's end either** (S59): 4.28, 4.17 and 3.32 rivers cross every 10 km of plain on seeds 1, 2 and 3 (3.47, 3.33 and 3.03 at S52), where real plains have 1.0 to 1.9. **Nor at M4f's** (S65): 3.4, 3.5 and 3.2. The largest river's share (at S59) of a crossing, 65 to 71 %, is inside the real range (47 to 83 %), as it was before. So M4c goes on waiting.
 
 **At its start:** decide proposals 9 to 13 of `docs/research/m4b-m4c-methods.md` (river widths first, centreline or channel belt, C1's defaults and growth test, two steps for C2). The research also found that `PLAN.md` §3.4, cited below, lists grid lateral erosion as one approach and names no fallback.
 
