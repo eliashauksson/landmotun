@@ -9,7 +9,7 @@ What is accepted as it is, each with its reason and where it was measured. Moved
   - Holding an exact climb by keys is harder than it was in S49d's first round: a simulated pilot was 3.8 degrees off, and 1.4 there. The user flew both and chose this one.
   - The wing is a few pixels thin when seen from straight behind.
   - In 95 % of the frames level flight and turns take at most 31.7 ms at 4096² (limit 33, Iris Xe, 1920 x 1200, drawing alone) and 25.7 at 1024². Loops and rolls take up to 40.6 ms at 4096² and 32.7 at 1024² (limit 42, accepted by the user with S49d's plan), so they fall below 30 frames a second in their worst moments; single frames take up to 53 ms. No patch is drawn coarser than wanted.
-  - `--check-shading` compares neither the sky nor the plane with a second version.
+  - `--check-shading` compares neither the sky nor the smoothing of edges with a second version.
   - Below the sea beside the map the haze thickens as its rule says: with heights at 20x and 1 km under the sea it hides the plane.
 - On the page Worlds, while the path field's match list is open it covers what lies under it, so a click there takes an entry. The `zenity` fallback of **Browse...** has not been tried: this desktop answers with its own dialog (file picker, S44).
 - The path field reads its folder on the UI thread when the typed text changes, so a folder with very many files or a hung network mount would stall the app (file picker, not measured).

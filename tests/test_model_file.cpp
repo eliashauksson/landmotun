@@ -7,7 +7,6 @@
 #include <fstream>
 #include <iterator>
 #include <map>
-#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -151,24 +150,42 @@ TEST_CASE("every model in models/ is up to date, closed and faces outwards") {
             // Each edge of a closed shape is there as often one way as the other.
             using Corner = std::tuple<double, double, double>;
             std::map<std::pair<Corner, Corner>, int> edges;
-            double volume = 0.0;
+            // By corner: another one of the same piece, or itself. A piece is what hangs together.
+            std::map<Corner, Corner> joined;
+            const auto piece_of = [&](Corner corner) {
+                while (joined.try_emplace(corner, corner).first->second != corner) {
+                    corner = joined[corner];
+                }
+                return corner;
+            };
+            std::map<Corner, double> volumes;
             int inwards = 0;
             for (const auto& triangle : part.triangles) {
                 const std::array<lm::vec3, 3> corners{at(part, triangle[0]), at(part, triangle[1]),
                                                       at(part, triangle[2])};
                 const lm::vec3 faces =
                     lm::cross(corners[1] - corners[0], corners[2] - corners[0]);
-                volume += lm::dot(corners[0], lm::cross(corners[1], corners[2])) / 6.0;
                 for (std::size_t c = 0; c < 3; ++c) {
                     const lm::vec3& a = corners[c];
                     const lm::vec3& b = corners[(c + 1) % 3];
                     ++edges[{{a.x, a.y, a.z}, {b.x, b.y, b.z}}];
                     --edges[{{b.x, b.y, b.z}, {a.x, a.y, a.z}}];
+                    joined[piece_of({a.x, a.y, a.z})] = piece_of({b.x, b.y, b.z});
                     inwards += lm::dot(part.vertices[triangle[c]].normal, faces) <= 0.0 ? 1 : 0;
                 }
             }
             CHECK(std::ranges::all_of(edges, [](const auto& edge) { return edge.second == 0; }));
-            CHECK(volume > 0.0);
+            for (const auto& triangle : part.triangles) {
+                const lm::vec3 a = at(part, triangle[0]);
+                volumes[piece_of({a.x, a.y, a.z})] +=
+                    lm::dot(a, lm::cross(at(part, triangle[1]), at(part, triangle[2]))) / 6.0;
+            }
+            for (const auto& [corner, volume] : volumes) {
+                INFO("the piece with the corner " << std::get<0>(corner) << " "
+                                                  << std::get<1>(corner) << " "
+                                                  << std::get<2>(corner));
+                CHECK(volume > 0.0);
+            }
             CHECK(inwards == 0);
         }
     }
@@ -196,24 +213,17 @@ TEST_CASE("the small plane is 11 m wide, 8.3 m long and the same on both sides")
     }
     CHECK(2.0 * widest == 11.0);
     CHECK_THAT(nose - tail, WithinAbs(8.3, 1e-9));
-    // Each corner has one within 0.2 mm of its mirror image.
-    std::set<std::array<long, 3>> there;
-    const auto tenths = [](lm::vec3 v) {
-        return std::array<long, 3>{std::lround(1e4 * v.x), std::lround(1e4 * v.y),
-                                   std::lround(1e4 * v.z)};
-    };
-    for (const lm::ModelVertex& vertex : body.vertices) {
-        there.insert(tenths(vertex.at));
-    }
+    // Each corner has one in its mirror image, of the same colour and lit the same.
     int alone = 0;
-    for (const auto& [x, y, z] : there) {
-        bool mirrored = false;
-        for (long k = 0; k < 27; ++k) {
-            mirrored = mirrored ||
-                       there.contains({-x + k % 3 - 1, y + k / 3 % 3 - 1, z + k / 9 - 1});
-        }
-        alone += mirrored ? 0 : 1;
+    for (const lm::ModelVertex& vertex : body.vertices) {
+        const auto mirrors = [&](const lm::ModelVertex& other) {
+            const lm::vec3 at{-other.at.x, other.at.y, other.at.z};
+            const lm::vec3 normal{-other.normal.x, other.normal.y, other.normal.z};
+            return lm::length(vertex.at - at) < 2e-4 && vertex.colour == other.colour &&
+                   lm::length(vertex.normal - normal) < 0.01;
+        };
+        alone += std::ranges::any_of(body.vertices, mirrors) ? 0 : 1;
     }
     CHECK(alone == 0);
-    CHECK(there.size() > 500);
+    CHECK(body.vertices.size() > 500);
 }

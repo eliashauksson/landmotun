@@ -137,8 +137,9 @@ inline constexpr double eye_roll_time_s = 0.2;
 inline constexpr double eye_roll_rad_s = 4.0;
 
 // The propeller at full motor, 0 turns without. A real one turns some 40 times a second, which
-// in pictures 60 times a second would seem to stand or to run backwards.
-inline constexpr double propeller_turns_per_s = 9.0;
+// in pictures 60 times a second would seem to stand or to run backwards. Its two blades look the
+// same after half a turn, so it must stay under a quarter turn a picture, also at 30 a second.
+inline constexpr double propeller_turns_per_s = 7.0;
 
 // ---- the plane --------------------------------------------------------------------------
 

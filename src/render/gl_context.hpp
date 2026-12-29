@@ -89,7 +89,8 @@ struct OffscreenImage {
 // and destroyed while its GL context is current.
 class SceneTarget {
 public:
-    SceneTarget();
+    // With so many samples a pixel, or if 0 with four, and one where the CPU draws.
+    explicit SceneTarget(int samples = 0);
     ~SceneTarget();
     SceneTarget(const SceneTarget&) = delete;
     SceneTarget& operator=(const SceneTarget&) = delete;
@@ -101,6 +102,8 @@ public:
     // Copies the mean of the samples' colours to the window's back buffer, whose size in pixels must be
     // bind's, and makes the next drawing go to the window.
     void copy_to_window() const;
+    // The same into another one with one sample a pixel, whose last bind was of the same size.
+    void copy_to(const SceneTarget& other) const;
     int samples() const { return samples_; }  // a pixel
 
 private:

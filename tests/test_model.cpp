@@ -71,11 +71,13 @@ TEST_CASE("a part turns about its axis, and the others stay") {
 
 TEST_CASE("the propeller turns with the motor and stands without") {
     CHECK(lm::propeller_after(1.0, 0.0, 10.0) == 1.0);
-    // Nine turns a second at full motor: a 60th of a second is 54 degrees.
-    CHECK_THAT(lm::propeller_after(0.0, 1.0, 1.0 / 60.0), WithinAbs(54.0 * degree, 1e-12));
-    CHECK_THAT(lm::propeller_after(0.0, 0.5, 1.0 / 60.0), WithinAbs(27.0 * degree, 1e-12));
+    // Seven turns a second at full motor: a 60th of a second is 42 degrees.
+    CHECK_THAT(lm::propeller_after(0.0, 1.0, 1.0 / 60.0), WithinAbs(42.0 * degree, 1e-12));
+    CHECK_THAT(lm::propeller_after(0.0, 0.5, 1.0 / 60.0), WithinAbs(21.0 * degree, 1e-12));
     CHECK_THAT(lm::propeller_after(350.0 * degree, 1.0, 1.0 / 60.0),
-               WithinAbs(44.0 * degree, 1e-12));
+               WithinAbs(32.0 * degree, 1e-12));
+    // Two blades: from a quarter turn a picture on it would seem to run backwards.
+    CHECK(lm::propeller_after(0.0, 1.0, 1.0 / 30.0) < 90.0 * degree);
 }
 
 TEST_CASE("a model is lit and hazed as the ground is") {

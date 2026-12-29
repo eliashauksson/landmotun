@@ -194,9 +194,11 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
     return image;
 }
 
-SceneTarget::SceneTarget()
+SceneTarget::SceneTarget(int samples)
     // OpenGL 4.6 has four samples everywhere.
-    : samples_(is_software_renderer(gl_string(GL_RENDERER)) ? 1 : 4) {
+    : samples_(samples > 0                                      ? samples
+               : is_software_renderer(gl_string(GL_RENDERER)) ? 1
+                                                                : 4) {
     glCreateRenderbuffers(2, renderbuffers_);
     glCreateFramebuffers(1, &framebuffer_);
 }
@@ -220,6 +222,11 @@ void SceneTarget::copy_to_window() const {
     glBlitNamedFramebuffer(framebuffer_, 0, 0, 0, size_.width, size_.height, 0, 0, size_.width,
                            size_.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void SceneTarget::copy_to(const SceneTarget& other) const {
+    glBlitNamedFramebuffer(framebuffer_, other.framebuffer_, 0, 0, size_.width, size_.height, 0, 0,
+                           size_.width, size_.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
 }
 
 }  // namespace lm

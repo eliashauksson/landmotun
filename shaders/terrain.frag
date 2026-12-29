@@ -58,12 +58,13 @@ uniform float u_exaggeration;         // drawn height / true height
 uniform float u_inverse_land_height;  // 1 / (highest - u_ramp_low), or 0 if not above 0
 uniform vec3 u_eye;                   // as drawn, relative to the anchor
 
-in float v_elevation;  // true elevation of the ground, metres
-in float v_water_depth;  // water where above 0, metres
-in vec2 v_slope;       // true (dz/dx, dz/dy)
-in vec3 v_position;    // as drawn, relative to the anchor
-in float v_sand;       // share of the sediment tint, 0 to 1
-in float v_gravel;     // share of the gravel tint, 0 to 1
+centroid in float v_elevation;  // true elevation of the ground, metres
+centroid in float v_water_depth;  // water where above 0, metres
+centroid in vec2 v_slope;       // true (dz/dx, dz/dy)
+in vec3 v_position;    // as drawn, relative to the anchor; only for how it changes to the next pixel
+centroid in vec3 v_seen;  // the same, never outside the triangle (terrain.vert)
+centroid in float v_sand;       // share of the sediment tint, 0 to 1
+centroid in float v_gravel;     // share of the gravel tint, 0 to 1
 out vec4 out_colour;
 
 // The look (LOOK in src/core/view3d.hpp).
@@ -281,9 +282,9 @@ void main() {
     // pixels may not share. x and y are true metres, whatever the exaggeration. Fine, the
     // pixel's own: a scenic river's width follows them, and over a wide one the difference
     // within a block of pixels would show.
-    vec2 at = v_position.xy / u_dx;
-    vec2 across = dFdxFine(at);
-    vec2 up = dFdyFine(at);
+    vec2 at = v_seen.xy / u_dx;
+    vec2 across = dFdxFine(v_position.xy / u_dx);
+    vec2 up = dFdyFine(v_position.xy / u_dx);
 
     const vec3 flat_normal = vec3(0.0, 0.0, 1.0);
     vec3 albedo = u_water_colour;
@@ -348,6 +349,6 @@ void main() {
     }
     vec3 colour = mix(albedo * light, river_colour * lit(flat_normal), river.x);
     float sea = u_sea_level * u_exaggeration;
-    float haze = haze_amount(distance(u_eye, v_position), u_eye.z - sea, v_position.z - sea);
+    float haze = haze_amount(distance(u_eye, v_seen), u_eye.z - sea, v_seen.z - sea);
     out_colour = vec4(mix(colour, u_haze_colour, haze), 1.0);
 }

@@ -2,9 +2,9 @@
 // from fixed cameras and in flight, so that two versions of the renderer can be compared.
 //
 // It measures drawing the sky and the terrain into an offscreen picture of 1920 x
-// 1200 pixels, whatever the window's size, until the GPU has finished. Not in it:
-// the copy to the window, Dear ImGui, the swap and vsync, so the app's own frame
-// takes longer. Needs a GPU; compare figures of a release build only.
+// 1200 pixels with the app's samples, whatever the window's size, and the mean of the samples
+// into a second one in the window's place, until the GPU has finished. Not in it: Dear ImGui,
+// the swap and vsync, so the app's own frame takes longer. Needs a GPU; compare figures of a release build only.
 //
 // Each fixed camera is measured in both looks (lm::Look), with the cells alone and with the
 // ground between them, whose tiles are made anew for it. Then what those tiles cost: the time
@@ -16,8 +16,8 @@
 // frame, however long the frame took. On four movements of 10 s it goes over the land by itself,
 // 100 m (drawn) over the highest ground of the next 600 m of its way. On two flights of 14 s it is
 // behind a plane that flies by the rules of core/flight.hpp as if there were no ground: "loop", S
-// held from 300 m above the ground, and "roll, pull", D and then S from 700 m. Not in it: the
-// drawing of the plane.
+// held from 300 m above the ground, and "roll, pull", D and then S from 700 m. On all six
+// the plane is drawn, as far ahead of the eye as in the app.
 //
 // Last, how fast the map plays (run_times.hpp).
 #pragma once
