@@ -285,14 +285,23 @@ private:
     std::optional<Verdict> after_take_off();
     // What is wrong unless the plane still flies as kept_flight_ does and the mouse did nothing.
     std::optional<std::string> flight_changed() const;
+    // A check that goes through the steering keys from first to before end.
+    Verdict steer_with(std::size_t first, std::size_t end, const char* done);
     // Queues a motion of the mouse, a click and a turn of the wheel, which must do nothing.
     void use_mouse_in_flight();
+    // What is wrong in a kept bank with the picture's tilt, whose degrees off the wings it notes in
+    // kept_value_.
+    std::optional<std::string> picture_not_tilted();
+    // Fails if the interface shows a focus that an arrow key has moved.
+    std::optional<std::string> arrows_moved_focus() const;
     // What is wrong with the level plane in the last picture saved.
     std::optional<std::string> plane_not_in_picture() const;
     // Queues F12 in flight, which must show the plane, Esc, and F12 again, which must not.
     void take_flight_pictures();
     // Queues Esc, which must end the flight; then seen.
     void end_flight(Seen seen = {});
+    // The same, and frames in which nothing of the flight may be left.
+    void end_flight_for_good();
     struct KeyLine {
         std::string_view keys;  // of lm::KeyHelp
         std::function<void()> before;  // may be empty
@@ -417,6 +426,8 @@ private:
     Verdict check_fly_start();
     Verdict check_fly_after_failed_picture();
     Verdict check_fly_steering();
+    Verdict check_fly_rudder_and_motor();
+    Verdict check_fly_tilt();
     Verdict check_fly_screen();
     Verdict check_fly_crash();
     Verdict check_fly_edge();
@@ -451,8 +462,10 @@ private:
     std::size_t panel_case_ = 0;
     int cards_shown_ = 0;
     int asked_round_ = 0;  // of check_world_asked
-    std::size_t flight_key_ = 0;  // of check_fly_steering
+    std::size_t flight_key_ = 0;  // of steer_with
     lm::Flight kept_flight_;
+    std::size_t most_ahead_ = 0;  // tiles needed by the view ahead, of check_fly_tilt
+    double air_s_ = 0.0;          // flown since it was set
     std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;

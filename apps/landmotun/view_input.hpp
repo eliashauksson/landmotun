@@ -61,9 +61,9 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 // The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the
 // controls), Esc (closes one thing), V (2D/3D), N (north up), Home (whole map), F12 (picture),
 // F1 (help), F3 (the numbers), F (a flight, flight_view.hpp) and Ctrl+S (saves the world). In
-// flight only Esc, F12, and A, D, W, S, E and Q, which fly the plane. On a page only Esc and
-// F1, and on that of worlds also F12 and Ctrl+S. typed: the characters of note_typed_key since
-// the last frame, in their order.
+// flight only Esc, F12, and A, D, W, S, Q, E and the up and down arrows, which fly the plane. On a
+// page only Esc and F1, and on that of worlds also F12 and Ctrl+S. typed: the characters of
+// note_typed_key since the last frame, in their order.
 void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                  lm::ViewportPx viewport, const std::string& typed);
 

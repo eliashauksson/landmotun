@@ -31,7 +31,7 @@ Step 0 starts only when you say so.
 
 ## How every session runs
 
-`CLAUDE.md` says which way a piece of work goes. The skills in `.claude/skills/` have the procedures: `step` takes a step from plan to merge ("do S48"), and `buffer-step` ends a milestone. `development-workflow.md` has the reasons, the plan template and the record formats. Where the drafts and records below say "plan session" and "execute session", read planning and building: from S45 to S47c a step had two sessions, planned on Fable and built on Opus.
+`CLAUDE.md` says which way a piece of work goes. The skill `step` in `.claude/skills/` takes a step from plan to merge ("do S48") and has the buffer step that ends a milestone. Where the drafts and records below say "plan session" and "execute session", read planning and building: from S45 to S47c a step had two sessions, planned on Fable and built on Opus.
 
 **Each milestone ends** with a git tag (`m0`, `m1`, `m1b`, `m2`) and a short review with Claude.
 
@@ -40,7 +40,7 @@ Step 0 starts only when you say so.
 ```
 landmotun/
   README.md  CMakeLists.txt  CMakePresets.json  PLAN.md  IMPLEMENTATION.md  STATUS.md  HISTORY.md  THIRD_PARTY.md
-  CLAUDE.md  development-workflow.md  model-workflow.md
+  CLAUDE.md
   .claude/          stop hook, settings and skills of Claude Code
   configs/          default.toml and test configs
   src/core/         lm_core: Field2D, RNG, hashing, math, timers, ledger  (no SDL or GL)
@@ -787,7 +787,7 @@ S47a postponed 2026-12-20 at its plan session, which measured where a river woul
 
 Paused 2026-12-20, the same day, after S47c and S47a's plan session: the user chose to work on the simulation in large steps first (`PLAN.md`, decision log; "Large scale first" under Later milestones). S47b, S48, S49, S49b, S49c, S50 and S51 keep their names and drafts and wait, as S47a does. What is built stays in use: the patches, the finer ground, its shores and the channels. Not settled: whether a short buffer step closes the built part first (`STATUS.md`, Open questions).
 
-S49c moved forward and built 2026-12-26, at the user's request, beside M4f: it needs only what is built, and no other step of M4d needs it. S50 still measures it, with rocks and trees in view. The same day the user asked for better flight mechanics as a step of its own (S49d, a draft right after S49c). Its place in the order is not decided.
+S49c moved forward and built 2026-12-26, at the user's request, beside M4f: it needs only what is built, and no other step of M4d needs it. S50 still measures it, with rocks and trees in view. The same day the user asked for better flight mechanics as a step of its own (S49d, right after S49c), built 2026-12-28.
 
 **Rules for all steps**
 - The simulated grid is the truth. Nothing finer feeds back into it, and the ledger, probe and rock figures are unchanged.
@@ -1194,25 +1194,20 @@ Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to 
 - **Measured at the plan session:** the ground stays as sharp as wanted up to 500 m/s straight ahead and in turns of 30 degrees a second at 200 m/s; the plane reaches 149 m/s at most.
 - **Done when:** the tests pass; `--frame-times` has the flight, and it runs at 30 frames a second or more on this GPU at 4096² (D10); README has the controls and a picture; the user has flown and accepts how it feels.
 
-### S49d: Flight mechanics like a simulator's (draft)
-Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Its place in the order is not decided.
+### S49d: Flight mechanics like a simulator's
+Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Planned 2026-12-27 and built 2026-12-28 in the cloud (`docs/plans/s49d-plan.md`).
+- **Decided** (the user, 2026-12-26 to 28): real lift, drag and weight, but no full simulator with moments; the keys move a stick, the stick turns the nose, and let go, the nose stays where it is (chosen in the air among three ways of steering); the horizon tilts with the plane, without a switch; it can stall and does not spin; `Q` and `E` are the rudder, and the up and down arrows set the motor; without a key bank, climb and motor stay as they are. Loops and rolls may take up to 42 ms in 95 % of the frames, level flight and turns 33.
 - **Tasks:**
   - Research first, from sources: how flight simulators work out a plane's motion, from simple to full (forces and moments with six degrees of freedom, as in JSBSim; blade elements, as in X-Plane; the simpler models of games), how they turn keys, which are only on or off, into rudder, ailerons and elevator, and what they do about stalls. It ends in two or three models to choose from, each with what it adds in the air and what it costs.
   - Yaw, roll and pitch as three controls. The plane's attitude is kept apart from its direction of flight, so that it can slip sideways and fly with its nose higher than its path.
   - No limit to the angle up or down: steep climbs and dives, loops and flying upside down, as far as the speed carries the plane. S49c holds the climb within -40 and 25 degrees and the bank within 60.
-- **Decide at the start:**
-  - Which model (recommended after the research, not before it).
-  - Whether the horizon tilts with the plane. S49c's stays level, and a view that follows a loop cannot keep it so.
-  - Whether the plane can stall and spin, and how it is caught again by keys.
-  - The keys for the rudder. `Q` and `E`, usual for it in games, set the motor now.
-  - What happens without a key. In S49c nothing changes; a real plane goes back to its trimmed speed by itself.
 - **Watch out for:**
-  - `FreeCamera` has a heading and a pitch and no roll, and headings have no meaning straight up: the attitude needs a rotation (a matrix or a quaternion). `EyeView` takes any axes, so the renderer and the tiles need no change.
+  - Headings have no meaning straight up, so `Flight` and `FreeCamera` hold axes and no angles. `EyeView` takes any axes, so the drawing needed no change.
   - Heights are drawn exaggerated, so angles in the picture are not the true ones. A loop is a circle in true metres and stretched on screen.
   - How fast the ground must be made: S49c measured turns of 30 degrees a second at 200 m/s as sharp and of 45 as not. Fast rolls and loops with a tilting horizon were not tried.
   - S49c's tests hold its limits and its rule for the keys; which of them go is part of the plan.
 - **Tests:** steady flight and turns against values worked out by hand or by a second version in Python; the energy without motor and drag; a full loop and a full roll end in the attitude they began with; the same flight at 30 and 144 frames a second.
-- **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to S49c's limit, and the user has flown and accepts how it feels.
+- **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to the limits above, and the user has flown and accepts how it feels.
 
 ### S50: Study and model card
 - **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.
@@ -1393,7 +1388,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - **Done when:** the user has looked at a valley in weak rock, one in hard rock, a plain and a dried lake; the frame times are within the target.
 
 ### S59: Buffer and M4e review
-- The skill `buffer-step`. Finish any overruns and tidy up.
+- The skill `step`, "Buffer step". Finish any overruns and tidy up.
 - The check's table, part by part: met, or not met and recorded with the reason.
 - The start conditions of the two waiting pieces of work are measured, and the user decides:
   - **S47a** (braided beds): part 4.
@@ -1401,7 +1396,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - You review the whole milestone, then tag `m4e`. Next in the order: ground that sinks and a sea level that changes.
 - **Found:** the check is met on all three seeds (table above). S47a comes after the next milestone (its section), M4c goes on waiting (its start condition below).
 
-## M4f: Ground that sinks, and a sea level that changes (7 steps)
+## M4f: Ground that sinks, and a sea level that changes (8 steps)
 
 Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-25). The user made each decision below that day, on worlds from a throwaway patch, and approved the draft. What the draft rests on, with the trials, is in `docs/research/sinking-ground.md`; the notes, scripts, worlds and pictures are in `out/sinking/` (not committed; `RESUME.md` there says what is where).
 
@@ -1544,9 +1539,14 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 - **Why the floors need it:** a falling sea makes rivers cut about twice as fast (median 0.9 to 1.15 against 0.5 mm a year on seed 1), and a river that cuts fast has a narrow floor (THE NEW WIDTHS, `sim/floors.hpp`).
 - **Watch out for:** part 2 of M4e's check, the straight rivers. The mean over time was about 5.2 % on seed 2 and 4.6 % on seed 3 with the wider floors, 4.3 and 4.0 % without, against 5 % asked (100 m; read at 240, 340 and 440 kyr in place of 250, 350 and 450). It is 2 to 5 % at high sea and 5 to 8 % while the sea is low. Part 3 was not measured.
 - **Done when:** the study is written, the check is met or the user has accepted what is missed, and the user has chosen the set on a look page.
+- **Done**, approved 2026-12-29: `docs/studies/s64-values.md`. The check is met on seeds 1 to 3 at 100 m and 1000 yr, part 2 with little room on seeds 2 and 3. A new map at 4096² takes about 3 s again, and a step at 60 kyr 4.6 s (4.4 with the program and default before).
+
+### S64a: Hollows inland don't sink (between S64 and S65)
+- **Goal:** ground that starts at or below 0 m, but isn't sea, doesn't sink (THE HOLLOWS, `sim/uplift.hpp`; `docs/plans/s64a-plan.md`). Decided by the user on 2026-12-28, the rule chosen on 2026-12-29 out of four that were tried.
+- **Done when:** seed 6 has under 50 km² of lake left in its hollows at 497 kyr (384 before), M4f's check still passes on seeds 1, 2 and 3, and the user has looked at the filled plain.
 
 ### S65: Buffer and M4f review
-- The skill `buffer-step`. Finish any overruns and tidy up.
+- The skill `step`, "Buffer step". Finish any overruns and tidy up.
 - The check's table, part by part: met, or not met and recorded with the reason.
 - The start conditions of the waiting pieces are measured on the new worlds: **S47a** (braided beds; at which moment of the cycle its beds are judged is part of it) and **M4c** (rivers that merge).
 - You review the whole milestone, then tag `m4f`. Next in the order: S47a.

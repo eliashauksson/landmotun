@@ -78,9 +78,11 @@ public:
     //
     // detail is what the uploaded map's finer ground is made from, or null to draw the
     // cells alone (also drawn alone: DrawStats::no_room_on_gpu). look is how wide the
-    // rivers are drawn.
+    // rivers are drawn. ahead is where the eye will be a little later, whose tiles are made with
+    // what this view leaves of the frame's (FRAME, 5), or null; it does not change the picture.
     DrawStats draw(const MapRenderer& map, const EyeView& eye, ViewportPx viewport,
-                   double exaggeration, const DetailSource* detail, Look look);
+                   double exaggeration, const DetailSource* detail, Look look,
+                   const EyeView* ahead = nullptr);
 
     // Takes over the tiles made for the map just uploaded (FILLED in detail/tile_cache.hpp)
     // in place of all those here: filled, of detail_cache_tiles slots, and what its fill()

@@ -108,5 +108,12 @@ stop ""; tests "the other run ends
 $main" 0 "a run by hand waits until it has ended"
 grep -q "^Waiting for: another run" "$root/message" && report ok "and says so" || report no "and says so"
 
+# --- Without heavy.sh ------------------------------------------------------------
+rm "$HOME/.claude/tools/heavy.sh"
+stop "$main"; tests "$main" 0 "no heavy.sh: the tests run all the same"
+stop ""; tests "$main" 0 "and by hand"
+touch "$main/src/broken"
+stop "$main"; tests "$main" 2 "and a failure is still handed to Claude"
+
 [ $failed -eq 0 ] && echo "All cases as expected." || echo "Some cases FAILED."
 exit $failed

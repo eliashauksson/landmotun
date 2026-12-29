@@ -1,0 +1,13 @@
+diff --git a/src/sim/floors.hpp b/src/sim/floors.hpp
+index 22d5493..9153566 100644
+--- a/src/sim/floors.hpp
++++ b/src/sim/floors.hpp
+@@ -105,7 +105,7 @@ namespace lm {
+ inline constexpr double floor_least_area_m2 = 1e6;     // of a river with a floor: a choice
+ inline constexpr double floor_bankfull_factor = 5.0;   // a full river over the mean flow
+ inline constexpr double floor_wall_distance_m = 200.0;  // No source
+-inline constexpr double floor_mean_yr = 10'000.0;       // No source
++inline constexpr double floor_mean_yr = 100'000.0;       // No source
+ inline constexpr double floor_least_cut_m_per_yr = 1e-12;  // keeps SETTLED finite
+ 
+ // The numbers of THE NEW WIDTHS.

@@ -68,12 +68,15 @@ constexpr std::array table = {
     SettingHelp{"view", "fly", "", control, looking, "",
                 "Click the land to choose where to start flying in a small plane. If the world "
                 "is playing, it pauses and stays paused after the flight.",
-                "A rolls the plane left and D rolls it right. The plane keeps turning that way "
-                "until you roll it back. W lowers the nose and S raises it. E gives the motor "
-                "more power and Q gives it less. Release the keys and the plane keeps its tilt, "
-                "climb and motor power. If it gets too slow, it tilts less and the nose drops "
-                "until it gains speed. Diving speeds you up. Climbing slows you down. Esc ends "
-                "the flight.",
+                "You see the small plane from behind as you fly over land. Steer with keys only. "
+                "The mouse does nothing. Tap for small changes. Press longer for bigger ones. A "
+                "rolls left, D right. Hold for a full roll. The view tilts too. You keep turning "
+                "the way you tilt until you roll back. W lowers the nose, S raises it. With "
+                "speed, hold S to loop. Q swings the nose left, E right. Let go to centre it. Up "
+                "arrow adds motor power, down cuts it back. Nose, tilt, climb and power stay as "
+                "set. Tilt past about 60° or fly too slowly and the nose drops. Dive to gain "
+                "speed. Climb to slow down. Pull too hard with S when slow and you stall and "
+                "drop. Let go of S to fly again. Esc ends the flight.",
                 "F"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",
@@ -241,23 +244,23 @@ constexpr std::array table = {
                 "sediment in the walls. Set to 0 to switch floors off.",
                 "Multiply this rate by the area draining through the cell in m² to get the rock "
                 "moved sideways in m² a year per metre of valley. Measured valleys give rates of "
-                "1.2e-10 to 3.4e-10. The default of 3.0e-10 was chosen together with the defaults "
-                "for \"cut rock\" and \"cut sediment\". Floors narrow when rivers cut down fast. "
-                "With one height per cell, the ground shows floors about two cells wide or wider. "
-                "In 2D you see only this ground. With \"detail between cells\" on, 3D draws even "
-                "narrow floors. The pinned card shows the stored width. Floors need river cells "
-                "draining at least 1 km², \"a river starts at\" above 0, river erosion on and "
-                "either \"drop load on rock\" or \"drop load on sediment\" above 0. Both wall "
-                "rates must be 0 to switch floors off. In Processes, setting either to 0 sets "
-                "both to 0. The app refuses a settings file with only one at 0. Counts from the "
-                "next step."},
+                "1.2e-10 to 3.4e-10. The default of 7.0e-10 is higher. By default the sea falls "
+                "for 80,000 years at a time. Rivers cut down faster then, narrowing floors. Rates "
+                "in that range left too few wide floors. With one height per cell, the ground "
+                "shows floors about two cells wide or wider. 2D shows only this ground. With "
+                "\"detail between cells\" on, 3D draws even narrow floors. The pinned card shows "
+                "stored width. Floors require river cells draining at least 1 km², \"a river "
+                "starts at\" above 0, river erosion on and \"drop load on rock\" or \"drop load "
+                "on sediment\" above 0. Both rates must be 0 to disable floors. In Processes, "
+                "zeroing either sets both to 0. The app rejects settings files with only one at "
+                "0. Counts from the next step."},
     SettingHelp{"valley_floors", "hard_rate_per_yr", "1/yr",
                 RealRange{0.0, false, max_floor_rate_per_yr}, processes, "wear hard walls",
                 "How fast a river wears away valley walls of hard rock with little or no "
                 "sediment. Set to 0 to switch floors off.",
-                "The default of 1.2e-10 is the lowest rate found by fitting the formula to "
-                "measured valleys. Both wall rates must be 0 to switch floors off. See \"wear "
-                "soft walls\". Counts from the next step."},
+                "The default of 2.8e-10 falls within the measured range of 1.2e-10 to 3.4e-10. "
+                "Both wall rates must be 0 to switch floors off. See \"wear soft walls\". Counts "
+                "from the next step."},
     SettingHelp{"valley_floors", "belt_depths", "",
                 RealRange{0.0, true, max_belt_depths}, processes, "widest, in river depths",
                 "On open ground, where the river does not cut down, the floor can grow this many "
@@ -484,17 +487,17 @@ constexpr std::array table = {
                 "fastest sinking",
                 "How fast the deepest ground sinks as a percentage of \"Uplift\". At 0% "
                 "nothing sinks. Set this only on the New map page.",
-                "Above 0%, low ground sinks and high ground rises. The map uses the "
-                "starting ground in place of \"full uplift inland\" and \"no uplift at "
-                "sea\". At 50% with \"Uplift\" at 1 mm a year, the deepest ground sinks "
-                "0.5 mm a year."},
+                "Above 0%, low ground sinks and high ground rises. Some inland hollows don't "
+                "sink: see \"smooth ground over\". The map uses the starting ground in place "
+                "of \"full uplift inland\" and \"no uplift at sea\". At 50% with \"Uplift\" "
+                "at 1 mm a year, the deepest ground sinks 0.5 mm a year."},
     SettingHelp{"uplift", "smoothing_m", "m", non_negative, new_map, "smooth ground over",
                 "How wide an area to look at when deciding where ground rises or sinks. "
                 "Used on new maps when \"fastest sinking\" is above 0%.",
                 "The map smooths the starting ground over roughly this distance. Where the "
-                "smoothed ground lies below sea level, it sinks. This includes inland "
-                "hollows with low ground around them. The pattern stays fixed as the world "
-                "changes."},
+                "smoothed ground lies below sea level, it sinks. Inland hollows that start at "
+                "or below sea level don't sink, so rivers can fill them. The pattern stays "
+                "fixed as the world changes."},
     SettingHelp{"uplift", "full_rise_height_m", "m", positive, new_map, "full uplift from",
                 "Smoothed ground this high above sea level or higher rises at the full "
                 "rate. Used on new maps when \"fastest sinking\" is above 0%.",
@@ -544,9 +547,10 @@ constexpr std::array keys = {
     KeyHelp{"2D: drag, wheel", "move, zoom", true},
     KeyHelp{"3D: drag, right drag, wheel", "turn, move, zoom", true},
     KeyHelp{"click", "pin a spot and read its values", true},
-    KeyHelp{"in flight: A, D", "roll left or right to turn", true},
-    KeyHelp{"in flight: W, S", "point the nose down or up", true},
-    KeyHelp{"in flight: E, Q", "increase or decrease motor power", true},
+    KeyHelp{"in flight: A, D", "roll left or right", true},
+    KeyHelp{"in flight: W, S", "push the nose down or pull it up", true},
+    KeyHelp{"in flight: Q, E", "swing the nose left or right (rudder)", true},
+    KeyHelp{"in flight: up, down arrow", "more or less motor power", true},
 };
 
 // The letters, digits and underscores that text begins with.

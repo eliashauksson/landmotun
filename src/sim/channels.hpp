@@ -70,8 +70,8 @@
 // up to that cut.
 //
 // ROUNDING, for the rock ledger, times dx * dx: half the spacing of doubles at each
-// sum into handed[c]; and, in PASSING DOWN, at each sum of the walk, as FLUX counts
-// them, and, at each exit, at `left` and at river + taken. (In a step that carries THE
+// sum into handed[c]; and, in PASSING DOWN, at each sum of the walk, those with 0
+// too, which FLUX leaves out, and, at each exit, at `left` and at river + taken. (In a step that carries THE
 // LOAD the walk is the erosion's, with its own ROUNDING.) The sum into a mouth's V is
 // counted with the mouths' other sums.
 

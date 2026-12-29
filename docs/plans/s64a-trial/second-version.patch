@@ -1,0 +1,28 @@
+diff --git a/tools/python/check_uplift_map.py b/tools/python/check_uplift_map.py
+index f427301..d10c89f 100644
+--- a/tools/python/check_uplift_map.py
++++ b/tools/python/check_uplift_map.py
+@@ -24,7 +24,7 @@ from pathlib import Path
+ 
+ import numpy as np
+ 
+-from check_routing import compare
++from check_routing import compare, find_sea, neighbour_lists, outlet_cells
+ from lmio import read_snapshot
+ 
+ 
+@@ -83,6 +83,14 @@ def main() -> int:
+     ground = snapshot.fields["bedrock"] + snapshot.fields["sediment"]
+     mine = broad_pattern(ground, snapshot.dx_m, uplift)
+     theirs = snapshot.fields["uplift_factor"]
++    boundary = tomllib.loads(snapshot.config_text)["boundary"]
++    z = ground.reshape(-1).tolist()
++    sea = find_sea(z, outlet_cells(snapshot.nx, snapshot.ny, boundary),
++                   neighbour_lists(snapshot.nx, snapshot.ny), 0.0)
++    hollow = (np.array(z) <= 0.0) & ~np.array(sea)
++    held = hollow & (mine.reshape(-1) < 0.0)
++    mine = np.where(hollow.reshape(mine.shape), np.maximum(mine, 0.0), mine)
++    print(f"  hollow cells held {int(held.sum())}")
+     print(f"grid {snapshot.nx} x {snapshot.ny}, dx {snapshot.dx_m!r} m, {uplift}")
+     print(f"  cells that sink {int((mine < 0.0).sum())} of {mine.size}, "
+           f"map from {float(mine.min())!r} to {float(mine.max())!r}")  # fmt: skip

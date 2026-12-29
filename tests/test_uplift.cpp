@@ -1,4 +1,4 @@
-// The uplift map (S31, sinking S61): sim/uplift.hpp, its place in World and snapshots, and
+// The uplift map (S31, sinking S61, hollows S64a): sim/uplift.hpp, its place in World and snapshots, and
 // what a run does with it.
 #include <algorithm>
 #include <cmath>
@@ -66,6 +66,19 @@ Field2D<double> random_ground(int nx, int ny, double dx) {
     Field2D<double> ground(nx, ny, dx);
     for (double& z : ground.values()) {
         z = 600.0 * rng.uniform01() - 300.0;
+    }
+    return ground;
+}
+
+// Sea at -100 m in the west (8 columns), land at 50 m, and in it a hollow at -100 m from (14, 3)
+// to (19, 5). With the outlet in the west only.
+Field2D<double> hollow_ground(double dx) {
+    Field2D<double> ground(24, 9, dx);
+    for (int j = 0; j < 9; ++j) {
+        for (int i = 0; i < 24; ++i) {
+            const bool hollow = i >= 14 && i <= 19 && j >= 3 && j <= 5;
+            ground(i, j) = i < 8 || hollow ? -100.0 : 50.0;
+        }
     }
     return ground;
 }
@@ -261,9 +274,16 @@ TEST_CASE("a turned or mirrored map gives the turned or mirrored pattern, bit fo
     // At 2000 m and 100 m cells the reach, 60 cells, goes over the shorter side twice.
     for (const auto& [dx, smoothing_m] :
          {std::pair{100.0, 700.0}, {400.0, 700.0}, {100.0, 2000.0}}) {
-        const Field2D<double> ground = random_ground(41, 29, dx);
+        Field2D<double> ground = random_ground(41, 29, dx);
+        for (int j = 8; j < 20; ++j) {  // a deep hollow that isn't symmetric, in a wall
+            for (int i = 12; i < 28; ++i) {
+                const bool wall = j == 8 || j == 19 || i == 12 || i == 27 || (i < 16 && j < 12);
+                ground(i, j) = wall ? 50.0 : -1000.0;
+            }
+        }
         const Field2D<double> factor =
             lm::make_uplift_factor(ground, all_outlet, broad(smoothing_m));
+        CHECK(std::ranges::count(factor.values(), 0.0) > 100);  // the hollow's, held
         for (int symmetry = 0; symmetry < 8; ++symmetry) {
             CAPTURE(dx, smoothing_m, symmetry);
             CHECK(lm::hash_field(lm::make_uplift_factor(turned_field(ground, symmetry), all_outlet,
@@ -272,6 +292,181 @@ TEST_CASE("a turned or mirrored map gives the turned or mirrored pattern, bit fo
         }
         const auto between_the_ends = [](double f) { return f > -0.5 && f < 1.0 && f != 0.0; };
         CHECK(std::ranges::count_if(factor.values(), between_the_ends) > 100);
+    }
+}
+
+TEST_CASE("ground that starts in a hollow doesn't sink", "[sim][uplift]") {
+    // Without smoothing by hand: z / 100 m above the sea, 0.5 * z / 200 m below.
+    for (const double dx : {100.0, 400.0}) {
+        CAPTURE(dx);
+        const auto factors = [](const Field2D<double>& ground) {
+            return lm::make_uplift_factor(ground, west_outlet, broad(0.0));
+        };
+        const Field2D<double> closed = factors(hollow_ground(dx));
+        CHECK(closed(3, 4) == -0.25);
+        CHECK(closed(10, 4) == 0.5);
+        int off = 0;
+        for (int j = 3; j <= 5; ++j) {
+            for (int i = 14; i <= 19; ++i) {
+                off += closed(i, j) == 0.0 ? 0 : 1;
+            }
+        }
+        CHECK(off == 0);
+
+        // A channel from the sea makes the hollow sea, also over corners only.
+        for (const bool corners : {false, true}) {
+            CAPTURE(corners);
+            Field2D<double> ground = hollow_ground(dx);
+            for (int i = 8; i <= 13; ++i) {
+                ground(i, corners ? 3 + i % 2 : 4) = -10.0;
+            }
+            CHECK(factors(ground)(16, 4) == -0.25);
+        }
+
+        // A hollow at an edge that is no outlet stays one: the sea comes in at outlets only.
+        // With every edge closed there is no sea, so its ground is held too.
+        Field2D<double> at_edge = hollow_ground(dx);
+        for (int i = 20; i < 24; ++i) {
+            at_edge(i, 4) = -100.0;
+        }
+        CHECK(factors(at_edge)(23, 4) == 0.0);
+        CHECK(factors(at_edge)(3, 4) == -0.25);
+        CHECK(lm::make_uplift_factor(at_edge, all_outlet, broad(0.0))(23, 4) == -0.25);
+        const Field2D<double> no_sea =
+            lm::make_uplift_factor(at_edge, lm::BoundaryConfig{}, broad(0.0));
+        CHECK(no_sea(3, 4) == 0.0);
+        CHECK(no_sea(23, 4) == 0.0);
+        CHECK(no_sea(10, 4) == 0.5);
+
+        // Land above 0 m in deep sea sinks with its surroundings. A cell at exactly 0 m that
+        // such land cuts off from the sea is a hollow.
+        Field2D<double> island(21, 21, dx);
+        island.fill(-100.0);
+        for (int j = 9; j <= 11; ++j) {
+            for (int i = 9; i <= 11; ++i) {
+                island(i, j) = 5.0;
+            }
+        }
+        const auto smoothed = [](const Field2D<double>& ground) {
+            return lm::make_uplift_factor(ground, west_outlet, broad(500.0));
+        };
+        CHECK(smoothed(island)(10, 10) < -0.05);
+        island(10, 10) = 0.0;
+        CHECK(smoothed(island)(10, 10) == 0.0);
+        CHECK(smoothed(island)(9, 9) < -0.05);
+
+        // One cell with sea on all eight sides sinks too: above 0 m it is land and no hollow,
+        // at exactly 0 m it is sea.
+        for (const double height : {5.0, 0.0}) {
+            CAPTURE(height);
+            Field2D<double> rock(21, 21, dx);
+            rock.fill(-100.0);
+            rock(10, 10) = height;
+            CHECK(smoothed(rock)(10, 10) < -0.05);
+        }
+    }
+}
+
+TEST_CASE("a block is the largest common divisor that 1/120 of the smoothing holds",
+          "[sim][uplift]") {
+    // By hand from THE BLOCK: m * dx * 120 <= used.
+    struct Case {
+        int nx, ny;
+        double dx, used_m;
+        int block;
+    };
+    for (const Case& c : {
+             Case{4096, 4096, 12.5, 6000.0, 4},    // 4 * 12.5 * 120 = 6000, the limit itself
+             Case{4096, 4096, 12.5, 5999.0, 2},
+             Case{4096, 4096, 2.44140625, 6000.0, 16},  // 32 would be 9375 m
+             Case{1024, 1024, 50.0, 6000.0, 1},    // 51.2 km, as the default
+             Case{1024, 1024, 25.0, 6000.0, 2},
+             Case{360, 30, 100.0, 36000.0, 3},     // odd
+             Case{360, 32, 100.0, 36000.0, 2},     // 3 does not divide 32
+             Case{4093, 4093, 2.5, 6000.0, 1},     // a prime
+             Case{8, 4, 1.0, 1e6, 4},              // no more than the shorter side
+             Case{64, 64, 100.0, 0.0, 1},          // no smoothing
+         }) {
+        CAPTURE(c.nx, c.ny, c.dx, c.used_m);
+        CHECK(lm::smoothing_block(c.nx, c.ny, c.dx, c.used_m) == c.block);
+        CHECK(lm::smoothing_block(c.ny, c.nx, c.dx, c.used_m) == c.block);
+    }
+}
+
+TEST_CASE("smoothed in blocks, a slope stays the slope", "[sim][uplift]") {
+    // Where the reach, 3 smoothing lengths, stays on the map, in each cell of a block.
+    for (const auto& [nx, m] : {std::pair{1600, 2}, {2400, 3}, {3200, 4}}) {
+        CAPTURE(m);
+        const double dx = 2.0;
+        const double smoothing_m = m * dx * lm::smoothing_blocks;
+        REQUIRE(lm::smoothing_block(nx, m, dx, smoothing_m) == m);
+        Field2D<double> ground(nx, m, dx);
+        for (int j = 0; j < m; ++j) {
+            for (int i = 0; i < nx; ++i) {
+                ground(i, j) = 0.2 * ((i + 0.5) * dx - 1000.0);
+            }
+        }
+        const Field2D<double> s = lm::smoothed_ground(ground, smoothing_m);
+        const int reach = 361 * m;
+        int off = 0;
+        for (int j = 0; j < m; ++j) {
+            for (int i = reach; i < nx - reach; ++i) {
+                off += std::abs(s(i, j) - ground(i, j)) <= 1e-9 ? 0 : 1;  // or NaN
+            }
+        }
+        CHECK(off == 0);
+        // The mirrored ground beyond the lower end raises it there.
+        CHECK(s(0, 0) > ground(0, 0) + 1.0);
+    }
+}
+
+TEST_CASE("smoothing in blocks changes the smoothed ground by 2e-5 of the heights at most",
+          "[sim][uplift]") {
+    // Rows that are all alike: 4 of them are smoothed in blocks of 4 cells, 5 cell by cell.
+    const int nx = 3200;
+    const double dx = 1.0;
+    REQUIRE(lm::smoothing_block(nx, 4, dx, 500.0) == 4);
+    REQUIRE(lm::smoothing_block(nx, 5, dx, 500.0) == 1);
+    const Field2D<double> row = random_ground(nx, 1, dx);
+    Field2D<double> four(nx, 4, dx);
+    Field2D<double> five(nx, 5, dx);
+    for (int i = 0; i < nx; ++i) {
+        // Noise, long waves and a cliff.
+        const double z = row(i, 0) + (i < 1301 ? 0.0 : 400.0) + 100.0 * std::cos(i / 200.0);
+        for (int j = 0; j < 5; ++j) {
+            five(i, j) = z;
+            if (j < 4) {
+                four(i, j) = z;
+            }
+        }
+    }
+    const auto [low, high] = std::ranges::minmax(five.values());
+    const Field2D<double> blocks = lm::smoothed_ground(four, 500.0);
+    const Field2D<double> cells = lm::smoothed_ground(five, 500.0);
+    int off = 0;
+    int same = 0;
+    for (int i = 0; i < nx; ++i) {
+        const double error = std::abs(blocks(i, 0) - cells(i, 0));
+        off += error <= 2e-5 * (high - low) ? 0 : 1;  // or NaN
+        same += error == 0.0 ? 1 : 0;
+    }
+    CAPTURE(low, high);
+    CHECK(off == 0);
+    CHECK(same < nx);
+}
+
+TEST_CASE("smoothed in blocks, a turned or mirrored map gives the same bits", "[sim][uplift]") {
+    for (const auto& [nx, ny, m] : {std::tuple{240, 20, 2}, {360, 30, 3}, {480, 40, 4}}) {
+        const double smoothing_m = m * 100.0 * lm::smoothing_blocks;
+        REQUIRE(lm::smoothing_block(nx, ny, 100.0, smoothing_m) == m);
+        const Field2D<double> ground = random_ground(nx, ny, 100.0);
+        const Field2D<double> s = lm::smoothed_ground(ground, smoothing_m);
+        for (int symmetry = 0; symmetry < 8; ++symmetry) {
+            CAPTURE(m, symmetry);
+            CHECK(lm::hash_field(
+                      lm::smoothed_ground(turned_field(ground, symmetry), smoothing_m)) ==
+                  lm::hash_field(turned_field(s, symmetry)));
+        }
     }
 }
 
@@ -570,6 +765,27 @@ TEST_CASE("ground without rivers sinks and rises by speed times time", "[sim][up
                 CHECK(result.rock_balances());
             }
         }
+    }
+}
+
+TEST_CASE("a hollow inland stays while the sea floor sinks", "[sim][uplift][evolution]") {
+    // 50 kyr at 1 mm a year with factors of -0.25, 0.5 and 0, on 72 cells of sea and 18 of hollow.
+    // The land's edges are closed but for the west, which is sea.
+    for (const double dt_yr : {500.0, 5000.0}) {
+        CAPTURE(dt_yr);
+        World world = flat_world(24, 9, 0.0, 100.0);
+        world.bedrock = hollow_ground(100.0);
+        world.uplift_factor = lm::make_uplift_factor(world.bedrock, west_outlet, broad(0.0));
+        world.forcing = {0.001, 1.0};
+        lm::CommandQueue none;
+        const lm::RunResult result =
+            lm::run(world, none, west_outlet, {no_erosion, no_creep, test_delta, no_slides},
+                    dt_yr * year, static_cast<std::int64_t>(50000.0 / dt_yr));
+        CHECK(world.bedrock(16, 4) == -100.0);
+        CHECK(world.bedrock(3, 4) == Approx(-112.5).epsilon(1e-12));
+        CHECK(world.bedrock(10, 4) == Approx(75.0).epsilon(1e-12));
+        CHECK(result.sinking_m3.value() == Approx(12.5 * 72 * 1e4).epsilon(1e-12));
+        CHECK(result.rock_balances());
     }
 }
 

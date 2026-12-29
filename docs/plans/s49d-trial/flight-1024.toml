@@ -1,0 +1,157 @@
+# landmotun terrain config. Every key is required; unknown keys are errors.
+# Units are in key names (_m = metres). Square cells: dx = width_m / nx.
+
+[map]
+width_m = 51200.0   # west-east extent; dx = 100 m at 512 cells
+nx = 1024
+ny = 1024
+
+[terrain]
+seed = 1
+base_wavelength_m = 25600.0  # wavelength of the first, largest fBm octave
+relief_m = 1500.0            # heights lie within +/- this; maps typically reach half
+octaves = 8                  # 8th octave: 25600 / 2^7 = 200 m = 2 dx at 512 cells
+lacunarity = 2.0             # wavelength ratio between octaves
+gain = 0.5                   # amplitude ratio between octaves
+
+# Each edge is "outlet" (water leaves there; its dry cells never rise, but sink where
+# the uplift map is below 0, and its cells under the sea move with the map)
+# or "closed". At least one edge must be an outlet.
+[boundary]
+west = "outlet"
+east = "outlet"
+south = "outlet"
+north = "outlet"
+
+[climate]
+rain_m_per_yr = 1.0  # rain, the same everywhere; all of it runs off
+
+[time]
+dt_yr = 1000.0           # length of one step of `lmcli run`, years
+
+[uplift]
+# The rise where the uplift map is 1; dry outlet cells never rise. Ground whose map is below
+# 0 sinks at that share of the rate, dry outlet cells too.
+rate_m_per_yr = 0.001
+# The uplift map a new world gets: 1 from fade_inland_m inland of the coast, 0 from
+# fade_offshore_m out to sea, linear between (sim/uplift.hpp). 0 and 0: land 1, sea 0.
+fade_inland_m = 2000.0
+fade_offshore_m = 5000.0
+# Ground that sinks (S61, sim/uplift.hpp): with sinking_share above 0 the map comes from the
+# starting ground instead, smoothed over about smoothing_m, and the two fades do nothing.
+# Smoothed ground at full_rise_height_m or more above the sea rises at the full rate, at the
+# sea's level it stays, and at full_sinking_depth_m or more below the sea it sinks at
+# sinking_share (0 to 1) times the rate, linear between. 0: nothing sinks, the fades make the
+# map, and the three values below do nothing.
+sinking_share = 0.0
+smoothing_m = 6000.0
+full_rise_height_m = 100.0
+full_sinking_depth_m = 200.0
+
+# The height of the sea (S62, core/sea_level.hpp): over fall_yr years it falls by fall_m
+# metres, over rise_yr years it rises back to 0, stays there for high_yr years, and starts
+# over. 120 m is about the fall of an ice age. fall_m = 0: the sea stays at 0, and the three
+# others do nothing. Only a new world takes these; a saved one keeps its own.
+[sea]
+fall_m = 0.0
+fall_yr = 80000.0
+rise_yr = 10000.0
+high_yr = 10000.0
+
+# Stream power erosion, E = k * A^m * S^n with A in m^2: k is in m^(1 - 2m) per
+# year, so 1/yr at m = 0.5, whatever n is. n is 0.5 to 4; n = 1 is the direct
+# solver. g is river deposition (Yuan et al. 2019), no unit, 0 to 10; at about 1 a
+# step takes about 1.1 times as long, and a large g with a long step can be
+# refused. The channel area, creep's D, hard_k_factor and the landslide slopes were set
+# together, against real land at 100 and 200 m cells and so that results change little
+# with the cell size (docs/studies/af2-values.md). k, k_sediment and soft_rate_per_yr
+# ([valley_floors]) were set in S57 with every rule below on: first for valleys, straight
+# rivers and braiding, then for real land (docs/studies/s57-values.md).
+# k and g are bedrock's, k_sediment and g_sediment sediment's. Sediment
+# is cut at k_sediment until it is gone, then the rock under it at k (both at once
+# with gravel_scale_m above 0). g is taken for a step from the sediment a cell starts it with: sediment's from 1 m of
+# cover, bedrock's if bare, in between in proportion. Both k at 0 switch erosion
+# off, both g at 0 deposition.
+[erosion]
+k = 1.5e-5
+m = 0.5
+n = 1.0
+g = 1.0
+k_sediment = 3.75e-5
+g_sediment = 1.0
+# Rivers and hillsides on separate cells (sim/channels.hpp): a dry cell that drains at
+# least this area, m^2, is a river cell, where only the river law acts; on the others
+# only creep and landslides do, and what they bring to a river goes down it. Several
+# cells' area or more: on cells of 224 m or wider 50000 makes every dry cell a river
+# cell, and creep and landslides do nothing. 0: off, all act on every dry cell, and the
+# land then gets higher with every halving of the cells.
+channel_area_m2 = 50000.0
+# Gravel on the river bed (sim/gravel.hpp), m, 0 to 100: rivers keep a thin cover of
+# sediment and cut the rock under it, with the share exp(-cover / gravel_scale_m) of
+# their power. The default, 1, is what published tests use. 0 switches it off: rock is
+# then cut only once all sediment is gone; below 0.01 counts as 0. It needs river cells
+# and g or g_sediment above 0, without which it does nothing, and k_sediment above 0.
+gravel_scale_m = 1.0
+
+# Valley floors (sim/floors.hpp): a river from 1 km^2 on wears back the walls of its valley and
+# so widens its floor, less the faster it cuts down. The rates are the rock it moves
+# sideways, in m^2 a year for each metre of valley, over its drainage area in m^2: in
+# soft rock, and where the bed is hard rock. 0 to 1e-6, both above 0, or both 0 to switch
+# the floors off. Fits to measured valleys give 1.2e-10 to 3.4e-10
+# (docs/models/valley-floors.md): the soft rate, set in S57, lies a little below the upper
+# end, and the hard rate is the lower end. belt_depths, above 0 to 5000, is how wide a
+# floor gets on open ground, in depths of the full river. Like gravel they need river
+# cells and g or g_sediment above 0.
+[valley_floors]
+soft_rate_per_yr = 3.0e-10
+hard_rate_per_yr = 1.2e-10
+belt_depths = 321.0
+
+# Hillslope diffusion (soil creep), dz/dt = D * lap(z). 0 switches it off. About
+# 0.001 to 0.01 is common on temperate, soil-covered slopes. 0.4 is an effective
+# value, above every published one: it also stands for the gullies and small slides
+# that 100 m cells cannot hold.
+[hillslope]
+diffusivity_m2_per_yr = 0.4
+
+# Deltas: what rivers, creep and slides bring to the sea is laid down around each mouth.
+# The slopes (no unit): the top rises inland from the shoreline, the front
+# falls to the sea floor. topset 1e-6 to 1, foreset 1e-6 to 10. roughness (no
+# unit, 0 to 10) offsets each cell by up to roughness * topset_slope * cell
+# size, so that rivers on new land do not run straight; 0 gives smooth cones.
+# kept_share (0 to 1) is the share of what reaches a river mouth that stays; the
+# rest leaves the map, as does what a delta has no sea left for. Real coasts keep a
+# quarter to four fifths (docs/studies/accuracy-review.md).
+# lake_topset_slope (0 to 1) is the slope of the top of the fans that rivers build into
+# lakes, whose front takes foreset_slope. 0 switches the fans off, and lakes fill level;
+# below 1e-6 counts as 0. It needs river cells (channel_area_m2) and g or g_sediment
+# above 0: without them lakes fill level at any value.
+[delta]
+topset_slope = 0.001
+foreset_slope = 0.05
+roughness = 3.0
+kept_share = 0.5
+lake_topset_slope = 0.001
+
+# Landslides: ground steeper than its limit (height over distance to any of the 8
+# neighbours) slides, and the debris runs downhill. 0 to 100; sediment_slope = 0:
+# no landslides. A rock slope below sediment_slope counts as it. Slopes measured
+# over 100 m cells are gentler than the faces within them.
+[landslides]
+sediment_slope = 0.6
+soft_rock_slope = 0.8
+hard_rock_slope = 1.5
+
+# Rock layers: bedrock's k is multiplied by hard_k_factor where rivers cut hard
+# rock. The layers are bins layer_thickness_m thick, a hard_fraction
+# of them hard, dipping dip_deg towards the compass bearing dip_direction_deg and
+# folded by noise. Erosion cuts down into deeper layers; uplift carries them with
+# the ground. Read only to make a new map. hard_fraction = 0: uniform rock.
+[geology]
+layer_thickness_m = 100.0
+hard_fraction = 0.4
+hard_k_factor = 0.5
+dip_deg = 3.0
+dip_direction_deg = 135.0
+fold_amplitude_m = 150.0
+fold_wavelength_m = 15000.0

@@ -3,8 +3,11 @@
 ## How to run it
 
     cmake --build --preset release
-    tools/.venv/bin/python -I tools/python/study_valleys.py --spread --out out/s57/study --jobs 2
-    tools/.venv/bin/python -I tools/python/study_values.py --stage s57 --config configs/default.toml --out out/s57/values --jobs 2
+    mkdir -p out/s57 && git show 2fb7f93:configs/default.toml > out/s57/default.toml
+    tools/.venv/bin/python -I tools/python/study_valleys.py --spread --config out/s57/default.toml --out out/s57/study --jobs 2
+    tools/.venv/bin/python -I tools/python/study_values.py --stage s57 --config out/s57/default.toml --out out/s57/values --jobs 2
+
+The second line fetches the default from before S64, which changed it (`s64-values.md`).
 
 Calibration needs tiles (`--dem`, default `out/s36/dem`, downloaded by `compare_real_land.py`). Development machine, 2026-12-24 and 25. Valleys took 34 minutes (45 GB), values 1 h 25 min (5.3 GB). Both ran two jobs, one core each via `--lmcli`. Neither wrapper nor `out/` is committed.
 

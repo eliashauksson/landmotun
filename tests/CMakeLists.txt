@@ -6,6 +6,7 @@ add_executable(lm_tests
     test_config.cpp
     test_deltas.cpp
     test_deposition.cpp
+    test_river_stack.cpp
     test_materials.cpp
     test_lakes.cpp
     test_depressions.cpp
@@ -255,13 +256,19 @@ function(add_check_run name config start start_fixture)
         FIXTURES_REQUIRED ${start_fixture} FIXTURES_SETUP "lm_py_${name}")
 endfunction()
 # Ground that sinks (S61): THE BROAD PATTERN (sim/uplift.hpp) of check-64, of a map that is not
-# square, and with a smoothing longer than the map, against its second version. Then a step
+# square, and with a smoothing longer than the map, against its second version, the first with
+# hollows inland that would sink but for THE HOLLOWS. Then a step
 # from the first, whose map lets dry outlet cells sink, and one after 20 kyr; and one on
 # ground where a lake spills onto such a cell, which check-64 has not.
 write_check_variant(sinking_share 0.5 sinking_config)
 write_check_variant(ny 40 sinking_oblong_config "${sinking_config}")
 write_check_variant(seed 6 sinking_seed_config "${sinking_config}")
 write_check_variant(smoothing_m 100000.0 sinking_smooth_config "${sinking_seed_config}")
+# Smoothed in blocks of 3 and of 4 cells (THE BLOCK): 360 and 480 cells are 120 of those.
+write_check_variant(nx 360 sinking_wide_config "${sinking_smooth_config}")
+write_check_variant(ny 30 sinking_blocks_config "${sinking_wide_config}")
+write_check_variant(nx 480 sinking_wider_config "${sinking_smooth_config}")
+write_check_variant(ny 40 sinking_even_blocks_config "${sinking_wider_config}")
 function(add_uplift_map_check name config snapshot fixture)
     set(test "python: routing snapshot of ${name}")
     add_test(NAME "${test}"
@@ -270,16 +277,21 @@ function(add_uplift_map_check name config snapshot fixture)
     set(test "python: check_uplift_map.py on ${name}")
     add_test(NAME "${test}"
         COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_uplift_map.py"
-            "${snapshot}")
+            "${snapshot}" ${ARGN})
     set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED ${fixture})
 endfunction()
 set(sinking_before "${lm_py_tmp}/before-sinking.lmsnap")
 add_uplift_map_check("sinking ground" "${sinking_config}" "${sinking_before}"
-    lm_py_before_sinking)
+    lm_py_before_sinking --expect-hollow)
 add_uplift_map_check("sinking ground, ny = 40" "${sinking_oblong_config}"
     "${lm_py_tmp}/before-sinking-oblong.lmsnap" lm_py_before_sinking_oblong)
 add_uplift_map_check("sinking ground, a long smoothing" "${sinking_smooth_config}"
     "${lm_py_tmp}/before-sinking-smooth.lmsnap" lm_py_before_sinking_smooth)
+add_uplift_map_check("sinking ground, smoothed in blocks" "${sinking_blocks_config}"
+    "${lm_py_tmp}/before-sinking-blocks.lmsnap" lm_py_before_sinking_blocks --expect-blocks)
+add_uplift_map_check("sinking ground, smoothed in even blocks" "${sinking_even_blocks_config}"
+    "${lm_py_tmp}/before-sinking-even-blocks.lmsnap" lm_py_before_sinking_even_blocks
+    --expect-blocks --expect-hollow)
 add_step_check_from("sinking ground" "${sinking_config}" "${sinking_before}"
     lm_py_before_sinking --expect-sinking-outlet)
 add_check_run(sinking "${sinking_config}" "${sinking_before}" lm_py_before_sinking)
@@ -342,6 +354,18 @@ foreach(g_value 2.0 1.0)  # 1.0 last: the runs below use its config
     add_step_check_from("g = ${g_value}" "${deposit_config}" "${before}" lm_py_before
         --expect-deposits)
 endforeach()
+# River trees of more than 8192 cells, which the erosion cuts into tasks (sim/river_stack.hpp).
+write_check_variant(nx 200 large_nx_config "${deposit_config}")
+write_check_variant(ny 180 large_ny_config "${large_nx_config}")
+write_check_variant(east "\"closed\"" large_east_config "${large_ny_config}")
+write_check_variant(south "\"closed\"" large_tree_config "${large_east_config}")
+set(large_before "${lm_py_tmp}/before-large-tree.lmsnap")
+set(test "python: routing snapshot of large river trees")
+add_test(NAME "${test}"
+    COMMAND lmcli route "${large_tree_config}" --save "${large_before}" --routing)
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_before_large_tree)
+add_step_check_from("large river trees" "${large_tree_config}" "${large_before}"
+    lm_py_before_large_tree --expect-large-tree --expect-deposits --expect-lake-river)
 set(deposited "${lm_py_tmp}/deposited.lmsnap")
 set(test "python: a run of check-64 with deposition")
 add_test(NAME "${test}"
@@ -462,16 +486,26 @@ foreach(kyr 10 20)
         "lm_py_sea_${kyr}" --expect-moved-sea --expect-lake-river --expect-delta
         --expect-delta-land)
 endforeach()
-# Marshes (S63a) after 20 kyr with deposition: a step whose sea lets go so little that their
-# mud runs short, some of them in lakes; one with THE LOAD; and one with it from a run whose sea
+# Marshes (S63a) after 20 kyr with deposition: two steps whose sea lets go so little that their
+# mud runs short, on starts of their own, one with marshes up to the top and one with some in
+# lakes (check-64's lie in no lake); one with THE LOAD; and one with it from a run whose sea
 # moved, on low ground below 0 m.
 write_check_variant(kept_share 0.5 marsh_deposit_config "${sinking_deposit_config}")
-write_check_variant(kept_share 0.999 marsh_short_config "${sinking_deposit_config}")
 write_check_variant(channel_area_m2 ${channel_area} marsh_load_config "${marsh_deposit_config}")
 add_check_run(marshes "${marsh_deposit_config}" "${sinking_before}" lm_py_before_sinking)
-add_step_check_from("marshes short of mud" "${marsh_short_config}"
-    "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-marsh-short --expect-marsh-lake
-    --expect-marsh-top)
+function(add_short_marsh_check name seed kept_share)
+    write_check_variant(seed ${seed} seed_config "${marsh_deposit_config}")
+    write_check_variant(kept_share ${kept_share} short_config "${seed_config}")
+    set(start "${lm_py_tmp}/marshes-seed-${seed}.lmsnap")
+    set(test "python: a run of check-64 with marshes, seed ${seed}")
+    add_test(NAME "${test}"
+        COMMAND lmcli run "${seed_config}" --years 20000 --save "${start}")
+    set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP "lm_py_marshes_seed_${seed}")
+    add_step_check_from("${name}" "${short_config}" "${start}" "lm_py_marshes_seed_${seed}"
+        --expect-marsh-short ${ARGN})
+endfunction()
+add_short_marsh_check("marshes short of mud" 17 0.999 --expect-marsh-top)
+add_short_marsh_check("marshes short of mud in lakes" 12 0.9999 --expect-marsh-lake)
 add_step_check_from("marshes, river cells" "${marsh_load_config}"
     "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-load --expect-marsh-top)
 write_check_variant(fall_m 120.0 marsh_sea_config "${marsh_deposit_config}")
@@ -632,6 +666,34 @@ add_test(NAME "${test}"
     COMMAND lmcli run "${floor_long_config}" --from "${layered_before}" --years 400000
         --save "${lm_py_tmp}/floors-long.lmsnap")
 set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED lm_py_layered_before)
+
+# One step of the default itself (S64), on fewer cells of its size: every rule it has on at
+# once, while the sea moves (-15 m and falling after 110 kyr). It fails if a later default
+# has one of them off, or if the step no longer holds what the flags ask for.
+set(default_config "${PROJECT_SOURCE_DIR}/configs/default.toml")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${default_config}")
+write_check_variant(width_m 25600.0 default_width_config "${default_config}")
+write_check_variant(nx 256 default_nx_config "${default_width_config}")
+write_check_variant(ny 256 default_small_config "${default_nx_config}")
+set(default_ran "${lm_py_tmp}/default-110-kyr.lmsnap")
+set(default_after "${lm_py_tmp}/after-default-110-kyr.lmsnap")
+set(test "python: a run of the default to 110 kyr")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${default_small_config}" --years 110000 --save "${default_ran}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_default)
+set(test "python: one step of the default")
+add_test(NAME "${test}"
+    COMMAND lmcli run "${default_small_config}" --from "${default_ran}" --years 1000
+        --save "${default_after}")
+set_tests_properties("${test}" PROPERTIES
+    FIXTURES_REQUIRED lm_py_default FIXTURES_SETUP lm_py_after_default)
+set(test "python: check_step.py on the default")
+add_test(NAME "${test}"
+    COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_step.py"
+        --expect-load --expect-moved-sea --expect-floors --expect-marsh --expect-hard-rock
+        --expect-soft-rock --expect-slides --expect-gravel --expect-lake-fan
+        --expect-handover-creep --expect-sinking-outlet "${default_ran}" "${default_after}")
+set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_default;lm_py_after_default")
 
 # A world driven through lmcli and its files (E1b): segments, each from the file
 # before, with forcing commands, give the bytes of one run; and what

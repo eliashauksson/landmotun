@@ -1,0 +1,7 @@
+steep: bank 71.23 climb -22.86
+  levelled, 1 s: bank -2.59 climb -22.36
+  11 s: climb -23.04
+D 0.5, 5 s: climb -0.006 bank 37.500 -> -0.001 37.500
+80 degrees up, no motor, no keys, 12 s: the path turns at most 367 degrees/s, at 6.05 s: height +15.59 speed 55.373 climb -78.199 bank -0.000 heading 0.000 angle -1.994 slip 0.000 load 0.192 at 0.00 64.15
+script 14 s: height +1996.55 speed 56.005 climb -6.438 bank -0.000 heading 0.000 angle 11.252 slip 0.000 load 3.487 at 0.00 235.79
+script 40 s: height +1677.01 speed 82.714 climb -7.467 bank -19.841 heading -4.495 angle -0.900 slip 0.000 load 1.057 at 427.30 2096.08

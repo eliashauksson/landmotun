@@ -1,7 +1,7 @@
 // Flying over the land in 3D. "Fly" (view_group.hpp) or F, then a click on the ground, starts a
-// flight 300 m above that place; A, D, W and S steer, E and Q set the motor, and Esc ends it. The
-// mouse does nothing. How the plane flies and the numbers that decide how it feels are in
-// core/flight.hpp, its shape in core/plane_shape.hpp. A flight runs in the mode
+// flight 300 m above that place; A, D, W, S, Q and E steer, the up and down arrows set the motor,
+// and Esc ends it. The mouse does nothing. How the plane flies and the numbers that decide how it
+// feels are in core/flight.hpp, its shape in core/plane_shape.hpp. A flight runs in the mode
 // ViewMode::terrain_3d with a camera of its own; the orbit camera waits.
 //
 // The start waits for the step in progress and its picture, and the run stays paused in flight,
@@ -37,6 +37,9 @@ struct FlightView {
     std::optional<double> ground_m;  // under the plane; nothing beside the land
     double message_left_s = 0.0;  // of the message after a crash
     lm::FreeCamera camera;
+    // Where the eye will be a little later with the keys held now (lm::camera_ahead): the ground's
+    // tiles are made for it in time. Nothing unless the plane flies.
+    std::optional<lm::FreeCamera> ahead;
     lm::HeldKeys keys;    // held now (handle_keys)
     bool paused = false;  // the window has no focus
     std::string line;     // what flight_line drew last
