@@ -1,8 +1,7 @@
-**Draft, not approved.**
-
 # S49f plan: 3D models from Blender scripts, and a better small plane
 
 Planned 2026-12-29 (Claude Opus 5.6). The user, 2026-12-29: "the 3D model of the plane is all right, but I want something better. [...] I want to take the time now to implement a workflow how we can create 3D models." They chose "Claude writes Blender scripts" the same day.
+Approved by the user: 2026-12-29, "Build it, camera closer", so with the eye at 30 m, smooth edges and a propeller that turns.
 
 ## Goal
 
@@ -19,7 +18,7 @@ A model is a short Python script that Blender runs without a window. One command
 
 - **`models/`** holds `shapes.py` (the building blocks: a skin over outlines, a turned shape, a strut, mirroring), one script a model, and the finished files. Blender comes as the Python package `bpy`, pinned at 5.3.1, in a virtual environment of its own (`models/requirements.txt`; 430 MB, Python 3.13). Building and running Landmotun never needs it.
 - **`tools/model.sh <name>`** runs the script and writes the model file, a sheet of pictures (front, back, side, and at the size it has in the app) and a `.blend` to look at, the last two into `out/models/`. A change made by hand in Blender is lost at the next run, so it goes into the script.
-- **The model file** is a small text format of our own (D13: no glTF library), written out in `src/io/model.hpp`: the triangles by part, each corner with its place, normal and colour, in metres, x right, y forward, z up. It carries a hash of the scripts it was made from, so that a test finds a file that is out of date without needing Blender.
+- **The model file** is a small text format of our own (D13: no glTF library), written out in `src/io/model_file.hpp`: the triangles by part, each corner with its place, normal and colour, in metres, x right, y forward, z up. It carries a hash of the scripts it was made from, so that a test finds a file that is out of date without needing Blender.
 - **`ModelRenderer`** (`src/render/`) replaces `PlaneRenderer`: a model is uploaded once and drawn with a place, axes and a turn for a named part. Light and haze move from the processor to the shader, since thousands of rocks can't be worked out corner by corner each frame. The haze rule goes into one shared shader file that the ground's shader uses too, so there is still one copy in GLSL.
 - `core/plane_shape.*` goes. If the jet is built first, its shape is left for this step.
 - **A skill `model`** says how a model is made: photos or a description first, the script, the sheet, corrections, then the user's look; how many triangles; how the size on screen decides the detail.
@@ -52,3 +51,47 @@ Cloud first, on `step/s49f-models`, then the laptop for the flight, the frame ti
 ## Out of scope
 
 Placing rocks and trees, many copies of one model, simpler versions for far away, textures, shadows, moving rudders and flaps, the jet's shape, models from AI generators.
+
+## Execute notes
+
+- **One sample a pixel where the CPU draws,** so in the cloud and with `--allow-software-renderer`: with four, `--smoke` ran out of its 60 s a check. Smooth edges are therefore checked by eye on the graphics card.
+- **Model files hold each corner once,** by its number, which makes the plane's 167 kB instead of about 500.
+- **The dark lines of the flaps are gone,** as they flickered.
+- **The test of the plane's two sides found a real fault:** the fin was thicker on one side, from a wing's section stood on end.
+- **The view from afar in `--check-shading`** first caught neither length of the haze 5 % off. It was made larger and lower until it did.
+- **The rock** (`s49f-trial/rock.py`) went from script to picture in the app in two rounds, with no change to C++ but the throwaway line that placed it. It isn't kept.
+- `out/` holds nothing that a script can't make again. The pictures of `s49f-trial/built.jpg` came from a throwaway change to `main.cpp`, as in `app-trial.patch`, with four samples.
+
+Each rule was broken once to see its check fail: the light, the haze's lengths and colour, the sea's level, the normals and the turn in the shaders; the place, the bank, the turn and its axis, the propeller's pace and the eye's distance in C++; every refusal of the reader; an old hash, a triangle facing inwards and a corner moved in the plane's file. The propeller's two lines in `--smoke` too.
+
+## Hand-over
+
+**First time.** Everything of the plan is built. All tests, `--smoke` and `--check-shading` pass in the cloud, where the CPU draws. What only the laptop can show: smooth edges on a real graphics card, how smoothly it flies with them, and whether you like it.
+
+The commands below run the two window checks unseen, then the frame times. They need no space and make no world. Best start them when nothing else heavy runs.
+
+```bash run
+check() {
+    local name=$1
+    shift
+    if ~/.claude/tools/heavy.sh python3 tools/python/run_hidden.py build/release/bin/landmotun "$@" >"$RESULTS/$name.log" 2>&1; then
+        echo "$name: OK"
+    else
+        echo "$name: FAILED, exit $?"
+    fi
+}
+check smoke --smoke
+check shading --check-shading
+~/.claude/tools/heavy.sh --timing python3 tools/python/run_beside.py build/release/bin/landmotun --frame-times >"$RESULTS/frame-times.log" 2>&1 && echo "frame times: done" || echo "frame times: FAILED"
+```
+
+**What to try.** **Fly** or `F` and a click on the land; a saved world shows more than the new map at the start.
+
+1. **The plane:** shape, colours, struts and wheels. What would you change?
+2. **The distance:** the camera is 30 m behind it, not 52. Too close, or does it still leave enough of the land?
+3. **Smooth edges:** the struts and the ridges against the sky. Does the picture stutter anywhere, most of all in a loop or a roll?
+4. **The propeller** turns with the motor (the arrow keys) and stands at 0 %. Does its pace look right?
+
+`out/models/plane.blend` isn't on the laptop unless you run `tools/model.sh plane` there, which downloads about 450 MB once. You don't need it to fly.
+
+**The user's first flight** (2026-12-29, on `step/s49e-jet`, which has this step in it): "I like the camera". So 30 m stays. The plane's looks, the propeller and how smoothly it flies are still open.

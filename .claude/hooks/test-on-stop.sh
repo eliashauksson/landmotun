@@ -30,7 +30,7 @@ set -uo pipefail
 
 # This project's values, down to the line of dashes.
 build_dir=build/debug   # where the log goes
-paths=(CMakeLists.txt CMakePresets.json cmake src apps tests shaders configs third_party tools/lsan.supp tools/python)
+paths=(CMakeLists.txt CMakePresets.json cmake src apps tests shaders models configs third_party tools/lsan.supp tools/python)
 build_and_test() {
     # The Python tests need tools/.venv, which git ignores: a worktree without one
     # uses the main folder's.
