@@ -1,0 +1,14 @@
+seed  6 none  hollow   877 km2 | 197:  609 km2  556 m | 397:  494 km2  311 m | 497:  656 km2   60 m |
+seed  6 clamp hollow   877 km2 | 197:  586 km2  493 m | 397:  209 km2   48 m | 497:   34 km2   10 m |
+seed  8 none  hollow  1259 km2 | 197:  362 km2  633 m | 397:   16 km2   10 m | 497:   36 km2   11 m |
+seed  8 clamp hollow  1259 km2 | 197:  314 km2  491 m | 397:   39 km2   12 m | 497:   11 km2    7 m |
+seed 11 none  hollow   394 km2 | 197:    0 km2    4 m | 397:    0 km2    1 m | 497:    0 km2    1 m |
+seed 11 clamp hollow   394 km2 | 197:    0 km2    1 m | 397:   19 km2   31 m | 497:   13 km2   24 m |
+seed 36 none  hollow   596 km2 | 197:    0 km2    1 m | 397:    0 km2    1 m | 497:    0 km2    1 m |
+seed 36 clamp hollow   596 km2 | 197:    0 km2    1 m | 397:    4 km2    1 m | 497:   13 km2    5 m |
+seed 42 none  hollow   534 km2 | 197:  393 km2  256 m | 397:   46 km2    6 m | 497:   73 km2   12 m |
+seed 42 clamp hollow   534 km2 | 197:  398 km2  228 m | 397:   24 km2    6 m | 497:   16 km2    8 m |
+seed 52 none  hollow   846 km2 | 197:    1 km2    1 m | 397:    1 km2    1 m | 497:    0 km2    1 m |
+seed 52 clamp hollow   846 km2 | 197:    0 km2    1 m | 397:    9 km2    3 m | 497:   11 km2    9 m |
+seed 60 none  hollow   621 km2 | 197:  520 km2  683 m | 397:  233 km2   25 m | 497:  466 km2   50 m |
+seed 60 clamp hollow   621 km2 | 197:  393 km2  560 m | 397:  490 km2   50 m | 497:   13 km2    5 m |
