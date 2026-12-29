@@ -202,4 +202,33 @@ S64 is built and handed over, but not approved or merged.
 
 ## Execute notes
 
-(filled in while the step is built)
+**2026-12-29, built in the cloud** by Claude Opus 5.6 on top of `step/s64-values`, before S64 is merged (the user's decision that day, against "Built on `main` after S64 is merged"). The new workflow of that day holds: no `executor`.
+
+- **As planned**, with one thing more: in test 2 the hollow has a corner cut off, so that no turn of it looks like another.
+- **"marshes short of mud"** became two cases, "marshes short of mud" (seed 17) and "marshes short of mud in lakes" (seed 12), each with a run of its own.
+- **Broken on purpose, all ten caught:** the rule left out of the C++, and out of both versions; sea held too; all land held (rule D); `<` for `<=`; only cells with a hollow in the west; a hollow set to 0 where it rises (by the second version alone); a sea found through sides only; all marshes get their full need; no marsh under a lake.
+- **Tests:** `debug`, `release` and `tsan` pass in full (1003 tests), `--smoke` and `--check-shading` in the cloud.
+- **The trial again with the finished program** (`trial.py`, defaults only): seeds 1, 2, 3 and 6 have exactly the figures of tables 1 and 3, so M4f's check passes on seeds 1 to 3. Lake left in the starting hollows at 497 kyr: seed 6 24 km², 4 m at most; seed 60 (200 m cells) 13 km², 5 m at most. "Done when" 2, 3 and 5 are met.
+- `study_sea.py` itself wasn't run, only its measures through `trial.py`.
+
+## Hand-over
+
+**Round 1, 2026-12-29.** Hollows inland that start below the sea's level no longer sink. The command below makes seed 6 on a large map, the worst one before this step, at 497,000 years. It takes about 3 to 5 minutes (3 min 20 s on four cores in the cloud) and 100 MB.
+
+```bash run
+docs/plans/s64a-trial/look.sh
+```
+
+**What to look at.** On the **Worlds** page open `out/s64a/seed-6-497.lmsnap`. The hollow is the large plain in the north-west. `docs/plans/s64a-trial/seed-6-rules.png` shows it before (left) and now (second).
+
+1. Does the filled plain look right, in 2D and in 3D? It is very flat, with many rivers side by side and small shallow lakes.
+2. Is there anything odd along its edge, such as a trench or a step?
+
+**Known, and not part of this step:** seed 6 still has more straight rivers than M4e's check asks for (7.3 %, 5 asked; 10.6 before).
+
+**Open for the finish,** after S64 is merged into `main` and `main` into this branch:
+
+- the two reviews, and Codex for the help text of `smoothing_m` (`src/io/settings_help.cpp`; "Hollows inland that start below sea level don't sink" is simple text) and for `README.md` (facts in `docs/plans/s64a-codex/readme.md`)
+- a note in `docs/studies/s64-values.md`, once it exists: seeds 1 to 3 with this rule, table 3
+- the worlds that S65 needs, kept in `out/s64a/` ("Done when", 3), and the time of a new map at 4096²
+- the records: `PLAN.md`'s log, `HISTORY.md`, `STATUS.md`

@@ -16,7 +16,7 @@ What is accepted as it is, each with its reason and where it was measured. Moved
 - **Today's default** (S64, `docs/studies/s64-values.md`): sinking ground, a sea that falls and rises.
   - In soft rock valley floors widen twice as fast as in any measured valley, since rivers cut faster while the sea falls.
   - Straight rivers (part 2 of M4e's check) lie at their limit of 5 % on seeds 2 and 3: worlds that differ by a hair give 4.5 to 5.4 and 3.9 to 5.1 %. While the sea is low 6 to 8 % run straight, on the dry sea floor.
-  - Of four seeds on which nothing was set, two miss a part: seed 7 has too few rivers that could braid (11.9 %, 15 asked), and seed 6 has a large hollow inland that sinks for ever, a lake with straight rivers around it (10.6 %). S64a is planned for such hollows.
+  - Of four seeds on which nothing was set, two miss a part: seed 7 has too few rivers that could braid (11.9 %, 15 asked), and seed 6, whose large hollow inland rivers fill to a flat plain since S64a, has too many straight rivers (7.3 %, 5 asked), as well as 5.9 % in part 3 and 14.6 % in part 4. Two more seeds with large hollows, 8 and 52, miss part 2 or 3 too (`docs/plans/s64a-plan.md`).
   - M4e's check is defined, and met, at 100 m cells and 1000 yr. On seed 1 part 4 misses at 50 m (14.2 %) and at 5000 yr (13.3 %), part 2 at 500 yr (5.7 %); at 200 m parts 2 and 3 miss on all seeds that can be read.
   - On the default map (51.2 km, seed 1) the sea still shrinks slowly: 27.5 % of the map at 97 kyr, 21.3 at 497, 19.7 at 997, always at high sea. M4f's check asks for a sea that lasts at 102.4 km only.
 - The default from S57 to S64, a fixed sea with nothing sinking, at other cell sizes and steps (S57, `docs/studies/s57-values.md`):
