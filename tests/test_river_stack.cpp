@@ -78,6 +78,8 @@ TEST_CASE("the active cells are the named ones and all downstream, in the stack'
     }
     CHECK(RiverStack(routing, std::vector<std::uint8_t>(receiver.size(), 0)).cells().empty());
     CHECK_THROWS_AS(RiverStack(routing, std::vector<std::uint8_t>(3, 1)), std::invalid_argument);
+    CHECK_THROWS_AS(RiverStack(routing, std::vector<std::uint8_t>(receiver.size(), 2)),
+                    std::invalid_argument);
 }
 
 TEST_CASE("a large river tree is cut into many tasks of like size", "[sim][erosion]") {
@@ -95,9 +97,12 @@ TEST_CASE("a large river tree is cut into many tasks of like size", "[sim][erosi
     // A task ends at the first trunk cell after 100 cells, and at most 20 lie between two.
     // Uncut, a piece has over 16384.
     REQUIRE(routing.pieces() < 5);
-    CHECK(rivers.parts() > rivers.cells().size() / 200);
+    REQUIRE(rivers.parts() > rivers.cells().size() / 200);
+    // All tasks but the last of a piece hold 100 places, and a piece has one trunk.
+    CHECK(rivers.parts() <= rivers.cells().size() / 100 + 2 * routing.pieces());
     std::ranges::sort(cells);
-    CHECK(cells[cells.size() - 1 - routing.pieces()] <= 2 * 120);  // twice, as each cell is visited twice; the trunks may be longer
+    // Twice 120, as each cell is visited twice. The trunks may be longer.
+    CHECK(cells[cells.size() - 1 - routing.pieces()] <= 2 * 120);
 }
 
 TEST_CASE("the walks along rivers give the bits of one walk along the stack", "[sim][erosion]") {

@@ -25,6 +25,7 @@
 #include "core/units.hpp"
 #include "io/config.hpp"
 #include "same_world.hpp"
+#include "sim/channels.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
@@ -525,6 +526,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         std::vector<double> q_in;
         lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, routing,
                                                     lm::CellRise(0.0, {}, water.fill));
+        std::ranges::fill(lakes.river, 7.0);  // what an earlier erosion left must not count
         const lm::ErosionReport report = lm::erode_and_deposit(
             surface, ground, sediment, water.fill, routing, area, water.drainage.upstream_cells,
             // The rise only loosens the tolerance of PASSES, so that some flux is negative.
@@ -542,6 +544,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         std::vector<double> q(receiver.size(), 0.0);
         double rounding_m = 0.0;
         std::size_t rests = 0;
+        std::size_t wrong_rivers = 0;
         const auto add = [&](double& to, double what) {
             to += what;
             if (what != 0.0) {
@@ -554,7 +557,9 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
             if (lakes.is_exit(c)) {
                 const std::size_t g = lakes.group_of_exit(c);
                 const double pending = lakes.pending[g];
-                const double rest = pending - std::min(std::max(pending, 0.0), lakes.capacity[g]);
+                const double taken = std::min(std::max(pending, 0.0), lakes.capacity[g]);
+                wrong_rivers += eroded.lakes.river[g] == taken ? 0 : 1;
+                const double rest = pending - taken;
                 rests += rest != 0.0 ? 1 : 0;
                 add(q[c], rest);
             }
@@ -566,6 +571,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
             }
         }
         CHECK(rests > 0);
+        CHECK(wrong_rivers == 0);
         for (std::size_t c = 0; c < q.size(); ++c) {
             const double e = ground.values()[c] - eroded.surface.values()[c];
             rounding_m += e != 0.0 ? lm::half_spacing(e) : 0.0;
@@ -595,4 +601,27 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
             CHECK(report.passes == expected.passes);
         }
     }
+}
+
+TEST_CASE("a lake that no river reaches keeps nothing of an earlier erosion", "[sim][erosion]") {
+    const lm::Config config = large_terrain_config();
+    const lm::Field2D<double> ground = lm::generate_world(config).elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 0.0, 1.0, timings);
+    const auto rivers = lm::find_river_cells(water.fill, water.drainage.area_m2,
+                                             50.0 * ground.dx() * ground.dx());
+    lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, water.routing,
+                                                lm::CellRise(0.0, {}, water.fill));
+    std::ranges::fill(lakes.river, -7.0);
+    lm::Field2D<double> surface = ground;
+    std::vector<double> q_in;
+    lm::erode_and_deposit(surface, ground, lm::Field2D<double>(ground.nx(), ground.ny(), ground.dx()),
+                          water.fill, water.routing, water.drainage.area_m2,
+                          water.drainage.upstream_cells,
+                          {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = 1.0, .k_dt_sediment = 0.1,
+                           .g_sediment = 1.0},
+                          q_in, lakes, rivers.river);
+    CHECK(std::ranges::count(lakes.river, -7.0) == 0);
+    CHECK(std::ranges::count(lakes.river, 0.0) > 0);
+    CHECK(std::ranges::any_of(lakes.river, [](double m) { return m > 0.0; }));
 }

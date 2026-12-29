@@ -43,7 +43,7 @@ struct RiverTaskSizes {
 
 class RiverStack {
 public:
-    // named: one value per cell, not 0 for the cells that are active of themselves.
+    // named: one value per cell, 1 for the cells that are active of themselves, else 0.
     RiverStack(const FlowRouting& routing, std::vector<std::uint8_t> named,
                const RiverTaskSizes& sizes = {});
 

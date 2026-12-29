@@ -351,13 +351,16 @@ TEST_CASE("smoothing in blocks changes the smoothed ground by 2e-5 of the height
     const auto [low, high] = std::ranges::minmax(five.values());
     const Field2D<double> blocks = lm::smoothed_ground(four, 500.0);
     const Field2D<double> cells = lm::smoothed_ground(five, 500.0);
-    double most = 0.0;
+    int off = 0;
+    int same = 0;
     for (int i = 0; i < nx; ++i) {
-        most = std::max(most, std::abs(blocks(i, 0) - cells(i, 0)));
+        const double error = std::abs(blocks(i, 0) - cells(i, 0));
+        off += error <= 2e-5 * (high - low) ? 0 : 1;  // or NaN
+        same += error == 0.0 ? 1 : 0;
     }
-    CAPTURE(low, high, most);
-    CHECK(most > 0.0);
-    CHECK(most <= 2e-5 * (high - low));
+    CAPTURE(low, high);
+    CHECK(off == 0);
+    CHECK(same < nx);
 }
 
 TEST_CASE("smoothed in blocks, a turned or mirrored map gives the same bits", "[sim][uplift]") {

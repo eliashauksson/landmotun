@@ -597,6 +597,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
             }
         }
     });
+    std::ranges::fill(lakes.river, 0.0);  // an exit that is not active takes nothing
     ErosionReport report;
     run_passes(problem, rivers, report);
     problem.held = {};

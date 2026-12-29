@@ -20,8 +20,12 @@ void mark_downstream(const FlowRouting& routing, std::vector<std::uint8_t>& mark
     const auto receiver = routing.receiver.values();
     parallel_for(marks.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
         for (std::size_t c = begin; c < end; ++c) {
-            if (std::atomic_ref(marks[c]).load(std::memory_order_relaxed) == 0) {
+            const std::uint8_t mark = std::atomic_ref(marks[c]).load(std::memory_order_relaxed);
+            if (mark == 0) {
                 continue;
+            }
+            if (mark != active) {
+                throw std::invalid_argument("river stack: a mark must be 0 or 1");
             }
             std::uint32_t r = receiver[c];
             while (std::atomic_ref(marks[r]).load(std::memory_order_relaxed) == 0) {

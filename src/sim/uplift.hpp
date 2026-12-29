@@ -62,8 +62,9 @@
 //
 // THE BLOCK (S64). The largest m that divides both nx and ny and for which
 // double(m) * dx * smoothing_blocks <= used; 1 if there is none. The smoothed ground is so
-// even over 1/120 of the smoothing length that nothing is lost: straight lines between
-// such points are off by about 1e-5 of the ground's heights. Without blocks the
+// even over 1/120 of the smoothing length that straight lines between such points are off
+// by about 1e-5 of the range of the ground's heights. Ground that jumps from one column to
+// the next in step with the blocks is off by more, up to about 1e-3 of the jumps. Without blocks the
 // work for each cell grows as the cells shrink: 6 km on 4096 x 4096 cells of 2.4 m took
 // a minute. With the default 6 km, m is 1 on cells above 25 m. A
 // count of cells with few divisors, such as a prime, can leave m at 1 and be slow.
