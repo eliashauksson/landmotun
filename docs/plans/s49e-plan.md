@@ -1,0 +1,57 @@
+**Draft, not approved.**
+
+# S49e plan: a fast jet beside the small plane
+
+Planned 2026-12-29 (Claude Opus 5.6). The user, 2026-12-29: "I want to have two planes you can choose from. One is the one we already have, and another one would be kind of like a fighter jet that's much faster, so you can cross the map much faster."
+
+## Goal
+
+Before a flight you choose the small plane or a jet. The jet starts at 900 km/h, four times as fast, and reaches about 1,290 km/h with the motor full. It crosses the default map (51.2 km) in about 3.5 minutes at its starting speed, where the small plane takes 14. It looks like a fighter: a pointed nose, swept wings, one fin, grey. The keys are the same. The small plane flies exactly as today.
+
+## Choices for the user
+
+1. **How fast.** Recommended: 900 km/h at the start, 1,290 at full motor. The other one tried: 1,170 and 1,650, which crosses the map in 2 min 40 s at the start speed, but turns wider (a loop is 2.5 km high instead of 1.4) and leaves almost no room in the making of finer ground. The numbers stand together, so they can be changed after flying.
+2. **How to choose.** Recommended: while "Fly" is lit, two small buttons under it, "small plane" and "jet"; the keys `1` and `2` do the same. The choice stays until the app is closed, and the small plane is the first one. No change of plane in the air: `Esc`, choose, click.
+
+## Approach
+
+- **One flight, two sets of numbers.** The rules in `core/flight.hpp` (THE FLIGHT, THE KEYS, THE STALL) stay. What belongs to a plane moves from constants into a struct, `PlaneKind`: mass, wing, drag, power or thrust, start motor and speed, start height, pull and push, roll rate. `Flight` says which kind it is.
+- **The jet's numbers** are rounded from an F-16C: mass 12,000 kg (normal take-off 12,295), wing 27.87 m2 (300 ft2), thrust 76.3 kN without afterburner, the same at every speed (sources: aerospaceweb.org gives 79.2 kN for its engine, af.mil the size and the 9 g). Without a source, set so that it flies as wanted: drag 0.034 + 0.12 CL^2, which stands in for the drag near the speed of sound; 7 g for `S`; 140 degrees a second for `A` and `D`; motor 50 % at the start. The lift by angle stays the small plane's table.
+- **Start height** 600 m above the ground instead of 300, also after a crash: at 250 m/s, 300 m are gone in little more than a second.
+- **Shape:** a second list of triangles in `core/plane_shape.cpp`, built with the same parts and lit and hazed by the same rule. About 15 m long and 10 m wide, so the eye keeps its place behind the plane.
+- **Screen:** the line in flight stays. The help entry "fly", the key list, README and `--help` name both planes. Texts by Codex at the finish.
+- No simulation code, config key, file format or snapshot changes.
+
+**The trial** (`docs/plans/s49e-trial/`; today's code with the jet's numbers put in):
+
+| | small plane | jet, 900 km/h | jet, 1,170 km/h |
+|---|---|---|---|
+| speed at the start, full motor (km/h) | 220, 246 | 903, 1,291 | 1,166, 1,651 |
+| loop: seconds, height | 13, 161 m | 21, 1,419 m | 30, 2,552 m |
+| roll | 4.9 s | 2.8 s | 2.8 s |
+| turn, pulled hard | 28 deg/s | 15 deg/s | 11 deg/s |
+| most tiles made a frame, mean of a flight (48 at most) | 22 | 34 | 45 |
+
+The claim the plan rests on is that the ground stays sharp at this speed. It does: level flight, loops, rolls, pulled turns and changing keys, 14 s each, on generated maps of 512² and 1024² from up to two places, and three of these flights at 4096², drew no patch coarser than wanted. Some of the flights went below the ground, as the trial has no crash. An eroded world and frame times on the laptop's graphics card were not tried.
+
+## Tests
+
+- The small plane: every figure in `tests/test_flight.cpp` and `test_plane_shape.cpp` stays as it is.
+- The jet: level speed at half and full motor from thrust = drag, worked out by hand; stall speed from weight = lift at the highest lift; a loop, a roll and a scripted 40 s against `stick_model.py` (the second version in Python) with the jet's numbers; without a key, bank, climb and motor stay; the same flight at 30, 60 and 144 frames a second.
+- The jet's shape: closed, mirrored, faces outwards, size as given.
+- `--smoke`: both buttons and both keys choose the plane; a crash brings back the same plane; the choice outlives a flight.
+- `--frame-times`: a level flight and a loop of the jet.
+
+## Done when
+
+- `ctest` passes in `debug`, `release` and `tsan`, and `--smoke` passes.
+- On the laptop at 1024² and 4096²: 95 % of the jet's frames take at most 33 ms in level flight and 42 ms in the loop (the limits of S49d), and no patch is coarser than wanted.
+- The user has flown the jet and accepts how it feels and looks.
+
+## Order
+
+Built in the cloud on `step/s49e-jet`, independent of S64, S64a and S65: only `STATUS.md` and `HISTORY.md` will meet at the merge. The laptop is needed for the user's flight and for the finish.
+
+## Out of scope
+
+Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the air, more than two planes.

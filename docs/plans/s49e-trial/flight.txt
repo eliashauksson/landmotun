@@ -1,0 +1,21 @@
+== small
+60 s no key: v 61.0 dz 0.00 motor 0.75 alpha 0.45 deg
+full: 68.2 m/s = 246 km/h, 51.2 km at start speed 839 s
+loop 13.2 s, 161 m high, slowest 20, 4.1 g
+roll 4.93 s, dz -37
+60 deg bank, no key: 18.1 deg/s, climb -15.5; then pulling: 27.8 deg/s
+from 40 m/s 3 s: dz -1 v 45; from 60 m/s 3 s: dz 0 v 61; from 70 m/s 3 s: dz 0 v 70; from 80 m/s 3 s: dz 0 v 78; from 100 m/s 3 s: dz 1 v 95; 
+== jet250
+60 s no key: v 250.7 dz -0.00 motor 0.50 alpha -1.53 deg
+full: 358.5 m/s = 1291 km/h, 51.2 km at start speed 205 s
+loop 20.9 s, 1419 m high, slowest 155, 6.8 g
+roll 2.82 s, dz -15
+60 deg bank, no key: 4.5 deg/s, climb -7.4; then pulling: 14.6 deg/s
+from 40 m/s 3 s: dz -24 v 60; from 60 m/s 3 s: dz -7 v 75; from 70 m/s 3 s: dz -3 v 85; from 80 m/s 3 s: dz -2 v 95; from 100 m/s 3 s: dz -2 v 116; 
+== jet320
+60 s no key: v 324.0 dz 0.01 motor 0.50 alpha -2.01 deg
+full: 458.5 m/s = 1651 km/h, 51.2 km at start speed 160 s
+loop 30.0 s, 2552 m high, slowest 232, 7.0 g
+roll 2.82 s, dz -15
+60 deg bank, no key: 3.6 deg/s, climb -5.7; then pulling: 11.3 deg/s
+from 40 m/s 3 s: dz -24 v 61; from 60 m/s 3 s: dz -7 v 76; from 70 m/s 3 s: dz -3 v 85; from 80 m/s 3 s: dz -2 v 96; from 100 m/s 3 s: dz -2 v 116; 
