@@ -71,7 +71,17 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 - The interface text is Claude's until Codex writes it at the finish.
 
 - **The finish** (2026-12-29). The `reviewer` and Codex found eleven things that held up. Fixed: the line "stalled: let go of S" could show in the jet for a moment; `F` and `2` in one slow frame started the plane chosen before; the checks didn't see which plane is drawn, where the jet is after a crash, or whether "Fly" keeps the choice; a row "jet, W loop" in `--frame-times`; texts and comments. The texts are Codex's, put in with one correction ("S can't stall the jet" instead of "never stalls") and "no key held" for "keys up".
-- **Frame times** (`docs/plans/s49e-results/`, 95 % of the frames, measured before S64a was merged in): at 1024² 28.7 ms in level flight (limit 33), 22.8 and 35.3 in the loops (42). At 4096² two runs gave 38.6 and 42.7 level, 39.0 and 44.8 in the loop, 41.8 and 50.4 in the reverse loop, so "Done when" isn't met there. No tile was coarser than wanted in these flights.
+- **Frame times** (`docs/plans/s49e-results/`, 95 % of the frames, measured before S64a was merged in): at 1024² 28.7 ms in level flight (limit 33), 22.8 and 35.3 in the loops (42). At 4096² two runs gave 38.6 and 42.7 level, 39.0 and 44.8 in the loop, 41.8 and 50.4 in the reverse loop, so "Done when" wasn't met there until the next entry. No tile was coarser than wanted in these flights.
+- **Faster, since the user chose "Make it faster first"** (2026-12-29). Nearly half of a frame's time went into looking for rivers: with cells of 12.5 m a pixel searched 49 cells or so, since the map's largest river could reach that far, and nearly all found none. A small texture now says for each block of 4 x 4 cells whether a river is near (NEARBY, `core/view3d.hpp`), and the picture is the same (`--check-shading`). On the laptop, median and 95 % of the frames in ms, by `speed/run.sh`:
+
+  | 4096² | limit | before | now | now, again | without rivers |
+  |---|---|---|---|---|---|
+  | 61 m/s turning | 33 | 35.0, 46.5 | 18.7, 24.7 | 18.5, 23.5 | 13.5, 17.4 |
+  | jet, level | 33 | 33.8, 39.2 | 18.0, 21.5 | 17.9, 22.2 | 12.7, 16.5 |
+  | jet, loop | 42 | 6.0, 24.9 | 5.2, 13.1 | 5.5, 13.1 | 5.3, 12.3 |
+  | jet, W loop | 42 | 12.2, 31.1 | 9.8, 18.7 | 9.9, 18.6 | 9.1, 17.8 |
+
+  Every flight of both planes holds its limit at 4096² and at 1024² (jet level 25.5, turning at 61 m/s 30.1, one run), and none draws anything coarser. Only searching less near a river, by the size of the rivers there, is left; it wasn't needed. `/code-review medium` found nothing.
 - **Over an eroded world** (512², 500,000 years, cloud, two starts, six flights each): sharp everywhere but in the loops from one start, where 24 and 25 of 420 frames drew at most 3.6 and 7.1 % one level coarser.
 
 ## Hand-over
@@ -90,4 +100,4 @@ exec build/release/bin/landmotun
 2. A short `W`: is it too strong now?
 3. The higher starts: too high over the land?
 
-**Still open, for the finish on the laptop:** `--frame-times` at 1024² and 4096², rows "jet, level" (95 % within 33 ms) and "jet, loop" (42 ms); Codex for the review and the texts.
+**Still open:** `--check-shading` once on the laptop's own graphics card with the faster shader, and the user's yes to the merge.
