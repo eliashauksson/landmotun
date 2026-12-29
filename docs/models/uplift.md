@@ -27,6 +27,8 @@ In a step of `dt` years a cell moves by `U * dt * factor`. The factor lies from 
     factor = min(s / full_rise_height_m, 1)                      where s >= 0
     factor = sinking_share * max(s / full_sinking_depth_m, -1)   where s < 0
 
+On cells of 25 m and smaller (with the default 6 km) the smoothing works on square blocks of cells, at most 1/120 of the smoothing length wide, with straight lines between their centres (THE BLOCK, `src/sim/uplift.hpp`, S64). That changes the smoothed ground by at most 2e-5 of the range of its heights in the test, and larger cells not at all.
+
 So high ground rises in full, ground at the height of the sea stays, and deep ground sinks at `sinking_share` times the rate. The rule looks at heights only, not at what is sea: a hollow inland whose surroundings lie low sinks too, and part of the starting land and sea floor changes sides (on seed 1, 14 % of the starting land sinks and 21 % of the starting sea floor rises).
 
 ## Values
@@ -59,15 +61,15 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **A large hollow inland can sink for ever.** The rule doesn't know what is sea, so a hollow that starts below 0 m and that no sea reaches keeps sinking and stays a lake, with straight rivers around it (seed 6 at 102.4 km). S64a is to change that.
 - **Hills on the map's edge** that no river wears down stay, since they never rise and hardly erode (up to 288 m above the ground beside them in the trials).
 - **The coast of plains that sink has more small ponds and islands** than one that stays. Marshes (S63a; `stream-power.md`, Marshes) hold most of it closed: with a sea that moves 11 to 13 ponds of at most 1 km² are left for every 100 km of coast at 497 kyr, 30 to 37 without marshes and 2 to 5 without sinking (three seeds, 100 m cells). With a fixed sea it is 3, 39 and 2 (seed 1, 200 m cells, 500 kyr).
-- **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² takes a new map 63 s, against 3 s with nothing sinking (S64, 8 threads).
+- **The smoothing is slow on fine cells if the map's two cell counts share no suitable divisor,** as with a prime number of cells: the blocks must divide both. A count such as 4096 has all it needs.
 
 ## Tests
 
 | What is checked | Where |
 |---|---|
 | The fade: exact distances against brute force, a straight coast, mirror and transpose bit for bit, no fade | `tests/test_uplift.cpp` |
-| The broad pattern: a slope by hand, a wave that keeps its share, all eight turns bit for bit, a very long smoothing, refusals, the same bits on 1 to 8 threads | `tests/test_uplift.cpp`, `tests/test_parallel.cpp` |
+| The broad pattern: a slope by hand, a wave that keeps its share, all eight turns bit for bit, a very long smoothing, the choice of the blocks, a slope and all eight turns with blocks, blocks against single cells, refusals, the same bits on 1 to 8 threads | `tests/test_uplift.cpp`, `tests/test_parallel.cpp` |
 | The rise of every kind of cell, ground without rivers sinks by speed times time, ledger, saved and continued runs, snapshots with and without the map | `tests/test_uplift.cpp` |
 | A lake whose exit sinks, and no lake left a rounding deep | `tests/test_lakes.cpp` |
-| Second version of the map | `tools/python/check_uplift_map.py`, on `check-64` as it is, not square, and with a smoothing longer than the map |
+| Second version of the map | `tools/python/check_uplift_map.py`, on `check-64` as it is, not square, with a smoothing longer than the map, and smoothed in blocks |
 | Second version of a step on ground that sinks | `tools/python/check_step.py`, on `check-64` and on `sinking_edge.py`'s ground, whose lake spills onto an outlet cell that sinks |
