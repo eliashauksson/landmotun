@@ -8,7 +8,7 @@
 //
 // WHAT THE VIEWS CATCH, each fault tried on purpose in the shaders alone: the ambient light, a
 // normal that isn't turned with the model or not made 1 long, a part that doesn't turn, and in
-// the view from afar, of the same model 400 times as large, the haze's two lengths, its colour,
+// the view from afar, of the same model 1200 times as large, the haze's two lengths, its colour,
 // and the sea's level left out.
 #pragma once
 

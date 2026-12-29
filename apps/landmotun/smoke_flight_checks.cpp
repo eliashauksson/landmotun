@@ -509,7 +509,11 @@ Smoke::Verdict Smoke::check_fly_tilt() {
             return go_on(4, "D let go");
         case 4: {
             if (air_s_ < 1.0) {
+                kept_propeller_rad_ = flight.propeller_rad;
                 return wait("a second in the air");
+            }
+            if (flight.propeller_rad == kept_propeller_rad_) {
+                return fail("the propeller stands with the motor on");
             }
             if (const auto problem = picture_not_tilted()) {
                 return fail(*problem);
@@ -518,6 +522,7 @@ Smoke::Verdict Smoke::check_fly_tilt() {
             plane = lm::start_flight({plane.at.x, plane.at.y, ground_m + 300.0}, 0.0);
             plane.speed_m_s = 32.0;
             plane.motor = 0.0;
+            kept_propeller_rad_ = flight.propeller_rad;
             key(SDLK_S, SDL_SCANCODE_S, true);
             air_s_ = 0.0;
             return go_on(5, "S");
@@ -533,6 +538,9 @@ Smoke::Verdict Smoke::check_fly_tilt() {
         case 6:
             if (air_s_ < 1.0) {
                 return wait("a second without S");
+            }
+            if (flight.propeller_rad != kept_propeller_rad_) {
+                return fail("the propeller turns with the motor off");
             }
             if (!flight.line.starts_with("motor")) {
                 return fail("a second after S was let go: \"" + flight.line + "\"");

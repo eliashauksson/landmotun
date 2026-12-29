@@ -36,7 +36,7 @@ struct View {
 };
 constexpr std::array views{View{"from behind", 1.0, {5.0, -14.0, 6.0}, 0.0},
                            View{"from the front", 1.0, {-4.0, 11.0, -2.0}, 0.7},
-                           View{"from afar", 400.0, {-9.0, 14.0, 5.0}, 2.0}};
+                           View{"from afar", 1200.0, {-9.0, 14.0, 1.0}, 2.0}};
 
 // A triangle as drawn, from the eye.
 struct Triangle {
@@ -171,8 +171,10 @@ lm::Rgb shade(const Triangle& triangle, const std::array<double, 3>& weights, do
 
 bool check_view(const lm::Model& of_true_size, const View& view) {
     const lm::Model model = scaled(of_true_size, view.scale);
-    const lm::ModelPlace place{
-        .at = {3000.0, -2000.0, 900.0}, .axes = tilted_axes(), .turned_rad = view.turned_rad};
+    // So high that the largest model reaches down to the sea, where the haze is thick.
+    const lm::ModelPlace place{.at = {3000.0, -2000.0, 900.0 + view.scale},
+                               .axes = tilted_axes(),
+                               .turned_rad = view.turned_rad};
     // The eye looks at the model, upright.
     const lm::vec3 off = view.scale * view.from;
     const lm::vec3 forward = lm::normalize(-1.0 * off);
