@@ -397,12 +397,18 @@ void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start,
 // A flight by the rules of core/flight.hpp, 14 s from the middle of the map.
 struct Flown {
     const char* name;
+    const lm::PlaneKind* kind;
     double over_ground_m;
     double motor;
-    double pull_from_s;  // S held from then on, and D before
+    double roll_until_s;  // D held
+    double pull_from_s;   // S held
 };
-constexpr std::array<Flown, 2> flown = {{{"loop", 300.0, 1.0, 0.0},
-                                         {"roll, pull", 700.0, 0.3, 2.4}}};
+constexpr double never_s = 1e9;
+constexpr std::array<Flown, 4> flown = {
+    {{"loop", &lm::small_plane, 300.0, 1.0, 0.0, 0.0},
+     {"roll, pull", &lm::small_plane, 700.0, 0.3, 2.4, 2.4},
+     {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s},
+     {"jet, loop", &lm::jet_plane, 600.0, 1.0, 0.0, 0.0}}};
 
 void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
     constexpr int way_frames = 300;
@@ -431,13 +437,14 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
         const double heights = stage.exaggeration();
         lm::Flight plane = lm::start_flight(
             {middle.x, middle.y, stage.ground(middle) / heights + flight.over_ground_m},
-            heading_deg * lm::radians_per_degree);
+            heading_deg * lm::radians_per_degree, *flight.kind);
         plane.motor = flight.motor;
         measure_frames(
             stage, flight.name, stage.seated(lm::chase_camera(plane, heights)), flown_frames,
             [&](int frame) -> Eyes {
-                const bool pull = (frame - 1) / flight_frames_per_s > flight.pull_from_s - 1e-6;
-                const lm::HeldKeys keys{.right = !pull, .up = pull};
+                const double seconds = (frame - 1) / flight_frames_per_s + 1e-6;
+                const lm::HeldKeys keys{.right = seconds < flight.roll_until_s,
+                                        .up = seconds > flight.pull_from_s};
                 lm::fly(plane, keys, 1.0 / flight_frames_per_s,
                         [](lm::WorldPoint) { return std::nullopt; });
                 return {.now = stage.seated(lm::chase_camera(plane, heights)),

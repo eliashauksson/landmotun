@@ -9,8 +9,6 @@ namespace lm {
 namespace {
 
 constexpr double g = flight_gravity_m_s2;
-constexpr double weight_n = flight_mass_kg * g;
-constexpr double q = 0.5 * flight_air_kg_m3 * flight_wing_m2;  // times v^2: qS
 
 struct LiftPoint {
     double angle, lift;
@@ -23,6 +21,11 @@ constexpr std::array<LiftPoint, 17> lift_points = {
 constexpr double mirror_sum = -0.096;
 constexpr double most_mirrored_lift = 1.1;
 constexpr double to_plate_rad = 0.2;  // over which the lift goes over to a flat plate's
+
+double weight_n(const PlaneKind& kind) { return kind.mass_kg * g; }
+
+// Times v^2: qS.
+double press(const PlaneKind& kind) { return 0.5 * flight_air_kg_m3 * kind.wing_m2; }
 
 // 1, 0 or -1 for two opposite keys.
 int sense(bool more, bool less) { return (more ? 1 : 0) - (less ? 1 : 0); }
@@ -69,7 +72,8 @@ vec3 nose_of(const Flight& flight) {
 }
 
 double thrust_n(const Flight& flight) {
-    return flight.motor * std::min(flight_full_power_w / speed_of(flight), flight_most_thrust_n);
+    return flight.motor *
+           std::min(flight.kind->full_power_w / speed_of(flight), flight.kind->most_thrust_n);
 }
 
 // THE STICK: one of its parts, moved on by these seconds with the key's sense.
@@ -90,16 +94,16 @@ double moved_stick(double stick, int key, double seconds) {
 
 // THE FLIGHT.
 vec3 acceleration(const Flight& flight) {
-    const double qs = q * speed_of(flight) * speed_of(flight);
+    const double qs = press(*flight.kind) * speed_of(flight) * speed_of(flight);
     const double lift = lift_at(flight.alpha_rad);
     const double drag =
-        flight_shape_drag + flight_lift_drag * lift * lift +
+        flight.kind->shape_drag + flight.kind->lift_drag * lift * lift +
         flight_slip_drag * std::abs(flight.slip_rad) +
         flight_stall_drag * std::max(std::abs(flight.alpha_rad) - stall_angle_rad, 0.0);
     const vec3 force_n = (qs * lift) * up_of(flight) +
                          (qs * flight_side_force * flight.slip_rad) * flight.right -
                          (qs * drag) * flight.way + thrust_n(flight) * nose_of(flight);
-    return force_n / flight_mass_kg - vec3{0.0, 0.0, g};
+    return force_n / flight.kind->mass_kg - vec3{0.0, 0.0, g};
 }
 
 // THE KEYS: how the path turns.
@@ -134,7 +138,8 @@ LevelAngle level_angle(const Flight& flight) {
     const double keeping = flat * flat / up_of(flight).z;  // infinite exactly on its side
     const double load = std::clamp(keeping, least_held_load, most_held_load);
     const double needed =
-        (load * weight_n - thrust_n(flight) * std::sin(flight.alpha_rad)) / (q * v * v);
+        (load * weight_n(*flight.kind) - thrust_n(flight) * std::sin(flight.alpha_rad)) /
+        (press(*flight.kind) * v * v);
     return {.angle = angle_for(std::clamp(needed, least_wanted_lift, most_wanted_lift)),
             .out_of_reach = load != keeping || std::abs(needed) > most_wanted_lift};
 }
@@ -147,23 +152,24 @@ double climb_by_nose(const Flight& flight) {
 
 // THE KEYS: how fast the nose is to turn up.
 double wanted_nose_rad_s(const Flight& flight, HeldKeys keys, const Path& path, double level) {
+    const PlaneKind& kind = *flight.kind;
     const double v = speed_of(flight);
     const double stick = flight.stick_pitch;
     double wanted = path.turning;
     if (stick != 0.0) {
-        const double load = stick > 0.0 ? pull_load - 1.0 : 1.0 - push_load;
+        const double load = stick > 0.0 ? kind.pull_load - 1.0 : 1.0 - kind.push_load;
         wanted += stick * std::min(nose_most_rad_s, load * g / v);
     } else {
         wanted += (level + (flight.kept_climb_rad - climb_rad(flight)) / climb_by_nose(flight) -
                    flight.alpha_rad) / hold_time_s;
     }
-    const double lift_of_weight = weight_n / (q * v * v);
-    const double pulled = pull_load * lift_of_weight;
+    const double lift_of_weight = weight_n(kind) / (press(kind) * v * v);
+    const double pulled = kind.pull_load * lift_of_weight;
     const bool stall = stick > 0.0 && sense(keys.up, keys.down) > 0;
     const double highest = pulled <= most_wanted_lift ? angle_for(pulled)
                            : stall                    ? stalled_angle_rad
                                                       : held_angle_rad;
-    const double lowest = angle_for(std::max(push_load * lift_of_weight, least_wanted_lift));
+    const double lowest = angle_for(std::max(kind.push_load * lift_of_weight, least_wanted_lift));
     return std::clamp(wanted, path.up + (lowest - flight.alpha_rad) / limit_time_s,
                       path.up + (highest - flight.alpha_rad) / limit_time_s);
 }
@@ -180,8 +186,9 @@ Rates rates_of(const Flight& flight, HeldKeys keys) {
     const LevelAngle level = level_angle(flight);
     const double keeps_bank =  // k
         flight.stick_roll == 0.0 ? path.heading * std::sin(climb_rad(flight)) : 0.0;
-    const double wanted_roll = flight.stick_roll * key_roll_rad_s *
-                               std::clamp(speed_of(flight) / cruise_speed_m_s, 0.25, 1.3);
+    const double of_cruise = speed_of(flight) / flight.kind->cruise_speed_m_s;
+    const double wanted_roll =
+        flight.stick_roll * flight.kind->key_roll_rad_s * std::clamp(of_cruise, 0.25, 1.3);
     return {.velocity = path.velocity,
             .wings = path.turn + (flight.roll_rad_s + keeps_bank) * flight.way,
             .alpha = flight.nose_rad_s - path.up,
@@ -280,7 +287,8 @@ double bank_rad(const Flight& flight) {
 }
 
 double load_g(const Flight& flight) {
-    return q * speed_of(flight) * speed_of(flight) * lift_at(flight.alpha_rad) / weight_n;
+    return press(*flight.kind) * speed_of(flight) * speed_of(flight) *
+           lift_at(flight.alpha_rad) / weight_n(*flight.kind);
 }
 
 bool stalled(const Flight& flight) { return flight.alpha_rad > stall_angle_rad; }
@@ -303,12 +311,16 @@ double lift_at(double alpha_rad) {
                    lift_points[k].angle, lift_points[k].lift);
 }
 
-Flight start_flight(vec3 at, double heading_rad) {
+Flight start_flight(vec3 at, double heading_rad, const PlaneKind& kind) {
     const vec3 way{std::sin(heading_rad), std::cos(heading_rad), 0.0};
-    Flight flight{.at = at,
+    const double v = kind.cruise_speed_m_s;
+    Flight flight{.kind = &kind,
+                  .at = at,
+                  .speed_m_s = v,
                   .way = way,
                   .right = {way.y, -way.x, 0.0},
-                  .alpha_rad = angle_for(weight_n / (q * cruise_speed_m_s * cruise_speed_m_s))};
+                  .alpha_rad = angle_for(weight_n(kind) / (press(kind) * v * v)),
+                  .motor = kind.motor_at_start};
     flight.eye_way = nose_of(flight);
     flight.eye_up = cross(flight.right, flight.eye_way);
     return flight;

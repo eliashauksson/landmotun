@@ -134,6 +134,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"the picture tilts, and a stall", &Smoke::check_fly_tilt},
         {"the screen in flight", &Smoke::check_fly_screen},
         {"a crash", &Smoke::check_fly_crash},
+        {"a flight in the jet", &Smoke::check_fly_jet},
         {"a flight over the map's edge", &Smoke::check_fly_edge},
         {"a flight in a small window", &Smoke::check_fly_small_window},
         {"the New map page opens, Esc keeps the world", &Smoke::check_page_keeps_world},

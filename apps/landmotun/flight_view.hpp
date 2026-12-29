@@ -1,5 +1,6 @@
 // Flying over the land in 3D. "Fly" (view_group.hpp) or F, then a click on the ground, starts a
-// flight 300 m above that place; A, D, W, S, Q and E steer, the up and down arrows set the motor,
+// flight above that place, in the small plane or the jet, whichever was chosen last (the buttons
+// under "Fly" and the keys 1 and 2 choose, until the click has started the flight); A, D, W, S, Q and E steer, the up and down arrows set the motor,
 // and Esc ends it. The mouse does nothing. How the plane flies and the numbers that decide how it
 // feels are in core/flight.hpp, its shape in core/plane_shape.hpp. A flight runs in the mode
 // ViewMode::terrain_3d with a camera of its own; the orbit camera waits.
@@ -31,6 +32,7 @@ enum class FlightPhase {
 
 struct FlightView {
     FlightPhase phase = FlightPhase::off;
+    const lm::PlaneKind* chosen = &lm::small_plane;  // what the next flight is flown in
     lm::WorldPoint start;
     double start_heading_rad = 0.0;
     lm::Flight plane;
@@ -47,6 +49,9 @@ struct FlightView {
 
 // Flying, or in the message after a crash.
 bool in_flight(const ViewState& views);
+
+// A start is chosen or waited for: the time to choose the plane.
+bool before_flight(const ViewState& views);
 
 // "Fly" and F: a start is to be chosen, or no longer.
 void toggle_flight_choice(ControlsState& state, ViewState& views);

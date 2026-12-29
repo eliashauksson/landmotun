@@ -117,12 +117,15 @@ std::optional<std::string> Smoke::not_at_start(double heading_deg) const {
     if (!ground) {
         return "the plane is not over the land";
     }
-    if (!nearly(plane.at.z - *ground, 300.0)) {
-        return "the plane is " + num(plane.at.z - *ground) + " m above the ground, not 300";
+    const bool jet = views().flight.chosen == &lm::jet_plane;
+    const double over_ground_m = jet ? 600.0 : 300.0;
+    if (!nearly(plane.at.z - *ground, over_ground_m)) {
+        return "the plane is " + num(plane.at.z - *ground) + " m above the ground, not " +
+               num(over_ground_m);
     }
-    if (plane.speed_m_s != 61.0 || lm::climb_rad(plane) != 0.0 || lm::bank_rad(plane) != 0.0 ||
+    if (plane.kind != views().flight.chosen || plane.speed_m_s != (jet ? 250.0 : 61.0) || lm::climb_rad(plane) != 0.0 || lm::bank_rad(plane) != 0.0 ||
         plane.kept_climb_rad != 0.0 || plane.roll_rad_s != 0.0 || plane.nose_rad_s != 0.0 ||
-        plane.slip_rad != 0.0 || !nearly(lm::load_g(plane), 1.0) || plane.motor != 0.75) {
+        plane.slip_rad != 0.0 || !nearly(lm::load_g(plane), 1.0) || plane.motor != (jet ? 0.5 : 0.75)) {
         return "the plane is not level at cruising speed";
     }
     if (!stick_in_middle(plane)) {
@@ -709,6 +712,55 @@ Smoke::Verdict Smoke::check_fly_crash() {
         }
         default:
             return pass("back in the air after " + num(kept_value_) + " s");
+    }
+}
+
+// Chosen by the buttons, flown, crashed and flown again; the choice outlives the flight.
+Smoke::Verdict Smoke::check_fly_jet() {
+    FlightView& flight = views().flight;
+    const auto chosen = [this](const lm::PlaneKind& kind, const char* otherwise) {
+        return expect([this, &kind] { return views().flight.chosen == &kind; }, otherwise);
+    };
+    switch (phase_) {
+        case 0:
+            show_all_of_map(ViewMode::terrain_3d);
+            views().camera.azimuth_deg = start_azimuth_deg;
+            queue_frame(expect([this] { return !drawn("view/jet"); },
+                               "the planes are offered before Fly"));
+            click_control("view/fly");
+            click_control("view/jet", chosen(lm::jet_plane, "the button did not choose the jet"));
+            click_control("view/small plane",
+                          chosen(lm::small_plane, "the button did not choose the small plane"));
+            click_control("view/jet", chosen(lm::jet_plane, "the jet was not chosen again"));
+            click(land_point(), false);
+            return go_on(1, "the clicks");
+        case 1:
+            if (!in_flight(views())) {
+                return wait("the start");
+            }
+            if (const auto problem = not_at_start(start_azimuth_deg)) {
+                return fail(*problem);
+            }
+            type('1', chosen(lm::jet_plane, "1 chose another plane in flight"));
+            flight.plane.at.z = ground_under(flight.plane.at).value_or(0.0) + 1.0;
+            return go_on(2, "the crash");
+        case 2:
+            if (flight.phase != FlightPhase::crashed) {
+                return wait("the crash");
+            }
+            return go_on(3, "the message");
+        case 3:
+            if (flight.phase != FlightPhase::flying) {
+                return wait("the jet to be in the air again");
+            }
+            if (const auto problem = not_at_start(heading_deg_of(flight.plane))) {
+                return fail(*problem);
+            }
+            end_flight(chosen(lm::jet_plane, "the choice did not outlive the flight"));
+            return go_on(4, "Esc");
+        default:
+            flight.chosen = &lm::small_plane;
+            return pass("600 m up at 900 km/h, and again after a crash");
     }
 }
 

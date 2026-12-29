@@ -182,6 +182,19 @@ std::vector<Smoke::KeyLine> Smoke::key_lines() {
          key(SDLK_HOME, SDL_SCANCODE_HOME), [this] { return whole_map_shown(ViewMode::map_2d); }},
         {"F", {}, key(SDLK_F, SDL_SCANCODE_F),
          [this] { return views().flight.phase == FlightPhase::choosing; }},
+        {"1 and 2",
+         [this, &state] {
+             toggle_flight_choice(state, views());
+             views().flight.chosen = &lm::jet_plane;
+         },
+         [this] {
+             type('1', expect([this] { return views().flight.chosen == &lm::small_plane; },
+                              "1 did not choose the small plane"));
+             type('2', expect([this] { return views().flight.chosen == &lm::jet_plane; },
+                              "2 did not choose the jet"));
+             type('1', {});
+         },
+         [this] { return views().flight.chosen == &lm::small_plane; }},
         {"Ctrl+S", count(state.worlds_dir, ".lmsnap"),
          key(SDLK_S, SDL_SCANCODE_S, SDL_KMOD_CTRL), one_more(state.worlds_dir, ".lmsnap")},
         {"F12", count(state.screenshot_dir, ".png"), key(SDLK_F12, SDL_SCANCODE_F12),

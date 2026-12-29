@@ -48,13 +48,14 @@ void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& 
                           map, renderer);
 }
 
-// Level over a place, at cruising speed.
+// Level over a place, at cruising speed, in the plane that was chosen.
 void take_off(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
               lm::WorldPoint place, double heading_rad) {
     FlightView& flight = views.flight;
     flight.ground_m = ground_shown(views, state.map, map, place);
     flight.plane = lm::start_flight(
-        {place.x, place.y, flight.ground_m.value_or(0.0) + lm::start_over_ground_m}, heading_rad);
+        {place.x, place.y, flight.ground_m.value_or(0.0) + flight.chosen->start_over_ground_m},
+        heading_rad, *flight.chosen);
     flight.paused = false;
     set_phase(state, views, FlightPhase::flying);
     place_eye(views, state.map, map);
@@ -99,6 +100,11 @@ void crash_message(ControlsState& state) {
 bool in_flight(const ViewState& views) {
     return views.flight.phase == FlightPhase::flying ||
            views.flight.phase == FlightPhase::crashed;
+}
+
+bool before_flight(const ViewState& views) {
+    return views.flight.phase == FlightPhase::choosing ||
+           views.flight.phase == FlightPhase::waiting;
 }
 
 void toggle_flight_choice(ControlsState& state, ViewState& views) {

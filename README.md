@@ -95,6 +95,7 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 | `N` | turn the 3D view north |
 | `Home` | show the whole map |
 | `F` | fly: click the land to start |
+| `1 and 2` | before a flight: small plane or jet |
 | `Ctrl+S` | save the world |
 | `F12` | save a picture without the controls |
 | `F1` | open or close the help |

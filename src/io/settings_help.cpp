@@ -78,6 +78,12 @@ constexpr std::array table = {
                 "speed. Climb to slow down. Pull too hard with S when slow and you stall and "
                 "drop. Let go of S to fly again. Esc ends the flight.",
                 "F"},
+    SettingHelp{"view", "planes", "", control, looking, "small plane or jet",
+                "The plane for the next flight. The jet starts at 900 km/h, four times as fast as "
+                "the small plane.",
+                "Choose before you click the land. The keys are the same in both. The jet turns "
+                "wider, so begin a turn or a climb early.",
+                "1 and 2"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",
                 "",
@@ -538,6 +544,7 @@ constexpr std::array keys = {
     KeyHelp{"N", "turn the 3D view north"},
     KeyHelp{"Home", "show the whole map"},
     KeyHelp{"F", "fly: click the land to start"},
+    KeyHelp{"1 and 2", "before a flight: small plane or jet"},
     KeyHelp{"Ctrl+S", "save the world"},
     KeyHelp{"F12", "save a picture without the controls"},
     KeyHelp{"F1", "open or close the help"},

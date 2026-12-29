@@ -1,19 +1,20 @@
 #pragma once
 
-// Flying a small plane over the land (apps/landmotun/flight_view.hpp): how it moves, how it is
-// steered, and where the eye stands behind it. Plain math in TRUE metres, m/s and radians, with
+// Flying a plane over the land (apps/landmotun/flight_view.hpp): how it moves, how it is
+// steered, and where the eye stands behind it. There are two planes, THE PLANES below: one flight,
+// with other numbers. Plain math in TRUE metres, m/s and radians, with
 // x east, y north and z up; only drawn_attitude and chase_camera turn heights into drawn ones.
 // Headings are compass bearings, clockwise from north.
 //
 // THE FLIGHT. The plane is a point with a direction of flight, way, and wings about it. Its nose
 // stands off that direction by the angle of attack a (up) and the slip s (to the right). With v
 // its speed, but at least 1 m/s, right the unit vector to the right wing, up = cross(right, way),
-// m its mass and g the gravity:
-//   qS     = 0.5 * air density * wing area * v^2
+// m its mass and g the gravity, and with the numbers of its PlaneKind:
+//   qS     = 0.5 * air density * wing_m2 * v^2
 //   CL     = lift_at(a)
-//   CD     = flight_shape_drag + flight_lift_drag * CL^2 + flight_slip_drag * |s|
+//   CD     = shape_drag + lift_drag * CL^2 + flight_slip_drag * |s|
 //            + flight_stall_drag * max(|a| - stall_angle_rad, 0)
-//   thrust = motor * min(flight_full_power_w / v, flight_most_thrust_n), motor from 0 to 1
+//   thrust = motor * min(full_power_w / v, most_thrust_n), motor from 0 to 1
 //   nose   = cos(a) way + sin(a) up
 //   acc    = (qS CL up + qS flight_side_force s right - qS CD way + thrust nose) / m - g z
 //
@@ -94,6 +95,7 @@
 // and chose it.
 
 #include <functional>
+#include <limits>
 #include <optional>
 
 #include "core/math.hpp"
@@ -106,8 +108,6 @@ namespace lm {
 
 inline constexpr double stick_out_s = 0.30;   // to its end while a key is held
 inline constexpr double stick_back_s = 0.08;  // to the middle when let go
-inline constexpr double pull_load = 3.8;      // S
-inline constexpr double push_load = -1.5;     // W
 inline constexpr double nose_most_rad_s = 45.0 * radians_per_degree;
 inline constexpr double nose_time_s = 0.07;
 // What the plane does by itself to keep its climb. 2 carries a bank of 60 degrees.
@@ -120,13 +120,10 @@ inline constexpr double hold_time_s = 0.25;
 inline constexpr double held_angle_rad = 0.24;
 inline constexpr double stalled_angle_rad = 0.40;
 inline constexpr double limit_time_s = 0.20;
-inline constexpr double key_roll_rad_s = 75.0 * radians_per_degree;  // A and D, at cruising speed
 inline constexpr double roll_time_s = 0.10;
 inline constexpr double rudder_rad = 14.0 * radians_per_degree;  // Q and E
 inline constexpr double slip_time_s = 0.35;
-inline constexpr double motor_at_start = 0.75;
 inline constexpr double motor_per_s = 0.25;  // the up and down arrows
-inline constexpr double start_over_ground_m = 300.0;
 // The eye, in the drawn scene: this far behind the plane, and this far above its line of sight.
 inline constexpr double eye_behind_m = 52.0;
 inline constexpr double eye_over_line_m = 7.3;
@@ -135,28 +132,70 @@ inline constexpr double eye_turn_rad_s = 90.0 * radians_per_degree;
 inline constexpr double eye_roll_time_s = 0.2;
 inline constexpr double eye_roll_rad_s = 4.0;
 
-// ---- the plane --------------------------------------------------------------------------
+// ---- THE PLANES ---------------------------------------------------------------------------
+
+inline constexpr double flight_gravity_m_s2 = 9.81;
+inline constexpr double flight_air_kg_m3 = 1.225;
+
+// What is a plane's own. The rest is the same for both.
+struct PlaneKind {
+    double mass_kg;
+    double wing_m2;
+    double full_power_w;   // of a propeller: its thrust falls with the speed
+    double most_thrust_n;  // and this much at most; a jet has it at every speed
+    double shape_drag;
+    double lift_drag;
+    // How it is steered: judged by the user in the air, without a source.
+    double pull_load;       // S
+    double push_load;       // W
+    double key_roll_rad_s;  // A and D, at cruising speed
+    // How a flight starts. It flies level at cruise_speed_m_s with motor_at_start.
+    double motor_at_start;
+    double cruise_speed_m_s;
+    double start_over_ground_m;
+};
 
 // Mass, wing and power are rounded from a Cessna 172R (Wikipedia, "Cessna 172", after Cessna's
 // 2010 specification: wing 16.2 m2, 1,111 kg, cruise 226 km/h, 134 kW); the propeller gives 0.8 of
 // the motor's power, a usual value without a source of its own. The shape's and the lift's drag
-// are a Cessna 172's (FlightGear/UIUC, cessna172/linear.html, CDo and CDK).
-inline constexpr double flight_gravity_m_s2 = 9.81;
-inline constexpr double flight_mass_kg = 1100.0;
-inline constexpr double flight_full_power_w = 107000.0;
-inline constexpr double flight_air_kg_m3 = 1.225;
-inline constexpr double flight_wing_m2 = 16.2;
-inline constexpr double flight_shape_drag = 0.031;
-inline constexpr double flight_lift_drag = 0.054;
+// are a Cessna 172's (FlightGear/UIUC, cessna172/linear.html, CDo and CDK). The most thrust has
+// no source.
+inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
+                                       .wing_m2 = 16.2,
+                                       .full_power_w = 107000.0,
+                                       .most_thrust_n = 3200.0,
+                                       .shape_drag = 0.031,
+                                       .lift_drag = 0.054,
+                                       .pull_load = 3.8,
+                                       .push_load = -1.5,
+                                       .key_roll_rad_s = 75.0 * radians_per_degree,
+                                       .motor_at_start = 0.75,
+                                       .cruise_speed_m_s = 61.0,
+                                       .start_over_ground_m = 300.0};
+
+// Mass, wing and thrust are rounded from an F-16C (aerospaceweb.org, "F-16 Fighting Falcon": wing
+// 27.88 m2, normal take-off 12,295 kg, 79.2 kN without afterburner, 9 g at most). Without a source:
+// the drag, set for 250 m/s at half the motor, which stands in for the drag near the speed of
+// sound, and the 7 g, which still loop with the keys. The lift by angle is the small plane's.
+inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
+                                     .wing_m2 = 27.87,
+                                     .full_power_w = std::numeric_limits<double>::infinity(),
+                                     .most_thrust_n = 76300.0,
+                                     .shape_drag = 0.034,
+                                     .lift_drag = 0.12,
+                                     .pull_load = 7.0,
+                                     .push_load = -1.5,
+                                     .key_roll_rad_s = 140.0 * radians_per_degree,
+                                     .motor_at_start = 0.50,
+                                     .cruise_speed_m_s = 250.0,
+                                     .start_over_ground_m = 600.0};
+
 // Without a source, set so that it flies well.
 inline constexpr double flight_slip_drag = 0.17;
 inline constexpr double flight_side_force = 0.31;
 inline constexpr double flight_stall_drag = 1.0;
-inline constexpr double flight_most_thrust_n = 3200.0;
 // The angle of the highest lift in lift_at.
 inline constexpr double stall_angle_rad = 0.28;
-// What it flies level at with motor_at_start.
-inline constexpr double cruise_speed_m_s = 61.0;
 
 inline constexpr double flight_step_s = 1.0 / 120.0;  // the longest step
 inline constexpr double crash_height_m = 2.0;
@@ -164,8 +203,9 @@ inline constexpr double crash_height_m = 2.0;
 inline constexpr double reserve_ahead_s = 1.5;
 
 struct Flight {
+    const PlaneKind* kind = &small_plane;  // never null
     vec3 at;
-    double speed_m_s = cruise_speed_m_s;
+    double speed_m_s = small_plane.cruise_speed_m_s;
     vec3 way{0.0, 1.0, 0.0};    // unit: the direction of flight
     vec3 right{1.0, 0.0, 0.0};  // unit, square to way: to the right wing
     double alpha_rad = 0.0;     // the angle of attack: the nose above way
@@ -173,7 +213,7 @@ struct Flight {
     double roll_rad_s = 0.0;    // by the stick, to the right above 0
     double nose_rad_s = 0.0;    // the nose's turn, up above 0
     double kept_climb_rad = 0.0;
-    double motor = motor_at_start;  // 0 to 1
+    double motor = small_plane.motor_at_start;  // 0 to 1
     // THE STICK, -1 to 1: pulled, to the right, and the rudder to the right above 0.
     double stick_pitch = 0.0;
     double stick_roll = 0.0;
@@ -210,8 +250,8 @@ double lift_at(double alpha_rad);
 using TrueGround = std::function<std::optional<double>(WorldPoint)>;
 
 // Level, at cruising speed, with motor_at_start and the angle of attack that carries it, the stick
-// in the middle and the eye behind the nose.
-Flight start_flight(vec3 at, double heading_rad);
+// in the middle and the eye behind the nose. The flight keeps the address of kind.
+Flight start_flight(vec3 at, double heading_rad, const PlaneKind& kind = small_plane);
 
 // Moves the plane on by seconds with these keys held, in equal steps of at most flight_step_s.
 // Stops and returns true at the first step that ends less than crash_height_m above the ground.
