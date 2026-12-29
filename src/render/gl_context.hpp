@@ -84,12 +84,11 @@ struct OffscreenImage {
 
 // A framebuffer for the 3D view: RGBA8 colour and a float depth buffer, which a
 // window cannot have and reversed depth needs (core/math.hpp, NDC), both with
-// samples samples a pixel, so that edges are smooth and thin rods don't break up. Must be made
+// several samples a pixel, so that edges are smooth and thin rods don't break up. Drawn by the
+// CPU it has one, as each costs as much again there. Must be made
 // and destroyed while its GL context is current.
 class SceneTarget {
 public:
-    static constexpr int samples = 4;  // OpenGL 4.6 has as many everywhere
-
     SceneTarget();
     ~SceneTarget();
     SceneTarget(const SceneTarget&) = delete;
@@ -102,10 +101,12 @@ public:
     // Copies the mean of the samples' colours to the window's back buffer, whose size in pixels must be
     // bind's, and makes the next drawing go to the window.
     void copy_to_window() const;
+    int samples() const { return samples_; }  // a pixel
 
 private:
     unsigned renderbuffers_[2] = {};  // colour, depth
     unsigned framebuffer_ = 0;
+    int samples_ = 1;
     ViewportPx size_{};  // 0 x 0 until the buffers are made
 };
 
