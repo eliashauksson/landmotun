@@ -210,6 +210,8 @@ S64 is built and handed over, but not approved or merged.
 - **Tests:** `debug`, `release` and `tsan` pass in full (1003 tests), `--smoke` and `--check-shading` in the cloud. After the last merge of S64's branch (help texts and documents) `debug` and `release` ran in full again, `tsan` only the 120 tests of the parts touched.
 - **The trial again with the finished program** (`trial.py`, defaults only): seeds 1, 2, 3 and 6 have exactly the figures of tables 1 and 3, so M4f's check passes on seeds 1 to 3. Lake left in the starting hollows at 497 kyr: seed 6 24 km², 4 m at most; seed 60 (200 m cells) 13 km², 5 m at most. "Done when" 2, 3 and 5 are met.
 - `study_sea.py` itself wasn't run, only its measures through `trial.py`.
+- **After S64's merge (2026-12-29):** `main` is merged in, with S64's faster smoothing in blocks and rivers' erosion. All 1018 tests pass in `debug`, `release` and `tsan`. Seed 6 at 497 kyr has the same land and water, bit for bit, as the world the user judged.
+- **The `reviewer`** ran in the cloud and found no fault in the program. Fixed: a test of a hollow at a closed edge and of a map without sea (broken on purpose by passing outlets on every edge, caught), and seven statements in the model card, known limits, this plan and comments.
 
 ## Hand-over
 
@@ -228,9 +230,9 @@ docs/plans/s64a-trial/look.sh
 
 **Known, and not part of this step:** seed 6 still has more straight rivers than M4e's check asks for (7.3 %, 5 asked; 10.6 before).
 
-**Open for the finish,** after S64 is merged into `main` and `main` into this branch:
+**Open for the finish, on the laptop,** right after S49f there (agreed with its thread and S49e's; write to S49e's when done):
 
-- the two reviews, and Codex for the help text of `smoothing_m` (`src/io/settings_help.cpp`; "Hollows inland that start below sea level don't sink" is simple text) and for `README.md` (facts in `docs/plans/s64a-codex/readme.md`)
-- a note in `docs/studies/s64-values.md`: seeds 1 to 3 with this rule, table 3
-- the worlds that S65 needs, kept in `out/s64a/` ("Done when", 3), and the time of a new map at 4096²
-- the records: `PLAN.md`'s log, `HISTORY.md`, `STATUS.md`
+1. Codex for the help text of `smoothing_m` (`src/io/settings_help.cpp`; "Hollows inland that start below sea level don't sink" is simple text) and for `README.md` (facts in `docs/plans/s64a-codex/readme.md`).
+2. Codex's review: `tools/codex-review.sh s64a docs/plans/s64a-plan.md`. The `reviewer` is done.
+3. The worlds that S65 needs, kept in `out/s64a/` ("Done when", 3), and the time of a new map at 4096², at 51.2 and 10 km. Nothing heavy while the user has an app open for testing.
+4. A clean checkout with all presets, the records (`PLAN.md`'s log, `HISTORY.md`, `STATUS.md`), and the question to the user about the merge.
