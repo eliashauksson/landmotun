@@ -132,6 +132,16 @@ TEST_CASE("the jet has the speed at which its thrust, drag, lift and weight bala
     }
 }
 
+TEST_CASE("the jet's highest lift carries it down to the speed worked out by hand") {
+    // v = sqrt(2 m g / (air density * wing area * highest lift)), with 12,000 kg, 27.87 m2 and the
+    // table's 1.47: 68.49 m/s.
+    const double lift_n = 0.5 * 1.225 * 27.87 * 68.49 * 68.49 * lm::lift_at(lm::stall_angle_rad);
+    CHECK_THAT(lift_n / (12000.0 * 9.81), WithinAbs(1.0, 1e-3));
+    lm::Flight flight = flying(68.49, 0.0, 0.0, {}, 0.0, lm::jet_plane);
+    flight.alpha_rad = lm::stall_angle_rad;
+    CHECK_THAT(lm::load_g(flight), WithinAbs(1.0, 1e-3));
+}
+
 TEST_CASE("the jet starts level at its own speed and motor, and stays so") {
     lm::Flight flight = lm::start_flight({10.0, 20.0, 900.0}, 0.0, lm::jet_plane);
     CHECK(flight.kind == &lm::jet_plane);
@@ -226,6 +236,16 @@ TEST_CASE("the jet never stalls, however long and slowly it is pulled") {
             CHECK(stalled_s == 20.0);
         }
     }
+    // Falling over at the top of a climb takes it past the stall for a moment, but not by S.
+    lm::Flight flight = flying(25.0, 0.0, 85.0, {}, 0.0, lm::jet_plane);
+    double stalled_s = 0.0;
+    hold(flight, {.up = true}, 20.0, [&] {
+        stalled_s += lm::stalled(flight) ? 1.0 / 60.0 : 0.0;
+        CHECK_FALSE(lm::pulled_into_stall(flight, {.up = true}));
+        return false;
+    });
+    CHECK(stalled_s > 0.0);
+    CHECK(stalled_s < 1.5);
 }
 
 TEST_CASE("a held key moves the stick to its end, and let go it goes back to the middle") {
@@ -487,6 +507,8 @@ TEST_CASE("pulled too hard when slow the plane stalls, and flies again when let 
     lm::Flight flight = flying(32.0, 0.0);
     hold(flight, {.up = true}, 10.0);
     CHECK(lm::stalled(flight));
+    CHECK(lm::pulled_into_stall(flight, {.up = true}));
+    CHECK_FALSE(lm::pulled_into_stall(flight, {}));
     CHECK_THAT(flight.at.z, WithinAbs(-56.6, 1.0));  // of the model
     hold(flight, {}, 0.4);
     CHECK_FALSE(lm::stalled(flight));  // after 0.26 s of the model

@@ -309,7 +309,7 @@ Smoke::Verdict Smoke::check_fly_start() {
             });
             return go_on(4, "Esc");
         default:
-            return pass("300 m above " + num(flight.start.x) + ", " + num(flight.start.y) +
+            return pass("450 m above " + num(flight.start.x) + ", " + num(flight.start.y) +
                         ", with the run paused at step " + std::to_string(baseline_steps_));
     }
 }
@@ -593,14 +593,18 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (high.x == 0.0f) {
         return "the plane is not drawn";
     }
-    // 11 m wide in the middle, 30 m ahead and 4.2 m below the line of sight, whose half picture
-    // is 12.4 m high there.
+    // In the middle, 30 m ahead and 4.2 m below the line of sight, whose half picture is 12.4 m
+    // high there. The small plane's red is 11 m wide; the jet's 9.8, from one wing's tip to the
+    // other's, which lie 1.7 m further back, and up to 3.4 m above them on its fin.
+    const bool jet = views().flight.chosen == &lm::jet_plane;
+    const float expected_wide = jet ? 0.833f : 0.885f;
+    const float expected_below = jet ? 0.2f : 0.34f;
     const float half = 0.5f * static_cast<float>(picture->h);
     const float wide = (high.x - low.x) / half;
     const float middle = (0.5f * (high.x + low.x) - 0.5f * static_cast<float>(picture->w)) / half;
     const float below = 0.5f * (high.y + low.y) / half - 1.0f;
-    return std::abs(wide - 0.885f) < 0.02f && std::abs(middle) < 0.01f &&
-                   std::abs(below - 0.34f) < 0.1f
+    return std::abs(wide - expected_wide) < 0.02f && std::abs(middle) < 0.01f &&
+                   std::abs(below - expected_below) < 0.1f
                ? std::nullopt
                : std::optional<std::string>("the plane is " + num(wide) + " wide, " +
                                             num(middle) + " to the right and " + num(below) +
@@ -752,8 +756,14 @@ Smoke::Verdict Smoke::check_fly_jet() {
                 return fail(*problem);
             }
             type('1', chosen(lm::jet_plane, "1 chose another plane in flight"));
-            flight.plane.at.z = ground_under(flight.plane.at).value_or(0.0) + 1.0;
-            return go_on(2, "the crash");
+            press(SDLK_F12, SDL_SCANCODE_F12);
+            queue_frames(1);
+            queue_frame([this] { return plane_not_in_picture(); });
+            queue_frame([this, &flight]() -> std::optional<std::string> {
+                flight.plane.at.z = ground_under(flight.plane.at).value_or(0.0) + 1.0;
+                return std::nullopt;
+            });
+            return go_on(2, "the picture and the crash");
         case 2:
             if (flight.phase != FlightPhase::crashed) {
                 return wait("the crash");

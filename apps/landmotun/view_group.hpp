@@ -14,7 +14,6 @@ struct ViewState;
 void compass_needle(ImDrawList* draw, ImVec2 centre, float radius, double azimuth_deg);
 
 // Draws them in a column below the top buttons and carries them out. Recorded as "view", with
-// "view/north", "view/2D", "view/3D", "view/fly" and "view/whole map", and before a flight
-// "view/small plane" and "view/jet".
+// "view/north", "view/2D", "view/3D", "view/fly" and "view/whole map".
 void view_group(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
                 lm::ViewportPx viewport);

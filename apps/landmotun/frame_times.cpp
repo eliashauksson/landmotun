@@ -414,14 +414,16 @@ struct Flown {
     double motor;
     double roll_until_s;  // D held
     double pull_from_s;   // S held
-    double seconds;       // the jet's loop takes 25
+    double push_from_s;   // W held
+    double seconds;
 };
 constexpr double never_s = 1e9;
-constexpr std::array<Flown, 4> flown = {
-    {{"loop", &lm::small_plane, 300.0, 1.0, 0.0, 0.0, 14.0},
-     {"roll, pull", &lm::small_plane, 700.0, 0.3, 2.4, 2.4, 14.0},
-     {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s, 14.0},
-     {"jet, loop", &lm::jet_plane, 1500.0, 1.0, 0.0, 0.0, 25.0}}};
+constexpr std::array<Flown, 5> flown = {
+    {{"loop", &lm::small_plane, 300.0, 1.0, 0.0, 0.0, never_s, 14.0},
+     {"roll, pull", &lm::small_plane, 700.0, 0.3, 2.4, 2.4, never_s, 14.0},
+     {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s, never_s, 14.0},
+     {"jet, loop", &lm::jet_plane, 1500.0, 1.0, 0.0, 0.0, never_s, 16.0},
+     {"jet, W loop", &lm::jet_plane, 1500.0, 0.5, 0.0, never_s, 0.0, 18.0}}};
 
 void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
                     const PlaneModels& planes) {
@@ -465,6 +467,7 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
             [&](int frame) -> Eyes {
                 const double seconds = (frame - 1) / flight_frames_per_s + 1e-6;
                 const lm::HeldKeys keys{.right = seconds < flight.roll_until_s,
+                                        .down = seconds > flight.push_from_s,
                                         .up = seconds > flight.pull_from_s};
                 lm::fly(plane, keys, 1.0 / flight_frames_per_s,
                         [](lm::WorldPoint) { return std::nullopt; });

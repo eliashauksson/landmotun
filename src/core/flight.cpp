@@ -294,6 +294,10 @@ double load_g(const Flight& flight) {
 
 bool stalled(const Flight& flight) { return flight.alpha_rad > stall_angle_rad; }
 
+bool pulled_into_stall(const Flight& flight, HeldKeys keys) {
+    return stalled(flight) && keys.up && flight.kind->most_pulled_rad > stall_angle_rad;
+}
+
 double lift_at(double alpha_rad) {
     const LiftPoint& last = lift_points.back();
     if (alpha_rad < lift_points.front().angle) {

@@ -69,9 +69,11 @@
 //   - else what it was.
 //
 // THE STALL. Where even most_wanted_lift is less than the pull asks for, highest is
-// the plane's most_pulled_rad while S is held and the stick pulls, past the highest lift: there is less lift
-// and much more drag, and the plane drops. Let go of S and the angle goes back below the stall,
-// and it flies again. There is no spin. It is a feeling of flight and not a simulator.
+// the plane's most_pulled_rad while S is held and the stick pulls. The small plane's is past the
+// highest lift: there is less lift and much more drag, and the plane drops. Let go of S and the
+// angle goes back below the stall, and it flies again. The jet's is below it, so S can't stall it.
+// Falling over at the top of a steep climb takes either past the stall for a moment, with S or
+// without. There is no spin. It is a feeling of flight and not a simulator.
 //
 // A STEP is the midpoint rule: the rates at its start give the state half a step on, with the stick
 // of that moment, and the rates there move the plane by the whole step. The place moves with the
@@ -253,6 +255,8 @@ double heading_rad(const Flight& flight);  // of way, -pi .. pi
 double bank_rad(const Flight& flight);     // of the wings, to the right above 0, -pi .. pi
 double load_g(const Flight& flight);       // the lift by the weight
 bool stalled(const Flight& flight);        // the angle of attack is past the highest lift
+// Stalled, and by S: letting go of it ends the stall.
+bool pulled_into_stall(const Flight& flight, HeldKeys keys);
 
 // The lift (CL) at an angle of attack: from -0.09 to 0.36 rad a Cessna 172's (JSBSim, c172x.xml,
 // table CLwbh without its hysteresis), linear between its points. Both ends are without a source:
