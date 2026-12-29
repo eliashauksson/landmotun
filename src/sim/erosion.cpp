@@ -6,14 +6,16 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "core/config.hpp"
 #include "core/ledger.hpp"
+#include "core/parallel.hpp"
 #include "sim/flux_walk.hpp"
 #include "sim/gravel.hpp"
 #include "sim/neighbours.hpp"
-#include "sim/walk_terms.hpp"
+#include "sim/river_stack.hpp"
 
 namespace lm {
 
@@ -61,7 +63,7 @@ Root solve_slope_exponent(double g, double n, double x_up) {
     return root;
 }
 
-// What the passes work on. All spans have one value per cell.
+// What the passes work on. All spans have one value per cell, but for held.
 struct Problem {
     const DepressionFill& fill;
     const FlowRouting& routing;
@@ -76,11 +78,11 @@ struct Problem {
     double dx;
     const ErosionLaw& law;
     const Geology* layers;  // law.geology, or null for uniform rock
-    // THE HELD COEFFICIENT, or with cover THE GRAVEL COVER's F; empty without deposition.
-    // Negative: the cell has not been solved.
-    std::span<double> held;
     std::span<const std::uint8_t> river_cells;  // empty: the law acts on every dry cell
     bool covered;  // A STEP WITH COVER
+    // One value per active cell (sim/river_stack.hpp): THE HELD COEFFICIENT, or with cover
+    // THE GRAVEL COVER's F; empty without deposition. Negative: the cell has not been solved.
+    std::span<double> held;
 
     // Whether c stays at h_up: base level, lake or hillside.
     bool stays(std::size_t c) const {
@@ -92,20 +94,20 @@ struct Problem {
     double source(std::size_t c) const { return (h_up[c] - h[c]) + handed(c); }
 };
 
-// FLUX of the heights h into q_in, with the capture of the lakes, for one piece of the
-// stack. After detail::start_flux; each is that of detail::walk_flux.
+// FLUX of the heights h at cell c, with the capture of the lakes. After detail::start_flux,
+// and after the donors of c; each is that of detail::pass_flux_on.
 template <class Each>
-void accumulate_flux(const Problem& p, std::span<const std::uint32_t> piece, Each each) {
+void pass_flux_on(const Problem& p, std::uint32_t c, Each each) {
     LakeGroups& lakes = p.lakes;
-    detail::walk_flux(
-        p.routing, piece, lakes, p.q_in,
-        [&p](std::uint32_t c) { return p.source(c); },
+    detail::pass_flux_on(
+        p.routing.receiver.values(), c, lakes, p.q_in,
+        [&p](std::uint32_t cell) { return p.source(cell); },
         [&lakes](std::size_t g) { return lakes.capacity[g]; },
         [&lakes](std::size_t g, double taken) { lakes.river[g] = taken; }, each);
 }
 
-// What ONE PASS did.
-struct Pass {
+// What ONE PASS did. Of each part of a walk, on a cache line of its own.
+struct alignas(64) Pass {
     double change_m = 0.0;  // the largest |change of h|
     bool finite = true;
     std::size_t clamped_cells = 0;
@@ -233,6 +235,7 @@ double equivalent_coefficient(const CellSolve& split, double h_up, double b, dou
 
 // What ONE PASS has found of a cell before it solves it: its receiver r, b, a and h_dep.
 struct CellStep {
+    std::size_t at;  // the cell's place among the active cells
     std::uint32_t receiver;
     double b;
     double a;
@@ -245,14 +248,14 @@ double solve_split(const Problem& p, std::uint32_t c, const CellStep& step, Pass
     const double b = step.b;
     CellRoots roots;
     // Without deposition the split of this pass, else the held coefficient.
-    CellSolve solve{step.h_dep, p.held.empty() ? -1.0 : p.held[c]};
+    CellSolve solve{step.h_dep, p.held.empty() ? -1.0 : p.held[step.at]};
     if (solve.f < 0.0) {
         const CellSolve split = split_step(p, c, b, coefficient_of(p, c, step.receiver));
         if (p.held.empty()) {
             solve = split;  // its top is h_dep if nothing was crossed
         } else {
             solve.f = equivalent_coefficient(split, p.h_up[c], b, n, roots);
-            p.held[c] = solve.f;
+            p.held[step.at] = solve.f;
         }
     }
     const double f = solve.f / (1.0 + step.a);  // F, or G if n != 1
@@ -269,11 +272,11 @@ double solve_split(const Problem& p, std::uint32_t c, const CellStep& step, Pass
 // The new height of river cell c by THE GRAVEL COVER, before the clamps, and its rock_cut.
 double solve_gravel(const Problem& p, std::uint32_t c, const CellStep& step, Pass& pass) {
     const ErosionLaw& law = p.law;
-    if (p.held[c] < 0.0) {
-        p.held[c] = coefficient_of(p, c, step.receiver)(law.k_dt_sediment);
+    if (p.held[step.at] < 0.0) {
+        p.held[step.at] = coefficient_of(p, c, step.receiver)(law.k_dt_sediment);
     }
     const RockTop top = top_of_rock(p, c);
-    const CoveredCell cell{.f = p.held[c],
+    const CoveredCell cell{.f = p.held[step.at],
                            .n = law.n,
                            .a = step.a,
                            .load_m = p.q_in[c] + p.handed(c),
@@ -292,51 +295,44 @@ double solve_gravel(const Problem& p, std::uint32_t c, const CellStep& step, Pas
     return step.b + solved.height_m;
 }
 
-// ONE PASS over one piece of the stack, with q_in as it is.
-Pass run_pass(const Problem& p, std::span<const std::uint32_t> piece) {
+// ONE PASS at cell c, the active cell at place `at`, with q_in as it is.
+void pass_cell(const Problem& p, std::size_t at, std::uint32_t c, Pass& pass) {
+    if (p.stays(c)) {
+        return;
+    }
     const ErosionLaw& law = p.law;
     // THE TWO MATERIALS: sediment's value minus bedrock's.
     const double g_more = law.g_sediment - law.g;
-    const auto filled = p.fill.filled.values();
-    const auto receiver = p.routing.receiver.values();
-
-    Pass pass;
-    for (const std::uint32_t c : piece) {
-        if (p.stays(c)) {
-            continue;
+    const std::uint32_t r = p.routing.receiver.values()[c];
+    const double b = p.fill.holds_level(r) ? p.fill.filled.values()[r] : p.h[r];
+    const double cover = std::min(1.0, p.sediment[c] / full_cover_m);
+    const double g_cell = law.g + cover * g_more;
+    // With g = 0, a is 0 and h_dep is h_up, without looking up N or q_in.
+    const bool deposits = g_cell > 0.0;
+    const double a = deposits ? g_cell / static_cast<double>(p.upstream_cells[c]) : 0.0;
+    const double h_dep =
+        deposits ? p.h_up[c] + (a * (p.q_in[c] + p.handed(c))) / (1.0 + a) : p.h_up[c];
+    double z = h_dep;
+    if (h_dep > b) {
+        const CellStep step{at, r, b, a, h_dep};
+        z = p.covered ? solve_gravel(p, c, step, pass) : solve_split(p, c, step, pass);
+        bool clamped = false;
+        if (z < b) {
+            z = b;
+            clamped = true;
         }
-        const std::uint32_t r = receiver[c];
-        const double b = p.fill.holds_level(r) ? filled[r] : p.h[r];
-        const double cover = std::min(1.0, p.sediment[c] / full_cover_m);
-        const double g_cell = law.g + cover * g_more;
-        // With g = 0, a is 0 and h_dep is h_up, without looking up N or q_in.
-        const bool deposits = g_cell > 0.0;
-        const double a = deposits ? g_cell / static_cast<double>(p.upstream_cells[c]) : 0.0;
-        const double h_dep =
-            deposits ? p.h_up[c] + (a * (p.q_in[c] + p.handed(c))) / (1.0 + a) : p.h_up[c];
-        double z = h_dep;
-        if (h_dep > b) {
-            const CellStep step{r, b, a, h_dep};
-            z = p.covered ? solve_gravel(p, c, step, pass) : solve_split(p, c, step, pass);
-            bool clamped = false;
-            if (z < b) {
-                z = b;
-                clamped = true;
-            }
-            if (z > h_dep) {
-                z = h_dep;
-                clamped = true;
-            }
-            pass.clamped_cells += clamped ? 1 : 0;
-        } else if (p.covered) {
-            law.rock_cut[c] = 0.0;
+        if (z > h_dep) {
+            z = h_dep;
+            clamped = true;
         }
-        const double change = std::abs(z - p.h[c]);
-        pass.finite = pass.finite && std::isfinite(change);
-        pass.change_m = std::max(pass.change_m, change);
-        p.h[c] = z;
+        pass.clamped_cells += clamped ? 1 : 0;
+    } else if (p.covered) {
+        law.rock_cut[c] = 0.0;
     }
-    return pass;
+    const double change = std::abs(z - p.h[c]);
+    pass.finite = pass.finite && std::isfinite(change);
+    pass.change_m = std::max(pass.change_m, change);
+    p.h[c] = z;
 }
 
 // tol of PASSES.
@@ -352,22 +348,27 @@ double pass_tolerance(std::span<const double> h_up, double rise_m, double first_
 }
 
 // PASSES, from the heights as they are.
-void run_passes(const Problem& p, ErosionReport& report) {
+void run_passes(const Problem& p, const detail::RiverStack& rivers, ErosionReport& report) {
     const bool deposits = p.law.deposits();
     double tolerance_m = 0.0;
-    std::vector<Pass> of_piece(p.routing.pieces());
+    std::vector<Pass> of_part(rivers.parts());
+    if (deposits) {
+        detail::start_flux(p.lakes, p.q_in);
+    }
     for (int number = 1; number <= max_deposition_passes; ++number) {
         if (deposits) {
-            detail::start_flux(p.lakes, p.q_in);
+            std::ranges::fill(p.lakes.pending, 0.0);
+            rivers.downstream([&p](std::size_t, std::size_t, std::uint32_t c) {
+                pass_flux_on(p, c, [](double, double) {});
+            });
         }
-        for_stack_pieces(p.routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
-            if (deposits) {
-                accumulate_flux(p, piece, [](double, double) {});
-            }
-            of_piece[i] = run_pass(p, piece);
+        std::ranges::fill(of_part, Pass{});
+        rivers.upstream([&](std::size_t part, std::size_t at, std::uint32_t c) {
+            pass_cell(p, at, c, of_part[part]);
+            p.q_in[c] = 0.0;  // for the next FLUX, which starts from 0
         });
         Pass pass;
-        for (const Pass& one : of_piece) {
+        for (const Pass& one : of_part) {
             pass.join(one);
         }
         report.passes = number;
@@ -393,28 +394,47 @@ void run_passes(const Problem& p, ErosionReport& report) {
                              " passes (g or the time step is too large)");
 }
 
-// What the final heights say: the flux that leaves, the volumes and ROUNDING.
-void account(const Problem& p, ErosionReport& report) {
-    detail::WalkTerms terms(p.routing, p.lakes, 1, 1);  // one a call of each
-    std::vector<double> lowest(p.routing.pieces());
+// What the final heights say: the flux that leaves, the volumes and ROUNDING. The cells
+// that are not active add 0 to each.
+void account(const Problem& p, const detail::RiverStack& rivers, ErosionReport& report) {
+    // ROUNDING's terms of the walk: one an active cell, and one an exit before it.
+    std::vector<double> of_cell(rivers.cells().size(), 0.0);
+    std::vector<double> of_exit(p.lakes.exit.size(), 0.0);
+    struct alignas(64) Lowest {
+        double flux_m = 0.0;
+    };
+    std::vector<Lowest> lowest(rivers.parts());
     detail::start_flux(p.lakes, p.q_in);
-    for_stack_pieces(p.routing, [&](std::size_t i, std::span<const std::uint32_t> piece) {
-        detail::WalkTerms::Writer rounding(terms, i);
-        double lowest_flux_m = 0.0;
-        accumulate_flux(p, piece, [&](double out, double sum) {
-            rounding.add(half_spacing(out) + half_spacing(sum));
-            lowest_flux_m = std::min(lowest_flux_m, out);
+    const auto receiver = p.routing.receiver.values();
+    const bool lakey = !p.lakes.empty();
+    rivers.downstream([&](std::size_t part, std::size_t at, std::uint32_t c) {
+        bool exit = lakey && p.lakes.is_exit(c);
+        pass_flux_on(p, c, [&](double out, double sum) {
+            // Nothing is rounded where 0 is passed on.
+            const double term = out == 0.0 ? 0.0 : half_spacing(out) + half_spacing(sum);
+            (exit ? of_exit[p.lakes.group_of_exit(c)] : of_cell[at]) = term;
+            exit = false;  // an exit passes on what its lake left first
+            lowest[part].flux_m = std::min(lowest[part].flux_m, out);
         });
-        lowest[i] = lowest_flux_m;
     });
-    double rounding_m = 0.0;  // a bound, so a plain sum is enough
-    terms.add_in_walk_order([&rounding_m](double term) { rounding_m += term; });
-    report.lowest_flux_m = std::ranges::min(lowest);
+    double rounding_m = 0.0;  // a bound, so a plain sum is enough, in the order of one walk
+    for (std::size_t at = of_cell.size(); at-- > 0;) {
+        const std::uint32_t c = rivers.cells()[at];
+        if (lakey && p.lakes.is_exit(c)) {
+            rounding_m += of_exit[p.lakes.group_of_exit(c)];
+        }
+        rounding_m += of_cell[at];
+    }
+    for (const Lowest& one : lowest) {
+        report.lowest_flux_m = std::min(report.lowest_flux_m, one.flux_m);
+    }
     CompensatedSum delivered_m;
     CompensatedSum eroded_m;
     CompensatedSum deposited_m;
-    const auto receiver = p.routing.receiver.values();
     for (std::size_t c = 0; c < p.h.size(); ++c) {
+        if (!rivers.is_active(c)) {
+            continue;
+        }
         if (receiver[c] == c) {
             delivered_m.add(p.q_in[c]);
         }
@@ -543,8 +563,6 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     }
     const bool covered = check_gravel(law, surface.size());
     q_in.resize(surface.size());
-    // Allocated before surface changes. Negative: the cell has not been solved.
-    std::vector<double> held(law.deposits() ? surface.size() : 0, -1.0);
     Problem problem{fill,
                     routing,
                     area_m2.values(),
@@ -558,19 +576,32 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                     surface.dx(),
                     law,
                     layers,
-                    held,
                     river_cells,
-                    covered};
-    for (std::size_t c = 0; c < problem.h.size(); ++c) {
-        if (problem.stays(c)) {
-            problem.h[c] = problem.h_up[c];
+                    covered,
+                    {}};
+    std::vector<std::uint8_t> named(surface.size());
+    parallel_for(surface.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t c = begin; c < end; ++c) {
+            const bool stays = problem.stays(c);
+            named[c] = !stays || problem.handed(c) != 0.0 ? 1 : 0;
         }
-    }
+    });
+    const detail::RiverStack rivers(routing, std::move(named));
+    // Allocated before surface changes.
+    std::vector<double> held(law.deposits() ? rivers.cells().size() : 0, -1.0);
+    problem.held = held;
+    parallel_for(surface.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t c = begin; c < end; ++c) {
+            if (problem.stays(c)) {
+                problem.h[c] = problem.h_up[c];
+            }
+        }
+    });
     ErosionReport report;
-    run_passes(problem, report);
+    run_passes(problem, rivers, report);
     problem.held = {};
     held = std::vector<double>();  // only the passes read it, and account needs room
-    account(problem, report);
+    account(problem, rivers, report);
     if (lakes.has_fans()) {
         find_lake_inflow(problem);
     }

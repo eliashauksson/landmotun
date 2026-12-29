@@ -48,7 +48,8 @@
 // the group. A walk along the stack in which a cell reads and writes only its own
 // values, its receiver's and its group's therefore reads nothing of another tree,
 // and the walks run the pieces that stack_cuts marks on several threads
-// (for_stack_pieces). A tree is never cut.
+// (for_stack_pieces). A tree is never cut here; the rivers' erosion, which walks many
+// times a step, cuts large ones by the rules of sim/river_stack.hpp.
 
 #include <cstddef>
 #include <cstdint>
