@@ -110,11 +110,15 @@ def upright() -> None:
 
 
 def strong() -> None:
-    figure, axes = plt.subplots(1, 3, figsize=(14, 5.2), layout="constrained")
-    for axis, (name, title) in zip(axes, (("t5-main-today-s1", "Today: factor 0.5"),
-                                          ("t5-main-strong-s1", "Factor 0.2"),
-                                          ("t5-main-strong-d0.1-s1", "Factor 0.2, creep 0.1"))):  # fmt: skip
-        show(axis, world(name, 500), title)
+    figure, axes = plt.subplots(2, 3, figsize=(14, 9.8), layout="constrained")
+    for axis, (name, kyr, title) in zip(axes.flat, (
+        ("t5-main-today-s1", 500, "Today: 2 times slower, creep 0.4"),
+        ("t5-main-strong-s1", 500, "5 times slower, creep 0.4"),
+        ("t5-main-strong-d0.1-s1", 500, "5 times slower, creep 0.1"),
+        ("long-f0.5-d0.4-s1", 2000, "The same after 2 million years"),
+        ("long-f0.2-d0.4-s1", 2000, "The same after 2 million years"),
+        ("long-f0.2-d0.1-s1", 2000, "The same after 2 million years"))):  # fmt: skip
+        show(axis, world(name, kyr), title)
     save(figure, "test5-strong-contrast")
 
 

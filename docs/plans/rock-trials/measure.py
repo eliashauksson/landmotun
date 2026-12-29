@@ -4,7 +4,9 @@ Usage: python3 -I docs/plans/rock-trials/measure.py [NAME-START...] [--kyr 500]
 
 Ratios are hard over soft rock at the ground's surface. Hillsides are those of landform.py
 (under 1 km2, not low ground) with under 1 m of sediment. Rivers are dry cells that fall to
-their receiver; steepness is slope * sqrt(area). `var` is the share of the variance of hillside
+their receiver; steepness is slope * sqrt(area). r1_10 and r10_100 (km2 drained) leave low ground
+out, as the research's table does, which `check` gives again; r1_30_risen is every river cell on
+ground that rises at the full rate. `var` is the share of the variance of hillside
 slope, or of the logarithm of steepness, that the kind of rock explains (between-group over total). `chance` is
 the 95th percentile of the hillside ratio and var over SHIFTS sideways shifts of the rock map.
 Writes OUT/measures.json.
@@ -55,7 +57,8 @@ def measure(path: Path) -> dict:
     snapshot, f, z, receiver, base, lake = cells
     hard, dry = hard_map(snapshot, f), ~base & ~lake
     found = {"case": path.parent.name, "kyr": int(path.stem)}
-    index, slope = hillslopes(cells, low_ground(cells))
+    low = low_ground(cells)
+    index, slope = hillslopes(cells, low)
     bare = f["sediment"][index] < 1.0
     index, slope = index[bare], slope[bare]
     ratio, var = contrast(slope, hard[index])
@@ -75,11 +78,9 @@ def measure(path: Path) -> dict:
     river, fall = river[fall > 0], fall[fall > 0]
     steep, cut = fall * np.sqrt(area[river]), f["river_cut_m_per_yr"][river]
     rate = snapshot.scalars["uplift_m_per_yr"]
-    for name, low, high, where in (("r1_10", 1e6, 1e7, None), ("r10_100", 1e7, 1e8, None),
+    for name, least, most, where in (("r1_10", 1e6, 1e7, ~low), ("r10_100", 1e7, 1e8, ~low),
                                    ("r1_30_risen", 1e6, 3e7, risen)):  # fmt: skip
-        mine = (area[river] >= low) & (area[river] < high)
-        if where is not None:
-            mine &= where[river]
+        mine = (area[river] >= least) & (area[river] < most) & where[river]
         h = hard[river][mine]
         if min(h.sum(), (~h).sum()) < 20:
             continue
