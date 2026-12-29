@@ -387,7 +387,7 @@ The shore jumps between steps, by up to 12 m vertically per 1000 years for a 120
 
 **Uplift.** The uplift pattern stays fixed throughout a run. It ignores faults, crustal bending and compaction. At `sinking_share` 0, nothing sinks and uplift fades from full strength 2000 m inland to zero 5000 m offshore. Shallow seabed can rise even without incoming sediment, slowly extending the coast beyond the original line.
 
-Above zero, smoothed initial heights replace both distances. Even inland lows sink. Generating 4096² cells (laptop, 8 threads) takes about 3 s at both 51.2 km and 10 km, with or without sinking. In 3 of 60 seeds at 102.4 km a sinking inland hollow stays a lake surrounded by straight rivers.
+Above zero, smoothed initial heights replace both distances. Low ground inland can sink too, but not a hollow that starts at or below sea level, cut off from the sea. This has no setting; saved worlds go on as before. Generating 4096² cells (laptop, 8 threads) takes about 3 s at both 51.2 km and 10 km, with or without sinking. Rivers take up to about 500,000 years to fill a large hollow, which ends as a very flat plain with many side-by-side rivers.
 
 Sinking sand plains used to break into ponds and islands where rivers left no sediment. Marshes now replace each step’s sinking up to 0.5 m above sea level wherever sediment is at least 1 m thick, however far inland. Counts per 100 km of coast include ponds within 2 km of the sea and islands, each at most 1 km². With fixed sea (seed 1, 200 m cells, 500,000 years), ponds fell from 39 to 3 versus 2 without sinking. After a 120 m fall and recovery (three seeds, 100 m cells, high sea at 497,000 years), ponds fell from 30–37 to 11–13 and islands from about 20 to 9–14. For several thousand years after sea rise, 12–23 ponds remain until rivers and deltas fill them, which they do with or without marshes.
 
@@ -395,7 +395,7 @@ Sinking sand plains used to break into ponds and islands where rivers left no se
 
 ### Rivers on plains and valley floors
 
-**[S64 defaults](docs/studies/s64-values.md)** pass all four checks, defined for 100 m cells and 1000-year steps. On 102.4 km maps (seeds 1/2/3), 39.0/55.1/48.9 % of river cells draining 100–300 km² have stored valley floors ≥100 m wide (target 30–60 %). Straight reaches include 3.4/4.8/3.9 % of lowland river cells (water <0.5 m) and 3.3 % across qualifying dried lakes (limit 5 % each), averaged every 50 kyr from 200 to 500 kyr. Of river cells draining ≥10 km², 16.6/21.2/16.7 % have the slope, room and gravel to braid (minimum 15 %).
+**[S64 defaults](docs/studies/s64-values.md)** (with S64a's rule for hollows) pass all four checks, defined for 100 m cells and 1000-year steps. On 102.4 km maps (seeds 1/2/3), 31.4/53.7/49.0 % of river cells draining 100–300 km² have stored valley floors ≥100 m wide (target 30–60 %). Straight reaches include 3.6/4.9/4.5 % of lowland river cells (water <0.5 m) and 3.1 % across qualifying dried lakes (limit 5 % each), averaged every 50 kyr from 200 to 500 kyr. Of river cells draining ≥10 km², 16.7/21.1/16.2 % have the slope, room and gravel to braid (minimum 15 %).
 
 [Seed 1, one change](docs/studies/s64-values.md). Straight reaches (low ground/dried lakes) average 18.0/18.1 % at 200 m and 5.7/4.3 % at 500-year steps. At 5000-year steps 42 % span ≥100 m and 13.3 % could braid. At 50 m the four shares are 41.1/0.7/0.4/14.2 %, missing the braid target.
 
@@ -588,7 +588,7 @@ Follow the calibration study for subsequent stages. The candidate plot also read
 
 Sinking ground and moving seas now default on. The app, `lmcli tile` and `lmcli detail` show sea level changes.
 
-**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — a rule for inland hollows and the closing review, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
+**Next** (first item has draft steps in `IMPLEMENTATION.md` under M4f) — the closing review, then M4d’s braided gravel beds, then more rock types, faults and granite bodies, then climate, snow and glaciers. Subsidence changes how valleys fill and where gravel lies, so the gravel beds come after it. Later plans include editing brushes and flowing water in a local window.
 
 **Completed work**
 

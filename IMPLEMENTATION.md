@@ -1209,6 +1209,10 @@ Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanic
 - **Tests:** steady flight and turns against values worked out by hand or by a second version in Python; the energy without motor and drag; a full loop and a full roll end in the attitude they began with; the same flight at 30 and 144 frames a second.
 - **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to the limits above, and the user has flown and accepts how it feels.
 
+### S49f: 3D models as Blender scripts, and a new plane
+
+Added 2026-12-29 at the user's request, built and merged that day. Goal: a lasting way to make good 3D models, for the plane now and for rocks, trees and houses later. Plan and results: `docs/plans/s49f-plan.md`; how to make a model: the skill `model`.
+
 ### S50: Study and model card
 - **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.
 - **Done when:** the tables are written down.
@@ -1396,7 +1400,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - You review the whole milestone, then tag `m4e`. Next in the order: ground that sinks and a sea level that changes.
 - **Found:** the check is met on all three seeds (table above). S47a comes after the next milestone (its section), M4c goes on waiting (its start condition below).
 
-## M4f: Ground that sinks, and a sea level that changes (7 steps)
+## M4f: Ground that sinks, and a sea level that changes (8 steps)
 
 Drafted 2026-12-25, the second of the large-scale milestones (`PLAN.md`, decision log, 2026-12-20 and 2026-12-25). The user made each decision below that day, on worlds from a throwaway patch, and approved the draft. What the draft rests on, with the trials, is in `docs/research/sinking-ground.md`; the notes, scripts, worlds and pictures are in `out/sinking/` (not committed; `RESUME.md` there says what is where).
 
@@ -1540,6 +1544,10 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 - **Watch out for:** part 2 of M4e's check, the straight rivers. The mean over time was about 5.2 % on seed 2 and 4.6 % on seed 3 with the wider floors, 4.3 and 4.0 % without, against 5 % asked (100 m; read at 240, 340 and 440 kyr in place of 250, 350 and 450). It is 2 to 5 % at high sea and 5 to 8 % while the sea is low. Part 3 was not measured.
 - **Done when:** the study is written, the check is met or the user has accepted what is missed, and the user has chosen the set on a look page.
 - **Done**, approved 2026-12-29: `docs/studies/s64-values.md`. The check is met on seeds 1 to 3 at 100 m and 1000 yr, part 2 with little room on seeds 2 and 3. A new map at 4096² takes about 3 s again, and a step at 60 kyr 4.6 s (4.4 with the program and default before).
+
+### S64a: Hollows inland don't sink (between S64 and S65)
+- **Goal:** ground that starts at or below 0 m, but isn't sea, doesn't sink (THE HOLLOWS, `sim/uplift.hpp`; `docs/plans/s64a-plan.md`). Decided by the user on 2026-12-28, the rule chosen on 2026-12-29 out of four that were tried.
+- **Done when:** seed 6 has under 50 km² of lake left in its hollows at 497 kyr (384 before), M4f's check still passes on seeds 1, 2 and 3, and the user has looked at the filled plain.
 
 ### S65: Buffer and M4f review
 - The skill `step`, "Buffer step". Finish any overruns and tidy up.
