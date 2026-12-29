@@ -72,6 +72,8 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 
 ## Hand-over
 
+**The user flew round 4 on 2026-12-29: "Yes flying is good now."** The look of both planes is "ok for now". What is left is the finish, once S49f is final and the laptop free.
+
 **Round 4, 2026-12-29.** In both planes `W` pushes as hard as `S` pulls, and held it flies a reverse loop. So that one fits in, the small plane starts 450 m up and the jet 1,500 m. The rest is as before.
 
 ```bash open
