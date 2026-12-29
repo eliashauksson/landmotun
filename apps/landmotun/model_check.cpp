@@ -216,6 +216,37 @@ bool smooth_edges_fit(const char* name, const lm::OffscreenImage& plain,
     return passed;
 }
 
+// Behind the same model at half the way a smooth one must not show.
+bool smooth_edges_hidden(const char* name, const std::function<void()>& draw_nearer,
+                         const std::function<void(lm::SmoothEdges&)>& draw) {
+    lm::SmoothEdges edges;
+    const auto picture = [&](bool both) {
+        return lm::draw_offscreen(viewport.width, viewport.height, true, [&] {
+            lm::clear_framebuffer(viewport.width, viewport.height, 0.0f, 0.0f, 0.0f);
+            lm::clear_reversed_depth();
+            draw_nearer();
+            if (both) {
+                draw(edges);
+            }
+        });
+    };
+    const lm::OffscreenImage alone = picture(false);
+    const lm::OffscreenImage both = picture(true);
+    int wrong = 0;
+    int changed = 0;
+    for (std::size_t k = 0; k < alone.depth.size(); ++k) {
+        const bool same = std::equal(alone.rgb.begin() + static_cast<std::ptrdiff_t>(3 * k),
+                                     alone.rgb.begin() + static_cast<std::ptrdiff_t>(3 * k + 3),
+                                     both.rgb.begin() + static_cast<std::ptrdiff_t>(3 * k));
+        wrong += alone.depth[k] > 0.0f && !same ? 1 : 0;
+        changed += same ? 0 : 1;
+    }
+    const bool passed = wrong == 0 && changed >= fewest_between;
+    std::printf("  %-22s smooth and partly hidden: %d pixels seen, %d wrong  %s\n", name, changed,
+                wrong, passed ? "OK" : "FAILED");
+    return passed;
+}
+
 bool check_view(const lm::Model& of_true_size, const View& view) {
     const lm::Model model = scaled(of_true_size, view.scale);
     // So high that the largest model reaches down to the sea, where the haze is thick.
@@ -270,10 +301,18 @@ bool check_view(const lm::Model& of_true_size, const View& view) {
         largest = std::max(largest, worst);
         over += worst > channel_limit ? 1 : 0;
     }
-    const bool passed = over == 0 && stray == 0 && compared >= fewest_compared &&
-                        smooth_edges_fit(view.name, gpu, [&](lm::SmoothEdges& edges) {
-                            renderer.draw_smooth(edges, place, eye, viewport, exaggeration, sea_m);
-                        });
+    const auto draw_smooth = [&](lm::SmoothEdges& edges) {
+        renderer.draw_smooth(edges, place, eye, viewport, exaggeration, sea_m);
+    };
+    lm::ModelPlace nearer = place;
+    nearer.at = place.at - 0.5 * (place.at - eye.position);
+    const bool smooth_passed =
+        smooth_edges_fit(view.name, gpu, draw_smooth) &&
+        smooth_edges_hidden(
+            view.name, [&] { renderer.draw(nearer, eye, viewport, exaggeration, sea_m); },
+            draw_smooth);
+    const bool passed =
+        smooth_passed && over == 0 && stray == 0 && compared >= fewest_compared;
     std::printf("  %-22s largest %3d (limit %d), over it: %d of %d, left out %d, stray %d  %s\n",
                 view.name, largest, channel_limit, over, compared, left_out, stray,
                 passed ? "OK" : "FAILED");

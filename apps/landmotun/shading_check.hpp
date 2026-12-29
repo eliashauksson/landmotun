@@ -25,9 +25,7 @@
 //
 // The 3D model of the plane: model_check.hpp.
 //
-// Not compared: the sky (sky.frag); the smoothing of edges (lm::SceneTarget), which these pictures
-// go without;
-// the drawing without a water, sediment or gravel texture; the 2D map zoomed out, from its
+// Not compared: the sky (sky.frag); the drawing without a water, sediment or gravel texture; the 2D map zoomed out, from its
 // coloured copy; and the haze's branch for ground within 2 m of the eye's height, which no
 // picture can show to a byte, such ground being near.
 #pragma once
@@ -37,8 +35,8 @@
 #include "render/map_view.hpp"
 #include "render/terrain_view.hpp"
 
-// map holds z, and plane is the model that is seen in flight. Prints the differences and returns the exit status: 1 if a
-// picture differs by more than its limit, or a 3D scene no longer shows what it
+// map holds z, and plane is the model that is seen in flight. Prints the differences and
+// returns the exit status: 1 if a picture differs by more than its limit, or a 3D scene no longer shows what it
 // is there for.
 int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
                   lm::TerrainRenderer& terrain, const lm::Model& plane);
