@@ -1194,8 +1194,9 @@ Added 2026-12-19, asked for by the user: fly through the terrain in a plane, to 
 - **Measured at the plan session:** the ground stays as sharp as wanted up to 500 m/s straight ahead and in turns of 30 degrees a second at 200 m/s; the plane reaches 149 m/s at most.
 - **Done when:** the tests pass; `--frame-times` has the flight, and it runs at 30 frames a second or more on this GPU at 4096² (D10); README has the controls and a picture; the user has flown and accepts how it feels.
 
-### S49d: Flight mechanics like a simulator's (draft)
-Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Its place in the order is not decided.
+### S49d: Flight mechanics like a simulator's
+Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanics. yaw/roll/pitch. in that step do some research how flight simulators do it. and also let the user go over a certain angle up and down." Planned 2026-12-27 and built 2026-12-28 in the cloud (`docs/plans/s49d-plan.md`).
+- **Decided** (the user, 2026-12-26 to 28): real lift, drag and weight, but no full simulator with moments; the keys move a stick, the stick turns the nose, and let go, the nose stays where it is (chosen in the air among three ways of steering); the horizon tilts with the plane, without a switch; it can stall and does not spin; `Q` and `E` are the rudder, and the up and down arrows set the motor; without a key bank, climb and motor stay as they are. Loops and rolls may take up to 42 ms in 95 % of the frames, level flight and turns 33.
 - **Tasks:**
   - Research first, from sources: how flight simulators work out a plane's motion, from simple to full (forces and moments with six degrees of freedom, as in JSBSim; blade elements, as in X-Plane; the simpler models of games), how they turn keys, which are only on or off, into rudder, ailerons and elevator, and what they do about stalls. It ends in two or three models to choose from, each with what it adds in the air and what it costs.
   - Yaw, roll and pitch as three controls. The plane's attitude is kept apart from its direction of flight, so that it can slip sideways and fly with its nose higher than its path.

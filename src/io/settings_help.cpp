@@ -68,14 +68,15 @@ constexpr std::array table = {
     SettingHelp{"view", "fly", "", control, looking, "",
                 "Click the land to choose where to start flying in a small plane. If the world "
                 "is playing, it pauses and stays paused after the flight.",
-                "A rolls the plane left and D rolls it right, all the way round if you hold the "
-                "key. A tilted plane keeps turning until you roll it back. W pushes the nose down "
-                "and S pulls it up. Q and E swing the nose left and right. The up arrow gives the "
-                "motor more power and the down arrow less. Release the keys and the plane keeps "
-                "its tilt, climb and motor power, unless it is tilted too far or too slow: then "
-                "the nose drops. Diving speeds you up. Climbing slows you down. With enough speed, "
-                "hold S to fly a loop. Pull too hard when slow and the plane stalls and drops. Let "
-                "go of S and it flies again. Esc ends the flight.",
+                "You see the small plane from behind as you fly over land. Steer with keys only. "
+                "The mouse does nothing. Tap for small changes. Press longer for bigger ones. A "
+                "rolls left, D right. Hold for a full roll. The view tilts too. You keep turning "
+                "the way you tilt until you roll back. W lowers the nose, S raises it. With "
+                "speed, hold S to loop. Q swings the nose left, E right. Let go to centre it. Up "
+                "arrow adds motor power, down cuts it back. Nose, tilt, climb and power stay as "
+                "set. Tilt past about 60° or fly too slowly and the nose drops. Dive to gain "
+                "speed. Climb to slow down. Pull too hard with S when slow and you stall and "
+                "drop. Let go of S to fly again. Esc ends the flight.",
                 "F"},
     SettingHelp{"view", "whole map", "", control, looking, "",
                 "Shows all of the map in the window. In 3D this also turns north up.",

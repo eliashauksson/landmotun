@@ -69,9 +69,9 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 
 **Watch rivers build valley floors.** River deposition on land, sloping fans in lakes, gravel cover and widening valley floors are all **on by default**. Close up, the 3D view shows the floors and the gravel on them. See [Configuration](#configuration) for how they work together and [Accuracy and limits](#accuracy-and-limits) for what changed in the measured worlds.
 
-**Fly over the land.** Follow a valley in a small plane seen from behind and slightly above.
+**Fly over the land.** Follow a valley in a small plane seen from behind and slightly above. Fly loops, roll or fly upside down.
 
-![A white and red plane seen from behind banks above a river valley between mountain ridges. The bottom line shows motor, speed, height above ground, a compass needle and “Esc ends the flight”. Lower right reads “heights 2x, rivers wider”.](docs/images/flying.jpg)
+![A white and red plane seen from behind banks left against a tilted horizon above a river valley between mountain ridges. The bottom line shows motor, speed, height above ground, a compass needle and “Esc ends the flight”. Lower right reads “heights 2x, rivers wider”.](docs/images/flying.jpg)
 
 **Repeat a run.** The multithreaded C++20 engine implements its own noise, routing, erosion, diffusion and 3D maths. Results are independent of thread count. The app runs the simulation on a separate thread. Both programs use checksummed `.lmsnap` files, and independent Python implementations check the numerics.
 
@@ -145,7 +145,13 @@ Press **Fly** or `F`, then click land. Missed? Click again. Cancel with **Fly**,
 
 You start level 300 m up at 220 km/h, facing north from 2D or along your 3D view. Only flight keys, `Esc` and `F12` work. Losing keyboard focus pauses flight.
 
-Roll left (`A`) or right (`D`). The horizon stays level. Roll back to stop turning. Lower (`W`) or raise (`S`) the nose. Bank and climb hold unless too slow. Motor power starts at 75 % and holds between adjustments (`E` increases, `Q` decreases by 25 % per second).
+Roll left (`A`) or right (`D`). The horizon always tilts with you. Roll back to stop turning. Pitch down (`W`) or up (`S`) at any angle speed allows. Rudder (`Q` left, `E` right) swings the nose and centres on release. Hold ↑ or ↓ for more or less motor (25 % per second, starting at 75 %).
+
+Tap for small corrections, hold for larger ones. Release to hold pitch, bank and power. Banked turns continue. Beyond about 60° bank or too slow, the nose drops, and slowly also when upside down. The climb it comes to then holds.
+
+To loop, set 100 % power, then hold `S`. From cruise (220 km/h) allow about 13 seconds and about 160 m above entry. At 180 km/h you fall short. Roll by holding `D` or `A` about 5 seconds.
+
+Pull too hard when slow and the plane drops. The bottom line reads “stalled: let go of S”. Release `S` to resume flight.
 
 After a crash a message shows for 1.5 seconds. Then the plane is in the air again 300 m above the same place, level at cruising speed. Beyond the map there's only sky and height reads “-”. `F12` captures the plane without the bottom line.
 
@@ -413,9 +419,9 @@ Two worlds improved. The benefit was larger at 50 m and disappeared at 200 m. On
 
 ### Reading the 3D surface
 
-**Flight.** Expect a feeling of flight, not a flight simulator. Its figures are rounded from a Cessna 172. Bank stops at 60°, the nose at 25° up and 40° down. No rudder, loops, stalls or spins. Power, drag and weight determine speed. Level speeds at 50 %, 75 % and full power are about 184 km/h, 220 km/h and 246 km/h respectively.
+**Flight.** Expect a feeling of flight, not a flight simulator. Rounded Cessna 172 figures supply mass, wing characteristics, power, lift and drag. Control rates are set by feel. Maximum pull is about 4 g. No spins, wind, flaps or landing. Power, drag and weight determine speed. Level speeds at 50 %, 75 % and full power are about 184 km/h, 220 km/h and 246 km/h respectively.
 
-Speed, ground clearance and climb are true. Default 2× heights exaggerate climbs. In the measured flights the ground kept its full detail, invented ground between cells included.
+Speed, ground clearance and climb are true. Default 2× heights exaggerate climbs. About half a loop shows only sky at 2×. Terrain preparation looks 1.5 seconds ahead assuming held keys, keeping ground sharp through loops. In the measured flights the ground kept its full detail, invented ground between cells included.
 
 **Distance.** With 100 m cells and a 1200-pixel-high view, the renderer shows every cell within about 50 km. Farther out it samples every second cell, then every fourth and so on to keep the spacing around 2 to 4 pixels. It takes individual heights without averaging, so small islands and peaks can disappear.
 
@@ -521,7 +527,7 @@ For `--frame-times` (requires a screen), use `tools/python/run_beside.py`. On KD
 
 Use `build/release/bin/landmotun --frame-times` for eight fixed 3D cameras at 1920 × 1200 regardless of window size, in both river looks, with and without detail. Drawing alone takes less than a full app frame. On Intel Iris Xe the slowest camera took about 17 ms at 1024² and 24 ms at 4096². Cells alone took 2 to 14 ms.
 
-The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. The table “in flight” moves a camera over the land for 10 seconds in each of four ways: straight on, turning, with the nose swinging, and fast. In the slowest of them, turning, 95 % of the frames took at most 27 ms at 1024² and 31 ms at 4096², and no frame lost detail. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
+The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. The table “in flight” moves a camera over the land for 10 seconds in each of four ways: straight on, turning, with the nose swinging, and fast. In the slowest of them, turning, 95 % of the frames took at most 27 ms at 1024² and 31 ms at 4096², and no frame lost detail. Two rows simulate flight for 14 seconds each, a loop and a roll followed by a pull. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
 
 To compare `lmcli` builds, keep the older executable at the path below. Both builds must accept the current config keys.
 
@@ -585,7 +591,7 @@ The app, `lmcli tile` and `lmcli detail` now show changing sea level.
 - E1 (engine check) reviewed the [library interface](docs/engine-api.md) and demonstrated driving a world from Python without the app.
 - M4b (rivers and hillslopes) brought hillside slopes closer to real ones.
 - M4e (rivers that build plains and valley floors) finished. Hillsides feed river loads, fans fill lakes from inlets, bed gravel slows bedrock erosion and rivers widen flat valley floors. Defaults were tuned.
-- Flying over the land (S49c) moved ahead of the rest of the paused M4d. Better flight mechanics (yaw, roll and pitch, loops) are planned.
+- Flying over the land (S49c) moved ahead of the rest of the paused M4d. Better flight mechanics shipped in S49d.
 
 **Results** on three maps (100 m cells, 1000-year steps) met all targets. Larger rivers’ floors ≥100 m wide accounted for 47–58% (target 30–60%). Dead-straight runs ≥1 km affected 3–4% of larger lowland rivers and 3% of dried-lake river cells (target at most 5% each). Slope, gravel and floor width allowed braiding in 19–25% of larger river cells (target ≥15%).
 
