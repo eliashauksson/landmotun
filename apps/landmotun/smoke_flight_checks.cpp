@@ -308,14 +308,20 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (!picture) {
         return "the picture cannot be read";
     }
-    // Only the plane's paint is so red.
+    const bool jet = views().flight.chosen == &lm::jet_plane;
+    const float half = 0.5f * static_cast<float>(picture->h);
+    const float centre = 0.5f * static_cast<float>(picture->w);
+    // Only the plane's paint is so red. The jet's fin is left out: it is about one pixel wide
+    // here, and whether that comes out red enough changes from run to run.
+    const float left_out = jet ? 0.05f * half : 0.0f;
     ImVec2 low(static_cast<float>(picture->w), static_cast<float>(picture->h));
     ImVec2 high(0.0f, 0.0f);
     for (int y = 0; y < picture->h; ++y) {
         const auto* row = static_cast<const std::uint8_t*>(picture->pixels) + y * picture->pitch;
         for (int x = 0; x < picture->w; ++x) {
             const std::uint8_t* rgb = row + 3 * x;
-            if (rgb[0] > 5 * rgb[1] / 2 && rgb[0] > 5 * rgb[2] / 2) {
+            if (rgb[0] > 5 * rgb[1] / 2 && rgb[0] > 5 * rgb[2] / 2 &&
+                std::abs(static_cast<float>(x) - centre) >= left_out) {
                 const ImVec2 at(static_cast<float>(x), static_cast<float>(y));
                 low = ImVec2(std::min(low.x, at.x), std::min(low.y, at.y));
                 high = ImVec2(std::max(high.x, at.x), std::max(high.y, at.y));
@@ -327,13 +333,11 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     }
     // In the middle, 30 m ahead and 4.2 m below the line of sight, whose half picture is 12.4 m
     // high there. The small plane's red is 11 m wide; the jet's 9.8, from one wing's tip to the
-    // other's, which lie 1.7 m further back, and up to 3.4 m above them on its fin.
-    const bool jet = views().flight.chosen == &lm::jet_plane;
+    // other's, which lie 1.7 m further back.
     const float expected_wide = jet ? 0.833f : 0.885f;
-    const float expected_below = jet ? 0.2f : 0.34f;
-    const float half = 0.5f * static_cast<float>(picture->h);
+    const float expected_below = jet ? 0.36f : 0.34f;
     const float wide = (high.x - low.x) / half;
-    const float middle = (0.5f * (high.x + low.x) - 0.5f * static_cast<float>(picture->w)) / half;
+    const float middle = (0.5f * (high.x + low.x) - centre) / half;
     const float below = 0.5f * (high.y + low.y) / half - 1.0f;
     return std::abs(wide - expected_wide) < 0.02f && std::abs(middle) < 0.01f &&
                    std::abs(below - expected_below) < 0.1f

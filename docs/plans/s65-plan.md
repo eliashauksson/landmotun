@@ -89,6 +89,10 @@ Cloud, 2026-12-29.
 
 - **Measured on the laptop** (`docs/plans/s65-results/`): S47a's reaches (`IMPLEMENTATION.md`, S65), steps and the app at 4096² (`docs/known-limits.md`). The app was measured on a new map, not on the world of 160 kyr, as `--frame-times` opens no saved world. Two small servers of another project ran beside it. `--smoke` (114 checks) and `--check-shading` pass on the graphics card, started by hand: the script's first try gave `run_hidden.py` a folder in place of a linked `out/`, which can't work, and it printed the failure but ended with 0.
 
+- **Reviews in the cloud,** 2026-12-29, on 6db7271: the `reviewer` and `/code-review high` found no fault in the program. Fixed: a step time that counted the fill twice, three statements on S47a's reaches that didn't hold for the default map, the split that had waited for S49e, and `measure.sh`, which ended with 0 when a check had failed. Codex's review waits for the laptop. The split came after these two reviews; it moves code and changes none.
+
+- **The window check of the jet** failed once in a cloud run, 2026-12-29, and passed in the others. The app was right: the check measured the jet's red paint with its fin, which is one pixel wide there and only just red enough. It now goes by the wing tips; seen to fail with the eye 6 m over the line of sight instead of 4.2.
+
 **What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
 
 | Kind | Example |
