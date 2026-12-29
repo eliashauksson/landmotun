@@ -1,8 +1,7 @@
-**Draft, not approved.**
-
 # S65 plan: the review that ends M4f
 
 Planned by Claude Opus 5.6, 2026-12-29, on `main` at 78cae41 (S49d, S64 and S64a merged). It replaces the longer draft of that morning (`git show 564ff6d:docs/plans/s65-plan.md`), whose scope the user agreed to.
+Approved by the user: 2026-12-29, with all three choices as recommended.
 Time (guess): cloud about 1 h 30 min, laptop about 1 h 30 min, the user about 25 minutes in the app.
 
 ## Goal
