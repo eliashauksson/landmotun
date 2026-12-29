@@ -394,7 +394,7 @@ void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start,
     coarseness.print(name, more);
 }
 
-// A flight by the rules of core/flight.hpp, 14 s from the middle of the map.
+// A flight by the rules of core/flight.hpp, from the middle of the map.
 struct Flown {
     const char* name;
     const lm::PlaneKind* kind;
@@ -402,17 +402,17 @@ struct Flown {
     double motor;
     double roll_until_s;  // D held
     double pull_from_s;   // S held
+    double seconds;       // the jet's loop takes 25
 };
 constexpr double never_s = 1e9;
 constexpr std::array<Flown, 4> flown = {
-    {{"loop", &lm::small_plane, 300.0, 1.0, 0.0, 0.0},
-     {"roll, pull", &lm::small_plane, 700.0, 0.3, 2.4, 2.4},
-     {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s},
-     {"jet, loop", &lm::jet_plane, 600.0, 1.0, 0.0, 0.0}}};
+    {{"loop", &lm::small_plane, 300.0, 1.0, 0.0, 0.0, 14.0},
+     {"roll, pull", &lm::small_plane, 700.0, 0.3, 2.4, 2.4, 14.0},
+     {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s, 14.0},
+     {"jet, loop", &lm::jet_plane, 600.0, 1.0, 0.0, 0.0, 25.0}}};
 
 void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
     constexpr int way_frames = 300;
-    constexpr int flown_frames = 420;
     constexpr double heading_deg = 35.0;
     const lm::WorldPoint middle = lm::map_centre(map.extent());
     std::printf("\nin flight, %d tiles a frame, frames of 1/%g s\n", lm::detail_tiles_per_frame,
@@ -440,7 +440,8 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
             heading_deg * lm::radians_per_degree, *flight.kind);
         plane.motor = flight.motor;
         measure_frames(
-            stage, flight.name, stage.seated(lm::chase_camera(plane, heights)), flown_frames,
+            stage, flight.name, stage.seated(lm::chase_camera(plane, heights)),
+            static_cast<int>(std::lround(flight.seconds * flight_frames_per_s)),
             [&](int frame) -> Eyes {
                 const double seconds = (frame - 1) / flight_frames_per_s + 1e-6;
                 const lm::HeldKeys keys{.right = seconds < flight.roll_until_s,

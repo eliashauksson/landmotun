@@ -123,9 +123,11 @@ std::optional<std::string> Smoke::not_at_start(double heading_deg) const {
         return "the plane is " + num(plane.at.z - *ground) + " m above the ground, not " +
                num(over_ground_m);
     }
-    if (plane.kind != views().flight.chosen || plane.speed_m_s != (jet ? 250.0 : 61.0) || lm::climb_rad(plane) != 0.0 || lm::bank_rad(plane) != 0.0 ||
+    if (plane.kind != views().flight.chosen || plane.speed_m_s != (jet ? 250.0 : 61.0) ||
+        lm::climb_rad(plane) != 0.0 || lm::bank_rad(plane) != 0.0 ||
         plane.kept_climb_rad != 0.0 || plane.roll_rad_s != 0.0 || plane.nose_rad_s != 0.0 ||
-        plane.slip_rad != 0.0 || !nearly(lm::load_g(plane), 1.0) || plane.motor != (jet ? 0.5 : 0.75)) {
+        plane.slip_rad != 0.0 || !nearly(lm::load_g(plane), 1.0) ||
+        plane.motor != (jet ? 0.5 : 0.75)) {
         return "the plane is not level at cruising speed";
     }
     if (!stick_in_middle(plane)) {

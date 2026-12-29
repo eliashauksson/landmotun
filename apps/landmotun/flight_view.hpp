@@ -1,6 +1,6 @@
 // Flying over the land in 3D. "Fly" (view_group.hpp) or F, then a click on the ground, starts a
-// flight above that place, in the small plane or the jet, whichever was chosen last (the buttons
-// under "Fly" and the keys 1 and 2 choose, until the click has started the flight); A, D, W, S, Q and E steer, the up and down arrows set the motor,
+// flight above that place, in the small plane or the jet: the buttons under "Fly" and the keys 1
+// and 2 choose until it begins. A, D, W, S, Q and E steer, the up and down arrows set the motor,
 // and Esc ends it. The mouse does nothing. How the plane flies and the numbers that decide how it
 // feels are in core/flight.hpp, its shape in core/plane_shape.hpp. A flight runs in the mode
 // ViewMode::terrain_3d with a camera of its own; the orbit camera waits.
