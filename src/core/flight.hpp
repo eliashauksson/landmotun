@@ -184,8 +184,8 @@ inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
 // Mass, wing and thrust are rounded from an F-16C (aerospaceweb.org, "F-16 Fighting Falcon": wing
 // 27.88 m2, normal take-off 12,295 kg, 79.2 kN without afterburner, 9 g at most). Without a source:
 // the drag, set for 250 m/s at half the motor, which stands in for the drag near the speed of
-// sound; the lift's drag is low, so that a hard turn costs little speed; and the 12 g, more than a
-// real one's, because at this speed 9 g still turn slowly.
+// sound; the lift's drag is low, so that a hard turn costs little speed; and the 12 g and -7 g,
+// more than a real one's, because at this speed 9 g still turn slowly.
 // Below some 240 m/s its wing can't carry them. Then S pulls to just below the stall, so that a
 // hard turn stays the tightest there is. The lift by angle is the small plane's.
 inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
@@ -195,7 +195,7 @@ inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
                                      .shape_drag = 0.035,
                                      .lift_drag = 0.03,
                                      .pull_load = 12.0,
-                                     .push_load = -1.5,
+                                     .push_load = -7.0,
                                      .most_held_load = 6.0,
                                      .most_pulled_rad = 0.27,
                                      .key_roll_rad_s = 180.0 * radians_per_degree,

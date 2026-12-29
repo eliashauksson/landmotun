@@ -148,7 +148,7 @@ TEST_CASE("the jet answers its keys") {
     for (const auto& [keys, seconds, bank, climb] :
          {std::tuple{lm::HeldKeys{.right = true}, 0.3, 34.20, 0.0},
           {lm::HeldKeys{.up = true}, 0.5, 0.0, 9.665},
-          {lm::HeldKeys{.down = true}, 0.5, 0.0, -2.210}}) {  // of the model
+          {lm::HeldKeys{.down = true}, 0.5, 0.0, -7.048}}) {  // of the model
         CAPTURE(keys.right, keys.up, keys.down);
         lm::Flight flight = lm::start_flight({}, 0.0, lm::jet_plane);
         hold(flight, keys, seconds);
