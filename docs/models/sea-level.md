@@ -49,7 +49,7 @@ At its lowest the sea covers 20 to 22 % on seed 1, 32 to 33 on seed 2 and 38 to 
 
 - **Marshes** (S63a, `stream-power.md`) hardly change it where the sea moves: 41.1 % on seed 1 at 497 kyr with and without them. In a fixed sea plains grow out further, since they don't sink away: 27.1 and not 30.9 %.
 - **The step's length** hardly matters: 41.0 % at 497 kyr with 500 years and 41.1 at 495 kyr with 5000, on seed 1 (S62, before the marshes). Steps that divide the three lengths meet the curve's corners exactly. Others turn up to one step late: with 3000 years the sea stays at most 4 m above its lowest level.
-- **Cost.** With a fixed sea none. At 4096², a sea that had just dropped made a step 11 to 17 % longer in the trial and 12 % in the finished program, all of it in the rivers' passes. Over 500 kyr seed 1 took 3 % longer.
+- **Cost.** With a fixed sea none. At 4096², a sea that had just dropped made a step 11 to 17 % longer in the trial and 12 % in the finished program, all of it in the rivers' passes. Over 500 kyr seed 1 took 3 % longer. S64's default against S57's, each in its own world: 46 % longer at 4096² at 60 kyr (sea at -90 m), nearly all of it erosion; at 1024² 6 % longer over the first cycle and 12 % shorter over the second (`docs/studies/s64-values.md`).
 
 ## How it is shown
 

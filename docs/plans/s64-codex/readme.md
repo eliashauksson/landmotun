@@ -34,4 +34,7 @@ Since S64 a new map has, by default, low ground that sinks and a sea that falls 
 - **`lmcli run --from`:** the config supplies the processes, so a world saved before S64 goes on under its own rules only with its own config, not with `configs/default.toml`. The app takes them from the saved world by itself.
 - **Calibration figures at 2 million years** are read at the end of a high sea. While the sea falls rivers cut about twice as fast, and that was not compared with real land.
 - **`speed_compare.py bits`** now compares 18 cases, one of them with a fixed sea and nothing sinking.
-- **Times and memory:** TO BE FILLED IN on the laptop.
+- **Times and memory** (laptop, 8 threads, 4096 x 4096 cells). Correct these places:
+  - "Creating a 4096 x 4096 cell map with sinking takes about 10 s extra ... Steps take as long as before": a new map takes 11 s on the default 51.2 km and just over a minute on 10 km, 3 s with nothing sinking.
+  - Beside the S57 comparison of steps, add S64's: at 60,000 years, with the sea at -90 m, a step took 5.1 s instead of 3.5 (46 % longer). On a 1024 x 1024 map steps were 6 % longer over the first 100,000 years and 12 % shorter over the second. Peak memory of `lmcli run` stayed the same (3.5 GiB).
+  - "The app's figures at 4096² are for today's default": they are for the default from S57 to S64 and were not measured again. The same holds for the intervals between pictures and the frame times at 4096².

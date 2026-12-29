@@ -59,7 +59,7 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **A large hollow inland can sink for ever.** The rule doesn't know what is sea, so a hollow that starts below 0 m and that no sea reaches keeps sinking and stays a lake, with straight rivers around it (seed 6 at 102.4 km). S64a is to change that.
 - **Hills on the map's edge** that no river wears down stay, since they never rise and hardly erode (up to 288 m above the ground beside them in the trials).
 - **The coast of plains that sink has more small ponds and islands** than one that stays. Marshes (S63a; `stream-power.md`, Marshes) hold most of it closed: with a sea that moves 11 to 13 ponds of at most 1 km² are left for every 100 km of coast at 497 kyr, 30 to 37 without marshes and 2 to 5 without sinking (three seeds, 100 m cells). With a fixed sea it is 3, 39 and 2 (seed 1, 200 m cells, 500 kyr).
-- **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² would take one to two minutes (scaled, not measured).
+- **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² takes a new map 63 s, against 3 s with nothing sinking (S64, 8 threads).
 
 ## Tests
 

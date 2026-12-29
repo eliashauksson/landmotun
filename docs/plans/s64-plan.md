@@ -211,6 +211,13 @@ After steps 1 to 6: one page, `out/s64/look.html`, made on the laptop by the han
 
 Checks in the cloud: `debug`, `release` and `tsan` pass in full (976 tests; the one for huge pages is skipped here). `--smoke` (111 checks) and `--check-shading` pass with the new default. The second definitions run in `ctest`, the new step test included. `look.sh` ran as the laptop will run it, and its worlds have the same bits as the trial's.
 
+**2026-12-29, steps 7 and 9 to 11 (laptop).** The user has seen the new default and finds it good.
+
+- **Timings.** At 4096², alone on the computer: a step at 60 kyr takes 5.12 s against 3.50 (46 % longer, not the 12 % expected), nearly all of it erosion. It is a costly moment, with the sea at -90 m in a young world: at 1024² the first cycle is 6 % longer and the second 12 % shorter. A new map takes 10.7 s against 3.0 on 51.2 km and 63 s against 3.0 on 10 km. **Both are for the user to accept.** Scripts and output: `out/s64/timing` on the laptop.
+- **Pictures** of a moving world (`--frame-times`, S63's world of 1024²): still views as in S63, at most 21.7 ms at low sea and 15.1 at high sea. In flight 95 % of the frames take at most 17 to 43 ms.
+- **Two reviews** (Codex, `reviewer`) found no fault in the program code. Fixed: a bit case with a fixed sea in `speed_compare.py`, the legend's check with water off, several statements in the documents. Eight of the eleven `--expect` flags of the step test were still not seen to fail.
+- **The figures of `study_values.py`** are of the end of a high sea; its docstring and the study say so.
+
 ## Hand-over
 
 **Round 1, 2026-12-28.** The new default is built: sinking ground, a sea that falls by 120 m, and the values the user approved. The `run` block makes a page with the old and the new default side by side. It takes about 3 minutes and 40 MB.
