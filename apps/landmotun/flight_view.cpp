@@ -73,8 +73,10 @@ void move_plane(ControlsState& state, ViewState& views, const lm::MapRenderer& m
         }
         return;
     }
+    const double flown_s = std::min(frame_s, longest_frame_s);
+    flight.propeller_rad = lm::propeller_after(flight.propeller_rad, flight.plane.motor, flown_s);
     const bool crashed =
-        lm::fly(flight.plane, flight.keys, std::min(frame_s, longest_frame_s),
+        lm::fly(flight.plane, flight.keys, flown_s,
                 [&](lm::WorldPoint place) {
                     return flight.ground_m = ground_shown(views, state.map, map, place);
                 });

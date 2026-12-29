@@ -59,6 +59,23 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 - The second version is `s49e-trial/jet_model.py`: S49d's `stick_model.py` with the jet's numbers put in. Full motor level is 360.4 m/s (1,298 km/h) there and in the app; the trial's 1,291 was read before it had settled.
 - The same flight at three frame rates is compared over 14 s with a loop, not over 40 s: S49d's script ends the jet far below its start, which says nothing more.
 - The keys `1` and `2` are taken by the character typed, as `+` and `-` are, since `+` lies on the key "1" of a Swiss keyboard.
-- The jet's shape is written (`s49e-trial/jet.py`, 2,224 triangles) on the building blocks of S49f's trial. It goes into `models/` once S49f's renderer is pushed.
-- `/code-review medium` (2026-12-29): `--frame-times` flew the jet's loop for 14 s of its 25, so its way down was not measured; fixed. The jet still looks like the small plane until its model from S49f is in: not to be merged before.
+- S49f is merged into this branch (7649532), so it goes into `main` first. The jet is `models/jet.py` (2,220 triangles); `apps/landmotun/plane_models.hpp` holds the model of each kind.
+- `/code-review medium` (2026-12-29): `--frame-times` flew the jet's loop for 14 s of its 25, so its way down was not measured; fixed.
 - The interface text is Claude's until Codex writes it at the finish.
+
+## Hand-over
+
+**Round 1, 2026-12-29.** The jet flies and has its own shape. All checks passed in the cloud, which has no graphics card, so nothing is known yet about how smoothly it runs.
+
+```bash open
+exec build/release/bin/landmotun
+```
+
+**What to look at.** Press `F`, then `2` (or the button "jet"), then click the land.
+
+1. The speed: 900 km/h at the start, 1,300 with the up arrow held. Right for crossing the map?
+2. Turns and loops: is it too stiff or too lively? Pull and roll rate stand together in `PlaneKind`.
+3. The jet's look, from behind and in a roll.
+4. `1` still gives the small plane, which flies as before; its new look and the closer camera are S49f's.
+
+**Still open, for the finish on the laptop:** `--frame-times` at 1024² and 4096², rows "jet, level" (95 % within 33 ms) and "jet, loop" (42 ms); Codex for the review and the texts; a flight over an eroded world.

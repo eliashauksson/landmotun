@@ -514,7 +514,11 @@ Smoke::Verdict Smoke::check_fly_tilt() {
             return go_on(4, "D let go");
         case 4: {
             if (air_s_ < 1.0) {
+                kept_propeller_rad_ = flight.propeller_rad;
                 return wait("a second in the air");
+            }
+            if (flight.propeller_rad == kept_propeller_rad_) {
+                return fail("the propeller stands with the motor on");
             }
             if (const auto problem = picture_not_tilted()) {
                 return fail(*problem);
@@ -523,6 +527,7 @@ Smoke::Verdict Smoke::check_fly_tilt() {
             plane = lm::start_flight({plane.at.x, plane.at.y, ground_m + 300.0}, 0.0);
             plane.speed_m_s = 32.0;
             plane.motor = 0.0;
+            kept_propeller_rad_ = flight.propeller_rad;
             key(SDLK_S, SDL_SCANCODE_S, true);
             air_s_ = 0.0;
             return go_on(5, "S");
@@ -538,6 +543,9 @@ Smoke::Verdict Smoke::check_fly_tilt() {
         case 6:
             if (air_s_ < 1.0) {
                 return wait("a second without S");
+            }
+            if (flight.propeller_rad != kept_propeller_rad_) {
+                return fail("the propeller turns with the motor off");
             }
             if (!flight.line.starts_with("motor")) {
                 return fail("a second after S was let go: \"" + flight.line + "\"");
@@ -568,7 +576,7 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (!picture) {
         return "the picture cannot be read";
     }
-    // Only the plane's wing tips and fin are so red.
+    // Only the plane's paint is so red.
     ImVec2 low(static_cast<float>(picture->w), static_cast<float>(picture->h));
     ImVec2 high(0.0f, 0.0f);
     for (int y = 0; y < picture->h; ++y) {
@@ -585,13 +593,13 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (high.x == 0.0f) {
         return "the plane is not drawn";
     }
-    // 11 m wide in the middle, 52 m ahead and 7.3 m below the line of sight, whose half picture
-    // is 21.5 m high there.
+    // 11 m wide in the middle, 30 m ahead and 4.2 m below the line of sight, whose half picture
+    // is 12.4 m high there.
     const float half = 0.5f * static_cast<float>(picture->h);
     const float wide = (high.x - low.x) / half;
     const float middle = (0.5f * (high.x + low.x) - 0.5f * static_cast<float>(picture->w)) / half;
     const float below = 0.5f * (high.y + low.y) / half - 1.0f;
-    return std::abs(wide - 0.511f) < 0.02f && std::abs(middle) < 0.01f &&
+    return std::abs(wide - 0.885f) < 0.02f && std::abs(middle) < 0.01f &&
                    std::abs(below - 0.34f) < 0.1f
                ? std::nullopt
                : std::optional<std::string>("the plane is " + num(wide) + " wide, " +

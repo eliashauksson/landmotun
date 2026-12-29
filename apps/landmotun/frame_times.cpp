@@ -54,7 +54,7 @@ public:
         views_.camera = camera;
         seat_target(views_, data_);
     }
-    // From here on in flight, without a plane.
+    // From here on in flight. The plane itself: show_plane.
     void look(const lm::FreeCamera& camera) {
         views_.flight.phase = FlightPhase::flying;
         views_.flight.camera = camera;
@@ -80,8 +80,16 @@ public:
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
                                      views_.detail ? &source_ : nullptr, views_.look, ahead);
+        if (plane_ != nullptr) {
+            plane_->draw(plane_place_, eye, picture, views_.exaggeration, map_.sea_level_m());
+        }
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
+    }
+    // From now on every frame has the plane too, here.
+    void show_plane(const lm::ModelRenderer& plane, const lm::ModelPlace& place) {
+        plane_ = &plane;
+        plane_place_ = place;
     }
     const lm::DrawStats& drawn() const { return views_.drawn; }
     bool settled() const { return views_.drawn.detail.settled(); }
@@ -101,6 +109,8 @@ private:
     lm::DetailSource source_;
     ViewState views_;
     lm::TerrainRenderer terrain_;
+    const lm::ModelRenderer* plane_ = nullptr;
+    lm::ModelPlace plane_place_;
 };
 
 // A low camera at this distance from the ground in the middle of the map.
@@ -411,7 +421,8 @@ constexpr std::array<Flown, 4> flown = {
      {"jet, level", &lm::jet_plane, 300.0, 1.0, 0.0, never_s, 14.0},
      {"jet, loop", &lm::jet_plane, 600.0, 1.0, 0.0, 0.0, 25.0}}};
 
-void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
+void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
+                    const PlaneModels& planes) {
     constexpr int way_frames = 300;
     constexpr double heading_deg = 35.0;
     const lm::WorldPoint middle = lm::map_centre(map.extent());
@@ -439,6 +450,7 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
             {middle.x, middle.y, stage.ground(middle) / heights + flight.over_ground_m},
             heading_deg * lm::radians_per_degree, *flight.kind);
         plane.motor = flight.motor;
+        stage.show_plane(planes.of(*flight.kind), lm::plane_place(plane, heights, 0.0));
         measure_frames(
             stage, flight.name, stage.seated(lm::chase_camera(plane, heights)),
             static_cast<int>(std::lround(flight.seconds * flight_frames_per_s)),
@@ -448,6 +460,7 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
                                         .up = seconds > flight.pull_from_s};
                 lm::fly(plane, keys, 1.0 / flight_frames_per_s,
                         [](lm::WorldPoint) { return std::nullopt; });
+                stage.show_plane(planes.of(*flight.kind), lm::plane_place(plane, heights, 0.0));
                 return {.now = stage.seated(lm::chase_camera(plane, heights)),
                         .ahead = stage.seated(lm::camera_ahead(plane, keys, heights))};
             });
@@ -462,7 +475,7 @@ double median(std::vector<double>& values) {
 }
 
 int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
-                const lm::Config& settings) {
+                const lm::Config& settings, const PlaneModels& planes) {
 #ifdef NDEBUG
     const char* build = "release";
 #else
@@ -472,7 +485,8 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
     std::printf("GPU:     %s\n", lm::query_gl_info().renderer.c_str());
     std::printf("map:     %d x %d cells of %g m\n", map.extent().nx, map.extent().ny,
                 map.extent().dx);
-    std::printf("picture: %d x %d pixels\n", picture.width, picture.height);
+    std::printf("picture: %d x %d pixels of %d samples\n", picture.width, picture.height,
+                lm::SceneTarget::samples);
     std::printf("build:   %s\n", build);
     std::printf("detail:  %d tiles at most, %d a frame unless said\n", lm::detail_cache_tiles,
                 lm::detail_tiles_per_frame);
@@ -505,7 +519,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
         measure_zoom(map, data, closest_low, tiles_per_frame);
         measure_wheel(map, data, closest_low, tiles_per_frame);
     }
-    measure_flight(map, data);
+    measure_flight(map, data, planes);
     run_times(settings, data, picture, named("whole map"), closest_low);
     return 0;
 }
