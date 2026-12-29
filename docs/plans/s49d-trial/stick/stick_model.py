@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """S49d round 2: the stick with help, a second time, from its description in the plan and not from the C++ code.
-Runge-Kutta steps of 4th order. Expected values for the plan's tests.
+Runge-Kutta steps of 4th order. Since S49e with W as strong as S, which the user asked for. Expected values for the plan's tests.
 Usage: stick_model.py [STEPS A SECOND, 480]  |  stick_model.py pilots SEED"""
 import math, os, random, sys
 args = sys.argv[1:]; sys.argv = sys.argv[:1]
@@ -33,14 +33,14 @@ def slopes(s, sticks, keys, kept):
     # the angle that keeps the climb as it is
     raw = flat * flat / up[2] if up[2] else math.inf; load = clamp(raw, -1, 2)
     need = (load * W - thrust * math.sin(a)) / qs
-    i = Info(); i.level = angle(clamp(need, -0.9, 1.40)); i.out = load != raw or abs(need) > 1.40
+    i = Info(); i.level = angle(clamp(need, -1.05, 1.40)); i.out = load != raw or abs(need) > 1.40
     # the nose
     turning = h * right[2]; u = math.copysign(max(abs(up[2]), 0.2), up[2])
-    if pitch: want = turning + pitch * min(45 * DEG, (2.8 if pitch > 0 else 2.5) * G / v)
+    if pitch: want = turning + pitch * min(45 * DEG, (2.8 if pitch > 0 else 4.8) * G / v)
     else: want = turning + (i.level + (kept - climb) / u - a) / 0.25
     top = 3.8 * W / qs
     high = angle(top) if top <= 1.40 else 0.40 if pitch > 0 and keys[0] > 0 else 0.24
-    low = angle(max(-1.5 * W / qs, -0.9))
+    low = angle(max(-3.8 * W / qs, -1.05))
     want = clamp(want, path_up + (low - a) / 0.20, path_up + (high - a) / 0.20)
     i.rest = climb + (a + (nose - turning) * 0.07 - i.level) * u
     spin = roll + (h * math.sin(climb) if bank == 0 else 0.0)
@@ -100,6 +100,10 @@ def loops():
     p = Plane(motor=1); r = dict(b=0.0, was=0.0)
     def rolled(): r['b'] += math.remainder(p.bank - r['was'], 2 * math.pi); r['was'] = p.bank; return r['b'] >= 2 * math.pi
     t = hold(p, 20, roll=1, seen=rolled); say(f"roll {t:.3f} s", p)
+    p = Plane(z=3000); st = dict(low=3000.0, load=0.0, t=0.0, way=p.way)
+    def under():  # W held from level flight, all the way round
+        w = p.way; c = cross(st['way'], w); st['t'] += math.atan2(math.sqrt(dot(c, c)), dot(st['way'], w)); st['way'] = w; st['low'] = min(st['low'], p.s[2]); st['load'] = min(st['load'], p.load); return st['t'] >= 2 * math.pi
+    t = hold(p, 40, pitch=-1, seen=under); say(f"reverse loop {t:.3f} s, lowest {st['low']:.2f}, load {st['load']:.3f}", p)
 def rest():
     p = Plane(speed=32, motor=0); hold(p, 10, pitch=1); say("stall, S 10 s", p); t = hold(p, 5, seen=lambda: p.s[9] < .28); say(f"  let go, below 0.28 after {t:.3f} s", p); hold(p, 5 - t); say("  5 s after", p)
     p = Plane(); hold(p, 3, yaw=1); say("E 3 s", p); hold(p, 3); say("  3 s after", p)

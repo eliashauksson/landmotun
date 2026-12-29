@@ -424,6 +424,7 @@ private:
     Verdict check_fly_given_up();
     Verdict check_fly_sky();
     Verdict check_fly_start();
+    Verdict check_fly_jet();
     Verdict check_fly_after_failed_picture();
     Verdict check_fly_steering();
     Verdict check_fly_rudder_and_motor();

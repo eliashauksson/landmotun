@@ -19,7 +19,8 @@ using Catch::Matchers::WithinAbs;
 // Expected values that are not worked out by hand are "of the model": a second writing of THE
 // FLIGHT, THE STICK, THE KEYS and THE EYE IN FLIGHT in Python, from their description and with
 // other steps (Runge-Kutta of 4th order; docs/plans/s49d-trial/stick/stick_model.py, at 240 steps
-// a second; the steady speeds: check/steady.py beside it).
+// a second; the steady speeds: check/steady.py beside it). For the jet the same model has its
+// numbers (docs/plans/s49e-trial/jet_model.py).
 
 namespace {
 
@@ -61,8 +62,8 @@ double hold(lm::Flight& flight, lm::HeldKeys keys, double seconds,
 
 // At this speed, level or on a slope that it keeps, with the wings level.
 lm::Flight flying(double speed_m_s, double motor, double slope_deg = 0.0, lm::vec3 at = {},
-                  double heading = 0.0) {
-    lm::Flight flight = lm::start_flight(at, heading);
+                  double heading = 0.0, const lm::PlaneKind& kind = lm::small_plane) {
+    lm::Flight flight = lm::start_flight(at, heading, kind);
     flight.speed_m_s = speed_m_s;
     flight.motor = motor;
     const double climb = slope_deg * degree;
@@ -114,6 +115,137 @@ TEST_CASE("a steady flight has the speed at which motor, drag, lift and weight b
         CHECK_THAT(flight.speed_m_s, WithinAbs(c.speed_m_s, 0.05));
         CHECK_THAT(climb_deg(flight), WithinAbs(c.slope_deg, 0.01));
     }
+}
+
+TEST_CASE("the jet has the speed at which its thrust, drag, lift and weight balance") {
+    struct Case {
+        double motor, slope_deg, speed_m_s;
+    };
+    // Of the model. Level, by hand, with the thrust along the path: 251.4 and 356.9.
+    for (const Case& c : {Case{0.5, 0.0, 251.34}, Case{1.0, 0.0, 356.66},
+                          Case{0.5, -10.0, 312.29}, Case{1.0, 10.0, 304.78}}) {
+        CAPTURE(c.motor, c.slope_deg);
+        lm::Flight flight = flying(250.0, c.motor, c.slope_deg, {}, 0.0, lm::jet_plane);
+        hold(flight, {}, 200.0);
+        CHECK_THAT(flight.speed_m_s, WithinAbs(c.speed_m_s, 0.05));
+        CHECK_THAT(climb_deg(flight), WithinAbs(c.slope_deg, 0.01));
+    }
+}
+
+TEST_CASE("the jet's highest lift carries it down to the speed worked out by hand") {
+    // v = sqrt(2 m g / (air density * wing area * highest lift)), with 12,000 kg, 27.87 m2 and the
+    // table's 1.47: 68.49 m/s.
+    const double lift_n = 0.5 * 1.225 * 27.87 * 68.49 * 68.49 * lm::lift_at(lm::stall_angle_rad);
+    CHECK_THAT(lift_n / (12000.0 * 9.81), WithinAbs(1.0, 1e-3));
+    lm::Flight flight = flying(68.49, 0.0, 0.0, {}, 0.0, lm::jet_plane);
+    flight.alpha_rad = lm::stall_angle_rad;
+    CHECK_THAT(lm::load_g(flight), WithinAbs(1.0, 1e-3));
+}
+
+TEST_CASE("the jet starts level at its own speed and motor, and stays so") {
+    lm::Flight flight = lm::start_flight({10.0, 20.0, 900.0}, 0.0, lm::jet_plane);
+    CHECK(flight.kind == &lm::jet_plane);
+    CHECK(flight.speed_m_s == 250.0);
+    CHECK(flight.motor == 0.5);
+    CHECK_THAT(lm::load_g(flight), WithinAbs(1.0, 1e-9));
+    hold(flight, {}, 60.0);
+    CHECK_THAT(flight.at.z, WithinAbs(900.0, 0.5));
+    CHECK_THAT(flight.at.y, WithinAbs(15020.0, 60.0));  // 60 s at 250 m/s, a little faster at last
+    CHECK(flight.motor == 0.5);
+}
+
+TEST_CASE("the jet answers its keys") {
+    for (const auto& [keys, seconds, bank, climb] :
+         {std::tuple{lm::HeldKeys{.right = true}, 0.3, 34.20, 0.0},
+          {lm::HeldKeys{.up = true}, 0.5, 0.0, 9.665},
+          {lm::HeldKeys{.down = true}, 0.5, 0.0, -11.439}}) {  // of the model
+        CAPTURE(keys.right, keys.up, keys.down);
+        lm::Flight flight = lm::start_flight({}, 0.0, lm::jet_plane);
+        hold(flight, keys, seconds);
+        hold(flight, {}, 5.0);
+        CHECK_THAT(bank_deg(flight), WithinAbs(bank, 0.1));
+        CHECK_THAT(climb_deg(flight), WithinAbs(climb, 0.05));
+        // Without a key they stay, and the motor too.
+        const double kept_bank = bank_deg(flight);
+        const double kept_climb = climb_deg(flight);
+        hold(flight, {}, 30.0);
+        CHECK_THAT(bank_deg(flight), WithinAbs(kept_bank, 0.1));
+        CHECK_THAT(climb_deg(flight), WithinAbs(kept_climb, 0.1));
+        CHECK(flight.motor == 0.5);
+    }
+}
+
+TEST_CASE("steeply banked, the jet keeps its height without a key and turns fast") {
+    lm::Flight flight = lm::start_flight({}, 0.0, lm::jet_plane);
+    hold(flight, {.right = true}, 5.0, [&] { return bank_deg(flight) >= 49.0; });
+    hold(flight, {}, 2.0);
+    const double bank = lm::bank_rad(flight);
+    REQUIRE(bank > 70.0 * degree);  // more than a load of 2 or 3 carries
+    REQUIRE(bank < 80.0 * degree);
+    const double height = flight.at.z;
+    double turned = 0.0;
+    double by_hand = 0.0;
+    double before = lm::heading_rad(flight);
+    hold(flight, {}, 10.0, [&] {
+        const double now = lm::heading_rad(flight);
+        turned += std::remainder(now - before, 2.0 * std::numbers::pi);
+        before = now;
+        // Of any plane that turns level: g tan(bank) / v.
+        by_hand += 9.81 * std::tan(lm::bank_rad(flight)) / flight.speed_m_s / 60.0;
+        return false;
+    });
+    CHECK_THAT(flight.at.z, WithinAbs(height, 5.0));
+    CHECK_THAT(turned / by_hand, WithinAbs(1.0, 0.01));
+}
+
+TEST_CASE("with W held a plane flies a reverse loop, which fits between its start and the ground") {
+    struct Case {
+        const lm::PlaneKind& kind;
+        double seconds, lowest_m, load;
+    };
+    for (const Case& c : {Case{lm::small_plane, 13.54, 2707.8, -4.06},
+                          Case{lm::jet_plane, 17.40, 1668.4, -11.44}}) {  // of the model
+        CAPTURE(c.seconds);
+        lm::Flight flight = lm::start_flight({0.0, 0.0, 3000.0}, 0.0, c.kind);
+        double turned = 0.0;
+        double lowest = 3000.0;
+        double least_load = 0.0;
+        lm::vec3 way = flight.way;
+        const double loop_s = hold(flight, {.down = true}, 40.0, [&] {
+            turned += angle_between(way, flight.way);
+            way = flight.way;
+            lowest = std::min(lowest, flight.at.z);
+            least_load = std::min(least_load, lm::load_g(flight));
+            return turned >= 2.0 * std::numbers::pi;
+        });
+        CHECK_THAT(loop_s, WithinAbs(c.seconds, 0.15));
+        CHECK_THAT(lowest, WithinAbs(c.lowest_m, 5.0));
+        CHECK_THAT(least_load, WithinAbs(c.load, 0.05));
+        CHECK(3000.0 - lowest < c.kind.start_over_ground_m);
+    }
+}
+
+TEST_CASE("S does not stall the jet, however long and slowly it is pulled") {
+    for (const double speed : {40.0, 90.0, 250.0}) {
+        for (const double roll_s : {0.0, 0.3}) {
+            CAPTURE(speed, roll_s);
+            lm::Flight flight = flying(speed, 0.5, 0.0, {}, 0.0, lm::jet_plane);
+            hold(flight, {.right = true}, roll_s);
+            bool stalled = false;
+            hold(flight, {.up = true}, 20.0, [&] { return stalled = lm::stalled(flight); });
+            CHECK_FALSE(stalled);
+        }
+    }
+    // Falling over at the top of a climb takes it past the stall for a moment, but not by S.
+    lm::Flight flight = flying(25.0, 0.0, 85.0, {}, 0.0, lm::jet_plane);
+    double stalled_s = 0.0;
+    hold(flight, {.up = true}, 20.0, [&] {
+        stalled_s += lm::stalled(flight) ? 1.0 / 60.0 : 0.0;
+        CHECK_FALSE(lm::pulled_into_stall(flight, {.up = true}));
+        return false;
+    });
+    CHECK(stalled_s > 0.0);
+    CHECK(stalled_s < 1.5);
 }
 
 TEST_CASE("a held key moves the stick to its end, and let go it goes back to the middle") {
@@ -211,7 +343,7 @@ TEST_CASE("a held key rolls the plane or turns its nose up or down") {
         }
     }
     for (const auto& [up, seconds, climb, within] :
-         {std::tuple{true, 0.5, 10.03, 0.1}, {false, 0.5, -8.96, 0.1},
+         {std::tuple{true, 0.5, 10.03, 0.1}, {false, 0.5, -17.16, 0.1},
           {true, 0.1, 0.547, 0.05}}) {  // of the model
         CAPTURE(up, seconds);
         lm::Flight flight = lm::start_flight({}, 0.0);
@@ -336,10 +468,47 @@ TEST_CASE("D held rolls the plane all the way round") {
     CHECK_THAT(flight.at.z, WithinAbs(-36.6, 1.0));
 }
 
+TEST_CASE("the jet flies a loop and a roll") {
+    lm::Flight flight = lm::start_flight({}, 0.0, lm::jet_plane);
+    hold(flight, {.more = true}, 1.0);
+    double turned = 0.0;
+    double top = 0.0;
+    double slowest = flight.speed_m_s;
+    double most_load = 0.0;
+    lm::vec3 way = flight.way;
+    const double loop_s = hold(flight, {.up = true}, 40.0, [&] {
+        turned += angle_between(way, flight.way);
+        way = flight.way;
+        top = std::max(top, flight.at.z);
+        slowest = std::min(slowest, flight.speed_m_s);
+        most_load = std::max(most_load, lm::load_g(flight));
+        return turned >= 2.0 * std::numbers::pi;
+    });
+    // All of the model.
+    CHECK_THAT(loop_s, WithinAbs(14.82, 0.15));
+    CHECK_THAT(top, WithinAbs(1005.4, 3.0));
+    CHECK_THAT(slowest, WithinAbs(195.04, 0.3));
+    CHECK_THAT(most_load, WithinAbs(10.92, 0.05));
+
+    lm::Flight rolling = flying(250.0, 1.0, 0.0, {}, 0.0, lm::jet_plane);
+    double rolled = 0.0;
+    double before = 0.0;
+    const double roll_s = hold(rolling, {.right = true}, 20.0, [&] {
+        const double now = lm::bank_rad(rolling);
+        rolled += std::remainder(now - before, 2.0 * std::numbers::pi);
+        before = now;
+        return rolled >= 2.0 * std::numbers::pi;
+    });
+    CHECK_THAT(roll_s, WithinAbs(2.225, 0.03));
+    CHECK_THAT(rolling.at.z, WithinAbs(-11.7, 1.0));
+}
+
 TEST_CASE("pulled too hard when slow the plane stalls, and flies again when let go") {
     lm::Flight flight = flying(32.0, 0.0);
     hold(flight, {.up = true}, 10.0);
     CHECK(lm::stalled(flight));
+    CHECK(lm::pulled_into_stall(flight, {.up = true}));
+    CHECK_FALSE(lm::pulled_into_stall(flight, {}));
     CHECK_THAT(flight.at.z, WithinAbs(-56.6, 1.0));  // of the model
     hold(flight, {}, 0.4);
     CHECK_FALSE(lm::stalled(flight));  // after 0.26 s of the model
@@ -400,8 +569,24 @@ TEST_CASE("a flight is the same at every frame rate") {
         fly_until(14);
         CHECK(lm::length(flight.at - lm::vec3{0.0, 236.33, 1981.52}) < 0.5);
         fly_until(40);
-        CHECK(lm::length(flight.at - lm::vec3{-258.0, 543.9, 1826.5}) < 12.0);
-        CHECK_THAT(flight.speed_m_s, WithinAbs(76.65, 0.6));
+        CHECK(lm::length(flight.at - lm::vec3{-349.0, 541.2, 1778.5}) < 12.0);
+        CHECK_THAT(flight.speed_m_s, WithinAbs(81.34, 0.6));
+    }
+}
+
+TEST_CASE("a flight in the jet is the same at every frame rate") {
+    // The keys of the flight above, up to 14 s.
+    for (const int frames_per_s : {30, 60, 144}) {
+        CAPTURE(frames_per_s);
+        lm::Flight flight = lm::start_flight({0.0, 0.0, 2000.0}, 0.0, lm::jet_plane);
+        for (int frame = 0; frame < 14 * frames_per_s; ++frame) {
+            const bool first = frame < frames_per_s;
+            REQUIRE_FALSE(lm::fly(flight, {.up = !first, .more = first}, 1.0 / frames_per_s,
+                                  no_ground));
+        }
+        // Of the model.
+        CHECK(lm::length(flight.at - lm::vec3{0.0, 279.53, 2208.47}) < 1.0);
+        CHECK_THAT(flight.speed_m_s, WithinAbs(224.74, 0.3));
     }
 }
 
@@ -449,9 +634,9 @@ TEST_CASE("whatever the keys, load, numbers and axes stay in order") {
         }
     }
     CHECK(finite);
-    CHECK(least > -1.8);  // -1.61 and 4.13 of the model
+    CHECK(least > -4.2);  // -4.01 and 4.21 of the model
     CHECK(most < 4.3);
-    CHECK(least < -1.0);  // the keys did something
+    CHECK(least < -3.0);  // the keys did something
     CHECK(most > 3.0);
     CHECK(furthest < 1e-12);
 }

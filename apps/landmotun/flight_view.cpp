@@ -1,6 +1,7 @@
 #include "flight_view.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <optional>
 
@@ -48,13 +49,14 @@ void place_eye(ViewState& views, const lm::MapData& map, const lm::MapRenderer& 
                           map, renderer);
 }
 
-// Level over a place, at cruising speed.
+// Level over a place, at cruising speed, in the plane that was chosen.
 void take_off(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
               lm::WorldPoint place, double heading_rad) {
     FlightView& flight = views.flight;
     flight.ground_m = ground_shown(views, state.map, map, place);
     flight.plane = lm::start_flight(
-        {place.x, place.y, flight.ground_m.value_or(0.0) + lm::start_over_ground_m}, heading_rad);
+        {place.x, place.y, flight.ground_m.value_or(0.0) + flight.chosen->start_over_ground_m},
+        heading_rad, *flight.chosen);
     flight.paused = false;
     set_phase(state, views, FlightPhase::flying);
     place_eye(views, state.map, map);
@@ -101,6 +103,11 @@ void crash_message(ControlsState& state) {
 bool in_flight(const ViewState& views) {
     return views.flight.phase == FlightPhase::flying ||
            views.flight.phase == FlightPhase::crashed;
+}
+
+bool before_flight(const ViewState& views) {
+    return views.flight.phase == FlightPhase::choosing ||
+           views.flight.phase == FlightPhase::waiting;
 }
 
 void toggle_flight_choice(ControlsState& state, ViewState& views) {
@@ -168,8 +175,7 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
 
 void flight_line(ControlsState& state, ViewState& views) {
     FlightView& flight = views.flight;
-    // Falling over after a steep climb takes the angle past the stall for a moment without S too.
-    const bool let_go = lm::stalled(flight.plane) && flight.keys.up;
+    const bool let_go = lm::pulled_into_stall(flight.plane, flight.keys);
     flight.line = std::format("{}{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
                               flight.paused ? "paused   " : "",
                               let_go ? "stalled: let go of S   " : "",
@@ -196,12 +202,21 @@ void flight_line(ControlsState& state, ViewState& views) {
     }
 }
 
+std::string plane_text(const lm::PlaneKind& kind) {
+    return &kind == &lm::jet_plane ? "the jet" : "the small plane";
+}
+
+std::string speed_text(const lm::PlaneKind& kind) {
+    return std::format("{:.0f} km/h",
+                       10.0 * std::round(km_h_per_m_s * kind.cruise_speed_m_s / 10.0));
+}
+
 void flight_tooltip(const ViewState& views) {
     if (ImGui::GetIO().WantCaptureMouse || !ImGui::IsMousePosValid()) {
         return;
     }
     if (views.flight.phase == FlightPhase::choosing) {
-        ImGui::SetTooltip("click the land to choose where to start");
+        ImGui::SetTooltip("click the land to start in %s", plane_text(*views.flight.chosen).c_str());
     } else if (views.flight.phase == FlightPhase::waiting) {
         ImGui::SetTooltip("waiting for the time step to finish");
     }

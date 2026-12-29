@@ -17,7 +17,7 @@
 //   line, or a river thinner than a pixel covering more than its share; a search that leaves out
 //   the scenic factor or the line; coarse derivatives, since a scenic river's width follows
 //   them; and, as their rivers bend and join, a corner left unrounded or the reach of the
-//   search's skip halved.
+//   search's skip halved; the block of NEARBY read a block off.
 // - "patches and sliding": a value not mixed between levels, the last cell sliding, a patch in
 //   the picture culled.
 // - "finer ground", the levels below 0: the parent's slopes taken as the vertex's own, level

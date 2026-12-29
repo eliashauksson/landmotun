@@ -1431,3 +1431,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Codex wrote the README's passages. `flying.jpg` is retaken.
   - Fixes needed after merge (filled in later):
   - Not checked: a flight by a person with the merged version; another graphics card.
+- S49e (a fighter jet to choose beside the small plane; built in the cloud, finished in both places): approved 2026-12-29. 1036 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `d4db863`; what follows it changes documents only. No simulation code, config key or snapshot format changed.
+  - **Built:** the numbers of a plane as `lm::PlaneKind`, used by both planes; the jet (`models/jet.py`, 2,220 triangles, 900 km/h at the start); two picture cards beside "Fly", and the keys `1` and `2`; three flights of the jet in `--frame-times`. The 3D view searches for rivers only where one is near (NEARBY, `core/view3d.hpp`), with the same picture.
+  - **Decided** (user): `PLAN.md`, decision log, 2026-12-29.
+  - **By eye** (user, 2026-12-29, four rounds): "Yes flying is good now"; the look of both planes "ok for now".
+  - **Measured** (Iris Xe, 1920 x 1200, 95 % of the frames, 4096², in one session): the jet's level flight 39.2 ms before the faster search and 21.5 and 22.2 after it (limit 33), its loops at most 31.1 and 18.7 (limit 42), the small plane's turns 46.5 and 24.7. At 1024² every flight is within its limit too, turning closest (30.1 of 33). `docs/plans/s49e-results/`.
+  - **Reviews:** the `reviewer` and Codex, eleven findings that held up, all fixed, among them checks that didn't see which plane is drawn and two keys lost in one slow frame. `/code-review medium` found that 12 g stalled the jet within 2 s, hence its limit; on the faster search it found nothing, and neither Codex nor the `reviewer` has seen that part.
+  - **Written:** Codex wrote the README's section and the help texts.
+  - Fixes needed after merge (filled in later):
+  - Not checked: a flight by a person with the merged version or over a 4096² world; another graphics card.

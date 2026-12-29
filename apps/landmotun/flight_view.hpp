@@ -1,7 +1,9 @@
 // Flying over the land in 3D. "Fly" (view_group.hpp) or F, then a click on the ground, starts a
-// flight 300 m above that place; A, D, W, S, Q and E steer, the up and down arrows set the motor,
-// and Esc ends it. The mouse does nothing. How the plane flies and the numbers that decide how it
-// feels are in core/flight.hpp, its shape in models/plane.py. A flight runs in the mode
+// flight above that place, in the small plane or the jet: the cards beside "Fly" (plane_choice.hpp)
+// and the keys 1 and 2 choose until it begins. A, D, W, S, Q and E steer, the up and down arrows
+// set the motor, and Esc ends it. The mouse does nothing. How a plane flies and the numbers that
+// decide how it feels are in core/flight.hpp, the planes' shapes in models/plane.py and
+// models/jet.py. A flight runs in the mode
 // ViewMode::terrain_3d with a camera of its own; the orbit camera waits.
 //
 // The start waits for the step in progress and its picture, and the run stays paused in flight,
@@ -31,6 +33,7 @@ enum class FlightPhase {
 
 struct FlightView {
     FlightPhase phase = FlightPhase::off;
+    const lm::PlaneKind* chosen = &lm::small_plane;  // what the next flight is flown in
     lm::WorldPoint start;
     double start_heading_rad = 0.0;
     lm::Flight plane;
@@ -48,6 +51,9 @@ struct FlightView {
 
 // Flying, or in the message after a crash.
 bool in_flight(const ViewState& views);
+
+// A start is chosen or waited for: the time to choose the plane.
+bool before_flight(const ViewState& views);
 
 // "Fly" and F: a start is to be chosen, or no longer.
 void toggle_flight_choice(ControlsState& state, ViewState& views);
@@ -72,6 +78,10 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
 // What is drawn over the picture in flight, in place of the controls: the line at the bottom,
 // recorded as "bar", and after a crash the message, recorded as "crash".
 void flight_line(ControlsState& state, ViewState& views);
+
+// How the plane is called in a sentence, and how fast a flight in it starts, to 10 km/h.
+std::string plane_text(const lm::PlaneKind& kind);
+std::string speed_text(const lm::PlaneKind& kind);
 
 // At the mouse, while a start is chosen or waited for.
 void flight_tooltip(const ViewState& views);

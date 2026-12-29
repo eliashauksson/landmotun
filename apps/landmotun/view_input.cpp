@@ -137,7 +137,14 @@ void handle_orbit_input(ViewState& views, ControlsState& state, const lm::MapRen
     }
 }
 
-void handle_typed(ControlsState& state, const std::string& typed) {
+void handle_typed(ControlsState& state, ViewState& views, const std::string& typed) {
+    for (const char character : typed) {
+        if (before_flight(views) && character == '1') {
+            views.flight.chosen = &lm::small_plane;
+        } else if (before_flight(views) && character == '2') {
+            views.flight.chosen = &lm::jet_plane;
+        }
+    }
     if (state.run.status.busy) {
         return;
     }
@@ -146,7 +153,7 @@ void handle_typed(ControlsState& state, const std::string& typed) {
             set_pace(state, lm::faster_pace(state.run.pace_yr_per_s));
         } else if (character == '-') {
             set_pace(state, lm::slower_pace(state.run.pace_yr_per_s));
-        } else {
+        } else if (character == '.') {
             step_action(state);
         }
     }
@@ -230,7 +237,8 @@ void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key) {
         return;
     }
     const char character = typed_character(key);
-    if (character == '+' || character == '-' || character == '.') {
+    if (character == '+' || character == '-' || character == '.' || character == '1' ||
+        character == '2') {
         typed += character;
     }
 }
@@ -273,7 +281,11 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
         state.hidden = !state.hidden;
         give_up_start(state, views);
     }
-    handle_typed(state, typed);
+    // Before what was typed: a 1 or 2 of the same frame chooses the plane.
+    if (!state.hidden && pressed_outside_text(ImGuiKey_F)) {
+        toggle_flight_choice(state, views);
+    }
+    handle_typed(state, views, typed);
     if (pressed_outside_text(ImGuiKey_V)) {
         switch_view(views,
                     views.mode == ViewMode::map_2d ? ViewMode::terrain_3d : ViewMode::map_2d,
@@ -284,9 +296,6 @@ void handle_keys(ControlsState& state, ViewState& views, const lm::MapRenderer& 
     }
     if (pressed_outside_text(ImGuiKey_Home)) {
         whole_map(views, state.map, map, viewport);
-    }
-    if (!state.hidden && pressed_outside_text(ImGuiKey_F)) {
-        toggle_flight_choice(state, views);
     }
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false)) {
         state.show_numbers = !state.show_numbers;
