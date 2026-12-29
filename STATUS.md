@@ -14,7 +14,7 @@ In this order, each on its branch:
 
 1. **S49d,** better flight mechanics (`step/s49d-flight-mechanics`): built in the cloud, waits for the user's look with `tools/try.sh s49d`, then "finish S49d" on the laptop. It is also the first trial of a step that goes from the cloud to the laptop.
 2. **S64,** the values set again, sinking ground and a moving sea on by default (`step/s64-values`): built, waits for the user's look with `tools/try.sh s64`, then "finish S64".
-3. **S64a,** hollows inland that sink for ever (`step/s64a-hollows`): the plan is approved, not built yet.
+3. **S64a,** hollows inland that sink for ever (`step/s64a-hollows`): the plan is approved. It is built once S64 is merged.
 4. **S65,** the review that ends M4f (`step/s65-m4f-review`): a draft, to be brought up to date and approved once the three are merged.
 
 Their plans were written before 2026-12-29 and name the `executor`, a fresh reader, `checks.md` and, as reviews, `/code-review`. What the skill `step` says now takes the place of that; what a plan says about the program stays.
