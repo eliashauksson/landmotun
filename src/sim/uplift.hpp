@@ -1,11 +1,12 @@
 #pragma once
 
-// The uplift map (M4, S31; sinking S61): how much of the forcing's rate each cell
+// The uplift map (M4, S31; sinking S61, hollows S64a): how much of the forcing's rate each cell
 // rises at, or sinks at where it is below 0.
 //
 // UPLIFT MAP. A field of factors in [-1, 1], made once by world_on_ground from
 // the starting ground, then world state (sim/world.hpp). With sinking_share of
-// [uplift] above 0 it is THE BROAD PATTERN below, and the fades are not looked at.
+// [uplift] above 0 it is THE BROAD PATTERN below with THE HOLLOWS after it, and the
+// fades are not looked at.
 // With sinking_share 0 it is THE FADE, never below 0, and the pattern's keys are not
 // looked at.
 //
@@ -44,11 +45,19 @@
 //           = sinking_share * max(s / full_sinking_depth_m, -1.0)   if s < 0
 // The sum of the two neighbours before the weight makes a mirrored map give the
 // mirrored bits, the mean of the two orders makes a transposed one give the transposed
-// bits. The pattern does not ask what is sea, nor which edges are outlets: a hollow
-// inland whose surroundings lie below 0 m sinks too. `used` bounds the time: a
+// bits. The pattern does not ask what is sea; THE HOLLOWS do. `used` bounds the time: a
 // smoothing as long as the longer side already leaves less than 1 % of the longest
 // wave that a mirrored map holds (exp(-pi^2 / 2)).
-// tools/python/check_uplift_map.py is the second version.
+// tools/python/check_uplift_map.py is the second version, of THE HOLLOWS too.
+//
+// THE HOLLOWS (S64a), after THE BROAD PATTERN. A hollow is a cell of the starting ground
+// at or below 0 m that is not sea (SEA, sim/depressions.hpp, with the sea at 0 m):
+//   factor = max(factor, 0.0)   on a hollow; every other cell keeps its factor
+// So a hollow inland does not sink, and rivers fill it for good. One whose surroundings
+// are high rises, as THE BROAD PATTERN says. Only the start counts: ground that starts as
+// sea goes on sinking where a falling sea cuts it off, and so does inland ground that
+// starts above 0 m, also beside a hollow. So the factor can jump at a hollow's shore, by up
+// to sinking_share.
 //
 // RISE. What cell k moves up by in a step of rise_m = rate * dt (metres), by
 // CellRise below, the one place that says it. Below 0 the cell sinks.
@@ -87,7 +96,8 @@ Field2D<double> smoothed_ground(const Field2D<double>& ground, double smoothing_
 // (sim/depressions.hpp), except with every edge closed: then there is no sea and the
 // ground is not checked. With a share above 0, also for a smoothing that is negative
 // or not finite, a full height or depth that is not finite and above 0, and ground
-// that is not finite; the boundary is not looked at.
+// that is not finite, and for ground too large to flood (sim/depressions.hpp). With every
+// edge closed there is no sea, so all ground at or below 0 m is a hollow.
 Field2D<double> make_uplift_factor(const Field2D<double>& ground, const BoundaryConfig& boundary,
                                    const UpliftConfig& uplift);
 

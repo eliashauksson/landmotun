@@ -247,6 +247,17 @@ Field2D<double> broad_pattern(const Field2D<double>& ground, const UpliftConfig&
     return factor;
 }
 
+// THE HOLLOWS: ground that starts at or below the sea's level but is not sea doesn't sink.
+void hold_hollows(Field2D<double>& factor, const Field2D<double>& ground,
+                  const Field2D<std::uint8_t>& sea) {
+    const auto f = factor.values();
+    for (std::size_t k = 0; k < f.size(); ++k) {
+        if (ground.values()[k] <= sea_level_m && sea.values()[k] == 0) {
+            f[k] = std::max(f[k], 0.0);
+        }
+    }
+}
+
 }  // namespace
 
 Field2D<double> smoothed_ground(const Field2D<double>& ground, double smoothing_m) {
@@ -274,7 +285,9 @@ Field2D<double> make_uplift_factor(const Field2D<double>& ground, const Boundary
         throw std::invalid_argument("uplift: the sinking share must be 0 to 1");
     }
     if (uplift.sinks()) {
-        return broad_pattern(ground, uplift);
+        Field2D<double> factor = broad_pattern(ground, uplift);
+        hold_hollows(factor, ground, sea_of(ground, boundary));
+        return factor;
     }
     if (!(std::isfinite(uplift.fade_inland_m) && uplift.fade_inland_m >= 0.0 &&
           std::isfinite(uplift.fade_offshore_m) && uplift.fade_offshore_m >= 0.0 &&

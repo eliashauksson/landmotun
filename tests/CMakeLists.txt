@@ -255,7 +255,8 @@ function(add_check_run name config start start_fixture)
         FIXTURES_REQUIRED ${start_fixture} FIXTURES_SETUP "lm_py_${name}")
 endfunction()
 # Ground that sinks (S61): THE BROAD PATTERN (sim/uplift.hpp) of check-64, of a map that is not
-# square, and with a smoothing longer than the map, against its second version. Then a step
+# square, and with a smoothing longer than the map, against its second version, the first with
+# hollows inland that would sink but for THE HOLLOWS. Then a step
 # from the first, whose map lets dry outlet cells sink, and one after 20 kyr; and one on
 # ground where a lake spills onto such a cell, which check-64 has not.
 write_check_variant(sinking_share 0.5 sinking_config)
@@ -270,12 +271,12 @@ function(add_uplift_map_check name config snapshot fixture)
     set(test "python: check_uplift_map.py on ${name}")
     add_test(NAME "${test}"
         COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_uplift_map.py"
-            "${snapshot}")
+            ${ARGN} "${snapshot}")
     set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED ${fixture})
 endfunction()
 set(sinking_before "${lm_py_tmp}/before-sinking.lmsnap")
 add_uplift_map_check("sinking ground" "${sinking_config}" "${sinking_before}"
-    lm_py_before_sinking)
+    lm_py_before_sinking --expect-hollow)
 add_uplift_map_check("sinking ground, ny = 40" "${sinking_oblong_config}"
     "${lm_py_tmp}/before-sinking-oblong.lmsnap" lm_py_before_sinking_oblong)
 add_uplift_map_check("sinking ground, a long smoothing" "${sinking_smooth_config}"
@@ -462,16 +463,26 @@ foreach(kyr 10 20)
         "lm_py_sea_${kyr}" --expect-moved-sea --expect-lake-river --expect-delta
         --expect-delta-land)
 endforeach()
-# Marshes (S63a) after 20 kyr with deposition: a step whose sea lets go so little that their
-# mud runs short, some of them in lakes; one with THE LOAD; and one with it from a run whose sea
+# Marshes (S63a) after 20 kyr with deposition: two steps whose sea lets go so little that their
+# mud runs short, on starts of their own, one with marshes up to the top and one with some in
+# lakes (check-64's lie in no lake); one with THE LOAD; and one with it from a run whose sea
 # moved, on low ground below 0 m.
 write_check_variant(kept_share 0.5 marsh_deposit_config "${sinking_deposit_config}")
-write_check_variant(kept_share 0.999 marsh_short_config "${sinking_deposit_config}")
 write_check_variant(channel_area_m2 ${channel_area} marsh_load_config "${marsh_deposit_config}")
 add_check_run(marshes "${marsh_deposit_config}" "${sinking_before}" lm_py_before_sinking)
-add_step_check_from("marshes short of mud" "${marsh_short_config}"
-    "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-marsh-short --expect-marsh-lake
-    --expect-marsh-top)
+function(add_short_marsh_check name seed kept_share)
+    write_check_variant(seed ${seed} seed_config "${marsh_deposit_config}")
+    write_check_variant(kept_share ${kept_share} short_config "${seed_config}")
+    set(start "${lm_py_tmp}/marshes-seed-${seed}.lmsnap")
+    set(test "python: a run of check-64 with marshes, seed ${seed}")
+    add_test(NAME "${test}"
+        COMMAND lmcli run "${seed_config}" --years 20000 --save "${start}")
+    set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP "lm_py_marshes_seed_${seed}")
+    add_step_check_from("${name}" "${short_config}" "${start}" "lm_py_marshes_seed_${seed}"
+        --expect-marsh-short ${ARGN})
+endfunction()
+add_short_marsh_check("marshes short of mud" 17 0.999 --expect-marsh-top)
+add_short_marsh_check("marshes short of mud in lakes" 12 0.9999 --expect-marsh-lake)
 add_step_check_from("marshes, river cells" "${marsh_load_config}"
     "${lm_py_tmp}/marshes.lmsnap" lm_py_marshes --expect-load --expect-marsh-top)
 write_check_variant(fall_m 120.0 marsh_sea_config "${marsh_deposit_config}")

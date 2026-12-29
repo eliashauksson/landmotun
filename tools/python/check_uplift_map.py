@@ -1,18 +1,19 @@
 """Check the uplift map of a world whose ground sinks against a second version.
 
-Usage: tools/.venv/bin/python tools/python/check_uplift_map.py SNAPSHOT
+Usage: tools/.venv/bin/python tools/python/check_uplift_map.py [--expect-hollow] SNAPSHOT
 
 SNAPSHOT is a world at time 0, from `lmcli route <config> --save SNAPSHOT` with [uplift]
 sinking_share above 0. This works its uplift map out again from its ground and the config
 text it holds, and compares the two bit for bit. Prints OK and exits with 0 if they are the
 same, else prints the first differences and exits with 1. It also fails where the check
-would show nothing: with a share of 0, at a later time, or if no value lies below 0.
+would show nothing: with a share of 0, at a later time, or if no value lies below 0, and
+with --expect-hollow if no hollow inland was kept from sinking.
 
-This is a second implementation of THE BROAD PATTERN, written from the header comment of
+This is a second implementation of THE BROAD PATTERN and THE HOLLOWS, written from the header comment of
 src/sim/uplift.hpp, not translated from the C++. It works on whole arrays, one distance d
 at a time, where the C++ takes row by row and blocks of columns. The weights come from
 math.exp, which calls the C library's exp as the C++ does; numpy's can differ in the last
-bit. THE FADE, the map of a world where nothing sinks, has no second version.
+bit. The sea is that of check_routing.py. THE FADE, the map of a world where nothing sinks, has no second version.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-from check_routing import compare
+from check_routing import compare, find_sea, neighbour_lists, outlet_cells
 from lmio import read_snapshot
 
 
@@ -69,11 +70,21 @@ def broad_pattern(z: np.ndarray, dx: float, uplift: dict[str, float]) -> np.ndar
     return np.where(s >= 0.0, rising, sinking)
 
 
+def hollow_cells(z: np.ndarray, boundary: dict[str, str]) -> np.ndarray:
+    """Where the ground lies at or below 0 m and no sea reaches it."""
+    ny, nx = z.shape
+    sea = find_sea(z.reshape(-1).tolist(), outlet_cells(nx, ny, boundary), neighbour_lists(nx, ny), 0.0)
+    return (z <= 0.0) & ~np.array(sea).reshape(ny, nx)
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
+    expect_hollow = sys.argv[1:2] == ["--expect-hollow"]
+    files = sys.argv[2:] if expect_hollow else sys.argv[1:]
+    if len(files) != 1:
         raise SystemExit(__doc__)
-    snapshot = read_snapshot(Path(sys.argv[1]))
-    uplift = {key: float(v) for key, v in tomllib.loads(snapshot.config_text)["uplift"].items()}
+    snapshot = read_snapshot(Path(files[0]))
+    config = tomllib.loads(snapshot.config_text)
+    uplift = {key: float(v) for key, v in config["uplift"].items()}
     if not uplift["sinking_share"] > 0.0:
         print("FAIL: the config's sinking_share is 0, so its map is not THE BROAD PATTERN")
         return 1
@@ -81,16 +92,22 @@ def main() -> int:
         print("FAIL: the world is not at time 0, so its starting ground is not known")
         return 1
     ground = snapshot.fields["bedrock"] + snapshot.fields["sediment"]
-    mine = broad_pattern(ground, snapshot.dx_m, uplift)
+    pattern = broad_pattern(ground, snapshot.dx_m, uplift)
+    held = hollow_cells(ground, config["boundary"]) & (pattern < 0.0)
+    mine = np.where(held, 0.0, pattern)
     theirs = snapshot.fields["uplift_factor"]
     print(f"grid {snapshot.nx} x {snapshot.ny}, dx {snapshot.dx_m!r} m, {uplift}")
     print(f"  cells that sink {int((mine < 0.0).sum())} of {mine.size}, "
           f"map from {float(mine.min())!r} to {float(mine.max())!r}")  # fmt: skip
+    print(f"  hollow cells held {int(held.sum())}")
     if compare("uplift_factor", mine.reshape(-1).tolist(), theirs, snapshot.nx):
         print("FAIL: the uplift map differs")
         return 1
     if not (mine < 0.0).any():
         print("FAIL: the map matches, but no value lies below 0, so that was not checked")
+        return 1
+    if expect_hollow and not held.any():
+        print("FAIL: the map matches, but no hollow was held, so that was not checked")
         return 1
     print("OK: the uplift map matches bit for bit")
     return 0
