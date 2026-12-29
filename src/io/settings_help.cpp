@@ -493,17 +493,17 @@ constexpr std::array table = {
                 "fastest sinking",
                 "How fast the deepest ground sinks as a percentage of \"Uplift\". At 0% "
                 "nothing sinks. Set this only on the New map page.",
-                "Above 0%, low ground sinks and high ground rises. The map uses the "
-                "starting ground in place of \"full uplift inland\" and \"no uplift at "
-                "sea\". At 50% with \"Uplift\" at 1 mm a year, the deepest ground sinks "
-                "0.5 mm a year."},
+                "Above 0%, low ground sinks and high ground rises. Some inland hollows don't "
+                "sink: see \"smooth ground over\". The map uses the starting ground in place "
+                "of \"full uplift inland\" and \"no uplift at sea\". At 50% with \"Uplift\" "
+                "at 1 mm a year, the deepest ground sinks 0.5 mm a year."},
     SettingHelp{"uplift", "smoothing_m", "m", non_negative, new_map, "smooth ground over",
                 "How wide an area to look at when deciding where ground rises or sinks. "
                 "Used on new maps when \"fastest sinking\" is above 0%.",
                 "The map smooths the starting ground over roughly this distance. Where the "
-                "smoothed ground lies below sea level, it sinks. This includes inland "
-                "hollows with low ground around them. The pattern stays fixed as the world "
-                "changes."},
+                "smoothed ground lies below sea level, it sinks. Inland hollows that start at "
+                "or below sea level don't sink, so rivers can fill them. The pattern stays "
+                "fixed as the world changes."},
     SettingHelp{"uplift", "full_rise_height_m", "m", positive, new_map, "full uplift from",
                 "Smoothed ground this high above sea level or higher rises at the full "
                 "rate. Used on new maps when \"fastest sinking\" is above 0%.",

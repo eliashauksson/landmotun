@@ -1413,3 +1413,21 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Codex wrote the help texts, the study and the README's passages. Ten of the README's pictures are retaken.
   - Fixes needed after merge (filled in later):
   - Not checked: the app's memory and pictures a second at 4096² with the new default; steps there later than 60 kyr.
+- S64a (hollows inland don't sink; built and first reviewed in the cloud, finished on the laptop): approved 2026-12-29. 1018 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `fd05c2c`; what follows it changes documents only. No config key, file format or pinned result changed.
+  - **Built:** THE HOLLOWS (`sim/uplift.hpp`): ground that starts at or below 0 m, but isn't sea, gets an uplift factor of at least 0. It acts when a map is made, so saved worlds go on as before. `check_uplift_map.py` has the second version.
+  - **Decided** (user): `PLAN.md`, decision log, 2026-12-29.
+  - **By eye** (user, 2026-12-29, from a before and after picture of seed 6): "yes the filled plain look alright".
+  - **Figures:** seed 6 (102.4 km) has 24 km² of lake left in its hollows at 497 kyr, 384 before. M4f's check is met on seeds 1 to 3 with `study_sea.py`: part 1 31.4, 53.7 and 49.0 %, part 2 3.6, 4.9 and 4.5 %, part 3 3.1 %, part 4 16.7, 21.1 and 16.2 %. Seed 6 still misses parts 2 to 4. A new map at 4096² takes 2.95 s (2.79 before) on 51.2 km and 2.35 s (2.19) on 10 km.
+  - **Reviews:** the `reviewer`, no fault in the program, two test gaps and some inexact statements, all fixed; Codex, 7 findings, 5 fixed (two missing test cases, the memory of `check_uplift_map.py`, a help text, a comment), 2 on S64's code in `docs/open-questions.md`. The fixes were tested, not reviewed again. Thirteen rules were broken on purpose, all caught.
+  - **Written:** Claude wrote the help texts and the README's passages, as Codex was near its limit.
+  - Fixes needed after merge (filled in later):
+  - Not checked: a look in 3D is not known to have happened; `check_uplift_map.py` at 4096²; why seeds 11, 36 and 52 keep some 10 km² of lakes that weren't there before.
+- S49f (3D models made by Blender scripts, a new small plane; built in the cloud, finished in both places): approved 2026-12-29. 1023 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `e6f3e93`; what follows it changes documents only. No simulation code, config key or snapshot format changed.
+  - **Built:** `models/` with `tools/model.sh` and the skill `model`; the model file (`io/model_file.hpp`) and its drawing (`render/model_view.hpp`), lit and hazed as the land and compared with C++ by `--check-shading`; a plane of 2,952 triangles (158 before) with a propeller that turns; the eye 30 m behind it; smooth edges for the plane alone (`lm::SmoothEdges`).
+  - **Decided** (user): `PLAN.md`, decision log, 2026-12-29.
+  - **By eye** (user, 2026-12-29): "I like the camera"; the planes' look "ok for now". Both from the version with smooth edges everywhere; the merge was approved from a picture of the last one.
+  - **Measured** (Iris Xe, 1920 x 1200, 95 % of the frames, at 1024² and 4096²): turning 33 and 34 ms, the slowest level flight (limit 33, missed at 4096² by 0.9 and 1.5 ms in two runs), the loop 32 and 36, the roll 30 and 42 (limit 42). With four samples everywhere turning took 69 and 77 ms. `docs/plans/s49f-results/`.
+  - **Reviews:** the `reviewer`, 8 findings, and Codex, 10, all true. 16 fixed, among them a propeller that seemed to run backwards at 30 pictures a second, blades set for thrust backwards, legs that ended short of the body, and tests that missed a part turned inside out or missing. Left: one angle for all turning parts, and no check that the drawn propeller turns (`docs/open-questions.md`). The fixes were tested, not reviewed again.
+  - **Written:** Codex wrote the README's passages. `flying.jpg` is retaken.
+  - Fixes needed after merge (filled in later):
+  - Not checked: a flight by a person with the merged version; another graphics card.
