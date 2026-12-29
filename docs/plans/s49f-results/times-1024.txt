@@ -1,0 +1,95 @@
+landmotun 0.1.0 (git m4e-223-gb4287f23263a)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     1024 x 1024 cells of 50 m
+picture: 1920 x 1200 pixels, 4 samples each
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+camera                   distance km      look  detail median ms slowest ms tiles ms  patches  needed  cached  frames  seconds
+                                                                                                tiles   tiles        to settle
+whole map                      94.62  accurate     off      9.15      13.23     0.03       64       0       0       1     0.07
+whole map                      94.62  accurate      on      9.09      14.01     0.05       64       0       0       1     0.04
+whole map                      94.62    scenic     off     17.65      22.61     0.04       64       0       0       1     0.02
+whole map                      94.62    scenic      on     17.64      23.97     0.05       64       0       0       1     0.05
+halfway                        3.076  accurate     off      4.84       6.82     0.06       53       0       0       1     0.02
+halfway                        3.076  accurate      on     26.99      39.04     1.68      723     994    1502      21     0.71
+halfway                        3.076    scenic     off      6.34       8.91     0.06       53       0       0       1     0.02
+halfway                        3.076    scenic      on     33.57      46.96     1.66      723     994    1502      21     0.85
+2 cells, from above              0.1  accurate     off      2.44       2.81     0.02        4       0       0       1     0.01
+2 cells, from above              0.1  accurate      on      7.33      12.21     1.25       24      80      91       2     0.07
+2 cells, from above              0.1    scenic     off      2.42       4.03     0.01        4       0       0       1     0.00
+2 cells, from above              0.1    scenic      on      7.95      10.99     2.36       24      80      91       2     0.09
+2 cells, low                     0.1  accurate     off      4.15       4.89     0.10      201       0       0       1     0.01
+2 cells, low                     0.1  accurate      on     17.97      19.94     2.68     1792    2206    2567      46     1.18
+2 cells, low                     0.1    scenic     off      3.36       4.53     0.10      201       0       0       1     0.01
+2 cells, low                     0.1    scenic      on     21.43      27.39     2.59     1792    2206    2567      46     1.21
+2 cells, low, diagonal           0.1  accurate     off      6.02       7.32     0.20      447       0       0       1     0.02
+2 cells, low, diagonal           0.1  accurate      on     19.03      22.06     2.80     2043    2197    2539      46     1.34
+2 cells, low, diagonal           0.1    scenic     off      8.51      10.86     0.19      447       0       0       1     0.02
+2 cells, low, diagonal           0.1    scenic      on     25.12      30.17     2.79     2043    2197    2539      46     1.47
+closest, from above             0.05  accurate     off      2.41       3.41     0.02        4       0       0       1     0.02
+closest, from above             0.05  accurate      on      7.77      10.52     2.22        8      47      49       1     0.05
+closest, from above             0.05    scenic     off      3.83       4.78     0.02        4       0       0       1     0.00
+closest, from above             0.05    scenic      on      7.99      11.15     2.24        8      47      49       1     0.05
+closest, low                    0.05  accurate     off      4.91       5.84     0.10      199       0       0       1     0.01
+closest, low                    0.05  accurate      on     16.22      18.49     2.58     1787    2202    2559      46     1.18
+closest, low                    0.05    scenic     off      4.75       6.89     0.07      199       0       0       1     0.02
+closest, low                    0.05    scenic      on     19.63      24.01     1.78     1787    2202    2559      46     1.30
+closest, low, diagonal          0.05  accurate     off      5.94       7.71     0.17      445       0       0       1     0.02
+closest, low, diagonal          0.05  accurate      on     18.08      21.36     2.23     2055    2211    2551      47     1.11
+closest, low, diagonal          0.05    scenic     off      8.81      11.61     0.16      445       0       0       1     0.03
+closest, low, diagonal          0.05    scenic      on     23.98      28.25     2.07     2055    2211    2551      47     1.41
+
+closest low camera, 16 tiles a frame
+tile work of a frame that makes 16 tiles: median 4.42 ms, slowest 9.42 ms (138 frames); settled after 138 frames
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames
+turn, 0.5 deg             14.8        0.00         0.00         0.00            0       0 of  90
+turn, 1 deg               16.0       25.09        48.89         1.44            3      81 of  90
+turn, 2 deg               16.0       60.90        74.56         2.32            4      87 of  90
+turn, 4 deg               16.0       71.14        86.09         2.93            6      88 of  90
+zoom                      16.0       46.10        60.98         1.72            3      92 of  92
+wheel from 2000 m to 50 m, 39 notches: at most 22 frames to settle after a notch (at 1818 m)
+
+closest low camera, 32 tiles a frame
+tile work of a frame that makes 32 tiles: median 9.14 ms, slowest 14.11 ms (69 frames); settled after 69 frames
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames
+turn, 0.5 deg             14.5        0.00         0.00         0.00            0       0 of  90
+turn, 1 deg               29.2        0.00         0.00         0.00            0       0 of  90
+turn, 2 deg               32.0       36.65        49.89         1.50            3      84 of  90
+turn, 4 deg               32.0       66.54        76.39         2.33            5      88 of  90
+zoom                      29.2       27.39        49.39         1.39            3      79 of  92
+wheel from 2000 m to 50 m, 39 notches: at most 11 frames to settle after a notch (at 1818 m)
+
+closest low camera, 48 tiles a frame
+tile work of a frame that makes 48 tiles: median 10.89 ms, slowest 16.76 ms (46 frames); settled after 46 frames
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames
+turn, 0.5 deg             14.5        0.00         0.00         0.00            0       0 of  90
+turn, 1 deg               29.2        0.00         0.00         0.00            0       0 of  90
+turn, 2 deg               48.0       11.67        22.74         1.00            2      72 of  90
+turn, 4 deg               48.0       54.87        64.03         1.94            4      88 of  90
+zoom                      36.8       17.62        43.38         1.24            3      62 of  92
+wheel from 2000 m to 50 m, 39 notches: at most 8 frames to settle after a notch (at 1818 m)
+
+in flight, 48 tiles a frame, frames of 1/30 s
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames  median ms    95 % ms slowest ms
+61 m/s straight            5.7        0.00         0.00         0.00            0       0 of 300      39.59      44.18      47.24
+61 m/s turning            21.4        0.00         0.00         0.00            0       0 of 300      53.16      69.28     106.99
+61 m/s swinging            5.1        0.00         0.00         0.00            0       0 of 300      13.68      44.37      74.65
+120 m/s straight          11.1        0.00         0.00         0.00            0       0 of 300      41.73      46.88      59.85
+loop                      16.1        0.00         0.00         0.00            0       0 of 420      31.47      54.47      76.49
+roll, pull                15.6        0.00         0.00         0.00            0       0 of 420      39.21      60.94      70.91
+
+a run, until 12 pictures or 60 s
+camera         detail    steps pictures detail ms   tiles upload ms   mean ms   slowest median ms  peak GiB
+                           a s      a s             a picture, mean   a picture's frame    others    so far
+whole map         off     4.39     4.39       0.0       0      18.1      31.2      45.9     10.10      0.68
+closest, low      off     4.43     4.43       0.0       0      17.5      29.0      30.9      9.74      0.73
+whole map          on     4.33     4.33       1.4       0      18.4      31.5      41.5     10.10      0.75
+closest, low       on     2.71     1.41     247.4    2558     112.1     154.7     169.0     21.14      0.92
+exit 0 for 1024, 11:21:14

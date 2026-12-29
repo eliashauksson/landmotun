@@ -467,6 +467,7 @@ private:
     lm::Flight kept_flight_;
     std::size_t most_ahead_ = 0;  // tiles needed by the view ahead, of check_fly_tilt
     double air_s_ = 0.0;          // flown since it was set
+    double kept_propeller_rad_ = 0.0;
     std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;

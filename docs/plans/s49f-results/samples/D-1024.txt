@@ -1,0 +1,24 @@
+case D: 4 samples, shaders old, centroid lines 0, 11:41:02
+landmotun 0.1.0 (git m4e-260-ga13cb73bc660-dirty)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     1024 x 1024 cells of 50 m
+picture: 1920 x 1200 pixels, 4 samples each
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+
+in flight, 48 tiles a frame, frames of 1/30 s
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames  median ms    95 % ms slowest ms
+61 m/s straight            5.7        0.00         0.00         0.00            0       0 of 300      33.33      40.71      44.31
+61 m/s turning            21.4        0.00         0.00         0.00            0       0 of 300      43.95      53.53      59.43
+61 m/s swinging            5.1        0.00         0.00         0.00            0       0 of 300      12.93      36.48      40.74
+120 m/s straight          11.1        0.00         0.00         0.00            0       0 of 300      35.97      43.30      53.36
+loop                      16.1        0.00         0.00         0.00            0       0 of 420      32.48      59.44      76.06
+roll, pull                15.6        0.00         0.00         0.00            0       0 of 420      40.85      62.87      84.47
+exit 0, 11:42:23

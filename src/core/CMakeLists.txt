@@ -9,12 +9,12 @@ add_library(lm_core STATIC
     ledger.hpp
     math.cpp
     math.hpp
+    model.cpp
+    model.hpp
     number_text.cpp
     number_text.hpp
     parallel.cpp
     parallel.hpp
-    plane_shape.cpp
-    plane_shape.hpp
     river_shape.cpp
     river_shape.hpp
     rng.hpp

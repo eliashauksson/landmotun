@@ -1209,6 +1209,10 @@ Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanic
 - **Tests:** steady flight and turns against values worked out by hand or by a second version in Python; the energy without motor and drag; a full loop and a full roll end in the attitude they began with; the same flight at 30 and 144 frames a second.
 - **Done when:** the tests pass, a full loop and a roll can be flown by keys, the frame times keep to the limits above, and the user has flown and accepts how it feels.
 
+### S49f: 3D models as Blender scripts, and a new plane
+
+Added 2026-12-29 at the user's request, built and merged that day. Goal: a lasting way to make good 3D models, for the plane now and for rocks, trees and houses later. Plan and results: `docs/plans/s49f-plan.md`; how to make a model: the skill `model`.
+
 ### S50: Study and model card
 - **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.
 - **Done when:** the tables are written down.

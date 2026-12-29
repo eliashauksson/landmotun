@@ -1,0 +1,138 @@
+landmotun 0.1.0 (git m4e-266-g049b18b69dd1)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+smoke: ok  generate                                       128 x 128 cells
+smoke: ok  play                                           4 steps shown
+smoke: ok  pause                                          stopped at step 9
+smoke: ok  step                                           step 10, 10000 yr
+smoke: ok  save                                           world.lmsnap at 10000 yr
+smoke: ok  load                                           equal to what was saved, at 10000 yr
+smoke: ok  a file from the dialog is loaded               loaded, and its path stayed in the field
+smoke: ok  export                                         7 files in /home/eliash/Documents/landmotun/.claude/worktrees/s49f-finish/out/smoke/export/exported
+smoke: ok  clicking a folder in the path list             took the folder, and typing went on after it
+smoke: ok  Tab completes the snapshot path                completed to world.lmsnap
+smoke: ok  uplift overlay draws                           map from -0.5 to 1, drawn for one frame
+smoke: ok  sediment overlay draws                         up to 111.34 m of sediment, drawn for one frame
+smoke: ok  rock hardness overlay draws                    5796 of 16384 cells on hard rock, drawn for one frame
+smoke: ok  the help's search                              by config key, name, text, topic, group and key; nothing for "zzz"
+smoke: ok  the help's topics                              Looking opened, stayed open and closed; so did the keys
+smoke: ok  the bar's buttons play and pause               played to step 9
+smoke: ok  Space plays and pauses                         paused, played and paused
+smoke: ok  one step                                       one by the key, one by the button
+smoke: ok  the pace changes one place at a time           + as Shift and key "1", - as key "/"
+smoke: ok  the pace holds the run                         6, then 6 steps in 3 s at 2 a second
+smoke: ok  a step size chosen while playing               4 steps of 2,000 yr in 4 s
+smoke: ok  a step size typed in                           1234.567890123 yr kept, then 2,500 yr taken
+smoke: ok  a step size that is refused                    "a step must be longer than 0 yr"
+smoke: ok  a message goes                                 the good news, after 5 s
+landmotun: Step failed: advance: erosion in one step would overflow (k, the step and the drainage area are too large)
+smoke: ok  a problem stays                                in front until closed
+landmotun: Smoke failed: this problem is part of the check
+smoke: ok  Esc closes one thing at a time                 the list, the message, the help
+landmotun: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  an open list lies over the message             an entry over the message took its click
+smoke: ok  one panel at a time                            three panels, closed by their button, their x and Esc
+smoke: ok  a process changed beside a wrong value         cut rock 2e-5 from step 55 or before
+smoke: ok  a process value that is refused                "9" must be 0.5 to 4
+smoke: ok  reset                                          one value, then all, also in the run
+smoke: ok  uplift and rain while playing                  uplift 2 mm/yr, rain 3 m/yr
+smoke: ok  a click on a slider's stop                     rain 0.5 m/yr by a click where 0.6 stood
+smoke: ok  a slider counts when let go                    soil creep from 0.4 to 2.8
+smoke: ok  what was typed is not lost                     F1 while typing, and refused texts
+smoke: ok  a change in the frame of Pause or Play         a change with Pause and one with Play
+smoke: ok  F1 while hidden                                the controls came back with the help
+smoke: ok  a click pins the card in 2D                    cell (115, 64)
+smoke: ok  copy exact values                              13 values
+smoke: ok  Esc closes the card before the panel           by Esc and by its x
+smoke: ok  the card follows a run                         385 m high became 386 m high
+smoke: ok  F3 shows and hides the numbers                 the newest before the script's own: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  2D wheel zooms                                 64 to 58.1818 m per pixel
+smoke: ok  2D wheel zooms to the closest scale            1.5625 m per pixel, 256 pixels per cell
+smoke: ok  2D drag pans                                   centre moved -78.125, 62.5 m
+smoke: ok  2D Home fits the map                           fitted
+smoke: ok  a switch from 2D keeps the place               from 48.0841 m per pixel
+smoke: ok  a switch from 3D keeps the place               from 45.9961 m away
+landmotun: Smoke failed: this problem is part of the check
+smoke: ok  H hides the controls                           the notice and a problem stay; F1 brings all back
+landmotun: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  the groups keep clear                          at 1280 x 800, 1600 x 900 and 900 x 800, also of the card and the numbers
+landmotun: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  the groups keep clear with a panel open        four panels at three sizes, in 3D and in 2D, each with the card
+smoke: ok  3D drag orbits                                 azimuth 0 to 14.0625, elevation 35 to 39.5
+smoke: ok  a click pins the card in 3D                    cell (92, 34)
+smoke: ok  a pin behind a hill                            the ring alone there, with its dot in sight
+smoke: ok  3D wheel zooms to the mouse                    the spot from 86.2644 to 33.2587 km away, at its pixel
+smoke: ok  a drag after the wheel                         the target was -0.426229 m over the ground
+smoke: ok  the wheel follows the mouse                    after a move of the mouse and in a narrower window
+smoke: ok  a turn after the wheel                         round the ground in the middle
+smoke: ok  V and the heights after the wheel              the ground in the middle stayed there
+smoke: ok  the card stays above the notice                above it
+smoke: ok  a pin that 3D leaves out                       its card alone
+smoke: ok  3D wheel zooms to the closest distance         50 m from the target, 0.125 cells
+smoke: ok  detail reaches the finest level                level -9 after 16 frames, 0 of 845 tiles missing
+smoke: ok  the eye stays above the ground                 the eye is 2 m above it, 2.89164 m of that by lifting the camera
+smoke: ok  the detail switch                              level -9 after 0 frames, 0 of 1350 tiles missing
+smoke: ok  the look switch                                accurate, scenic, then no rivers
+smoke: ok  a run is drawn with detail                     level -9 after 12 frames, 0 of 661 tiles missing
+smoke: ok  a new map drops the old tiles                  level -9 after 14 frames, 0 of 745 tiles missing
+smoke: ok  3D right-drag pans                             target moved to cell (63, 64), at 396.037 m
+smoke: ok  3D Home fits the map                           fitted
+smoke: ok  the ground's colours in 3D                     5 colours, all different pictures
+smoke: ok  right-drag against the map edge during a run   cell (3, 64) rose from 226.434 to 229.103 m, the target stayed at 233.009 m
+smoke: ok  the target's height at a switch                stayed at 233.009 m, then 178.501 m at the new place
+smoke: ok  north up                                       by N and by the compass, from azimuth 22.5
+smoke: ok  whole map                                      by Home and by the button, in 2D and in 3D
+smoke: ok  the corner's text                              its text followed the heights and the rivers
+smoke: ok  the corner button                              opened and closed the 3D look, which gave way to Processes and to 2D
+smoke: ok  a ground colour chosen                         sediment by its entry, in 2D and in 3D
+smoke: ok  rivers                                         rivers from 19 km^2 by the slider's middle
+smoke: ok  water                                          hidden and shown in 2D, always shown in 3D
+smoke: ok  a start of a flight given up                   by Fly, Esc and H; then a click pinned the card
+smoke: ok  a click on the sky starts no flight            it goes on waiting for a click on the land
+smoke: ok  a flight starts above the click                300 m above 26767.7, 9393.23, with the run paused at step 24
+smoke: ok  a flight after a picture that failed           it does not wait for a picture that never comes
+smoke: ok  steering in flight                             D, A, W and S; then it flew on so
+smoke: ok  the rudder and the motor in flight             E, Q and the arrows; then it flew on so, and the mouse did nothing
+smoke: ok  the picture tilts, and a stall                 the picture 2.40943 degrees off the wings, 1136 tiles needed ahead
+smoke: ok  the screen in flight                           "motor  75 %   speed 220 km/h   above ground  300 m"
+smoke: ok  a crash                                        back in the air after 1.53599 s
+smoke: ok  a flight over the map's edge                   ended 62.0669 m outside, at the land's edge
+smoke: ok  a flight in a small window                     the line and the corner's text at 800 x 800
+smoke: ok  the New map page opens, Esc keeps the world    the same world, steps and settings
+landmotun: Smoke failed: this problem is part of the check
+smoke: ok  keys on the New map page                       F1 and Esc act; V, H, F3, F12 and the full stop do not
+smoke: ok  the preview follows                            highest 821.646 m, then another land
+smoke: ok  the edges of a new map                         "At least one edge has to let water leave."
+smoke: ok  a refused number of a new map                  a width of 0 refused, then 1 km from the slider
+smoke: ok  the New map page's other buttons               Esc at once, four details, default values, Back and x
+smoke: ok  a map that cannot be made                      a map without a width, and cut rock below 0
+smoke: ok  create                                         64 x 64 cells of seed 7, with the processes as they were
+landmotun: Save failed: filesystem error: cannot create directories: Not a directory [/home/eliash/Documents/landmotun/.claude/worktrees/s49f-finish/out/smoke/worlds/page.lmsnap]
+smoke: ok  the page says what is not saved                warns after a step and after a failed save, not after Save and Load
+landmotun: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  the New map page fits                          at three sizes, with all settings, the help and a message; it scrolls sideways at 400 x 800
+smoke: ok  a saved world is found again                   its picture, tile and name; the page's own picture, export and Enter
+smoke: ok  no file is replaced                            twice.lmsnap unchanged, twice-2.lmsnap beside it
+landmotun: Save failed: a name cannot have a / in it
+smoke: ok  Ctrl+S saves                                   without the page, in the name's field, and refused for "a/b"
+smoke: ok  an unsaved world is asked about                Cancel, "Don't save", "Save first", and a picked file
+landmotun: Save failed: filesystem error: cannot create directories: Not a directory [/home/eliash/Documents/landmotun/.claude/worktrees/s49f-finish/out/smoke/worlds/found.lmsnap]
+smoke: ok  a save that fails loses nothing                the message, the question and the same world
+landmotun: Opening the saved world failed: /home/eliash/Documents/landmotun/.claude/worktrees/s49f-finish/out/smoke/worlds/half.lmsnap: field 'river_cut_m_per_yr': file is truncated
+smoke: ok  a file that cannot be loaded                   the message, the page, and the world with its name
+smoke: ok  Create asks too                                Cancel kept the page, "Don't save" made the map
+landmotun: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  the card, the numbers and the bar              two pins at three sizes, the card shown in 6 of 6
+landmotun: Step failed: erosion with deposition did not converge: this problem is part of the check
+smoke: ok  the page of worlds fits                        at three sizes and 400 x 800, with the question, a message and 52 worlds
+smoke: ok  the sea in the bar                             -12 m after 8 steps, in 2D and 3D at three widths; none with a fixed sea
+smoke: ok  a world without layers                         natural ground, and rock hardness is grey
+smoke: ok  every key once                                 13 keys of the list
+smoke: OK, 113 checks passed
+pictures while playing: 141
+  interval:  mean 0.130 s, longest 1.037 s
+  mean per picture: step 0.030 s, copy 0.000 s, water 0.006 s, detail 0.015 s (27 tiles), upload 0.008 s

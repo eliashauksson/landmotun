@@ -54,21 +54,23 @@ void GLAD_API_PTR debug_callback(GLenum source, GLenum type, GLuint id, GLenum s
                  source_name(source), type_name(type), id, message);
 }
 
-// Gives framebuffer new storage of this size: RGBA8 in renderbuffers[0] and, if
+// Gives framebuffer new storage of this size and samples a pixel: RGBA8 in renderbuffers[0] and, if
 // asked, a float depth buffer in renderbuffers[1]. The names must exist. what
 // begins the message of the std::runtime_error thrown if that fails.
 void attach_buffers(GLuint framebuffer, const GLuint (&renderbuffers)[2], int width_px,
-                    int height_px, bool with_depth, const char* what) {
+                    int height_px, bool with_depth, int samples, const char* what) {
     GLint limit = 0;
     glGetIntegerv(GL_MAX_RENDERBUFFER_SIZE, &limit);
     if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
         throw std::runtime_error(std::string(what) + ": no offscreen buffer can have this size");
     }
-    glNamedRenderbufferStorage(renderbuffers[0], GL_RGBA8, width_px, height_px);
+    const int several = samples > 1 ? samples : 0;  // 0 is a buffer without any
+    glNamedRenderbufferStorageMultisample(renderbuffers[0], several, GL_RGBA8, width_px, height_px);
     glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
                                    renderbuffers[0]);
     if (with_depth) {
-        glNamedRenderbufferStorage(renderbuffers[1], GL_DEPTH_COMPONENT32F, width_px, height_px);
+        glNamedRenderbufferStorageMultisample(renderbuffers[1], several, GL_DEPTH_COMPONENT32F,
+                                              width_px, height_px);
         glNamedFramebufferRenderbuffer(framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
                                        renderbuffers[1]);
     }
@@ -136,6 +138,11 @@ void end_reversed_depth() {
     glDepthFunc(GL_LESS);
 }
 
+void clear_reversed_depth() {
+    const float infinitely_far = 0.0f;
+    glClearBufferfv(GL_DEPTH, 0, &infinitely_far);
+}
+
 void clear_gl_errors() {
     while (glGetError() != GL_NO_ERROR) {
     }
@@ -171,7 +178,7 @@ OffscreenImage draw_offscreen(int width_px, int height_px, bool with_depth,
         }
     } buffers;
     attach_buffers(buffers.framebuffer, buffers.renderbuffers, width_px, height_px, with_depth,
-                   "draw_offscreen");
+                   1, "draw_offscreen");
     const std::size_t pixels =
         static_cast<std::size_t>(width_px) * static_cast<std::size_t>(height_px);
     OffscreenImage image{std::vector<std::uint8_t>(3 * pixels),
@@ -201,7 +208,7 @@ void SceneTarget::bind(ViewportPx size) {
     if (size_.width == 0 || size.width != size_.width || size.height != size_.height) {
         size_ = {};  // until it has worked, so that a failure is tried again
         attach_buffers(framebuffer_, renderbuffers_, size.width, size.height, true,
-                       "SceneTarget");
+                       1, "SceneTarget");
         size_ = size;
     }
     glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
@@ -211,6 +218,42 @@ void SceneTarget::copy_to_window() const {
     glBlitNamedFramebuffer(framebuffer_, 0, 0, 0, size_.width, size_.height, 0, 0, size_.width,
                            size_.height, GL_COLOR_BUFFER_BIT, GL_NEAREST);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+SmoothEdges::SmoothEdges() {
+    glCreateRenderbuffers(2, renderbuffers_);
+    glCreateFramebuffers(1, &framebuffer_);
+}
+
+SmoothEdges::~SmoothEdges() {
+    glDeleteFramebuffers(1, &framebuffer_);
+    glDeleteRenderbuffers(2, renderbuffers_);
+}
+
+void SmoothEdges::draw(ViewportPx picture, const PixelBox& box,
+                       const std::function<void()>& draw) {
+    if (box.left >= box.right || box.bottom >= box.top) {
+        return;
+    }
+    if (picture != size_) {
+        size_ = {};  // until it has worked, so that a failure is tried again
+        // OpenGL 4.6 has four samples everywhere.
+        attach_buffers(framebuffer_, renderbuffers_, picture.width, picture.height, true, 4,
+                       "SmoothEdges");
+        size_ = picture;
+    }
+    GLint bound = 0;
+    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &bound);
+    const auto target = static_cast<GLuint>(bound);
+    const auto copy = [&box](GLuint from, GLuint to, GLbitfield what) {
+        glBlitNamedFramebuffer(from, to, box.left, box.bottom, box.right, box.top, box.left,
+                               box.bottom, box.right, box.top, what, GL_NEAREST);
+    };
+    copy(target, framebuffer_, GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, framebuffer_);
+    draw();
+    copy(framebuffer_, target, GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, target);
 }
 
 }  // namespace lm

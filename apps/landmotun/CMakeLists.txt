@@ -14,6 +14,7 @@ add_executable(landmotun
     probe_card.cpp probe_card.hpp process_panel.cpp process_panel.hpp
     replace_world.cpp replace_world.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
+    model_check.cpp model_check.hpp
     scene_parts.cpp scene_parts.hpp shading_check.cpp shading_check.hpp
     shading_fine_scenes.cpp
     shading_reference.cpp shading_reference.hpp
@@ -28,10 +29,11 @@ target_link_libraries(landmotun PRIVATE
     lm_core lm_sim lm_detail lm_io lm_session lm_render lm_glad lm_imgui lm_huge_pages
     SDL3::SDL3-static lm_options)
 
-# Shaders are read at run time, and the default config lies under the source
-# directory, so both paths work from any working directory.
+# Shaders and models are read at run time, and the default config lies under the source
+# directory, so these paths work from any working directory.
 target_compile_definitions(landmotun PRIVATE
     LM_SHADER_DIR="${PROJECT_SOURCE_DIR}/shaders"
+    LM_MODEL_DIR="${PROJECT_SOURCE_DIR}/models"
     LM_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 
 if(LM_SANITIZE)

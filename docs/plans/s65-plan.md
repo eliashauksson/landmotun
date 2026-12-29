@@ -84,7 +84,7 @@ Cloud, 2026-12-29.
 - **`check_uplift_map.py` at 4096²** ran here and not on the laptop: the same bit for bit with cells of 100 m (391 475 hollow cells held) and of 12.5 m (smoothed in blocks of 4), 1.7 GiB, up to 2.5 minutes. The entry is closed.
 - **S47a's reaches:** S59's scripts are on the laptop only, so `s65-trial/braid_reaches.py` counts them anew. On S57's default map at 500 kyr, made again here, it gives S59's row exactly (20.4 % and 0.8 %; 43 reaches from 1 km, 8 from 3 km, the longest 10.3 km).
 - **Tidying:** `solve_slope_exponent`, `source.cpp`, `scene_parts.*` and `shading_fine_scenes.cpp` are files of their own. `/simplify`'s four readers brought one function for a world's water (`water_of`) in place of four copies, one Python class for a cell's neighbours, and simpler loops. What was left stands in `docs/open-questions.md`, S65.
-- **Left long:** `check_sea_in_bar`, as it waits from phase to phase and a cut would hide the order. `view3d.*` and `smoke_flight_checks.cpp` wait for S49e and S49f, which aren't merged.
+- **Left long:** `check_sea_in_bar`, as it waits from phase to phase and a cut would hide the order. `view3d.*` and `smoke_flight_checks.cpp` wait for S49e, which isn't merged. S49f was merged meanwhile and is taken in.
 - **"Fixes needed after merge"** in `HISTORY.md` is filled in for every step since S59. Later steps had to put right S61 (slow new maps, hollows), S62 (slow steps at low sea) and S63 (two window checks that assumed a fixed sea); S65 adds a missing test for S63a and S49c. No world had to be given up.
 
 **What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
@@ -120,7 +120,7 @@ exec build/release/bin/landmotun
 3. **`2-sinking-plain`** (102 km, high sea), in 3D: the coast of the flat land. Are the ponds and islands alright?
 4. **`3-filled-hollow`** (seed 6), in 3D: the large flat plain inland. You judged it from a picture. Is it alright from the ground too?
 5. **`4-largest`** (4096², the sea at -90 m): turn the map from afar in 3D with the drainage area as the ground's colour. Does it flicker so that it bothers you?
-6. The same world, natural colours: fly over the mountains and over the coast. While flying, switch to another window and back. Does the plane wait, and is it smooth enough?
+6. The same world, natural colours: fly over the mountains and over the coast. While flying, switch to another window and back. Does the plane wait, and is it smooth enough? It is the new plane, which you have seen in a picture only.
 
 **Known, and not part of this step:** straight rivers on the dry sea floor while the sea is low.
 

@@ -54,7 +54,7 @@ public:
         views_.camera = camera;
         seat_target(views_, data_);
     }
-    // From here on in flight, without a plane.
+    // From here on in flight. The plane itself: show_plane.
     void look(const lm::FreeCamera& camera) {
         views_.flight.phase = FlightPhase::flying;
         views_.flight.camera = camera;
@@ -80,8 +80,17 @@ public:
         const auto start = std::chrono::steady_clock::now();
         views_.drawn = terrain_.draw(map_, eye, picture, views_.exaggeration,
                                      views_.detail ? &source_ : nullptr, views_.look, ahead);
+        if (plane_ != nullptr) {
+            plane_->draw_smooth(edges_, plane_place_, eye, picture, views_.exaggeration,
+                                map_.sea_level_m());
+        }
         lm::finish_drawing();
         return 1000.0 * lm::seconds_since(start);
+    }
+    // From now on every frame has the plane too, here.
+    void show_plane(const lm::ModelRenderer& plane, const lm::ModelPlace& place) {
+        plane_ = &plane;
+        plane_place_ = place;
     }
     const lm::DrawStats& drawn() const { return views_.drawn; }
     bool settled() const { return views_.drawn.detail.settled(); }
@@ -101,6 +110,9 @@ private:
     lm::DetailSource source_;
     ViewState views_;
     lm::TerrainRenderer terrain_;
+    lm::SmoothEdges edges_;
+    const lm::ModelRenderer* plane_ = nullptr;
+    lm::ModelPlace plane_place_;
 };
 
 // A low camera at this distance from the ground in the middle of the map.
@@ -404,7 +416,8 @@ struct Flown {
 constexpr std::array<Flown, 2> flown = {{{"loop", 300.0, 1.0, 0.0},
                                          {"roll, pull", 700.0, 0.3, 2.4}}};
 
-void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
+void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
+                    const lm::ModelRenderer& plane_model) {
     constexpr int way_frames = 300;
     constexpr int flown_frames = 420;
     constexpr double heading_deg = 35.0;
@@ -417,11 +430,17 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
     for (const Way& way : ways) {
         Stage stage(map, data, true, lm::detail_tiles_per_frame);
         OnWay at{.place = middle, .heading_deg = heading_deg};
-        measure_frames(stage, way.name, camera_on(stage, at, way, 0.0), way_frames,
+        const auto show_ahead_of = [&](const lm::FreeCamera& camera) {
+            const lm::vec3 ahead = camera.eye + lm::eye_behind_m * camera.axes.forward -
+                                   lm::eye_over_line_m * camera.axes.up;
+            stage.show_plane(plane_model, {.at = ahead, .axes = camera.axes});
+            return camera;
+        };
+        measure_frames(stage, way.name, show_ahead_of(camera_on(stage, at, way, 0.0)), way_frames,
                        [&](int frame) -> Eyes {
                            const double seconds = frame / flight_frames_per_s;
                            at = moved_on(at, way, 1.0 / flight_frames_per_s);
-                           return {.now = camera_on(stage, at, way, seconds),
+                           return {.now = show_ahead_of(camera_on(stage, at, way, seconds)),
                                    .ahead = camera_on(stage, moved_on(at, way, lm::reserve_ahead_s),
                                                       way, seconds + lm::reserve_ahead_s)};
                        });
@@ -433,6 +452,7 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
             {middle.x, middle.y, stage.ground(middle) / heights + flight.over_ground_m},
             heading_deg * lm::radians_per_degree);
         plane.motor = flight.motor;
+        stage.show_plane(plane_model, lm::plane_place(plane, heights, 0.0));
         measure_frames(
             stage, flight.name, stage.seated(lm::chase_camera(plane, heights)), flown_frames,
             [&](int frame) -> Eyes {
@@ -440,6 +460,7 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data) {
                 const lm::HeldKeys keys{.right = !pull, .up = pull};
                 lm::fly(plane, keys, 1.0 / flight_frames_per_s,
                         [](lm::WorldPoint) { return std::nullopt; });
+                stage.show_plane(plane_model, lm::plane_place(plane, heights, 0.0));
                 return {.now = stage.seated(lm::chase_camera(plane, heights)),
                         .ahead = stage.seated(lm::camera_ahead(plane, keys, heights))};
             });
@@ -454,7 +475,7 @@ double median(std::vector<double>& values) {
 }
 
 int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
-                const lm::Config& settings) {
+                const lm::Config& settings, const lm::ModelRenderer& plane_model) {
 #ifdef NDEBUG
     const char* build = "release";
 #else
@@ -497,7 +518,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
         measure_zoom(map, data, closest_low, tiles_per_frame);
         measure_wheel(map, data, closest_low, tiles_per_frame);
     }
-    measure_flight(map, data);
+    measure_flight(map, data, plane_model);
     run_times(settings, data, picture, named("whole map"), closest_low);
     return 0;
 }

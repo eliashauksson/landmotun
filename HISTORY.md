@@ -1422,3 +1422,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Claude wrote the help texts and the README's passages, as Codex was near its limit.
   - Fixes needed after merge: none known.
   - Not checked: a look in 3D is not known to have happened; `check_uplift_map.py` at 4096²; why seeds 11, 36 and 52 keep some 10 km² of lakes that weren't there before.
+- S49f (3D models made by Blender scripts, a new small plane; built in the cloud, finished in both places): approved 2026-12-29. 1023 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `e6f3e93`; what follows it changes documents only. No simulation code, config key or snapshot format changed.
+  - **Built:** `models/` with `tools/model.sh` and the skill `model`; the model file (`io/model_file.hpp`) and its drawing (`render/model_view.hpp`), lit and hazed as the land and compared with C++ by `--check-shading`; a plane of 2,952 triangles (158 before) with a propeller that turns; the eye 30 m behind it; smooth edges for the plane alone (`lm::SmoothEdges`).
+  - **Decided** (user): `PLAN.md`, decision log, 2026-12-29.
+  - **By eye** (user, 2026-12-29): "I like the camera"; the planes' look "ok for now". Both from the version with smooth edges everywhere; the merge was approved from a picture of the last one.
+  - **Measured** (Iris Xe, 1920 x 1200, 95 % of the frames, at 1024² and 4096²): turning 33 and 34 ms, the slowest level flight (limit 33, missed at 4096² by 0.9 and 1.5 ms in two runs), the loop 32 and 36, the roll 30 and 42 (limit 42). With four samples everywhere turning took 69 and 77 ms. `docs/plans/s49f-results/`.
+  - **Reviews:** the `reviewer`, 8 findings, and Codex, 10, all true. 16 fixed, among them a propeller that seemed to run backwards at 30 pictures a second, blades set for thrust backwards, legs that ended short of the body, and tests that missed a part turned inside out or missing. Left: one angle for all turning parts, and no check that the drawn propeller turns (`docs/open-questions.md`). The fixes were tested, not reviewed again.
+  - **Written:** Codex wrote the README's passages. `flying.jpg` is retaken.
+  - Fixes needed after merge (filled in later):
+  - Not checked: a flight by a person with the merged version; another graphics card.
