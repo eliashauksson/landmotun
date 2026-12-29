@@ -678,8 +678,8 @@ Smoke::Verdict Smoke::check_fly_crash() {
     }
     switch (phase_) {
         case 1:
-            // For a short dive.
-            flight.plane = lm::start_flight(plane.at - lm::vec3{0.0, 0.0, 240.0},
+            // For a short dive, from 60 m up.
+            flight.plane = lm::start_flight(plane.at - lm::vec3{0.0, 0.0, 390.0},
                                             start_azimuth_deg * lm::radians_per_degree);
             flight.plane.motor = 0.5;
             queue(key_step(SDLK_W, SDL_SCANCODE_W, true, SDL_KMOD_NONE));
