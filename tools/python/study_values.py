@@ -24,6 +24,9 @@ rules of M4e and M4f and their other values come from the config: `s64` is run w
 (`git show 2fb7f93:configs/default.toml`, which S57's study_valleys.py needs too) and
 `--out out/s57/values`. Both have three seeds at 200, 100 and 50 m cells to 2 Myr, longer
 runs, and other time steps.
+A run's snapshots lie 200 000 years apart or more, whole cycles of the sea. So with a sea
+that moves every figure of `s64`, the means over the second half too, is of the same moment:
+the end of the high sea, when rivers cut slower than while the sea falls.
 
 Runs are made as study_accuracy.py makes them (`simulate`): in ten segments, and a
 segment already there is not run again; after a change to lmcli or the simulation,

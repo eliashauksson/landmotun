@@ -134,6 +134,17 @@ def check_no_deposition() -> str:
     return f"without deposition: {', '.join(found)}"
 
 
+def check_fixed_sea() -> str:
+    """The default has a sea that moves and ground that sinks (S64). Worlds saved before run
+    the code without either, with the valley floors and without."""
+    found = {name: values["valley_floors"]["soft_rate_per_yr"] > 0.0
+             for name, values in bit_configs().items()
+             if values["sea"]["fall_m"] == 0.0 and values["uplift"]["sinking_share"] == 0.0}  # fmt: skip
+    if set(found.values()) != {True, False}:
+        raise ValueError(f"a fixed sea with nothing sinking: {found} (floors), not both kinds")
+    return f"with a fixed sea and nothing sinking: {', '.join(found)}"
+
+
 def route_only(program: Path, *args: object) -> str:
     """In place of lmcli: leaves an empty file where `route` saves its snapshot."""
     Path(str(args[args.index("--save") + 1])).touch()
@@ -212,6 +223,7 @@ CHECKS: dict[str, Callable[[], str]] = {
     "study_coast.as_before": check_as_before,
     "speed_compare: cases differ": check_cases_differ,
     "speed_compare: no deposition": check_no_deposition,
+    "speed_compare: fixed sea": check_fixed_sea,
     "run_segments": check_run_segments,
     "segment_ledger": check_ledger,
 }

@@ -18,6 +18,10 @@ A new file. Reader: someone who knows the project and wants to know why the defa
 - All parts of M4f's check pass on seeds 1 to 3. The user accepted the new default on 2026-12-29 after seeing before and after maps and the app.
 - The soft rate is twice the fastest fit to a measured valley (1.2e-10 to 3.4e-10); the hard rate lies inside the fits. Reason: rivers cut about twice as fast while the sea falls, and a floor narrows with that.
 
+## Facts for "Real land" beyond the table
+- `study_values.py` reads its snapshots 200 000 years apart or more, whole cycles of the sea. So all figures at 2 Myr, the means over the second half too, are of the end of a high sea. Rivers cut about twice as fast while the sea falls; that moment was not compared with real land.
+- `study_values.py` counts 50 m cells for target (a), as in S57, so its table calls (a) missed on seed 2. For S64 the figure at 50 m is reported and not judged, as the plan said beforehand: there is no real land at that cell size.
+
 ## Facts for "The default map" (512 x 512 cells of 100 m, 51.2 km, seed 1; one run each; the check is defined at 102.4 km, not here)
 Sea in % of the map at high sea:
 | kyr | 97 | 197 | 297 | 397 | 497 | 697 | 997 |
