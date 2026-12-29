@@ -110,6 +110,7 @@ docs/plans/s65-trial/measure.sh
 
 ```bash open
 docs/plans/s65-trial/look.sh
+[ -z "${MEASURE_ONLY:-}" ] || exit 0   # the measuring runs first, the user looks later
 exec build/release/bin/landmotun
 ```
 
