@@ -189,13 +189,13 @@ TEST_CASE("config: the shipped default.toml loads", "[config]") {
     CHECK(c.uplift.rate_m_per_yr == 0.001);
     CHECK(c.uplift.fade_inland_m == 2000.0);
     CHECK(c.uplift.fade_offshore_m == 5000.0);
-    CHECK(c.uplift.sinking_share == 0.0);  // nothing sinks
+    CHECK(c.uplift.sinking_share == 0.5);
     CHECK(c.uplift.smoothing_m == 6000.0);
     CHECK(c.uplift.full_rise_height_m == 100.0);
     CHECK(c.uplift.full_sinking_depth_m == 200.0);
-    CHECK(c.sea == lm::SeaCurve{0.0, 80000.0, 10000.0, 10000.0});  // it stays at 0
-    CHECK(c.erosion == lm::ErosionConfig{1.5e-5, 0.5, 1.0, 1.0, 3.75e-5, 1.0, 50000.0, 1.0});
-    CHECK(c.floors == lm::ValleyFloorConfig{3.0e-10, 1.2e-10, 321.0});
+    CHECK(c.sea == lm::SeaCurve{120.0, 80000.0, 10000.0, 10000.0});
+    CHECK(c.erosion == lm::ErosionConfig{1.5e-5, 0.5, 1.0, 1.0, 4.2e-5, 1.0, 50000.0, 1.0});
+    CHECK(c.floors == lm::ValleyFloorConfig{7.0e-10, 2.8e-10, 321.0});
     CHECK(c.hillslope == lm::HillslopeConfig{0.4});
     CHECK(c.delta == lm::DeltaConfig{0.001, 0.05, 3.0, 0.5, 0.001});
     CHECK(c.landslides == lm::LandslideConfig{0.6, 0.8, 1.5});
