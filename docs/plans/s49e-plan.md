@@ -71,7 +71,8 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 - The interface text is Claude's until Codex writes it at the finish.
 
 - **The finish** (2026-12-29). The `reviewer` and Codex found eleven things that held up. Fixed: the line "stalled: let go of S" could show in the jet for a moment; `F` and `2` in one slow frame started the plane chosen before; the checks didn't see which plane is drawn, where the jet is after a crash, or whether "Fly" keeps the choice; a row "jet, W loop" in `--frame-times`; texts and comments. The texts are Codex's, put in with one correction ("S can't stall the jet" instead of "never stalls") and "no key held" for "keys up".
-- **Frame times** (`docs/plans/s49e-results/`, 95 % of the frames, measured before S64a was merged in): at 1024² 28.7 ms in level flight (limit 33), 22.8 and 35.3 in the loops (42). At 4096² two runs gave 38.6 and 42.7 level, 39.0 and 44.8 in the loop, 41.8 and 50.4 in the reverse loop, so "Done when" isn't met there. No tile was coarser than wanted.
+- **Frame times** (`docs/plans/s49e-results/`, 95 % of the frames, measured before S64a was merged in): at 1024² 28.7 ms in level flight (limit 33), 22.8 and 35.3 in the loops (42). At 4096² two runs gave 38.6 and 42.7 level, 39.0 and 44.8 in the loop, 41.8 and 50.4 in the reverse loop, so "Done when" isn't met there. No tile was coarser than wanted in these flights.
+- **Over an eroded world** (512², 500,000 years, cloud, two starts, six flights each): sharp everywhere but in the loops from one start, where 24 and 25 of 420 frames drew at most 3.6 and 7.1 % one level coarser.
 
 ## Hand-over
 
@@ -89,4 +90,4 @@ exec build/release/bin/landmotun
 2. A short `W`: is it too strong now?
 3. The higher starts: too high over the land?
 
-**Still open, for the finish on the laptop:** `--frame-times` at 1024² and 4096², rows "jet, level" (95 % within 33 ms) and "jet, loop" (42 ms); Codex for the review and the texts; a flight over an eroded world.
+**Still open, for the finish on the laptop:** `--frame-times` at 1024² and 4096², rows "jet, level" (95 % within 33 ms) and "jet, loop" (42 ms); Codex for the review and the texts.
