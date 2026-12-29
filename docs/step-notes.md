@@ -10,7 +10,7 @@ Newest first. Read the entries of the area you change. Moved out of `STATUS.md` 
 
 **S49c, flying through the land, is done** (`docs/plans/s49c-plan.md`; THE FLIGHT and THE KEYS in `core/flight.hpp`), moved forward from M4d and built beside M4f. **Fly** or `F`, then a click on the land, starts a flight in a small plane 300 m above that place; `Esc` ends it. No simulation code, config key or file format changed, and the orbit camera's pictures are the same. What the next steps need to know:
 - What draws takes THE EYE (`EyeView`, `core/view3d.hpp`), made from any camera, and has to work far outside the map.
-- The keys alone fly the plane, and without a key bank, climb and motor stay as they are. After a crash it goes on 300 m above the place, and the edge of the map doesn't stop it (all the user, 2026-12-26).
+- The keys alone fly the plane, and without a key bank, climb and motor stay as they are. After a crash it goes on above the place, at the height of a start (450 m, the jet 1,500, since S49e), and the edge of the map doesn't stop it (all the user, 2026-12-26).
 - A run is paused by the start and held until the end (`RunState::held`), so no new picture moves the ground in flight. What plays a world in flight has to change that first.
 - `--frame-times` has a table "in flight", and `--check-shading` sees the finer ground from the free camera too.
 - S49d gave the plane pitch, roll and a rudder, loops, stalls and a horizon that tilts (`docs/plans/s49d-plan.md`; only the flight, its camera and the reserve of tiles changed). A `FreeCamera` now has three axes, and `TerrainRenderer::draw` takes the eye ahead, whose tiles are made in time.

@@ -1,0 +1,26 @@
+landmotun 0.1.0 (git m4e-321-gd4db8630eec6-dirty)
+video driver:  wayland
+GL_VENDOR:     Intel
+GL_RENDERER:   Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+GL_VERSION:    4.6 (Core Profile) Mesa 26.1.6-1~24.04-tux1
+GLSL version:  4.60
+debug context: no
+frame times of the 3D view, drawing only (no copy, panel or swap)
+GPU:     Mesa Intel(R) Iris(R) Xe Graphics (TGL GT2)
+map:     1024 x 1024 cells of 50 m
+picture: 1920 x 1200 pixels
+build:   release
+detail:  4096 tiles at most, 48 a frame unless said
+
+in flight, 48 tiles a frame, frames of 1/30 s
+movement         tiles a frame  coarser, %  worst frame levels, mean levels, most coarser frames  median ms    95 % ms slowest ms
+61 m/s straight            5.7        0.00         0.00         0.00            0       0 of 300      18.47      23.04      42.43
+61 m/s turning            21.4        0.00         0.00         0.00            0       0 of 300      21.95      30.14      37.00
+61 m/s swinging            5.1        0.00         0.00         0.00            0       0 of 300       8.93      18.80      26.14
+120 m/s straight          11.1        0.00         0.00         0.00            0       0 of 300      20.37      25.68      35.54
+loop                      16.1        0.00         0.00         0.00            0       0 of 420      11.02      22.39      37.89
+roll, pull                15.6        0.00         0.00         0.00            0       0 of 420      14.87      21.64      39.67
+jet, level                11.2        0.00         0.00         0.00            0       0 of 420      21.02      25.45      46.60
+jet, loop                  4.8        0.00         0.00         0.00            0       0 of 480       6.78      14.94      18.38
+jet, W loop               15.7        0.00         0.00         0.00            0       0 of 540      10.81      27.80      44.03
+exit 0 for skip, 1024

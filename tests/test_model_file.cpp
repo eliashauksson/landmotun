@@ -76,6 +76,37 @@ const std::filesystem::path models = LM_SOURCE_DIR "/models";
 
 lm::vec3 at(const lm::ModelPart& part, std::uint32_t corner) { return part.vertices[corner].at; }
 
+// Each corner has one in its mirror image, of the same colour and lit the same, and there is as much
+// skin on both sides.
+void same_on_both_sides(const lm::ModelPart& body, double within_m2) {
+    int alone = 0;
+    for (const lm::ModelVertex& vertex : body.vertices) {
+        const auto mirrors = [&](const lm::ModelVertex& other) {
+            const lm::vec3 at{-other.at.x, other.at.y, other.at.z};
+            const lm::vec3 normal{-other.normal.x, other.normal.y, other.normal.z};
+            return lm::length(vertex.at - at) < 2e-4 && vertex.colour == other.colour &&
+                   lm::length(vertex.normal - normal) < 0.01;
+        };
+        alone += std::ranges::any_of(body.vertices, mirrors) ? 0 : 1;
+    }
+    CHECK(alone == 0);
+    // And as much skin between them. Not triangle by triangle: a face with four corners may be
+    // cut along the other diagonal.
+    double left_m2 = 0.0;
+    double right_m2 = 0.0;
+    for (const auto& triangle : body.triangles) {
+        const lm::vec3 a = at(body, triangle[0]);
+        const lm::vec3 b = at(body, triangle[1]);
+        const lm::vec3 c = at(body, triangle[2]);
+        const double m2 = 0.5 * lm::length(lm::cross(b - a, c - a));
+        const double x = a.x + b.x + c.x;
+        left_m2 += x < -1e-3 ? m2 : 0.0;
+        right_m2 += x > 1e-3 ? m2 : 0.0;
+    }
+    CHECK(left_m2 > 10.0);
+    CHECK_THAT(left_m2, WithinAbs(right_m2, within_m2));
+}
+
 }  // namespace
 
 TEST_CASE("a model file is read as written") {
@@ -213,32 +244,27 @@ TEST_CASE("the small plane is 11 m wide, 8.3 m long and the same on both sides")
     }
     CHECK(2.0 * widest == 11.0);
     CHECK_THAT(nose - tail, WithinAbs(8.3, 1e-9));
-    // Each corner has one in its mirror image, of the same colour and lit the same.
-    int alone = 0;
-    for (const lm::ModelVertex& vertex : body.vertices) {
-        const auto mirrors = [&](const lm::ModelVertex& other) {
-            const lm::vec3 at{-other.at.x, other.at.y, other.at.z};
-            const lm::vec3 normal{-other.normal.x, other.normal.y, other.normal.z};
-            return lm::length(vertex.at - at) < 2e-4 && vertex.colour == other.colour &&
-                   lm::length(vertex.normal - normal) < 0.01;
-        };
-        alone += std::ranges::any_of(body.vertices, mirrors) ? 0 : 1;
-    }
-    CHECK(alone == 0);
+    same_on_both_sides(body, 0.05);
     CHECK(body.vertices.size() > 500);
-    // And as much skin between them. Not triangle by triangle: a face with four corners may be
-    // cut along the other diagonal, which makes 0.03 m2. The smallest rod has 0.08 m2.
-    double left_m2 = 0.0;
-    double right_m2 = 0.0;
-    for (const auto& triangle : body.triangles) {
-        const lm::vec3 a = at(body, triangle[0]);
-        const lm::vec3 b = at(body, triangle[1]);
-        const lm::vec3 c = at(body, triangle[2]);
-        const double m2 = 0.5 * lm::length(lm::cross(b - a, c - a));
-        const double x = a.x + b.x + c.x;
-        left_m2 += x < -1e-3 ? m2 : 0.0;
-        right_m2 += x > 1e-3 ? m2 : 0.0;
+}
+
+TEST_CASE("the jet is 10 m wide, 15 m long and the same on both sides, and nothing on it turns") {
+    const lm::Model jet = lm::read_model(models / "jet.model");
+    REQUIRE(jet.parts.size() == 1);
+    const lm::ModelPart& body = jet.parts[0];
+    CHECK_FALSE(body.turns);
+    double widest = 0.0;
+    double nose = 0.0;
+    double tail = 0.0;
+    for (const lm::ModelVertex& vertex : body.vertices) {
+        widest = std::max(widest, std::abs(vertex.at.x));
+        nose = std::max(nose, vertex.at.y);
+        tail = std::min(tail, vertex.at.y);
     }
-    CHECK(left_m2 > 10.0);
-    CHECK_THAT(left_m2, WithinAbs(right_m2, 0.05));
+    // An F-16 is 9.8 m wide and 14.8 m long (af.mil).
+    CHECK_THAT(2.0 * widest, WithinAbs(10.0, 0.05));
+    CHECK_THAT(nose - tail, WithinAbs(15.0, 0.1));
+    // Its fin and its nozzle are cut otherwise on the two sides, which makes 0.11 m2. The smallest
+    // piece that is there twice, the rail at a wing's tip, has 1.3 m2.
+    same_on_both_sides(body, 0.3);
 }

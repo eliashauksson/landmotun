@@ -1164,6 +1164,86 @@ TEST_CASE("no river is wider than the cap, nor reaches further than the search")
     CHECK(accurate.at(2.5, 4.35, 5.0) > 0.0);
 }
 
+TEST_CASE("each block has the largest river that can cover a pixel of its cells") {
+    // Of 23 x 18 cells, so that the last blocks are narrower; a cell in seven has a river
+    // and another a large area without one.
+    lm::Field2D<std::uint8_t> links(23, 18, 100.0);
+    lm::Field2D<double> area(23, 18, 100.0);
+    std::mt19937 random(5);
+    for (int j = 0; j < 18; ++j) {
+        for (int i = 0; i < 23; ++i) {
+            area(i, j) = std::exp(std::uniform_real_distribution(0.0, 12.0)(random));
+            if (random() % 7 == 0 && i > 0 && j > 0 && i < 22 && j < 17) {
+                const int d = static_cast<int>(random() % 4);
+                links(i, j) = lm::river_link_byte(d == 0 ? 1 : d == 1 ? -1 : 0,
+                                                  d == 2 ? 1 : d == 3 ? -1 : 0, 0.0, 0.0);
+            }
+        }
+    }
+    const lm::Field2D<float> nearby = lm::nearby_river_areas(links, area);
+    REQUIRE(nearby.nx() == 6);
+    REQUIRE(nearby.ny() == 5);
+    for (int v = 0; v < 5; ++v) {
+        for (int u = 0; u < 6; ++u) {
+            CAPTURE(u, v);
+            float most = 0.0f;
+            for (int j = 0; j < 18; ++j) {
+                for (int i = 0; i < 23; ++i) {
+                    if (links(i, j) != 0 && std::abs(i / 4 - u) <= 1 && std::abs(j / 4 - v) <= 1) {
+                        most = std::max(most, static_cast<float>(area(i, j)));
+                    }
+                }
+            }
+            CHECK(nearby(u, v) == most);
+        }
+    }
+    CHECK_THROWS_AS(
+        lm::nearby_river_areas(links, lm::Field2D<double>(23, 17, 100.0)),
+        std::invalid_argument);
+}
+
+TEST_CASE("no pixel has a river where its block's area is below the threshold") {
+    // One river as wide and as far-reaching as there is, in every place within its block
+    // and every direction, seen from pixels all around it.
+    int covered = 0;
+    int skipped = 0;
+    for (int place = 0; place < 16; ++place) {
+        for (int direction = 0; direction < 9; ++direction) {
+            const int di = direction % 3 - 1;
+            const int dj = direction / 3 - 1;
+            if (di == 0 && dj == 0) {
+                continue;
+            }
+            const int i = 8 + place % 4;
+            const int j = 8 + place / 4;
+            lm::Field2D<std::uint8_t> links(20, 20, 100.0);
+            lm::Field2D<double> area(20, 20, 100.0);
+            links(i, j) = lm::river_link_byte(di, dj, 0.0, 0.0);
+            links(i + di, j + dj) = lm::river_link_byte(di, dj, 0.0, 0.0);
+            area(i, j) = 1e5;
+            area(i + di, j + dj) = 1.0;  // below the threshold: it only leads the line on
+            const lm::Field2D<float> nearby = lm::nearby_river_areas(links, area);
+            const lm::Rivers rivers{links, area, 5.0, 1.0, lm::Look::scenic};
+            for (double y = 0.0; y < 19.0; y += 0.24) {
+                for (double x = 0.0; x < 19.0; x += 0.24) {
+                    const bool any =
+                        lm::river_paint(rivers, {x, y}, {5.0, 0.0}, {0.0, 5.0}).coverage > 0.0;
+                    const float near = nearby(static_cast<int>(std::floor(x + 0.5)) / 4,
+                                              static_cast<int>(std::floor(y + 0.5)) / 4);
+                    if (any && near < 5.0f) {
+                        CAPTURE(i, j, di, dj, x, y);
+                        FAIL_CHECK("a river that the shader would leave out");
+                    }
+                    covered += any ? 1 : 0;
+                    skipped += near < 5.0f ? 1 : 0;
+                }
+            }
+        }
+    }
+    CHECK(covered > 0);
+    CHECK(skipped > covered);
+}
+
 TEST_CASE("a river thinner than its line is drawn as that line, wider for more water") {
     const double middle = std::sqrt(0.03 * 1000.0);
     for (const auto& [discharge, half_px] :

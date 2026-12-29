@@ -54,8 +54,9 @@ struct ViewDrags {
 // outside the window. ImGui reports it in window units with y down.
 std::optional<lm::vec2> mouse_pixel(const FrameSize& frame);
 
-// Adds the character of a key press to typed if it is one that handle_keys knows: '+', '-'
-// or '.'. Not for a repeat, with Ctrl or Alt held, or while a text field has the keyboard.
+// Adds the character of a key press to typed if it is one that handle_keys knows: '+', '-',
+// '.', '1' or '2'. Not for a repeat, with Ctrl or Alt held, or while a text field has the
+// keyboard.
 void note_typed_key(std::string& typed, const SDL_KeyboardEvent& key);
 
 // The keys that act in both views: Space, +, - and the full stop (bar.hpp), H (hides the

@@ -203,7 +203,7 @@ void end_rows() { ImGui::EndTable(); }
 
 void order_windows() {
     constexpr std::array back_to_front{"numbers", "card", "page",    "processes", "forcing",
-                                       "help",    "look", "bar",     "top",       "view",
+                                       "help",    "look", "bar",     "top",       "view",      "planes",
                                        "colours", "legend", "notice", "message",
                                        "crash",
                                        "##path matches"};

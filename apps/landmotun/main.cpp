@@ -23,11 +23,12 @@
 #include "page.hpp"
 #include "panels.hpp"
 #include "pictures.hpp"
+#include "plane_choice.hpp"
+#include "plane_models.hpp"
 #include "probe_card.hpp"
 #include "replace_world.hpp"
 #include "render/gl_context.hpp"
 #include "render/map_view.hpp"
-#include "render/model_view.hpp"
 #include "render/terrain_view.hpp"
 #include "run_controls.hpp"
 #include "shading_check.hpp"
@@ -142,13 +143,14 @@ std::optional<FrameSize> read_frame_size(SDL_Window* window) {
 }
 
 // The groups of controls over the picture, and the open panel.
-void draw_groups(ControlsState& controls, lm::MapRenderer& map, ViewState& views,
-                 lm::ViewportPx viewport) {
+void draw_groups(ControlsState& controls, lm::MapRenderer& map, const PlaneModels& planes,
+                 Pictures& pictures, ViewState& views, lm::ViewportPx viewport) {
     colour_group(controls, map, views);
     numbers(controls, views, map, viewport);
     bar(controls);
     top_buttons(controls);
     view_group(controls, views, map, viewport);
+    plane_choice(controls, views, planes, pictures);
     const double exaggeration = views.exaggeration;
     open_panel(controls, views);
     if (views.exaggeration != exaggeration) {
@@ -159,8 +161,8 @@ void draw_groups(ControlsState& controls, lm::MapRenderer& map, ViewState& views
 
 // Takes the frame's input and the worker's pictures, and builds the controls.
 void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, Pictures& pictures, ViewState& views,
-              ViewDrags& drags, const std::string& typed, const FrameSize& frame) {
+              lm::TerrainRenderer& terrain, const PlaneModels& planes, Pictures& pictures,
+              ViewState& views, ViewDrags& drags, const std::string& typed, const FrameSize& frame) {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
@@ -187,7 +189,7 @@ void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
     } else if (in_flight(views)) {
         flight_line(controls, views);
     } else if (!controls.hidden) {
-        draw_groups(controls, map, views, frame.viewport);
+        draw_groups(controls, map, planes, pictures, views, frame.viewport);
     }
     show_wanted_help(controls);
     if (!in_flight(views) || controls.status_is_error) {
@@ -219,7 +221,7 @@ void build_ui(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
 // Draws the 2D map, or by way of scene the 3D view, in flight with the plane, and asks the worker
 // for the detail it needs.
 void draw_view(ControlsState& controls, const lm::MapRenderer& map,
-               lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
+               lm::TerrainRenderer& terrain, const PlaneModels& planes, lm::SceneTarget& scene,
                lm::SmoothEdges& edges,
                ViewState& views, lm::ViewportPx viewport) {
     if (views.mode == ViewMode::map_2d) {
@@ -237,10 +239,11 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
                                    ahead ? &*ahead : nullptr);
         if (in_flight(views)) {
             const FlightView& flight = views.flight;
-            plane.draw_smooth(edges,
-                              lm::plane_place(flight.plane, views.exaggeration,
-                                              flight.propeller_rad),
-                              eye, viewport, views.exaggeration, map.sea_level_m());
+            planes.of(*flight.plane.kind)
+                .draw_smooth(edges,
+                             lm::plane_place(flight.plane, views.exaggeration,
+                                             flight.propeller_rad),
+                             eye, viewport, views.exaggeration, map.sea_level_m());
         }
         scene.copy_to_window();
     }
@@ -250,14 +253,14 @@ void draw_view(ControlsState& controls, const lm::MapRenderer& map,
 // Draws the view and the built UI into the back buffer, taking a screenshot that
 // was asked for. scene is where the 3D view is drawn first.
 void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
-                lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
+                lm::TerrainRenderer& terrain, const PlaneModels& planes, lm::SceneTarget& scene,
                 lm::SmoothEdges& edges,
                 ViewState& views, lm::ViewportPx viewport) {
     lm::clear_framebuffer(viewport.width, viewport.height, background_r, background_g,
                           background_b);
     // A page covers the window, but a picture can be asked for on it.
     if (!controls.places.now.contains("page") || controls.screenshot_requested) {
-        draw_view(controls, map, terrain, plane, scene, edges, views, viewport);
+        draw_view(controls, map, terrain, planes, scene, edges, views, viewport);
     }
     // Before ImGui draws: the picture has none of the controls.
     if (controls.screenshot_requested) {
@@ -269,7 +272,7 @@ void draw_frame(ControlsState& controls, const lm::MapRenderer& map,
 // Frames until the window is closed. Returns the app's exit status.
 // With smoke, its script is advanced after every frame and ends the loop.
 int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
-              lm::TerrainRenderer& terrain, const lm::ModelRenderer& plane, lm::SceneTarget& scene,
+              lm::TerrainRenderer& terrain, const PlaneModels& planes, lm::SceneTarget& scene,
               lm::SmoothEdges& edges,
               Pictures& pictures, ViewState& views, Smoke* smoke) {
     bool view_fitted = false;
@@ -297,9 +300,9 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
             view_fitted = true;
         }
 
-        build_ui(window, controls, map, terrain, pictures, views, drags, typed, *frame);
+        build_ui(window, controls, map, terrain, planes, pictures, views, drags, typed, *frame);
         typed.clear();
-        draw_frame(controls, map, terrain, plane, scene, edges, views, frame->viewport);
+        draw_frame(controls, map, terrain, planes, scene, edges, views, frame->viewport);
         if (!SDL_GL_SwapWindow(window)) {
             return sdl_failure("SDL_GL_SwapWindow");
         }
@@ -343,17 +346,17 @@ int run(const Options& options) {
     // Declared after the window, so they are destroyed while the context exists.
     lm::MapRenderer map(LM_SHADER_DIR);
     lm::TerrainRenderer terrain(LM_SHADER_DIR);
-    const lm::Model plane_model = lm::read_model(LM_MODEL_DIR "/plane.model");
-    const lm::ModelRenderer plane(LM_SHADER_DIR, plane_model);
+    const PlaneModels planes(LM_SHADER_DIR, LM_MODEL_DIR);
     lm::SceneTarget scene;
     lm::SmoothEdges edges;
     Pictures pictures;
     upload_map(map, controls.map);
     if (options.check_shading) {
-        return check_shading(map, controls.map.elevation, terrain, plane_model);
+        return check_shading(map, controls.map.elevation, terrain,
+                             lm::read_model(LM_MODEL_DIR "/plane.model"));
     }
     if (options.frame_times) {
-        return frame_times(map, controls.map, controls.settings, plane);
+        return frame_times(map, controls.map, controls.settings, planes);
     }
 
     if (!SDL_GL_SetSwapInterval(1)) {
@@ -376,7 +379,7 @@ int run(const Options& options) {
     }
 
     ViewState views;
-    const int status = main_loop(app.window.get(), controls, map, terrain, plane, scene, edges,
+    const int status = main_loop(app.window.get(), controls, map, terrain, planes, scene, edges,
                                  pictures, views, smoke ? &*smoke : nullptr);
     if (status == 0) {
         print_picture_stats(controls.run.stats);

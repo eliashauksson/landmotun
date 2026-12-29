@@ -1,4 +1,4 @@
-// The parts of a screenshot that need no GL: row order and file names. The app
+// The parts of a screenshot that need no GL: row order, size and file names. The app
 // reads the pixels (render/gl_context.hpp) and writes them with write_png8
 // (io/png.hpp).
 #pragma once
@@ -20,6 +20,11 @@ namespace lm {
 // another size.
 std::vector<std::uint8_t> flip_rows(std::span<const std::uint8_t> pixels, int width, int height,
                                     int channels);
+
+// An RGB image made smaller: each pixel is the mean, rounded, of by x by pixels, which smooths the
+// edges of what was drawn larger. Both sizes must be multiples of by. Throws
+// std::invalid_argument for other sizes or a buffer of another size.
+std::vector<std::uint8_t> shrunk(std::span<const std::uint8_t> rgb, int width, int height, int by);
 
 // "landmotun-20261130-153012.png" for the 2D map. The 3D view adds "-3d", and
 // "-ve5.0" (the vertical exaggeration) when it is not 1 and "-scenic" when rivers are

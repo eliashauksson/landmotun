@@ -39,9 +39,10 @@ bool can_draw_into(int nx, int ny) {
     return nx <= std::min(width, viewport[0]) && ny <= std::min(height, viewport[1]);
 }
 
-// Sets texels[k] = value(k) for every texel, on any threads (core/parallel.hpp).
-template <typename Texel, typename Value>
-void set_texels(std::vector<Texel>& texels, Value value) {
+// Sets texels[k] = value(k) for every texel of a vector or span, on any threads
+// (core/parallel.hpp).
+template <typename Texels, typename Value>
+void set_texels(Texels&& texels, Value value) {
     parallel_for(texels.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
         for (std::size_t k = begin; k < end; ++k) {
             texels[k] = value(k);
@@ -88,24 +89,24 @@ std::vector<float> water_texels(const DepressionFill& fill) {
 }
 
 // Each cell's link byte (core/view3d.hpp, RIVERS).
-std::vector<std::uint8_t> link_texels(const DepressionFill& fill,
-                                      const Field2D<std::uint32_t>& receiver) {
+Field2D<std::uint8_t> link_bytes(const DepressionFill& fill,
+                                 const Field2D<std::uint32_t>& receiver) {
     const auto depth = fill.lake_depth.values();
     const auto sea = fill.sea.values();
     const auto to = receiver.values();
     const auto width = static_cast<std::size_t>(receiver.nx());
     const auto water = [&](std::size_t k) { return drawn_water(depth[k], sea[k] != 0); };
-    std::vector<std::uint8_t> texels(receiver.size());
-    set_texels(texels, [&](std::size_t k) {
+    Field2D<std::uint8_t> links(receiver.nx(), receiver.ny(), receiver.dx());
+    set_texels(links.values(), [&](std::size_t k) {
         const std::size_t r = to[k];
-        if (r >= texels.size()) {
+        if (r >= to.size()) {
             throw std::invalid_argument("MapRenderer: a receiver is outside the grid");
         }
         return river_link_byte(
             static_cast<int>(r % width) - static_cast<int>(k % width),
             static_cast<int>(r / width) - static_cast<int>(k / width), water(k), water(r));
     });
-    return texels;
+    return links;
 }
 
 // Each cell's share of the gravel tint in 255ths, 0 everywhere without a field.
@@ -152,10 +153,15 @@ GLuint make_float_texture(int nx, int ny, const std::vector<float>& texels, GLen
     return make_cell_texture(nx, ny, GL_R32F, GL_RED, GL_FLOAT, texels.data(), error);
 }
 
-GLuint make_byte_texture(int nx, int ny, const std::vector<std::uint8_t>& texels,
-                         GLenum& error) {
-    return make_cell_texture(nx, ny, GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE, texels.data(),
-                             error);
+GLuint make_link_texture(const Field2D<std::uint8_t>& links, GLenum& error) {
+    return make_cell_texture(links.nx(), links.ny(), GL_R8UI, GL_RED_INTEGER, GL_UNSIGNED_BYTE,
+                             links.values().data(), error);
+}
+
+// A texel a block (core/view3d.hpp, NEARBY).
+GLuint make_nearby_texture(const Field2D<float>& areas, GLenum& error) {
+    return make_cell_texture(areas.nx(), areas.ny(), GL_R32F, GL_RED, GL_FLOAT,
+                             areas.values().data(), error);
 }
 
 // Levels in a full mip chain: each halves the size, down to 1 x 1.
@@ -204,6 +210,7 @@ MapRenderer::~MapRenderer() {
     glDeleteTextures(1, &water_texture_);
     glDeleteTextures(1, &area_texture_);
     glDeleteTextures(1, &flow_texture_);
+    glDeleteTextures(1, &nearby_area_texture_);
     glDeleteTextures(1, &uplift_texture_);
     glDeleteTextures(1, &sediment_texture_);
     glDeleteTextures(1, &hardness_texture_);
@@ -268,6 +275,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     // then left out too. Each temporary copy is freed before the next is made.
     GLuint water = 0;
     GLuint area = 0;
+    GLuint nearby = 0;
     GLuint flow = 0;
     GLuint uplift = 0;
     GLuint loose = 0;
@@ -279,7 +287,9 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
             area = make_float_texture(z.nx(), z.ny(), float_texels(drainage_area_m2), error);
         }
         if (area != 0) {
-            flow = make_byte_texture(z.nx(), z.ny(), link_texels(fill, receiver), error);
+            const Field2D<std::uint8_t> links = link_bytes(fill, receiver);
+            nearby = make_nearby_texture(nearby_river_areas(links, drainage_area_m2), error);
+            flow = nearby != 0 ? make_link_texture(links, error) : 0;
         }
         if (!uplift_factor.empty()) {
             uplift = make_float_texture(z.nx(), z.ny(), float_texels(uplift_factor), error);
@@ -295,6 +305,7 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
         glDeleteTextures(1, &water);
         glDeleteTextures(1, &area);
         glDeleteTextures(1, &flow);
+        glDeleteTextures(1, &nearby);
         glDeleteTextures(1, &uplift);
         glDeleteTextures(1, &loose);
         glDeleteTextures(1, &hardness);
@@ -321,11 +332,13 @@ void MapRenderer::upload(const Field2D<double>& z, const DepressionFill& fill,
     glDeleteTextures(1, &water_texture_);
     glDeleteTextures(1, &area_texture_);
     glDeleteTextures(1, &flow_texture_);
+    glDeleteTextures(1, &nearby_area_texture_);
     glDeleteTextures(1, &uplift_texture_);
     glDeleteTextures(1, &sediment_texture_);
     glDeleteTextures(1, &hardness_texture_);
     glDeleteTextures(1, &gravel_texture_);
-    flow_texture_ = flow;  // only the 3D view reads these two
+    flow_texture_ = flow;  // only the 3D view reads these three
+    nearby_area_texture_ = nearby;
     gravel_texture_ = pale;
     uplift_texture_ = next.uplift;
     sediment_texture_ = next.sediment;

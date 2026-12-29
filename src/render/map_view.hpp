@@ -47,8 +47,9 @@
 //
 // The 3D view draws rivers as lines from cell to receiver (core/view3d.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
-// cell. It is made only if the area texture is; without it the 3D view has no
-// rivers. The 2D map does not read it.
+// cell, and a small one the largest river near each block of cells (NEARBY there). They are
+// made only if the area texture is, and both or neither; without them the 3D view has no
+// rivers. The 2D map does not read them.
 //
 // Another holds each cell's share of the gravel tint, for the 3D view too, 1 byte per cell.
 //
@@ -178,6 +179,9 @@ public:
     unsigned area_texture() const { return area_texture_; }
     // The link bytes, R8UI, same layout; 0 if there is none.
     unsigned flow_texture() const { return flow_texture_; }
+    // The largest area of a river near each block of cells (NEARBY in core/view3d.hpp),
+    // R32F, texel (i, j) = block (i, j); there whenever the link bytes are.
+    unsigned nearby_area_texture() const { return nearby_area_texture_; }
     // The sediment thickness in metres, R32F, same layout; 0 if there is none.
     unsigned sediment_texture() const { return sediment_texture_; }
     // The share of the gravel tint, R8, same layout, all 0 on a map without gravel; 0 if
@@ -243,6 +247,7 @@ private:
     unsigned water_texture_ = 0;   // 0 if the GPU could not make it
     unsigned area_texture_ = 0;    // 0 if the GPU could not make it
     unsigned flow_texture_ = 0;    // 0 if the GPU could not make it
+    unsigned nearby_area_texture_ = 0;  // 0 if there are no link bytes
     unsigned uplift_texture_ = 0;  // 0 if there is no map or the GPU could not make it
     unsigned sediment_texture_ = 0;  // 0 if the GPU could not make it
     unsigned hardness_texture_ = 0;  // 0 on uniform rock or if the GPU could not make it
