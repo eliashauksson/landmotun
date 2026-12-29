@@ -431,9 +431,9 @@ void measure_flight(const lm::MapRenderer& map, const lm::MapData& data,
         Stage stage(map, data, true, lm::detail_tiles_per_frame);
         OnWay at{.place = middle, .heading_deg = heading_deg};
         const auto show_ahead_of = [&](const lm::FreeCamera& camera) {
-            const lm::vec3 at = camera.eye + lm::eye_behind_m * camera.axes.forward -
-                                lm::eye_over_line_m * camera.axes.up;
-            stage.show_plane(plane_model, {.at = at, .axes = camera.axes});
+            const lm::vec3 ahead = camera.eye + lm::eye_behind_m * camera.axes.forward -
+                                   lm::eye_over_line_m * camera.axes.up;
+            stage.show_plane(plane_model, {.at = ahead, .axes = camera.axes});
             return camera;
         };
         measure_frames(stage, way.name, show_ahead_of(camera_on(stage, at, way, 0.0)), way_frames,
