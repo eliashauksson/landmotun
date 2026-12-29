@@ -87,6 +87,8 @@ Cloud, 2026-12-29.
 - **Left long:** `check_sea_in_bar`, as it waits from phase to phase and a cut would hide the order. `view3d.*` and `smoke_flight_checks.cpp` wait for S49e, which isn't merged. S49f was merged meanwhile and is taken in.
 - **"Fixes needed after merge"** in `HISTORY.md` is filled in for every step since S59. Later steps had to put right S61 (slow new maps, hollows), S62 (slow steps at low sea) and S63 (two window checks that assumed a fixed sea); S65 adds a missing test for S63a and S49c. No world had to be given up.
 
+- **Measured on the laptop** (`docs/plans/s65-results/`): S47a's reaches (`IMPLEMENTATION.md`, S65), steps and the app at 4096² (`docs/known-limits.md`). The app was measured on a new map, not on the world of 160 kyr, as `--frame-times` opens no saved world. Two small servers of another project ran beside it. `--smoke` (114 checks) and `--check-shading` pass on the graphics card, started by hand: the script's first try gave `run_hidden.py` a folder in place of a linked `out/`, which can't work, and it printed the failure but ended with 0.
+
 **What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
 
 | Kind | Example |
@@ -102,7 +104,7 @@ Breaking a rule shows that a test sees the plain mistake, not the likely one. **
 
 ## Hand-over
 
-**Round 1, 2026-12-29.** The review's cloud part is built. The `run` block measures; it takes about 30 minutes (guess) and 3 GB in `out/s65/`, keeps the graphics card busy for about 5 minutes of them, and opens a window for that. The laptop shouldn't be in use for anything heavy meanwhile. Expected: `braid.txt` gives 16 to 21 % for the three seeds at 500 kyr and 29 to 37 % at 480; a step takes about 5 s (4.6 at 60 kyr in S64); both window checks say OK.
+**Round 1, 2026-12-29. The `run` block has run;** what is left is the user's look. Open the app with the `open` block by hand, since `try.sh` would measure again after any new commit. The review's cloud part is built. The `run` block measures; it takes about 30 minutes (guess) and 3 GB in `out/s65/`, keeps the graphics card busy for about 5 minutes of them, and opens a window for that. The laptop shouldn't be in use for anything heavy meanwhile. Expected: `braid.txt` gives 16 to 21 % for the three seeds at 500 kyr and 29 to 37 % at 480; a step takes about 5 s (4.6 at 60 kyr in S64); both window checks say OK.
 
 ```bash run
 docs/plans/s65-trial/measure.sh
@@ -125,4 +127,4 @@ exec build/release/bin/landmotun
 
 **Known, and not part of this step:** straight rivers on the dry sea floor while the sea is low.
 
-**Still open, for "finish s65":** the README's pictures compared with the program before; `IMPLEMENTATION.md` gets the reaches for S47a and `docs/known-limits.md` the figures at 4096²; the remedy above; Codex, the `reviewer` and `/code-review high`; then the records, the merge and the tag `m4f`.
+**Still open, for "finish s65":** the README's pictures compared with the program before; the remedy above; Codex, the `reviewer` and `/code-review high`; then the records, the merge and the tag `m4f`.

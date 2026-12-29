@@ -11,6 +11,7 @@ Findings outside a step's scope, ideas a review left, measurements for later. Mo
   - A window check that waits from one phase to the next, so that a cut would hide the order: `Smoke::check_sea_in_bar` 89, `check_fly_tilt` 84, `steer_with` 65.
   - Renderer, for M4d: `TerrainRenderer::draw` 154, `MapRenderer::upload` 132, `draw_pass` 73.
 - **To split when S49e is merged,** which changes them: `view3d.cpp` 671 and `view3d.hpp` 613 lines, `smoke_flight_checks.cpp` 852.
+- S65: `run_hidden.py --out FOLDER` can't start where `out` is a link, as in the worktree of `try.sh`: it mounts the folder over the link itself ("Unable to mount source on destination"). It could follow the link first.
 - S65, left by `/simplify`, structure: `evolution.cpp` builds `CellRise` twice in a step; the smoothing of the starting ground could move out of `uplift.cpp` into a file of its own, where `smooth_rows` and `smooth_columns` nearly repeat each other; `DeltaFill` keeps the bypassed volume twice.
 - S65, left by `/simplify`, speed (read from the code, not measured): the marshes scan the map twice on one thread; `hillsides_first` and `solve_erosion` have about four passes on one thread; so do `apply_uplift`, `find_river_cells` and the maximum in `pass_tolerance`; `account` clears `q_in` a second time; `find_sea` in Python could be a numpy flood.
 - S63a, `fill_marshes` refuses mud that isn't finite when the step has already changed the world, while `advance` promises an unchanged world for what it refuses. It needs sinking ground with heights near the largest doubles.

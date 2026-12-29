@@ -1566,7 +1566,16 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 
   Beside it: seeds 6, 7, 8 and 52 miss parts, straight rivers over whole cycles are above 5 % on seeds 2 and 3, and the default map of 51.2 km keeps 77 % of its sea at 497 kyr (`docs/known-limits.md`).
 - **M4c can't start:** 3.4, 3.5 and 3.2 rivers cross every 10 km of plain at 500 kyr, where real plains have 1.0 to 1.9.
-- **S47a stands as at S59:** with room as the simulation stores it, 16 to 21 % of the river cells from 10 km² could braid (29 to 37 % at the lowest sea); with room on the ground 0.4 to 0.5 %.
+- **S47a stands as at S59:** with room as the simulation stores it, 16 to 21 % of the river cells from 10 km² could braid (29 to 37 % at the lowest sea); with room on the ground 0.4 to 0.5 % (3 %). In reaches, room as stored (`docs/plans/s65-trial/braid_reaches.py`; no reach of 1 km has room on the ground at high sea, 4 to 9 have it at the lowest):
+
+  | World | At high sea, 500 kyr: from 1 km, from 3 km, longest | At the lowest sea, 480 kyr |
+  |---|---|---|
+  | 1024², seed 1 | 59, 20, 14.3 km | 164, 58, 14.3 km |
+  | 1024², seed 2 | 69, 15, 7.8 km | 147, 59, 12.4 km |
+  | 1024², seed 3 | 41, 8, 4.7 km | 139, 47, 19.2 km |
+  | Default map (512², seed 1) | 20, 9, 8.9 km | 52, 21, 11.1 km |
+
+  That is about half of S59's reaches or fewer, as high sea drowns the flat lower rivers. So a bed would still lie on the floors drawn between the cells; S47a's plan session decides if that is enough.
 - You review the whole milestone, then tag `m4f`. Next in the order: S47a.
 
 ## M4c: Meanders (waiting; 5 coarse drafts)

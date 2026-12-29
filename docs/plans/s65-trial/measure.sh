@@ -50,6 +50,6 @@ tail -n 12 "$results/app.txt"
 
 echo "== 4. Window checks on the graphics card"
 for check in --smoke --check-shading; do
-    python3 tools/python/run_hidden.py --out "$out/check$check" build/release/bin/landmotun $check > "$results/check$check.txt" 2>&1 \
+    python3 tools/python/run_hidden.py build/release/bin/landmotun $check > "$results/check$check.txt" 2>&1 \
         && echo "$check: OK" || { echo "$check: FAILED"; tail -n 3 "$results/check$check.txt"; }
 done
