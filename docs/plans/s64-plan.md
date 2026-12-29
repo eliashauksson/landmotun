@@ -215,7 +215,7 @@ Checks in the cloud: `debug`, `release` and `tsan` pass in full (976 tests; the 
 
 - **Timings.** At 4096², alone on the computer: a step at 60 kyr takes 5.12 s against 3.50 (46 % longer, not the 12 % expected), nearly all of it erosion. It is a costly moment, with the sea at -90 m in a young world: at 1024² the first cycle is 6 % longer and the second 12 % shorter. A new map takes 10.7 s against 3.0 on 51.2 km and 63 s against 3.0 on 10 km. **Both are for the user to accept.** Scripts and output: `out/s64/timing` on the laptop.
 - **Pictures** of a moving world (`--frame-times`, S63's world of 1024²): still views as in S63, at most 21.7 ms at low sea and 15.1 at high sea. In flight 95 % of the frames take at most 17 to 43 ms.
-- **Two reviews** (Codex, `reviewer`) found no fault in the program code. Fixed: a bit case with a fixed sea in `speed_compare.py`, the legend's check with water off, several statements in the documents. Eight of the eleven `--expect` flags of the step test were still not seen to fail.
+- **Two reviews** (Codex, `reviewer`) found no fault in the program code. Fixed: a bit case with a fixed sea in `speed_compare.py`, the legend's check with water off, several statements in the documents. All eleven `--expect` flags of the step test have now been seen to fail, each with its own rule off, while the step still matched.
 - **The figures of `study_values.py`** are of the end of a high sea; its docstring and the study say so.
 
 ## Hand-over
