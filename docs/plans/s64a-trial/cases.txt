@@ -1,0 +1,20 @@
+lift 6 1024 1000 program=out/h/lift.sh
+piece 6 1024 1000 program=out/h/piece.sh
+clamp 6 1024 1000 program=out/h/clamp.sh
+inland 6 1024 1000 program=out/h/inland.sh
+none 6 1024 1000 program=out/h/none.sh
+clamp 1 1024 1000 program=out/h/clamp.sh
+clamp 2 1024 1000 program=out/h/clamp.sh
+clamp 3 1024 1000 program=out/h/clamp.sh
+none 52 1024 1000 program=out/h/none.sh
+clamp 52 1024 1000 program=out/h/clamp.sh
+lift 52 1024 1000 program=out/h/lift.sh
+clamp 8 1024 1000 program=out/h/clamp.sh
+clamp 6 1024 5000 program=out/h/clamp.sh
+clamp 6 512 1000 program=out/h/clamp.sh
+none 6 512 1000 program=out/h/none.sh
+clamp 6 512 500 program=out/h/clamp.sh
+clamp-a 1 1024 1000 program=out/h/clamp.sh k=1.5015e-5
+clamp-b 1 1024 1000 program=out/h/clamp.sh k=1.4985e-5
+clamp-c 1 1024 1000 program=out/h/clamp.sh k=1.503e-5
+clamp-a 2 1024 1000 program=out/h/clamp.sh k=1.5015e-5

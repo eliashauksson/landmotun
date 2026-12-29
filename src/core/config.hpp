@@ -82,8 +82,8 @@ struct TimeConfig {
 // The other keys shape the uplift map a new world gets (sim/uplift.hpp); they are
 // read by generate_world only. With sinking_share 0 nothing sinks and the two fades
 // count: 0 and 0 give no fade, 1 on land and 0 on sea. With sinking_share above 0
-// the map is THE BROAD PATTERN of the starting ground: the last three count and
-// the fades do not.
+// the map is THE BROAD PATTERN of the starting ground, with THE HOLLOWS: the last
+// three count and the fades do not.
 struct UpliftConfig {
     double rate_m_per_yr = 0.0;   // metres per year, >= 0
     double fade_inland_m = 0.0;   // the map is 1 this far inland of the coast and beyond, >= 0
