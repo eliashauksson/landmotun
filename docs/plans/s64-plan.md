@@ -213,7 +213,18 @@ Checks in the cloud: `debug`, `release` and `tsan` pass in full (976 tests; the 
 
 **2026-12-29, steps 7 and 9 to 11 (laptop).** The user has seen the new default and finds it good.
 
-- **Timings.** At 4096², alone on the computer: a step at 60 kyr takes 5.12 s against 3.50 (46 % longer, not the 12 % expected), nearly all of it erosion. It is a costly moment, with the sea at -90 m in a young world: at 1024² the first cycle is 6 % longer and the second 12 % shorter. A new map takes 10.7 s against 3.0 on 51.2 km and 63 s against 3.0 on 10 km. **Both are for the user to accept.** Scripts and output: `out/s64/timing` on the laptop.
+- **Timings.** At 4096², alone on the computer: a step at 60 kyr takes 5.12 s against 3.50 (46 % longer, not the 12 % expected), nearly all of it erosion. It is a costly moment, with the sea at -90 m in a young world: at 1024² the first cycle is 6 % longer and the second 12 % shorter. A new map takes 10.7 s against 3.0 on 51.2 km and 63 s against 3.0 on 10 km. The user did not accept these waits, so the speed-up below followed. Scripts and output: `out/s64/timing` on the laptop.
+- **Speed-up** (THE BLOCK in `src/sim/uplift.hpp`, `src/sim/river_stack.hpp`), on the laptop, medians of three in turn, while other programs used about one core, 4096² cells:
+
+  | | S64 before | S64 after | S57's default, program before | S57's default, program after |
+  |---|---|---|---|---|
+  | New map, 51.2 km | 12.6 s | 3.2 s | not run again | 3.5 s |
+  | New map, 10 km | 68.8 s (one run) | 2.5 s | not run again | 3.2 s |
+  | Step at 60 kyr (lowest) | 6.06 s (5.98) | 4.62 s (4.14) | 4.43 s (4.10) | 3.60 s (3.51) |
+  | Its erosion (lowest) | 3.18 s (3.17) | 1.65 s (1.53) | 1.63 s (1.46) | 1.12 s (1.01) |
+  | Peak memory of `lmcli run` | 3.62 GiB | 3.62 GiB | 3.57 GiB | 3.57 GiB |
+
+  At 1024², one run each, a step of the first and second cycle takes 0.217 and 0.213 s before, 0.200 and 0.196 s after, and 0.200 and 0.214 s with S57's default and the program after. Scripts and output: `out/s64/timing2` on the laptop.
 - **Pictures** of a moving world (`--frame-times`, S63's world of 1024²): still views as in S63, at most 21.7 ms at low sea and 15.1 at high sea. In flight 95 % of the frames take at most 17 to 43 ms.
 - **Two reviews** (Codex, `reviewer`) found no fault in the program code. Fixed: a bit case with a fixed sea in `speed_compare.py`, the legend's check with water off, several statements in the documents. All eleven `--expect` flags of the step test have now been seen to fail, each with its own rule off, while the step still matched.
 - **The figures of `study_values.py`** are of the end of a high sea; its docstring and the study say so.

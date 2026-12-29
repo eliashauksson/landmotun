@@ -221,27 +221,21 @@ Sea still shrinks. At 497 kyr it retains 77 % of its 97 kyr area, below the 80 %
 
 ## Time and memory
 
-Otherwise idle laptop on mains, eight threads, 4700 MHz limit. S57 and S62 used 2350 MHz, precluding direct timing comparisons.
+We alternated S64 and the S57 default in the same program on a laptop on mains (eight threads, 4700 MHz limit). Other programs used about one core, so individual steps vary by up to a fifth. S57 and S62 timings at 2350 MHz aren’t directly comparable.
 
-| 4096² cells | S64 | Before |
+| 4096² cells, medians of three runs each | S64 | S57 default |
 |---|---|---|
-| Create 51.2 km map, s | 10.7 and 10.8 | 3.0 and 3.1 |
-| Create 10 km map, s | 63.2 and 63.7 | 3.0 and 3.0 |
-| Mean 1000 yr step at 60 kyr, 100 m cells, s | 5.12 | 3.50 |
-| Erosion within step, s | 2.66 | 1.21 |
-| lmcli run peak per such step, GiB, one run each | 3.54 | 3.51 |
+| Create 51.2 km map | 3.2 s | 3.5 s |
+| Create 10 km map | 2.5 s | 3.2 s |
+| One 1000 yr step at 60 kyr, 100 m cells | 4.6 s | 3.6 s |
+| Erosion within step | 1.65 s | 1.12 s |
+| `lmcli run` peak | 3.62 GiB | 3.57 GiB |
 
-Smoothing for sinking costs more with smaller cells, once at creation. Memory barely changed. Three alternating pairs ran two steps each from each default's own 60 kyr world. Runs per default differed by ≤0.09 s. Erosion accounts for nearly all the 46 % slowdown. S62 measured 12 % immediately after a sea drop in a shared world.
+For cells of 25 m or less, smoothing the ground under the sinking in blocks at creation costs almost nothing.
 
-At 60 kyr the young world's sea has fallen to -90 m. Costs vary through the cycle.
+Each default used its own young world at 60 kyr, a costly point with sea level down to -90 m. S64 steps took 28 % longer by median and 18 % longer by minimum (4.1 vs 3.5 s).
 
-| 1024² cells of 100 m, one run each alternating 10 kyr pieces | S64 step vs previous |
-|---|---|
-| Through 40 kyr | 3 to 10 % longer |
-| 40 to 80 kyr | 13 to 17 % longer |
-| 80 to 200 kyr | shorter except one piece 2 % longer |
-| First cycle mean | 6 % longer (0.201 vs 0.189 s) |
-| Second cycle mean | 12 % shorter (0.194 vs 0.220 s) |
+At 1024² cells of 100 m we alternated 10 kyr pieces over 200 kyr, one run each. Both averaged 0.200 s per 1000 yr step in the first cycle. In the second, S64 averaged 0.196 s against 0.214 s, 8 % shorter.
 
 ## What remains unknown
 

@@ -51,7 +51,7 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **Cell size and step.** The pattern is in metres. A wave of 3.2 km keeps the same share of its height at 100 and 400 m cells to within 0.6 %. In the trials with a changing sea steps from 500 to 5000 yr gave the same sea within half a percent of the map.
 - **Its bits.** A mirrored or turned map gives the mirrored or turned factors bit for bit, since both ways of making the map have a fixed order of adding.
 - **The ledger** books what rises as an input and what sinks as an output of its own ("out: sinking"), both as intended by the rule, so a cell that doesn't move as it should shows up.
-- **Its cost** is paid once, when a map is made: 4.3 s at 4096² on 102.4 km and 10.2 s on 51.2 km (8 threads). It grows with the reach in cells, so a smaller map at the same cells takes longer still. A step costs the same.
+- **Its cost** is paid once, when a map is made: next to nothing at 4096² (S64, 8 threads). A new map takes 3.2 s on 51.2 km and 2.5 s on 10 km, against 3.5 and 3.2 s with nothing sinking. On 102.4 km, where the blocks have two cells a side, it takes about 5 s. A step's uplift costs the same.
 
 ## Limits
 
