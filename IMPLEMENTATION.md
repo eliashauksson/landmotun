@@ -31,7 +31,7 @@ Step 0 starts only when you say so.
 
 ## How every session runs
 
-`CLAUDE.md` says which way a piece of work goes. The skills in `.claude/skills/` have the procedures: `step` takes a step from plan to merge ("do S48"), and `buffer-step` ends a milestone. `development-workflow.md` has the reasons, the plan template and the record formats. Where the drafts and records below say "plan session" and "execute session", read planning and building: from S45 to S47c a step had two sessions, planned on Fable and built on Opus.
+`CLAUDE.md` says which way a piece of work goes. The skill `step` in `.claude/skills/` takes a step from plan to merge ("do S48") and has the buffer step that ends a milestone. Where the drafts and records below say "plan session" and "execute session", read planning and building: from S45 to S47c a step had two sessions, planned on Fable and built on Opus.
 
 **Each milestone ends** with a git tag (`m0`, `m1`, `m1b`, `m2`) and a short review with Claude.
 
@@ -40,7 +40,7 @@ Step 0 starts only when you say so.
 ```
 landmotun/
   README.md  CMakeLists.txt  CMakePresets.json  PLAN.md  IMPLEMENTATION.md  STATUS.md  HISTORY.md  THIRD_PARTY.md
-  CLAUDE.md  development-workflow.md  model-workflow.md
+  CLAUDE.md
   .claude/          stop hook, settings and skills of Claude Code
   configs/          default.toml and test configs
   src/core/         lm_core: Field2D, RNG, hashing, math, timers, ledger  (no SDL or GL)
@@ -1393,7 +1393,7 @@ Drafted 2026-12-21, the first of the large-scale milestones (`PLAN.md`, decision
 - **Done when:** the user has looked at a valley in weak rock, one in hard rock, a plain and a dried lake; the frame times are within the target.
 
 ### S59: Buffer and M4e review
-- The skill `buffer-step`. Finish any overruns and tidy up.
+- The skill `step`, "Buffer step". Finish any overruns and tidy up.
 - The check's table, part by part: met, or not met and recorded with the reason.
 - The start conditions of the two waiting pieces of work are measured, and the user decides:
   - **S47a** (braided beds): part 4.
@@ -1546,7 +1546,7 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 - **Done when:** the study is written, the check is met or the user has accepted what is missed, and the user has chosen the set on a look page.
 
 ### S65: Buffer and M4f review
-- The skill `buffer-step`. Finish any overruns and tidy up.
+- The skill `step`, "Buffer step". Finish any overruns and tidy up.
 - The check's table, part by part: met, or not met and recorded with the reason.
 - The start conditions of the waiting pieces are measured on the new worlds: **S47a** (braided beds; at which moment of the cycle its beds are judged is part of it) and **M4c** (rivers that merge).
 - You review the whole milestone, then tag `m4f`. Next in the order: S47a.
