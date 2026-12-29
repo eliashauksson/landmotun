@@ -34,7 +34,7 @@ struct PlaneCard {
 };
 constexpr PlaneCard cards[] = {
     {"planes/small plane", "small plane", lm::small_plane, 9.5},
-    {"planes/jet", "jet", lm::jet_plane, 12.5},
+    {"planes/jet", "jet", lm::jet_plane, 14.0},
 };
 
 // The plane heading north, seen from ahead on its left and from above, on the side of the sun.
@@ -99,9 +99,11 @@ void plane_choice(ControlsState& state, ViewState& views, const PlaneModels& pla
     }
     const ImVec2 size(std::round(font_sizes(picture_size.x)),
                       std::round(font_sizes(picture_size.y)));
-    // Beside "Fly", or beside the open panel.
+    // Beside "Fly", or beside the open panel, over which it lies where there is too little room.
+    const std::optional<Box> before = last_box(state.places, "planes");
+    const float width = before ? before->max.x - before->min.x : 0.0f;
     begin_place("planes",
-                ImVec2(free_right(state),
+                ImVec2(std::max(free_right(state), left_edge() + width),
                        fly->min.y - ImGui::GetStyle().WindowPadding.y),
                 ImVec2(1.0f, 0.0f));
     ImGui::TextUnformatted("Choose a plane, then click the land");

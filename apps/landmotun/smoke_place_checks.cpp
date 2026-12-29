@@ -403,9 +403,9 @@ std::optional<std::string> Smoke::crowded_beside(const char* panel) const {
     if (const auto problem = crowded(with_message)) {
         return problem;
     }
-    // The planes stand beside the panel. In the narrow window they may lie over what is left there.
+    // The planes stand beside the panel, but for Help in the narrow window, which leaves no room.
     std::vector<const char*> beside{"bar", "top", "view", "planes"};
-    if (open) {
+    if (open && !narrow_help) {
         beside.push_back(panel);
     }
     if (const auto problem = crowded(beside)) {
