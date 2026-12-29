@@ -1213,6 +1213,10 @@ Added 2026-12-26 after the user's second flight in S49c: "Better flight mechanic
 
 Added 2026-12-29 at the user's request, built and merged that day. Goal: a lasting way to make good 3D models, for the plane now and for rocks, trees and houses later. Plan and results: `docs/plans/s49f-plan.md`; how to make a model: the skill `model`.
 
+### S49e: A fast jet to choose
+
+Added 2026-12-29 at the user's request, built and merged that day. Goal: two planes to choose from, the small one and a much faster fighter jet, to cross the map quickly. Plan and results: `docs/plans/s49e-plan.md`.
+
 ### S50: Study and model card
 - **Tasks:** frame rate, tile build time and memory at 1024² and 4096², at several distances, paused, during a run and in flight (S49c); the largest error in a cell's mean; the refined ground's roughness at 1 to 10 m against real bare-earth ground (USGS 3DEP's 1 m lidar where it exists: a new download, since S39's was the 1 arc-second one, about 30 m), with a measure chosen for that scale (`landform.py`'s were written for 100 m cells); `docs/models/detail.md`; README features, limits and pictures.
 - **Done when:** the tables are written down.
