@@ -93,6 +93,8 @@ Cloud, 2026-12-29.
 
 - **The window check of the jet** failed once in a cloud run, 2026-12-29, and passed in the others. The app was right: the check measured the jet's red paint with its fin, which is one pixel wide there and only just red enough. It now goes by the wing tips; seen to fail with the eye 6 m over the line of sight instead of 4.2.
 
+- **S64's fixes after its reviews** (251403f) were read in the cloud, 2026-12-29: nothing found. By Claude alone, as the reviewers' diff didn't show them.
+
 **What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
 
 | Kind | Example |
