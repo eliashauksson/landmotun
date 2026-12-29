@@ -495,8 +495,9 @@ constexpr std::array table = {
                 "How wide an area to look at when deciding where ground rises or sinks. "
                 "Used on new maps when \"fastest sinking\" is above 0%.",
                 "The map smooths the starting ground over roughly this distance. Where the "
-                "smoothed ground lies below sea level, it sinks. Hollows inland that start "
-                "below sea level don't sink. The pattern stays fixed as the world changes."},
+                "smoothed ground lies below sea level, it sinks. Inland hollows that start at "
+                "or below sea level don't sink, so rivers can fill them. The pattern stays "
+                "fixed as the world changes."},
     SettingHelp{"uplift", "full_rise_height_m", "m", positive, new_map, "full uplift from",
                 "Smoothed ground this high above sea level or higher rises at the full "
                 "rate. Used on new maps when \"fastest sinking\" is above 0%.",
