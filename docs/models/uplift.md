@@ -62,7 +62,7 @@ Seed 1, 102.4 km, 200 m cells, a fixed sea, 1000 yr steps, share 0.5: 43 % of th
 - **The factor jumps at a hollow's shore,** from 0 to that of the low ground beside it, by 0.41 at most on seed 6. No trench was seen beside the large hollows. Tiny hollows near the coast can stand up to 86 m above the sea floor that sank around them (four of 67 by more than 20 m), under water but for the lowest sea.
 - **Hills on the map's edge** that no river wears down stay, since they never rise and hardly erode (up to 288 m above the ground beside them in the trials).
 - **The coast of plains that sink has more small ponds and islands** than one that stays. Marshes (S63a; `stream-power.md`, Marshes) hold most of it closed: with a sea that moves 11 to 13 ponds of at most 1 km² are left for every 100 km of coast at 497 kyr, 30 to 37 without marshes and 2 to 5 without sinking (three seeds, 100 m cells). With a fixed sea it is 3, 39 and 2 (seed 1, 200 m cells, 500 kyr).
-- **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² would take one to two minutes (scaled, not measured).
+- **The smoothing is slow on small maps with fine cells:** 6 km on a 10 km map at 4096² takes a new map 63 s, against 3 s with nothing sinking (S64, 8 threads).
 
 ## Tests
 
