@@ -159,7 +159,7 @@ double wanted_nose_rad_s(const Flight& flight, HeldKeys keys, const Path& path, 
     }
     const double lift_of_weight = weight_n / (q * v * v);
     const double pulled = pull_load * lift_of_weight;
-    const bool stall = sense(keys.up, keys.down) > 0;
+    const bool stall = stick > 0.0 && sense(keys.up, keys.down) > 0;
     const double highest = pulled <= most_wanted_lift ? angle_for(pulled)
                            : stall                    ? stalled_angle_rad
                                                       : held_angle_rad;

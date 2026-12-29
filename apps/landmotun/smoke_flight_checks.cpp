@@ -500,6 +500,10 @@ Smoke::Verdict Smoke::check_fly_tilt() {
             if (lm::bank_rad(plane) < 45.0 * lm::radians_per_degree) {
                 return wait("a bank of 45 degrees");
             }
+            // 1.5 s at 61 m/s are 91 m.
+            if (!flight.ahead || lm::length(flight.ahead->eye - flight.camera.eye) < 50.0) {
+                return fail("the view ahead is not where the eye will be");
+            }
             key(SDLK_D, SDL_SCANCODE_D, false);
             air_s_ = 0.0;
             return go_on(4, "D let go");
@@ -533,6 +537,13 @@ Smoke::Verdict Smoke::check_fly_tilt() {
             if (!flight.line.starts_with("motor")) {
                 return fail("a second after S was let go: \"" + flight.line + "\"");
             }
+            // As when it falls over by itself.
+            plane.alpha_rad = lm::stalled_angle_rad;
+            queue_frame([this]() -> std::optional<std::string> {
+                return views().flight.line.starts_with("motor")
+                           ? std::nullopt
+                           : std::optional("without S: \"" + views().flight.line + "\"");
+            });
             end_flight_for_good();
             return go_on(7, "Esc");
         default:

@@ -224,9 +224,15 @@ TEST_CASE("a held key rolls the plane or turns its nose up or down") {
 TEST_CASE("without a key bank, climb and motor stay as they are") {
     const auto check_stays = [](lm::Flight& flight) {
         const lm::Flight before = flight;
-        hold(flight, {}, 35.0);
-        CHECK_THAT(bank_deg(flight), WithinAbs(bank_deg(before), 0.1));
-        CHECK_THAT(climb_deg(flight), WithinAbs(climb_deg(before), 0.1));
+        double off_bank = 0.0;  // the most at any moment
+        double off_climb = 0.0;
+        hold(flight, {}, 35.0, [&] {
+            off_bank = std::max(off_bank, std::abs(bank_deg(flight) - bank_deg(before)));
+            off_climb = std::max(off_climb, std::abs(climb_deg(flight) - climb_deg(before)));
+            return false;
+        });
+        CHECK(off_bank < 0.1);
+        CHECK(off_climb < 0.1);
         CHECK(flight.motor == before.motor);
     };
     for (const lm::HeldKeys& keys : {lm::HeldKeys{.right = true}, lm::HeldKeys{.left = true},
@@ -341,6 +347,20 @@ TEST_CASE("pulled too hard when slow the plane stalls, and flies again when let 
     CHECK_THAT(flight.speed_m_s, WithinAbs(32.17, 0.2));  // of the model
 }
 
+TEST_CASE("S stalls the plane only once the stick pulls") {
+    // Slow, and the stick still pushed: until it is past the middle S does what no key does.
+    lm::Flight pulled = flying(10.0, 0.0);
+    pulled.alpha_rad = lm::held_angle_rad;
+    pulled.stick_pitch = -0.5;
+    lm::Flight let_go = pulled;
+    lm::fly(pulled, {.up = true}, 1.0 / 120.0, no_ground);
+    lm::fly(let_go, {}, 1.0 / 120.0, no_ground);
+    CHECK(pulled.stick_pitch < 0.0);
+    CHECK(pulled.nose_rad_s == let_go.nose_rad_s);
+    hold(pulled, {.up = true}, 0.5);
+    CHECK(lm::stalled(pulled));
+}
+
 TEST_CASE("the rudder swings the nose to its side, and goes back to the middle") {
     for (const double side : {1.0, -1.0}) {
         CAPTURE(side);
@@ -417,7 +437,9 @@ TEST_CASE("whatever the keys, load, numbers and axes stay in order") {
             most = std::max(most, load);
             finite = finite && std::isfinite(load) && std::isfinite(lm::length(flight.at)) &&
                      std::isfinite(flight.slip_rad) && std::isfinite(flight.kept_climb_rad) &&
-                     std::isfinite(flight.nose_rad_s);
+                     std::isfinite(flight.nose_rad_s) &&
+                     std::isfinite(lm::length(flight.eye_way)) &&
+                     std::isfinite(lm::length(flight.eye_up));
             for (const double off :
                  {lm::length(flight.way) - 1.0, lm::length(flight.right) - 1.0,
                   lm::dot(flight.way, flight.right), lm::length(flight.eye_way) - 1.0,
@@ -604,6 +626,29 @@ TEST_CASE("the eye turns at most by a quarter turn a second") {
     CHECK(lm::dot(level.eye_way, nose_of(level)) > 1.0 - 1e-9);
 }
 
+TEST_CASE("the eye rolls towards the wings, not at once") {
+    // Its roll in the first step of 1/120 s, from a horizon that is this far off the wings. By
+    // hand: 20 degrees (1 - exp(-1 / 24)), and for 90 degrees no more than 4 rad/s.
+    const auto rolled_deg = [](double off_deg) {
+        lm::Flight flight = lm::start_flight({}, 0.0);
+        const lm::vec3 right = lm::cross(flight.eye_way, flight.eye_up);
+        flight.eye_up = std::cos(off_deg * degree) * flight.eye_up +
+                        std::sin(off_deg * degree) * right;
+        const lm::vec3 before = flight.eye_up;
+        lm::fly(flight, {}, 1.0 / 120.0, no_ground);
+        return angle_between(before, flight.eye_up) / degree;
+    };
+    CHECK_THAT(rolled_deg(20.0), WithinAbs(0.8162, 0.002));
+    CHECK_THAT(rolled_deg(90.0), WithinAbs(1.9099, 0.002));
+
+    // Looking along the wings' up it has nothing to roll to: its up stays along the wing.
+    lm::Flight flight = lm::start_flight({}, 0.0);
+    flight.eye_way = lm::cross(flight.right, flight.way);
+    flight.eye_up = flight.right;
+    lm::fly(flight, {}, 1.0 / 120.0, no_ground);
+    CHECK_THAT(lm::dot(flight.eye_up, flight.right), WithinAbs(1.0, 1e-9));
+}
+
 TEST_CASE("the camera ahead is where the eye will be with the same keys held") {
     for (const lm::HeldKeys& keys : {lm::HeldKeys{.up = true}, lm::HeldKeys{.right = true},
                                      lm::HeldKeys{}}) {
@@ -633,6 +678,11 @@ TEST_CASE("the nose is drawn off the line of flight by its two angles") {
         CHECK_THAT(axes.forward.z, WithinAbs(0.1977, 5e-5));
         CHECK(lm::length(lm::cross(axes.right, axes.forward) - axes.up) < 1e-12);
     }
+    // In a climb it stands off the drawn line: 10 degrees at 2x are 19.43, and 0.1 rad 5.73 more.
+    lm::Flight climbing = flying(61.0, 0.75, 10.0);
+    climbing.alpha_rad = 0.1;
+    CHECK_THAT(std::asin(lm::drawn_attitude(climbing, 2.0).forward.z) / degree,
+               WithinAbs(25.16, 0.01));
 }
 
 TEST_CASE("after a flight the view looks at the land ahead, or at the nearest") {

@@ -68,9 +68,9 @@
 //   - else what it was.
 //
 // THE STALL. Where even most_wanted_lift is less than the pull asks for, highest is
-// stalled_angle_rad while S is held, past the highest lift: there is less lift and much more drag,
-// and the plane drops. Let go of S and the angle goes back below the stall, and it flies again.
-// There is no spin. It is a feeling of flight and not a simulator.
+// stalled_angle_rad while S is held and the stick pulls, past the highest lift: there is less lift
+// and much more drag, and the plane drops. Let go of S and the angle goes back below the stall,
+// and it flies again. There is no spin. It is a feeling of flight and not a simulator.
 //
 // A STEP is the midpoint rule: the rates at its start give the state half a step on, with the stick
 // of that moment, and the rates there move the plane by the whole step. The place moves with the

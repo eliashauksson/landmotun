@@ -166,9 +166,11 @@ void fly_on(ControlsState& state, ViewState& views, const lm::MapRenderer& map,
 
 void flight_line(ControlsState& state, ViewState& views) {
     FlightView& flight = views.flight;
+    // Falling over after a steep climb takes the angle past the stall for a moment without S too.
+    const bool let_go = lm::stalled(flight.plane) && flight.keys.up;
     flight.line = std::format("{}{}motor {:3.0f} %   speed {:3.0f} km/h   above ground {:>6}",
                               flight.paused ? "paused   " : "",
-                              lm::stalled(flight.plane) ? "stalled: let go of S   " : "",
+                              let_go ? "stalled: let go of S   " : "",
                               100.0 * flight.plane.motor,
                               km_h_per_m_s * flight.plane.speed_m_s,
                               flight.ground_m
