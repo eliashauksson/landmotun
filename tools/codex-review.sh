@@ -21,7 +21,8 @@ usage="usage: tools/codex-review.sh [--check] <step> <plan>"
 # tests. A * also matches a slash.
 left_out=('*.md' 'docs/*'
     '*.png' '*.jpg' '*.jpeg' '*.gif' '*.svg' '*.webp' '*.ico' '*.pdf'
-    '*.lock' '*package-lock.json' '*pnpm-lock.yaml' '*go.sum')
+    '*.lock' '*package-lock.json' '*pnpm-lock.yaml' '*go.sum'
+    '*.model') # made by a script, which is reviewed
 # ADAPT: but these are reviewed all the same: files that the program itself reads,
 # such as prompts, and the expected results of tests.
 program_files=('src/*.md' 'tests/*.md')

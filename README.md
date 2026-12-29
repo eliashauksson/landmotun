@@ -71,7 +71,7 @@ Drainage area normally separates river cells from hillsides. Wide floors can add
 
 **Fly over the land.** Follow a valley in a small plane seen from behind and slightly above. Fly loops, roll or fly upside down.
 
-![A white and red plane seen from behind banks left against a tilted horizon above a river valley between mountain ridges. The bottom line shows motor, speed, height above ground, a compass needle and “Esc ends the flight”. Lower right reads “heights 2x, rivers wider”.](docs/images/flying.jpg)
+![A rear view shows a white and red plane with wing struts, three red-covered wheels and dark propeller blades behind the fuselage. It banks left against a tilted horizon above a river valley between mountain ridges. The bottom line shows motor, speed, height above ground, a compass needle and “Esc ends the flight”. Lower right reads “heights 2x, rivers wider”.](docs/images/flying.jpg)
 
 **Repeat a run.** The multithreaded C++20 engine implements its own noise, routing, erosion, diffusion and 3D maths. Results are independent of thread count. The app runs the simulation on a separate thread. Both programs use checksummed `.lmsnap` files, and independent Python implementations check the numerics.
 
@@ -145,7 +145,7 @@ Press **Fly** or `F`, then click land. Missed? Click again. Cancel with **Fly**,
 
 You start level 300 m up at 220 km/h, facing north from 2D or along your 3D view. Only flight keys, `Esc` and `F12` work. Losing keyboard focus pauses flight.
 
-Roll left (`A`) or right (`D`). The horizon always tilts with you. Roll back to stop turning. Pitch down (`W`) or up (`S`) at any angle speed allows. Rudder (`Q` left, `E` right) swings the nose and centres on release. Hold ↑ or ↓ for more or less motor (25 % per second, starting at 75 %).
+Roll left (`A`) or right (`D`). The horizon always tilts with you. Roll back to stop turning. Pitch down (`W`) or up (`S`) at any angle speed allows. Rudder (`Q` left, `E` right) swings the nose and centres on release. Hold ↑ or ↓ for more or less motor (25 % per second, starting at 75 %). The propeller turns with the motor and stops at 0 %.
 
 Tap for small corrections, hold for larger ones. Release to hold pitch, bank and power. Banked turns continue. Beyond about 60° bank or too slow, the nose drops, and slowly also when upside down. The climb it comes to then holds.
 
@@ -530,7 +530,7 @@ For `--frame-times` (requires a screen), use `tools/python/run_beside.py`. On KD
 
 Use `build/release/bin/landmotun --frame-times` for eight fixed 3D cameras at 1920 × 1200 regardless of window size, in both river looks, with and without detail. Drawing alone takes less than a full app frame. On Intel Iris Xe the slowest camera took about 17 ms at 1024² and 24 ms at 4096². Cells alone took 2 to 14 ms.
 
-The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. The table “in flight” moves a camera over the land for 10 seconds in each of four ways: straight on, turning, with the nose swinging, and fast. In the slowest of them, turning, 95 % of the frames took at most 26 ms at 1024² and 32 ms at 4096². Two rows simulate flight for 14 seconds each, a loop (33 and 35 ms) and a roll followed by a pull (30 and 41 ms). No frame lost detail. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
+The report counts patches and required detail tiles, times tile arrival and measures how much terrain loses detail while turning or zooming at budgets of 16, 32 and 48 tiles per frame. The table “in flight” draws the plane in all six rows. Four move the camera over land for 10 seconds each: straight on, turning, with the nose swinging, and fast. In the slowest of them, turning, 95 % of the frames took at most 33 ms at 1024² and 34 ms at 4096². Two rows simulate flight for 14 seconds each, a loop (32 and 36 ms) and a roll followed by a pull (30 and 42 ms). No frame lost detail. Finally it plays from two cameras with detail on and off, up to 12 pictures or a minute each, reporting steps and pictures per second and window stalls per picture.
 
 To compare `lmcli` builds, keep the older executable at the path below. Both builds must accept the current config keys.
 

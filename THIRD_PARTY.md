@@ -31,6 +31,10 @@ numpy 2.5.5 and matplotlib 3.11.2 (both BSD-style licences), with dependencies p
 
 tifffile 2026.11.26 and imagecodecs 2026.11.11 (BSD-3-Clause) read the elevation tiles in `compare_real_land.py`.
 
+## Model tools (Python, not linked)
+
+Blender 5.3.1 as the Python package `bpy` (GPL-3.0-or-later) and Pillow (MIT-CMU), pinned in `models/requirements.txt` and installed into `models/.venv/` (gitignored). Only `tools/model.sh` uses them, to make the files `models/*.model` from our own scripts. What Blender makes is not under its licence, and nothing of it is in the program.
+
 ## Data (not committed)
 
 Copernicus GLO-30 DEM, downloaded by `tools/python/compare_real_land.py` into `out/`. Notice required by its licence for the results in `docs/`: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30.

@@ -1,0 +1,140 @@
+diff --git a/apps/landmotun/main.cpp b/apps/landmotun/main.cpp
+index 53ff86e..61c07e2 100644
+--- a/apps/landmotun/main.cpp
++++ b/apps/landmotun/main.cpp
+@@ -44,7 +44,10 @@
+ #include <imgui_impl_opengl3.h>
+ #include <imgui_impl_sdl3.h>
+ 
++#include <cmath>
+ #include <cstdio>
++#include <cstdlib>
++#include "view_camera.hpp"
+ #include <exception>
+ #include <filesystem>
+ #include <optional>
+@@ -292,6 +295,33 @@ int main_loop(SDL_Window* window, ControlsState& controls, lm::MapRenderer& map,
+ 
+         build_ui(window, controls, map, terrain, pictures, views, drags, typed, *frame);
+         typed.clear();
++        if (const char* shot = std::getenv("LM_TRIAL_SHOT")) {
++            static int n = 0;
++            double x, y, h, head, bank, back, side, up;
++            std::sscanf(shot, "%lf %lf %lf %lf %lf %lf %lf %lf", &x, &y, &h, &head, &bank, &back, &side, &up);
++            const double d = lm::radians_per_degree;
++            views.mode = ViewMode::terrain_3d;
++            views.detail = true;
++            views.flight.phase = FlightPhase::flying;
++            const double g = level_at(controls.map, 0, {x, y});
++            lm::Flight f = lm::start_flight({x, y, g + h}, head * d);
++            const lm::vec3 r = f.right, u{0, 0, 1};
++            f.right = std::cos(bank * d) * r - std::sin(bank * d) * u;
++            views.flight.plane = f;
++            views.flight.ahead.reset();
++            views.flight.camera = lm::chase_camera(f, views.exaggeration);
++            if (back != 0) {
++                const lm::CameraBasis a = lm::level_axes(head * d, 0.0);
++                const lm::vec3 at{x, y, views.exaggeration * (g + h)};
++                const lm::vec3 off = -back * a.forward + side * a.right + up * u;
++                const lm::vec3 fwd = lm::normalize(-1.0 * off);
++                const lm::vec3 right = lm::normalize(lm::cross(fwd, u));
++                views.flight.camera.eye = at + off;
++                views.flight.camera.axes = {fwd, right, lm::cross(right, fwd)};
++            }
++            if (++n == 60) controls.screenshot_requested = true;
++            if (n == 62) return 0;
++        }
+         draw_frame(controls, map, terrain, plane, scene, views, frame->viewport);
+         if (!SDL_GL_SwapWindow(window)) {
+             return sdl_failure("SDL_GL_SwapWindow");
+@@ -319,7 +349,7 @@ int run(const Options& options) {
+     ControlsState controls;
+     controls.defaults = lm::load_config(LM_SOURCE_DIR "/configs/default.toml");
+     controls.settings = lm::load_config(options.config);
+-    controls.map = lm::generate_map(controls.settings);
++    controls.map = std::getenv("LM_TRIAL_WORLD") ? lm::load_map(std::getenv("LM_TRIAL_WORLD"), controls.settings).map : lm::generate_map(controls.settings);
+     use_default_paths(controls);
+     std::optional<Smoke> smoke;
+     if (options.smoke) {
+diff --git a/src/core/flight.cpp b/src/core/flight.cpp
+index 924c926..277b941 100644
+--- a/src/core/flight.cpp
++++ b/src/core/flight.cpp
+@@ -1,5 +1,6 @@
+ #include "core/flight.hpp"
+ 
++#include <cstdlib>
+ #include <algorithm>
+ #include <array>
+ #include <cmath>
+@@ -343,7 +344,7 @@ FreeCamera chase_camera(const Flight& flight, double exaggeration) {
+     const vec3 forward = as_drawn(flight.eye_way, exaggeration);
+     const vec3 up = carried(flight.eye_up, flight.eye_way, forward);
+     const vec3 plane{flight.at.x, flight.at.y, exaggeration * flight.at.z};
+-    return {.eye = plane - eye_behind_m * forward + eye_over_line_m * up,
++    return {.eye = plane - (std::getenv("LM_TRIAL_BACK") ? std::atof(std::getenv("LM_TRIAL_BACK")) / 52.0 : 1.0) * (eye_behind_m * forward - eye_over_line_m * up),
+             .axes = {.forward = forward, .right = cross(forward, up), .up = up}};
+ }
+ 
+diff --git a/src/core/plane_shape.cpp b/src/core/plane_shape.cpp
+index de543eb..8ed27c6 100644
+--- a/src/core/plane_shape.cpp
++++ b/src/core/plane_shape.cpp
+@@ -3,6 +3,8 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstddef>
++#include <cstdlib>
++#include <fstream>
+ #include <span>
+ #include <utility>
+ 
+@@ -154,6 +156,23 @@ std::vector<PlaneVertex> plane_vertices(const Flight& flight, double exaggeratio
+         vec3{flight.at.x, flight.at.y, exaggeration * flight.at.z} - eye.position;
+     const double eye_over_sea_m = eye.position.z - exaggeration * sea_m;
+     std::vector<PlaneVertex> vertices;
++    if (const char* path = std::getenv("LM_TRIAL_MODEL")) {
++        static const std::vector<double> v = [&] {
++            std::ifstream in(path); std::vector<double> all; double x;
++            while (in >> x) all.push_back(x);
++            return all;
++        }();
++        for (std::size_t k = 0; k + 8 < v.size(); k += 9) {
++            const auto turned = [&](std::size_t i) {
++                return v[i] * axes.right + v[i + 1] * axes.forward + v[i + 2] * axes.up;
++            };
++            const vec3 corner = from_eye + turned(k);
++            const double haze = haze_amount(length(corner), eye_over_sea_m, eye_over_sea_m + corner.z);
++            const Rgb c = plane_colour({v[k + 6], v[k + 7], v[k + 8]}, turned(k + 3), sun, haze);
++            vertices.push_back({floats(corner.x, corner.y, corner.z), floats(c[0], c[1], c[2])});
++        }
++        return vertices;
++    }
+     vertices.reserve(3 * plane_shape().size());
+     for (const PlaneTriangle& triangle : plane_shape()) {
+         std::array<vec3, 3> at;
+diff --git a/src/render/gl_context.cpp b/src/render/gl_context.cpp
+index ca93fd1..968d83e 100644
+--- a/src/render/gl_context.cpp
++++ b/src/render/gl_context.cpp
+@@ -1,5 +1,6 @@
+ #include "render/gl_context.hpp"
+ 
++#include <cstdlib>
+ #include <glad/gl.h>
+ 
+ #include <cstddef>
+@@ -64,11 +65,11 @@ void attach_buffers(GLuint framebuffer, const GLuint (&renderbuffers)[2], int wi
+     if (width_px <= 0 || height_px <= 0 || width_px > limit || height_px > limit) {
+         throw std::runtime_error(std::string(what) + ": no offscreen buffer can have this size");
+     }
+-    glNamedRenderbufferStorage(renderbuffers[0], GL_RGBA8, width_px, height_px);
++    glNamedRenderbufferStorageMultisample(renderbuffers[0], std::getenv("LM_TRIAL_MSAA") ? 4 : 0, GL_RGBA8, width_px, height_px);
+     glNamedFramebufferRenderbuffer(framebuffer, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER,
+                                    renderbuffers[0]);
+     if (with_depth) {
+-        glNamedRenderbufferStorage(renderbuffers[1], GL_DEPTH_COMPONENT32F, width_px, height_px);
++        glNamedRenderbufferStorageMultisample(renderbuffers[1], std::getenv("LM_TRIAL_MSAA") ? 4 : 0, GL_DEPTH_COMPONENT32F, width_px, height_px);
+         glNamedFramebufferRenderbuffer(framebuffer, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER,
+                                        renderbuffers[1]);
+     }

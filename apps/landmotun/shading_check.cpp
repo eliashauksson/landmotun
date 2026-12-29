@@ -13,6 +13,7 @@
 #include "detail/ground.hpp"
 #include "detail/tile_cache.hpp"
 #include "io/preview.hpp"
+#include "model_check.hpp"
 #include "render/gl_context.hpp"
 #include "render/terrain_view.hpp"
 #include "shading_reference.hpp"
@@ -425,7 +426,7 @@ bool report(const Scene& scene, const SceneResult& result) {
 }  // namespace
 
 int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
-                  lm::TerrainRenderer& terrain) {
+                  lm::TerrainRenderer& terrain, const lm::Model& plane) {
     bool passed = check_map(map, z);
     // Its own, so that the loaded map stays as it is.
     lm::MapRenderer scene_map(LM_SHADER_DIR);
@@ -438,6 +439,7 @@ int check_shading(const lm::MapRenderer& map, const lm::Field2D<double>& z,
             passed = check_moved(scene, scene.views.size() - 1, scene_map, terrain) && passed;
         }
     }
+    passed = check_model(plane) && passed;
     std::printf("%s\n", passed ? "OK" : "FAILED");
     return passed ? 0 : 1;
 }

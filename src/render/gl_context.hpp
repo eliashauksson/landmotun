@@ -51,6 +51,9 @@ void clear_framebuffer(int width_px, int height_px, float r, float g, float b);
 // the 2D map and ImGui are drawn with.
 void begin_reversed_depth();
 void end_reversed_depth();
+// Clears the depth to infinitely far. The depth mask must be on, as it is after
+// begin_reversed_depth and at first.
+void clear_reversed_depth();
 
 // Clears the GL error flags, so that the next glGetError() is about what follows.
 void clear_gl_errors();
@@ -96,6 +99,29 @@ public:
     // Copies the colour to the window's back buffer, whose size in pixels must be
     // bind's, and makes the next drawing go to the window.
     void copy_to_window() const;
+
+private:
+    unsigned renderbuffers_[2] = {};  // colour, depth
+    unsigned framebuffer_ = 0;
+    ViewportPx size_{};  // 0 x 0 until the buffers are made
+};
+
+// Smooth edges for one thing in the picture, with four samples a pixel in its own part of it, so
+// that thin rods don't break up. With several samples for the whole 3D view a laptop's graphics
+// chip took twice as long (docs/plans/s49f-results/). Must be made and destroyed while its GL
+// context is current.
+class SmoothEdges {
+public:
+    SmoothEdges();
+    ~SmoothEdges();
+    SmoothEdges(const SmoothEdges&) = delete;
+    SmoothEdges& operator=(const SmoothEdges&) = delete;
+
+    // Calls draw, which draws inside box over the bound framebuffer and against its depth, and
+    // leaves the mean of the samples there. The framebuffer has one sample a pixel, the size
+    // picture, RGBA8 colour and a float depth buffer, as SceneTarget's; its depth stays as it
+    // was. Throws std::runtime_error as SceneTarget::bind.
+    void draw(ViewportPx picture, const PixelBox& box, const std::function<void()>& draw);
 
 private:
     unsigned renderbuffers_[2] = {};  // colour, depth

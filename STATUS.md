@@ -4,11 +4,13 @@ Read this first after a break. Rewritten at the end of every step, and kept to a
 
 ## Where it stands
 
-E1 and M0 to M4e are complete, M4d in part (S45 to S47c). In M4f, ground that sinks and a sea that moves, S60 to S64a are merged, so new worlds have both, and hollows inland don't sink. So are the new interface (UI 1 to UI 8) and flying (S49c), with loops, rolls and stalls (S49d).
+E1 and M0 to M4e are complete, M4d in part (S45 to S47c). In M4f, ground that sinks and a sea that moves, S60 to S64a are merged, so new worlds have both, and hollows inland don't sink. So are the new interface (UI 1 to UI 8) and flying (S49c), with loops, rolls and stalls (S49d) and a new plane made as a Blender script (S49f; the skill `model` says how to make the next one).
 
-**The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c and S49d, flying, were moved forward and are done.
+**The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. After M4e come ground that sinks and a sea level that changes (M4f, S60 to S65), then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). Only M4f is drafted. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c, S49d and S49f, flying and 3D models, were moved forward and are done; S49e, a fast jet to choose, is being finished.
 
 ## Next action
+
+**S49e,** the jet (`step/s49e-jet`): built and flown by the user; its finish on the laptop is under way. Beside it:
 
 **S65,** the review that ends M4f (`step/s65-m4f-review`): a draft, whose scope the user agreed to on 2026-12-29. Merge `main` in, bring it up to date and put it to the user for approval. The worlds it reads are in `out/s64a/` on the laptop (`docs/out-folder.md`).
 
@@ -16,6 +18,7 @@ Its plan was written before 2026-12-29 and names the `executor`, a fresh reader,
 
 ## Not yet checked
 
+- S49f: nobody has flown the merged version, with smooth edges for the plane alone; the user saw its picture. Another graphics card. That the drawn propeller turns has no check of its own.
 - S64a: the user judged the filled hollow from a picture of seed 6; whether they saw it in 3D is not known. `check_uplift_map.py` has not run at 4096².
 - S64: the app's memory and pictures a second on a 4096² world with the new default, and steps there later than 60 kyr. The speed-up's fixes after the reviews were tested, not reviewed again.
 - S63a: the user's run in the app (2026-12-26, judged right) had 19 pictures from 450 kyr on, so it probably ended before the marshes show; the picture beside it had both coasts, and `out/worlds/` has the two worlds. Marshes on cells of 50 m or less, and over more than 500 kyr. The rounding term of the ledger's outputs in a step where marshes keep something and deltas nothing: no test sees its condition.

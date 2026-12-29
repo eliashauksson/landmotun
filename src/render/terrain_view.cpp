@@ -124,6 +124,7 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir, int ti
     glVertexArrayAttribBinding(vao_, 1, 0);  // the same buffer
     set_look(program_.id());
     set_colour_scales(program_.id());
+    set_haze(program_.id());
 }
 
 TerrainRenderer::~TerrainRenderer() {
@@ -313,10 +314,6 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
 
     // Relative to the anchor, as the vertices are.
     set_vec3(program, "u_eye", eye.position - anchor);
-    glProgramUniform1f(program, uniform("u_haze_distance"), static_cast<float>(haze_distance_m));
-    glProgramUniform1f(program, uniform("u_haze_scale_height"),
-                       static_cast<float>(haze_scale_height_m));
-    set_uniform(program, "u_haze_colour", sky_horizon_colour);
 
     glViewport(0, 0, viewport.width, viewport.height);
     glDisable(GL_BLEND);
@@ -329,8 +326,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
     glDrawArrays(GL_TRIANGLES, 0, 3);
 
     begin_reversed_depth();  // also for the clear, which needs the depth mask
-    const float infinitely_far = 0.0f;
-    glClearBufferfv(GL_DEPTH, 0, &infinitely_far);
+    clear_reversed_depth();
     // terrain.vert's four sides of THE CUT. Off again below: nothing else sets them.
     for (GLenum side = 0; side < 4; ++side) {
         glEnable(GL_CLIP_DISTANCE0 + side);

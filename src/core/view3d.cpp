@@ -414,6 +414,32 @@ EyeView::EyeView(const FreeCamera& camera)
       near_m(free_near_m),
       anchor_at{camera.eye.x, camera.eye.y} {}
 
+PixelBox shown_box(const EyeView& eye, ViewportPx viewport, vec3 centre, double radius_m) {
+    const vec3 from_eye = centre - eye.position;
+    const double depth = dot(from_eye, eye.basis.forward);
+    if (depth + radius_m <= eye.near_m) {
+        return {};
+    }
+    const double nearest = depth - radius_m;
+    if (nearest <= eye.near_m) {
+        return {.left = 0, .bottom = 0, .right = viewport.width, .top = viewport.height};
+    }
+    const double px = 0.5 * viewport.height / std::tan(0.5 * radians(orbit_fovy_deg));
+    // Of the box around the ball, whose sides lie along the picture's.
+    const auto first = [&](double at, int size) {
+        const double low = at - radius_m;
+        const double seen = low / (low < 0.0 ? nearest : depth + radius_m);
+        return static_cast<int>(std::clamp(std::floor(0.5 * size + px * seen) - 1.0, 0.0,
+                                           static_cast<double>(size)));
+    };
+    const double x = dot(from_eye, eye.basis.right);
+    const double y = dot(from_eye, eye.basis.up);
+    return {.left = first(x, viewport.width),
+            .bottom = first(y, viewport.height),
+            .right = viewport.width - first(-x, viewport.width),
+            .top = viewport.height - first(-y, viewport.height)};
+}
+
 OrbitCamera fit_orbit(const MapExtent& map, HeightRange heights, double ground_z_m,
                       double aspect) {
     const WorldPoint centre = map_centre(map);
