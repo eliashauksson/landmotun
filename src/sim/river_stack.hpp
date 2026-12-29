@@ -58,24 +58,20 @@ public:
     // different `part` may run at the same time.
     template <class Body>
     void downstream(Body body) const {
-        parallel_for(tasks_.size(), 1, [&](std::size_t begin, std::size_t end) {
-            for (std::size_t i = begin; i < end; ++i) {
-                const Task& task = tasks_[i];
-                std::size_t next = task.trunk_end;  // the trunk cells before `next` are left
-                for (std::size_t at = task.end; at-- > task.begin;) {
-                    if (next > task.trunk_begin && trunk_[next - 1] == at) {
-                        --next;
-                    } else {
-                        body(i, at, cells_[at]);
-                    }
+        for_each_index(tasks_.size(), [&](std::size_t i) {
+            const Task& task = tasks_[i];
+            std::size_t next = task.trunk_end;  // the trunk cells before `next` are left
+            for (std::size_t at = task.end; at-- > task.begin;) {
+                if (next > task.trunk_begin && trunk_[next - 1] == at) {
+                    --next;
+                } else {
+                    body(i, at, cells_[at]);
                 }
             }
         });
-        parallel_for(trunks_.size(), 1, [&](std::size_t begin, std::size_t end) {
-            for (std::size_t i = begin; i < end; ++i) {
-                for (std::size_t t = trunks_[i].end; t-- > trunks_[i].begin;) {
-                    body(tasks_.size() + i, trunk_[t], cells_[trunk_[t]]);
-                }
+        for_each_index(trunks_.size(), [&](std::size_t i) {
+            for (std::size_t t = trunks_[i].end; t-- > trunks_[i].begin;) {
+                body(tasks_.size() + i, trunk_[t], cells_[trunk_[t]]);
             }
         });
     }
@@ -83,29 +79,35 @@ public:
     // The same, each cell after its receiver.
     template <class Body>
     void upstream(Body body) const {
-        parallel_for(trunks_.size(), 1, [&](std::size_t begin, std::size_t end) {
-            for (std::size_t i = begin; i < end; ++i) {
-                for (std::size_t t = trunks_[i].begin; t < trunks_[i].end; ++t) {
-                    body(tasks_.size() + i, trunk_[t], cells_[trunk_[t]]);
-                }
+        for_each_index(trunks_.size(), [&](std::size_t i) {
+            for (std::size_t t = trunks_[i].begin; t < trunks_[i].end; ++t) {
+                body(tasks_.size() + i, trunk_[t], cells_[trunk_[t]]);
             }
         });
-        parallel_for(tasks_.size(), 1, [&](std::size_t begin, std::size_t end) {
-            for (std::size_t i = begin; i < end; ++i) {
-                const Task& task = tasks_[i];
-                std::size_t next = task.trunk_begin;
-                for (std::size_t at = task.begin; at < task.end; ++at) {
-                    if (next < task.trunk_end && trunk_[next] == at) {
-                        ++next;
-                    } else {
-                        body(i, at, cells_[at]);
-                    }
+        for_each_index(tasks_.size(), [&](std::size_t i) {
+            const Task& task = tasks_[i];
+            std::size_t next = task.trunk_begin;
+            for (std::size_t at = task.begin; at < task.end; ++at) {
+                if (next < task.trunk_end && trunk_[next] == at) {
+                    ++next;
+                } else {
+                    body(i, at, cells_[at]);
                 }
             }
         });
     }
 
 private:
+    // f(i) for every i below count, side by side.
+    template <class F>
+    static void for_each_index(std::size_t count, F f) {
+        parallel_for(count, 1, [&f](std::size_t begin, std::size_t end) {
+            for (std::size_t i = begin; i < end; ++i) {
+                f(i);
+            }
+        });
+    }
+
     // The places [begin, end), without those of trunk_[trunk_begin .. trunk_end - 1].
     struct Task {
         std::size_t begin, end;

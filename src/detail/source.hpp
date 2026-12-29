@@ -2,8 +2,7 @@
 
 // What the ground finer than a cell is made from: the fields of one map, and the part of them
 // around a box of cells with the base surface on it. The names are those of detail/ground.hpp,
-// which has the rules. The functions are in ground.cpp, beside the surface that calls them for
-// every point.
+// which has the rules.
 
 #include <cstddef>
 #include <cstdint>

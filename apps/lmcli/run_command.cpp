@@ -94,9 +94,7 @@ bool save_run(const lm::World& world, const lm::Config& config, const fs::path& 
     if (routing) {
         const lm::Field2D<double> z = world.elevation();
         std::vector<lm::Timing> timings;
-        const lm::GroundWater water =
-            lm::ground_water(z, config.boundary, lm::sea_level_at(world.sea, world.time_s),
-                             world.forcing.rain_m_per_yr, timings);
+        const lm::GroundWater water = lm::water_of(world, z, config.boundary, timings);
         water_balanced = water_balances(water.drainage);
         add_water_fields(snapshot, water.fill, water.routing, water.drainage, true);
     }

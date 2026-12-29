@@ -36,7 +36,6 @@ from landform_valleys import (
     FLOOR_BINS_KM2,
     LOW_BINS_KM2,
     braiding_shares,
-    floor_table,
     floor_widths,
     gravel_depths,
     low_floors,

@@ -206,16 +206,18 @@ double solve_split(const Problem& p, std::uint32_t c, const CellStep& step, Pass
     const double n = p.law.n;
     const double b = step.b;
     CellRoots roots;
-    // Without deposition the split of this pass, else the held coefficient.
-    CellSolve solve{step.h_dep, p.held.empty() ? -1.0 : p.held[step.at]};
-    if (solve.f < 0.0) {
-        const CellSolve split = split_step(p, c, b, coefficient_of(p, c, step.receiver));
-        if (p.held.empty()) {
-            solve = split;  // its top is h_dep if nothing was crossed
-        } else {
-            solve.f = equivalent_coefficient(split, p.h_up[c], b, n, roots);
-            p.held[step.at] = solve.f;
+    const auto split = [&] {
+        return split_step(p, c, b, coefficient_of(p, c, step.receiver));
+    };
+    CellSolve solve{step.h_dep, 0.0};
+    if (p.held.empty()) {
+        solve = split();  // without deposition; its top is h_dep if nothing was crossed
+    } else {
+        double& held = p.held[step.at];
+        if (held < 0.0) {
+            held = equivalent_coefficient(split(), p.h_up[c], b, n, roots);
         }
+        solve.f = held;
     }
     const double f = solve.f / (1.0 + step.a);  // F, or G if n != 1
     if (n == 1.0) {

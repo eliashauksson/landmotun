@@ -60,18 +60,24 @@ COMPARED = (
 MISMATCHES_SHOWN = 5
 
 
+class Neighbours:
+    """The neighbours of a cell k = j * nx + i as (index, is diagonal), made when asked for: all
+    at once would take some 12 GB on 4096 x 4096 cells (an estimate)."""
+
+    def __init__(self, nx: int, ny: int):
+        self.nx, self.ny = nx, ny
+
+    def __getitem__(self, k: int) -> list[tuple[int, bool]]:
+        j, i = divmod(k, self.nx)
+        return [(q * self.nx + p, p != i and q != j)
+                for q in range(max(j - 1, 0), min(j + 2, self.ny))
+                for p in range(max(i - 1, 0), min(i + 2, self.nx)) if (p, q) != (i, j)]  # fmt: skip
+
+
 def neighbour_lists(nx: int, ny: int) -> list[list[tuple[int, bool]]]:
-    """For each cell k = j * nx + i, its neighbours as (index, is diagonal)."""
-    lists = []
-    for j in range(ny):
-        for i in range(nx):
-            found = []
-            for dj in (-1, 0, 1):
-                for di in (-1, 0, 1):
-                    if (di, dj) != (0, 0) and 0 <= i + di < nx and 0 <= j + dj < ny:
-                        found.append(((j + dj) * nx + i + di, di != 0 and dj != 0))
-            lists.append(found)
-    return lists
+    """Those of every cell."""
+    cells = Neighbours(nx, ny)
+    return [cells[k] for k in range(nx * ny)]
 
 
 def outlet_cells(nx: int, ny: int, boundary: dict[str, str]) -> list[bool]:
