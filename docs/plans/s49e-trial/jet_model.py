@@ -12,7 +12,7 @@ def swap(old, new, times):
     source = source.replace(old, new)
 swap("import G, MASS, RHO, WING, POWER, MOST_THRUST, CD0, CDK,", "import G, RHO,", 1)
 swap("W = MASS * G", "MASS, WING, POWER, MOST_THRUST, CD0, CDK = 12000.0, 27.87, math.inf, 76300.0, 0.035, 0.03\nW = MASS * G", 1)
-swap("2.8 if pitch > 0 else 2.5", "11.0 if pitch > 0 else 8.0", 1); swap("-1.5 * W", "-7.0 * W", 1); swap("3.8 * W", "12.0 * W", 1)
+swap("2.8 if pitch > 0 else 4.8", "11.0 if pitch > 0 else 13.0", 1); swap("low = angle(max(-3.8 * W", "low = angle(max(-12.0 * W", 1); swap("top = 3.8 * W", "top = 12.0 * W", 1)
 swap("bank * 75 * DEG * clamp(v / 61,", "bank * 180 * DEG * clamp(v / 250,", 1)
 swap("speed=61.0, motor=0.75", "speed=250.0, motor=0.5", 1); swap("61.0 ** 2", "250.0 ** 2", 1)
 swap("clamp(raw, -1, 2)", "clamp(raw, -1, 6)", 1)

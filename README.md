@@ -144,17 +144,17 @@ Click the land to pin a card. It says how high the ground is, what it is made of
 
 Press **Fly** or `F`, then click land. Missed? Click again. Cancel with **Fly**, `F` or `Esc`. Hidden controls disable `F`. Flight waits for unfinished steps and leaves playback paused.
 
-You start level 300 m up at 220 km/h, facing north from 2D or along your 3D view. Only flight keys, `Esc` and `F12` work. Losing keyboard focus pauses flight.
+The small plane starts level 450 m up at 220 km/h, the jet 1,500 m up at 900 km/h, facing north from 2D or along your 3D view. Only flight keys, `Esc` and `F12` work. Losing keyboard focus pauses flight.
 
 Roll left (`A`) or right (`D`). The horizon always tilts with you. Roll back to stop turning. Pitch down (`W`) or up (`S`) at any angle speed allows. Rudder (`Q` left, `E` right) swings the nose and centres on release. Hold ↑ or ↓ for more or less motor (25 % per second, starting at 75 %).
 
 Tap for small corrections, hold for larger ones. Release to hold pitch, bank and power. Banked turns continue. Beyond about 60° bank or too slow, the nose drops, and slowly also when upside down. The climb it comes to then holds.
 
-To loop, set 100 % power, then hold `S`. From cruise (220 km/h) allow about 13 seconds and about 160 m above entry. At 180 km/h you fall short. Roll by holding `D` or `A` about 5 seconds.
+To loop, set 100 % power, then hold `S`. From cruise (220 km/h) allow about 13 seconds and about 160 m above entry. At 180 km/h you fall short. Hold `W` for a loop downwards: right after the start there is just enough height for it over flat land. Roll by holding `D` or `A` about 5 seconds.
 
 Pull too hard when slow and the plane drops. The bottom line reads “stalled: let go of S”. Release `S` to resume flight.
 
-After a crash a message shows for 1.5 seconds. Then the plane is in the air again 300 m above the same place, level at cruising speed. Beyond the map there's only sky and height reads “-”. `F12` captures the plane without the bottom line.
+After a crash a message shows for 1.5 seconds. Then the plane is in the air again as high above the same place as at the start, level at cruising speed. Beyond the map there's only sky and height reads “-”. `F12` captures the plane without the bottom line.
 
 `Esc` restores 3D facing the same way, centred 1.5 km ahead or on nearest land if outside.
 

@@ -72,7 +72,7 @@ constexpr std::array table = {
                 "The mouse does nothing. Tap for small changes. Press longer for bigger ones. A "
                 "rolls left, D right. Hold for a full roll. The view tilts too. You keep turning "
                 "the way you tilt until you roll back. W lowers the nose, S raises it. With "
-                "speed, hold S to loop. Q swings the nose left, E right. Let go to centre it. Up "
+                "speed, hold S to loop, or W to loop downwards. Q swings the nose left, E right. Let go to centre it. Up "
                 "arrow adds motor power, down cuts it back. Nose, tilt, climb and power stay as "
                 "set. Tilt past about 60° or fly too slowly and the nose drops. Dive to gain "
                 "speed. Climb to slow down. Pull too hard with S when slow and you stall and "

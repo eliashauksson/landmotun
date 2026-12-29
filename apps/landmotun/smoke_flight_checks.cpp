@@ -118,7 +118,7 @@ std::optional<std::string> Smoke::not_at_start(double heading_deg) const {
         return "the plane is not over the land";
     }
     const bool jet = views().flight.chosen == &lm::jet_plane;
-    const double over_ground_m = jet ? 600.0 : 300.0;
+    const double over_ground_m = jet ? 1500.0 : 450.0;
     if (!nearly(plane.at.z - *ground, over_ground_m)) {
         return "the plane is " + num(plane.at.z - *ground) + " m above the ground, not " +
                num(over_ground_m);
@@ -770,7 +770,7 @@ Smoke::Verdict Smoke::check_fly_jet() {
             return go_on(4, "Esc");
         default:
             flight.chosen = &lm::small_plane;
-            return pass("600 m up at 900 km/h, and again after a crash");
+            return pass("1500 m up at 900 km/h, and again after a crash");
     }
 }
 

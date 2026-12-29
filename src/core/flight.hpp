@@ -113,7 +113,7 @@ inline constexpr double nose_most_rad_s = 45.0 * radians_per_degree;
 inline constexpr double nose_time_s = 0.07;
 // What the plane does by itself to keep its climb; how much at most is its kind's.
 inline constexpr double least_held_load = -1.0;
-inline constexpr double least_wanted_lift = -0.9;
+inline constexpr double least_wanted_lift = -1.05;
 inline constexpr double most_wanted_lift = 1.40;
 inline constexpr double hold_time_s = 0.25;
 // The highest angle of attack when slow and without S, and how soon a limit is reached.
@@ -158,7 +158,7 @@ struct PlaneKind {
     // How a flight starts. It flies level at cruise_speed_m_s with motor_at_start.
     double motor_at_start;
     double cruise_speed_m_s;
-    double start_over_ground_m;
+    double start_over_ground_m;  // enough for a loop downwards, with W held
 };
 
 // Mass, wing and power are rounded from a Cessna 172R (Wikipedia, "Cessna 172", after Cessna's
@@ -173,18 +173,18 @@ inline constexpr PlaneKind small_plane{.mass_kg = 1100.0,
                                        .shape_drag = 0.031,
                                        .lift_drag = 0.054,
                                        .pull_load = 3.8,
-                                       .push_load = -1.5,
+                                       .push_load = -3.8,
                                        .most_held_load = 2.0,
                                        .most_pulled_rad = 0.40,
                                        .key_roll_rad_s = 75.0 * radians_per_degree,
                                        .motor_at_start = 0.75,
                                        .cruise_speed_m_s = 61.0,
-                                       .start_over_ground_m = 300.0};
+                                       .start_over_ground_m = 450.0};
 
 // Mass, wing and thrust are rounded from an F-16C (aerospaceweb.org, "F-16 Fighting Falcon": wing
 // 27.88 m2, normal take-off 12,295 kg, 79.2 kN without afterburner, 9 g at most). Without a source:
 // the drag, set for 250 m/s at half the motor, which stands in for the drag near the speed of
-// sound; the lift's drag is low, so that a hard turn costs little speed; and the 12 g and -7 g,
+// sound; the lift's drag is low, so that a hard turn costs little speed; and the 12 g up and down,
 // more than a real one's, because at this speed 9 g still turn slowly.
 // Below some 240 m/s its wing can't carry them. Then S pulls to just below the stall, so that a
 // hard turn stays the tightest there is. The lift by angle is the small plane's.
@@ -195,13 +195,13 @@ inline constexpr PlaneKind jet_plane{.mass_kg = 12000.0,
                                      .shape_drag = 0.035,
                                      .lift_drag = 0.03,
                                      .pull_load = 12.0,
-                                     .push_load = -7.0,
+                                     .push_load = -12.0,
                                      .most_held_load = 6.0,
                                      .most_pulled_rad = 0.27,
                                      .key_roll_rad_s = 180.0 * radians_per_degree,
                                      .motor_at_start = 0.50,
                                      .cruise_speed_m_s = 250.0,
-                                     .start_over_ground_m = 600.0};
+                                     .start_over_ground_m = 1500.0};
 
 // Without a source, set so that it flies well.
 inline constexpr double flight_slip_drag = 0.17;

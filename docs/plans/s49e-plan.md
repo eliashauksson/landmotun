@@ -63,7 +63,7 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 - `/code-review medium` (2026-12-29): `--frame-times` flew the jet's loop for 14 s of its 25, so its way down was not measured; fixed.
 - The user flew it on 2026-12-29: "ok the turns feel a bit slow. And I like the camera", and "Also choosing the plane feels weird. Make it more intuitive". So:
   - **Turns.** `S` pulls 12 g instead of 7, the roll is 180 degrees a second instead of 140, the lift's drag 0.03 instead of 0.12 (the shape's 0.035), and without a key the jet carries up to 6 g, a bank of 80 degrees, instead of 2 g. A pulled half circle takes about 7 s; the loop is 1,005 m high and takes 15 s. Full motor level is 356.7 m/s (1,284 km/h). At a gentle bank the turn is as before, since there only speed and bank count.
-  - **Down.** After round 2 the user said "for the jet most is much better now. Only when I press W its still slow to move". `W` pushes 7 g instead of 1.5: held for 3 s it lowers the nose 40 degrees, before 13. They found choosing "much better" and the look "ok for now".
+  - **Down.** After round 2 the user said "for the jet most is much better now. Only when I press W its still slow to move". `W` pushed 7 g instead of 1.5 in round 3. The user then: "ok when I keep pressing W it does not go further than straight down. Sould'nt it be possible to do a reverse loop?" It was, but only from 2,250 m up. So `W` now pushes 12 g, as `S` pulls (with a lift coefficient of at least -1.05, `least_wanted_lift`): a reverse loop takes 17 s and 1,330 m of height. The jet now starts 1,500 m above the ground instead of 600, so that one fits in from the start. "no change it for both planes": the small plane's `W` pushes 3.8 g instead of 1.5, its reverse loop takes 13.5 s and 292 m, and it starts 450 m up instead of 300. This changes S49d's small plane, against the goal and the tests above, as the user asked; `stick_model.py` has the new numbers. They found choosing "much better" and the look "ok for now".
   - **Sharp ground.** With the final numbers a few frames of the pulled loop draw some ground one level coarser than wanted, because it is tighter than before: at worst 2.9 % of a frame, in 12 of 420 frames, in the mean of a flight at most 0.05 % (512² to 4096², two starts, eight flights each).
   - **No stall in the jet.** With 12 g it would stall within 2 s of a hard turn, which `/code-review medium` found. Its `S` now stops just below the stall (`PlaneKind::most_pulled_rad`), so THE STALL is the small plane's alone.
   - **Choosing.** Not two words under "Fly" but two cards beside it, with a picture of each plane drawn from its model, its name and its speed (`apps/landmotun/plane_choice.cpp`). `1` and `2` stay. The text at the mouse says which plane a click starts.
@@ -72,7 +72,7 @@ Sound, afterburner flame, weapons, a sonic boom, landing, changing planes in the
 
 ## Hand-over
 
-**Round 3, 2026-12-29.** `W` now lowers the jet's nose about three times as fast. The rest is as in round 2, which the user accepted.
+**Round 4, 2026-12-29.** In both planes `W` pushes as hard as `S` pulls, and held it flies a reverse loop. So that one fits in, the small plane starts 450 m up and the jet 1,500 m. The rest is as before.
 
 ```bash open
 exec build/release/bin/landmotun
@@ -80,6 +80,8 @@ exec build/release/bin/landmotun
 
 **What to look at.** Press "Fly" (or `F`), click the jet's picture, then click the land.
 
-1. Hold `W` in the jet: does the nose go down fast enough, and not too fast?
+1. In each plane, hold `W` right after the start: a reverse loop, down and round to where it began.
+2. A short `W`: is it too strong now?
+3. The higher starts: too high over the land?
 
 **Still open, for the finish on the laptop:** `--frame-times` at 1024² and 4096², rows "jet, level" (95 % within 33 ms) and "jet, loop" (42 ms); Codex for the review and the texts; a flight over an eroded world.

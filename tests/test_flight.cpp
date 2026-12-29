@@ -148,7 +148,7 @@ TEST_CASE("the jet answers its keys") {
     for (const auto& [keys, seconds, bank, climb] :
          {std::tuple{lm::HeldKeys{.right = true}, 0.3, 34.20, 0.0},
           {lm::HeldKeys{.up = true}, 0.5, 0.0, 9.665},
-          {lm::HeldKeys{.down = true}, 0.5, 0.0, -7.048}}) {  // of the model
+          {lm::HeldKeys{.down = true}, 0.5, 0.0, -11.439}}) {  // of the model
         CAPTURE(keys.right, keys.up, keys.down);
         lm::Flight flight = lm::start_flight({}, 0.0, lm::jet_plane);
         hold(flight, keys, seconds);
@@ -186,6 +186,33 @@ TEST_CASE("steeply banked, the jet keeps its height without a key and turns fast
     });
     CHECK_THAT(flight.at.z, WithinAbs(height, 5.0));
     CHECK_THAT(turned / by_hand, WithinAbs(1.0, 0.01));
+}
+
+TEST_CASE("with W held a plane flies a reverse loop, which fits between its start and the ground") {
+    struct Case {
+        const lm::PlaneKind& kind;
+        double seconds, lowest_m, load;
+    };
+    for (const Case& c : {Case{lm::small_plane, 13.54, 2707.8, -4.06},
+                          Case{lm::jet_plane, 17.40, 1668.4, -11.44}}) {  // of the model
+        CAPTURE(c.seconds);
+        lm::Flight flight = lm::start_flight({0.0, 0.0, 3000.0}, 0.0, c.kind);
+        double turned = 0.0;
+        double lowest = 3000.0;
+        double least_load = 0.0;
+        lm::vec3 way = flight.way;
+        const double loop_s = hold(flight, {.down = true}, 40.0, [&] {
+            turned += angle_between(way, flight.way);
+            way = flight.way;
+            lowest = std::min(lowest, flight.at.z);
+            least_load = std::min(least_load, lm::load_g(flight));
+            return turned >= 2.0 * std::numbers::pi;
+        });
+        CHECK_THAT(loop_s, WithinAbs(c.seconds, 0.15));
+        CHECK_THAT(lowest, WithinAbs(c.lowest_m, 5.0));
+        CHECK_THAT(least_load, WithinAbs(c.load, 0.05));
+        CHECK(3000.0 - lowest < c.kind.start_over_ground_m);
+    }
 }
 
 TEST_CASE("the jet never stalls, however long and slowly it is pulled") {
@@ -296,7 +323,7 @@ TEST_CASE("a held key rolls the plane or turns its nose up or down") {
         }
     }
     for (const auto& [up, seconds, climb, within] :
-         {std::tuple{true, 0.5, 10.03, 0.1}, {false, 0.5, -8.96, 0.1},
+         {std::tuple{true, 0.5, 10.03, 0.1}, {false, 0.5, -17.16, 0.1},
           {true, 0.1, 0.547, 0.05}}) {  // of the model
         CAPTURE(up, seconds);
         lm::Flight flight = lm::start_flight({}, 0.0);
@@ -520,8 +547,8 @@ TEST_CASE("a flight is the same at every frame rate") {
         fly_until(14);
         CHECK(lm::length(flight.at - lm::vec3{0.0, 236.33, 1981.52}) < 0.5);
         fly_until(40);
-        CHECK(lm::length(flight.at - lm::vec3{-258.0, 543.9, 1826.5}) < 12.0);
-        CHECK_THAT(flight.speed_m_s, WithinAbs(76.65, 0.6));
+        CHECK(lm::length(flight.at - lm::vec3{-349.0, 541.2, 1778.5}) < 12.0);
+        CHECK_THAT(flight.speed_m_s, WithinAbs(81.34, 0.6));
     }
 }
 
@@ -585,9 +612,9 @@ TEST_CASE("whatever the keys, load, numbers and axes stay in order") {
         }
     }
     CHECK(finite);
-    CHECK(least > -1.8);  // -1.61 and 4.13 of the model
+    CHECK(least > -4.2);  // -4.01 and 4.21 of the model
     CHECK(most < 4.3);
-    CHECK(least < -1.0);  // the keys did something
+    CHECK(least < -3.0);  // the keys did something
     CHECK(most > 3.0);
     CHECK(furthest < 1e-12);
 }
