@@ -1400,3 +1400,6 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Codex wrote the help entry "fly" and the README's passages. `flying.jpg` is retaken.
   - Fixes needed after merge (filled in later):
   - Not checked: another graphics card or screen; a flight by a person over a 4096² world or over a sea that moves.
+- The first rock trials (2026-12-29, `docs/rock-trials`; study, scripts and pictures only): the five tests of `docs/research/rock-kinds.md`, run in the cloud. Merge approved by the user 2026-12-29. Results: `docs/studies/rock-trials.md`.
+  - **Checks:** `measure.py` gives the research's figures for three of today's worlds again; `check_docs.py`. No program code changed, so no tests were run.
+  - Not checked: no review by Codex, and Claude wrote the study, as the laptop was in use; tests 1 to 4 with S64's default.
