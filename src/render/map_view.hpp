@@ -45,7 +45,7 @@
 // bedrock's surface is hard (a k factor below 1, sim/geology.hpp), purple where not. There is
 // none on uniform rock or if the GPU cannot hold it.
 //
-// The 3D view draws rivers as lines from cell to receiver (core/view3d.hpp,
+// The 3D view draws rivers as lines from cell to receiver (core/river_lines.hpp,
 // RIVERS). For that, one more texture holds each cell's link byte, 1 byte per
 // cell, and a small one the largest river near each block of cells (NEARBY there). They are
 // made only if the area texture is, and both or neither; without them the 3D view has no
@@ -179,7 +179,7 @@ public:
     unsigned area_texture() const { return area_texture_; }
     // The link bytes, R8UI, same layout; 0 if there is none.
     unsigned flow_texture() const { return flow_texture_; }
-    // The largest area of a river near each block of cells (NEARBY in core/view3d.hpp),
+    // The largest area of a river near each block of cells (NEARBY in core/river_lines.hpp),
     // R32F, texel (i, j) = block (i, j); there whenever the link bytes are.
     unsigned nearby_area_texture() const { return nearby_area_texture_; }
     // The sediment thickness in metres, R32F, same layout; 0 if there is none.

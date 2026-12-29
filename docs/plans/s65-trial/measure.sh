@@ -13,6 +13,7 @@ n=${N:-4096}
 out=out/s65/laptop-$n
 results=${RESULTS:-$out/results}
 mkdir -p "$out" "$results"
+failed=0   # a measurement that fails doesn't stop the others, but the script ends with 1
 py=tools/.venv/bin/python
 heavy() { if [ -x ~/.claude/tools/heavy.sh ]; then ~/.claude/tools/heavy.sh "$@"; else [ "$1" != --timing ] || shift; "$@"; fi; }
 cp -u build/release/bin/lmcli "$out/lmcli"
@@ -45,11 +46,12 @@ code = subprocess.run(sys.argv[1:]).returncode
 print("peak memory of the largest process, GiB:", round(resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss / 2**20, 2))
 sys.exit(code)' $( [ -x ~/.claude/tools/heavy.sh ] && echo ~/.claude/tools/heavy.sh --timing ) \
     python3 tools/python/run_beside.py build/release/bin/landmotun --config "$out/map.toml" --frame-times \
-    > "$results/app.txt" 2>&1 || echo "the app's measurement failed, see app.txt"
+    > "$results/app.txt" 2>&1 || { echo "the app's measurement failed, see app.txt"; failed=1; }
 tail -n 12 "$results/app.txt"
 
 echo "== 4. Window checks on the graphics card"
 for check in --smoke --check-shading; do
     python3 tools/python/run_hidden.py build/release/bin/landmotun $check > "$results/check$check.txt" 2>&1 \
-        && echo "$check: OK" || { echo "$check: FAILED"; tail -n 3 "$results/check$check.txt"; }
+        && echo "$check: OK" || { echo "$check: FAILED"; tail -n 3 "$results/check$check.txt"; failed=1; }
 done
+exit $failed

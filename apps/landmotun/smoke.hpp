@@ -67,6 +67,7 @@ std::size_t count_files(const std::filesystem::path& folder, const char* extensi
 // Where a target is on the map. Its height is left out: it follows the ground the target was
 // last seated on, which has checks of its own.
 bool same_ground_position(const lm::vec3& a, const lm::vec3& b);
+bool stick_in_middle(const lm::Flight& plane);
 
 class Smoke {
 public:

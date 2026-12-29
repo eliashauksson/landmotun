@@ -39,7 +39,7 @@ void set_vec3(GLuint program, const char* name, vec3 v) {
 }
 
 // The terrain shader's constants that are the same in every picture (LOOK and
-// RIVERS in core/view3d.hpp, SLIDING in core/terrain_lod.hpp).
+// RIVERS in core/river_lines.hpp, SLIDING in core/terrain_lod.hpp).
 void set_look(GLuint program) {
     const auto uniform = [program](const char* name) {
         return glGetUniformLocation(program, name);
