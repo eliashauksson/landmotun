@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
+#include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -246,6 +247,75 @@ TEST_CASE("a plain that sinks stays above the sea while there is mud",
             CHECK(result.rock_balances());
         }
     }
+}
+
+TEST_CASE("the ledger allows for the outputs' rounding where only marshes keep something",
+          "[sim][marsh][ledger]") {
+    // The plain of the test above in one step, in which it sinks by 0.5 m, twice: under 20 m
+    // of sediment, where marshes grow, and under 0.84375 m, too little for one. Nothing cuts
+    // sediment here, so the rest of the step is the same, and what ITS LIMIT
+    // (sim/evolution.hpp) has more with marshes is
+    //   - 4u of the outputs' sizes: what rivers deliver and what marshes keep
+    //   - ROUNDING of sim/marshes.hpp: 2^-49 m for each cell raised, of 16 to 32 m
+    //   - for each cell that sinks, half the spacing at its bedrock, which lies deeper
+    constexpr int nx = 24;
+    constexpr int ny = 16;
+    constexpr double dx = 100.0;
+    lm::ErosionConfig erosion = one_material(1e-4, 0.5, 1.0);
+    erosion.k_sediment = 0.0;
+    lm::DeltaConfig delta = test_delta;
+    delta.kept_share = 0.0;
+    struct Outcome {
+        lm::StepReport report;
+        double bedrock_m = 0.0;  // half the spacing at each cell of the plain, added up
+    };
+    const auto step_under = [&](double sediment_m) {
+        World world = flat_world(nx, ny, -20.0, dx);
+        world.forcing = {0.001, 1.0};
+        world.uplift_factor = Field2D<double>(nx, ny, dx);
+        Outcome outcome;
+        for (int j = 0; j < ny; ++j) {
+            for (int i = 4; i < nx; ++i) {
+                const bool plain = i < 16;
+                const double ground_m = plain ? 0.25 * (i - 3) : 50.0 * (i - 15);
+                world.sediment(i, j) = plain ? sediment_m : 0.0;
+                world.bedrock(i, j) = ground_m - world.sediment(i, j);
+                world.uplift_factor(i, j) = plain ? -0.5 : 1.0;
+                if (plain) {
+                    // No cell ends at a power of 2, where the spacing changes.
+                    const double sunk_m = world.bedrock(i, j) - 0.5;
+                    outcome.bedrock_m += std::ldexp(1.0, std::ilogb(sunk_m) - 53);
+                }
+            }
+        }
+        std::vector<lm::Timing> timings;
+        outcome.report = lm::advance(world, west_outlet, {erosion, no_creep, delta, no_slides},
+                                     1000.0 * year, timings);
+        return outcome;
+    };
+    const Outcome with = step_under(20.0);
+    const Outcome without = step_under(0.84375);
+
+    // Marshes raise the columns that sink below 0.5 m, from 0.25, 0.5 and 0.75 m, by the
+    // 0.5, 0.5 and 0.25 m that this takes.
+    const double kept_m3 = ny * 1.25 * dx * dx;
+    REQUIRE(std::abs(with.report.marsh_m3 - kept_m3) <= 1e-9 * kept_m3);
+    REQUIRE(without.report.marsh_m3 == 0.0);
+    const double delivered_m3 = with.report.delivered_m3;
+    REQUIRE(delivered_m3 > 100.0 * dx * dx);
+    REQUIRE(std::abs(without.report.delivered_m3 - delivered_m3) <= 1e-9 * delivered_m3);
+    for (const Outcome& one : {with, without}) {
+        REQUIRE(one.report.delta_m3 == 0.0);
+        REQUIRE(one.report.diffusion_out_m3 == 0.0);
+        REQUIRE(one.report.slide_out_m3 == 0.0);
+        REQUIRE(one.report.handed_out_m3 == 0.0);
+    }
+    const double outputs_m3 = 4.0 * 0x1p-53 * (delivered_m3 + kept_m3);
+    const double cells_m3 =
+        (3 * ny * 0x1p-49 + with.bedrock_m - without.bedrock_m) * dx * dx;
+    const double more_m3 = with.report.rounding_m3 - without.report.rounding_m3;
+    CAPTURE(outputs_m3, cells_m3, more_m3);
+    CHECK(std::abs(more_m3 - (outputs_m3 + cells_m3)) <= 1e-6 * outputs_m3);
 }
 
 TEST_CASE("a turned or mirrored map gives the turned or mirrored marshes", "[sim][marsh]") {

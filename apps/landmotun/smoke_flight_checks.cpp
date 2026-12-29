@@ -794,3 +794,51 @@ Smoke::Verdict Smoke::check_fly_small_window() {
             return pass("the line and the corner's text at " + size_text(scaled(smallest_size)));
     }
 }
+
+// A page can only open in flight by itself, and a new map come in one that was asked for before.
+Smoke::Verdict Smoke::check_fly_ended_by_others() {
+    ControlsState& state = controls();
+    const auto ended = [this, &state]() -> std::optional<std::string> {
+        if (views().mode != ViewMode::terrain_3d || state.run.held) {
+            return "the orbit camera is not back, or the run is still held";
+        }
+        return not_over_land_ahead();
+    };
+    switch (phase_) {
+        case 2:
+            if (views().flight.phase != FlightPhase::off) {
+                return wait("the page to end the flight");
+            }
+            if (const auto problem = ended()) {
+                return fail("a page: " + *problem);
+            }
+            show_page(state, Page::none);
+            click_control("view/fly");
+            click(land_point(), false);
+            return go_on(3, "the clicks");
+        case 3:
+            if (!in_flight(views())) {
+                return wait("the second start");
+            }
+            generate_action(state);
+            return go_on(4, "the new map");
+        case 4:
+            if (views().flight.phase != FlightPhase::off) {
+                return wait("the new map to end the flight");
+            }
+            if (state.map.world.time_s != 0.0) {
+                return fail("the flight ended before the new map was there");
+            }
+            if (const auto problem = ended()) {
+                return fail("a new map: " + *problem);
+            }
+            show_all_of_map(ViewMode::map_2d);
+            return pass("by a page and by a new map, over the land ahead");
+        default:
+            if (const std::optional<Verdict> waiting = after_take_off()) {
+                return *waiting;
+            }
+            show_page(state, Page::worlds);
+            return go_on(2, "the page");
+    }
+}

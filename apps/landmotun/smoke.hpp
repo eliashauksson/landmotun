@@ -432,6 +432,7 @@ private:
     Verdict check_fly_crash();
     Verdict check_fly_edge();
     Verdict check_fly_small_window();
+    Verdict check_fly_ended_by_others();
     // What is wrong with the bar of a world whose sea moves, or not, in this window.
     std::optional<std::string> bar_wrong(bool with_sea, bool two_rows) const;
     Verdict check_sea_in_bar();

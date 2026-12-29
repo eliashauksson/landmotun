@@ -14,7 +14,8 @@ add_executable(landmotun
     probe_card.cpp probe_card.hpp process_panel.cpp process_panel.hpp
     replace_world.cpp replace_world.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
-    shading_check.cpp shading_check.hpp
+    scene_parts.cpp scene_parts.hpp shading_check.cpp shading_check.hpp
+    shading_fine_scenes.cpp
     shading_reference.cpp shading_reference.hpp
     shading_scenes.cpp shading_scenes.hpp
     smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_colour_checks.cpp

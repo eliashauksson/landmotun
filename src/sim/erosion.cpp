@@ -16,52 +16,11 @@
 #include "sim/gravel.hpp"
 #include "sim/neighbours.hpp"
 #include "sim/river_stack.hpp"
+#include "sim/slope_exponent.hpp"
 
 namespace lm {
 
 namespace {
-
-// The root of x + g * x^n = x_up in (0, x_up], by SLOPE EXPONENT of erosion.hpp.
-struct Root {
-    double x = 0.0;
-    int iterations = 0;
-    bool bisected = false;
-    bool converged = false;
-};
-
-Root solve_slope_exponent(double g, double n, double x_up) {
-    Root root;
-    double lo = 0.0;
-    double hi = x_up;
-    double x = x_up;
-    for (int iteration = 1; iteration <= newton_max_iterations; ++iteration) {
-        root.iterations = iteration;
-        const double f = (x + g * std::pow(x, n)) - x_up;
-        if (f == 0.0) {
-            root.converged = true;
-            break;
-        }
-        if (f > 0.0) {
-            hi = x;
-        } else {
-            lo = x;
-        }
-        const double slope = 1.0 + (g * n) * std::pow(x, n - 1.0);
-        double next = x - f / slope;
-        const bool done = std::isfinite(slope) && std::abs(next - x) <= newton_tolerance * next;
-        if (!done && (!std::isfinite(slope) || !(next > lo && next < hi))) {
-            next = 0.5 * (lo + hi);
-            root.bisected = true;
-        }
-        x = next;
-        if (done) {
-            root.converged = true;
-            break;
-        }
-    }
-    root.x = x;
-    return root;
-}
 
 // What the passes work on. All spans have one value per cell, but for held.
 struct Problem {
@@ -499,16 +458,18 @@ bool check_gravel(const ErosionLaw& law, std::size_t cells) {
     return true;
 }
 
-}  // namespace
+// The law's rock layers, or null for uniform rock.
+const Geology* layers_of(const ErosionLaw& law) {
+    return law.geology && !law.geology->uniform() ? law.geology : nullptr;
+}
 
-ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
-                                const Field2D<double>& sediment, const DepressionFill& fill,
-                                const FlowRouting& routing,
-                                const Field2D<double>& area_m2,
-                                const Field2D<std::uint32_t>& upstream_cells,
-                                const ErosionLaw& law, std::vector<double>& q_in,
-                                LakeGroups& lakes,
-                                std::span<const std::uint8_t> river_cells) {
+// Throws std::invalid_argument for a law out of range or a layer on another grid. The
+// cover's own are check_gravel's.
+void check_inputs(const Field2D<double>& surface, const Field2D<double>& after_uplift,
+                  const Field2D<double>& sediment, const DepressionFill& fill,
+                  const FlowRouting& routing, const Field2D<double>& area_m2,
+                  const Field2D<std::uint32_t>& upstream_cells, const ErosionLaw& law,
+                  const LakeGroups& lakes, std::span<const std::uint8_t> river_cells) {
     const auto same_grid = [&surface](const auto& field) {
         return field.nx() == surface.nx() && field.ny() == surface.ny();
     };
@@ -523,9 +484,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
             throw std::invalid_argument("erosion: k_dt must be finite and at least 0");
         }
     }
-    const Geology* layers =
-        law.geology && !law.geology->uniform() ? law.geology : nullptr;
-    if (layers) {
+    if (const Geology* layers = layers_of(law)) {
         check_geology(*layers, surface);
         if (law.bedrock.size() != surface.size()) {
             throw std::invalid_argument("erosion: the bedrock is on a different grid");
@@ -546,7 +505,6 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
     if (!(std::isfinite(law.rise_m) && law.rise_m >= 0.0)) {
         throw std::invalid_argument("erosion: the rise must be finite and at least 0");
     }
-
     if (!(lakes.empty() || lakes.slot.size() == surface.size())) {
         throw std::invalid_argument("erosion: the lakes are on a different grid");
     }
@@ -561,6 +519,20 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
         throw std::invalid_argument(
             "erosion: handed rock needs river cells and one value per cell");
     }
+}
+
+}  // namespace
+
+ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>& after_uplift,
+                                const Field2D<double>& sediment, const DepressionFill& fill,
+                                const FlowRouting& routing,
+                                const Field2D<double>& area_m2,
+                                const Field2D<std::uint32_t>& upstream_cells,
+                                const ErosionLaw& law, std::vector<double>& q_in,
+                                LakeGroups& lakes,
+                                std::span<const std::uint8_t> river_cells) {
+    check_inputs(surface, after_uplift, sediment, fill, routing, area_m2, upstream_cells, law,
+                 lakes, river_cells);
     const bool covered = check_gravel(law, surface.size());
     q_in.resize(surface.size());
     Problem problem{fill,
@@ -575,7 +547,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                     static_cast<std::uint32_t>(surface.nx()),
                     surface.dx(),
                     law,
-                    layers,
+                    layers_of(law),
                     river_cells,
                     covered,
                     {}};

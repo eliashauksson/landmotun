@@ -136,6 +136,7 @@ const std::vector<Smoke::Entry>& Smoke::entries() {
         {"a crash", &Smoke::check_fly_crash},
         {"a flight over the map's edge", &Smoke::check_fly_edge},
         {"a flight in a small window", &Smoke::check_fly_small_window},
+        {"a page and a new map end a flight", &Smoke::check_fly_ended_by_others},
         {"the New map page opens, Esc keeps the world", &Smoke::check_page_keeps_world},
         {"keys on the New map page", &Smoke::check_page_keys},
         {"the preview follows", &Smoke::check_preview_follows},
