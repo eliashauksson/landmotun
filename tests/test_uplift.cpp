@@ -323,6 +323,21 @@ TEST_CASE("ground that starts in a hollow doesn't sink", "[sim][uplift]") {
             CHECK(factors(ground)(16, 4) == -0.25);
         }
 
+        // A hollow at an edge that is no outlet stays one: the sea comes in at outlets only.
+        // With every edge closed there is no sea, so its ground is held too.
+        Field2D<double> at_edge = hollow_ground(dx);
+        for (int i = 20; i < 24; ++i) {
+            at_edge(i, 4) = -100.0;
+        }
+        CHECK(factors(at_edge)(23, 4) == 0.0);
+        CHECK(factors(at_edge)(3, 4) == -0.25);
+        CHECK(lm::make_uplift_factor(at_edge, all_outlet, broad(0.0))(23, 4) == -0.25);
+        const Field2D<double> no_sea =
+            lm::make_uplift_factor(at_edge, lm::BoundaryConfig{}, broad(0.0));
+        CHECK(no_sea(3, 4) == 0.0);
+        CHECK(no_sea(23, 4) == 0.0);
+        CHECK(no_sea(10, 4) == 0.5);
+
         // Land above 0 m in deep sea sinks with its surroundings. A cell at exactly 0 m that
         // such land cuts off from the sea is a hollow.
         Field2D<double> island(21, 21, dx);

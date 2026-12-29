@@ -63,7 +63,7 @@
 // THE HOLLOWS (S64a), after THE BROAD PATTERN. A hollow is a cell of the starting ground
 // at or below 0 m that is not sea (SEA, sim/depressions.hpp, with the sea at 0 m):
 //   factor = max(factor, 0.0)   on a hollow; every other cell keeps its factor
-// So a hollow inland does not sink, and rivers fill it for good. One whose surroundings
+// So a hollow inland does not sink, and rivers can fill it. One whose surroundings
 // are high rises, as THE BROAD PATTERN says. Only the start counts: ground that starts as
 // sea goes on sinking where a falling sea cuts it off, and so does inland ground that
 // starts above 0 m, also beside a hollow. So the factor can jump at a hollow's shore, by up

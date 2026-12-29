@@ -43,6 +43,8 @@ Seeds 1 to 3 pass all of M4f. The user accepted S64 on 2026-12-29 after seeing b
 
 Part 3 averaged 3.3 % over 12 pairs.
 
+Since S64a, hollows inland don't sink (`docs/models/uplift.md`). With that rule seeds 1 to 3 still pass: part 1 is 31.4, 53.7 and 49.0 %, part 2 is 3.6, 4.9 and 4.5 %, part 4 is 16.7, 21.1 and 16.2 %, and part 3 is 3.2 % over 12 pairs. The other tables here were made without it.
+
 | Sea, % of map | 1 | 2 | 3 | 200 m, seed 1 | 50 m, seed 1 | 500 yr, seed 1 | 5000 yr, seed 1 |
 |---|---|---|---|---|---|---|---|
 | High, 97 kyr | 43.2 | 48.5 | 54.4 | 43.3 | 43.1 | 43.4 | 42.8 |

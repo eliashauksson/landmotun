@@ -79,7 +79,7 @@ Once the hollow is filled (500 kyr) it is like the rest of the map. At low sea t
 
 All pass. Part 3 is 3.2 % over 12 pairs (3.3). The ledger's largest residual is 0.033 of its limit.
 
-**4. Trenches and pillars.** Held cells against the sinking ground two cells away, at 497 kyr. On seeds 1, 2, 3 and 6 there are 67 pieces of held ground. Four stand more than 20 m above their surroundings, the highest by 86 m (one cell). All four are under the sea at that moment, with tops from 77 to 116 m down. So at the lowest sea (-120 m) they can show as small islands. The large hollow of seed 6 has no trench: no inland lake in it is deeper than 4 m.
+**4. Trenches and pillars.** Held cells against the sinking ground two cells away, at 497 kyr. On seeds 1, 2, 3 and 6 there are 67 pieces of held ground. Four stand more than 20 m above their surroundings, the highest by 86 m (one cell). All four are under the sea at that moment, with tops from 77 to 116 m down. So while the sea is low (down to -120 m) they show as small islands. The large hollow of seed 6 has no trench: no inland lake in it is deeper than 4 m.
 
 **5. Other hollows, cells and steps.**
 
