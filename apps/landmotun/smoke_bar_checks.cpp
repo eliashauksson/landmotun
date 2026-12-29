@@ -406,12 +406,23 @@ std::optional<std::string> Smoke::bar_wrong(bool with_sea, bool two_rows) const 
     return std::nullopt;
 }
 
-// The world before has a fixed sea. The new one falls by 120 m in the default's 80,000 years, so
-// 8 steps of 1000 years take its sea to -12 m.
+// It makes a map with a fixed sea, then one whose sea falls by 120 m in the default's 80,000
+// years, so that 8 steps of 1000 years take it to -12 m.
 Smoke::Verdict Smoke::check_sea_in_bar() {
     // Widths at the display's scale 1: 85, 77 and 60 font sizes.
     constexpr std::array<float, 3> widths{1280.0f, 1160.0f, 900.0f};
     ControlsState& state = controls();
+    const auto make_map = [this, &state](const char* fall_m) {
+        click_new_map();
+        click_control("page/more");
+        enter_number("page/map.nx", "64", {});
+        enter_number("page/map.ny", "64", {});
+        // Down to the last rows.
+        queue(wheel_step(-wheel_to_limit, {}));
+        enter_number("page/sea.fall_m", fall_m, {});
+        click_control("page/create", expect([&state] { return state.open_page == Page::none; },
+                                            "Create did not close the page"));
+    };
     switch (phase_) {
         case 0:
             set_name("fixed sea");
@@ -420,9 +431,12 @@ Smoke::Verdict Smoke::check_sea_in_bar() {
             state.settings.time.dt_yr = 1000.0;
             asked_window_ = start_window_ = window_size();
             still_frames_ = 0;
-            phase_ = 1;
-            [[fallthrough]];
+            make_map("0");
+            return go_on(1, "the map with a fixed sea");
         case 1:
+            if (state.map.world.sea.moves() || state.map.world.bedrock.nx() != 64) {
+                return wait("the map with a fixed sea");
+            }
             if (const auto waiting = settle_at(scaled({1160.0f, 800.0f}))) {
                 return *waiting;
             }
@@ -435,15 +449,7 @@ Smoke::Verdict Smoke::check_sea_in_bar() {
             if (const auto waiting = settle_at(start_window_)) {
                 return *waiting;
             }
-            click_new_map();
-            click_control("page/more");
-            enter_number("page/map.nx", "64", {});
-            enter_number("page/map.ny", "64", {});
-            // Down to the last rows.
-            queue(wheel_step(-wheel_to_limit, {}));
-            enter_number("page/sea.fall_m", "120", {});
-            click_control("page/create", expect([&state] { return state.open_page == Page::none; },
-                                                "Create did not close the page"));
+            make_map("120");
             return go_on(3, "the events");
         case 3:
             if (!state.map.world.sea.moves() || state.run.status.steps != 0) {

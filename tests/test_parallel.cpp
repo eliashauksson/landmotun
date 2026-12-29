@@ -25,6 +25,7 @@
 #include "core/units.hpp"
 #include "io/config.hpp"
 #include "same_world.hpp"
+#include "sim/channels.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
@@ -369,6 +370,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
     struct Results {
         lm::Field2D<double> bedrock;
         lm::Field2D<double> smoothed;  // THE BROAD PATTERN's s
+        lm::Field2D<double> smoothed_in_blocks;  // of 2 cells, on another map
         lm::FilledAndRouted together;
         lm::Drainage drainage;
         // The world after a run and its report: every cell a river's, then rivers
@@ -384,8 +386,11 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         large.map.nx = 300;
         large.map.ny = 217;
         large.geology.hard_fraction = 0.5;  // check-64's rock is uniform
-        Results made{lm::generate_bedrock(large), {}, {}, {}, {}};
+        Results made{lm::generate_bedrock(large), {}, {}, {}, {}, {}};
         made.smoothed = lm::smoothed_ground(made.bedrock, 3000.0);
+        lm::Config even = large;
+        even.map.ny = 210;
+        made.smoothed_in_blocks = lm::smoothed_ground(lm::generate_bedrock(even), 1e6);
         std::vector<lm::Timing> timings;
         made.together = lm::fill_and_route(made.bedrock, large.boundary, 0.0, timings);
         made.drainage = lm::accumulate_drainage(made.together.routing, made.together.fill, 1.3);
@@ -434,6 +439,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         const Results many = results(threads);
         CHECK(same(many.bedrock, one.bedrock));
         CHECK(same(many.smoothed, one.smoothed));
+        CHECK(same(many.smoothed_in_blocks, one.smoothed_in_blocks));
         CHECK(same(many.together.fill, one.together.fill));
         CHECK(same(many.together.routing, one.together.routing));
         CHECK(same(many.drainage, one.drainage));
@@ -509,35 +515,113 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         a = std::pow(10.0, static_cast<double>(rng.next() % 4000) * 0.01 - 34.0);
     }
     const lm::Field2D<double> sediment(ground.nx(), ground.ny(), ground.dx());
+    struct Eroded {
+        lm::ErosionReport report;
+        std::vector<double> q_in;
+        lm::Field2D<double> surface;
+        lm::LakeGroups lakes;
+    };
     const auto erode = [&](const lm::FlowRouting& routing, double g) {
         lm::Field2D<double> surface = ground;
         std::vector<double> q_in;
         lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, routing,
                                                     lm::CellRise(0.0, {}, water.fill));
+        std::ranges::fill(lakes.river, 7.0);  // what an earlier erosion left must not count
         const lm::ErosionReport report = lm::erode_and_deposit(
             surface, ground, sediment, water.fill, routing, area, water.drainage.upstream_cells,
             // The rise only loosens the tolerance of PASSES, so that some flux is negative.
             {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = g, .rise_m = 1e4, .k_dt_sediment = 0.1,
              .g_sediment = g},
             q_in, lakes);
-        return std::pair(report, q_in);
+        return Eroded{report, q_in, surface, lakes};
+    };
+    // FLUX of the final heights and its part of ROUNDING (sim/erosion.hpp), along the whole
+    // stack; then ROUNDING's part of each cell.
+    const auto receiver = water.routing.receiver.values();
+    const auto one_walk = [&](const Eroded& eroded) {
+        lm::LakeGroups lakes = eroded.lakes;
+        std::ranges::fill(lakes.pending, 0.0);
+        std::vector<double> q(receiver.size(), 0.0);
+        double rounding_m = 0.0;
+        std::size_t rests = 0;
+        std::size_t wrong_rivers = 0;
+        const auto add = [&](double& to, double what) {
+            to += what;
+            if (what != 0.0) {
+                rounding_m += lm::half_spacing(what) + lm::half_spacing(to);
+            }
+        };
+        for (auto it = water.routing.stack.rbegin(); it != water.routing.stack.rend(); ++it) {
+            const std::uint32_t c = *it;
+            const std::uint32_t r = receiver[c];
+            if (lakes.is_exit(c)) {
+                const std::size_t g = lakes.group_of_exit(c);
+                const double pending = lakes.pending[g];
+                const double taken = std::min(std::max(pending, 0.0), lakes.capacity[g]);
+                wrong_rivers += eroded.lakes.river[g] == taken ? 0 : 1;
+                const double rest = pending - taken;
+                rests += rest != 0.0 ? 1 : 0;
+                add(q[c], rest);
+            }
+            if (r != c) {
+                add(lakes.is_lake(c) && !lakes.is_lake(r)
+                        ? lakes.pending[static_cast<std::size_t>(lakes.slot[c])]
+                        : q[r],
+                    q[c] + (ground.values()[c] - eroded.surface.values()[c]));
+            }
+        }
+        CHECK(rests > 0);
+        CHECK(wrong_rivers == 0);
+        for (std::size_t c = 0; c < q.size(); ++c) {
+            const double e = ground.values()[c] - eroded.surface.values()[c];
+            rounding_m += e != 0.0 ? lm::half_spacing(e) : 0.0;
+        }
+        return std::pair(q, rounding_m * (ground.dx() * ground.dx()));
     };
     const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
     lm::FlowRouting whole = water.routing;
     whole.stack_cuts.clear();
     for (const double g : {0.0, 4.0}) {
         CAPTURE(g);
-        const auto [expected, expected_q] = erode(whole, g);
+        const Eroded first = erode(whole, g);
+        const lm::ErosionReport& expected = first.report;
+        const auto [walked_q, walked_rounding_m3] = one_walk(first);
+        CHECK(first.q_in == walked_q);
+        CHECK(expected.rounding_m3 == walked_rounding_m3);
         if (g > 0.0) {
             CHECK(expected.lowest_flux_m < 0.0);
         }
         for (const lm::FlowRouting* routing : {&water.routing, &every_tree}) {
-            const auto [report, q] = erode(*routing, g);
-            CHECK(q == expected_q);
+            const Eroded again = erode(*routing, g);
+            const lm::ErosionReport& report = again.report;
+            CHECK(again.q_in == first.q_in);
             CHECK(report.rounding_m3 == expected.rounding_m3);
             CHECK(report.lowest_flux_m == expected.lowest_flux_m);
             CHECK(report.delivered_m3 == expected.delivered_m3);
             CHECK(report.passes == expected.passes);
         }
     }
+}
+
+TEST_CASE("a lake that no river reaches keeps nothing of an earlier erosion", "[sim][erosion]") {
+    const lm::Config config = large_terrain_config();
+    const lm::Field2D<double> ground = lm::generate_world(config).elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 0.0, 1.0, timings);
+    const auto rivers = lm::find_river_cells(water.fill, water.drainage.area_m2,
+                                             50.0 * ground.dx() * ground.dx());
+    lm::LakeGroups lakes = lm::find_lake_groups(ground, water.fill, water.routing,
+                                                lm::CellRise(0.0, {}, water.fill));
+    std::ranges::fill(lakes.river, -7.0);
+    lm::Field2D<double> surface = ground;
+    std::vector<double> q_in;
+    lm::erode_and_deposit(surface, ground, lm::Field2D<double>(ground.nx(), ground.ny(), ground.dx()),
+                          water.fill, water.routing, water.drainage.area_m2,
+                          water.drainage.upstream_cells,
+                          {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = 1.0, .k_dt_sediment = 0.1,
+                           .g_sediment = 1.0},
+                          q_in, lakes, rivers.river);
+    CHECK(std::ranges::count(lakes.river, -7.0) == 0);
+    CHECK(std::ranges::count(lakes.river, 0.0) > 0);
+    CHECK(std::ranges::any_of(lakes.river, [](double m) { return m > 0.0; }));
 }
