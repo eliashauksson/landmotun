@@ -225,6 +225,7 @@ Checks in the cloud: `debug`, `release` and `tsan` pass in full (976 tests; the 
   | Peak memory of `lmcli run` | 3.62 GiB | 3.62 GiB | 3.57 GiB | 3.57 GiB |
 
   At 1024², one run each, a step of the first and second cycle takes 0.217 and 0.213 s before, 0.200 and 0.196 s after, and 0.200 and 0.214 s with S57's default and the program after. Scripts and output: `out/s64/timing2` on the laptop.
+- **Reviews of the speed-up:** `/code-review medium`, Codex and the `reviewer`; `HISTORY.md` has what they found. Then `debug`, `release` and `tsan` again from a clean checkout of 251403f, in the cloud (1012 tests).
 - **Pictures** of a moving world (`--frame-times`, S63's world of 1024²): still views as in S63, at most 21.7 ms at low sea and 15.1 at high sea. In flight 95 % of the frames take at most 17 to 43 ms.
 - **Two reviews** (Codex, `reviewer`) found no fault in the program code. Fixed: a bit case with a fixed sea in `speed_compare.py`, the legend's check with water off, several statements in the documents. All eleven `--expect` flags of the step test have now been seen to fail, each with its own rule off, while the step still matched.
 - **The figures of `study_values.py`** are of the end of a high sea; its docstring and the study say so.

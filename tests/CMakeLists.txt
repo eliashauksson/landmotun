@@ -291,7 +291,7 @@ add_uplift_map_check("sinking ground, smoothed in blocks" "${sinking_blocks_conf
     "${lm_py_tmp}/before-sinking-blocks.lmsnap" lm_py_before_sinking_blocks --expect-blocks)
 add_uplift_map_check("sinking ground, smoothed in even blocks" "${sinking_even_blocks_config}"
     "${lm_py_tmp}/before-sinking-even-blocks.lmsnap" lm_py_before_sinking_even_blocks
-    --expect-blocks)
+    --expect-blocks --expect-hollow)
 add_step_check_from("sinking ground" "${sinking_config}" "${sinking_before}"
     lm_py_before_sinking --expect-sinking-outlet)
 add_check_run(sinking "${sinking_config}" "${sinking_before}" lm_py_before_sinking)
