@@ -97,6 +97,8 @@ Cloud, 2026-12-29.
 
 - **The user's look,** 2026-12-31, all six points: 1 the rise is believable, but there are many straight rivers at the start; 2 small blue pixels flicker while the sea rises; 3 alright; 4 too many small ponds, where one bigger lake would be expected; 5 no flicker seen, as a step takes many seconds, looks alright; 6 flying is good and smooth. Pictures: `docs/plans/s65-results/look/`. The causes of 1, 2 and 4 were found on the same worlds in the cloud, by switching off one rule at a time, and are in `docs/known-limits.md`.
 
+- **On the laptop,** 2026-12-31, on 600cb08: Codex's review found no fault in the program and four small things, all fixed: the check that a page and a new map end a flight now compares with the last frame in the air and asks that no ground ahead is wanted any more; the marshes' rounding is also tested where deltas keep something; one comment named the wrong file. Both window checks pass (ad2afd8, the same program). Nine window pictures of the default map at 500 kyr are byte for byte those of `main` (b7537b6); `flying`, `new-map`, `worlds` and the card of `app-3d` weren't compared. The review needs a worktree whose `out` is a folder, not a link.
+
 **What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
 
 | Kind | Example |

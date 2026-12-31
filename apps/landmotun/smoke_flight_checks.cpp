@@ -629,7 +629,17 @@ Smoke::Verdict Smoke::check_fly_small_window() {
 // A page can only open in flight by itself, and a new map come in one that was asked for before.
 Smoke::Verdict Smoke::check_fly_ended_by_others() {
     ControlsState& state = controls();
+    // kept_flight_ is the plane of the last frame in the air.
     const auto ended = [this, &state]() -> std::optional<std::string> {
+        const lm::Flight& plane = views().flight.plane;
+        const double flown_m = lm::length(plane.at - kept_flight_.at);
+        if (!(flown_m <= 0.5 * kept_flight_.speed_m_s) ||
+            !(std::abs(heading_deg_of(plane) - heading_deg_of(kept_flight_)) < 1.0)) {
+            return "the plane is not where it flew last";
+        }
+        if (views().flight.ahead) {
+            return "the ground ahead of the flight is still asked for";
+        }
         if (views().mode != ViewMode::terrain_3d || state.run.held) {
             return "the orbit camera is not back, or the run is still held";
         }
@@ -638,6 +648,7 @@ Smoke::Verdict Smoke::check_fly_ended_by_others() {
     switch (phase_) {
         case 2:
             if (views().flight.phase != FlightPhase::off) {
+                kept_flight_ = views().flight.plane;
                 return wait("the page to end the flight");
             }
             if (const auto problem = ended()) {
@@ -651,10 +662,12 @@ Smoke::Verdict Smoke::check_fly_ended_by_others() {
             if (!in_flight(views())) {
                 return wait("the second start");
             }
+            kept_flight_ = views().flight.plane;
             generate_action(state);
             return go_on(4, "the new map");
         case 4:
             if (views().flight.phase != FlightPhase::off) {
+                kept_flight_ = views().flight.plane;
                 return wait("the new map to end the flight");
             }
             if (state.map.world.time_s != 0.0) {
@@ -669,6 +682,7 @@ Smoke::Verdict Smoke::check_fly_ended_by_others() {
             if (const std::optional<Verdict> waiting = after_take_off()) {
                 return *waiting;
             }
+            kept_flight_ = views().flight.plane;
             show_page(state, Page::worlds);
             return go_on(2, "the page");
     }

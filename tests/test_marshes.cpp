@@ -9,6 +9,7 @@
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "core/rng.hpp"
 #include "same_world.hpp"
@@ -249,13 +250,14 @@ TEST_CASE("a plain that sinks stays above the sea while there is mud",
     }
 }
 
-TEST_CASE("the ledger allows for the outputs' rounding where only marshes keep something",
+TEST_CASE("the ledger allows for the outputs' rounding where marshes keep something",
           "[sim][marsh][ledger]") {
     // The plain of the test above in one step, in which it sinks by 0.5 m, twice: under 20 m
     // of sediment, where marshes grow, and under 0.84375 m, too little for one. Nothing cuts
     // sediment here, so the rest of the step is the same, and what ITS LIMIT
     // (sim/evolution.hpp) has more with marshes is
-    //   - 4u of the outputs' sizes: what rivers deliver and what marshes keep
+    //   - 4u of the outputs' sizes: what marshes keep, and what rivers deliver if deltas keep
+    //     nothing (else the step without marshes has that term too)
     //   - ROUNDING of sim/marshes.hpp: 2^-49 m for each cell raised, of 16 to 32 m
     //   - for each cell that sinks, half the spacing at its bedrock, which lies deeper
     constexpr int nx = 24;
@@ -264,7 +266,8 @@ TEST_CASE("the ledger allows for the outputs' rounding where only marshes keep s
     lm::ErosionConfig erosion = one_material(1e-4, 0.5, 1.0);
     erosion.k_sediment = 0.0;
     lm::DeltaConfig delta = test_delta;
-    delta.kept_share = 0.0;
+    delta.kept_share = GENERATE(0.0, 0.25);
+    CAPTURE(delta.kept_share);
     struct Outcome {
         lm::StepReport report;
         double bedrock_m = 0.0;  // half the spacing at each cell of the plain, added up
@@ -305,12 +308,13 @@ TEST_CASE("the ledger allows for the outputs' rounding where only marshes keep s
     REQUIRE(delivered_m3 > 100.0 * dx * dx);
     REQUIRE(std::abs(without.report.delivered_m3 - delivered_m3) <= 1e-9 * delivered_m3);
     for (const Outcome& one : {with, without}) {
-        REQUIRE(one.report.delta_m3 == 0.0);
+        REQUIRE((one.report.delta_m3 > 0.0) == (delta.kept_share > 0.0));
         REQUIRE(one.report.diffusion_out_m3 == 0.0);
         REQUIRE(one.report.slide_out_m3 == 0.0);
         REQUIRE(one.report.handed_out_m3 == 0.0);
     }
-    const double outputs_m3 = 4.0 * 0x1p-53 * (delivered_m3 + kept_m3);
+    const double outputs_m3 =
+        4.0 * 0x1p-53 * (kept_m3 + (delta.kept_share > 0.0 ? 0.0 : delivered_m3));
     const double cells_m3 =
         (3 * ny * 0x1p-49 + with.bedrock_m - without.bedrock_m) * dx * dx;
     const double more_m3 = with.report.rounding_m3 - without.report.rounding_m3;
