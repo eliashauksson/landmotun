@@ -1,8 +1,7 @@
-**Draft, not approved.**
-
 # S65a plan: deltas fill the valley behind them while the sea rises
 
 Planned by Claude Opus 5.6, 2026-12-31, on `main` at eaf0eab.
+Approved by the user: 2026-12-31, with both choices as recommended.
 Time (guess): building and tests about 1 hour in the cloud, then a look and the finish on the laptop.
 
 ## Goal
