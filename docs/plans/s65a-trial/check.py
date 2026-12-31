@@ -2,7 +2,7 @@ import json,sys
 from pathlib import Path
 R=Path('/home/user/landmotun'); sys.path.insert(0,str(R/'tools/python'))
 import study_sea as s, study_valleys as v
-for lab,d,n in (('S64a',R/'docs/plans/s64a-trial/results','clamp'),*(('new',R/'out/s64/results',n) for n in ('fan13','fan13-a','fan9','fan9-a')),('S64a',R/'docs/plans/s64a-trial/results','clamp-a')):
+for lab,d,n in (('S64a',R/'docs/plans/s64a-trial/results','clamp'),*(('new',R/'out/s64/results',n) for n in ('fan13','fan13-a','fan9','fan9-a','final')),('S64a',R/'docs/plans/s64a-trial/results','clamp-a')):
     for seed in (1,2,3,6):
         f=d/f'{n}-n1024-s{seed}.json'
         if not f.exists(): print(lab,seed,'-'); continue
