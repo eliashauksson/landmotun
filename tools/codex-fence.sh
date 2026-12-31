@@ -35,7 +35,7 @@
 review_model=
 review_effort=high
 write_model=gpt-6.2-sol
-write_effort=low
+write_effort=medium
 # ADAPT: above these used shares (percent) of the five-hour and the weekly limit
 # Codex writes nothing, which keeps the rest for reviews.
 write_until_5h=75
