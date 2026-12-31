@@ -34,12 +34,13 @@ void FanSpace::fit(std::size_t cells) {
 
 Fan::Fan(const DepressionFill& fill, const BoundaryConfig& boundary, const DeltaConfig& delta,
          const Field2D<double>& bedrock, Field2D<double>& sediment,
-         const Field2D<double>* offsets, FanSpace& space)
+         const Field2D<double>* offsets, bool backfills, FanSpace& space)
     : Fan(delta, bedrock, sediment, space) {
     fill_ = &fill;
     boundary_ = &boundary;
     level_m_ = fill.sea_level_m;
     offsets_ = offsets;
+    backfills_ = backfills;
 }
 
 Fan::Fan(const DeltaConfig& delta, const Field2D<double>& bedrock, Field2D<double>& sediment,
@@ -131,18 +132,25 @@ void Fan::queue_entry(std::uint32_t c, double floor, double r_now) {
     push_event({std::max(entry_radius(floor, d), r_now), floor, d2, c, entry_kind});
 }
 
-// From c, which is not an outlet cell.
-void Fan::queue_neighbours(std::uint32_t c, double r_now) {
+// From c, which is not an outlet cell. Returns how many of them are of the basin.
+std::size_t Fan::queue_neighbours(std::uint32_t c, double r_now) {
+    std::size_t of_basin = 0;
     detail::for_neighbours(c, bedrock_.nx(), bedrock_.ny(), [&](std::uint32_t nb) {
-        if (space_.is_queued[nb] == 0 && in_basin(nb)) {
+        if (space_.is_queued[nb] == 0 && (in_basin(nb) || on_land(nb))) {
             const double floor = outlet(nb) ? std::max(ground(nb), ground(c)) : ground(nb);
             queue_entry(nb, floor, r_now);
+            of_basin += in_basin(nb) ? 1 : 0;
         }
     });
+    return of_basin;
 }
 
 bool Fan::in_basin(std::uint32_t c) const {
     return slot_.empty() ? fill_->sea.values()[c] != 0 : slot_[c] == group_;
+}
+
+bool Fan::on_land(std::uint32_t c) const {
+    return backfills_ && !fill_->holds_level(c);
 }
 
 bool Fan::outlet(std::uint32_t c) const {
@@ -159,12 +167,16 @@ void Fan::grow(std::uint32_t source, double kept) {
     double v_now = 0.0;
     std::size_t fore = 0;
     std::size_t top = 0;
+    std::size_t waiting = 1;  // the queued cells of the basin that are not covered yet
     const auto rate = [&] {
         return delta_.foreset_slope * static_cast<double>(fore) +
                delta_.topset_slope * static_cast<double>(top);
     };
     while (!space_.events.empty()) {
         const FanEvent event = space_.events.front();
+        if (waiting == 0 && fore == 0 && event.r > r_now) {
+            break;  // only LAND is left, and all of it above the fan
+        }
         const double at = v_now + rate() * (event.r - r_now);
         if (!(at < kept)) {
             r_end_ = r_now + (kept - v_now) / rate();
@@ -180,6 +192,7 @@ void Fan::grow(std::uint32_t source, double kept) {
             continue;
         }
         const std::uint32_t c = event.cell;
+        waiting -= in_basin(c) ? 1 : 0;
         space_.covered.push_back(c);
         space_.floor.push_back(event.floor);
         const double d = distance(event.dist2);
@@ -199,7 +212,7 @@ void Fan::grow(std::uint32_t source, double kept) {
             ++top;
         }
         if (!outlet(c)) {
-            queue_neighbours(c, r_now);
+            waiting += queue_neighbours(c, r_now);
         }
     }
     shut_in_ = true;

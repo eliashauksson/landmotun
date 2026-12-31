@@ -483,9 +483,14 @@ foreach(kyr 10 20)
         COMMAND "${lm_python}" "${PROJECT_SOURCE_DIR}/tools/python/check_routing.py"
             --expect-moved-sea "${sea_moved}")
     set_tests_properties("${test}" PROPERTIES FIXTURES_REQUIRED "lm_py_sea_${kyr}")
+    # Only the second rises, so only there a delta goes on over land (THE BACKFILL, S65a).
+    set(expect_backfill)
+    if(kyr EQUAL 20)
+        set(expect_backfill --expect-delta-backfill)
+    endif()
     add_step_check_from("a moving sea at ${kyr} kyr" "${sea_step_config}" "${sea_moved}"
         "lm_py_sea_${kyr}" --expect-moved-sea --expect-lake-river --expect-delta
-        --expect-delta-land)
+        --expect-delta-land ${expect_backfill})
 endforeach()
 # Marshes (S63a) after 20 kyr with deposition: two steps whose sea lets go so little that their
 # mud runs short, on starts of their own, one with marshes up to the top and one with some in
@@ -516,7 +521,7 @@ add_test(NAME "${test}"
     COMMAND lmcli run "${marsh_sea_config}" --years 20000 --save "${marsh_sea}")
 set_tests_properties("${test}" PROPERTIES FIXTURES_SETUP lm_py_marshes_sea)
 add_step_check_from("marshes with a moving sea" "${marsh_load_config}" "${marsh_sea}"
-    lm_py_marshes_sea --expect-moved-sea --expect-marsh)
+    lm_py_marshes_sea --expect-moved-sea --expect-marsh --expect-delta-backfill)
 # What lmcli says of these worlds, and that it makes their finer ground.
 function(add_sea_info_test kyr says)
     set(test "lmcli info says where the sea is at ${kyr} kyr")

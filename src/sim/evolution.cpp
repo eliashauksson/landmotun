@@ -170,7 +170,8 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     const CellRise rise(step.amounts.rise_m, world.uplift_factor, step.fill());
     if (moves) {
         step.lakes = find_lake_groups(step.surface, step.fill(), step.routing(), rise);
-        step.mouths = find_river_mouths(step.fill(), boundary);
+        step.mouths = find_river_mouths(
+            step.fill(), boundary, level_m > sea_level_at(world.sea, world.time_s));
         if (step.carries_load && processes.delta.lake_fans()) {
             make_room_for_fans(step.lakes, step.mouths.space);
         }

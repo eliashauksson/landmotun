@@ -519,7 +519,7 @@ TEST_CASE("handed rock fills the lake on its way and the rest reaches the mouth"
         CAPTURE(left);
         lm::LakeGroups lakes =
             lm::find_lake_groups(world.elevation(), start.water.fill, start.water.routing, no_rise);
-        lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, west_outlet);
+        lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, west_outlet, false);
         const std::size_t g = static_cast<std::size_t>(lakes.slot[width + 4]);
         REQUIRE(lakes.capacity[g] == 60.0);
         lakes.river[g] = lakes.capacity[g] - left;
@@ -615,7 +615,7 @@ TEST_CASE("passing down is the walk of its rules, term for term", "[sim][channel
     for (const bool every_tree : {false, true}) {
         CAPTURE(every_tree);
         lm::LakeGroups passed_lakes = before;
-        lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, config.boundary);
+        lm::RiverMouths mouths = lm::find_river_mouths(start.water.fill, config.boundary, false);
         std::vector<double> passed_q(q.size(), -1.0);
         const lm::FlowRouting cut = every_tree ? cut_at_every_root(routing) : routing;
         lm::PassingSpace space(cut, passed_lakes);

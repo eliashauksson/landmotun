@@ -4,7 +4,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-substeps] [--expect-deposits] [--expect-sediment-cut]
            [--expect-lake-river] [--expect-lake-creep] [--expect-full-lake]
            [--expect-base-exit-lake] [--expect-delta] [--expect-delta-land]
-           [--expect-delta-edge]
+           [--expect-delta-edge] [--expect-delta-backfill] [--expect-delta-below-land]
            [--expect-delta-floor] [--expect-delta-shut-in] [--expect-full-cover] [--expect-part-cover]
            [--expect-hard-rock] [--expect-soft-rock] [--expect-hard-rock-part-cover]
            [--expect-cover-split] [--expect-split-into-harder] [--expect-split-into-softer]
@@ -230,6 +230,8 @@ STATS = (
     "delta fans with an edge floor raised",
     "delta fans with a partly covered last cell",
     "delta fans shut in",
+    "land cells raised by deltas",
+    "delta fans that end below land",
     "delta fans with a switch of slope",
     "sea cells raised above sea level",
     "marsh cells",
@@ -516,6 +518,8 @@ EXPECTATIONS = {
     "floor_narrowing": ("floors that narrow", 1, "no valley floor that got narrower"),
     "delta": ("delta sources", 1, "no delta source"),
     "delta_land": ("sea cells raised above sea level", 1, "no sea cell raised above sea level"),
+    "delta_backfill": ("land cells raised by deltas", 1, "no delta went on over land"),
+    "delta_below_land": ("delta fans that end below land", 1, "no fan ended below the land"),
     "delta_floor": ("delta fans with an edge floor raised", 1, "no edge floor was raised"),
     "delta_shut_in": ("delta fans shut in", 1, "no fan shut in with a rest that leaves the map"),
     "delta_edge": (

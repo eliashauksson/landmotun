@@ -20,7 +20,8 @@ void RiverMouths::add(std::size_t cell, double v) {
     rounding_m += half_spacing(volume);
 }
 
-RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& boundary) {
+RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& boundary,
+                              bool sea_rises) {
     const int nx = fill.sea.nx();
     const int ny = fill.sea.ny();
     if (fill.sea.size() > std::numeric_limits<std::uint32_t>::max()) {
@@ -43,9 +44,10 @@ RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& 
         }
     }
     mouths.volume_m.assign(mouths.cells.size(), 0.0);
-    // A fan covers sea cells only.
+    mouths.sea_rises = sea_rises;
     mouths.space.is_queued.assign(sea.size(), 0);
-    mouths.space.fit(sea_cells);
+    // A fan covers sea cells, and with THE BACKFILL land too.
+    mouths.space.fit(sea_rises ? sea.size() : sea_cells);
     mouths.space.order.reserve(mouths.cells.size());
     return mouths;
 }
@@ -86,7 +88,8 @@ DeltaFill fill_deltas(RiverMouths& mouths, const DepressionFill& fill,
 
     FanTotals totals;
     totals.rounding_m = mouths.rounding_m;
-    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.space);
+    Fan fan(fill, boundary, delta, bedrock, sediment, offsets, mouths.sea_rises,
+            mouths.space);
     for (const std::size_t k : order) {
         fan.place(mouths.cells[k], mouths.volume_m[k], totals);
     }
