@@ -278,6 +278,8 @@ def fill_fan(
             )
             continue
         for nb, _ in neighbours[c]:
+            if c in basin.land and nb in outlet:
+                continue
             if nb not in queued and (nb in basin.cells or nb in basin.land):
                 queued.add(nb)
                 if nb in basin.cells:

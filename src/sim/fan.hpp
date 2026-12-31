@@ -93,8 +93,9 @@
 // FILL takes one more kind of cell: LAND, every cell that at the start of the step is neither
 // base level nor under a lake. It is queued from any covered cell that is not an outlet cell
 // and entered at its own E, like a cell of the basin, so only land below the fan's surface is
-// covered, and SHAPE, ROUGHNESS and DEPOSITS treat it like any other. Only the fan's end is
-// another: it is also SHUT IN, with R* = R_now, as soon as
+// covered, and SHAPE, ROUGHNESS and DEPOSITS treat it like any other. A covered LAND cell
+// queues its neighbours like any other cell but for the outlet cells: their FLOOR takes the
+// sea floor beside them as flat, which land's height is not. And the fan's end is another: it is also SHUT IN, with R* = R_now, as soon as
 //   no cell of the basin is queued and not yet covered,
 //   no covered cell is at the foreset rate, and
 //   the next event, then the entry of a LAND cell, has R_next > R_now

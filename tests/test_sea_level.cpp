@@ -410,6 +410,26 @@ TEST_CASE("a delta dams the river behind it, and less so while the sea rises", "
     }
 }
 
+TEST_CASE("a step that starts a rounding before the sea stands is one of a standing sea",
+          "[sim][sea]") {
+    lm::Processes processes = every_process(1.0);
+    World start = valley_to_the_sea(100.0);
+    start.sea = ice_age;
+    const auto after = [&](double start_s) {
+        World world = start;
+        world.time_s = start_s;
+        std::vector<lm::Timing> timings;
+        lm::advance(world, west_outlet, processes, 1000.0 * year, timings);
+        return world.elevation();
+    };
+    const double stands_s = 90'000.0 * year;
+    const double before_s = std::nextafter(stands_s, 0.0);
+    REQUIRE(lm::sea_level_at(ice_age, before_s) < 0.0);
+    const lm::Field2D<double> standing = after(stands_s);
+    CHECK(largest_difference(after(before_s), standing) == 0.0);
+    CHECK(largest_difference(after(89'000.0 * year), standing) > 0.01);  // to the same level
+}
+
 TEST_CASE("the ledger closes in every step while the sea falls, rises and stays high",
           "[sim][sea]") {
     struct Run {

@@ -135,8 +135,10 @@ void Fan::queue_entry(std::uint32_t c, double floor, double r_now) {
 // From c, which is not an outlet cell. Returns how many of them are of the basin.
 std::size_t Fan::queue_neighbours(std::uint32_t c, double r_now) {
     std::size_t of_basin = 0;
+    const bool from_land = on_land(c);
     detail::for_neighbours(c, bedrock_.nx(), bedrock_.ny(), [&](std::uint32_t nb) {
-        if (space_.is_queued[nb] == 0 && (in_basin(nb) || on_land(nb))) {
+        if (space_.is_queued[nb] == 0 && (in_basin(nb) || on_land(nb)) &&
+            !(from_land && outlet(nb))) {
             const double floor = outlet(nb) ? std::max(ground(nb), ground(c)) : ground(nb);
             queue_entry(nb, floor, r_now);
             of_basin += in_basin(nb) ? 1 : 0;

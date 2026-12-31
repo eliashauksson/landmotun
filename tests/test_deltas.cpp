@@ -563,6 +563,23 @@ TEST_CASE("a fan that goes on over land leaves dry outlet cells alone", "[sim][d
     CHECK(std::abs(sea.sediment_m() - 60.0) <= 1e-12);
 }
 
+TEST_CASE("a fan that crosses a spit takes no sea at the map's edge from it", "[sim][delta]") {
+    // Deep sea along the west edge, a low spit beside it, and the source right behind that.
+    // From the spit's cells the edge would count as dry land of their height.
+    Sea sea(41, 100.0, 1.0, no_land);
+    for (int j = 0; j < 41; ++j) {
+        sea.bedrock(0, j) = -20.0;
+        sea.bedrock(1, j) = 0.05;
+    }
+    const lm::DepressionFill fill = lm::fill_depressions(sea.ground(), all_outlet);
+    REQUIRE((fill.sea(0, 20) != 0 && fill.sea(1, 20) == 0 && fill.lake_depth(1, 20) == 0.0));
+    const lm::DeltaFill filled =
+        pour(sea, {{sea.index(2, 20), 60.0}}, fill, test_delta, nullptr, true);
+    CHECK(sea.sediment(1, 20) > 0.0);
+    CHECK(filled.export_m3 == 0.0);
+    CHECK(std::abs(sea.sediment_m() - 60.0) <= 1e-12);
+}
+
 TEST_CASE("a full bay ends at its flat top, low land beside it or not", "[sim][delta]") {
     // The sea is one row of cells from the map's west edge to the source, 400 m from it, so
     // the fan ends with its shoreline there: R = 400 m, and P = 0.4 m at the source.

@@ -40,8 +40,10 @@
 //
 // Each fan is built by the rules of sim/fan.hpp (SHAPE, ROUGHNESS, FILL, DEPOSITS),
 // with K, the source's cell, and the sea of the start of the step as its basin. In a step in
-// which the sea RISES, that is, whose level (THE LEVEL OF A STEP, sim/evolution.hpp) is above
-// sea_level_at the step's start, it also covers low land (THE BACKFILL, sim/fan.hpp). What it
+// which the sea RISES, that is, whose level (THE LEVEL OF A STEP, sim/evolution.hpp) less
+// sea_level_at the step's start is above least_sea_rise_m, it also covers low land (THE
+// BACKFILL, sim/fan.hpp). The least rise is for times that are sums of steps with rounding:
+// one that starts a hair before the sea stands must count as standing. What it
 // puts on outlet cells, and the rest of a SHUT IN fan, leave the map. A fan always has
 // an outlet cell to leave through: sea is what an outlet cell reaches through sea cells
 // (sim/depressions.hpp).
@@ -65,6 +67,8 @@
 #include "sim/fan.hpp"
 
 namespace lm {
+
+inline constexpr double least_sea_rise_m = 1e-6;  // far over rounding, far under any real rise
 
 // The mouth cells in increasing index and the V of each, m.
 struct RiverMouths {

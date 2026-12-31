@@ -99,6 +99,9 @@ class CompensatedSum:
         return self.total + self.correction
 
 
+LEAST_SEA_RISE_M = 1e-6  # least_sea_rise_m in deltas.hpp
+
+
 def cpow(x: float, y: float) -> float:
     """math.pow, with C's results for what Python raises on."""
     try:
@@ -212,7 +215,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         uplift = after.scalars["uplift_m_per_yr"]
         rain = after.scalars["rain_m_per_yr"]
         level = before.sea_level_at(before.time_s + dt_s)
-        sea_rises = level > before.sea_level_at(before.time_s)
+        sea_rises = level - before.sea_level_at(before.time_s) > LEAST_SEA_RISE_M
     except (OSError, ValueError, KeyError) as e:
         raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
     if after.time_s != before.time_s + dt_s:
