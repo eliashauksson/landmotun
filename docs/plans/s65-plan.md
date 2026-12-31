@@ -95,6 +95,8 @@ Cloud, 2026-12-29.
 
 - **S64's fixes after its reviews** (251403f) were read in the cloud, 2026-12-29: nothing found. By Claude alone, as the reviewers' diff didn't show them.
 
+- **The user's look,** 2026-12-31, all six points: 1 the rise is believable, but there are many straight rivers at the start; 2 small blue pixels flicker while the sea rises; 3 alright; 4 too many small ponds, where one bigger lake would be expected; 5 no flicker seen, as a step takes many seconds, looks alright; 6 flying is good and smooth. Pictures: `docs/plans/s65-results/look/`. The causes of 1, 2 and 4 were found on the same worlds in the cloud, by switching off one rule at a time, and are in `docs/known-limits.md`.
+
 **What the reviews found since S59.** Faults in the program were few and small. Tests that could miss a mistake were found in nearly every step, mostly by Codex, though every rule had been broken once and caught. They are of six kinds:
 
 | Kind | Example |
