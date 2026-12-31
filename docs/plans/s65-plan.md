@@ -110,7 +110,7 @@ Cloud, 2026-12-29.
 | It was so before the action already | UI 3: the 2D button's place |
 | The test never ran | S61: a name typed wrong; S63a: a comma in the name |
 
-Breaking a rule shows that a test sees the plain mistake, not the likely one. **Proposed remedy, for the user at the finish:** in `CLAUDE.md`, "See each new test fail once with its rule broken" becomes "See each new test run and fail once with its rule broken in the least visible way (two inputs swapped, one sign, one part), with inputs that all differ and the default's other processes on." One sentence for another, no new step.
+Breaking a rule shows that a test sees the plain mistake, not the likely one. **Remedy, taken by the user on 2026-12-31:** in `CLAUDE.md`, "See each new test fail once with its rule broken" becomes "See each new test run and fail once with its rule broken in the least visible way (two inputs swapped, one sign, one part), with inputs that all differ and the default's other processes on." One sentence for another, no new step.
 
 ## Hand-over
 

@@ -1440,3 +1440,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Codex wrote the README's section and the help texts.
   - Fixes needed after merge (filled in later):
   - Not checked: a flight by a person with the merged version or over a 4096² world; another graphics card.
+- S65 (the review that ends M4f; built in the cloud, measured and finished in both places): approved 2026-12-29, merged 2026-12-31. 1037 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `b4e1f88`; what follows it changes documents only. No world, snapshot, config key or saved file changed, and nothing the program shows.
+  - **Built:** two missing tests and a smoke check; long functions and files split (`core/river_lines.*`, `smoke_steering_checks.cpp`, `scene_parts.*`, `slope_exponent.*`); what `/simplify` found over S60 to S64a, bit for bit; every entry of "Not yet checked" closed or made a known limit.
+  - **Decided** (user): `PLAN.md`, decision log, 2026-12-29 and 2026-12-31.
+  - **By eye** (user, 2026-12-31): the rise of the sea is believable, the sinking plain's coast and the largest map look alright, flying is "good and smooth". Odd: many straight rivers on the dry sea floor, blue pixels that flicker while the sea rises, many small ponds in seed 6's filled hollow. The causes are in `docs/known-limits.md`; the ponds become S65a.
+  - **Figures:** M4f's check is met on seeds 1 to 3. A step at 4096² takes 4.4 to 4.6 s at 60 kyr and 4.7 to 5.0 at 160; the app peaks at 7.4 GiB there. M4c can't start; S47a stands as at S59 (`IMPLEMENTATION.md`, S65).
+  - **Reviews:** the `reviewer`, `/code-review high` and Codex, no fault in the program. Fixed: a step time that counted the fill twice, statements that didn't hold for the default map, a script that hid a failure, two smoke checks and a test that could miss a mistake, a comment. The jet's smoke check failed once by chance (a fin one pixel wide) and now goes by the wing tips. The fixes were tested, not reviewed again.
+  - **Written:** Claude wrote the documents; no text for readers changed.
+  - Fixes needed after merge (filled in later):
+  - Not checked: the README's pictures `flying`, `new-map` and `worlds`; the window checks on the laptop after Codex's fixes (they pass in the cloud).

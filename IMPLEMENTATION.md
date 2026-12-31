@@ -1580,7 +1580,11 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
   | Default map (512², seed 1) | 20, 9, 8.9 km | 52, 21, 11.1 km |
 
   On the three maps of 1024² that is about half of S59's reaches or fewer, perhaps because high sea drowns the flat lower rivers (a guess); the default map has 20 instead of 43 from 1 km, but 9 instead of 8 from 3 km. So a bed would still lie on the floors drawn between the cells; S47a's plan session decides if that is enough.
-- You review the whole milestone, then tag `m4f`. Next in the order: S47a.
+- You review the whole milestone, then tag `m4f`. Next in the order: S65a, then S47a.
+
+### S65a: The ground beside a rising river bed (right after S65; to be planned)
+- Decided by the user on 2026-12-31, after the look at S65's worlds. A small step.
+- **Goal:** while the sea rises, the low cells beside a river that fills its bed no longer turn into pits with water that last one step (`docs/known-limits.md`, Today's default; `docs/open-questions.md`). It touches numerics, so its plan session tries the ways first.
 
 ## M4c: Meanders (waiting; 5 coarse drafts)
 
