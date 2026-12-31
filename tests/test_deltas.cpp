@@ -546,14 +546,21 @@ TEST_CASE("while the sea rises a fan goes on up the valley behind it", "[sim][de
 }
 
 TEST_CASE("a fan that goes on over land leaves dry outlet cells alone", "[sim][delta]") {
-    Sea sea(21, 100.0, 1.0, no_land);
-    sea.bedrock(0, 10) = 0.05;  // base level, and lower than the fan
+    // The west edge is high but for one cell, which is dry, base level and lower than the fan
+    // there. A fan that took it would carry its rock off the map.
+    Sea sea(21, 100.0, 1.0, [](int i, int) { return i == 0; });
+    sea.bedrock(0, 10) = 0.05;
     sea.bedrock(1, 10) = 0.05;  // land
     const lm::DepressionFill fill = lm::fill_depressions(sea.ground(), all_outlet);
-    REQUIRE((fill.sea(0, 10) == 0 && fill.sea(1, 10) == 0));
-    pour(sea, {{sea.index(3, 10), 300.0}}, fill, test_delta, nullptr, true);
+    REQUIRE((fill.sea(0, 10) == 0 && fill.sea(1, 10) == 0 && fill.sea(2, 10) != 0));
+    const lm::DeltaFill filled =
+        pour(sea, {{sea.index(3, 10), 60.0}}, fill, test_delta, nullptr, true);
+    // The height of the source is that of the shoreline, so the fan stands above 0.05 m at the
+    // edge cell, 300 m from it.
+    REQUIRE(sea.ground()(3, 10) - 0.001 * 300.0 > 0.05);
     CHECK(sea.sediment(1, 10) > 0.0);
-    CHECK(sea.sediment(0, 10) == 0.0);
+    CHECK(filled.export_m3 == 0.0);
+    CHECK(std::abs(sea.sediment_m() - 60.0) <= 1e-12);
 }
 
 TEST_CASE("a full bay ends at its flat top, low land beside it or not", "[sim][delta]") {
