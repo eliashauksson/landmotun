@@ -1,0 +1,23 @@
+On 6b45d6b, 2026-12-31 16:40
+out/s65a/look/1-sea-lowest.lmsnap
+out/s65a/look/2-hollow.lmsnap
+-- turn 1, out/s65/laptop-4096/lmcli
+  deltas    1.615
+real	0m18.080s
+-- turn 1, out/s65a/laptop-4096/lmcli
+  deltas    2.222
+real	0m19.045s
+-- turn 2, out/s65/laptop-4096/lmcli
+  deltas    1.615
+real	0m18.477s
+-- turn 2, out/s65a/laptop-4096/lmcli
+  deltas    2.222
+real	0m19.050s
+-- turn 3, out/s65/laptop-4096/lmcli
+  deltas    1.614
+real	0m18.411s
+-- turn 3, out/s65a/laptop-4096/lmcli
+  deltas    2.214
+real	0m19.101s
+
+Exit status: 0
