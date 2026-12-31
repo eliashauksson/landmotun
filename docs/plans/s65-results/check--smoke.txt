@@ -1,0 +1,3 @@
+run_hidden: the hidden KWin ended before the program did:
+bwrap: Can't bind mount /oldroot~/Documents/landmotun/out/s65/laptop-4096/check--smoke on /newroot~/Documents/landmotun/.claude/worktrees/try/out: Unable to mount source on destination: No such file or directory
+

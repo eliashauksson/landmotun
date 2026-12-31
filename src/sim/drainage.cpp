@@ -8,6 +8,7 @@
 
 #include "core/parallel.hpp"
 #include "core/units.hpp"
+#include "sim/world.hpp"
 
 namespace lm {
 
@@ -30,8 +31,7 @@ Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& f
     if (routing.stack.size() != receivers.size()) {
         throw std::invalid_argument("accumulate_drainage: the stack does not have every cell");
     }
-    if (!(fill.sea.nx() == nx && fill.sea.ny() == ny && fill.sea.dx() == dx &&
-          fill.sea.origin_x() == x0 && fill.sea.origin_y() == y0)) {
+    if (!same_grid(fill.sea, receivers)) {
         throw std::invalid_argument("accumulate_drainage: the fill is not on the routing's grid");
     }
     if (!(std::isfinite(rain_m_per_yr) && rain_m_per_yr >= 0.0)) {
@@ -88,6 +88,12 @@ GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& bo
     Drainage drainage = accumulate_drainage(routed.routing, routed.fill, rain_m_per_yr);
     return {boundary, rain_m_per_yr, std::move(routed.fill), std::move(routed.routing),
             std::move(drainage)};
+}
+
+GroundWater water_of(const World& world, const Field2D<double>& ground,
+                     const BoundaryConfig& boundary, std::vector<Timing>& timings) {
+    return ground_water(ground, boundary, sea_level_at(world.sea, world.time_s),
+                        world.forcing.rain_m_per_yr, timings);
 }
 
 void add_drainage_fields(Snapshot& snapshot, const Drainage& drainage) {

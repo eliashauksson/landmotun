@@ -42,9 +42,7 @@ DetailSource detail_of(const MapData& map) {
 
 void hydrology_map(MapData& map, const BoundaryConfig& boundary) {
     std::vector<Timing> timings;
-    GroundWater water =
-        ground_water(map.elevation, boundary, sea_level_at(map.world.sea, map.world.time_s),
-                     map.world.forcing.rain_m_per_yr, timings);
+    GroundWater water = water_of(map.world, map.elevation, boundary, timings);
     // Move-assigned from new ones, which frees the memory.
     water.routing.surface = Field2D<double>();
     water.routing.donor_start = std::vector<std::uint32_t>();

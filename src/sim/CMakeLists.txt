@@ -47,6 +47,8 @@ add_library(lm_sim STATIC
     river_stack.cpp
     river_stack.hpp
     run.cpp
+    slope_exponent.cpp
+    slope_exponent.hpp
     step_checks.cpp
     step_checks.hpp
     terrain.cpp

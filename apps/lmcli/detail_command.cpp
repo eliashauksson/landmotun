@@ -45,9 +45,7 @@ struct DetailWorld {
         world = start_world(from, config).world;
         ground = world.elevation();
         std::vector<lm::Timing> timings;
-        water = lm::ground_water(ground, config.boundary,
-                                 lm::sea_level_at(world.sea, world.time_s),
-                                 world.forcing.rain_m_per_yr, timings);
+        water = lm::water_of(world, ground, config.boundary, timings);
     }
 
     lm::DetailSource source() const { return lm::detail_source(world, ground, water); }

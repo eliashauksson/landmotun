@@ -88,7 +88,7 @@ std::vector<float> water_texels(const DepressionFill& fill) {
     return texels;
 }
 
-// Each cell's link byte (core/view3d.hpp, RIVERS).
+// Each cell's link byte (core/river_lines.hpp, RIVERS).
 Field2D<std::uint8_t> link_bytes(const DepressionFill& fill,
                                  const Field2D<std::uint32_t>& receiver) {
     const auto depth = fill.lake_depth.values();
@@ -158,7 +158,7 @@ GLuint make_link_texture(const Field2D<std::uint8_t>& links, GLenum& error) {
                              links.values().data(), error);
 }
 
-// A texel a block (core/view3d.hpp, NEARBY).
+// A texel a block (core/river_lines.hpp, NEARBY).
 GLuint make_nearby_texture(const Field2D<float>& areas, GLenum& error) {
     return make_cell_texture(areas.nx(), areas.ny(), GL_R32F, GL_RED, GL_FLOAT,
                              areas.values().data(), error);

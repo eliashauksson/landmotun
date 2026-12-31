@@ -299,10 +299,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& height
     const lm::World world = timed("terrain", [&] { return route_world(config, heights_path); });
     // A copy of the bedrock, since a new world has no sediment; too short to time apart.
     const lm::Field2D<double> z = world.elevation();
-    const double rain = config.climate.rain_m_per_yr;
-    const lm::GroundWater water =
-        lm::ground_water(z, config.boundary, lm::sea_level_at(world.sea, world.time_s), rain,
-                         timings);
+    const lm::GroundWater water = lm::water_of(world, z, config.boundary, timings);
     const lm::DepressionFill& fill = water.fill;
     const lm::FlowRouting& routing = water.routing;
     const lm::Drainage& drainage = water.drainage;
@@ -319,7 +316,7 @@ int cmd_route(const fs::path& config_path, const std::optional<fs::path>& height
         std::cout << "wrote " << snapshot_path->string() << '\n';
     }
 
-    print_route_report(z, rain, routing, drainage, timings);
+    print_route_report(z, water.rain_m_per_yr, routing, drainage, timings);
     if (!lmcli::water_balances(drainage)) {
         std::cerr << "lmcli: error: the water ledger does not balance\n";
         return 1;

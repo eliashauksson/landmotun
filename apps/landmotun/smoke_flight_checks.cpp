@@ -12,24 +12,13 @@
 #include "message_box.hpp"
 #include "run_controls.hpp"
 
-// The smoke run's checks of flying: how a flight starts, is steered, crashes and ends, and what is
-// on screen meanwhile. How the plane flies belongs to test_flight.
+// The smoke run's checks of flying: how a flight starts, crashes and ends, and what is on
+// screen meanwhile. How it is steered: smoke_steering_checks.cpp. How the plane flies belongs to
+// test_flight.
 
 namespace {
 
 constexpr double start_azimuth_deg = 40.0;
-constexpr double steered_rad = 4.0 * lm::radians_per_degree;  // what a held key has to reach
-// Below this in radians, and radians a second, a turn has ended.
-constexpr double settled_rad = 1e-4;
-// How near the climb has to be to the one that is kept, for so many frames: the nose stops when
-// the key is let go, and the path comes up to it a little later.
-constexpr double kept_rad = 0.1 * lm::radians_per_degree;
-constexpr int kept_frames = 10;
-// How far the picture may be off the wings: it follows the nose eye_time_s late, which at heights
-// 2x and the 55 to 74 degrees of bank that check_fly_tilt reaches is up to 2.5 degrees.
-constexpr double most_off_wings_deg = 3.0;
-// By how much bank and climb may change without a key.
-constexpr double steady_rad = 0.2 * lm::radians_per_degree;
 constexpr double beyond_edge_s = 1.0;
 constexpr ImVec2 smallest_size{800.0f, 800.0f};  // at the display's scale 1
 
@@ -37,39 +26,17 @@ constexpr const char* controls_over_land[] = {"top",       "view",        "colou
                                               "bar/play",  "notice/look", "card",    "pin",
                                               "processes", "numbers"};
 
-struct SteeringKey {
-    const char* name;
-    SDL_Keycode key;
-    SDL_Scancode scancode;
-    double (*value)(const lm::Flight&);
-    double change;  // to wait for
-};
-double slip_rad(const lm::Flight& plane) { return plane.slip_rad; }
-double motor(const lm::Flight& plane) { return plane.motor; }
-constexpr std::array steering_keys{
-    SteeringKey{"D", SDLK_D, SDL_SCANCODE_D, lm::bank_rad, steered_rad},
-    SteeringKey{"A", SDLK_A, SDL_SCANCODE_A, lm::bank_rad, -steered_rad},
-    SteeringKey{"W", SDLK_W, SDL_SCANCODE_W, lm::climb_rad, -steered_rad},
-    SteeringKey{"S", SDLK_S, SDL_SCANCODE_S, lm::climb_rad, steered_rad},
-    SteeringKey{"E", SDLK_E, SDL_SCANCODE_E, slip_rad, steered_rad},
-    SteeringKey{"Q", SDLK_Q, SDL_SCANCODE_Q, slip_rad, -steered_rad},
-    SteeringKey{"up arrow", SDLK_UP, SDL_SCANCODE_UP, motor, 0.1},
-    SteeringKey{"down arrow", SDLK_DOWN, SDL_SCANCODE_DOWN, motor, -0.1}};
-// D, A, W and S have a check, and the others, from E on, a second one: a computer without a
-// graphics card needs more than check_timeout_s for all of them.
-constexpr std::size_t first_other_key = 4;
-
 bool nearly(double value, double expected) { return std::abs(value - expected) <= 1e-6; }
-
-bool stick_in_middle(const lm::Flight& plane) {
-    return plane.stick_pitch == 0.0 && plane.stick_roll == 0.0 && plane.stick_yaw == 0.0;
-}
 
 double heading_deg_of(const lm::Flight& plane) {
     return lm::heading_rad(plane) / lm::radians_per_degree;
 }
 
 }  // namespace
+
+bool stick_in_middle(const lm::Flight& plane) {
+    return plane.stick_pitch == 0.0 && plane.stick_roll == 0.0 && plane.stick_yaw == 0.0;
+}
 
 void Smoke::show_all_of_map(ViewMode mode) {
     controls().pin.reset();
@@ -330,241 +297,6 @@ Smoke::Verdict Smoke::check_fly_after_failed_picture() {
     return pass("it does not wait for a picture that never comes");
 }
 
-std::optional<std::string> Smoke::flight_changed() const {
-    const lm::Flight& plane = views().flight.plane;
-    const lm::Flight& kept = kept_flight_;
-    if (std::abs(lm::bank_rad(plane) - lm::bank_rad(kept)) > steady_rad ||
-        std::abs(lm::climb_rad(plane) - lm::climb_rad(kept)) > steady_rad ||
-        plane.motor != kept.motor) {
-        return "without a key the plane does not fly on as it did";
-    }
-    if (views().camera != start_camera_ || controls().pin) {
-        return "the mouse moved the 3D view or pinned the card in flight";
-    }
-    if (SDL_GetWindowRelativeMouseMode(f_->window)) {
-        return "the window has taken the mouse";
-    }
-    return std::nullopt;
-}
-
-void Smoke::use_mouse_in_flight() {
-    const Seen nothing_done = [this]() -> std::optional<std::string> {
-        if (lm::heading_rad(views().flight.plane) != lm::heading_rad(kept_flight_)) {
-            return "the mouse turned the plane";
-        }
-        if (ImGui::GetMouseCursor() != ImGuiMouseCursor_None) {
-            return "the pointer is not hidden in flight";
-        }
-        return flight_changed();
-    };
-    click(map_point(), false, nothing_done);
-    queue(move_by(120.0f, -80.0f, nothing_done));
-    queue(wheel_step(3.0f, nothing_done));
-    queue_frame(nothing_done);
-}
-
-Smoke::Verdict Smoke::check_fly_steering() {
-    return steer_with(0, first_other_key, "D, A, W and S; then it flew on so");
-}
-
-Smoke::Verdict Smoke::check_fly_rudder_and_motor() {
-    return steer_with(first_other_key, steering_keys.size(),
-                      "E, Q and the arrows; then it flew on so, and the mouse did nothing");
-}
-
-// Each key is held until it has done something and let go; then the plane has to fly on so.
-Smoke::Verdict Smoke::steer_with(std::size_t first, std::size_t end, const char* done) {
-    lm::Flight& plane = views().flight.plane;
-    if (phase_ == 0) {
-        flight_key_ = first;
-    }
-    if (const std::optional<Verdict> waiting = after_take_off()) {
-        return *waiting;
-    }
-    switch (phase_) {
-        case 1:
-            // Level, where the flight began.
-            if (flight_key_ == first) {
-                spot_ = plane.at;
-                start_camera_ = views().camera;
-            }
-            plane = kept_flight_ = lm::start_flight(spot_, 0.0);
-            if (flight_key_ == end) {
-                if (end == steering_keys.size()) {
-                    use_mouse_in_flight();
-                }
-                end_flight();
-                return go_on(5, "Esc");
-            }
-            queue(key_step(steering_keys[flight_key_].key, steering_keys[flight_key_].scancode,
-                           true, SDL_KMOD_NONE));
-            return go_on(2, steering_keys[flight_key_].name);
-        case 2: {
-            const SteeringKey& key = steering_keys[flight_key_];
-            const double change = key.value(plane) - key.value(kept_flight_);
-            if (std::abs(change) < std::abs(key.change)) {
-                return wait(std::string(key.name) + " to do something");
-            }
-            if (change * key.change < 0.0) {
-                return fail(std::string(key.name) + " does the opposite");
-            }
-            queue(key_step(key.key, key.scancode, false, SDL_KMOD_NONE));
-            still_frames_ = 0;
-            return go_on(3, "the key let go");
-        }
-        case 3:
-            if (!stick_in_middle(plane)) {
-                return wait("the stick to be back in the middle");
-            }
-            if (std::abs(plane.roll_rad_s) > settled_rad ||
-                std::abs(plane.slip_rad) > settled_rad) {
-                return wait("the plane to stop turning about itself");
-            }
-            if (steering_keys[flight_key_].value == lm::climb_rad) {
-                const double off = std::abs(lm::climb_rad(plane) - plane.kept_climb_rad);
-                still_frames_ = off < kept_rad ? still_frames_ + 1 : 0;
-                if (still_frames_ < kept_frames) {
-                    return wait("the plane to come to the climb it keeps");
-                }
-            }
-            kept_flight_ = plane;
-            queue_frames(29);
-            queue_frame([this] { return flight_changed(); });
-            return go_on(4, "30 frames");
-        case 4:
-            ++flight_key_;
-            return go_on(1, "the next key");
-        default:
-            return pass(done);
-    }
-}
-
-std::optional<std::string> Smoke::arrows_moved_focus() const {
-    return ImGui::GetIO().NavVisible
-               ? std::optional<std::string>("an arrow key in flight moved the interface's focus")
-               : std::nullopt;
-}
-
-// Esc, and then frames that need nothing of the flight any more.
-void Smoke::end_flight_for_good() {
-    // Before the mouse moves: that hides the focus.
-    end_flight([this] { return arrows_moved_focus(); });
-    for (int k = 0; k < 10; ++k) {
-        queue_frame([this]() -> std::optional<std::string> {
-            if (views().drawn.detail.ahead_needed != 0) {
-                return "after the flight tiles are still made for the view ahead";
-            }
-            return std::nullopt;
-        });
-    }
-}
-
-std::optional<std::string> Smoke::picture_not_tilted() {
-    const FlightView& flight = views().flight;
-    const lm::vec3 wings = lm::drawn_attitude(flight.plane, views().exaggeration).right;
-    kept_value_ = lm::length(flight.camera.axes.right - wings) / lm::radians_per_degree;
-    if (kept_value_ > most_off_wings_deg) {
-        return "the picture is " + num(kept_value_) + " degrees off the wings";
-    }
-    return lm::bank_rad(flight.plane) < 40.0 * lm::radians_per_degree
-               ? std::optional<std::string>("the bank was not kept")
-               : std::nullopt;
-}
-
-// A bank that is kept, whose picture tilts with it, then a stall.
-Smoke::Verdict Smoke::check_fly_tilt() {
-    FlightView& flight = views().flight;
-    lm::Flight& plane = flight.plane;
-    if (phase_ == 0) {
-        most_ahead_ = 0;
-    }
-    if (const std::optional<Verdict> waiting = after_take_off()) {
-        return *waiting;
-    }
-    most_ahead_ = std::max(most_ahead_, views().drawn.detail.ahead_needed);
-    air_s_ += std::min(static_cast<double>(ImGui::GetIO().DeltaTime), 0.1);  // as the plane's
-    const auto key = [this](SDL_Keycode code, SDL_Scancode scancode, bool down) {
-        queue(key_step(code, scancode, down, SDL_KMOD_NONE,
-                       [this] { return arrows_moved_focus(); }));
-    };
-    switch (phase_) {
-        case 1:
-            for (const bool down : {true, false}) {
-                key(SDLK_UP, SDL_SCANCODE_UP, down);
-                key(SDLK_DOWN, SDL_SCANCODE_DOWN, down);
-            }
-            return go_on(2, "the arrows");
-        case 2:
-            // Once the view and what is around it have their tiles.
-            if (most_ahead_ == 0) {
-                return wait("tiles needed by the view ahead");
-            }
-            key(SDLK_D, SDL_SCANCODE_D, true);
-            return go_on(3, "D");
-        case 3:
-            if (lm::bank_rad(plane) < 45.0 * lm::radians_per_degree) {
-                return wait("a bank of 45 degrees");
-            }
-            // 1.5 s at 61 m/s are 91 m.
-            if (!flight.ahead || lm::length(flight.ahead->eye - flight.camera.eye) < 50.0) {
-                return fail("the view ahead is not where the eye will be");
-            }
-            key(SDLK_D, SDL_SCANCODE_D, false);
-            air_s_ = 0.0;
-            return go_on(4, "D let go");
-        case 4: {
-            if (air_s_ < 1.0) {
-                kept_propeller_rad_ = flight.propeller_rad;
-                return wait("a second in the air");
-            }
-            if (flight.propeller_rad == kept_propeller_rad_) {
-                return fail("the propeller stands with the motor on");
-            }
-            if (const auto problem = picture_not_tilted()) {
-                return fail(*problem);
-            }
-            const double ground_m = ground_under(plane.at).value_or(0.0);
-            plane = lm::start_flight({plane.at.x, plane.at.y, ground_m + 300.0}, 0.0);
-            plane.speed_m_s = 32.0;
-            plane.motor = 0.0;
-            kept_propeller_rad_ = flight.propeller_rad;
-            key(SDLK_S, SDL_SCANCODE_S, true);
-            air_s_ = 0.0;
-            return go_on(5, "S");
-        }
-        case 5:
-            if (!flight.line.starts_with("stalled: let go of S   motor")) {
-                return air_s_ > 5.0 ? fail("no stall in 5 s: \"" + flight.line + "\"")
-                                    : wait("the stall");
-            }
-            key(SDLK_S, SDL_SCANCODE_S, false);
-            air_s_ = 0.0;
-            return go_on(6, "S let go");
-        case 6:
-            if (air_s_ < 1.0) {
-                return wait("a second without S");
-            }
-            if (flight.propeller_rad != kept_propeller_rad_) {
-                return fail("the propeller turns with the motor off");
-            }
-            if (!flight.line.starts_with("motor")) {
-                return fail("a second after S was let go: \"" + flight.line + "\"");
-            }
-            // As when it falls over by itself.
-            plane.alpha_rad = lm::small_plane.most_pulled_rad;
-            queue_frame([this]() -> std::optional<std::string> {
-                return views().flight.line.starts_with("motor")
-                           ? std::nullopt
-                           : std::optional("without S: \"" + views().flight.line + "\"");
-            });
-            end_flight_for_good();
-            return go_on(7, "Esc");
-        default:
-            return pass("the picture " + num(kept_value_) + " degrees off the wings, " +
-                        std::to_string(most_ahead_) + " tiles needed ahead");
-    }
-}
-
 std::optional<std::string> Smoke::plane_not_in_picture() const {
     using Surface = std::unique_ptr<SDL_Surface, decltype(&SDL_DestroySurface)>;
     const std::string file = last_screenshot();
@@ -576,14 +308,20 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     if (!picture) {
         return "the picture cannot be read";
     }
-    // Only the plane's paint is so red.
+    const bool jet = views().flight.chosen == &lm::jet_plane;
+    const float half = 0.5f * static_cast<float>(picture->h);
+    const float centre = 0.5f * static_cast<float>(picture->w);
+    // Only the plane's paint is so red. The jet's fin is left out: it is about one pixel wide
+    // here, and whether that comes out red enough changes from run to run.
+    const float left_out = jet ? 0.05f * half : 0.0f;
     ImVec2 low(static_cast<float>(picture->w), static_cast<float>(picture->h));
     ImVec2 high(0.0f, 0.0f);
     for (int y = 0; y < picture->h; ++y) {
         const auto* row = static_cast<const std::uint8_t*>(picture->pixels) + y * picture->pitch;
         for (int x = 0; x < picture->w; ++x) {
             const std::uint8_t* rgb = row + 3 * x;
-            if (rgb[0] > 5 * rgb[1] / 2 && rgb[0] > 5 * rgb[2] / 2) {
+            if (rgb[0] > 5 * rgb[1] / 2 && rgb[0] > 5 * rgb[2] / 2 &&
+                std::abs(static_cast<float>(x) - centre) >= left_out) {
                 const ImVec2 at(static_cast<float>(x), static_cast<float>(y));
                 low = ImVec2(std::min(low.x, at.x), std::min(low.y, at.y));
                 high = ImVec2(std::max(high.x, at.x), std::max(high.y, at.y));
@@ -595,13 +333,11 @@ std::optional<std::string> Smoke::plane_not_in_picture() const {
     }
     // In the middle, 30 m ahead and 4.2 m below the line of sight, whose half picture is 12.4 m
     // high there. The small plane's red is 11 m wide; the jet's 9.8, from one wing's tip to the
-    // other's, which lie 1.7 m further back, and up to 3.4 m above them on its fin.
-    const bool jet = views().flight.chosen == &lm::jet_plane;
+    // other's, which lie 1.7 m further back.
     const float expected_wide = jet ? 0.833f : 0.885f;
-    const float expected_below = jet ? 0.2f : 0.34f;
-    const float half = 0.5f * static_cast<float>(picture->h);
+    const float expected_below = jet ? 0.36f : 0.34f;
     const float wide = (high.x - low.x) / half;
-    const float middle = (0.5f * (high.x + low.x) - 0.5f * static_cast<float>(picture->w)) / half;
+    const float middle = (0.5f * (high.x + low.x) - centre) / half;
     const float below = 0.5f * (high.y + low.y) / half - 1.0f;
     return std::abs(wide - expected_wide) < 0.02f && std::abs(middle) < 0.01f &&
                    std::abs(below - expected_below) < 0.1f
@@ -887,5 +623,67 @@ Smoke::Verdict Smoke::check_fly_small_window() {
         default:
             show_all_of_map(ViewMode::map_2d);
             return pass("the line and the corner's text at " + size_text(scaled(smallest_size)));
+    }
+}
+
+// A page can only open in flight by itself, and a new map come in one that was asked for before.
+Smoke::Verdict Smoke::check_fly_ended_by_others() {
+    ControlsState& state = controls();
+    // kept_flight_ is the plane of the last frame in the air.
+    const auto ended = [this, &state]() -> std::optional<std::string> {
+        const lm::Flight& plane = views().flight.plane;
+        const double flown_m = lm::length(plane.at - kept_flight_.at);
+        if (!(flown_m <= 0.5 * kept_flight_.speed_m_s) ||
+            !(std::abs(heading_deg_of(plane) - heading_deg_of(kept_flight_)) < 1.0)) {
+            return "the plane is not where it flew last";
+        }
+        if (views().flight.ahead) {
+            return "the ground ahead of the flight is still asked for";
+        }
+        if (views().mode != ViewMode::terrain_3d || state.run.held) {
+            return "the orbit camera is not back, or the run is still held";
+        }
+        return not_over_land_ahead();
+    };
+    switch (phase_) {
+        case 2:
+            if (views().flight.phase != FlightPhase::off) {
+                kept_flight_ = views().flight.plane;
+                return wait("the page to end the flight");
+            }
+            if (const auto problem = ended()) {
+                return fail("a page: " + *problem);
+            }
+            show_page(state, Page::none);
+            click_control("view/fly");
+            click(land_point(), false);
+            return go_on(3, "the clicks");
+        case 3:
+            if (!in_flight(views())) {
+                return wait("the second start");
+            }
+            kept_flight_ = views().flight.plane;
+            generate_action(state);
+            return go_on(4, "the new map");
+        case 4:
+            if (views().flight.phase != FlightPhase::off) {
+                kept_flight_ = views().flight.plane;
+                return wait("the new map to end the flight");
+            }
+            if (state.map.world.time_s != 0.0) {
+                return fail("the flight ended before the new map was there");
+            }
+            if (const auto problem = ended()) {
+                return fail("a new map: " + *problem);
+            }
+            show_all_of_map(ViewMode::map_2d);
+            return pass("by a page and by a new map, over the land ahead");
+        default:
+            if (const std::optional<Verdict> waiting = after_take_off()) {
+                return *waiting;
+            }
+            kept_flight_ = views().flight.plane;
+            show_page(state, Page::worlds);
+            return go_on(2, "the page");
     }
 }

@@ -14,7 +14,7 @@
 // piece of a line through the cells' centres with its corners rounded, as wide and as dark
 // as its discharge says: the width law; in the scenic look up to 10 times wider, and at
 // least a line of some pixels. Which cells have a piece, where it runs and how a pixel is
-// painted, is RIVERS in src/core/view3d.hpp (river_link_byte, river_piece and river_paint);
+// painted, is RIVERS in src/core/river_lines.hpp (river_link_byte, river_piece and river_paint);
 // change both together. The 2D view (shaders/map.frag) colours whole cells instead.
 //
 // Land is coloured by true elevation, from the lowest level that the sea reaches to the map's
@@ -40,7 +40,7 @@ layout(binding = 1) uniform sampler2D u_water;
 layout(binding = 2) uniform sampler2D u_area;
 // Each cell's link byte, same layout.
 layout(binding = 3) uniform usampler2D u_flow;
-// The largest area of a river near each block of cells (NEARBY in src/core/view3d.hpp): texel
+// The largest area of a river near each block of cells (NEARBY in src/core/river_lines.hpp): texel
 // (i, j) is block (i, j).
 layout(binding = 10) uniform sampler2D u_nearby_area;
 uniform int u_river_block_cells;
@@ -97,7 +97,7 @@ uniform vec3 u_river_on_light_colour;       // and from it on, and over the upli
 uniform vec3 u_river_on_rock_colour;        // over the rock's hardness
 uniform float u_river_colour_cut;
 
-// The rivers' constants (RIVERS in src/core/view3d.hpp).
+// The rivers' constants (RIVERS in src/core/river_lines.hpp).
 uniform uint u_river_source_bit;
 uniform uint u_river_direction_mask;
 uniform int u_river_line_parts;             // straight parts a piece is drawn as

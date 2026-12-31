@@ -42,6 +42,8 @@
 
 namespace lm {
 
+struct World;  // sim/world.hpp
+
 // The fields are on the grid of the routing they came from.
 struct Drainage {
     Field2D<std::uint32_t> upstream_cells;  // count, see UPSTREAM CELLS
@@ -78,6 +80,11 @@ struct GroundWater {
 // timings; the first runs beside the next two.
 GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& boundary,
                          double level_m, double rain_m_per_yr, std::vector<Timing>& timings);
+
+// The water of a world on its ground, `ground` = world.elevation(): with its own rain, and its
+// sea at the level of its time. A step takes the level at its end instead (sim/evolution.hpp).
+GroundWater water_of(const World& world, const Field2D<double>& ground,
+                     const BoundaryConfig& boundary, std::vector<Timing>& timings);
 
 // Appends the fields "drainage_area_m2" and "discharge_m3_s" to a snapshot of
 // the same grid, else std::invalid_argument. They are records, for tools that

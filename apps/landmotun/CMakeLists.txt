@@ -15,13 +15,14 @@ add_executable(landmotun
     replace_world.cpp replace_world.hpp
     run_controls.cpp run_controls.hpp run_times.cpp run_times.hpp
     model_check.cpp model_check.hpp
-    shading_check.cpp shading_check.hpp
+    scene_parts.cpp scene_parts.hpp shading_check.cpp shading_check.hpp
+    shading_fine_scenes.cpp
     shading_reference.cpp shading_reference.hpp
     shading_scenes.cpp shading_scenes.hpp
     smoke.cpp smoke_bar_checks.cpp smoke_checks.cpp smoke_colour_checks.cpp
     smoke_detail_checks.cpp smoke_file_checks.cpp smoke_flight_checks.cpp smoke_help_checks.cpp
     smoke_page_checks.cpp smoke_panel_checks.cpp smoke_place_checks.cpp smoke_probe_checks.cpp
-    smoke_view_checks.cpp smoke_wheel_checks.cpp smoke_worlds_checks.cpp smoke.hpp
+    smoke_steering_checks.cpp smoke_view_checks.cpp smoke_wheel_checks.cpp smoke_worlds_checks.cpp smoke.hpp
     view_camera.cpp view_camera.hpp view_group.cpp view_group.hpp view_input.cpp view_input.hpp
     worlds_page.cpp worlds_page.hpp)
 target_link_libraries(landmotun PRIVATE

@@ -3,7 +3,7 @@
 Usage: tools/.venv/bin/python -I tools/python/study_coast.py
            [--before out/af3/lmcli-before] [--lmcli build/release/bin/lmcli]
            [--config configs/default.toml] [--out out/af3] [--jobs 3]
-           [--only bits heaps towers sea height]
+           [--only heaps towers sea height]
 
 Compares two builds on the default config: BEFORE, the last one without
 `[delta] kept_share` (lmcli of commit 10b8b2c), which gets the config without that key and later ones,
@@ -16,8 +16,6 @@ Prints the tables and writes them to OUT/tables.md.
 A walk makes its steps one `lmcli run` at a time, so that every step is looked at.
 A walk of BEFORE also makes each step with LMCLI at a share of 1 from the same start.
 
-  bits     of those pairs of steps, the ones in which LMCLI had no fan shut in, and how
-           many of them have the same fields, scalars and ledger lines bit for bit
   heap     a group of touching cells that were sea at the start of a step and end it
            more than HEAP_M above it. From the edge: the least distance of its cells,
            1 for the row beside the map's edge
@@ -46,7 +44,6 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import accuracy_cells  # noqa: E402
-import lmio  # noqa: E402
 from landform import cells_of, sea_of  # noqa: E402
 from landform_coast import sea_share, touching  # noqa: E402
 from study_accuracy import MYR, case_config  # noqa: E402
@@ -67,7 +64,7 @@ SHARES = (1.0, 0.5)
 SEA_SEGMENT_YR = 50_000
 SEA_SEGMENTS = 20
 SEA_SHOWN = (0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20)  # segments
-PARTS = ("bits", "heaps", "towers", "sea", "height")
+PARTS = ("heaps", "towers", "sea", "height")
 # Keys that BEFORE does not know.
 ADDED_SINCE = ("kept_share", "lake_topset_slope", "gravel_scale_m", "sinking_share",
                "smoothing_m", "full_rise_height_m", "full_sinking_depth_m")  # fmt: skip
@@ -145,17 +142,6 @@ def heaps(before: Path, after: Path) -> list[dict]:
     return found
 
 
-def ledger_lines(printed: str) -> list[str]:
-    """The printed rock ledger, without the lines that came with AF3."""
-    lines = printed.split("rock ledger (m3)\n")[1].split("|residual|")[0].splitlines()
-    return [line for line in lines if "(share the sea lets go" not in line and "(fans shut in" not in line]
-
-
-def same(a: Path, b: Path, printed_a: str, printed_b: str) -> bool:
-    """Whether two snapshots and their runs' ledgers are equal but for the config text."""
-    return set(lmio.snapshot_differences(a, b)) <= {"config_text"} and ledger_lines(printed_a) == ledger_lines(printed_b)
-
-
 def shut_in(printed: str, where: Path) -> int:
     return int(printed_number(printed, r"\(fans shut in\s+(\d+)\)", where))
 
@@ -193,7 +179,6 @@ def walk_on(folder: Path, build: Build, config: str, pair: tuple[Build, str] | N
                                   "--years", STEP_YR, "--save", other, "--routing")  # fmt: skip
             step["pair"] = {
                 "shut_in": shut_in(printed_other, other),
-                "same": same(there, other, printed, printed_other),
                 "heaps": heaps(here, other),
             }
         found.append(step)
@@ -210,7 +195,6 @@ class Study:
         self.out: Path = args.out
         self.jobs: int = args.jobs
         self.base: str = args.config.read_text()
-        self.small: str = (args.config.parent / "check-64.toml").read_text()
         self.before = Build(args.before, None)
         self.after = {share: Build(args.lmcli, share) for share in SHARES}
 
@@ -252,23 +236,6 @@ class Study:
     def tower_walks(self) -> list[Walk]:
         return [Walk(build, 1, steps, after) for build in (self.before, self.after[0.5])
                 for steps, after in ((300, 0), (150, 500_000), (150, 2_000_000))]  # fmt: skip
-
-    def bits(self) -> str:
-        bare = without_share(self.small)
-        start = self.generated(self.before, bare, "check-64")
-        small = walk_on(self.out / "walks" / "check-64", self.before, bare,
-                        (self.after[1.0], self.small), start, 200)  # fmt: skip
-        walks = [w for w in (*self.heap_walks(), *self.tower_walks()) if w.build.share is None]
-        self.long_runs((512,))
-        found = [("check-64", small), *zip([w.name for w in walks], self.pool(self.walk, walks))]
-        rows = []
-        for name, steps in found:
-            pairs = [step["pair"] for step in steps]
-            free = [p for p in pairs if p["shut_in"] == 0]
-            rows.append([name, f"{len(pairs)}", f"{len(free)}", f"{sum(p['same'] for p in free)}",
-                         f"{sum(not p['same'] for p in pairs)}"])  # fmt: skip
-        return table(["walk of before", "steps", "with no fan shut in", "of them the same",
-                      "different, of all"], rows)  # fmt: skip
 
     def heap_table(self) -> str:
         walks = self.heap_walks()
@@ -359,7 +326,7 @@ def main() -> None:
     args = parser.parse_args()
 
     study = Study(args)
-    tables = {"bits": study.bits, "heaps": study.heap_table, "towers": study.tower_table,
+    tables = {"heaps": study.heap_table, "towers": study.tower_table,
               "sea": study.sea, "height": study.height}  # fmt: skip
     text = "".join(f"## {part}\n\n{tables[part]()}\n" for part in PARTS if part in args.only)
     if set(args.only) == set(PARTS):

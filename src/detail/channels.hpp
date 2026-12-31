@@ -81,8 +81,11 @@ struct ChannelPart {
 // The distance in cells from a point to the edge of a part's channel, below 0 inside it.
 double beyond_edge(const ChannelPart& part, vec2 at);
 
+// The last whole number that is not above a value: the cell a square starts at.
+inline int floor_int(double value) { return static_cast<int>(std::floor(value)); }
+
 // The cell that a point is nearest to, along one axis.
-inline int nearest_cell(double at) { return static_cast<int>(std::floor(at + 0.5)); }
+inline int nearest_cell(double at) { return floor_int(at + 0.5); }
 
 // The parts of every channel piece that can reach a point nearest to one of the cells from
 // `first` to `last`, river_line_parts in a row for each piece, in the order of the pieces'

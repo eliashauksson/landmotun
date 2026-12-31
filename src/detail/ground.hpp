@@ -134,7 +134,7 @@
 // channels, and its ground is as without this section, bit for bit.
 //
 // Per cell, more:
-//   link   river_link_byte (core/view3d.hpp) of its receiver and the drawn water values
+//   link   river_link_byte (core/river_lines.hpp) of its receiver and the drawn water values
 //   bed    the level its river runs at: its drawn level if it is wet, else z + its lake depth
 //          (a lake too shallow to be drawn)
 //   Q      its drainage area times the source's discharge per area
@@ -143,7 +143,7 @@
 // F and g are 0 in a world without floors.
 // A cell c has a CHANNEL PIECE if its link has the source bit, its area is at least
 // channel_least_area_m2 and its receiver r is dry. The piece runs on THE RIVER LINE's of c
-// (core/view3d.hpp), in its river_line_parts parts. Along it, with rr the receiver of r:
+// (core/river_lines.hpp), in its river_line_parts parts. Along it, with rr the receiver of r:
 //   h(t) = (1 - t)^2 h_from + 2 t (1 - t) h_bend + t^2 h_to
 //          h_from = (bed c + bed r) / 2,   h_bend = bed r
 //          h_to   = bed r where the piece ends at r's centre; bed rr where rr is wet (the bed

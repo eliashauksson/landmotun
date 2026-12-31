@@ -15,6 +15,8 @@ add_library(lm_core STATIC
     number_text.hpp
     parallel.cpp
     parallel.hpp
+    river_lines.cpp
+    river_lines.hpp
     river_shape.cpp
     river_shape.hpp
     rng.hpp

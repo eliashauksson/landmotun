@@ -24,7 +24,7 @@ It runs only on the laptop (`codex login status`). A step's finish waits for the
 ## Always
 
 - **Branch first,** from an up-to-date `main`: `step/`, `fix/`, `docs/`, `chore/` or `plan/`. A hook refuses edits on `main` and `claude/...`. Another session's unsaved work: use a worktree. Commit each working stage; a hook pushes it, so never amend or rebase, merge `main` in.
-- **Every code change has tests.** Expected values come from a formula, a second definition or real data, never from the new code's own output. See each new test fail once with its rule broken.
+- **Every code change has tests.** Expected values come from a formula, a second definition or real data, never from the new code's own output. See each new test run and fail once with its rule broken in the least visible way (two inputs swapped, one sign, one part), with inputs that all differ and the default's other processes on.
 - **Build only what is asked.** Other findings go into `docs/open-questions.md`.
 - **Report the result first,** in plain sentences, then what the user has to decide and what was not checked. Give a rough time with a plan or a long run.
 - Never delete worlds, downloaded data or unmerged work that can't be made again without asking.

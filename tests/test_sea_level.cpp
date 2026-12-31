@@ -37,23 +37,15 @@ struct Point {
 // Every process of a step: rivers that carry their load, over gravel, with valley floors
 // (both only with g above 0), creep, slides, deltas and fans in lakes.
 lm::Processes every_process(double g) {
-    lm::ErosionConfig erosion = with_channels(one_material(1e-5, 0.5, 1.0, g), 2e5);
-    erosion.k_sediment = 2.5e-5;
-    erosion.gravel_scale_m = 1.0;
-    lm::Processes processes = with_lake_fans(everything(erosion));
-    processes.floors = {1e-6, 3e-7, 2000.0};
+    lm::Processes processes = with_every_process(g);
+    processes.erosion.k_sediment = 2.5e-5;
+    processes.erosion.gravel_scale_m = 1.0;
     return processes;
 }
 
-// terrain_config with ground that sinks and a sea that moves. The smoothing is not the
-// default's 6000 m, with which none of this small map sinks: with 1000 m it is 1110 of its
-// 3072 cells, and 274 of 768 at half the resolution.
+// The small world with ground that sinks, and a sea that moves.
 lm::Config moving_config() {
-    lm::Config config = terrain_config();
-    config.uplift.sinking_share = 0.5;
-    config.uplift.smoothing_m = 1000.0;
-    config.uplift.full_rise_height_m = 100.0;
-    config.uplift.full_sinking_depth_m = 200.0;
+    lm::Config config = sinking_config();
     config.sea = ice_age;
     return config;
 }

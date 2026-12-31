@@ -1,0 +1,324 @@
+-- turn 1, two steps from 60 kyr
+wrote out/s65/laptop-4096/part.lmsnap
+grid 4096 x 4096, dx 100 m
+2 steps of 1000 yr, from 60000 yr to 62000 yr
+forcing at the start
+  uplift_m_per_yr  0.001  (from the snapshot)
+  rain_m_per_yr    1.0  (from the snapshot)
+erosion: k 1.5e-05, m 0.5, n 1.0, g 1.0, k_sediment 4.2e-05, g_sediment 1.0, channel_area_m2 50000.0; 5132625 cell-steps eroded, 87153 raised, 0 clamped
+  deposition: eroded 30366347473.0758 m3, deposited 63848246.0332728 m3; passes per step 11.5 on average, 12 at most; lowest flux 0 m
+  gravel on river beds: scale 1.0 m; 71354992 Newton iterations, 0 not converged
+hillslope: diffusivity 0.4 m2/yr; substeps per step: 1
+delta: topset slope 0.001, foreset slope 0.05, roughness 3.0, kept share 0.5
+lakes: rivers build fans of topset slope 0.001
+landslides: slopes 0.6 sediment, 0.8 soft rock, 1.5 hard rock
+  cut 962979913.391246 m3, deposited 3640582.0127485 m3, to lakes 21690.5330990712 m3, to the sea and edges 0 m3
+  settling sweeps per step 0 on average, 0 at most; cell lowerings per step 1.75e+04 on average
+river cells: 23.9 % of the dry cell-steps; handed to them 59210016688.3103 m3 by creep and 959317640.845399 m3 by slides; carried in the rivers' load
+valley floors: rates 7e-10 soft and 2.8e-10 hard rock per year, belt 321.0 depths; 1.23 % of the river cell-steps are a floor's
+lakes: kept 48205340076.1838 m3 of river sediment and 201468053.864379 m3 of creep and slides; 5453 lake-steps ended full
+uplift map: from the snapshot; the config's fade and pattern are not used
+Sea level starts at -90 m and ends at -93 m. Each cycle it falls 120 m in 80000 yr, rises in 10000 yr and stays high for 10000 yr.
+rock ledger (m3)
+  storage at the start     1598660734955.45
+  in:  uplift              127402270539.144
+  in:  diffusion           17914336.9426418
+  out: rivers              42266493480.0144
+  out: diffusion           456314084.224829
+  out: landslides          0
+  out: handed to rivers    0
+  out: sinking             46082033008.1768
+  less: kept by deltas     19580059832.7487
+  less: kept by marshes    2689399030.91261
+  (fans off the map edge   11572544.3360474)
+  (share the sea lets go   19591632377.0847)
+  (fans shut in            1)
+  storage at the end       1659545538122.78
+  residual                 -0.000114
+  rounding limit           0.0185  (OK)
+  |residual| / limit       0.00619
+time per stage (s), all steps; fill runs beside routing and order
+  setup     0.753
+  fill      1.433
+  routing   1.768
+  order     0.614
+  drainage  0.237
+  uplift    0.113
+  erosion   3.738
+  layers    0.098
+  diffusion 0.559
+  landslides0.331
+  handover  0.119
+  floors    0.391
+  lakes     0.286
+  deltas    0.269
+-- turn 1, two steps from 160 kyr
+wrote out/s65/laptop-4096/part.lmsnap
+grid 4096 x 4096, dx 100 m
+2 steps of 1000 yr, from 160000 yr to 162000 yr
+forcing at the start
+  uplift_m_per_yr  0.001  (from the snapshot)
+  rain_m_per_yr    1.0  (from the snapshot)
+erosion: k 1.5e-05, m 0.5, n 1.0, g 1.0, k_sediment 4.2e-05, g_sediment 1.0, channel_area_m2 50000.0; 4698802 cell-steps eroded, 131624 raised, 0 clamped
+  deposition: eroded 32670595865.2885 m3, deposited 96843988.7519142 m3; passes per step 13.5 on average, 14 at most; lowest flux 0 m
+  gravel on river beds: scale 1.0 m; 75066012 Newton iterations, 0 not converged
+hillslope: diffusivity 0.4 m2/yr; substeps per step: 1
+delta: topset slope 0.001, foreset slope 0.05, roughness 3.0, kept share 0.5
+lakes: rivers build fans of topset slope 0.001
+landslides: slopes 0.6 sediment, 0.8 soft rock, 1.5 hard rock
+  cut 2579927879.53721 m3, deposited 33625989.3867371 m3, to lakes 46871.5237759711 m3, to the sea and edges 587636.402692683 m3
+  settling sweeps per step 13 on average, 14 at most; cell lowerings per step 5.58e+04 on average
+river cells: 21.3 % of the dry cell-steps; handed to them 84543648952.4386 m3 by creep and 2545667382.224 m3 by slides; carried in the rivers' load
+valley floors: rates 7e-10 soft and 2.8e-10 hard rock per year, belt 321.0 depths; 2.09 % of the river cell-steps are a floor's
+lakes: kept 55875204168.0395 m3 of river sediment and 72059074.668454 m3 of creep and slides; 5781 lake-steps ended full
+uplift map: from the snapshot; the config's fade and pattern are not used
+Sea level starts at -90 m and ends at -93 m. Each cycle it falls 120 m in 80000 yr, rises in 10000 yr and stays high for 10000 yr.
+rock ledger (m3)
+  storage at the start     3815539195658.32
+  in:  uplift              127397609385.869
+  in:  diffusion           28526798.2903788
+  out: rivers              63787864043.1597
+  out: diffusion           336538984.603648
+  out: landslides          587636.402692683
+  out: handed to rivers    0
+  out: sinking             46082033008.1768
+  less: kept by deltas     28907948614.7288
+  less: kept by marshes    7276888085.13445
+  (fans off the map edge   12836467.4350645)
+  (share the sea lets go   28920785082.1638)
+  (fans shut in            1)
+  storage at the end       3868943144870
+  residual                 0.000275
+  rounding limit           0.0253  (OK)
+  |residual| / limit       0.0109
+time per stage (s), all steps; fill runs beside routing and order
+  setup     0.754
+  fill      1.380
+  routing   1.583
+  order     0.622
+  drainage  0.247
+  uplift    0.110
+  erosion   3.947
+  layers    0.095
+  diffusion 0.541
+  landslides0.634
+  handover  0.401
+  floors    0.394
+  lakes     0.328
+  deltas    0.414
+-- turn 2, two steps from 60 kyr
+wrote out/s65/laptop-4096/part.lmsnap
+grid 4096 x 4096, dx 100 m
+2 steps of 1000 yr, from 60000 yr to 62000 yr
+forcing at the start
+  uplift_m_per_yr  0.001  (from the snapshot)
+  rain_m_per_yr    1.0  (from the snapshot)
+erosion: k 1.5e-05, m 0.5, n 1.0, g 1.0, k_sediment 4.2e-05, g_sediment 1.0, channel_area_m2 50000.0; 5132625 cell-steps eroded, 87153 raised, 0 clamped
+  deposition: eroded 30366347473.0758 m3, deposited 63848246.0332728 m3; passes per step 11.5 on average, 12 at most; lowest flux 0 m
+  gravel on river beds: scale 1.0 m; 71354992 Newton iterations, 0 not converged
+hillslope: diffusivity 0.4 m2/yr; substeps per step: 1
+delta: topset slope 0.001, foreset slope 0.05, roughness 3.0, kept share 0.5
+lakes: rivers build fans of topset slope 0.001
+landslides: slopes 0.6 sediment, 0.8 soft rock, 1.5 hard rock
+  cut 962979913.391246 m3, deposited 3640582.0127485 m3, to lakes 21690.5330990712 m3, to the sea and edges 0 m3
+  settling sweeps per step 0 on average, 0 at most; cell lowerings per step 1.75e+04 on average
+river cells: 23.9 % of the dry cell-steps; handed to them 59210016688.3103 m3 by creep and 959317640.845399 m3 by slides; carried in the rivers' load
+valley floors: rates 7e-10 soft and 2.8e-10 hard rock per year, belt 321.0 depths; 1.23 % of the river cell-steps are a floor's
+lakes: kept 48205340076.1838 m3 of river sediment and 201468053.864379 m3 of creep and slides; 5453 lake-steps ended full
+uplift map: from the snapshot; the config's fade and pattern are not used
+Sea level starts at -90 m and ends at -93 m. Each cycle it falls 120 m in 80000 yr, rises in 10000 yr and stays high for 10000 yr.
+rock ledger (m3)
+  storage at the start     1598660734955.45
+  in:  uplift              127402270539.144
+  in:  diffusion           17914336.9426418
+  out: rivers              42266493480.0144
+  out: diffusion           456314084.224829
+  out: landslides          0
+  out: handed to rivers    0
+  out: sinking             46082033008.1768
+  less: kept by deltas     19580059832.7487
+  less: kept by marshes    2689399030.91261
+  (fans off the map edge   11572544.3360474)
+  (share the sea lets go   19591632377.0847)
+  (fans shut in            1)
+  storage at the end       1659545538122.78
+  residual                 -0.000114
+  rounding limit           0.0185  (OK)
+  |residual| / limit       0.00619
+time per stage (s), all steps; fill runs beside routing and order
+  setup     0.721
+  fill      1.387
+  routing   1.726
+  order     0.608
+  drainage  0.248
+  uplift    0.109
+  erosion   3.469
+  layers    0.095
+  diffusion 0.526
+  landslides0.343
+  handover  0.148
+  floors    0.382
+  lakes     0.278
+  deltas    0.264
+-- turn 2, two steps from 160 kyr
+wrote out/s65/laptop-4096/part.lmsnap
+grid 4096 x 4096, dx 100 m
+2 steps of 1000 yr, from 160000 yr to 162000 yr
+forcing at the start
+  uplift_m_per_yr  0.001  (from the snapshot)
+  rain_m_per_yr    1.0  (from the snapshot)
+erosion: k 1.5e-05, m 0.5, n 1.0, g 1.0, k_sediment 4.2e-05, g_sediment 1.0, channel_area_m2 50000.0; 4698802 cell-steps eroded, 131624 raised, 0 clamped
+  deposition: eroded 32670595865.2885 m3, deposited 96843988.7519142 m3; passes per step 13.5 on average, 14 at most; lowest flux 0 m
+  gravel on river beds: scale 1.0 m; 75066012 Newton iterations, 0 not converged
+hillslope: diffusivity 0.4 m2/yr; substeps per step: 1
+delta: topset slope 0.001, foreset slope 0.05, roughness 3.0, kept share 0.5
+lakes: rivers build fans of topset slope 0.001
+landslides: slopes 0.6 sediment, 0.8 soft rock, 1.5 hard rock
+  cut 2579927879.53721 m3, deposited 33625989.3867371 m3, to lakes 46871.5237759711 m3, to the sea and edges 587636.402692683 m3
+  settling sweeps per step 13 on average, 14 at most; cell lowerings per step 5.58e+04 on average
+river cells: 21.3 % of the dry cell-steps; handed to them 84543648952.4386 m3 by creep and 2545667382.224 m3 by slides; carried in the rivers' load
+valley floors: rates 7e-10 soft and 2.8e-10 hard rock per year, belt 321.0 depths; 2.09 % of the river cell-steps are a floor's
+lakes: kept 55875204168.0395 m3 of river sediment and 72059074.668454 m3 of creep and slides; 5781 lake-steps ended full
+uplift map: from the snapshot; the config's fade and pattern are not used
+Sea level starts at -90 m and ends at -93 m. Each cycle it falls 120 m in 80000 yr, rises in 10000 yr and stays high for 10000 yr.
+rock ledger (m3)
+  storage at the start     3815539195658.32
+  in:  uplift              127397609385.869
+  in:  diffusion           28526798.2903788
+  out: rivers              63787864043.1597
+  out: diffusion           336538984.603648
+  out: landslides          587636.402692683
+  out: handed to rivers    0
+  out: sinking             46082033008.1768
+  less: kept by deltas     28907948614.7288
+  less: kept by marshes    7276888085.13445
+  (fans off the map edge   12836467.4350645)
+  (share the sea lets go   28920785082.1638)
+  (fans shut in            1)
+  storage at the end       3868943144870
+  residual                 0.000275
+  rounding limit           0.0253  (OK)
+  |residual| / limit       0.0109
+time per stage (s), all steps; fill runs beside routing and order
+  setup     0.716
+  fill      1.359
+  routing   1.560
+  order     0.593
+  drainage  0.244
+  uplift    0.109
+  erosion   3.808
+  layers    0.094
+  diffusion 0.523
+  landslides0.560
+  handover  0.117
+  floors    0.382
+  lakes     0.326
+  deltas    0.395
+-- turn 3, two steps from 60 kyr
+wrote out/s65/laptop-4096/part.lmsnap
+grid 4096 x 4096, dx 100 m
+2 steps of 1000 yr, from 60000 yr to 62000 yr
+forcing at the start
+  uplift_m_per_yr  0.001  (from the snapshot)
+  rain_m_per_yr    1.0  (from the snapshot)
+erosion: k 1.5e-05, m 0.5, n 1.0, g 1.0, k_sediment 4.2e-05, g_sediment 1.0, channel_area_m2 50000.0; 5132625 cell-steps eroded, 87153 raised, 0 clamped
+  deposition: eroded 30366347473.0758 m3, deposited 63848246.0332728 m3; passes per step 11.5 on average, 12 at most; lowest flux 0 m
+  gravel on river beds: scale 1.0 m; 71354992 Newton iterations, 0 not converged
+hillslope: diffusivity 0.4 m2/yr; substeps per step: 1
+delta: topset slope 0.001, foreset slope 0.05, roughness 3.0, kept share 0.5
+lakes: rivers build fans of topset slope 0.001
+landslides: slopes 0.6 sediment, 0.8 soft rock, 1.5 hard rock
+  cut 962979913.391246 m3, deposited 3640582.0127485 m3, to lakes 21690.5330990712 m3, to the sea and edges 0 m3
+  settling sweeps per step 0 on average, 0 at most; cell lowerings per step 1.75e+04 on average
+river cells: 23.9 % of the dry cell-steps; handed to them 59210016688.3103 m3 by creep and 959317640.845399 m3 by slides; carried in the rivers' load
+valley floors: rates 7e-10 soft and 2.8e-10 hard rock per year, belt 321.0 depths; 1.23 % of the river cell-steps are a floor's
+lakes: kept 48205340076.1838 m3 of river sediment and 201468053.864379 m3 of creep and slides; 5453 lake-steps ended full
+uplift map: from the snapshot; the config's fade and pattern are not used
+Sea level starts at -90 m and ends at -93 m. Each cycle it falls 120 m in 80000 yr, rises in 10000 yr and stays high for 10000 yr.
+rock ledger (m3)
+  storage at the start     1598660734955.45
+  in:  uplift              127402270539.144
+  in:  diffusion           17914336.9426418
+  out: rivers              42266493480.0144
+  out: diffusion           456314084.224829
+  out: landslides          0
+  out: handed to rivers    0
+  out: sinking             46082033008.1768
+  less: kept by deltas     19580059832.7487
+  less: kept by marshes    2689399030.91261
+  (fans off the map edge   11572544.3360474)
+  (share the sea lets go   19591632377.0847)
+  (fans shut in            1)
+  storage at the end       1659545538122.78
+  residual                 -0.000114
+  rounding limit           0.0185  (OK)
+  |residual| / limit       0.00619
+time per stage (s), all steps; fill runs beside routing and order
+  setup     0.733
+  fill      1.378
+  routing   1.708
+  order     0.601
+  drainage  0.231
+  uplift    0.112
+  erosion   3.463
+  layers    0.095
+  diffusion 0.532
+  landslides0.318
+  handover  0.116
+  floors    0.377
+  lakes     0.278
+  deltas    0.261
+-- turn 3, two steps from 160 kyr
+wrote out/s65/laptop-4096/part.lmsnap
+grid 4096 x 4096, dx 100 m
+2 steps of 1000 yr, from 160000 yr to 162000 yr
+forcing at the start
+  uplift_m_per_yr  0.001  (from the snapshot)
+  rain_m_per_yr    1.0  (from the snapshot)
+erosion: k 1.5e-05, m 0.5, n 1.0, g 1.0, k_sediment 4.2e-05, g_sediment 1.0, channel_area_m2 50000.0; 4698802 cell-steps eroded, 131624 raised, 0 clamped
+  deposition: eroded 32670595865.2885 m3, deposited 96843988.7519142 m3; passes per step 13.5 on average, 14 at most; lowest flux 0 m
+  gravel on river beds: scale 1.0 m; 75066012 Newton iterations, 0 not converged
+hillslope: diffusivity 0.4 m2/yr; substeps per step: 1
+delta: topset slope 0.001, foreset slope 0.05, roughness 3.0, kept share 0.5
+lakes: rivers build fans of topset slope 0.001
+landslides: slopes 0.6 sediment, 0.8 soft rock, 1.5 hard rock
+  cut 2579927879.53721 m3, deposited 33625989.3867371 m3, to lakes 46871.5237759711 m3, to the sea and edges 587636.402692683 m3
+  settling sweeps per step 13 on average, 14 at most; cell lowerings per step 5.58e+04 on average
+river cells: 21.3 % of the dry cell-steps; handed to them 84543648952.4386 m3 by creep and 2545667382.224 m3 by slides; carried in the rivers' load
+valley floors: rates 7e-10 soft and 2.8e-10 hard rock per year, belt 321.0 depths; 2.09 % of the river cell-steps are a floor's
+lakes: kept 55875204168.0395 m3 of river sediment and 72059074.668454 m3 of creep and slides; 5781 lake-steps ended full
+uplift map: from the snapshot; the config's fade and pattern are not used
+Sea level starts at -90 m and ends at -93 m. Each cycle it falls 120 m in 80000 yr, rises in 10000 yr and stays high for 10000 yr.
+rock ledger (m3)
+  storage at the start     3815539195658.32
+  in:  uplift              127397609385.869
+  in:  diffusion           28526798.2903788
+  out: rivers              63787864043.1597
+  out: diffusion           336538984.603648
+  out: landslides          587636.402692683
+  out: handed to rivers    0
+  out: sinking             46082033008.1768
+  less: kept by deltas     28907948614.7288
+  less: kept by marshes    7276888085.13445
+  (fans off the map edge   12836467.4350645)
+  (share the sea lets go   28920785082.1638)
+  (fans shut in            1)
+  storage at the end       3868943144870
+  residual                 0.000275
+  rounding limit           0.0253  (OK)
+  |residual| / limit       0.0109
+time per stage (s), all steps; fill runs beside routing and order
+  setup     0.704
+  fill      1.377
+  routing   1.575
+  order     0.594
+  drainage  0.228
+  uplift    0.108
+  erosion   3.757
+  layers    0.091
+  diffusion 0.515
+  landslides0.560
+  handover  0.116
+  floors    0.394
+  lakes     0.321
+  deltas    0.391
