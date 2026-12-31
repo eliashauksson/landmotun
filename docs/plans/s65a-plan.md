@@ -86,3 +86,36 @@ One throwaway patch (`s65a-trial/rules.patch`), in the cloud. Drawn ponds on the
 - The straight rivers on the dry sea floor (an accepted limit).
 - The ponds on a filled hollow. Letting the fans in lakes cover low land too was tried on seed 6 and didn't help (223 ponds on the map at 497 kyr, 214 today).
 - The cutoff of 0.5 m for drawn ponds.
+
+## Execute notes
+
+Cloud, 2026-12-31.
+
+- **The finished rule is the trial's,** bit for bit over 481 to 500 kyr of the default map, up to the two changes that the review brought (below). With them the ponds are 42, 66, 19, 13 and 12 at 482 to 490 kyr. A fixed sea gives `main`'s bits.
+- **`/code-review medium`** found two real faults, both fixed, each with a test that was seen to fail: a step whose summed time starts a rounding before the sea stands counted as one of a rising sea (steps of 1428.57 yr, say), so a rise is now more than 1e-6 m; and a fan that crossed a low spit took a deep edge cell behind it for dry land, so LAND queues no outlet cell.
+- **Test 5 is another than planned.** The plan asked for no pond deeper than the roughness behind a delta. That doesn't hold: a fan falls away from its mouth on every side, so a bed of slope `s` keeps a pond of `H * t / (s + t)`. The test now asks for that depth, and for `H` while the sea falls. This is also what is left on the map, and stands in `docs/open-questions.md`.
+- **`check_step.py`** runs on a step of the default at 84 kyr, with every process on, as `check-64`'s cells of 800 m are too wide for a delta to reach over land. The world at 110 kyr goes on from that one, which saves its time.
+- **Broken on purpose,** each seen by a test: lake cells as land, edge cells as land, each of the three conditions of the fan's end, falling and rising swapped, and the two fixes.
+- **M4f's check again** on the final program: FINALCHECK
+
+## Hand-over
+
+**Round 1, 2026-12-31.** The `run` block takes about 10 minutes (guess), most of it for a world of 4096² cells and its times; the laptop shouldn't be in heavy use meanwhile.
+
+```bash run
+docs/plans/s65a-trial/look.sh
+docs/plans/s65a-trial/measure.sh
+```
+
+```bash open
+docs/plans/s65a-trial/look.sh
+exec build/release/bin/landmotun
+```
+
+**What to look at,** about 10 minutes. The worlds are in `out/s65a/look/`; on the page Worlds, type that path or use Browse.
+
+1. **`1-sea-lowest`** in 2D: play 10 steps slowly, or press `.` for one step at a time. The sea rises by 120 m. Do the small blue pixels still bother you? A few are left.
+2. The same world again in 3D, low over the coast: does the new land behind the river mouths look right?
+3. **`2-hollow`**, only if you like: the many ponds in the filled hollow are still there, as agreed.
+
+**Still open, for "finish s65a":** Codex and the `reviewer`; the three presets from a clean checkout; then the records and the merge.
