@@ -99,7 +99,7 @@ class CompensatedSum:
         return self.total + self.correction
 
 
-LEAST_SEA_RISE_M = 1e-6  # least_sea_rise_m in deltas.hpp
+LEAST_SEA_RISE_M = 1e-4  # least_sea_rise_m in deltas.hpp
 
 
 def cpow(x: float, y: float) -> float:

@@ -46,8 +46,8 @@ RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& 
     mouths.volume_m.assign(mouths.cells.size(), 0.0);
     mouths.sea_rises = sea_rises;
     mouths.space.is_queued.assign(sea.size(), 0);
-    // A fan covers sea cells, and with THE BACKFILL land too.
-    mouths.space.fit(sea_rises ? sea.size() : sea_cells);
+    // A fan covers sea cells, and with THE BACKFILL land too. Without a mouth there is none.
+    mouths.space.fit(mouths.cells.empty() ? 0 : sea_rises ? sea.size() : sea_cells);
     mouths.space.order.reserve(mouths.cells.size());
     return mouths;
 }

@@ -527,6 +527,7 @@ TEST_CASE("while the sea rises a fan goes on up the valley behind it", "[sim][de
     const lm::DeltaFill filled = pour(sea, source, fill, test_delta, nullptr, true);
     CHECK(filled.shut_in == 0);
     CHECK(filled.export_m3 == 0.0);
+    CHECK(std::abs(filled.placed_m3 - volume.value() * dx * dx) <= 1e-5);
     for (int j = 0; j < cells; ++j) {
         for (int i = 0; i < cells; ++i) {
             CAPTURE(i, j);
@@ -896,4 +897,13 @@ TEST_CASE("advance refuses delta settings out of range before anything changes",
                         std::invalid_argument);
         CHECK(!lm::world_difference(world, start).has_value());
     }
+}
+
+TEST_CASE("a map without sea keeps no room for fans, also while the sea rises", "[sim][delta]") {
+    const Sea dry(21, 100.0, 1.0, [](int, int) { return true; });
+    const lm::DepressionFill fill = lm::fill_depressions(dry.ground(), all_outlet);
+    const lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet, true);
+    REQUIRE(mouths.cells.empty());
+    CHECK(mouths.space.queued.capacity() == 0);
+    CHECK(mouths.space.events.capacity() == 0);
 }

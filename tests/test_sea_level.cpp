@@ -403,6 +403,7 @@ TEST_CASE("a delta dams the river behind it, and less so while the sea rises", "
         const Pond rising = pond(85'000.0);
         CAPTURE(dx, falling.top_m, falling.depth_m, rising.top_m, rising.depth_m);
         REQUIRE(falling.top_m > 1.5);
+        REQUIRE(rising.top_m > 1.0);
         // The first cell of the bed is at most a cell inland; the cells can miss the meeting
         // point by one.
         CHECK(std::abs(falling.depth_m - falling.top_m) <= s * dx);
@@ -423,10 +424,12 @@ TEST_CASE("a step that starts a rounding before the sea stands is one of a stand
         return world.elevation();
     };
     const double stands_s = 90'000.0 * year;
-    const double before_s = std::nextafter(stands_s, 0.0);
-    REQUIRE(lm::sea_level_at(ice_age, before_s) < 0.0);
     const lm::Field2D<double> standing = after(stands_s);
-    CHECK(largest_difference(after(before_s), standing) == 0.0);
+    // The least rounding, and two hours, near what 98,000 steps of 909.09 yr add up to.
+    for (const double before_s : {std::nextafter(stands_s, 0.0), stands_s - 7200.0}) {
+        REQUIRE(lm::sea_level_at(ice_age, before_s) < 0.0);
+        CHECK(largest_difference(after(before_s), standing) == 0.0);
+    }
     CHECK(largest_difference(after(89'000.0 * year), standing) > 0.01);  // to the same level
 }
 
