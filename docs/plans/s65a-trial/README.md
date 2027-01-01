@@ -1,0 +1,2 @@
+S65a's trial, 2026-12-31. `rules.patch` goes on eaf0eab; `LM_BANK` (Bmax, Bmin, P, Pr) and `LM_FAN` (sum of 1: the sea's fans over land, 2: the lakes' too, 4: smooth on land, 8: only while the sea rises) switch its rules on. 9 is the rule of the plan, 13 the same smooth on land.
+The scripts ran in `out/s65a/`: `chain.sh` and `chainf.sh` step a world on by one step at a time, `why.py` says what each new pond cell was in the step that made it, `hollow.py` counts seed 6's hollow, `cases*.txt` are for S64's `trial.py`, `check.py` and `dense.py` read `results/`.

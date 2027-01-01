@@ -1,0 +1,3 @@
+final 2 1024 1000 program=out/s65a/lm6
+final 1 1024 1000 program=out/s65a/lm6
+final 3 1024 1000 program=out/s65a/lm6

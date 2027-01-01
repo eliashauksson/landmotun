@@ -5,8 +5,8 @@
 // water level L. For the deltas (sim/deltas.hpp) it is the cells that were sea at the
 // start of the step, with L the level of the fill's sea; some of them are outlet cells. For
 // the fans in lakes (FANS, sim/lakes.hpp) it is the cells of one group, with L their top; none
-// of them is an outlet cell. All with the rules of IEEE double arithmetic (no fused
-// multiply-add).
+// of them is an outlet cell. A delta's fan can go on over LAND beside its basin (THE
+// BACKFILL). All with the rules of IEEE double arithmetic (no fused multiply-add).
 // tools/python/check_step.py is the second version.
 //
 // Volumes here are metres of height over one cell, as in FLUX (sim/erosion.hpp).
@@ -89,6 +89,25 @@
 // the fan's surface holds over the edge cells it covers above their FLOOR, and
 // nothing is counted for ground beyond the map.
 //
+// THE BACKFILL (S65a). For the deltas of a step in which the sea rises (sim/deltas.hpp)
+// FILL takes one more kind of cell: LAND, every cell that at the start of the step is neither
+// base level nor under a lake. It is queued from any covered cell that is not an outlet cell
+// and entered at its own E, like a cell of the basin, so only land below the fan's surface is
+// covered, and SHAPE, ROUGHNESS and DEPOSITS treat it like any other. A covered LAND cell
+// queues its neighbours like any other cell but for the outlet cells: their FLOOR takes the
+// sea floor beside them as flat, which land's height is not. And the fan's end is another: it is also SHUT IN, with R* = R_now, as soon as
+//   no cell of the basin is queued and not yet covered,
+//   no covered cell is at the foreset rate, and
+//   the next event, then the entry of a LAND cell, has R_next > R_now
+// (asked before that event is looked at). So a full bay still ends at its flat top, and no
+// fan climbs the hills around it. Without LAND the first two mean that no event remains.
+//   Why: a sea that rises by 12 m in a step drowns the lower end of a valley, and the delta
+// fills it to a few metres above the new sea. Where it stopped at the new shoreline, it
+// dammed the river's bed and the low ground behind it, and hundreds of ponds came and went
+// from step to step. A real river builds up its bed behind its delta. While the sea stands,
+// the same rule makes ponds, as the fans keep damming small rivers beside them (the trial,
+// docs/plans/s65a-plan.md), so it holds in no other step.
+//
 // The distance is the straight line, so land in front of a source casts no shadow
 // beyond its own cells.
 //
@@ -152,11 +171,12 @@ struct FanTotals {
 // must outlive it; their grids and the numbers of delta are not checked.
 class Fan {
 public:
-    // The basin is the sea of fill, with the outlet cells of boundary. offsets, if not
-    // null, replaces the o of ROUGHNESS cell by cell.
+    // The basin is the sea of fill, with the outlet cells of boundary, and with backfills
+    // the fan goes on over LAND. offsets, if not null, replaces the o of ROUGHNESS cell by
+    // cell.
     Fan(const DepressionFill& fill, const BoundaryConfig& boundary, const DeltaConfig& delta,
         const Field2D<double>& bedrock, Field2D<double>& sediment,
-        const Field2D<double>* offsets, FanSpace& space);
+        const Field2D<double>* offsets, bool backfills, FanSpace& space);
     // The basin is the cells c with slot[c] == group, none of them an outlet cell, with
     // L = level_m. slot has one value per cell.
     Fan(std::span<const std::int32_t> slot, std::int32_t group, double level_m,
@@ -178,10 +198,11 @@ private:
     double surface(double r, double d) const;
     double entry_radius(double z, double d) const;  // the E of SHAPE
     bool in_basin(std::uint32_t c) const;
+    bool on_land(std::uint32_t c) const;  // LAND of THE BACKFILL; none without it
     bool outlet(std::uint32_t c) const;
     void push_event(const detail::FanEvent& event);
     void queue_entry(std::uint32_t c, double floor, double r_now);
-    void queue_neighbours(std::uint32_t c, double r_now);
+    std::size_t queue_neighbours(std::uint32_t c, double r_now);
     void grow(std::uint32_t source, double kept);
     void deposit(double v, double kept, FanTotals& totals);
 
@@ -191,6 +212,7 @@ private:
     std::span<const std::int32_t> slot_;  // empty: the basin is the sea
     std::int32_t group_ = 0;
     double level_m_ = 0.0;  // the L of SHAPE
+    bool backfills_ = false;
 
     const DeltaConfig& delta_;
     const Field2D<double>& bedrock_;

@@ -1,0 +1,220 @@
+diff --git a/src/sim/evolution.cpp b/src/sim/evolution.cpp
+index 52a6e63..474dfe1 100644
+--- a/src/sim/evolution.cpp
++++ b/src/sim/evolution.cpp
+@@ -2,6 +2,9 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
++#include <cstdio>
++#include <string>
+ #include <cstddef>
+ #include <optional>
+ #include <span>
+@@ -393,6 +396,87 @@ void apply_marshes(World& world, const PreparedStep& step, const CellRise& rise,
+     report.rounding_m3 += filled.rounding_m3;
+ }
+ 
++// TRIAL (S65a): what is left of the mud raises low ground beside rivers that filled their bed.
++void trial_banks(World& world, const PreparedStep& step, const BoundaryConfig& boundary,
++                 double mud_m, StepReport& report) {
++    const char* env = std::getenv("LM_BANK");
++    const std::string rule = env ? env : "";
++    if (rule.empty() || rule == "none" || !step.carries_load) return;
++    const auto rock = world.bedrock.values();
++    const auto loose = world.sediment.values();
++    const auto river = step.river_cells.river;
++    const auto area = step.drainage().area_m2.values();
++    const auto lake = step.fill().lake_depth.values();
++    const auto base = step.fill().base_level.values();
++    const auto h_er = step.surface.values();
++    const auto h_up = step.after_uplift.values();
++    const int nx = world.bedrock.nx(), ny = world.bedrock.ny();
++    const std::size_t n = loose.size();
++    std::vector<double> need(n, 0.0);
++    Field2D<double> z = world.elevation();
++    const auto h = z.values();
++    const auto beds = [&](std::size_t f, double hf, bool lowest) {
++        double t = lowest ? 1e300 : -1e300, d = 0.0;
++        const int i = int(f % nx), j = int(f / nx);
++        for (int b = std::max(j - 1, 0); b <= std::min(j + 1, ny - 1); ++b)
++            for (int a = std::max(i - 1, 0); a <= std::min(i + 1, nx - 1); ++a) {
++                const std::size_t c = std::size_t(b) * nx + a;
++                if (c == f || !river[c] || !(area[c] > area[f])) continue;
++                const double dep = h_er[c] - h_up[c];
++                if (!(dep > 0.0)) { if (lowest && h[c] <= hf) return 0.0; continue; }
++                t = lowest ? std::min(t, h[c]) : std::max(t, h[c]);
++                d = std::max(d, dep);
++            }
++        if (d == 0.0) return 0.0;
++        return std::max(0.0, std::min(t - hf, d));
++    };
++    if (rule[0] == 'B') {  // Bmax, Bmin
++        for (std::size_t f = 0; f < n; ++f)
++            if (!base[f] && !(lake[f] > 0.0)) need[f] = beds(f, h[f], rule == "Bmin");
++    } else {  // P: every new pit;  Pr: only those in reach of a river that filled, up to its rise
++        const DepressionFill now = fill_depressions(z, boundary, step.fill().sea_level_m);
++        const auto full = now.filled.values();
++        std::vector<double> cap(n, 1e300);
++        if (rule == "Pr") {
++            // the largest rise of a river cell in or beside the pit, by its pieces
++            std::vector<int> seen(n, 0); std::vector<std::size_t> st, piece;
++            for (std::size_t s0 = 0; s0 < n; ++s0) {
++                if (seen[s0] || !(now.lake_depth.values()[s0] > 0.0)) continue;
++                st = {s0}; piece.clear(); seen[s0] = 1; double d = 0.0;
++                while (!st.empty()) {
++                    const std::size_t f = st.back(); st.pop_back(); piece.push_back(f);
++                    const int i = int(f % nx), j = int(f / nx);
++                    for (int b = std::max(j - 1, 0); b <= std::min(j + 1, ny - 1); ++b)
++                        for (int a = std::max(i - 1, 0); a <= std::min(i + 1, nx - 1); ++a) {
++                            const std::size_t c = std::size_t(b) * nx + a;
++                            if (river[c]) d = std::max(d, h_er[c] - h_up[c]);
++                            if (!seen[c] && now.lake_depth.values()[c] > 0.0) { seen[c] = 1; st.push_back(c); }
++                        }
++                }
++                for (const std::size_t f : piece) cap[f] = d;
++            }
++        }
++        for (std::size_t f = 0; f < n; ++f)
++            if (!base[f] && !(lake[f] > 0.0) && now.lake_depth.values()[f] > 0.0)
++                need[f] = std::min(full[f] - h[f], cap[f]);
++    }
++    CompensatedSum sum;
++    for (const double v : need) if (v > 0.0) sum.add(v);
++    const double left = std::max(0.0, mud_m - report.marsh_m3 / (world.bedrock.dx() * world.bedrock.dx()));
++    if (!(sum.value() > 0.0) || !(left > 0.0)) return;
++    const double part = std::min(1.0, left / sum.value());
++    CompensatedSum placed; double rounding = 0.0; std::size_t cells = 0;
++    for (std::size_t f = 0; f < n; ++f) {
++        const double d = part * need[f];
++        if (d > 0.0) { loose[f] += d; placed.add(d); rounding += half_spacing(loose[f]); ++cells; }
++    }
++    const double dx2 = world.bedrock.dx() * world.bedrock.dx();
++    report.marsh_m3 += placed.value() * dx2;
++    report.rounding_m3 += rounding * dx2;
++    std::fprintf(stderr, "bank %s: need %.4g m3, mud %.4g m3, part %.3f, cells %zu\n", rule.c_str(),
++                 sum.value() * dx2, left * dx2, part, cells);
++}
++
+ // The ledger takes what fans and marshes keep off its outputs, so its terms there no
+ // longer all have one sign: their own rounding (ITS LIMIT, sim/evolution.hpp).
+ void add_output_rounding(StepReport& report) {
+@@ -521,6 +605,8 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
+     } else {
+         rivers_first(world, step, rise, erosion, landslides, report, timings);
+     }
++    trial_fill = &step.fill();
++    trial_exits = step.lakes.exit;
+     if (!step.lakes.empty()) {
+         const ScopedTimer timer("lakes", timings);
+         apply_lakes(world, step, delta, report);
+@@ -531,6 +617,7 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
+         if (report.sinking_m3 > 0.0) {  // else no cell has a need
+             apply_marshes(world, step, rise, mud_m, report);
+         }
++        trial_banks(world, step, boundary, mud_m, report);
+         add_output_rounding(report);
+     }
+     return report;
+@@ -541,6 +628,7 @@ StepReport apply_step(World& world, PreparedStep& step, const BoundaryConfig& bo
+ StepReport advance(World& world, const BoundaryConfig& boundary, const Processes& processes,
+                    double dt_s, std::vector<Timing>& timings, const GroundWater* water) {
+     PreparedStep step = prepare_step(world, boundary, processes, dt_s, water, timings);
++    trial_rises = step.fill().sea_level_m > sea_level_at(world.sea, world.time_s);
+     // The world is changed whole or not at all: see rivers_first and hillsides_first.
+     const StepReport report = apply_step(world, step, boundary, processes.erosion,
+                                          processes.delta, processes.landslides, timings);
+diff --git a/src/sim/fan.cpp b/src/sim/fan.cpp
+index 6f4fa32..a5236bf 100644
+--- a/src/sim/fan.cpp
++++ b/src/sim/fan.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include <algorithm>
+ #include <cmath>
++#include <cstdlib>
+ #include <limits>
+ #include <tuple>
+ 
+@@ -91,7 +92,9 @@ double Fan::distance(std::uint64_t d2) const {
+ }
+ 
+ // The o of ROUGHNESS.
++extern const int trial_fan;
+ double Fan::offset(std::uint32_t c) const {
++    if ((trial_fan & 4) && !own(c)) return 0.0;
+     if (offsets_ != nullptr) {
+         return offsets_->values()[c];
+     }
+@@ -137,13 +140,27 @@ void Fan::queue_neighbours(std::uint32_t c, double r_now) {
+         if (space_.is_queued[nb] == 0 && in_basin(nb)) {
+             const double floor = outlet(nb) ? std::max(ground(nb), ground(c)) : ground(nb);
+             queue_entry(nb, floor, r_now);
++            if (own(nb)) ++waiting_;
+         }
+     });
+ }
+ 
+-bool Fan::in_basin(std::uint32_t c) const {
++// TRIAL (S65a): LM_FAN bit 1: the sea's fans go on over dry land; bit 2: the lakes' too.
++const DepressionFill* trial_fill = nullptr;
++bool trial_rises = false;
++std::span<const std::uint32_t> trial_exits;
++const int trial_fan = std::getenv("LM_FAN") ? std::atoi(std::getenv("LM_FAN")) : 0;
++bool Fan::own(std::uint32_t c) const {
+     return slot_.empty() ? fill_->sea.values()[c] != 0 : slot_[c] == group_;
+ }
++bool Fan::in_basin(std::uint32_t c) const {
++    if (own(c)) return true;
++    if (!(trial_fan & (slot_.empty() ? 1 : 2))) return false;
++    if ((trial_fan & 8) && !trial_rises) return false;
++    if (trial_fill->base_level.values()[c] != 0 || trial_fill->lake_depth.values()[c] > 0.0) return false;
++    if (!slot_.empty()) for (const std::uint32_t x : trial_exits) if (x == c) return false;
++    return true;
++}
+ 
+ bool Fan::outlet(std::uint32_t c) const {
+     return slot_.empty() && is_outlet_cell(bedrock_.nx(), bedrock_.ny(), c, *boundary_);
+@@ -163,8 +180,10 @@ void Fan::grow(std::uint32_t source, double kept) {
+         return delta_.foreset_slope * static_cast<double>(fore) +
+                delta_.topset_slope * static_cast<double>(top);
+     };
++    waiting_ = 1;
+     while (!space_.events.empty()) {
+         const FanEvent event = space_.events.front();
++        if (waiting_ == 0 && fore == 0 && event.kind == entry_kind && event.r > r_now) break;
+         const double at = v_now + rate() * (event.r - r_now);
+         if (!(at < kept)) {
+             r_end_ = r_now + (kept - v_now) / rate();
+@@ -180,6 +199,7 @@ void Fan::grow(std::uint32_t source, double kept) {
+             continue;
+         }
+         const std::uint32_t c = event.cell;
++        if (own(c)) --waiting_;
+         space_.covered.push_back(c);
+         space_.floor.push_back(event.floor);
+         const double d = distance(event.dist2);
+diff --git a/src/sim/fan.hpp b/src/sim/fan.hpp
+index 3d91875..cc2856f 100644
+--- a/src/sim/fan.hpp
++++ b/src/sim/fan.hpp
+@@ -150,6 +150,9 @@ struct FanTotals {
+ 
+ // Builds fans one at a time, each on the ground the earlier ones left. The arguments
+ // must outlive it; their grids and the numbers of delta are not checked.
++extern const DepressionFill* trial_fill;
++extern bool trial_rises;
++extern std::span<const std::uint32_t> trial_exits;
+ class Fan {
+ public:
+     // The basin is the sea of fill, with the outlet cells of boundary. offsets, if not
+@@ -178,6 +181,8 @@ private:
+     double surface(double r, double d) const;
+     double entry_radius(double z, double d) const;  // the E of SHAPE
+     bool in_basin(std::uint32_t c) const;
++    bool own(std::uint32_t c) const;
++    std::size_t waiting_ = 0;
+     bool outlet(std::uint32_t c) const;
+     void push_event(const detail::FanEvent& event);
+     void queue_entry(std::uint32_t c, double floor, double r_now);

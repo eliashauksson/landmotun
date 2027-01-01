@@ -255,12 +255,22 @@ TEST_CASE("a step at a level of -60 m is the step at 0 m on ground 60 m higher",
         REQUIRE(lm::summarise_lakes(lm::fill_depressions(start.bedrock, config.boundary)).cells >
                 0);
         for (const double dt_yr : {500.0, 5000.0}) {
-            World fixed = start;
-            std::vector<lm::Timing> timings;
-            const lm::StepReport report =
-                lm::advance(fixed, config.boundary, processes, dt_yr * year, timings);
-            REQUIRE(report.delta_m3 > 0.0);
-            for (const double end_yr : {40'000.0, 85'000.0}) {  // falling and rising
+            // Rising, a delta goes on over land (THE BACKFILL, sim/fan.hpp), so there the other
+            // step is one that ends at 0 m and rises too.
+            struct Pair {
+                double end_yr;
+                bool rises;
+            };
+            for (const auto& [end_yr, rises] : {Pair{40'000.0, false}, Pair{85'000.0, true}}) {
+                World fixed = start;
+                if (rises) {
+                    fixed.sea = ice_age;
+                    fixed.time_s = (90'000.0 - dt_yr) * year;
+                }
+                std::vector<lm::Timing> timings;
+                const lm::StepReport report =
+                    lm::advance(fixed, config.boundary, processes, dt_yr * year, timings);
+                REQUIRE(report.delta_m3 > 0.0);
                 CAPTURE(width_m, dt_yr, end_yr);
                 World moving = start;
                 for (double& z : moving.bedrock.values()) {
@@ -335,6 +345,89 @@ TEST_CASE("the land that a delta builds stands at the level of its step", "[sim]
             CHECK(without_land <= 1);
         }
     }
+}
+
+TEST_CASE("a delta dams the river behind it, and less so while the sea rises", "[sim][sea]") {
+    // One step from the same ground to the same level, so only the way there differs. The delta
+    // of a river rises to H over the sea at the old shore, and the bed behind it from 0 at a
+    // slope s. Where the fan stops at the shore, the bed right behind it lies under a pond as
+    // deep as H. Where it goes on (THE BACKFILL, sim/fan.hpp) it falls inland at the topset
+    // slope t and meets the bed H / (s + t) away, so the pond is H * t / (s + t) deep there.
+    constexpr double s = 0.003;
+    constexpr double t = 0.001;
+    lm::Processes processes = every_process(1.0);
+    processes.delta = {.topset_slope = t,
+                       .foreset_slope = 0.05,
+                       .roughness = 0.0,
+                       .kept_share = 0.5,
+                       .lake_topset_slope = 0.001};
+    for (const double dx : {100.0, 200.0}) {
+        // Open sea 20 m deep, and from 3 km on a valley with walls of 1 in 20, of which the
+        // first 3 km are under the sea.
+        World start =
+            flat_world(static_cast<int>(16'000.0 / dx), static_cast<int>(6'400.0 / dx), 0.0, dx);
+        const int middle = start.bedrock.ny() / 2;
+        for (int j = 0; j < start.bedrock.ny(); ++j) {
+            for (int i = 0; i < start.bedrock.nx(); ++i) {
+                const double x = start.bedrock.cell_x(i);
+                start.bedrock(i, j) =
+                    x < 3'000.0 ? -80.0
+                                : -60.0 + s * (x - 6'000.0) + 0.05 * dx * std::abs(j - middle);
+            }
+        }
+        start.forcing = {0.0, 1.0};
+        start.sea = ice_age;
+        const lm::Field2D<std::uint8_t> sea =
+            lm::fill_depressions(start.bedrock, west_outlet, -60.0).sea;
+        struct Pond {
+            double top_m = 0.0;  // H
+            double depth_m = 0.0;
+        };
+        const auto pond = [&](double end_yr) {
+            World world = start;
+            world.time_s = (end_yr - 1000.0) * year;
+            std::vector<lm::Timing> timings;
+            lm::advance(world, west_outlet, processes, 1000.0 * year, timings);
+            const lm::Field2D<double> z = world.elevation();
+            Pond found;
+            for (int i = 0; i < z.nx(); ++i) {
+                if (sea(i, middle) != 0) {
+                    found.top_m = std::max(found.top_m, z(i, middle) + 60.0);
+                }
+            }
+            const lm::DepressionFill after = lm::fill_depressions(z, west_outlet, -60.0);
+            found.depth_m = *std::ranges::max_element(after.lake_depth.values());
+            return found;
+        };
+        const Pond falling = pond(40'000.0);
+        const Pond rising = pond(85'000.0);
+        CAPTURE(dx, falling.top_m, falling.depth_m, rising.top_m, rising.depth_m);
+        REQUIRE(falling.top_m > 1.5);
+        // The first cell of the bed is at most a cell inland; the cells can miss the meeting
+        // point by one.
+        CHECK(std::abs(falling.depth_m - falling.top_m) <= s * dx);
+        CHECK(std::abs(rising.depth_m - rising.top_m * t / (s + t)) <= (s + t) * dx);
+    }
+}
+
+TEST_CASE("a step that starts a rounding before the sea stands is one of a standing sea",
+          "[sim][sea]") {
+    lm::Processes processes = every_process(1.0);
+    World start = valley_to_the_sea(100.0);
+    start.sea = ice_age;
+    const auto after = [&](double start_s) {
+        World world = start;
+        world.time_s = start_s;
+        std::vector<lm::Timing> timings;
+        lm::advance(world, west_outlet, processes, 1000.0 * year, timings);
+        return world.elevation();
+    };
+    const double stands_s = 90'000.0 * year;
+    const double before_s = std::nextafter(stands_s, 0.0);
+    REQUIRE(lm::sea_level_at(ice_age, before_s) < 0.0);
+    const lm::Field2D<double> standing = after(stands_s);
+    CHECK(largest_difference(after(before_s), standing) == 0.0);
+    CHECK(largest_difference(after(89'000.0 * year), standing) > 0.01);  // to the same level
 }
 
 TEST_CASE("the ledger closes in every step while the sea falls, rises and stays high",
