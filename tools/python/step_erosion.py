@@ -21,9 +21,10 @@ from step_case import (
 
 NEWTON_TOLERANCE = 1e-12  # newton_tolerance in erosion.hpp
 NEWTON_MAX_ITERATIONS = 200  # newton_max_iterations in erosion.hpp
-DEPOSITION_TOLERANCE = 1e-4  # deposition_tolerance in erosion.hpp
+DEPOSITION_TOLERANCE = 1e-5  # deposition_tolerance in erosion.hpp
 DEPOSITION_FLOOR_SPACINGS = 16.0  # deposition_floor_spacings in erosion.hpp
 MAX_DEPOSITION_PASSES = 100  # max_deposition_passes in erosion.hpp
+SWING_LIMIT = 0.9  # swing_limit in erosion.hpp
 FULL_COVER_M = 1.0  # full_cover_m in erosion.hpp
 MAX_LAYER_BINS = 1000  # max_layer_bins in erosion.hpp
 MIN_GRAVEL_SCALE_M = 0.01  # min_gravel_scale_m in core/config.hpp
@@ -340,6 +341,18 @@ def finish_cell(
     return z
 
 
+def swing(q: float, p: float, last: float | None, stats) -> float:
+    """THE SWING for one cell: the q_in of the next pass, from the FLUX q after this one,
+    what this one used and the last change (None after the first pass)."""
+    change = q - p
+    if last is None or not (min(change, last) < 0.0 < max(change, last)):
+        return q
+    s = min(-(change / last), SWING_LIMIT)
+    stats["loads that swing"] += 1
+    stats["loads that swing at the limit"] += s == SWING_LIMIT
+    return q - change * (s / (1.0 + s))
+
+
 def erode(
     case: Case,
     water: Water,
@@ -365,8 +378,19 @@ def erode(
     covered = rivers is not None and deposits and case.gravel_scale >= MIN_GRAVEL_SCALE_M
     rock_cut = [0.0] * count if covered else None
     tolerance = 0.0
+    used: list[float] = []  # p(i) of THE SWING
+    last: list[float] | None = None  # its d(i - 1)
     for number in range(1, MAX_DEPOSITION_PASSES + 1):
         q_in = river_flux(water, lakes, h_up, h, handed)[0] if deposits else [0.0] * count
+        if number > 1:
+            found = q_in
+            q_in = [
+                found[c] if stays[c]
+                else swing(found[c], used[c], last[c] if last else None, stats)
+                for c in range(count)
+            ]
+            last = [found[c] - used[c] for c in range(count)]
+        used = q_in
         change = 0.0
         for c in order:
             if stays[c]:

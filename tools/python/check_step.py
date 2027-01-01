@@ -168,6 +168,8 @@ STATS = (
     "solves that bisected",
     "solves that did not converge",
     "passes",
+    "loads that swing",
+    "loads that swing at the limit",
     "solves under full cover",
     "solves under part cover",
     "solves on hard rock",
