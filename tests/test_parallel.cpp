@@ -30,6 +30,7 @@
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
+#include "sim/floods.hpp"
 #include "sim/flow.hpp"
 #include "sim/neighbours.hpp"
 #include "sim/terrain.hpp"
@@ -107,16 +108,37 @@ std::string flood_difference(const lm::Field2D<double>& z, const lm::BoundaryCon
         }
         return "same";
     };
-    const std::string filled = compare(
-        "filled", fill.filled,
-        reference_flood(z, fill, [](double height, double level) { return std::max(height, level); }));
-    if (filled != "same") {
-        return filled;
+    const lm::Field2D<double> filled = reference_flood(
+        z, fill, [](double height, double level) { return std::max(height, level); });
+    const lm::Field2D<double> routed =
+        reference_flood(z, fill, [](double height, double level) {
+            return height > level ? height : level + lm::routing_epsilon_m;
+        });
+    std::string result = compare("filled", fill.filled, filled);
+    if (result == "same") {
+        result = compare("routing surface", lm::route_flow(z, fill).surface, routed);
     }
-    return compare("routing surface", lm::route_flow(z, fill).surface,
-                   reference_flood(z, fill, [](double height, double level) {
-                       return height > level ? height : level + lm::routing_epsilon_m;
-                   }));
+    // Nor does either surface depend on the tiles, or on how near `near` is at first.
+    lm::Field2D<double> found = z;
+    for (const int side : {1, 2, 7, 64}) {
+        if (result == "same") {
+            found.fill(-7.0);
+            lm::detail::fill_in_tiles(z.nx(), z.ny(), z.values(), fill.sea.values(),
+                                      fill.base_level.values(), lm::sea_level_m, found.values(),
+                                      side);
+            result = compare(("filled in tiles of " + std::to_string(side)).c_str(), found, filled);
+        }
+    }
+    for (const double near_m : {1e-12, 2.5e-6, 1e3}) {
+        if (result == "same") {
+            found.fill(-7.0);
+            lm::detail::route_in_pools(z.nx(), z.ny(), z.values(), fill.base_level.values(),
+                                       filled.values(), found.values(), near_m);
+            result = compare(("routed with near at " + std::to_string(near_m)).c_str(), found,
+                             routed);
+        }
+    }
+    return result;
 }
 
 // Heights drawn cell by cell from lowest + step * (0 .. levels - 1).
@@ -501,6 +523,27 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
             }
         }
     }
+}
+
+TEST_CASE("parallel: pools beside the same ground do not write into each other", "[flow][parallel]") {
+    // Many small pools, most of them beside another's rim. A cell of the rim that set the
+    // cells of both pools gave another surface only now and then, so often and with more
+    // threads than cores.
+    const Threads set(8);
+    const lm::Field2D<double> z = random_ground(400, 300, 21, 10.0, 0.01, 20000);
+    const lm::DepressionFill fill = lm::fill_depressions(z, all_outlet);
+    const lm::Field2D<double> expected =
+        reference_flood(z, fill, [](double height, double level) {
+            return height > level ? height : level + lm::routing_epsilon_m;
+        });
+    lm::Field2D<double> found = z;
+    int wrong = 0;
+    for (int run = 0; run < 100; ++run) {
+        lm::detail::route_in_pools(z.nx(), z.ny(), z.values(), fill.base_level.values(),
+                                   fill.filled.values(), found.values());
+        wrong += same(found, expected) ? 0 : 1;
+    }
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", "[parallel]") {

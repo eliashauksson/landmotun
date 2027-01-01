@@ -352,3 +352,69 @@ TEST_CASE("diffuse_hillslope refuses a fill of another grid", "[sim][diffusion]"
     std::vector<double> old;
     CHECK_THROWS_AS(lm::diffuse_hillslope(z, fill, 1.0, old), std::invalid_argument);
 }
+
+TEST_CASE("the edge that a step makes beforehand has room for every contact", "[sim][diffusion]") {
+    // Lakes, sea, outlets and river cells, with two substeps.
+    lm::World world = lm::generate_world(large_terrain_config());
+    const lm::Field2D<double> start = world.elevation();
+    const lm::DepressionFill fill = lm::fill_depressions(start, all_outlet);
+    std::vector<std::uint8_t> river(start.size(), 0);
+    for (std::size_t c = 0; c < river.size(); c += 5) {
+        river[c] = fill.holds_level(c) ? 0 : 1;
+    }
+    const double d_dt_m2 = 0.45 * start.dx() * start.dx();
+    struct Crept {
+        lm::Field2D<double> ground;
+        std::vector<double> handed;
+        lm::DiffusionReport report;
+    };
+    const auto creep = [&](lm::CreepEdge* edge) {
+        Crept crept{start, std::vector<double>(river.size(), 0.0), {}};
+        std::vector<double> old;
+        lm::HandOver over{river, crept.handed};
+        crept.report = lm::diffuse_hillslope(crept.ground, fill, d_dt_m2, old, nullptr, nullptr,
+                                             &over, edge);
+        return crept;
+    };
+    lm::CreepEdge edge(fill, river);
+    std::size_t room = 0;
+    std::vector<const void*> places;
+    for (const auto& part : edge.parts) {
+        room += part.flux.capacity();
+        places.push_back(part.flux.data());
+    }
+    // The contacts of free cells with fixed ones, counted from the fixed cells.
+    std::size_t contacts = 0;
+    const auto fixed = [&](int i, int j) {
+        const std::size_t c = start.index(i, j);
+        return fill.holds_level(c) || river[c] != 0;
+    };
+    for (int j = 0; j < start.ny(); ++j) {
+        for (int i = 0; i < start.nx(); ++i) {
+            if (fixed(i, j)) {
+                contacts += i > 0 && !fixed(i - 1, j) ? 1 : 0;
+                contacts += i + 1 < start.nx() && !fixed(i + 1, j) ? 1 : 0;
+                contacts += j > 0 && !fixed(i, j - 1) ? 1 : 0;
+                contacts += j + 1 < start.ny() && !fixed(i, j + 1) ? 1 : 0;
+            }
+        }
+    }
+    CHECK(room == contacts);
+
+    const Crept with = creep(&edge);
+    const Crept without = creep(nullptr);
+    REQUIRE(with.report.substeps == 2);
+    CHECK(std::ranges::equal(with.ground.values(), without.ground.values()));
+    CHECK(with.handed == without.handed);
+    CHECK(with.report.out_m3 == without.report.out_m3);
+    CHECK(with.report.handed_m3 == without.report.handed_m3);
+    CHECK(with.report.out_m3 > 0.0);
+    CHECK(with.report.handed_m3 > 0.0);
+    for (std::size_t p = 0; p < places.size(); ++p) {
+        CHECK(edge.parts[p].flux.data() == places[p]);
+    }
+
+    edge.parts.pop_back();
+    CHECK_THROWS_AS(creep(&edge), std::invalid_argument);
+    CHECK_THROWS_AS(lm::CreepEdge(fill, std::vector<std::uint8_t>(3, 0)), std::invalid_argument);
+}
