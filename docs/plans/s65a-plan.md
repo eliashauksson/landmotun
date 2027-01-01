@@ -92,7 +92,7 @@ One throwaway patch (`s65a-trial/rules.patch`), in the cloud. Drawn ponds on the
 Cloud, 2026-12-31.
 
 - **The finished rule is the trial's,** bit for bit over 481 to 500 kyr of the default map, up to the two changes that the review brought (below). With them the ponds are 42, 66, 19, 13 and 12 at 482 to 490 kyr. A fixed sea gives `main`'s bits.
-- **`/code-review medium`** found two real faults, both fixed, each with a test that was seen to fail: a step whose summed time starts a rounding before the sea stands counted as one of a rising sea (steps of 1428.57 yr, say), so a rise is now more than 1e-6 m; and a fan that crossed a low spit took a deep edge cell behind it for dry land, so LAND queues no outlet cell.
+- **`/code-review medium`** found two real faults, both fixed, each with a test that was seen to fail: a step whose summed time starts a rounding before the sea stands counted as one of a rising sea (steps of 1428.57 yr, say), so a rise is now more than 1e-6 m (1e-4 since the final review); and a fan that crossed a low spit took a deep edge cell behind it for dry land, so LAND queues no outlet cell.
 - **Test 5 is another than planned.** The plan asked for no pond deeper than the roughness behind a delta. That doesn't hold: a fan falls away from its mouth on every side, so a bed of slope `s` keeps a pond of `H * t / (s + t)`. The test now asks for that depth, and for `H` while the sea falls. This is also what is left on the map, and stands in `docs/open-questions.md`.
 - **`check_step.py`** runs on a step of the default at 84 kyr, with every process on, as `check-64`'s cells of 800 m are too wide for a delta to reach over land. The world at 110 kyr goes on from that one, which saves its time.
 - **Broken on purpose,** each seen by a test: lake cells as land, edge cells as land, each of the three conditions of the fan's end, falling and rising swapped, and the two fixes.
@@ -119,4 +119,19 @@ exec build/release/bin/landmotun
 2. The same world again in 3D, low over the coast: does the new land behind the river mouths look right?
 3. **`2-hollow`**, only if you like: the many ponds in the filled hollow are still there, as agreed.
 
-**Still open, for "finish s65a":** Codex and the `reviewer`; the three presets from a clean checkout; then the records and the merge.
+**The look, 2027-01-01** (in the build of `step/speed3`, which holds S65a with the same land): "definitely less blue pixels but there are still some", which the user calls acceptable at this step; the coast "looks also alright". 
+
+**Times at 4096² cells** on the laptop, two steps with a rising sea, medians of three (`docs/plans/s65a-results/steps.txt`): `deltas` 1.62 to 2.22 s, all stages (without `fill`, which runs beside others) 10.8 to 11.4 s, so **5.7 % slower, a little over the 5 % of "Done when" 3**; the whole run with reading and writing 18.4 to 19.1 s, 3 %. Only steps with a rising sea are slower, 10 of 100 in the default cycle.
+
+**The `reviewer`, 2027-01-01,** found no fault in the program: the limit on time missed, as above, three comments that still said deltas touch the sea only, and old figures in the documents (straight rivers over whole cycles, ponds right after a rise), all mended and the figures measured again.
+
+**Codex, 2027-01-01** (at `e70c17f`), five findings, all small:
+
+1. Over very long runs (98,000 steps of 909.09 yr) summed times drift further than 1e-6 m of sea level. The least rise is now 1e-4 m.
+2. A map without river mouths reserved room for fans while the sea rose. Now it doesn't.
+3. to 4. Two tests could pass without a delta, or with land left out of the volume. Both sharpened.
+5. The falling sea is compared with 1e-9 m of slack, not bit for bit. No test can do better, as the levels differ and the rounding with them. Done once by hand instead: seed 2 of M4f's maps from 400 to 410 kyr, all layers bit for bit as with the rule before.
+
+Each new check was seen to fail with its rule broken.
+
+**Still open:** the merge.

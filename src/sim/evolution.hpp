@@ -110,7 +110,8 @@
 //   4b. If erosion, diffusion or landslides ran, DELTAS (sim/deltas.hpp): what
 //      the rivers' flux (step 3), creep (step 4), debris (step 4s) and handed rock
 //      (step 4t) brought to the sea's mouth cells is placed, up to the share that the
-//      sea keeps, as fans in the sediment of the sea of step 1.
+//      sea keeps, as fans in the sediment of the sea of step 1 and, while the sea rises,
+//      of low land beside it (THE BACKFILL, sim/fan.hpp).
 //   4c. If erosion, diffusion or landslides ran, MARSHES (sim/marshes.hpp): the share that
 //      the sea does not keep in step 4b is the mud that raises the sediment of low ground
 //      which sank in step 2, by at most what it sank. What it doesn't need leaves the map.
@@ -136,8 +137,9 @@
 //
 // Within a step, erosion, diffusion and landslides leave base-level cells alone, and uplift
 // moves each cell by its RISE (sim/uplift.hpp): sea cells by their factor of the map,
-// dry outlet cells only where that is below 0. Deltas raise sea cells, and marshes only cells
-// that are not base level. Base level is found again at the start of each step, so a cell
+// dry outlet cells only where that is below 0. Deltas raise sea cells, and
+// while the sea rises low land too, and marshes only cells that are not base level.
+// Base level is found again at the start of each step, so a cell
 // that erosion brought down to sea level (only by rounding, or with a very large F, since the
 // formula stays above its base) is sea from the next step on, and a sea cell that uplift
 // raised above sea level becomes land. Land that sinks to sea level becomes sea in the same way,

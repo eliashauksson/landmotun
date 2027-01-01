@@ -43,7 +43,8 @@
 // which the sea RISES, that is, whose level (THE LEVEL OF A STEP, sim/evolution.hpp) less
 // sea_level_at the step's start is above least_sea_rise_m, it also covers low land (THE
 // BACKFILL, sim/fan.hpp). The least rise is for times that are sums of steps with rounding:
-// one that starts a hair before the sea stands must count as standing. What it
+// one that starts a hair before the sea stands must count as standing. Over 98,000 steps
+// of 909.09 yr that hair grows to 2900 s, in which the default sea rises by 1.1e-6 m. What it
 // puts on outlet cells, and the rest of a SHUT IN fan, leave the map. A fan always has
 // an outlet cell to leave through: sea is what an outlet cell reaches through sea cells
 // (sim/depressions.hpp).
@@ -68,7 +69,7 @@
 
 namespace lm {
 
-inline constexpr double least_sea_rise_m = 1e-6;  // far over rounding, far under any real rise
+inline constexpr double least_sea_rise_m = 1e-4;  // far over rounding, far under any real rise
 
 // The mouth cells in increasing index and the V of each, m.
 struct RiverMouths {
@@ -102,7 +103,8 @@ struct DeltaFill {
     double largest_rest = 0.0;
 };
 
-// ORDER, FILL and DEPOSITS: raises the sediment of the sea cells. mouths.cells
+// ORDER, FILL and DEPOSITS: raises the sediment of the sea cells and, if
+// mouths.sea_rises, of LAND (THE BACKFILL, sim/fan.hpp). mouths.cells
 // holds sea cells that are not outlet cells, as find_river_mouths gives them
 // (not checked). fill is that
 // of the ground at the start of the step; bedrock is read only. Throws
