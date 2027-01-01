@@ -1,6 +1,6 @@
 """Compares two builds of lmcli: that they give the same bits, and how fast each is.
 
-usage: speed_compare.py bits   --old OLD --new NEW [--out out/speed2/bits]
+usage: speed_compare.py bits   --old OLD --new NEW [--out out/speed2/bits] [--other-sums]
        speed_compare.py times  --old OLD --new NEW [--repeats 3]
        speed_compare.py worlds --old OLD
 
@@ -10,6 +10,9 @@ program_version and in the first line of the config text), standard output (all 
 the times per stage and the "wrote" lines), standard error and the exit code. One
 line a case; exits with 1 if any differs. Both programs get configs made from today's
 configs/default.toml, so it cannot compare across a change of the config keys.
+--other-sums is for builds that add up what they report in another order: the residuals of
+the ledgers may then be anything, and every other number printed may differ by 1e-12 of
+itself. The snapshots must still be the same.
 
 times runs each case of time_cases with both programs in turn, --repeats times, and
 prints the medians of the wall time, the stages, the peak memory and the page faults.
@@ -23,6 +26,7 @@ out/speed2/main/lmcli and build/release/bin/lmcli. One lmcli runs at a time.
 from __future__ import annotations
 
 import argparse
+import math
 import os
 import re
 import statistics
@@ -191,6 +195,28 @@ def compared_output(text: str) -> list[str]:
     return kept
 
 
+def same_output(old: str, new: str, other_sums: bool) -> bool:
+    """Whether two runs printed the same; with other_sums by the rule at the top."""
+    a, b = compared_output(old), compared_output(new)
+    if a == b or not other_sums:
+        return a == b
+
+    def same_word(x: str, y: str) -> bool:
+        try:
+            return x == y or math.isclose(float(x), float(y), rel_tol=1e-12)
+        except ValueError:
+            return False
+
+    def same_line(x: str, y: str) -> bool:
+        name = re.match(r" *(\|?residual\|?|relative residual)\b", x)
+        if name:
+            return y.startswith(name[0])
+        words = x.split(), y.split()
+        return len(words[0]) == len(words[1]) and all(map(same_word, *words))
+
+    return len(a) == len(b) and all(map(same_line, a, b))
+
+
 def run_bit_case(case: BitCase, program: Path, folder: Path) -> list[Outcome]:
     folder.mkdir(parents=True, exist_ok=True)
     for left in folder.iterdir():
@@ -211,7 +237,7 @@ def run_bit_case(case: BitCase, program: Path, folder: Path) -> list[Outcome]:
     return outcomes
 
 
-def compare_bits(old: Path, new: Path, out: Path) -> bool:
+def compare_bits(old: Path, new: Path, out: Path, other_sums: bool) -> bool:
     """Runs every case and prints a line for each. True if none differs."""
     shared = out / "shared"
     shared.mkdir(parents=True, exist_ok=True)
@@ -221,9 +247,9 @@ def compare_bits(old: Path, new: Path, out: Path) -> bool:
         runs = [run_bit_case(case, p, f) for p, f in zip((old, new), folders)]
         found = []
         for i, (a, b) in enumerate(zip(*runs), start=1):
-            for name, x, y in (("exit code", a.code, b.code), ("standard error", a.err, b.err),
-                               ("standard output", compared_output(a.out), compared_output(b.out))):  # fmt: skip
-                if x != y:
+            for name, same in (("exit code", a.code == b.code), ("standard error", a.err == b.err),
+                               ("standard output", same_output(a.out, b.out, other_sums))):  # fmt: skip
+                if not same:
                     found.append(f"{name} of command {i}")
         for name in case.saves():
             found += [f"{n} in {name}" for n in lmio.snapshot_differences(*(f / name for f in folders))]
@@ -328,6 +354,7 @@ def main() -> None:
             command.add_argument("--new", type=Path, required=True)
         if name == "bits":
             command.add_argument("--out", type=Path, default=SPEED / "bits")
+            command.add_argument("--other-sums", action="store_true")
         if name == "times":
             command.add_argument("--repeats", type=int, default=3)
     args = parser.parse_args()
@@ -336,7 +363,7 @@ def main() -> None:
         make_worlds(old)
     elif args.command == "times":
         compare_times(old, args.new.resolve(), args.repeats)
-    elif not compare_bits(old, args.new.resolve(), args.out.resolve()):
+    elif not compare_bits(old, args.new.resolve(), args.out.resolve(), args.other_sums):
         raise SystemExit(1)
 
 

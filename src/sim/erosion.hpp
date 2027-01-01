@@ -51,7 +51,8 @@
 // and landslides hand to river cells; both use sim/flux_walk.hpp. FLUX and ONE PASS visit
 // only the cells where something happens and share even one large river tree between
 // threads (sim/river_stack.hpp); the terms of ROUNDING are then added in the order of one
-// walk backwards.
+// walk backwards. What the cells themselves add to the report is summed in blocks
+// (sim/cell_loops.hpp).
 // LAKES KEEP WHAT REACHES THEM (S30, written out in sim/lakes.hpp). What the lake
 // cells of a group pass on, where their receiver is not a lake cell, is not added
 // to q_in of that receiver (the exit x) but to a sum of the group, and when x is

@@ -64,6 +64,7 @@
 #include <vector>
 
 #include "core/field2d.hpp"
+#include "core/ledger.hpp"
 #include "sim/channels.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
@@ -98,7 +99,7 @@ struct CreepEdge {
         // The fixed cell and the flux from it into the free one, m, in the order of the
         // free cells. Below 0 the fixed cell gets it.
         std::vector<std::pair<std::size_t, double>> flux;
-        double rounding_m = 0.0;
+        CompensatedSum rounding_m;
     };
 
     CreepEdge(const DepressionFill& fill, std::span<const std::uint8_t> river);

@@ -51,9 +51,10 @@ std::array<Result, most_blocks> each_block(std::size_t count, Body body) {
 
 // SUMS IN BLOCKS. body(k, sum) for every k below count, where sum is an array of N
 // CompensatedSums that the cells of one block share. The sums of the blocks are then added
-// up in order, again compensated. Only for what is reported (the ledger, its rounding):
-// the last digits are not those of one sum over all cells, so a sum that moves rock or
-// water is built by one thread.
+// up in order with their corrections, so the result is as good as one sum's (ITS LIMIT,
+// sim/evolution.hpp, counts on that). But its last digits can be others: only for what is
+// reported (the ledger, its rounding). A sum that moves rock or water is built by one
+// thread.
 template <std::size_t N, class Body>
 std::array<double, N> sum_cells(std::size_t count, Body body) {
     using Sums = std::array<CompensatedSum, N>;
@@ -68,7 +69,7 @@ std::array<double, N> sum_cells(std::size_t count, Body body) {
     for (std::size_t i = 0; i < N; ++i) {
         CompensatedSum all;
         for (const Sums& sum : of_block) {
-            all.add(sum[i].value());
+            all.add(sum[i]);
         }
         result[i] = all.value();
     }

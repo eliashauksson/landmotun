@@ -218,12 +218,36 @@ def check_ledger() -> str:
     return "what sank and what marshes kept are read, 0 in an older log, and count"
 
 
+def check_other_sums() -> str:
+    old = ("rock ledger (m3)\n  storage at the end       195824483561.97\n"
+           "  residual                 4.77e-07\n  |residual| / limit       0.000462\n"
+           "  relative residual        0  (OK, limit 1e-12)\n"
+           "time per stage (s), all steps; fill first\n  fill      1.0\nerosion passes 12 of 64\n")
+    for name, new, strict, loose in (
+        ("the same", old, True, True),
+        ("other times", old.replace("1.0\n", "2.0\n").replace("; fill first", ""), True, True),
+        ("another residual", old.replace("4.77e-07", "-2.1e-05"), False, True),
+        ("another part of the limit", old.replace("0.000462", "0.2"), False, True),
+        ("another relative residual", old.replace("  0  (OK", "  1.7e-16  (OK"), False, True),
+        ("another last digit", old.replace("561.97", "561.969"), False, True),
+        ("another sum", old.replace("561.97", "560.97"), False, False),
+        ("another count", old.replace("12 of", "13 of"), False, False),
+        ("a line less", old.replace("erosion passes 12 of 64\n", ""), False, False),
+        ("another word", old.replace("of 64", "in 64"), False, False),
+    ):
+        got = tuple(speed_compare.same_output(old, new, other) for other in (False, True))
+        if got != (strict, loose):
+            raise ValueError(f"{name}: same is {got}, not {(strict, loose)}")
+    return "only the residuals and the last digits may differ with --other-sums"
+
+
 CHECKS: dict[str, Callable[[], str]] = {
     "study configs": check_study_configs,
     "study_coast.as_before": check_as_before,
     "speed_compare: cases differ": check_cases_differ,
     "speed_compare: no deposition": check_no_deposition,
     "speed_compare: fixed sea": check_fixed_sea,
+    "speed_compare: other sums": check_other_sums,
     "run_segments": check_run_segments,
     "segment_ledger": check_ledger,
 }

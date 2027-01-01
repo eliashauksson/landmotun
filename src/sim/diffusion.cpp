@@ -160,7 +160,7 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
                     }
                 }
             }
-            part.rounding_m = part_rounding_m.value();
+            part.rounding_m = part_rounding_m;
         });
         // In the cells' order, as what a lake, a river or a mouth gets moves rock.
         for (const CreepEdge::Part& part : edge->parts) {

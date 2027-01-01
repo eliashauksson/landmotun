@@ -15,7 +15,7 @@
 namespace {
 
 // None, one, a block and one more, and so many that the blocks get longer.
-constexpr std::size_t counts[] = {0, 1, lm::cells_per_task, lm::cells_per_task + 1,
+constexpr std::size_t counts[] = {0, 1, lm::cells_per_task, lm::cells_per_task + 1, 3 * lm::cells_per_task,
                                   lm::detail::most_blocks * lm::cells_per_task + 1};
 
 struct Threads {
@@ -30,12 +30,13 @@ struct Threads {
 TEST_CASE("sums in blocks are as good as exact, whatever the threads", "[sim][parallel]") {
     for (const std::size_t count : counts) {
         CAPTURE(count);
-        // Whole numbers, so that integers give the exact sums. In the first one, 2^60 and
-        // its opposite some cells later hide from a plain sum what lies between.
+        // Whole numbers, so that integers give the exact sums. In the first one 2^60 and its
+        // opposite, blocks apart, hide from a plain sum what lies between, and from sums of
+        // blocks that lose their corrections too.
         constexpr std::int64_t huge = std::int64_t{1} << 60;
         const auto value = [count](std::size_t k) {
             const auto small = static_cast<std::int64_t>(k % 1000) - 300;
-            return count < 1000 ? small : k == 2 ? huge : k == 900 ? -huge : small;
+            return count < 1000 ? small : k == 2 ? huge : k == count - 2 ? -huge : small;
         };
         std::int64_t first = 0;
         std::int64_t second = 0;

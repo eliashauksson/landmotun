@@ -12,7 +12,9 @@
 //     chunks set the same marks, through atomics; the marks at the end are the same in
 //     any order.
 //   - No sum is built up across chunks: a floating-point sum depends on its
-//     order. Add up in one thread, in the serial order.
+//     order. What moves rock or water is added up in one thread, in the serial order.
+//     What is only reported may be added up in blocks of cells, whose sums are then
+//     added up in order (SUMS IN BLOCKS, sim/cell_loops.hpp).
 // Test "threads do not change results" (tests/test_parallel.cpp) holds the
 // users in lm_sim to this, "threads do not change the preview"
 // (tests/test_map_preview.cpp) and "threads do not change a world's picture"
