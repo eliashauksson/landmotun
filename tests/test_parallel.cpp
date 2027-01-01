@@ -33,6 +33,7 @@
 #include "sim/floods.hpp"
 #include "sim/flow.hpp"
 #include "sim/neighbours.hpp"
+#include "sim/river_stack.hpp"
 #include "sim/terrain.hpp"
 #include "sim/uplift.hpp"
 #include "sim/world.hpp"
@@ -648,6 +649,67 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
             CHECK(report.delivered_m3 == expected.delivered_m3);
             CHECK(report.passes == expected.passes);
         }
+    }
+}
+
+TEST_CASE("parallel: a step with gravel is the same however the river trees are cut",
+          "[parallel][gravel]") {
+    const lm::Config config = large_terrain_config();
+    const lm::Field2D<double> ground = lm::generate_world(config).elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 0.0, 1.0, timings);
+    const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
+    lm::FlowRouting whole = water.routing;
+    whole.stack_cuts.clear();
+    // Every dry cell is a river cell. The whole stack is then one run of trees that is split
+    // into tasks and a trunk, and with each tree on its own none is.
+    const std::vector<std::uint8_t> river(ground.size(), 1);
+    const lm::detail::RiverStack split(whole, river);
+    const lm::detail::RiverStack unsplit(every_tree, river);
+    REQUIRE(whole.pieces() == 1);
+    REQUIRE(split.parts() > 2);
+    REQUIRE(unsplit.parts() == every_tree.pieces());
+
+    std::vector<double> handed(ground.size());
+    lm::Field2D<double> sediment = ground;
+    lm::Xoshiro256ss rng(12);
+    for (std::size_t c = 0; c < handed.size(); ++c) {
+        handed[c] = water.fill.holds_level(c) ? 0.0 : 0.3 * rng.uniform01();
+        sediment.values()[c] = 3.0 * rng.uniform01();
+    }
+    struct Eroded {
+        lm::ErosionReport report;
+        std::vector<double> q_in;
+        std::vector<double> rock_cut;
+        lm::Field2D<double> surface;
+        lm::LakeGroups lakes;
+    };
+    const auto erode = [&](const lm::FlowRouting& routing) {
+        Eroded made{{}, {}, std::vector<double>(ground.size(), 0.0), ground,
+                    lm::find_lake_groups(ground, water.fill, routing,
+                                         lm::CellRise(0.0, {}, water.fill))};
+        made.report = lm::erode_and_deposit(
+            made.surface, ground, sediment, water.fill, routing, water.drainage.area_m2,
+            water.drainage.upstream_cells,
+            {.k_dt = 0.002, .m = 0.5, .n = 1.0, .g = 1.0, .rise_m = 1.0, .k_dt_sediment = 0.004,
+             .g_sediment = 2.0, .handed = handed, .gravel_scale_m = 1.0,
+             .rock_cut = made.rock_cut},
+            made.q_in, made.lakes, river);
+        return made;
+    };
+    const Eroded one = erode(every_tree);
+    REQUIRE(one.report.passes > 2);
+    REQUIRE(std::ranges::max(one.lakes.river) > 0.0);  // lakes take part
+    REQUIRE(std::ranges::max(one.rock_cut) > 0.0);
+    for (const auto* routing : std::initializer_list<const lm::FlowRouting*>{&whole, &water.routing}) {
+        const Eroded other = erode(*routing);
+        CHECK(other.report.passes == one.report.passes);
+        CHECK(other.report.delivered_m3 == one.report.delivered_m3);
+        CHECK(other.report.iterations == one.report.iterations);
+        CHECK(same(other.surface, one.surface));
+        CHECK((other.rock_cut == one.rock_cut));  // not printed: one value a cell
+        CHECK((other.q_in == one.q_in));
+        CHECK((other.lakes.river == one.lakes.river));
     }
 }
 
