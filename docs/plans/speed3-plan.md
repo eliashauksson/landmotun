@@ -144,6 +144,7 @@ Any other change to what a step does or to the picture: 32-bit numbers, the grap
 - **Tried and left out:** letting all threads touch the landslides' working memory first moved 130 ms from "setup" to "landslides" and saved 40 ms of 4230, within the scatter.
 - **Left on one core:** the fans of deltas and lakes, the lake groups, clearing fresh memory. Together about 0.6 s of the 4.2 s step, by a profile.
 - **New tests**, each seen to fail with its rule broken: tiles of 1, 2, 7 and 64 cells and three widths of pool against the plain-queue floods; pools beside the same ground, 100 runs on 8 threads (about 80 of them wrong with the trial's first rule); walks up and down in one go; block sums, maxima and lists; large fields; the room for the creep's edge; `--other-sums`.
+- **Times on the laptop, round 1** (`speed3-results/times.txt`, 4096², medians of three turns): a step from 60 kyr 6508 ms became 4168, from 160 kyr 7354 became 4678, so 64 % in both, and the target of half is missed. The land is the same bit for bit, peak memory 7 % more. One run of each program from 160 kyr (13.8 and 11.3 s) was disturbed, most likely by another project's programs; the other two turns agree with the median. Erosion is 64 to 68 % of before and 1.5 to 1.6 s of the step; lakes and deltas, still on one core, hardly gained.
 
 ## Hand-over
 
