@@ -99,6 +99,9 @@ class CompensatedSum:
         return self.total + self.correction
 
 
+LEAST_SEA_RISE_M = 1e-4  # least_sea_rise_m in deltas.hpp
+
+
 def cpow(x: float, y: float) -> float:
     """math.pow, with C's results for what Python raises on."""
     try:
@@ -152,6 +155,7 @@ class Case:
     river_cut: list[float] | None
     start_s: float
     level: float  # of the sea in the step: THE LEVEL OF A STEP of evolution.hpp
+    sea_rises: bool  # to that level from the one of the step's start (deltas.hpp)
     after: Snapshot
 
 
@@ -211,6 +215,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         uplift = after.scalars["uplift_m_per_yr"]
         rain = after.scalars["rain_m_per_yr"]
         level = before.sea_level_at(before.time_s + dt_s)
+        sea_rises = level - before.sea_level_at(before.time_s) > LEAST_SEA_RISE_M
     except (OSError, ValueError, KeyError) as e:
         raise Refusal(f"cannot read the snapshots or their settings: {e!r}") from e
     if after.time_s != before.time_s + dt_s:
@@ -272,6 +277,7 @@ def read_case(before_path: Path, after_path: Path) -> Case:
         river_cut=river_cut,
         start_s=before.time_s,
         level=level,
+        sea_rises=sea_rises,
         after=after,
     )
 

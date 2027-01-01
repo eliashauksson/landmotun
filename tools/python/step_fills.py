@@ -45,6 +45,7 @@ class Basin:
     topset: float
     foreset: float
     roughness: float
+    land: frozenset[int] = frozenset()  # LAND of THE BACKFILL; empty without it
 
 
 @dataclass
@@ -58,6 +59,8 @@ class Fan:
     at_outlet: bool
     floor_raised: bool
     partly: bool  # it has a LAST CELL
+    land_raised: int  # LAND cells that took rock
+    ended_below_land: bool  # shut in with LAND still queued
 
 
 def lake_fans(
@@ -230,7 +233,16 @@ def fill_fan(
     switched = False
     held_back = False
     shut_in = False
+    ended_below_land = False
+    waiting = {source}  # cells of the basin that are queued and not covered
     while events:
+        if (
+            events[0][0] > r_now
+            and fore == 0
+            and not waiting
+        ):
+            shut_in, r_end, ended_below_land = True, r_now, True
+            break
         rate = foreset * fore + topset * top
         r_next, kind, d2, c, z = events[0]
         at = v_now + rate * (r_next - r_now)
@@ -245,6 +257,7 @@ def fill_fan(
             switched = True
             continue
         covered.append(c)
+        waiting.discard(c)
         floor[c] = z
         d = distance(c)
         jump = 0.0
@@ -265,8 +278,12 @@ def fill_fan(
             )
             continue
         for nb, _ in neighbours[c]:
-            if nb not in queued and nb in basin.cells:
+            if c in basin.land and nb in outlet:
+                continue
+            if nb not in queued and (nb in basin.cells or nb in basin.land):
                 queued.add(nb)
+                if nb in basin.cells:
+                    waiting.add(nb)
                 under = max(ground(nb), ground(c)) if nb in outlet else ground(nb)
                 heapq.heappush(
                     events, (max(entry(nb, under), r_now), enter, dist2(nb), nb, under)
@@ -307,6 +324,8 @@ def fill_fan(
         at_outlet=any(c in outlet for c in covered),
         floor_raised=any(c in outlet and floor[c] > before[c] for c in covered),
         partly=last is not None,
+        land_raised=sum(1 for c in covered if c in basin.land and deposit[c] > 0.0),
+        ended_below_land=ended_below_land,
     )
 
 
@@ -333,6 +352,11 @@ def fill_deltas(
         case.topset,
         case.foreset,
         case.roughness,
+        frozenset(
+            c
+            for c in range(len(bedrock))
+            if case.sea_rises and not water.base[c] and not water.lake_depth[c] > 0.0
+        ),
     )
     was_below = [
         c
@@ -352,6 +376,8 @@ def fill_deltas(
         stats["delta fans with an edge floor raised"] += fan.floor_raised
         stats["delta fans with a partly covered last cell"] += fan.partly
         stats["delta fans shut in"] += fan.shut_in
+        stats["land cells raised by deltas"] += fan.land_raised
+        stats["delta fans that end below land"] += fan.ended_below_land
     stats["sea cells raised above sea level"] = sum(
         1 for c in was_below if bedrock[c] + sediment[c] > water.level
     )

@@ -1,0 +1,4 @@
+fan13 2 1024 1000 program=out/s65a/fan13.sh
+fan13 1 1024 1000 program=out/s65a/fan13.sh
+fan13 3 1024 1000 program=out/s65a/fan13.sh
+fan13 6 1024 1000 program=out/s65a/fan13.sh

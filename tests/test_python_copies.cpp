@@ -13,6 +13,7 @@
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "io/snapshot.hpp"
+#include "sim/deltas.hpp"
 #include "sim/erosion.hpp"
 #include "sim/floors.hpp"
 #include "sim/flow.hpp"
@@ -47,6 +48,8 @@ double python_constant(const std::string& file, const std::string& name) {
 TEST_CASE("the Python checks' constants are the C++ ones") {
     const std::string routing = "check_routing.py";
     CHECK(python_constant(routing, "EPSILON_M") == lm::routing_epsilon_m);
+
+    CHECK(python_constant("step_case.py", "LEAST_SEA_RISE_M") == lm::least_sea_rise_m);
 
     const std::string erosion = "step_erosion.py";
     CHECK(python_constant(erosion, "NEWTON_TOLERANCE") == lm::newton_tolerance);

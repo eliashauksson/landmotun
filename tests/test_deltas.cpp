@@ -79,8 +79,8 @@ using Sources = std::vector<std::pair<std::uint32_t, double>>;
 // Fills the fans of the given (cell, volume in m) sources, in the sea of fill.
 lm::DeltaFill pour(Sea& sea, const Sources& sources, const lm::DepressionFill& fill,
                    const lm::DeltaConfig& delta = test_delta,
-                   const Field2D<double>* offsets = nullptr) {
-    lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet);
+                   const Field2D<double>* offsets = nullptr, bool sea_rises = false) {
+    lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet, sea_rises);
     mouths.cells.clear();
     mouths.volume_m.clear();
     for (const auto& [cell, volume] : sources) {  // in increasing cell index
@@ -476,6 +476,157 @@ TEST_CASE("a fan shut in among scattered sea cells builds no heaps", "[sim][delt
     CHECK(sea.highest_fill() <= delta.topset_slope * furthest_m + 2.0 * offset_m);
 }
 
+TEST_CASE("while the sea rises a fan goes on up the valley behind it", "[sim][delta]") {
+    // Sea in the west, land of 100 m in the east with a valley along row 30, whose bed rises
+    // 0.1 m a cell and its sides, rows 29 and 31, lie 0.05 and 0.25 m higher. Beside it a lake
+    // cell, a shelf that stands too high, and low ground that the fan could cover but can't
+    // reach. All the expected heights are SHAPE's for a shoreline at 1540 m.
+    constexpr int cells = 61;
+    constexpr int shore = 30;  // the first land column
+    constexpr int row = 30;
+    constexpr double dx = 100.0;
+    constexpr double radius_m = 1540.0;
+    Sea sea(cells, dx, 5.0, [](int i, int) { return i >= shore; });
+    for (int i = shore; i < shore + 20; ++i) {
+        const double bed = 0.1 * (i - shore + 1);
+        sea.bedrock(i, row - 1) = bed + 0.05;
+        sea.bedrock(i, row) = bed;
+        sea.bedrock(i, row + 1) = bed + 0.25;
+    }
+    sea.bedrock(33, 33) = 0.2;                       // a lake cell too, with no way there
+    sea.bedrock(shore + 1, row - 2) = -1.0;          // a lake cell, as the bed lies above it
+    sea.bedrock(shore + 3, row + 2) = 1.3;           // higher than the fan there
+    const Field2D<double> before = sea.ground();
+    const lm::DepressionFill fill = lm::fill_depressions(before, all_outlet);
+    REQUIRE(fill.lake_depth(shore + 1, row - 2) > 0.0);
+    REQUIRE(fill.lake_depth(33, 33) > 0.0);
+
+    const auto surface = [&](int i, int j) {
+        const double d = dx * std::hypot(i - (shore - 1), j - row);
+        return (radius_m >= d ? test_delta.topset_slope : test_delta.foreset_slope) *
+               (radius_m - d);
+    };
+    // Every cell the fan could take, and those of them that it takes on land.
+    const auto open = [&](int i, int j) {
+        return i < shore || (i < shore + 20 && std::abs(j - row) <= 1) ||
+               (i == shore + 3 && j == row + 2);
+    };
+    lm::CompensatedSum volume;
+    std::size_t land = 0;
+    for (int j = 0; j < cells; ++j) {
+        for (int i = 0; i < cells; ++i) {
+            if (open(i, j) && surface(i, j) > before(i, j)) {
+                volume.add(surface(i, j) - before(i, j));
+                land += i >= shore ? 1 : 0;
+            }
+        }
+    }
+    REQUIRE(land > 12);
+    Sea still = sea;
+    const Sources source{{sea.index(shore - 1, row), volume.value()}};
+    const lm::DeltaFill filled = pour(sea, source, fill, test_delta, nullptr, true);
+    CHECK(filled.shut_in == 0);
+    CHECK(filled.export_m3 == 0.0);
+    CHECK(std::abs(filled.placed_m3 - volume.value() * dx * dx) <= 1e-5);
+    for (int j = 0; j < cells; ++j) {
+        for (int i = 0; i < cells; ++i) {
+            CAPTURE(i, j);
+            const double expected =
+                open(i, j) ? std::max(before(i, j), surface(i, j)) : before(i, j);
+            CHECK(std::abs(sea.ground()(i, j) - expected) <= 1e-9);
+        }
+    }
+    // While it doesn't rise, the same rock stays in the sea.
+    pour(still, source, fill);
+    CHECK(std::abs(still.sediment_m() - volume.value()) <= 1e-9);
+    for (int j = 0; j < cells; ++j) {
+        for (int i = shore; i < cells; ++i) {
+            CHECK(still.sediment(i, j) == 0.0);
+        }
+    }
+}
+
+TEST_CASE("a fan that goes on over land leaves dry outlet cells alone", "[sim][delta]") {
+    // The west edge is high but for one cell, which is dry, base level and lower than the fan
+    // there. A fan that took it would carry its rock off the map.
+    Sea sea(21, 100.0, 1.0, [](int i, int) { return i == 0; });
+    sea.bedrock(0, 10) = 0.05;
+    sea.bedrock(1, 10) = 0.05;  // land
+    const lm::DepressionFill fill = lm::fill_depressions(sea.ground(), all_outlet);
+    REQUIRE((fill.sea(0, 10) == 0 && fill.sea(1, 10) == 0 && fill.sea(2, 10) != 0));
+    const lm::DeltaFill filled =
+        pour(sea, {{sea.index(3, 10), 60.0}}, fill, test_delta, nullptr, true);
+    // The height of the source is that of the shoreline, so the fan stands above 0.05 m at the
+    // edge cell, 300 m from it.
+    REQUIRE(sea.ground()(3, 10) - 0.001 * 300.0 > 0.05);
+    CHECK(sea.sediment(1, 10) > 0.0);
+    CHECK(filled.export_m3 == 0.0);
+    CHECK(std::abs(sea.sediment_m() - 60.0) <= 1e-12);
+}
+
+TEST_CASE("a fan that crosses a spit takes no sea at the map's edge from it", "[sim][delta]") {
+    // Deep sea along the west edge, a low spit beside it, and the source right behind that.
+    // From the spit's cells the edge would count as dry land of their height.
+    Sea sea(41, 100.0, 1.0, no_land);
+    for (int j = 0; j < 41; ++j) {
+        sea.bedrock(0, j) = -20.0;
+        sea.bedrock(1, j) = 0.05;
+    }
+    const lm::DepressionFill fill = lm::fill_depressions(sea.ground(), all_outlet);
+    REQUIRE((fill.sea(0, 20) != 0 && fill.sea(1, 20) == 0 && fill.lake_depth(1, 20) == 0.0));
+    const lm::DeltaFill filled =
+        pour(sea, {{sea.index(2, 20), 60.0}}, fill, test_delta, nullptr, true);
+    CHECK(sea.sediment(1, 20) > 0.0);
+    CHECK(filled.export_m3 == 0.0);
+    CHECK(std::abs(sea.sediment_m() - 60.0) <= 1e-12);
+}
+
+TEST_CASE("a full bay ends at its flat top, low land beside it or not", "[sim][delta]") {
+    // The sea is one row of cells from the map's west edge to the source, 400 m from it, so
+    // the fan ends with its shoreline there: R = 400 m, and P = 0.4 m at the source.
+    constexpr int j0 = 10;
+    constexpr double dx = 100.0;
+    for (const bool sea_rises : {false, true}) {
+        CAPTURE(sea_rises);
+        Sea sea(21, dx, 10.0, [](int i, int j) { return !(j == j0 && i <= 4); });
+        // A crooked path inland. The third cell enters at R = 300 + 0.1 / 0.001 = 400 m, as the
+        // last sea cell reaches the topset, and the fourth, only behind it, at once.
+        sea.bedrock(5, 10) = 0.01;
+        sea.bedrock(6, 11) = 0.02;
+        sea.bedrock(7, 10) = 0.1;
+        sea.bedrock(7, 9) = 0.03;
+        for (int k = 1; k <= 9; ++k) {  // its way down to the map's edge, or it were a lake
+            sea.bedrock(7 + k, 9 - k) = 0.03 - 0.001 * k;
+        }
+        sea.bedrock(5, 9) = 0.31;  // would enter at 451 m
+        const Field2D<double> before = sea.ground();
+        const lm::DepressionFill fill = lm::fill_depressions(before, all_outlet);
+        for (const double z : fill.lake_depth.values()) {
+            REQUIRE(z == 0.0);
+        }
+        const lm::DeltaFill filled =
+            pour(sea, {{sea.index(4, j0), 1000.0}}, fill, test_delta, nullptr, sea_rises);
+        CHECK(filled.shut_in == 1);
+        CHECK(std::abs(filled.placed_m3 + filled.export_m3 - 1e7) <= 1e-5);
+        CHECK(std::abs(filled.placed_m3 - sea.sediment_m() * dx * dx) <= 1e-5);
+        const auto top = [&](int i, int j) {
+            return 0.001 * (400.0 - dx * std::hypot(i - 4, j - j0));
+        };
+        const Field2D<double> after = sea.ground();
+        for (int i = 1; i <= 4; ++i) {
+            CHECK(std::abs(after(i, j0) - top(i, j0)) <= 1e-12);
+        }
+        for (const auto& [i, j] : {std::pair{5, 10}, {6, 11}, {7, 9}}) {
+            CAPTURE(i, j);
+            CHECK(std::abs(after(i, j) - (sea_rises ? top(i, j) : before(i, j))) <= 1e-12);
+        }
+        CHECK(std::abs(after(7, 10) - 0.1) <= 1e-12);
+        CHECK(after(5, 9) == before(5, 9));
+        CHECK(after(5, 11) == before(5, 11));
+        CHECK(after(8, 8) == before(8, 8));  // 447 m away
+    }
+}
+
 TEST_CASE("a small volume goes into the mouth cell, and none where V is not above 0",
           "[sim][delta]") {
     Sea sea(21, 100.0, 10.0, no_land);
@@ -539,7 +690,7 @@ TEST_CASE("the mouth cells are the sea cells beside land, without the outlet cel
           "[sim][delta]") {
     Sea sea(8, 100.0, 5.0, [](int i, int) { return i >= 4; });
     const lm::DepressionFill fill = lm::fill_depressions(sea.ground(), all_outlet);
-    const lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet);
+    const lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet, false);
     std::vector<std::uint32_t> expected;
     for (int j = 1; j < 7; ++j) {
         expected.push_back(sea.index(3, j));
@@ -746,4 +897,13 @@ TEST_CASE("advance refuses delta settings out of range before anything changes",
                         std::invalid_argument);
         CHECK(!lm::world_difference(world, start).has_value());
     }
+}
+
+TEST_CASE("a map without sea keeps no room for fans, also while the sea rises", "[sim][delta]") {
+    const Sea dry(21, 100.0, 1.0, [](int, int) { return true; });
+    const lm::DepressionFill fill = lm::fill_depressions(dry.ground(), all_outlet);
+    const lm::RiverMouths mouths = lm::find_river_mouths(fill, all_outlet, true);
+    REQUIRE(mouths.cells.empty());
+    CHECK(mouths.space.queued.capacity() == 0);
+    CHECK(mouths.space.events.capacity() == 0);
 }

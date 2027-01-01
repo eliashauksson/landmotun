@@ -1449,3 +1449,13 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Claude wrote the documents; no text for readers changed.
   - Fixes needed after merge (filled in later):
   - Not checked: the README's pictures `flying`, `new-map` and `worlds`; the window checks on the laptop after Codex's fixes (they pass in the cloud).
+- S65a (deltas fill the valley behind them while the sea rises; built and tested in the cloud, looked at and reviewed by Codex on the laptop): approved 2026-12-31, merged 2027-01-01. 1047 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `615f2e4` in the cloud; what follows it changes documents only. No config key or snapshot format changed. Worlds with a moving sea come out otherwise, those with a fixed sea bit for bit the same.
+  - **Built:** in a step in which the sea rises, a delta's fan goes on over dry land that lies below its surface (THE BACKFILL, `sim/fan.hpp`), with its second definition in `step_fills.py`.
+  - **Found:** S65's cause was wrong. Not rivers that fill their beds, but deltas that stopped at the new shoreline and dammed the valley behind them.
+  - **Decided** (user): `PLAN.md`, decision log, 2027-01-01.
+  - **By eye** (user, 2027-01-01, in the build of `step/speed3`, which holds S65a): "definitely less blue pixels but there are still some", acceptable at this step; the coast "looks also alright".
+  - **Figures:** ponds drawn on the default map at 482, 484, 486, 488 and 490 kyr: 126, 346, 204, 155 and 61 before, 42, 66, 19, 13 and 12 after. M4f's check is met on seeds 1 to 3. A step with a rising sea is 5.7 % slower at 4096², a little over the 5 % asked; other steps are not slower. Told to the user before the merge.
+  - **Reviews:** `/code-review medium`, two faults in the program, both fixed (rounding in summed times, a fan that crossed a spit). The `reviewer`, no fault in the program: old figures and comments, and the limit on time. Codex, five small findings: a wider margin for summed times and no room for fans that can't be, two tests sharpened, one left as no test can do better. The `reviewer` read those fixes too and found nothing.
+  - **Written:** Claude changed one sentence of the README; Codex wrote nothing.
+  - Fixes needed after merge (filled in later):
+  - Not checked: the full tests on the laptop; the time at 4096² after Codex's fixes; the seed 6 hollow's many ponds stay (`docs/known-limits.md`).
