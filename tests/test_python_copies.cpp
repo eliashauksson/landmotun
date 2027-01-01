@@ -57,6 +57,7 @@ TEST_CASE("the Python checks' constants are the C++ ones") {
     CHECK(python_constant(erosion, "DEPOSITION_TOLERANCE") == lm::deposition_tolerance);
     CHECK(python_constant(erosion, "DEPOSITION_FLOOR_SPACINGS") == lm::deposition_floor_spacings);
     CHECK(python_constant(erosion, "MAX_DEPOSITION_PASSES") == lm::max_deposition_passes);
+    CHECK(python_constant(erosion, "SWING_LIMIT") == lm::swing_limit);
     CHECK(python_constant(erosion, "FULL_COVER_M") == lm::full_cover_m);
     CHECK(python_constant(erosion, "MAX_LAYER_BINS") == lm::max_layer_bins);
     CHECK(python_constant(erosion, "MIN_GRAVEL_SCALE_M") == lm::min_gravel_scale_m);
