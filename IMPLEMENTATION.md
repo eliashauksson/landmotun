@@ -31,9 +31,9 @@ Step 0 starts only when you say so.
 
 ## How every session runs
 
-`CLAUDE.md` says which way a piece of work goes. The skill `step` in `.claude/skills/` takes a step from plan to merge ("do S48") and has the buffer step that ends a milestone. Where the drafts and records below say "plan session" and "execute session", read planning and building: from S45 to S47c a step had two sessions, planned on Fable and built on Opus.
+`CLAUDE.md` says which way a piece of work goes. The skill `step` in `.claude/skills/` takes a step from plan to merge ("do S48") and has the speed step and the buffer step that end a milestone. Where the drafts and records below say "plan session" and "execute session", read planning and building: from S45 to S47c a step had two sessions, planned on Fable and built on Opus.
 
-**Each milestone ends** with a git tag (`m0`, `m1`, `m1b`, `m2`) and a short review with Claude.
+**Each milestone ends** with a speed step, an in-depth performance optimization (since 2027-01-01), then a buffer step, a git tag (`m0`, `m1`, `m1b`, `m2`) and a short review with Claude.
 
 ## Project layout
 
