@@ -29,6 +29,7 @@ struct Job {
 
 class Pool {
 public:
+    Pool() { jobs_.reserve(256); }  // far more than calls inside calls make
     ~Pool() { stop(); }
 
     void resize(unsigned count) {
@@ -136,8 +137,8 @@ Pool& pool() {
 
 }  // namespace
 
-void parallel_for(std::size_t count, std::size_t grain,
-                  const std::function<void(std::size_t, std::size_t)>& body) {
+void detail::run_ranges(std::size_t count, std::size_t grain,
+                        const std::function<void(std::size_t, std::size_t)>& body) {
     if (grain == 0) {
         throw std::invalid_argument("parallel_for: the grain must be above 0");
     }

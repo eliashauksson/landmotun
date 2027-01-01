@@ -63,7 +63,7 @@ struct DepressionFill {
 };
 
 // Fills the depressions of the ground surface z (metres), with the sea at level_m, by
-// the flood of sim/neighbours.hpp (after Barnes, Lehman & Mulla 2014). Heights are
+// THE FILL IN TILES of sim/floods.hpp (after Barnes 2016). Heights are
 // compared and copied exactly, with no epsilon, so lakes are flat; a routing surface that
 // drains them is a separate step. At least one edge of boundary should be an
 // outlet: with none, there is no base level and this throws. Also throws
@@ -89,12 +89,10 @@ void add_lake_depth_field(Snapshot& snapshot, const DepressionFill& fill);
 
 namespace detail {
 
-// fill_depressions in its two halves, so that route_flow's flood can run beside
-// the second (sim/flow.hpp). The first checks the input and sets sea, base_level and
-// sea_level_m; the second sets filled and lake_depth, and reads the other three.
+// The first half of fill_depressions: checks the input and sets sea, base_level and
+// sea_level_m, with filled and lake_depth at 0.
 DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& boundary,
                                double level_m);
-void flood_filled(const Field2D<double>& z, DepressionFill& fill);
 
 }  // namespace detail
 

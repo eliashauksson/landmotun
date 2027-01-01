@@ -43,6 +43,12 @@ public:
         sum_ = next;
     }
 
+    // Another sum, with what rounding took off it: as good as its terms one by one.
+    void add(const CompensatedSum& other) {
+        add(other.sum_);
+        correction_ += other.correction_;
+    }
+
     double value() const { return sum_ + correction_; }
 
 private:

@@ -42,6 +42,9 @@
 // cell raised. The d that is added is also the d that is counted, so rounding part, a need
 // or the mud costs nothing.
 
+#include <cstdint>
+#include <vector>
+
 #include "core/field2d.hpp"
 #include "sim/depressions.hpp"
 #include "sim/uplift.hpp"
@@ -59,8 +62,10 @@ struct MarshFill {
 // MARSHES on the ground as the deltas left it. rise and fill are the step's, mud_m is
 // DeltaFill::bypass_m. Throws std::invalid_argument, and changes nothing, if fill, bedrock
 // and sediment are on different grids, and for a mud_m that is not finite or below 0. A
-// CellRise doesn't know its grid, so that rise is on the same one is not checked.
+// CellRise doesn't know its grid, so that rise is on the same one is not checked. low is
+// working space; with room for every cell, nothing is allocated.
 MarshFill fill_marshes(const CellRise& rise, const DepressionFill& fill, double mud_m,
-                       const Field2D<double>& bedrock, Field2D<double>& sediment);
+                       const Field2D<double>& bedrock, Field2D<double>& sediment,
+                       std::vector<std::uint32_t>& low);
 
 }  // namespace lm

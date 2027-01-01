@@ -55,7 +55,8 @@ Raised raise(const Ground& ground, double level_m, double mud_m) {
         lm::fill_depressions(ground.surface(), all_outlet, level_m);
     const lm::CellRise rise(1.0, ground.factor, fill);
     Raised raised{ground.sediment, {}};
-    raised.marshes = lm::fill_marshes(rise, fill, mud_m, ground.bedrock, raised.sediment);
+    std::vector<std::uint32_t> low;
+    raised.marshes = lm::fill_marshes(rise, fill, mud_m, ground.bedrock, raised.sediment, low);
     return raised;
 }
 
@@ -396,26 +397,27 @@ TEST_CASE("marshes refuse bad mud and fields on different grids", "[sim][marsh]"
     const lm::DepressionFill fill = lm::fill_depressions(start.surface(), all_outlet);
     const lm::CellRise rise(1.0, start.factor, fill);
     Field2D<double> sediment = start.sediment;
+    std::vector<std::uint32_t> low;
     for (const double mud_m : {-1.0, std::numeric_limits<double>::quiet_NaN(),
                                std::numeric_limits<double>::infinity()}) {
         CAPTURE(mud_m);
-        CHECK_THROWS_AS(lm::fill_marshes(rise, fill, mud_m, start.bedrock, sediment),
+        CHECK_THROWS_AS(lm::fill_marshes(rise, fill, mud_m, start.bedrock, sediment, low),
                         std::invalid_argument);
     }
     // As many cells as before, of another size: nothing but the check can stop these.
     const lm::DepressionFill coarser_fill =
         lm::fill_depressions(on_coarser_cells(start.surface()), all_outlet);
-    CHECK_THROWS_AS(lm::fill_marshes(rise, coarser_fill, 8.0, start.bedrock, sediment),
+    CHECK_THROWS_AS(lm::fill_marshes(rise, coarser_fill, 8.0, start.bedrock, sediment, low),
                     std::invalid_argument);
     CHECK_THROWS_AS(
-        lm::fill_marshes(rise, fill, 8.0, on_coarser_cells(start.bedrock), sediment),
+        lm::fill_marshes(rise, fill, 8.0, on_coarser_cells(start.bedrock), sediment, low),
         std::invalid_argument);
     CHECK(std::ranges::equal(sediment.values(), start.sediment.values()));
     Field2D<double> coarser = on_coarser_cells(start.sediment);
-    CHECK_THROWS_AS(lm::fill_marshes(rise, fill, 8.0, start.bedrock, coarser),
+    CHECK_THROWS_AS(lm::fill_marshes(rise, fill, 8.0, start.bedrock, coarser, low),
                     std::invalid_argument);
     CHECK(std::ranges::equal(coarser.values(), start.sediment.values()));
-    CHECK_NOTHROW(lm::fill_marshes(rise, fill, 8.0, start.bedrock, sediment));
+    CHECK_NOTHROW(lm::fill_marshes(rise, fill, 8.0, start.bedrock, sediment, low));
 }
 
 TEST_CASE("the ledger closes in every step with marshes, which take no more than the mud",

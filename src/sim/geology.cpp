@@ -7,6 +7,7 @@
 
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/noise.hpp"
 
 namespace lm {
@@ -87,9 +88,10 @@ void check_geology(const Geology& geology, const Field2D<double>& grid) {
     }
     check_layers(geology.layer_thickness_m, geology.hard_fraction, geology.hard_k_factor);
     require(same_grid(geology.offset_m, grid), "geology: its offsets are on a different grid");
-    for (const double offset : geology.offset_m.values()) {
-        require(std::isfinite(offset), "geology: an offset is not finite");
-    }
+    const auto offsets = geology.offset_m.values();
+    detail::each_cell(offsets.size(), [&](std::size_t k) {
+        require(std::isfinite(offsets[k]), "geology: an offset is not finite");
+    });
 }
 
 std::int64_t rock_layer(const Geology& geology, double zr) {

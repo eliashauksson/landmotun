@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "core/units.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/diffusion.hpp"
 #include "sim/geology.hpp"
 
@@ -141,20 +142,19 @@ StepAmounts check_step_amounts(const World& world, const Processes& processes, d
 }
 
 void check_sediment(const Field2D<double>& sediment) {
-    for (const double thickness : sediment.values()) {
-        if (!(std::isfinite(thickness) && thickness >= 0.0)) {
+    const auto thickness = sediment.values();
+    each_cell(thickness.size(), [&](std::size_t k) {
+        if (!(std::isfinite(thickness[k]) && thickness[k] >= 0.0)) {
             throw std::invalid_argument("advance: sediment must be finite and at least 0");
         }
-    }
+    });
 }
 
 double largest_height_after_uplift(const World& world, double rise_m) {
     const auto bedrock = world.bedrock.values();
     const auto sediment = world.sediment.values();
-    double largest_m = 0.0;
-    for (std::size_t k = 0; k < bedrock.size(); ++k) {
-        largest_m = std::max(largest_m, std::abs(bedrock[k] + sediment[k]));
-    }
+    const double largest_m = largest_of(
+        bedrock.size(), [&](std::size_t k) { return std::abs(bedrock[k] + sediment[k]); });
     return largest_m + rise_m;
 }
 
@@ -162,10 +162,8 @@ double largest_height_after_uplift(const World& world, double rise_m) {
 // one, so if the biggest F is safe, so is every cell.
 void check_erosion_overflow(const Field2D<double>& area_m2, const ErosionConfig& erosion,
                             double k_dt, double largest_height_m) {
-    double largest_area_m2 = 0.0;
-    for (const double area : area_m2.values()) {
-        largest_area_m2 = std::max(largest_area_m2, area);
-    }
+    const auto areas = area_m2.values();
+    const double largest_area_m2 = largest_of(areas.size(), [&](std::size_t k) { return areas[k]; });
     const double largest_f =
         erosion.n == 1.0
             ? (k_dt * std::pow(largest_area_m2, erosion.m)) / area_m2.dx()

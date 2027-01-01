@@ -1459,3 +1459,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Claude changed one sentence of the README; Codex wrote nothing.
   - Fixes needed after merge (filled in later):
   - Not checked: the full tests on the laptop; the time at 4096² after Codex's fixes; the seed 6 hollow's many ponds stay (`docs/known-limits.md`).
+- Speed step 3a (faster steps with the same land; built and tested in the cloud, timed, looked at and reviewed by Codex on the laptop): approved 2027-01-01, merged 2027-01-01. 1057 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `884543f` in the cloud; what follows it changes documents only. No config key or snapshot format changed, and every world comes out bit for bit the same.
+  - **Built:** the fill in tiles and the routing in pools (`sim/floods.*`), loops, block sums and lists over cells on all threads (`sim/cell_loops.hpp`), packed passes in the rivers' erosion, and the other loops over cells of a step in parallel. `speed_compare.py bits` has `--other-sums`.
+  - **Decided** (user): speed step 3 in four parts, 3a to 3d, before S47a (`PLAN.md`, decision log, 2027-01-01).
+  - **By eye** (user, 2027-01-01): "not sure if its faster. It plays ~160years a second". That is about 6.2 s a step, as the app finds the water again for each picture (part 3c).
+  - **Figures:** a step at 4096² on the laptop takes 4.2 s from 60 kyr (6.5 before) and 4.7 from 160 kyr (7.4), 64 % in both, so the target of half is missed. Peak memory is 7 % more. In the cloud 57 % at 4096² and 61 % at 2048². A power profile very likely held the laptop's clock at half, for both programs.
+  - **Reviews:** the `reviewer`, 4 findings, and Codex, 8, none that changes the land of an ordinary map. Fixed: an allocation in every parallel loop, a storage sum that rounded, cells listed several times on plateaus, four rare cases, a missing test and old texts. Left: which of 0.0 and -0.0 a cell gets where they meet. One fix was wrong at first, for cells of exactly the same height; the tests caught it. The fixes were tested, not reviewed again.
+  - **Written:** Codex wrote the README's passages.
+  - Fixes needed after merge (filled in later):
+  - Not checked: the laptop's times with the last fixes (in the cloud the program is no slower for them); the app's window after them.

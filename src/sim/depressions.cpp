@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "sim/cell_loops.hpp"
+#include "sim/floods.hpp"
 #include "sim/neighbours.hpp"
 
 namespace lm {
@@ -77,11 +79,12 @@ DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& b
     if (boundary == BoundaryConfig{}) {
         throw std::invalid_argument("fill_depressions: no edge is an outlet");
     }
-    for (const double v : z.values()) {
-        if (!std::isfinite(v)) {
+    const auto height = z.values();
+    each_cell(height.size(), [&](std::size_t k) {
+        if (!std::isfinite(height[k])) {
             throw std::invalid_argument("fill_depressions: a height is not finite");
         }
-    }
+    });
 
     const auto field = [&z](auto fill) {
         return Field2D<decltype(fill)>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y(), fill);
@@ -96,28 +99,20 @@ DepressionFill mark_base_level(const Field2D<double>& z, const BoundaryConfig& b
     return result;
 }
 
-void flood_filled(const Field2D<double>& z, DepressionFill& result) {
-    const auto height = z.values();
-    const auto filled = result.filled.values();
-    const auto sea = result.sea.values();
-    const auto count = static_cast<std::uint32_t>(z.size());
-
-    // A neighbour no higher than the level is flooded to it.
-    detail::flood(z.nx(), z.ny(), height, sea, result.base_level.values(),
-                  result.sea_level_m, filled, [](double level) { return level; });
-
-    const auto depth = result.lake_depth.values();
-    for (std::uint32_t k = 0; k < count; ++k) {
-        depth[k] = sea[k] != 0 ? 0.0 : filled[k] - height[k];
-    }
-}
-
 }  // namespace detail
 
 DepressionFill fill_depressions(const Field2D<double>& z, const BoundaryConfig& boundary,
                                 double level_m) {
     DepressionFill result = detail::mark_base_level(z, boundary, level_m);
-    detail::flood_filled(z, result);
+    const auto height = z.values();
+    const auto sea = result.sea.values();
+    const auto filled = result.filled.values();
+    detail::fill_in_tiles(z.nx(), z.ny(), height, sea, result.base_level.values(), level_m,
+                          filled);
+    const auto depth = result.lake_depth.values();
+    detail::each_cell(z.size(), [&](std::size_t k) {
+        depth[k] = sea[k] != 0 ? 0.0 : filled[k] - height[k];
+    });
     return result;
 }
 

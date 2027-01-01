@@ -139,7 +139,17 @@ struct CoveredHeight {
     bool converged = false;
 };
 
-// THE GRAVEL COVER of one cell with h_dep > b, from start_m = h[c] - b.
-CoveredHeight solve_covered(const CoveredCell& cell, double start_m);
+// What the solve needs of a cell that no pass changes, so that it is found only once:
+struct CoveredBed {
+    double open;   // exp(-s / H*)
+    double ratio;  // r at the top of the rock
+};
+CoveredBed bed_of(const CoveredCell& cell);
+
+// THE GRAVEL COVER of one cell with h_dep > b, from start_m = h[c] - b. bed is bed_of(cell).
+CoveredHeight solve_covered(const CoveredCell& cell, const CoveredBed& bed, double start_m);
+inline CoveredHeight solve_covered(const CoveredCell& cell, double start_m) {
+    return solve_covered(cell, bed_of(cell), start_m);
+}
 
 }  // namespace lm

@@ -12,7 +12,9 @@
 //     chunks set the same marks, through atomics; the marks at the end are the same in
 //     any order.
 //   - No sum is built up across chunks: a floating-point sum depends on its
-//     order. Add up in one thread, in the serial order.
+//     order. What moves rock or water is added up in one thread, in the serial order.
+//     What is only reported may be added up in blocks of cells, whose sums are then
+//     added up in order (SUMS IN BLOCKS, sim/cell_loops.hpp).
 // Test "threads do not change results" (tests/test_parallel.cpp) holds the
 // users in lm_sim to this, "threads do not change the preview"
 // (tests/test_map_preview.cpp) and "threads do not change a world's picture"
@@ -32,12 +34,21 @@ namespace lm {
 // large enough that taking a range costs nothing beside running it.
 inline constexpr std::size_t cells_per_task = 16384;
 
+namespace detail {
+void run_ranges(std::size_t count, std::size_t grain,
+                const std::function<void(std::size_t begin, std::size_t end)>& body);
+}  // namespace detail
+
 // Calls body(begin, end) for the ranges [0, grain), [grain, 2 * grain), ...
 // that make up [0, count), on any threads and in any order, and returns when
 // all have ended. If any throw, rethrows the exception of the range with the
 // lowest begin; the other ranges are still run. grain must be above 0.
-void parallel_for(std::size_t count, std::size_t grain,
-                  const std::function<void(std::size_t begin, std::size_t end)>& body);
+// Allocates nothing itself, so a step may call it after it has begun to change the world.
+template <class Body>
+void parallel_for(std::size_t count, std::size_t grain, const Body& body) {
+    // By reference: a std::function makes room for a copy of any but the smallest body.
+    detail::run_ranges(count, grain, std::cref(body));
+}
 
 // Runs both, possibly at the same time, and returns when both have ended. If
 // both throw, rethrows first's exception.

@@ -10,6 +10,7 @@
 
 #include "core/sea_level.hpp"
 #include "core/units.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/channels.hpp"
 #include "sim/deltas.hpp"
 #include "sim/depressions.hpp"
@@ -58,9 +59,11 @@ struct PreparedStep {
     std::optional<FloorLaw> floor_law;  // only in a step with VALLEY FLOORS (sim/floors.hpp)
     FloorCells floors;  // of that step; the covered ones are river cells in river_cells too
     std::vector<double> rock_cut;  // m; only in A STEP WITH COVER (sim/erosion.hpp)
+    std::optional<CreepEdge> creep_edge;  // only in rivers_first
     std::optional<PassingSpace> passing;  // only for PASSING DOWN
     LakeGroups lakes;              // empty unless ground can move, or no lake
     RiverMouths mouths;            // empty unless ground can move
+    std::vector<std::uint32_t> low_ground;  // the marshes' working space
     LandslideSpace slides;         // empty unless landslides run
 
     const DepressionFill& fill() const { return own_fill ? *own_fill : handed->fill; }
@@ -129,6 +132,7 @@ PreparedStep prepare_step(const World& world, const BoundaryConfig& boundary,
     if (moves) {
         step.surface = world.elevation();
         step.space.resize(world.bedrock.size());
+        step.low_ground.reserve(world.bedrock.size());
     }
     if (step.amounts.slides) {
         step.slides = LandslideSpace(world.bedrock.size());
@@ -187,9 +191,9 @@ void solve_erosion(PreparedStep& step, const World& world, std::span<const doubl
     const double rise_m = step.amounts.rise_m;
     if (rise_m != 0.0) {
         const auto h_up = step.after_uplift.values();
-        for (std::size_t k = 0; k < h_up.size(); ++k) {
+        detail::each_cell(h_up.size(), [&](std::size_t k) {
             h_up[k] += rise(k);  // 0 on a cell that does not rise
-        }
+        });
     }
     const bool covered = step.floors.covered > 0;
     FloorDrainage owners;  // only here, as the passes are short of memory
@@ -242,28 +246,22 @@ void apply_uplift(Field2D<double>& bedrock, Geology& geology, const CellRise& ri
     const auto offsets = geology.offset_m.values();  // empty on uniform rock
     // The intended input and output: the rises above and below 0, summed apart from the
     // heights they move.
-    CompensatedSum rising_m;
-    CompensatedSum sinking_m;
-    CompensatedSum rounding_m;
-    for (std::size_t k = 0; k < heights.size(); ++k) {
-        const double r = rise(k);
-        if (r != 0.0) {
-            heights[k] += r;
-            if (!offsets.empty()) {
-                offsets[k] -= r;
+    const auto [rising_m, sinking_m, rounding_m] =
+        detail::sum_cells<3>(heights.size(), [&](std::size_t k, auto& sum) {
+            const double r = rise(k);
+            if (r != 0.0) {
+                heights[k] += r;
+                if (!offsets.empty()) {
+                    offsets[k] -= r;
+                }
+                sum[r > 0.0 ? 0 : 1].add(std::abs(r));
+                sum[2].add(half_spacing(heights[k]));
             }
-            if (r > 0.0) {
-                rising_m.add(r);
-            } else {
-                sinking_m.add(-r);
-            }
-            rounding_m.add(half_spacing(heights[k]));
-        }
-    }
+        });
     const double dx2 = bedrock.dx() * bedrock.dx();
-    report.uplift_m3 = rising_m.value() * dx2;
-    report.sinking_m3 = sinking_m.value() * dx2;
-    report.rounding_m3 += rounding_m.value() * dx2;
+    report.uplift_m3 = rising_m * dx2;
+    report.sinking_m3 = sinking_m * dx2;
+    report.rounding_m3 += rounding_m * dx2;
 }
 
 // The erosion's new heights into the layers, which uplift has already raised.
@@ -273,22 +271,21 @@ void layer_erosion(World& world, const PreparedStep& step, StepReport& report) {
     const auto h_up = step.after_uplift.values();
     const auto h = step.surface.values();
     const double rise_m = step.amounts.rise_m;
-    double rounding_m = 0.0;  // a bound, so a plain sum is enough
-    for (std::size_t k = 0; k < h.size(); ++k) {
+    const auto [rounding_m] = detail::sum_cells<1>(h.size(), [&](std::size_t k, auto& sum) {
         const double rock_cut_m = step.rock_cut.empty() ? 0.0 : step.rock_cut[k];
         if (h[k] == h_up[k] && !(rock_cut_m > 0.0)) {
-            continue;
+            return;
         }
         const double error = sediment[k] == 0.0
                                  ? 0.0
                                  : half_spacing(h_up[k]) +
                                        half_spacing(std::abs(h_up[k]) + rise_m) +
                                        half_spacing(bedrock[k]);
-        rounding_m +=
+        sum[0].add(
             rock_cut_m > 0.0
                 ? detail::cut_into_layers(bedrock[k], sediment[k], h[k], rock_cut_m, error)
-                : detail::split_into_layers(bedrock[k], sediment[k], h_up[k], h[k], error);
-    }
+                : detail::split_into_layers(bedrock[k], sediment[k], h_up[k], h[k], error));
+    });
     const double dx = world.bedrock.dx();
     report.rounding_m3 += rounding_m * (dx * dx);
 }
@@ -307,22 +304,19 @@ void apply_diffusion(World& world, PreparedStep& step, HandOver* hand_over, Step
     const auto bedrock = world.bedrock.values();
     const auto sediment = world.sediment.values();
     const auto h = step.surface.values();
-    for (std::size_t k = 0; k < h.size(); ++k) {
-        h[k] = bedrock[k] + sediment[k];
-    }
+    detail::each_cell(h.size(), [&](std::size_t k) { h[k] = bedrock[k] + sediment[k]; });
     const DiffusionReport diffused =
         diffuse_hillslope(step.surface, step.fill(), step.amounts.d_dt_m2, step.space, &step.lakes,
-                          &step.mouths, hand_over);
-    double rounding_m = 0.0;
-    for (std::size_t k = 0; k < h.size(); ++k) {
+                          &step.mouths, hand_over,
+                          step.creep_edge ? &*step.creep_edge : nullptr);
+    const auto [rounding_m] = detail::sum_cells<1>(h.size(), [&](std::size_t k, auto& sum) {
         const double before = bedrock[k] + sediment[k];
-        if (h[k] == before) {
-            continue;
+        if (h[k] != before) {
+            sum[0].add(half_spacing(h[k] - before) +
+                       detail::split_into_layers(bedrock[k], sediment[k], before, h[k],
+                                                 half_spacing(before)));
         }
-        rounding_m += half_spacing(h[k] - before) +
-                      detail::split_into_layers(bedrock[k], sediment[k], before, h[k],
-                                                half_spacing(before));
-    }
+    });
     const double dx = world.bedrock.dx();
     report.diffusion_in_m3 = diffused.in_m3;
     report.diffusion_out_m3 = diffused.out_m3;
@@ -387,10 +381,11 @@ double apply_deltas(World& world, PreparedStep& step, const BoundaryConfig& boun
 }
 
 // The mud that the deltas let go, onto low ground that sank (sim/marshes.hpp).
-void apply_marshes(World& world, const PreparedStep& step, const CellRise& rise, double mud_m,
+void apply_marshes(World& world, PreparedStep& step, const CellRise& rise, double mud_m,
                    StepReport& report) {
     const MarshFill filled =
-        fill_marshes(rise, step.fill(), mud_m, world.bedrock, world.sediment);
+        fill_marshes(rise, step.fill(), mud_m, world.bedrock, world.sediment,
+                     step.low_ground);
     report.marsh_m3 = filled.placed_m3;
     report.rounding_m3 += filled.rounding_m3;
 }
@@ -435,6 +430,10 @@ void rivers_first(World& world, PreparedStep& step, const CellRise& rise,
             // Here and not in prepare_step: the erosion has freed as much by now.
             step.passing.emplace(step.routing(), step.lakes);
         }
+    }
+    if (step.amounts.diffuses()) {
+        const ScopedTimer timer("diffusion", timings);
+        step.creep_edge.emplace(step.fill(), step.river_cells.river);
     }
     {
         const ScopedTimer timer("uplift", timings);

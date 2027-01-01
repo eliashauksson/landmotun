@@ -157,7 +157,7 @@
 //            heights above and below 0, so it can be small or negative, and a
 //            residual relative to it would mean little.
 //   inputs   the uplift as intended: for each step, dx2 times the compensated
-//            sum of every cell's RISE above 0, in increasing cell index. It is not
+//            sum of every cell's RISE above 0 (SUMS IN BLOCKS, sim/cell_loops.hpp). It is not
 //            worked out from the heights after the step, so a cell that did
 //            not move by its rise shows up in the residual. Also what diffusion moved from fixed
 //            cells into free ones (sim/diffusion.hpp).

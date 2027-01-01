@@ -1,5 +1,5 @@
 // The pool (core/parallel.hpp), and the two things that keep results bit for
-// bit with it: the floods (sim/neighbours.hpp) and the same results for any
+// bit with it: the floods (sim/floods.hpp) and the same results for any
 // number of threads.
 
 #include <algorithm>
@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/ledger.hpp"
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
 #include "core/sea_level.hpp"
@@ -29,8 +30,10 @@
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
 #include "sim/evolution.hpp"
+#include "sim/floods.hpp"
 #include "sim/flow.hpp"
 #include "sim/neighbours.hpp"
+#include "sim/river_stack.hpp"
 #include "sim/terrain.hpp"
 #include "sim/uplift.hpp"
 #include "sim/world.hpp"
@@ -106,16 +109,37 @@ std::string flood_difference(const lm::Field2D<double>& z, const lm::BoundaryCon
         }
         return "same";
     };
-    const std::string filled = compare(
-        "filled", fill.filled,
-        reference_flood(z, fill, [](double height, double level) { return std::max(height, level); }));
-    if (filled != "same") {
-        return filled;
+    const lm::Field2D<double> filled = reference_flood(
+        z, fill, [](double height, double level) { return std::max(height, level); });
+    const lm::Field2D<double> routed =
+        reference_flood(z, fill, [](double height, double level) {
+            return height > level ? height : level + lm::routing_epsilon_m;
+        });
+    std::string result = compare("filled", fill.filled, filled);
+    if (result == "same") {
+        result = compare("routing surface", lm::route_flow(z, fill).surface, routed);
     }
-    return compare("routing surface", lm::route_flow(z, fill).surface,
-                   reference_flood(z, fill, [](double height, double level) {
-                       return height > level ? height : level + lm::routing_epsilon_m;
-                   }));
+    // Nor does either surface depend on the tiles, or on how near `near` is at first.
+    lm::Field2D<double> found = z;
+    for (const int side : {1, 2, 7, 64}) {
+        if (result == "same") {
+            found.fill(-7.0);
+            lm::detail::fill_in_tiles(z.nx(), z.ny(), z.values(), fill.sea.values(),
+                                      fill.base_level.values(), lm::sea_level_m, found.values(),
+                                      side);
+            result = compare(("filled in tiles of " + std::to_string(side)).c_str(), found, filled);
+        }
+    }
+    for (const double near_m : {0.0, 2.5e-6, 1e3}) {
+        if (result == "same") {
+            found.fill(-7.0);
+            lm::detail::route_in_pools(z.nx(), z.ny(), z.values(), fill.base_level.values(),
+                                       filled.values(), found.values(), near_m);
+            result = compare(("routed with near at " + std::to_string(near_m)).c_str(), found,
+                             routed);
+        }
+    }
+    return result;
 }
 
 // Heights drawn cell by cell from lowest + step * (0 .. levels - 1).
@@ -421,7 +445,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         return made;
     };
     const Results one = results(1);
-    // The two floods side by side give what the two calls give.
+    // Made together, as a step makes them, and one by one.
     const lm::DepressionFill fill = lm::fill_depressions(one.bedrock, config.boundary);
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));
@@ -502,6 +526,27 @@ TEST_CASE("parallel: a step over pieces of the stack is the step over all of it"
     }
 }
 
+TEST_CASE("parallel: pools beside the same ground do not write into each other", "[flow][parallel]") {
+    // Many small pools, most of them beside another's rim. A cell of the rim that set the
+    // cells of both pools gave another surface only now and then, so often and with more
+    // threads than cores.
+    const Threads set(8);
+    const lm::Field2D<double> z = random_ground(400, 300, 21, 10.0, 0.01, 20000);
+    const lm::DepressionFill fill = lm::fill_depressions(z, all_outlet);
+    const lm::Field2D<double> expected =
+        reference_flood(z, fill, [](double height, double level) {
+            return height > level ? height : level + lm::routing_epsilon_m;
+        });
+    lm::Field2D<double> found = z;
+    int wrong = 0;
+    for (int run = 0; run < 100; ++run) {
+        lm::detail::route_in_pools(z.nx(), z.ny(), z.values(), fill.base_level.values(),
+                                   fill.filled.values(), found.values());
+        wrong += same(found, expected) ? 0 : 1;
+    }
+    CHECK(wrong == 0);
+}
+
 TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", "[parallel]") {
     const lm::Config config = large_terrain_config();
     const lm::Field2D<double> ground = lm::generate_world(config).elevation();
@@ -572,11 +617,14 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         }
         CHECK(rests > 0);
         CHECK(wrong_rivers == 0);
+        // The cells' own part is added up in blocks, each and all of them compensated, so
+        // it is that of any order but for the last digits.
+        lm::CompensatedSum of_cells_m;
         for (std::size_t c = 0; c < q.size(); ++c) {
             const double e = ground.values()[c] - eroded.surface.values()[c];
-            rounding_m += e != 0.0 ? lm::half_spacing(e) : 0.0;
+            of_cells_m.add(e != 0.0 ? lm::half_spacing(e) : 0.0);
         }
-        return std::pair(q, rounding_m * (ground.dx() * ground.dx()));
+        return std::pair(q, (rounding_m + of_cells_m.value()) * (ground.dx() * ground.dx()));
     };
     const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
     lm::FlowRouting whole = water.routing;
@@ -587,7 +635,8 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         const lm::ErosionReport& expected = first.report;
         const auto [walked_q, walked_rounding_m3] = one_walk(first);
         CHECK(first.q_in == walked_q);
-        CHECK(expected.rounding_m3 == walked_rounding_m3);
+        CHECK(std::abs(expected.rounding_m3 - walked_rounding_m3) <=
+              4.0 * lm::half_spacing(walked_rounding_m3));
         if (g > 0.0) {
             CHECK(expected.lowest_flux_m < 0.0);
         }
@@ -600,6 +649,67 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
             CHECK(report.delivered_m3 == expected.delivered_m3);
             CHECK(report.passes == expected.passes);
         }
+    }
+}
+
+TEST_CASE("parallel: a step with gravel is the same however the river trees are cut",
+          "[parallel][gravel]") {
+    const lm::Config config = large_terrain_config();
+    const lm::Field2D<double> ground = lm::generate_world(config).elevation();
+    std::vector<lm::Timing> timings;
+    const lm::GroundWater water = lm::ground_water(ground, config.boundary, 0.0, 1.0, timings);
+    const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
+    lm::FlowRouting whole = water.routing;
+    whole.stack_cuts.clear();
+    // Every dry cell is a river cell. The whole stack is then one run of trees that is split
+    // into tasks and a trunk, and with each tree on its own none is.
+    const std::vector<std::uint8_t> river(ground.size(), 1);
+    const lm::detail::RiverStack split(whole, river);
+    const lm::detail::RiverStack unsplit(every_tree, river);
+    REQUIRE(whole.pieces() == 1);
+    REQUIRE(split.parts() > 2);
+    REQUIRE(unsplit.parts() == every_tree.pieces());
+
+    std::vector<double> handed(ground.size());
+    lm::Field2D<double> sediment = ground;
+    lm::Xoshiro256ss rng(12);
+    for (std::size_t c = 0; c < handed.size(); ++c) {
+        handed[c] = water.fill.holds_level(c) ? 0.0 : 0.3 * rng.uniform01();
+        sediment.values()[c] = 3.0 * rng.uniform01();
+    }
+    struct Eroded {
+        lm::ErosionReport report;
+        std::vector<double> q_in;
+        std::vector<double> rock_cut;
+        lm::Field2D<double> surface;
+        lm::LakeGroups lakes;
+    };
+    const auto erode = [&](const lm::FlowRouting& routing) {
+        Eroded made{{}, {}, std::vector<double>(ground.size(), 0.0), ground,
+                    lm::find_lake_groups(ground, water.fill, routing,
+                                         lm::CellRise(0.0, {}, water.fill))};
+        made.report = lm::erode_and_deposit(
+            made.surface, ground, sediment, water.fill, routing, water.drainage.area_m2,
+            water.drainage.upstream_cells,
+            {.k_dt = 0.002, .m = 0.5, .n = 1.0, .g = 1.0, .rise_m = 1.0, .k_dt_sediment = 0.004,
+             .g_sediment = 2.0, .handed = handed, .gravel_scale_m = 1.0,
+             .rock_cut = made.rock_cut},
+            made.q_in, made.lakes, river);
+        return made;
+    };
+    const Eroded one = erode(every_tree);
+    REQUIRE(one.report.passes > 2);
+    REQUIRE(std::ranges::max(one.lakes.river) > 0.0);  // lakes take part
+    REQUIRE(std::ranges::max(one.rock_cut) > 0.0);
+    for (const auto* routing : std::initializer_list<const lm::FlowRouting*>{&whole, &water.routing}) {
+        const Eroded other = erode(*routing);
+        CHECK(other.report.passes == one.report.passes);
+        CHECK(other.report.delivered_m3 == one.report.delivered_m3);
+        CHECK(other.report.iterations == one.report.iterations);
+        CHECK(same(other.surface, one.surface));
+        CHECK((other.rock_cut == one.rock_cut));  // not printed: one value a cell
+        CHECK((other.q_in == one.q_in));
+        CHECK((other.lakes.river == one.lakes.river));
     }
 }
 

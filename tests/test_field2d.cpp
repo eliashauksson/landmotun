@@ -1,4 +1,6 @@
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
@@ -96,4 +98,42 @@ TEST_CASE("Field2D::fill overwrites every value", "[field2d]") {
     for (std::uint8_t v : f.values()) {
         CHECK(v == 4);
     }
+}
+
+// Above 2^18 cells a field is filled and copied in several blocks, on several threads.
+TEST_CASE("a large Field2D is filled and copied whole", "[field2d]") {
+    Field2D<double> f(700, 801, 30.0, 4.0, -8.0, 2.5);
+    CHECK(std::ranges::all_of(f.values(), [](double v) { return v == 2.5; }));
+    for (std::size_t k = 0; k < f.size(); ++k) {
+        f.values()[k] = static_cast<double>(k) + 0.5;
+    }
+    const Field2D<double> copy = f;
+    CHECK(copy.nx() == 700);
+    CHECK(copy.ny() == 801);
+    CHECK(copy.dx() == 30.0);
+    CHECK(copy.origin_x() == 4.0);
+    CHECK(copy.origin_y() == -8.0);
+    CHECK(std::ranges::equal(copy.values(), f.values()));
+
+    // Over a field of fewer cells, of more, and over itself.
+    Field2D<double> small(2, 3, 1.0, 9.0, 9.0, 9.0);
+    Field2D<double> large(900, 900, 1.0, 9.0, 9.0, 9.0);
+    for (Field2D<double>* to : {&small, &large}) {
+        *to = f;
+        CHECK(to->nx() == 700);
+        CHECK(to->ny() == 801);
+        CHECK(to->dx() == 30.0);
+        CHECK(to->origin_x() == 4.0);
+        CHECK(to->origin_y() == -8.0);
+        CHECK(std::ranges::equal(to->values(), f.values()));
+    }
+    const Field2D<double>& same = small;
+    small = same;
+    CHECK(std::ranges::equal(small.values(), copy.values()));
+
+    // With one of its own values, which the fill itself overwrites.
+    f.fill(f.values()[1]);
+    CHECK(std::ranges::all_of(f.values(), [](double v) { return v == 1.5; }));
+    CHECK(copy.values()[1] == 1.5);
+    CHECK(copy.values()[2] == 2.5);
 }

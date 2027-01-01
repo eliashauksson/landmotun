@@ -77,7 +77,7 @@ struct GroundWater {
 
 // fill_and_route and accumulate_drainage of ground (metres) with the sea at level_m, which
 // throw what those do. Appends the times of "fill", "routing", "order" and "drainage" to
-// timings; the first runs beside the next two.
+// timings.
 GroundWater ground_water(const Field2D<double>& ground, const BoundaryConfig& boundary,
                          double level_m, double rain_m_per_yr, std::vector<Timing>& timings);
 

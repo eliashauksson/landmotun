@@ -4,13 +4,16 @@
 #include <cmath>
 #include <cstddef>
 #include <stdexcept>
+#include <vector>
 
 #include "core/ledger.hpp"
+#include "sim/cell_loops.hpp"
 
 namespace lm {
 
 MarshFill fill_marshes(const CellRise& rise, const DepressionFill& fill, double mud_m,
-                       const Field2D<double>& bedrock, Field2D<double>& sediment) {
+                       const Field2D<double>& bedrock, Field2D<double>& sediment,
+                       std::vector<std::uint32_t>& low) {
     if (!(same_grid(sediment, bedrock) && same_grid(fill.base_level, bedrock))) {
         throw std::invalid_argument("fill_marshes: the layers are on different grids");
     }
@@ -31,12 +34,11 @@ MarshFill fill_marshes(const CellRise& rise, const DepressionFill& fill, double 
         return std::max(std::min(-rise(k), top - (rock[k] + loose[k])), 0.0);
     };
 
+    detail::find_cells(loose.size(), low, [&](std::size_t k) { return need(k) > 0.0; });
+    // One sum over all cells, since it says how much each of them gets.
     CompensatedSum needs_m;
-    for (std::size_t k = 0; k < loose.size(); ++k) {
-        const double need_m = need(k);
-        if (need_m > 0.0) {
-            needs_m.add(need_m);
-        }
+    for (const std::uint32_t k : low) {
+        needs_m.add(need(k));
     }
     if (!(needs_m.value() > 0.0)) {
         return {};
@@ -46,7 +48,7 @@ MarshFill fill_marshes(const CellRise& rise, const DepressionFill& fill, double 
     // A need is that of its cell alone, so it is still the one of the first walk.
     CompensatedSum placed_m;
     double rounding_m = 0.0;  // a bound, so a plain sum is enough
-    for (std::size_t k = 0; k < loose.size(); ++k) {
+    for (const std::uint32_t k : low) {
         const double d = part * need(k);
         if (d > 0.0) {
             loose[k] = loose[k] + d;

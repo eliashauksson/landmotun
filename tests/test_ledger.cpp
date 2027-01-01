@@ -24,6 +24,20 @@ TEST_CASE("CompensatedSum: many small terms after a large one", "[ledger]") {
     CHECK(sum.value() == 9007199254741992.0);
 }
 
+TEST_CASE("CompensatedSum: a sum of sums keeps what each of them had kept", "[ledger]") {
+    // 2^60 swallows what comes before it in its sum, and the other sum's 2^60 too.
+    lm::CompensatedSum first;
+    lm::CompensatedSum second;
+    for (const double x : {3.0, 1152921504606846976.0}) {
+        first.add(x);
+    }
+    for (const double x : {5.0, -1152921504606846976.0, 0.25}) {
+        second.add(x);
+    }
+    first.add(second);
+    CHECK(first.value() == 8.25);
+}
+
 TEST_CASE("Ledger: the residual is what is unaccounted for", "[ledger]") {
     lm::Ledger ledger;
     ledger.storage_start.add(100.0);

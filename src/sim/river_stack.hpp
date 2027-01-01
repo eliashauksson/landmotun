@@ -58,43 +58,31 @@ public:
     // different `part` may run at the same time.
     template <class Body>
     void downstream(Body body) const {
-        for_each_index(tasks_.size(), [&](std::size_t i) {
-            const Task& task = tasks_[i];
-            std::size_t next = task.trunk_end;  // the trunk cells before `next` are left
-            for (std::size_t at = task.end; at-- > task.begin;) {
-                if (next > task.trunk_begin && trunk_[next - 1] == at) {
-                    --next;
-                } else {
-                    body(i, at, cells_[at]);
-                }
-            }
-        });
-        for_each_index(trunks_.size(), [&](std::size_t i) {
-            for (std::size_t t = trunks_[i].end; t-- > trunks_[i].begin;) {
-                body(tasks_.size() + i, trunk_[t], cells_[trunk_[t]]);
-            }
-        });
+        const auto at_place = [&](std::size_t part, std::size_t at) { body(part, at, cells_[at]); };
+        for_each_index(tasks_.size(), [&](std::size_t i) { task_down(i, at_place); });
+        for_each_index(trunks_.size(), [&](std::size_t i) { trunk_down(i, at_place); });
     }
 
     // The same, each cell after its receiver.
     template <class Body>
     void upstream(Body body) const {
-        for_each_index(trunks_.size(), [&](std::size_t i) {
-            for (std::size_t t = trunks_[i].begin; t < trunks_[i].end; ++t) {
-                body(tasks_.size() + i, trunk_[t], cells_[trunk_[t]]);
-            }
-        });
+        const auto at_place = [&](std::size_t part, std::size_t at) { body(part, at, cells_[at]); };
+        for_each_index(trunks_.size(), [&](std::size_t i) { trunk_up(i, at_place); });
+        for_each_index(tasks_.size(), [&](std::size_t i) { task_up(i, at_place); });
+    }
+
+    // up(part, at) for every active cell as upstream does, and then down(part, at) as
+    // downstream does. But each task goes up and down again in one go, while its cells are
+    // in the cache: so down at a cell of a task may come before up at one of another task,
+    // and up must read nothing that down writes but the values of its own cell.
+    template <class Up, class Down>
+    void up_and_down(Up up, Down down) const {
+        for_each_index(trunks_.size(), [&](std::size_t i) { trunk_up(i, up); });
         for_each_index(tasks_.size(), [&](std::size_t i) {
-            const Task& task = tasks_[i];
-            std::size_t next = task.trunk_begin;
-            for (std::size_t at = task.begin; at < task.end; ++at) {
-                if (next < task.trunk_end && trunk_[next] == at) {
-                    ++next;
-                } else {
-                    body(i, at, cells_[at]);
-                }
-            }
+            task_up(i, up);
+            task_down(i, down);
         });
+        for_each_index(trunks_.size(), [&](std::size_t i) { trunk_down(i, down); });
     }
 
 private:
@@ -106,6 +94,43 @@ private:
                 f(i);
             }
         });
+    }
+
+    template <class Body>
+    void task_up(std::size_t i, const Body& body) const {
+        const Task& task = tasks_[i];
+        std::size_t next = task.trunk_begin;
+        for (std::size_t at = task.begin; at < task.end; ++at) {
+            if (next < task.trunk_end && trunk_[next] == at) {
+                ++next;
+            } else {
+                body(i, at);
+            }
+        }
+    }
+    template <class Body>
+    void task_down(std::size_t i, const Body& body) const {
+        const Task& task = tasks_[i];
+        std::size_t next = task.trunk_end;  // the trunk cells before `next` are left
+        for (std::size_t at = task.end; at-- > task.begin;) {
+            if (next > task.trunk_begin && trunk_[next - 1] == at) {
+                --next;
+            } else {
+                body(i, at);
+            }
+        }
+    }
+    template <class Body>
+    void trunk_up(std::size_t i, const Body& body) const {
+        for (std::size_t t = trunks_[i].begin; t < trunks_[i].end; ++t) {
+            body(tasks_.size() + i, trunk_[t]);
+        }
+    }
+    template <class Body>
+    void trunk_down(std::size_t i, const Body& body) const {
+        for (std::size_t t = trunks_[i].end; t-- > trunks_[i].begin;) {
+            body(tasks_.size() + i, trunk_[t]);
+        }
     }
 
     // The places [begin, end), without those of trunk_[trunk_begin .. trunk_end - 1].

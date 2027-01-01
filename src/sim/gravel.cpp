@@ -51,8 +51,8 @@ struct RockCut {
     double ratio = 1.0;
 };
 
-RockCut cut_rock(const CoveredCell& cell, double surface_ratio, double leak) {
-    RockCut cut{0.0, surface_ratio};
+RockCut cut_rock(const CoveredCell& cell, const CoveredBed& bed, double leak) {
+    RockCut cut{0.0, bed.ratio};
     double left = leak;
     if (cell.layers) {
         double thickness = cell.depth_m;
@@ -70,12 +70,14 @@ RockCut cut_rock(const CoveredCell& cell, double surface_ratio, double leak) {
 
 }  // namespace
 
-CoveredHeight solve_covered(const CoveredCell& cell, double start_m) {
+CoveredBed bed_of(const CoveredCell& cell) {
+    return {std::exp(-cell.sediment_m / cell.scale_m),
+            cell.layers ? cell.rock_ratio * layer_k_factor(*cell.layers, cell.surface_layer)
+                        : cell.rock_ratio};
+}
+
+CoveredHeight solve_covered(const CoveredCell& cell, const CoveredBed& bed, double start_m) {
     const bool direct = cell.n == 1.0;
-    const double open = std::exp(-cell.sediment_m / cell.scale_m);
-    const double surface_ratio =
-        cell.layers ? cell.rock_ratio * layer_k_factor(*cell.layers, cell.surface_layer)
-                    : cell.rock_ratio;
     double lo = 0.0;
     double hi = cell.top_m;
     double x = start_m > lo && start_m < hi ? start_m : hi;
@@ -85,8 +87,8 @@ CoveredHeight solve_covered(const CoveredCell& cell, double start_m) {
         const double e = cell.f * (direct ? x : std::pow(x, cell.n));
         const double de = direct ? cell.f : cell.f * cell.n * std::pow(x, cell.n - 1.0);
         const double deposit = cell.a * (cell.load_m + (cell.risen_m - x));
-        const Leak leak = e > 0.0 ? leak_through(cell, open, e, de, deposit) : Leak{};
-        const RockCut cut = cut_rock(cell, surface_ratio, leak.value);
+        const Leak leak = e > 0.0 ? leak_through(cell, bed.open, e, de, deposit) : Leak{};
+        const RockCut cut = cut_rock(cell, bed, leak.value);
         found.rock_cut_m = cut.value;
         const double f = ((x - cell.risen_m) - deposit) + ((e - leak.value) + cut.value);
         if (f == 0.0) {

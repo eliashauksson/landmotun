@@ -3,13 +3,32 @@
 #include <cassert>
 #include <cmath>
 #include <cstddef>
+#include <memory>
+#include <new>
 #include <span>
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
+#include "core/parallel.hpp"
+
 namespace lm {
+
+namespace detail {
+
+// Leaves the values that a vector makes as they are in memory, so that the threads that
+// fill a new field are the first to touch its pages: the system clears a page when it is
+// first touched, which for a large field takes longer than filling it.
+template <typename T>
+struct RawAllocator : std::allocator<T> {
+    using std::allocator<T>::allocator;
+    void construct(T* place) noexcept { ::new (static_cast<void*>(place)) T; }
+    void construct(T* place, const T& v) { ::new (static_cast<void*>(place)) T(v); }
+};
+
+}  // namespace detail
 
 // A 2D grid of square cells, stored row-major.
 //
@@ -45,8 +64,29 @@ public:
         if (!(std::isfinite(origin_x_m) && std::isfinite(origin_y_m))) {
             throw std::invalid_argument("Field2D: origin must be finite");
         }
-        data_.assign(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny), fill);
+        data_.resize(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny));
+        this->fill(fill);
     }
+
+    Field2D(Field2D&&) = default;
+    Field2D& operator=(Field2D&&) = default;
+    Field2D(const Field2D& other)
+        : nx_(other.nx_), ny_(other.ny_), dx_(other.dx_), origin_x_(other.origin_x_),
+          origin_y_(other.origin_y_) {
+        copy_from(other.data_);
+    }
+    Field2D& operator=(const Field2D& other) {
+        if (this != &other) {
+            copy_from(other.data_);  // first: if there is no room, nothing has changed
+            nx_ = other.nx_;
+            ny_ = other.ny_;
+            dx_ = other.dx_;
+            origin_x_ = other.origin_x_;
+            origin_y_ = other.origin_y_;
+        }
+        return *this;
+    }
+    ~Field2D() = default;
 
     // --- Shape and geometry -------------------------------------------------
 
@@ -96,7 +136,12 @@ public:
     std::span<T> values() { return data_; }
     std::span<const T> values() const { return data_; }
 
-    void fill(const T& v) { data_.assign(data_.size(), v); }
+    void fill(const T& v) {
+        const T value = v;  // v may be one of these values
+        in_blocks([&](std::size_t begin, std::size_t end) {
+            std::fill(data_.data() + begin, data_.data() + end, value);
+        });
+    }
 
 private:
     void check(int i, int j) const {
@@ -112,7 +157,22 @@ private:
     double dx_ = 0.0;
     double origin_x_ = 0.0;
     double origin_y_ = 0.0;
-    std::vector<T> data_;
+
+    template <typename Body>
+    void in_blocks(Body body) const {
+        parallel_for(data_.size(), std::size_t{1} << 18, body);
+    }
+
+    using Values = std::vector<T, detail::RawAllocator<T>>;
+
+    void copy_from(const Values& values) {
+        data_.resize(values.size());
+        in_blocks([&](std::size_t begin, std::size_t end) {
+            std::copy(values.data() + begin, values.data() + end, data_.data() + begin);
+        });
+    }
+
+    Values data_;
 };
 
 // Whether two fields have the same cells at the same places.

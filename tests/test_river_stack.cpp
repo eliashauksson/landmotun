@@ -117,15 +117,25 @@ TEST_CASE("the walks along rivers give the bits of one walk along the stack", "[
         }
     }
     std::vector<double> flux = source;
+    std::vector<std::uint8_t> active = named;
     for (std::size_t s = routing.stack.size(); s > 0; --s) {
         const std::uint32_t c = routing.stack[s - 1];
         if (receiver[c] != c) {
             flux[receiver[c]] += flux[c];
+            active[receiver[c]] = active[receiver[c]] != 0 || active[c] != 0 ? 1 : 0;
         }
     }
     std::vector<double> height(receiver.size(), 0.0);
     for (const std::uint32_t c : routing.stack) {
         height[c] = receiver[c] == c ? flux[c] : 0.7 * height[receiver[c]] + flux[c];
+    }
+
+    std::vector<double> lifted_flux = source;  // each cell passes on its height too
+    for (std::size_t s = routing.stack.size(); s > 0; --s) {
+        const std::uint32_t c = routing.stack[s - 1];
+        if (receiver[c] != c && active[c] != 0) {
+            lifted_flux[receiver[c]] += lifted_flux[c] + height[c];
+        }
     }
 
     for (const RiverTaskSizes& sizes : {RiverTaskSizes{}, small}) {
@@ -146,5 +156,22 @@ TEST_CASE("the walks along rivers give the bits of one walk along the stack", "[
             wrong += rivers.is_active(c) && h[c] != height[c] ? 1 : 0;
         }
         CHECK(wrong == 0);
+
+        // Both in one: up from the flux of the walk before, down with the height just found.
+        std::vector<double> both_h(receiver.size(), 0.0);
+        std::vector<double> both_q = source;
+        rivers.up_and_down(
+            [&](std::size_t, std::size_t at) {
+                const std::uint32_t c = rivers.cells()[at];
+                both_h[c] = receiver[c] == c ? flux[c] : 0.7 * both_h[receiver[c]] + flux[c];
+            },
+            [&](std::size_t, std::size_t at) {
+                const std::uint32_t c = rivers.cells()[at];
+                if (receiver[c] != c) {
+                    both_q[receiver[c]] += both_q[c] + both_h[c];
+                }
+            });
+        CHECK(both_h == h);
+        CHECK(both_q == lifted_flux);
     }
 }

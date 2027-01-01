@@ -148,6 +148,31 @@ TEST_CASE("a run of no steps changes nothing", "[sim][evolution]") {
         std::invalid_argument);
 }
 
+TEST_CASE("the ledger's storage is exact where rock below 0 and sediment nearly cancel",
+          "[sim][evolution]") {
+    lm::Config config = large_terrain_config();
+    World world = lm::generate_world(config);
+    lm::Xoshiro256ss rng(8);
+    for (std::size_t k = 0; k < world.bedrock.size(); ++k) {
+        world.sediment.values()[k] = 900.0 * rng.uniform01();
+        world.bedrock.values()[k] = -world.sediment.values()[k];
+    }
+    world.bedrock.values()[40'000] += 0.1;  // no multiple of the large sums' spacing
+    const double left_m = world.bedrock.values()[40'000] + world.sediment.values()[40'000];
+    lm::CommandQueue none;
+    const lm::RunResult result =
+        lm::run(world, none, config.boundary, config.processes(), 1000.0 * year, 0);
+    const double dx = world.bedrock.dx();
+    // Each layer's sum rounded on its own would be off by about 1e-9.
+    CHECK(std::abs(result.rock.storage_start.value() - left_m * (dx * dx)) <=
+          1e-14 * left_m * (dx * dx));
+
+    // And a layer of another size is refused before anything reads past its end.
+    world.sediment = lm::Field2D<double>(3, 3, dx);
+    CHECK_THROWS_AS(lm::run(world, none, config.boundary, config.processes(), 1000.0 * year, 0),
+                    std::invalid_argument);
+}
+
 TEST_CASE("a command acts from the step boundary nearest its time", "[sim][commands]") {
     // Steps of 0.5 yr: step n runs from (n - 1) / 2 yr.
     CHECK(step_of_command(0.0, 0.5, 8) == 1);
