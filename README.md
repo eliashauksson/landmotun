@@ -482,7 +482,7 @@ App measurements at 4096² (evolved world, including picture intervals and frame
 
 | Grid | Measured use and estimates |
 |---|---|
-| 4096² | About 8.8 GiB peak playing in 3D (a picture about every 12 s), about 3.6 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
+| 4096² | About 8.8 GiB peak playing in 3D (a picture about every 12 s), about 3.9 GiB for `lmcli run`. An `lmcli generate` snapshot made with `--save` occupies 537 MB. |
 | 16384² | Generation worked in 4 minutes at 18 GiB peak, with an 8.6 GB snapshot. Estimates for loading and stepping reach about 45 GiB, or about 78 GiB in the app. A machine with 31 GB can't step this map in memory. |
 
 Allow for these costs when comparing settings. The app keeps several copies of a world.
@@ -493,6 +493,7 @@ Allow for these costs when comparing settings. The app keeps several copies of a
 - At 4096² the [S55 gravel comparison](docs/studies/s55-gravel.md) added about 15 % per step and the [S56 floor comparison](docs/studies/s56-floors.md) about 12 %, measured separately on mains with the processor at half its clock speed. The gravel timing started from a world aged 200 000 years and the floor timing from one aged 48 000 years with floors already present. Floors add 16 bytes per cell to the world and snapshots after stepping (268 MB at 4096²). `generate` snapshots omit both floor fields. `lmcli run` then peaked near 3.6 GiB.
 - In [S57](docs/studies/s57-values.md#time-and-memory), the median time per step rose from 6.45 s to 10.27 s (about 59 % longer) and peak memory from 3.25 to 3.59 GiB. We alternated the old and new defaults three times each on mains at half CPU clock speed. Each run took two steps from S56’s evolved world of 4096² cells of 100 m.
 - S64 (laptop, 8 threads, 4096²) vs pre-S64 default at 60 000 years (sea −90 m): 4.6 vs 3.6 s/step (+28 %, medians of three). Both peak at 3.6 GiB in `lmcli run`. 1024² step times: equal for 100 000 years, 8 % lower for the next.
+- Speed step 3a, bit-identical land (S64 laptop, 8 threads, 4096², mains, current defaults, alternating `lmcli run`, three-run medians): 60 000 years 6.5→4.2 s/step, 160 000 years 7.4→4.7 s/step (both 64 %, ~⅓ less). Compare ratios: a power profile very likely halved the clock for both. Peak ~3.65→~3.9 GiB (+7 %). More of the work runs on all cores, routing tiles/pools concurrently and reading packed river-erosion data (single-core lakes/deltas barely improved).
 
 On Linux both programs request transparent huge pages for large arrays. At 4096² this speeds up a step when `/sys/kernel/mm/transparent_hugepage/enabled` is set to `madvise` or `always`. With `never` they still run, more slowly.
 
@@ -509,7 +510,7 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 | 512² window stall per picture | 0.15 s | 0.02 s |
 | 4096² interval between pictures | about 12 s | about 12 s |
 
-The 512² rows are from before S57.
+512² predates S57. Both ~12 s figures predate speed step 3a. Same laptop, 4096² moving sea: ~160 years/s displayed implies ~6.2 s/step (not timed), including recalculating water flow for each picture.
 
 At 4096² the step and water calculations dominate. Drawing alone with detail on (Intel Iris Xe, 1920 × 1200 pixels, on mains), an evolved 4096² world missed 60 frames per second in six of eight measured cameras with rivers wider from afar (21 to 33 ms) and in five with true widths (20 to 25 ms). At 2048² only one camera missed it (27 and 17 ms).
 
@@ -551,7 +552,7 @@ To compare `lmcli` builds, keep the older executable at the path below. Both bui
 tools/.venv/bin/python tools/python/speed_compare.py bits --old out/speed2/main/lmcli --new build/release/bin/lmcli
 ```
 
-- `bits` compares 18 cases (one fixed sea without sinking) for matching snapshots, reports, errors and exit codes, ignoring writer version metadata, stage timings and `wrote` lines.
+- `bits` compares 18 cases (one fixed sea without sinking) for matching snapshots, reports, errors and exit codes, ignoring writer version metadata, stage timings and `wrote` lines. For reordered sums, `--other-sums` allows only ledger residuals and trailing printed sum digits to differ. Verdicts must match.
 - `worlds` with `--old` prepares two evolved starting worlds once (about 25 minutes).
 - `times` with `--old` and `--new` alternates builds and reports median stage times, peak memory and minor page faults. Two cases use those evolved worlds.
 
@@ -614,7 +615,7 @@ Sinking ground and moving seas now default on. The app, `lmcli tile` and `lmcli 
 
 One map passes at 50 m but misses at 200 m and 500- and 5000-year steps. Parallel plains rivers don’t merge into a few large rivers, delaying large meanders (M4c).
 
-**Paused — M4d, close-up terrain.** The first work added finer ground, shores and discharge-based river widths. A [simulation accuracy review](docs/studies/accuracy-review.md) led to separate river and hillside cells, recalibration and sediment export at sea. Large-map steps were made about twice as fast with identical results; M4e has since made them slower again. Rendering fixes removed false mounds on flat delta fronts and straight lake edges. The finer ground now follows valleys and includes river channels.
+**Paused — M4d, close-up terrain.** The first work added finer ground, shores and discharge-based river widths. A [simulation accuracy review](docs/studies/accuracy-review.md) led to separate river and hillside cells, recalibration and sediment export at sea. Large-map steps were made about twice as fast with identical results; M4e has since made them slower again. Speed step 3a then saved about one-third with identical results. Rendering fixes removed false mounds on flat delta fronts and straight lake edges. The finer ground now follows valleys and includes river channels.
 
 Steep rivers now have gravel and floors, visible in 3D. Most of these floors are narrower than a 100 m cell, about 40 m, and are drawn between the cells. Gullies, surface materials, rocks, trees and plants await suitable terrain at large time steps.
 
