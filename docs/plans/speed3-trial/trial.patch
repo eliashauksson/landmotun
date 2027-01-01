@@ -156,6 +156,32 @@ index dcd4548..f8e7555 100644
  }
  
  std::uint64_t fnv1a64(std::span<const std::byte> bytes, std::uint64_t h) {
+diff --git a/src/core/huge_pages.cpp b/src/core/huge_pages.cpp
+index bdc4116..5e5f549 100644
+--- a/src/core/huge_pages.cpp
++++ b/src/core/huge_pages.cpp
+@@ -27,6 +27,8 @@
+ 
+ #include <sys/mman.h>
+ 
++#include "core/parallel.hpp"
++
+ namespace {
+ 
+ constexpr std::size_t huge_page_bytes = std::size_t{2} << 20;
+@@ -47,6 +49,12 @@ void* operator new(std::size_t size) {
+     }
+     if (size >= huge_block_bytes) {
+         ask_for_huge_pages(block, size);
++        if (std::getenv("LM_TOUCH")) {  // TRIAL: the system clears the pages on all cores
++            char* const first = static_cast<char*>(block);
++            lm::parallel_for((size + 4095) / 4096, 512, [&](std::size_t b, std::size_t e) {
++                for (; b < e; ++b) { volatile char* q = first + b * 4096; *q = 0; }
++            });
++        }
+     }
+     return block;
+ }
 diff --git a/src/sim/channels.cpp b/src/sim/channels.cpp
 index 2597169..60c6670 100644
 --- a/src/sim/channels.cpp
@@ -322,7 +348,7 @@ index c509e12..b9f61c8 100644
  }
  
 diff --git a/src/sim/erosion.cpp b/src/sim/erosion.cpp
-index 5093833..da91140 100644
+index 5093833..1432838 100644
 --- a/src/sim/erosion.cpp
 +++ b/src/sim/erosion.cpp
 @@ -1,6 +1,9 @@
@@ -343,7 +369,7 @@ index 5093833..da91140 100644
  #include "sim/river_stack.hpp"
  #include "sim/slope_exponent.hpp"
  
-@@ -298,10 +302,13 @@ void pass_cell(const Problem& p, std::size_t at, std::uint32_t c, Pass& pass) {
+@@ -298,14 +302,18 @@ void pass_cell(const Problem& p, std::size_t at, std::uint32_t c, Pass& pass) {
  
  // tol of PASSES.
  double pass_tolerance(std::span<const double> h_up, double rise_m, double first_change_m) {
@@ -361,14 +387,25 @@ index 5093833..da91140 100644
      const double spacing =
          std::nextafter(largest, std::numeric_limits<double>::infinity()) - largest;
      const double reference = std::max(rise_m, first_change_m);
-@@ -355,6 +362,144 @@ void run_passes(const Problem& p, const detail::RiverStack& rivers, ErosionRepor
+-    return std::max(deposition_tolerance * reference, deposition_floor_spacings * spacing);
++    static const double tol = std::getenv("LM_TOL") ? std::atof(std::getenv("LM_TOL")) : deposition_tolerance;
++    return std::max(tol * reference, deposition_floor_spacings * spacing);
+ }
+ 
+ // PASSES, from the heights as they are.
+@@ -355,6 +363,154 @@ void run_passes(const Problem& p, const detail::RiverStack& rivers, ErosionRepor
                               " passes (g or the time step is too large)");
  }
  
 +// TRIAL: what the passes read, by place.
 +struct Packed {
 +    struct Cell {
++#ifdef LM_F32
++        float a, sediment, f, open, ratio, depth, handed;
++        double b_fixed, h_up;
++#else
 +        double b_fixed, a, sediment, f, open, ratio, depth, h_up, handed;
++#endif
 +        std::int64_t layer;
 +    };
 +    std::vector<Cell> cell;
@@ -384,6 +421,8 @@ index 5093833..da91140 100644
 +    const auto receiver = p.routing.receiver.values();
 +    const ErosionLaw& law = p.law;
 +    Packed k;
++    const auto packing = std::chrono::steady_clock::now();
++    static const bool start_up = std::getenv("LM_START") != nullptr;
 +    k.cell.resize(count); k.to.resize(count); k.flag.resize(count); k.h.resize(count); k.q.assign(count, 0.0);
 +    k.cut.assign(count, 0.0);
 +    {
@@ -401,7 +440,7 @@ index 5093833..da91140 100644
 +                x = {};
 +                x.h_up = p.h_up[c];
 +                x.handed = p.handed(c);
-+                k.h[at] = p.h[c];
++                k.h[at] = start_up && !p.stays(c) ? p.h_up[c] : p.h[c];
 +                if (r == c) f |= 16;
 +                if (lakey && p.lakes.is_exit(c)) f |= 4;
 +                if (lakey && p.lakes.is_lake(c) && !p.lakes.is_lake(r)) f |= 8;
@@ -426,6 +465,7 @@ index 5093833..da91140 100644
 +        });
 +    }
 +    LakeGroups& lakes = p.lakes;
++    const auto packed_at = std::chrono::steady_clock::now();
 +    const double rr = law.k_dt / law.k_dt_sediment;
 +    const auto down = [&](std::size_t at) {
 +        const std::uint8_t f = k.flag[at];
@@ -489,7 +529,9 @@ index 5093833..da91140 100644
 +        report.iterations += pass.iterations;
 +        if (!pass.finite) throw std::runtime_error("erosion with deposition gave a height that is not finite");
 +        if (number == 1) tolerance_m = pass_tolerance(p.h_up, p.law.rise_m, pass.change_m);
++        if (std::getenv("LM_TALK")) std::fprintf(stderr, "  pass %d: %.3g m (tolerance %.3g)\n", number, pass.change_m, tolerance_m);
 +        if (pass.change_m <= tolerance_m) {
++            if (std::getenv("LM_TALK")) std::fprintf(stderr, "packing %.0f ms, passes %.0f ms\n", 1e3 * std::chrono::duration<double>(packed_at - packing).count(), 1e3 * std::chrono::duration<double>(std::chrono::steady_clock::now() - packed_at).count());
 +            parallel_for(count, cells_per_task, [&](std::size_t b, std::size_t e) {
 +                for (std::size_t at = b; at < e; ++at) {
 +                    const std::uint32_t c = cells[at];
@@ -506,7 +548,7 @@ index 5093833..da91140 100644
  // What the final heights say: the flux that leaves, the volumes and ROUNDING. The cells
  // that are not active add 0 to each.
  void account(const Problem& p, const detail::RiverStack& rivers, ErosionReport& report) {
-@@ -389,31 +534,20 @@ void account(const Problem& p, const detail::RiverStack& rivers, ErosionReport&
+@@ -389,31 +545,20 @@ void account(const Problem& p, const detail::RiverStack& rivers, ErosionReport&
      for (const Lowest& one : lowest) {
          report.lowest_flux_m = std::min(report.lowest_flux_m, one.flux_m);
      }
@@ -551,7 +593,7 @@ index 5093833..da91140 100644
      const double dx2 = p.dx * p.dx;
      report.delivered_m3 = delivered_m.value() * dx2;
      report.eroded_m3 = eroded_m.value() * dx2;
-@@ -535,6 +669,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
+@@ -535,6 +680,7 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
                                  std::span<const std::uint8_t> river_cells) {
      check_inputs(surface, after_uplift, sediment, fill, routing, area_m2, upstream_cells, law,
                   lakes, river_cells);
@@ -559,7 +601,7 @@ index 5093833..da91140 100644
      const bool covered = check_gravel(law, surface.size());
      q_in.resize(surface.size());
      Problem problem{fill,
-@@ -573,10 +708,17 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
+@@ -573,10 +719,17 @@ ErosionReport erode_and_deposit(Field2D<double>& surface, const Field2D<double>&
      });
      std::ranges::fill(lakes.river, 0.0);  // an exit that is not active takes nothing
      ErosionReport report;
@@ -572,7 +614,7 @@ index 5093833..da91140 100644
      held = std::vector<double>();  // only the passes read it, and account needs room
      account(problem, rivers, report);
 +    const auto t2 = std::chrono::steady_clock::now();
-+    std::fprintf(stderr, "before %.0f passes %.0f (%d) account %.0f ms active %zu of %zu\n",
++    if (std::getenv("LM_TALK"))     std::fprintf(stderr, "before %.0f passes %.0f (%d) account %.0f ms active %zu of %zu\n",
 +        1e3 * std::chrono::duration<double>(t0 - t00).count(), 1e3 * std::chrono::duration<double>(t1 - t0).count(), report.passes,
 +        1e3 * std::chrono::duration<double>(t2 - t1).count(), rivers.cells().size(), surface.size());
      if (lakes.has_fans()) {
@@ -769,19 +811,20 @@ index 0604401..e2ea791 100644
  }
  
 diff --git a/src/sim/flow.cpp b/src/sim/flow.cpp
-index 834954f..26f1149 100644
+index 834954f..a9ee363 100644
 --- a/src/sim/flow.cpp
 +++ b/src/sim/flow.cpp
-@@ -11,6 +11,8 @@
+@@ -11,6 +11,9 @@
  #include "core/parallel.hpp"
  #include "core/timer.hpp"
  #include "sim/neighbours.hpp"
++#include "sim/summed.hpp"
 +#include "sim/tile_flood.hpp"
 +#include <cstdlib>
  
  namespace lm {
  namespace {
-@@ -103,59 +105,70 @@ void find_receivers(const Field2D<double>& s, const Field2D<std::uint8_t>& base_
+@@ -103,59 +106,70 @@ void find_receivers(const Field2D<double>& s, const Field2D<std::uint8_t>& base_
  // Builds donor_start and donors from the receivers, by a counting sort.
  void list_donors(FlowRouting& routing) {
      const auto receiver = routing.receiver.values();
@@ -894,6 +937,18 @@ index 834954f..26f1149 100644
      routing.stack_cuts.push_back(count);
  }
  
+@@ -170,9 +184,8 @@ void order_routing(const Field2D<std::uint8_t>& base_level, FlowRouting& routing
+ 
+ void set_max_lift(const DepressionFill& fill, FlowRouting& routing) {
+     const auto s = routing.surface.values();
+-    for (std::size_t k = 0; k < s.size(); ++k) {
+-        routing.max_lift_m = std::max(routing.max_lift_m, s[k] - fill.filled.values()[k]);
+-    }
++    const auto f = fill.filled.values();
++    routing.max_lift_m = detail::largest_of(s.size(), [&](std::size_t k) { return s[k] - f[k]; });
+ }
+ 
+ Field2D<double> empty_surface(const Field2D<double>& z) {
 @@ -205,6 +218,19 @@ FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& b
      double order_s = 0.0;
      // The fill's flood and the routing share only the sea, the base level
@@ -1299,10 +1354,10 @@ index 0000000..730b224
 +}
 diff --git a/src/sim/tile_flood.hpp b/src/sim/tile_flood.hpp
 new file mode 100644
-index 0000000..e9a743e
+index 0000000..066b46f
 --- /dev/null
 +++ b/src/sim/tile_flood.hpp
-@@ -0,0 +1,238 @@
+@@ -0,0 +1,268 @@
 +#pragma once
 +// TRIAL: the filled surface by tiles (Barnes 2016) and the routing surface from it.
 +#include <algorithm>
@@ -1314,6 +1369,8 @@ index 0000000..e9a743e
 +#include <queue>
 +#include <span>
 +#include <vector>
++#include <cstdlib>
++#include <memory>
 +#include "core/parallel.hpp"
 +#include "sim/neighbours.hpp"
 +namespace lm::detail {
@@ -1473,6 +1530,7 @@ index 0000000..e9a743e
 +                         std::span<const double> filled, std::span<double> s, Lift lift) {
 +    const std::size_t count = z.size();
 +    std::vector<std::uint8_t> lifted(count);
++    const std::unique_ptr<std::uint32_t[]> id(new std::uint32_t[count]);  // of a lifted cell, its pool
 +    std::vector<std::vector<std::uint32_t>> found((count + cells_per_task - 1) / cells_per_task);
 +    const auto lowest = [&](std::uint32_t c, std::span<const double> v) {
 +        double m = std::numeric_limits<double>::infinity();
@@ -1499,36 +1557,63 @@ index 0000000..e9a743e
 +            member.push_back(seed);
 +            for (std::size_t i = pool.back(); i < member.size(); ++i)
 +                for_neighbours(member[i], nx, ny, [&](std::uint32_t n) { if (lifted[n] == 1) { lifted[n] = 2; member.push_back(n); } });
++            for (std::size_t i = pool.back(); i < member.size(); ++i) id[member[i]] = static_cast<std::uint32_t>(pool.size() - 1);
 +            pool.push_back(member.size());
 +        }
-+        std::vector<std::vector<std::uint32_t>> more(pool.size() - 1);
++        std::vector<std::vector<std::uint32_t>> more(pool.size() - 1), added(pool.size() - 1);
 +        parallel_for(pool.size() - 1, 16, [&](std::size_t b, std::size_t e) {
-+            std::vector<std::pair<double, std::uint32_t>> edge, fifo;
++            // The rim enters at its own height, and is lifted there if nothing lower is settled.
++            using At = std::pair<double, std::uint32_t>;
++            std::vector<At> edge, fifo;
++            std::priority_queue<At, std::vector<At>, std::greater<>> later;
++            constexpr double inf = std::numeric_limits<double>::infinity();
 +            for (std::size_t p = b; p < e; ++p) {
 +                const std::span<const std::uint32_t> in(member.data() + pool[p], pool[p + 1] - pool[p]);
 +                edge.clear(); fifo.clear();
-+                for (const auto c : in) s[c] = std::numeric_limits<double>::infinity();
-+                for (const auto c : in) {
-+                    double m = std::numeric_limits<double>::infinity();
-+                    for_neighbours(c, nx, ny, [&](std::uint32_t n) { if (lifted[n] == 0) m = std::min(m, s[n]); });
-+                    if (m < std::numeric_limits<double>::infinity()) edge.emplace_back(lift(m), c);
-+                }
++                for (const auto c : in) s[c] = inf;
++                for (const auto c : in) for_neighbours(c, nx, ny, [&](std::uint32_t n) { if (lifted[n] == 0) edge.emplace_back(s[n], n); });
 +                std::sort(edge.begin(), edge.end());
++                edge.erase(std::unique(edge.begin(), edge.end()), edge.end());
 +                std::size_t i = 0, j = 0;
-+                while (i < edge.size() || j < fifo.size()) {
-+                    const auto [v, c] = j == fifo.size() || (i < edge.size() && edge[i].first <= fifo[j].first) ? edge[i++] : fifo[j++];
-+                    if (!(v < s[c])) continue;
-+                    s[c] = v;
-+                    const double up = lift(v);
-+                    for_neighbours(c, nx, ny, [&](std::uint32_t n) { if (lifted[n] != 0 && up < s[n]) fifo.emplace_back(up, n); });
++                for (;;) {
++                    const double a = i < edge.size() ? edge[i].first : inf, f = j < fifo.size() ? fifo[j].first : inf, l = later.empty() ? inf : later.top().first;
++                    if (a == inf && f == inf && l == inf) break;
++                    At now;
++                    if (f <= a && f <= l) { now = fifo[j++]; if (!(now.first < s[now.second])) continue; s[now.second] = now.first; }
++                    else {
++                        if (a <= l) now = edge[i++]; else { now = later.top(); later.pop(); }
++                        const auto [v, n] = now;
++                        if (lifted[n] != 0) continue;
++                        if (base[n] == 0) {
++                            const double m = lowest(n, s);
++                            bool elsewhere = false;  // another pool holds what n relies on
++                            if (!(v > m)) for_neighbours(n, nx, ny, [&](std::uint32_t q) { elsewhere = elsewhere || (lifted[q] != 0 && id[q] != p); });
++                            if (!(v > m) && !elsewhere) {
++                                id[n] = static_cast<std::uint32_t>(p); lifted[n] = 2; s[n] = inf; added[p].push_back(n);
++                                if (m == v) fifo.emplace_back(lift(m), n);  // else a neighbour will reach it
++                                for_neighbours(n, nx, ny, [&](std::uint32_t q) { if (lifted[q] == 0 && base[q] == 0) later.emplace(z[q], q); });
++                                continue;
++                            }
++                        }
++                    }
++                    const double up = lift(now.first);
++                    for_neighbours(now.second, nx, ny, [&](std::uint32_t n) { if (lifted[n] != 0 && up < s[n]) fifo.emplace_back(up, n); });
 +                }
 +            }
 +        });
 +        parallel_for(pool.size() - 1, 16, [&](std::size_t b, std::size_t e) {
 +            for (std::size_t p = b; p < e; ++p)
-+                for (std::size_t i = pool[p]; i < pool[p + 1]; ++i)
-+                    for_neighbours(member[i], nx, ny, [&](std::uint32_t n) { if (lifted[n] == 0 && base[n] == 0 && !(z[n] > lowest(n, s))) more[p].push_back(n); });
++                for (std::size_t i = pool[p]; i < pool[p + 1] + added[p].size(); ++i) {
++                    const std::uint32_t c = i < pool[p + 1] ? member[i] : added[p][i - pool[p + 1]];
++                    double m = std::numeric_limits<double>::infinity();
++                    for_neighbours(c, nx, ny, [&](std::uint32_t n) {
++                        m = std::min(m, s[n]);
++                        if (lifted[n] == 0 && base[n] == 0 && !(z[n] > lowest(n, s))) more[p].push_back(n);
++                    });
++                    if (s[c] != lift(m)) more[p].push_back(c);
++                }
 +        });
++        if (std::getenv("LM_TALK")) { std::size_t big = 0, more_n = 0, add_n = 0; for (std::size_t p = 0; p + 1 < pool.size(); ++p) { big = std::max(big, pool[p + 1] - pool[p]); more_n += more[p].size(); add_n += added[p].size(); } std::fprintf(stderr, "round %d: %zu cells %zu pools, largest %zu, %zu added, %zu left\n", round, member.size(), pool.size() - 1, big, add_n, more_n); }
 +        todo.clear();
 +        for (const auto& list : more) todo.insert(todo.end(), list.begin(), list.end());
 +        for (const auto c : todo) lifted[c] = 1;

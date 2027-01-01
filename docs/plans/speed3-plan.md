@@ -30,23 +30,42 @@ Everything below ran in the cloud (4 cores, no graphics card) on the default map
 
 **The cause:** in 71 % of a 2048² run's time (opening and saving included, the faster erosion already in) only one core is busy. Speed step 2 and S64 threaded the largest loops; what was small then is now most of the step.
 
-| 4096² from 60 kyr, ms a step | `main` | trial |
-|---|---|---|
-| rivers' erosion | 3512 | 1718 |
-| routing, order (the fill beside them: 1094) | 1801 | 1276 |
-| fill, now before them | (1094) | 356 |
-| setup | 776 | 574 |
-| floors | 443 | 216 |
-| diffusion, landslides | 605 | 314 |
-| deltas, lakes, drainage, handover, layers, uplift | 1000 | 562 |
-| **step** | **8136** | **5016** |
+| 4096² from 60 kyr, ms a step | `main` | share | trial |
+|---|---|---|---|
+| rivers' erosion | 3374 | 44 % | 1648 |
+| fill, routing, order (`main`: the fill, 969, beside the others) | 1619 | 21 % | 1062 |
+| setup | 711 | 9 % | 542 |
+| diffusion, landslides | 606 | 8 % | 309 |
+| floors | 425 | 6 % | 209 |
+| deltas, lakes | 390 | 5 % | 342 |
+| drainage, handover, layers, uplift | 560 | 7 % | 208 |
+| **step** | **7684** | | **4322** |
 
-One run of two steps each. At 2048² (medians of two) 1459 became 894. Peak memory 3664 MiB became 3869, 5.6 % more.
+Medians of two runs of two steps, the builds in turn. While `main` steps, one core alone is busy half of the time; with the trial it is 31 %. At 2048² an earlier state of the trial took 894 ms against 1459. Peak memory 3663 MiB became 3847, 5 % more.
 
-- **The trial's routing repeats work:** it fills the largest pool eight times over for a few cells at its rim, about 0.8 s of the 5.0. Taking the rim cells into the same flood should avoid that (by reading, not tried), which would leave about 4.2 s, 52 % of `main`'s. The rest to the target has to come from what the trial left alone: the lakes, the search for the sea and most of setup.
+- **The trial's first routing filled the largest pool eight times over.** Now the cells at a pool's rim go through the same flood, and one short second round is left: routing takes 335 ms instead of 888, with the same land in three runs. Two pools can touch the same rim cell, so the build needs a rule for who may change it (the trial's first tries failed there).
 - **Opening and saving** a 4096² world together: 6.2 and 6.9 s became 1.8 and 2.0. Some 70 % of it was the checksum, which goes a byte at a time. `lmio.py` reads the new files and finds their checksums right.
 - **A new 4096² map** with its water: 5.1 to 5.4 s became 3.8 to 3.9, from the flooding alone.
-- **No use:** compiling for the laptop's processor (no gain); keeping memory between steps (3 % for 28 % more memory).
+- **No use:** compiling for the laptop's processor (no gain); letting all cores clear fresh memory (no gain, 14 % more memory).
+
+## Where more time could be cut
+
+"Measured" is from the trial, 4096² unless said, in seconds of a step of 4.3 s.
+
+| What | Saves | Land | Cost |
+|---|---|---|---|
+| Keep working memory between steps | 0.3 measured | the same | 3 % more peak memory, but held all the time (2048²: 28 % more, 0.04 s) |
+| Setup, the search for the sea, lake groups, other small loops on all cores | 0.3 estimated | the same | a few hours, part of 3a |
+| The fans of deltas and lakes side by side | 0.1 to 0.2 estimated | the same if fans that touch keep their order | harder to prove right; they are on one core now |
+| All one-core work shared perfectly | 1.0 calculated, a bound | the same | not reachable |
+| Passes stop at 1e-3 instead of 1e-4 | 0.35 measured (8 passes, not 11); 0.03 at 2048² and 160 kyr | changes | the user chose 1e-4 after 1e-3 moved cells by up to 22 m in 300 kyr (`HISTORY.md`, S29) |
+| A faster way to the same tolerance | 0.3 to 0.4 estimated: each pass leaves 0.44 of the change before | changes | a new rule for the passes, and no proof that it settles |
+| 32-bit numbers for what the passes read | 0.1 measured, within the scatter | changes | not worth it |
+| 32-bit heights | not tried | changes | near 1000 m they are 0.06 mm apart, and routing adds 0.001 mm a cell, so routing and ledger need new rules |
+| The simulation on the graphics card | at most 2.9 calculated, if erosion, flooding, drainage and diffusion took no time | changes | the laptop's Iris Xe has no 64-bit numbers in hardware; a second version of most of the simulation, and it draws the window too; weeks, and G1 decides it |
+| Steps of 2000 yr | 47 % a year measured (2048²) | changes most | none to build: it is a setting today |
+
+**What "changes" means.** Any change in the last digits soon sends some rivers and deltas another way. Ten steps from 160 kyr at 2048²: heights differ by 1.3 m (rms) between today's tolerance and a stricter one, 1e-6; by 0.9 with 1e-3, 1.0 with the 32-bit numbers and 4.3 with 2000 yr steps. On land 0.2 % of the cells differ by over 1 m, 33 m at most (today against 1e-6); the largest differences, up to 394 m, are delta fronts in deep water. The mean height moves by about 1 mm, with 2000 yr steps by 11 mm. So apart from the longer step the land is another one, not a worse one. The price is the check: "every bit the same" finds any mistake in a speed-up, and a changed land would need the studies again.
 
 ## Approach
 
@@ -78,7 +97,7 @@ One run of two steps each. At 2048² (medians of two) 1459 became 894. Peak memo
 ## Done when
 
 - `speed_compare.py bits` finds no other difference, and all tests pass in `debug`, `release` and `tsan`.
-- On the laptop, on mains, with no app open for the user: three turns of `main` and the new build at 4096² from 60 and 160 kyr meet the targets above, or the summary says by how much they are missed and why. Speed step 2 missed its own target, and the laptop's memory is slower than the cloud's, and the trial itself stopped at 62 %, so half is not certain.
+- On the laptop, on mains, with no app open for the user: three turns of `main` and the new build at 4096² from 60 and 160 kyr meet the targets above, or the summary says by how much they are missed and why. Speed step 2 missed its own target, and the laptop's memory is slower than the cloud's, and the trial itself stopped at 56 %, so half is not certain.
 - Peak memory is at most 10 % above `main`'s.
 
 ## Out of scope

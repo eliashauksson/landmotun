@@ -7,3 +7,4 @@ The scripts ran from `out/speed3/`, with configs made from `configs/default.toml
 - `wat.py`: whether the old and new floods give the same water
 - `lift.py`: a second definition, in Python, of the routing surface from the filled one
 - `alone.py`: from `perf script` output, what runs while only one core is busy
+- `var.py`: passes, time and land with another tolerance, longer steps or 32-bit numbers (`LM_TOL`, `LM_START`, `LM_F32`, `LM_TALK` and `LM_TOUCH` are the patch's switches)
