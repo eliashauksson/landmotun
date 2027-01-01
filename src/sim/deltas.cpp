@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "core/ledger.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/neighbours.hpp"
 
 namespace lm {
@@ -29,25 +30,23 @@ RiverMouths find_river_mouths(const DepressionFill& fill, const BoundaryConfig& 
     }
     const auto sea = fill.sea.values();
     RiverMouths mouths;
-    std::size_t sea_cells = 0;
-    for (std::size_t k = 0; k < sea.size(); ++k) {
+    const auto [sea_cells] = detail::sum_cells<1>(
+        sea.size(), [&](std::size_t k, auto& sum) { sum[0].add(sea[k] != 0 ? 1.0 : 0.0); });
+    detail::find_cells(sea.size(), mouths.cells, [&](std::size_t k) {
         if (sea[k] == 0) {
-            continue;
+            return false;
         }
-        ++sea_cells;
         const auto c = static_cast<std::uint32_t>(k);
         bool coast = false;
         detail::for_neighbours(c, nx, ny,
                                [&](std::uint32_t nb) { coast = coast || sea[nb] == 0; });
-        if (coast && !is_outlet_cell(nx, ny, c, boundary)) {
-            mouths.cells.push_back(c);
-        }
-    }
+        return coast && !is_outlet_cell(nx, ny, c, boundary);
+    });
     mouths.volume_m.assign(mouths.cells.size(), 0.0);
     mouths.sea_rises = sea_rises;
     mouths.space.is_queued.assign(sea.size(), 0);
     // A fan covers sea cells, and with THE BACKFILL land too.
-    mouths.space.fit(sea_rises ? sea.size() : sea_cells);
+    mouths.space.fit(sea_rises ? sea.size() : static_cast<std::size_t>(sea_cells));
     mouths.space.order.reserve(mouths.cells.size());
     return mouths;
 }

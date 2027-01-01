@@ -1586,6 +1586,9 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 - Decided by the user on 2026-12-31, after the look at S65's worlds. A small step.
 - **Goal:** while the sea rises, the low cells beside a river that fills its bed no longer turn into pits with water that last one step (`docs/known-limits.md`, Today's default; `docs/open-questions.md`). It touches numerics, so its plan session tries the ways first.
 
+### Speed 3: Steps in about half the time (the user, 2027-01-01; merged after S65a)
+Plan with all measurements: `docs/plans/speed3-plan.md`, approved 2027-01-01. Four parts, each built, reviewed and merged on its own: **3a** faster steps with the same land, bit for bit; **3b** fewer passes in the rivers' erosion, which changes the land a little; **3c** the app's waits (a new picture, opening and saving); **3d** drawing in 3D, planned after a measurement on the laptop.
+
 ## M4c: Meanders (waiting; 5 coarse drafts)
 
 Drafted coarsely 2026-12-10, with M4b, for the user's approval; to be detailed when it starts, with what S38's research found on meanders. It waits since S44 (`PLAN.md`, decision log, 2026-12-11), and has no place in the order and no step numbers until then. PLAN.md's check for M4c: small bends grow as the linear theory says; sinuosity and bend wavelength against real rivers; the ledger closes; the views draw the line.
