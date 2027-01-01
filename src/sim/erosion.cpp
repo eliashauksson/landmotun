@@ -285,30 +285,34 @@ double pass_tolerance(std::span<const double> h_up, double rise_m, double first_
 // THE SWING: the q_in that each pass takes, by place among the active cells.
 class SettledLoad {
 public:
-    explicit SettledLoad(std::size_t cells) : taken_(cells), change_(cells) {}
+    explicit SettledLoad(std::size_t cells) : last_(cells) {}
 
     void next_pass() { ++pass_; }
 
     // For one cell, once a pass.
     double operator()(std::size_t at, double flux) {
+        Last& last = last_[at];
         double load = flux;
         if (pass_ > 1) {
-            const double change = flux - taken_[at];
-            const double before = change_[at];
-            if (pass_ > 2 && ((change > 0.0 && before < 0.0) || (change < 0.0 && before > 0.0))) {
+            const double change = flux - last.taken;
+            const double before = last.change;
+            if ((change > 0.0 && before < 0.0) || (change < 0.0 && before > 0.0)) {
                 const double s = std::min(-(change / before), swing_limit);
                 load = flux - change * (s / (1.0 + s));
             }
-            change_[at] = change;
+            last.change = change;
         }
-        taken_[at] = load;
+        last.taken = load;
         return load;
     }
 
 private:
+    struct Last {
+        double taken;   // p of the last pass
+        double change;  // d of the pass before it, 0 after the first
+    };
     int pass_ = 0;
-    std::vector<double> taken_;   // p of the last pass
-    std::vector<double> change_;  // d of the pass before it
+    std::vector<Last> last_;
 };
 
 // PASSES, where one_pass() makes ONE PASS, with the FLUX before it.

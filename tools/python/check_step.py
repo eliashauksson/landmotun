@@ -21,7 +21,7 @@ Usage: tools/.venv/bin/python tools/python/check_step.py [--expect-bisection]
            [--expect-floor-hard] [--expect-floor-narrowing]
            [--expect-sinking-outlet] [--expect-sinking-exit] [--expect-moved-sea]
            [--expect-marsh] [--expect-marsh-short] [--expect-marsh-lake] [--expect-marsh-top]
-           [--expect-large-tree]
+           [--expect-large-tree] [--expect-swing] [--expect-swing-limit]
            BEFORE AFTER
 
 BEFORE is any snapshot that holds the ground at the start of the step: from
@@ -545,6 +545,12 @@ EXPECTATIONS = {
     "marsh": ("marsh cells", 1, "no marsh"),
     "marsh_short": ("marsh cells short of mud", 1, "mud enough for every marsh"),
     "marsh_lake": ("marsh cells under a lake", 1, "no marsh under a lake"),
+    "swing": ("loads that swing", 1, "no load that swings from pass to pass"),
+    "swing_limit": (
+        "loads that swing at the limit",
+        1,
+        "no load that swings by more than swing_limit",
+    ),
     "marsh_top": ("marsh cells up to the top", 1, "no marsh cut off at its top"),
 }
 

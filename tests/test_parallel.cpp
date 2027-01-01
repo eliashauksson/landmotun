@@ -575,7 +575,7 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         const lm::ErosionReport report = lm::erode_and_deposit(
             surface, ground, sediment, water.fill, routing, area, water.drainage.upstream_cells,
             // The rise only loosens the tolerance of PASSES, so that some flux is negative.
-            {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = g, .rise_m = 1e4, .k_dt_sediment = 0.1,
+            {.k_dt = 0.1, .m = 0.5, .n = 1.0, .g = g, .rise_m = 3e5, .k_dt_sediment = 0.1,
              .g_sediment = g},
             q_in, lakes);
         return Eroded{report, q_in, surface, lakes};

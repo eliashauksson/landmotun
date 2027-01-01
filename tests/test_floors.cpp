@@ -556,7 +556,8 @@ TEST_CASE("a step with valley floors that is refused changes nothing", "[sim][fl
         lm::advance(world, config.boundary, processes, years * year, timings);
     };
     lm::Processes harder = all_with_floors(2e5, 10.0);
-    harder.erosion.k_sediment = 1e-5;  // than the rock: the passes do not settle
+    harder.erosion.k = 1e-2;
+    harder.erosion.k_sediment = 1e-6;  // far harder than the rock: the passes do not settle
     CHECK_THROWS_AS(step(harder, 100'000.0), std::runtime_error);
     check_same(world, before);
 

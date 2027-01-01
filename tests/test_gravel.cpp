@@ -337,6 +337,7 @@ TEST_CASE("a long step with gravel on thin rock layers settles", "[sim][gravel]"
 TEST_CASE("a step with gravel that is refused changes nothing", "[sim][gravel]") {
     const lm::Config config = layered_config(20.0, 0.5);
     World world = lm::generate_world(config);
+    world.sediment.fill(0.5);
     const World before = world;
     const auto step = [&](const lm::ErosionConfig& erosion, double years) {
         lm::Processes processes = all_with_gravel(1.0);
@@ -345,9 +346,10 @@ TEST_CASE("a step with gravel that is refused changes nothing", "[sim][gravel]")
         lm::advance(world, config.boundary, processes, years * year, timings);
     };
     const lm::ErosionConfig good = all_with_gravel(1.0).erosion;
-    lm::ErosionConfig harder = all_with_gravel(1.0, 10.0).erosion;
-    harder.k_sediment = 1e-5;  // than the rock: the passes do not settle
-    CHECK_THROWS_AS(step(harder, 100'000.0), std::runtime_error);
+    lm::ErosionConfig harder = all_with_gravel(0.1, 10.0).erosion;
+    harder.k = 1e-3;
+    harder.k_sediment = 1e-6;  // far harder than the rock: the passes do not settle
+    CHECK_THROWS_AS(step(harder, 1'000'000.0), std::runtime_error);
     check_same(world, before);
     for (const double scale_m : {-1.0, 101.0, std::numeric_limits<double>::infinity(),
                                  std::numeric_limits<double>::quiet_NaN()}) {
