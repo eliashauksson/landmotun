@@ -6,11 +6,11 @@ Read this first after a break. Rewritten at the end of every step, and kept to a
 
 E1 and M0 to M4f are complete, M4d in part (S45 to S47c). Since M4f (S60 to S65, tag `m4f`) new worlds have ground that sinks and a sea that moves, and hollows inland don't sink; deltas also fill the valley behind them while the sea rises (S65a). So are the new interface (UI 1 to UI 8) and flying (S49c), with loops, rolls and stalls (S49d) and a new plane made as a Blender script (S49f; the skill `model` says how to make the next one), and a fast jet to choose (S49e).
 
-**The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. Next, moved forward by the user on 2027-01-01, is speed step 3, then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). S47a has an old draft, the rest none. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c to S49f, flying and 3D models, were moved forward and are done.
+**The order** (the user, 2026-12-20; `PLAN.md`, decision log): the large scale first, in steps of about 1000 years. Next, moved forward by the user on 2027-01-01, is the rest of speed step 3, then braided gravel beds (S47a; the user, 2026-12-25), then more kinds of rock, faults and granite bodies, then climate, snow and glaciers (M6, M7, M7b). S47a has an old draft, the rest none. M4d, the zoom into detail, is paused after S47c: S47b, S48, S49, S49b, S50 and S51 wait, and the detail is not frozen. S49c to S49f, flying and 3D models, were moved forward and are done.
 
 ## Next action
 
-**Speed step 3,** approved by the user on 2027-01-01: its plan and its first part, faster steps with the same land, are built on the branch `step/speed3` on top of S65a, and wait for their finish on the laptop.
+**Speed step 3, part 3b: fewer passes in the rivers' erosion** (`docs/plans/speed3-plan.md`, approved by the user on 2027-01-01). It changes the land a little. Then 3c, the app's waits, and 3d, drawing in 3D. Each part is built, reviewed and merged on its own. 3a, faster steps with the same land, is merged: a step at 4096² takes 64 % of the time before.
 
 After it S47a, braided gravel beds. S65 measured where rivers could braid; its plan session decides whether beds that lie on floors drawn between the cells are enough (`IMPLEMENTATION.md`, S65).
 

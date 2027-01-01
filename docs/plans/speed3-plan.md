@@ -172,4 +172,4 @@ exec build/release/bin/landmotun
 2. S65a's look, which this build holds too: `out/s65a/look/1-sea-lowest.lmsnap`, ten steps in 2D. Do the small blue pixels still bother you while the sea rises?
 3. The same world in 3D, low over the coast: does the new land behind the river mouths look right?
 
-**Still open, for "finish speed3" (3a):** the records and the merge, which wait for the user's yes.
+**3a is merged** (the user's yes: 2027-01-01). Next is 3b.
