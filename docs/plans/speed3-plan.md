@@ -137,3 +137,29 @@ Any other change to what a step does or to the picture: 32-bit numbers, the grap
 ## Execute notes
 
 - 3a is built on top of `step/s65a-river-banks`, which waits for the user's look, so the wait costs nothing. The merge order stays as approved: S65a first. If S65a changes, its branch is merged in again.
+- **Built, 3a, 2027-01-01.** The trial was written again in clean form: `sim/floods.*` (the fill in tiles, the routing in pools), `sim/cell_loops.hpp` (loops, block sums and lists over cells on all threads), the packed passes and `up_and_down` in the rivers' erosion, donors and stack on all threads, and the other loops over cells.
+- **Same land:** against S65a's program all fields agree bit for bit in the 18 cases of `speed_compare.py bits`, in 160 kyr at 512² (seeds 1, 2, 3 and 6), 130 kyr at 1024², five steps at 2048² from 160 kyr, two at 4096² from 60 kyr and two on a new 4096² map. The same step at 2048² gave one result in 12 of 12 runs. With `--other-sums`, a new option, the script lets the ledgers' residuals and the last digits of what is printed differ, and nothing else.
+- **Times in the cloud** (4 cores, medians, ms a step): 4096² from 60 kyr 7459 became 4218 (57 %), 2048² from 160 kyr 1447 became 881 (61 %). Peak memory at 4096² 3664 MiB became 3852, 5 % more. So half is missed here, as the trial said it might be.
+- **Found while building:** block sums that drop their blocks' corrections would have broken the ledger's limit, so a sum now takes another sum's correction along (`core/ledger.hpp`). The trial's loops asked for memory after a step had begun to change the world; the clean ones get their room before.
+- **Tried and left out:** letting all threads touch the landslides' working memory first moved 130 ms from "setup" to "landslides" and saved 40 ms of 4230, within the scatter.
+- **Left on one core:** the fans of deltas and lakes, the lake groups, clearing fresh memory. Together about 0.6 s of the 4.2 s step, by a profile.
+- **New tests**, each seen to fail with its rule broken: tiles of 1, 2, 7 and 64 cells and three widths of pool against the plain-queue floods; pools beside the same ground, 100 runs on 8 threads (about 80 of them wrong with the trial's first rule); walks up and down in one go; block sums, maxima and lists; large fields; the room for the creep's edge; `--other-sums`.
+
+## Hand-over
+
+**Round 1, 3a, 2027-01-01.** The `run` block takes about 5 minutes (guess): the times of 24 steps at 4096² with the old and the new program in turn. The laptop should be on mains and not in heavy use meanwhile.
+
+```bash run
+docs/plans/speed3-trial/measure.sh
+```
+
+```bash open
+exec build/release/bin/landmotun
+```
+
+**What to look at,** a few minutes. The picture should be the same as before; only the time between steps is shorter.
+
+1. On the page Worlds, open `out/s65/laptop-4096/k160.lmsnap` and play ten steps in 2D. Does it go faster, and does anything look odd?
+2. The same with your own usual world, if you like.
+
+**Still open, for "finish speed3" (3a):** S65a's merge comes first; then Codex and the `reviewer`, the three presets from a clean checkout, the README's text on speed, the records and the merge.

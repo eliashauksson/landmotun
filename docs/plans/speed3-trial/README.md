@@ -15,3 +15,5 @@ The scripts ran from `out/speed3/`, with configs made from `configs/default.toml
 - `ten.sh`: passes and the erosion's time over ten steps of 4096²
 
 More switches: `LM_ACC=aitken LM_CAP=0 LM_LOW=.9 LM_TOL=1e-5` is the corrected passes of 3b, `LM_NEAR` the 1 cm of the routing, `LM_HASH=1` prints what the routing gave.
+
+Made for 3a's hand-over: `measure.sh` with `measure.py`, a step before and with 3a on the laptop, from worlds at 60 and 160 kyr, with the peak memory and the check that the land is the same.
