@@ -44,7 +44,7 @@ Everything below ran in the cloud (4 cores, no graphics card) on the default map
 One run of two steps each. At 2048² (medians of two) 1459 became 894. Peak memory 3664 MiB became 3869, 5.6 % more.
 
 - **The trial's routing repeats work:** it fills the largest pool eight times over for a few cells at its rim, about 0.8 s of the 5.0. Taking the rim cells into the same flood should avoid that (by reading, not tried), which would leave about 4.2 s, 52 % of `main`'s. The rest to the target has to come from what the trial left alone: the lakes, the search for the sea and most of setup.
-- **Opening and saving** a 4096² world together: 6.2 and 6.9 s became 1.8 and 2.0. Nearly all of it was the checksum, a byte at a time. The checksums are the same.
+- **Opening and saving** a 4096² world together: 6.2 and 6.9 s became 1.8 and 2.0. Some 70 % of it was the checksum, which goes a byte at a time. `lmio.py` reads the new files and finds their checksums right.
 - **A new 4096² map** with its water: 5.1 to 5.4 s became 3.8 to 3.9, from the flooding alone.
 - **No use:** compiling for the laptop's processor (no gain); keeping memory between steps (3 % for 28 % more memory).
 
