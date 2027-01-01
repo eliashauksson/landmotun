@@ -25,9 +25,9 @@ translated from the C++. It uses no priority queue and no stack:
   g(L) > L. So every non-base cell has a strictly lower neighbour, and there is
   only one solution: if two differed, take the differing cell that is lowest in
   either. In that solution its value comes from a lower neighbour, where both
-  agree, so the other solution cannot be higher there. The flood
-  (FLOODS, src/sim/neighbours.hpp) gives this solution, in whatever order it takes
-  equal values; the tie-break this script does test is D8's.
+  agree, so the other solution cannot be higher there. THE ROUTING SURFACE IN POOLS
+  (src/sim/floods.hpp) gives this solution, whatever the pools and the order of equal
+  values; the tie-break this script does test is D8's.
 
   COUNTS. Every cell's water is followed to its root, adding 1 to each cell on
   the way.

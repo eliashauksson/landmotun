@@ -19,16 +19,15 @@ namespace {
 double rock_storage_m3(const World& world) {
     const auto bedrock = world.bedrock.values();
     const auto sediment = world.sediment.values();
-    const auto [rock_m, loose_m] =
-        detail::sum_cells<2>(bedrock.size(), [&](std::size_t k, auto& sum) {
+    // One sum: rounded each on its own, two that nearly cancel would be off by more than
+    // ITS LIMIT (sim/evolution.hpp) allows.
+    const auto [heights_m] =
+        detail::sum_cells<1>(bedrock.size(), [&](std::size_t k, auto& sum) {
             sum[0].add(bedrock[k]);
-            sum[1].add(sediment[k]);
+            sum[0].add(sediment[k]);
         });
-    CompensatedSum heights;
-    heights.add(rock_m);
-    heights.add(loose_m);
     const double dx = world.bedrock.dx();
-    return heights.value() * (dx * dx);
+    return heights_m * (dx * dx);
 }
 
 // 1000 as "1000", 0.1 as "0.1".

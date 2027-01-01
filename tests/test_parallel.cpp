@@ -444,7 +444,7 @@ TEST_CASE("parallel: threads do not change results", "[parallel]") {
         return made;
     };
     const Results one = results(1);
-    // The two floods side by side give what the two calls give.
+    // Made together, as a step makes them, and one by one.
     const lm::DepressionFill fill = lm::fill_depressions(one.bedrock, config.boundary);
     CHECK(same(one.together.fill, fill));
     CHECK(same(one.together.routing, lm::route_flow(one.bedrock, fill)));

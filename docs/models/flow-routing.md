@@ -13,8 +13,8 @@ Where rain goes on fixed ground: the sea, the lakes, each cell's drainage area a
 Every step connects a cell to its 8 neighbours. Edges do not wrap around.
 
 1. **Outlets, sea and base level.** Water leaves the map only at cells on outlet edges. **Sea** is ground at or below 0 m that connects to an outlet cell through such ground. **Base level** is the sea cells and the outlet cells.
-2. **Fill** (a flood after Priority-Flood; Barnes, Lehman & Mulla 2014). The **filled surface** is the lowest height water must reach at a cell to find a way to base level. `lake_depth = filled - z`, except that it is 0 on sea. Heights are copied exactly, so lakes are flat.
-3. **Routing surface** (after Priority-Flood+ε). A second flood of the same ground, run beside the first on another thread. With `L` the lowest value among its neighbours, a cell gets `z` if `z > L`, else `L + ε`, with `ε = 1e-6 m`; these equations have one solution. Every cell that is not base level then has a strictly lower neighbour.
+2. **Fill** (Priority-Flood in tiles; Barnes, Lehman & Mulla 2014, Barnes 2016). The **filled surface** is the lowest height water must reach at a cell to find a way to base level. `lake_depth = filled - z`, except that it is 0 on sea. Each tile is flooded alone, and a small graph joins them. Heights are copied exactly, so lakes are flat and the tiles don't show.
+3. **Routing surface** (after Priority-Flood+ε). Made from the filled surface: only cells without a lower filled neighbour, and those next to needing it, are solved, in pools that do not read each other. With `L` the lowest value among its neighbours, a cell gets `z` if `z > L`, else `L + ε`, with `ε = 1e-6 m`; these equations have one solution. Every cell that is not base level then has a strictly lower neighbour.
 4. **Receivers** (D8; O'Callaghan & Mark 1984). Each cell passes all its water to the neighbour with the steepest slope on the routing surface. Diagonal distances are `sqrt(2) * dx`. Among equal slopes, the lowest cell index wins. A base-level cell is its own receiver: flow ends there.
 5. **Stack** (Braun & Willett 2013, section 2). An order that holds every cell once, each after its receiver. Walked backwards, it visits every cell before its receiver.
 6. **Drainage.** The number of upstream cells (the cell included) is summed along the stack. Then:
@@ -146,7 +146,7 @@ Run with `ctest --preset debug` and `ctest --preset release`.
 
 ## Cost
 
-Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after speed 2c. Seconds. Fill runs beside routing and order (the receivers, donors and stack), so the stages add up to more than the wall time.
+Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, mains power), default settings (51.2 km), `lmcli route` without `--save`, median of 5 runs (3 at 2048² and above), after speed 2c and before speed step 3a. Seconds. Fill then ran beside routing and order (the receivers, donors and stack), so the stages add up to more than the wall time. Since 3a they run in turn, each on all threads; a step's times with it are below the table.
 
 | Grid | Terrain | Fill | Routing | Order | Drainage | `route` wall time | Peak memory | Wall time before the speed steps (S28) |
 |---|---|---|---|---|---|---|---|---|
@@ -155,8 +155,8 @@ Release (`-O3`) on the development machine (i7-1165G7, 4 cores / 8 threads, main
 | 2048² | 0.44 | 0.15 | 0.15 | 0.059 | 0.025 | 0.72 | 412 MiB | 3.70 |
 | 4096² | 1.87 | 0.55 | 0.53 | 0.22 | 0.10 | 2.96 | 1.65 GiB | 15.42 |
 
-- Terrain rows, the receivers, the drainage counts (one piece of the stack per task: PIECES OF THE STACK, `src/sim/flow.hpp`) and the app's texture arrays are computed on all threads. Each flood is a serial algorithm; running the two at once is what threads give them.
-- Both floods set a cell whose ground is above a neighbour's level without a queue, and queue only cells that still have a neighbour not set (FLOODS, `src/sim/neighbours.hpp`; speed 2b): tried in Python at 512² and 1024², 45 % (routing) and 30 % (fill) of the cells that are not base level on a new map, 5 to 11 % on evolved ones.
+- Terrain rows, the receivers, the drainage counts (one piece of the stack per task: PIECES OF THE STACK, `src/sim/flow.hpp`) and the app's texture arrays are computed on all threads. Since speed step 3a the fill (THE FILL IN TILES), the routing surface (THE ROUTING SURFACE IN POOLS, both in `src/sim/floods.hpp`), the donors and the stack are too. In a step at 4096² from 60 kyr on the same machine, with its clock held at 2.35 GHz, the fill took 0.42 s instead of 1.04, the routing surface and receivers 0.27 instead of 1.31, the order 0.32 instead of 0.49.
+- The flood of a tile sets a cell whose ground is above a neighbour's level without a queue, and queues only cells that still have a neighbour not set (ONE FLOOD, `src/sim/floods.hpp`; speed 2b, when both surfaces were whole floods): tried in Python at 512² and 1024², 45 % (routing) and 30 % (fill) of the cells that are not base level on a new map, 5 to 11 % on evolved ones.
 - The queue is a radix heap. Before it, at 4096² (S20, `perf`), a binary heap took about 40 % of each flood.
 - The results alone take 18 bytes per cell (fill), 24 (routing) and 20 (drainage). `route` was not run at 16384²; scaled from 4096², it would peak at about 22 GiB (an estimate).
 
@@ -188,7 +188,8 @@ All of these are **derived state**: they follow from the ground, the boundary an
 ## References
 
 - J. F. O'Callaghan and D. M. Mark, "The extraction of drainage networks from digital elevation data", *Computer Vision, Graphics, and Image Processing* 28, 1984: D8.
-- R. Barnes, C. Lehman and D. Mulla, "Priority-flood: An optimal depression-filling and watershed-labeling algorithm for digital elevation models", *Computers & Geosciences* 62, 2014: both floods.
+- R. Barnes, C. Lehman and D. Mulla, "Priority-flood: An optimal depression-filling and watershed-labeling algorithm for digital elevation models", *Computers & Geosciences* 62, 2014: the flood of a tile, and ε.
+- R. Barnes, "Parallel Priority-Flood depression filling for trillion cell digital elevation models on desktops or clusters", *Computers & Geosciences* 96, 2016: the fill in tiles.
 - J. Braun and S. D. Willett, "A very efficient O(n), implicit and parallel method to solve the stream power equation governing fluvial incision and landscape evolution", *Geomorphology* 180–181, 2013: the stack.
 - A. Neumaier, 1974: the compensated summation used by the ledger.
 - T. G. Freeman, "Calculating catchment area with divergent flow based on a regular grid", *Computers & Geosciences* 17, 1991, and D. G. Tarboton, "A new method for the determination of flow directions and upslope areas in grid digital elevation models", *Water Resources Research* 33, 1997: alternatives not used here.
