@@ -119,4 +119,6 @@ exec build/release/bin/landmotun
 2. The same world again in 3D, low over the coast: does the new land behind the river mouths look right?
 3. **`2-hollow`**, only if you like: the many ponds in the filled hollow are still there, as agreed.
 
+**The look, 2027-01-01** (in the build of `step/speed3`, which holds S65a with the same land): "definitely less blue pixels but there are still some", which the user calls acceptable at this step; the coast "looks also alright". Times at 4096² cells: `docs/plans/s65a-results/steps.txt`.
+
 **Still open, for "finish s65a":** Codex and the `reviewer`; the three presets from a clean checkout; then the records and the merge.
