@@ -12,9 +12,9 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "tools" / "python"))
-import lmio  # noqa: E402
-from speed_compare import sized, stage_times  # noqa: E402
-from study_runs import replace_key  # noqa: E402
+import lmio
+from speed_compare import sized, stage_times
+from study_runs import replace_key
 
 TURNS, STEPS = 3, 2
 
