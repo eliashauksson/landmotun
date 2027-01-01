@@ -1,4 +1,4 @@
-**Draft, not approved.**
+**Approved by the user 2027-01-01,** with both of their points (3b is built after 3a).
 
 # Speed step 3 plan: faster steps, fewer passes, then the app's waits and drawing in 3D
 
@@ -133,3 +133,7 @@ A third to a half of the land cells differ by over 1 m, 277 m at most: rivers, a
 ## Out of scope
 
 Any other change to what a step does or to the picture: 32-bit numbers, the graphics card for the simulation, longer steps.
+
+## Execute notes
+
+- 3a is built on top of `step/s65a-river-banks`, which waits for the user's look, so the wait costs nothing. The merge order stays as approved: S65a first. If S65a changes, its branch is merged in again.
