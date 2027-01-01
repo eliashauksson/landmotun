@@ -61,6 +61,9 @@ CreepEdge::CreepEdge(const DepressionFill& fill, std::span<const std::uint8_t> r
     if (!river.empty() && river.size() != cells) {
         throw std::invalid_argument("creep edge: the river cells are on a different grid");
     }
+    if (cells == 0) {
+        return;
+    }
     const auto fixed = [&](std::size_t c) {
         return fill.holds_level(c) || (!river.empty() && river[c] != 0);
     };

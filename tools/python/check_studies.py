@@ -229,6 +229,7 @@ def check_other_sums() -> str:
         ("another residual", old.replace("4.77e-07", "-2.1e-05"), False, True),
         ("another part of the limit", old.replace("0.000462", "0.2"), False, True),
         ("another relative residual", old.replace("  0  (OK", "  1.7e-16  (OK"), False, True),
+        ("another verdict", old.replace("(OK, limit 1e-12)", "(FAILED, limit 1e-6)"), False, False),
         ("another last digit", old.replace("561.97", "561.969"), False, True),
         ("another sum", old.replace("561.97", "560.97"), False, False),
         ("another count", old.replace("12 of", "13 of"), False, False),

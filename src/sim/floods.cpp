@@ -462,7 +462,7 @@ private:
         ground.clear();
         raised.clear();
         for (const std::uint32_t c : cells) {
-            s_[c] = inf;  // not done
+            s_[c] = inf;  // not reached
             if (kind_[c] == perhaps) {
                 ground.emplace_back(z_[c], c);
             }
@@ -480,16 +480,15 @@ private:
             At now;
             if (r < raised.size() && (g == ground.size() || raised[r].first <= ground[g].first)) {
                 now = raised[r++];
-                if (!(now.first < s_[now.second])) {
-                    continue;  // reached lower before
+                if (now.first != s_[now.second]) {
+                    continue;  // it kept z after all
                 }
-                s_[now.second] = now.first;
             } else {
                 now = ground[g++];
                 if (pool_[now.second] == p) {
-                    // It keeps z if a neighbour below it is done. Else it is lifted, by the
-                    // first neighbour that is done.
-                    if (s_[now.second] != inf || !(now.first > lowest_around(now.second, s_))) {
+                    // It keeps z if a neighbour below it is done, also where one as high as
+                    // itself has just lifted it. Else the first neighbour done lifts it.
+                    if (!(now.first > lowest_around(now.second, s_))) {
                         continue;
                     }
                     s_[now.second] = now.first;
@@ -506,6 +505,8 @@ private:
                     throw std::invalid_argument(
                         "route_flow: the heights are too large for routing_epsilon_m");
                 }
+                // Later ones come no lower, so each cell is listed once.
+                s_[n] = up;
                 raised.emplace_back(up, n);
             });
         }
@@ -554,7 +555,7 @@ void route_in_pools(int nx, int ny, std::span<const double> z, std::span<const s
     }
     PoolSolver solver(nx, ny, z, base, filled, s);
     while (!solver.solve(near_m)) {
-        near_m *= 10.0;
+        near_m = std::max(10.0 * near_m, routing_epsilon_m);  // from 0 too
     }
 }
 

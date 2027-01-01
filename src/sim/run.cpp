@@ -19,6 +19,9 @@ namespace {
 double rock_storage_m3(const World& world) {
     const auto bedrock = world.bedrock.values();
     const auto sediment = world.sediment.values();
+    if (bedrock.size() != sediment.size()) {
+        throw std::invalid_argument("run: bedrock and sediment are on different grids");
+    }
     // One sum: rounded each on its own, two that nearly cancel would be off by more than
     // ITS LIMIT (sim/evolution.hpp) allows.
     const auto [heights_m] =

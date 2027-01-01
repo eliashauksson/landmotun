@@ -414,6 +414,7 @@ TEST_CASE("the edge that a step makes beforehand has room for every contact", "[
         CHECK(edge.parts[p].flux.data() == places[p]);
     }
 
+    CHECK(lm::CreepEdge(lm::DepressionFill{}, {}).parts.empty());
     edge.parts.pop_back();
     CHECK_THROWS_AS(creep(&edge), std::invalid_argument);
     CHECK_THROWS_AS(lm::CreepEdge(fill, std::vector<std::uint8_t>(3, 0)), std::invalid_argument);

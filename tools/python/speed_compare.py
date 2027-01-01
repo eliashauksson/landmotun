@@ -208,9 +208,11 @@ def same_output(old: str, new: str, other_sums: bool) -> bool:
             return False
 
     def same_line(x: str, y: str) -> bool:
-        name = re.match(r" *(\|?residual\|?|relative residual)\b", x)
-        if name:
-            return y.startswith(name[0])
+        # A residual's own number is free, and what stands before and after it is not.
+        residual = r"( *(?:\|residual\| / limit|relative residual|residual)) +\S+(.*)"
+        free = re.fullmatch(residual, x), re.fullmatch(residual, y)
+        if all(free):
+            return free[0].groups() == free[1].groups()
         words = x.split(), y.split()
         return len(words[0]) == len(words[1]) and all(map(same_word, *words))
 

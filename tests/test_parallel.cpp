@@ -130,7 +130,7 @@ std::string flood_difference(const lm::Field2D<double>& z, const lm::BoundaryCon
             result = compare(("filled in tiles of " + std::to_string(side)).c_str(), found, filled);
         }
     }
-    for (const double near_m : {1e-12, 2.5e-6, 1e3}) {
+    for (const double near_m : {0.0, 2.5e-6, 1e3}) {
         if (result == "same") {
             found.fill(-7.0);
             lm::detail::route_in_pools(z.nx(), z.ny(), z.values(), fill.base_level.values(),

@@ -17,7 +17,8 @@
 //      the two levels. From base level, the lowest way to each label is its level: the
 //      highest join on it, as small as it can be.
 //   3. A cell's filled surface is the higher of what its tile gave and its label's level.
-// Every value is a copy of a ground height or of the sea's level, so no tile rounds.
+// Every value is a copy of a ground height or of the sea's level, so no tile rounds. (Where
+// heights of 0.0 and -0.0 meet, the tiles decide which of the two zeros a cell gets.)
 //   Why rim cells may share a label: they are neighbours, and the one that takes the label
 // is the higher, so water goes between them at its own ground.
 //

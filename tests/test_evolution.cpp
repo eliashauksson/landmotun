@@ -166,6 +166,11 @@ TEST_CASE("the ledger's storage is exact where rock below 0 and sediment nearly 
     // Each layer's sum rounded on its own would be off by about 1e-9.
     CHECK(std::abs(result.rock.storage_start.value() - left_m * (dx * dx)) <=
           1e-14 * left_m * (dx * dx));
+
+    // And a layer of another size is refused before anything reads past its end.
+    world.sediment = lm::Field2D<double>(3, 3, dx);
+    CHECK_THROWS_AS(lm::run(world, none, config.boundary, config.processes(), 1000.0 * year, 0),
+                    std::invalid_argument);
 }
 
 TEST_CASE("a command acts from the step boundary nearest its time", "[sim][commands]") {
