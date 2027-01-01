@@ -16,6 +16,7 @@ Approved by the user on 2027-01-01 as part 3b of `speed3-plan.md`, which has the
 
 - **What stays the same:** without deposition every bit does (`speed_compare.py bits`, cases "rules-off" and "route"); "refused-passes" is refused by both programs at its new setting. `check_valleys.py` passes, as do all pinned numbers of `ctest`. The older studies, whose numbers are in `docs/studies/`, were not run again.
 - **The `reviewer`** found no fault in the program. It asked for a test that holds the tolerance's value, which is added, and for older figures in the documents to be renewed or dated, which is done.
+- **Codex** (377794f) found no fault in the program either: two statements in `erosion.hpp` that weren't exact, and four tests or checks that could have passed for the wrong reason (a margin that was wider than written, a flux taken from the program, refusals of any kind, a count that included the limit itself). All mended; no program code changed after its review.
 
 ## Hand-over
 

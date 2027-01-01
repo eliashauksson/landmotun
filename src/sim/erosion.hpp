@@ -209,14 +209,15 @@
 // If every change were -s times the one before, this would be the value they end at
 // (Aitken's formula). It always lies between p(i) and q(i), so it asks for no flux that the
 // passes did not find, and where nothing swings nothing is changed. Changes of one sign are
-// left alone: there the formula reaches beyond what was found. A lake, its exit and the sum
-// at the end always take the FLUX itself, so the ledger does not know of THE SWING.
+// left alone: there the formula reaches beyond what was found. Only the solve of a cell's
+// height takes p. What lakes keep, what every cell passes on and the sum at the end are
+// worked out from the FLUX itself, so the ledger does not know of THE SWING.
 //
 // NEGATIVE FLUX. With the passes converged exactly, every cell passes on at
-// least 0 (handed is not below 0). Stopped at tol, a cell can pass on a little less: what
-// it then lacks is how far its FLUX still moved in the last pass. A cell that receives a negative flux has h_dep below
-// h_up, by less than g / N times that flux, and where h_up is at or just above b it can end
-// that much below b.
+// least 0 (handed is not below 0). Stopped at tol, a cell can pass on a little less: at most
+// as much as the load its last solve took, p of THE SWING, was above the final FLUX. No bound
+// on that is proven. A cell that receives a negative flux has h_dep below h_up, by less than
+// g / N times that flux, and where h_up is at or just above b it can end that much below b.
 //
 // SLOPE EXPONENT. With x = z - b and x_up = h_dep - b > 0, the implicit step is
 //   x + G * x^n = x_up.

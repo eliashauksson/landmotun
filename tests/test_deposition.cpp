@@ -82,8 +82,8 @@ TEST_CASE("a short channel with deposition, by hand", "[sim][deposition]") {
         step_once(world, west_outlet, one_material(100.0, 0.0, 1.0, 1.0));
     CHECK(report.passes == 4);
     CHECK(world.elevation()(0, 1) == 100.0);
-    CHECK(world.elevation()(1, 1) == Approx(106.875).margin(1e-11));
-    CHECK(world.elevation()(2, 1) == Approx(115.625).margin(1e-11));
+    CHECK(world.elevation()(1, 1) == Approx(106.875).epsilon(0).margin(1e-11));
+    CHECK(world.elevation()(2, 1) == Approx(115.625).epsilon(0).margin(1e-11));
     // 3 rows of what both cells lost, times dx2, from the final heights.
     const double lost = (110.0 - world.elevation()(1, 1)) + (120.0 - world.elevation()(2, 1));
     CHECK(report.delivered_m3 == Approx(3 * lost * 1e4).epsilon(1e-12));
@@ -106,10 +106,10 @@ TEST_CASE("the passes stop at 1e-5 of the first change, on a longer channel by h
     const lm::StepReport report =
         step_once(world, west_outlet, one_material(100.0, 0.0, 1.0, 1.0));
     CHECK(report.passes == 7);
-    CHECK(world.elevation()(1, 1) == Approx(107.0 + 1.0 / 12.0).margin(5e-5));
-    CHECK(world.elevation()(2, 1) == Approx(115.0 + 5.0 / 6.0).margin(5e-5));
-    CHECK(world.elevation()(3, 1) == Approx(125.0 + 5.0 / 16.0).margin(5e-5));
-    CHECK(world.elevation()(4, 1) == Approx(135.0 + 5.0 / 48.0).margin(5e-5));
+    CHECK(world.elevation()(1, 1) == Approx(107.0 + 1.0 / 12.0).epsilon(0).margin(5e-5));
+    CHECK(world.elevation()(2, 1) == Approx(115.0 + 5.0 / 6.0).epsilon(0).margin(5e-5));
+    CHECK(world.elevation()(3, 1) == Approx(125.0 + 5.0 / 16.0).epsilon(0).margin(5e-5));
+    CHECK(world.elevation()(4, 1) == Approx(135.0 + 5.0 / 48.0).epsilon(0).margin(5e-5));
 }
 
 TEST_CASE("a flat reach below a steep one is raised, and the rise is sediment",
@@ -248,6 +248,15 @@ TEST_CASE("the heights that the passes end at solve the equation with their own 
              .g_sediment = g},
             q_in, no_lakes);
         CHECK(report.passes > 3);
+        // The flux of the final heights, added up here: q_in could be the load of a pass.
+        std::vector<double> q(h.size(), 0.0);
+        const auto& stack = water.routing.stack;
+        for (auto it = stack.rbegin(); it != stack.rend(); ++it) {
+            const std::uint32_t r = water.routing.receiver.values()[*it];
+            if (r != *it) {
+                q[r] += q[*it] + (ground.values()[*it] - h.values()[*it]);
+            }
+        }
         double most_m = 0.0;
         double largest_change_m = 0.0;
         std::size_t raised = 0;
@@ -266,10 +275,10 @@ TEST_CASE("the heights that the passes end at solve the equation with their own 
             const double a = g / water.drainage.upstream_cells.values()[c];
             const double f = 0.1 * std::sqrt(water.drainage.area_m2.values()[c]) / d;
             const double up = ground.values()[c];
-            const double deposit_only = up + a * q_in[c] / (1.0 + a);
+            const double deposit_only = up + a * q[c] / (1.0 + a);
             const double solved = deposit_only <= b
                                       ? deposit_only
-                                      : ((1.0 + a) * up + a * q_in[c] + f * b) / (1.0 + a + f);
+                                      : ((1.0 + a) * up + a * q[c] + f * b) / (1.0 + a + f);
             most_m = std::max(most_m, std::abs(h.values()[c] - solved));
             largest_change_m = std::max(largest_change_m, std::abs(h.values()[c] - up));
             raised += h.values()[c] > up ? 1 : 0;
@@ -290,8 +299,8 @@ TEST_CASE("passes that do not converge refuse the step and leave the world alone
     const World before = world;
     lm::ErosionConfig erosion = one_material(1e-2, 0.5, 1.0, 10.0);
     erosion.k_sediment = 1e-6;  // far harder than the rock
-    CHECK_THROWS_AS(step_once(world, config.boundary, erosion, 10'000.0 * year, {0.5}),
-                    std::runtime_error);
+    CHECK_THROWS_WITH(step_once(world, config.boundary, erosion, 10'000.0 * year, {0.5}),
+                      ContainsSubstring("did not converge in 100 passes"));
     check_same(world, before);
 }
 

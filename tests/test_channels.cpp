@@ -15,6 +15,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/rng.hpp"
 #include "river_line.hpp"
@@ -702,7 +703,8 @@ TEST_CASE("a step that carries the load and is refused changes nothing", "[sim][
     lm::ErosionConfig harder = one_material(1e-3, 0.5, 1.0, 10.0);
     harder.k_sediment = 1e-6;  // far harder than the rock: with a thin cover the passes
     harder.gravel_scale_m = 0.1;  // do not settle
-    CHECK_THROWS_AS(step(harder, 1'000'000.0), std::runtime_error);
+    CHECK_THROWS_WITH(step(harder, 1'000'000.0),
+                      Catch::Matchers::ContainsSubstring("did not converge in 100 passes"));
     check_same(world, before);
     // The hillsides had moved by then, as they do at a g whose passes settle.
     const lm::StepReport report = step(one_material(1e-5, 0.5, 1.0, 0.1), 100'000.0);

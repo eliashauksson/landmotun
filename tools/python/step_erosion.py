@@ -347,9 +347,10 @@ def swing(q: float, p: float, last: float | None, stats) -> float:
     change = q - p
     if last is None or not (min(change, last) < 0.0 < max(change, last)):
         return q
-    s = min(-(change / last), SWING_LIMIT)
+    ratio = -(change / last)
+    s = min(ratio, SWING_LIMIT)
     stats["loads that swing"] += 1
-    stats["loads that swing at the limit"] += s == SWING_LIMIT
+    stats["loads that swing over the limit"] += ratio > SWING_LIMIT
     return q - change * (s / (1.0 + s))
 
 

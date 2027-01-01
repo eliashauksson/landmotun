@@ -169,7 +169,7 @@ STATS = (
     "solves that did not converge",
     "passes",
     "loads that swing",
-    "loads that swing at the limit",
+    "loads that swing over the limit",
     "solves under full cover",
     "solves under part cover",
     "solves on hard rock",
@@ -547,7 +547,7 @@ EXPECTATIONS = {
     "marsh_lake": ("marsh cells under a lake", 1, "no marsh under a lake"),
     "swing": ("loads that swing", 1, "no load that swings from pass to pass"),
     "swing_limit": (
-        "loads that swing at the limit",
+        "loads that swing over the limit",
         1,
         "no load that swings by more than swing_limit",
     ),

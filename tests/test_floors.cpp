@@ -14,6 +14,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/river_shape.hpp"
 #include "same_world.hpp"
@@ -558,7 +559,8 @@ TEST_CASE("a step with valley floors that is refused changes nothing", "[sim][fl
     lm::Processes harder = all_with_floors(2e5, 10.0);
     harder.erosion.k = 1e-2;
     harder.erosion.k_sediment = 1e-6;  // far harder than the rock: the passes do not settle
-    CHECK_THROWS_AS(step(harder, 100'000.0), std::runtime_error);
+    CHECK_THROWS_WITH(step(harder, 100'000.0),
+                      Catch::Matchers::ContainsSubstring("did not converge in 100 passes"));
     check_same(world, before);
 
     constexpr double inf = std::numeric_limits<double>::infinity();

@@ -13,6 +13,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "river_line.hpp"
 #include "same_world.hpp"
@@ -349,7 +350,8 @@ TEST_CASE("a step with gravel that is refused changes nothing", "[sim][gravel]")
     lm::ErosionConfig harder = all_with_gravel(0.1, 10.0).erosion;
     harder.k = 1e-3;
     harder.k_sediment = 1e-6;  // far harder than the rock: the passes do not settle
-    CHECK_THROWS_AS(step(harder, 1'000'000.0), std::runtime_error);
+    CHECK_THROWS_WITH(step(harder, 1'000'000.0),
+                      Catch::Matchers::ContainsSubstring("did not converge in 100 passes"));
     check_same(world, before);
     for (const double scale_m : {-1.0, 101.0, std::numeric_limits<double>::infinity(),
                                  std::numeric_limits<double>::quiet_NaN()}) {
