@@ -1582,9 +1582,9 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
   On the three maps of 1024² that is about half of S59's reaches or fewer, perhaps because high sea drowns the flat lower rivers (a guess); the default map has 20 instead of 43 from 1 km, but 9 instead of 8 from 3 km. So a bed would still lie on the floors drawn between the cells; S47a's plan session decides if that is enough.
 - You review the whole milestone, then tag `m4f`. Next in the order: S65a, then S47a.
 
-### S65a: The ground beside a rising river bed (right after S65; to be planned)
+### S65a: Ponds behind deltas while the sea rises (done, 2027-01-01)
 - Decided by the user on 2026-12-31, after the look at S65's worlds. A small step.
-- **Goal:** while the sea rises, the low cells beside a river that fills its bed no longer turn into pits with water that last one step (`docs/known-limits.md`, Today's default; `docs/open-questions.md`). It touches numerics, so its plan session tries the ways first.
+- **Goal:** the small ponds that last one step while the sea rises no longer flicker in 2D. Their cause was not the one S65 gave: deltas stopped at the new shoreline and dammed the valley behind. Now they fill it too (`docs/plans/s65a-plan.md`; `docs/models/stream-power.md`, Deltas).
 
 ## M4c: Meanders (waiting; 5 coarse drafts)
 

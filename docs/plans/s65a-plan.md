@@ -134,4 +134,4 @@ exec build/release/bin/landmotun
 
 Each new check was seen to fail with its rule broken.
 
-**Still open:** the merge.
+**Merged** with the user's yes, 2027-01-01.
