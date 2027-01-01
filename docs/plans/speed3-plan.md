@@ -151,6 +151,10 @@ Any other change to what a step does or to the picture: 32-bit numbers, the grap
 
 ```bash run
 docs/plans/speed3-trial/measure.sh
+for world in 1-sea-lowest 2-hollow; do   # S65a's worlds open and step in this build too
+    build/release/bin/lmcli run "out/s65a/look/$world.toml" --from "out/s65a/look/$world.lmsnap" --years 1000 --save out/speed3/part.lmsnap
+done
+rm -f out/speed3/part.lmsnap   # made by this block
 ```
 
 ```bash open
@@ -160,6 +164,7 @@ exec build/release/bin/landmotun
 **What to look at,** a few minutes. The picture should be the same as before; only the time between steps is shorter.
 
 1. On the page Worlds, open `out/s65/laptop-4096/k160.lmsnap` and play ten steps in 2D. Does it go faster, and does anything look odd?
-2. The same with your own usual world, if you like.
+2. S65a's look, which this build holds too: `out/s65a/look/1-sea-lowest.lmsnap`, ten steps in 2D. Do the small blue pixels still bother you while the sea rises?
+3. The same world in 3D, low over the coast: does the new land behind the river mouths look right?
 
 **Still open, for "finish speed3" (3a):** S65a's merge comes first; then Codex and the `reviewer`, the three presets from a clean checkout, the README's text on speed, the records and the merge.
