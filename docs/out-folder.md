@@ -24,6 +24,8 @@ S61's world is `out/s61/t500.lmsnap` (seed 1, 200 m cells, `sinking_share` 0.5, 
 
 The UI refactor's mockups (`out/ui-refactor/`), the approved program (`out/try/landmotun-ui8`), scripts, logs, reviews and pictures are in the `out/` of its own worktree, `.claude/worktrees/ui-refactor` (not committed). Copies of the source, builds and trial output were deleted there on 2026-12-26 (`out/deleted/2026-12-26-ui.txt`).
 
+S65a's two worlds of the look (`1-sea-lowest` and `2-hollow`, in `out/s65a/look/`) and its timing at 4096² (`out/s65a/laptop-4096/`) can be made again with `docs/plans/s65a-trial/look.sh` and `measure.sh`; the latter needs S65's `out/s65/laptop-4096/`.
+
 S60 made no worlds of its own. Its side runs to high sea (`h<kyr>.lmsnap`, 4.7 GB) are beside S57's worlds in `out/s57/study/runs/`, to which `out/s60/runs` is a link; Marlborough's maps (`compare/`, 0.9 GB), the tables, logs, reviews and scripts are in `out/s60/` (not committed). The trial's snapshots were deleted on 2026-12-25 (`out/deleted/2026-12-25-s60.txt`).
 
 S59's look page (`out/s59/look.html`) with its pictures, its three worlds (`out/s59/worlds/`, 1.4 GB: uplift 0.003 m/yr, cells of 400 and of 25 m), scripts, logs, reviews (`reviews/`), the times of step 6 (`times/`) and the measuring programs as patches (`camera-program.patch` and `camera-program-before-s58.patch`) are in `out/s59/` (not committed). The builds and the comparisons' output were deleted on 2026-12-25 (`out/deleted/2026-12-25-s59.txt`).
