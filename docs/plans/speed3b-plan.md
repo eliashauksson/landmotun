@@ -9,9 +9,12 @@ Approved by the user on 2027-01-01 as part 3b of `speed3-plan.md`, which has the
 - **One step is nearer to the exact one** (`speed3b-trial/err.py`; the exact one is solved to 1e-10, and the old way to 1e-9 agrees with it to 0.0001 mm): the largest error falls from 1.5 to 0.02 mm at 4096² and from 6.3 to 0.05 mm at 2048², the rms from 0.0009 to 0.00002 mm and from 0.0045 to 0.00006.
 - **The land over 300 kyr** (`speed3b-trial/study.sh`, `land.py`; eight seeds at 512²), as the difference to today's: rms 6.7 to 14.0 m with 3b and 6.8 to 13.9 m with today's way solved to 1e-6. So both move the rivers equally far. Of ten numbers a map (heights, slopes, sediment, floors, land) none leans to one side: the mean difference is at most 1.3 standard errors, and 1.4 for the exact runs.
 - **The plan's land test is not met to the letter.** It asks that no number lies further from today's than in the exact runs. The scatter is about the same, but the largest of eight is somewhat larger in eight of ten numbers, for example the mean height 3.0 m against 2.5 and the mean sediment 1.1 m against 1.0. One largest value of eight says little; the user gets both figures.
-- **Fewer refusals** (`speed3b-trial/refuse.py`, 1400 random extreme settings on `check-64`): 79 refused, 228 before. Four of the 79 ran before; their sediment is 100 to 1000 times harder than the rock. Three tests needed a harder setting to be refused.
+- **Fewer refusals** (`speed3b-trial/refuse.py`, 1400 random extreme settings on `check-64`): 79 refused, 228 before. Four of the 79 ran before; their sediment is 100 to 1000 times harder than the rock. With layers of 0.5 m, sediment five times harder than the rock and steps of 20 000 yr (`harder.py`) 43 of 144 are refused, 57 before. Three tests needed a harder setting to be refused.
 - **No proven bound on a negative flux any more:** the load a pass took need not be the flux of any heights. The sum at the end still takes the flux itself, so the ledger closes as before.
 - **New tests**, each seen to fail with the rule broken: a channel by hand, where the third pass is exact; the heights of a real map against the equation with their own flux, at g = 1, 4 and 10; `check_step.py` at g = 10, with loads that swing by more than the limit. Six faults were planted, such as the swing left out of steps with gravel, or the flux kept in the place of what was taken.
+
+- **What stays the same:** without deposition every bit does (`speed_compare.py bits`, cases "rules-off" and "route"); "refused-passes" is refused by both programs at its new setting. `check_valleys.py` passes, as do all pinned numbers of `ctest`. The older studies, whose numbers are in `docs/studies/`, were not run again.
+- **The `reviewer`** found no fault in the program. It asked for a test that holds the tolerance's value, which is added, and for older figures in the documents to be renewed or dated, which is done.
 
 ## Hand-over
 
@@ -24,5 +27,7 @@ OLD=out/speed3/laptop-4096/lmcli OUT=out/speed3b/laptop-4096 docs/plans/speed3-t
 ```bash open
 exec build/release/bin/landmotun
 ```
+
+**To decide: is the land as good as before?** The plan's test for it is missed to the letter (see above), so this is the user's choice and not settled by the numbers.
 
 **What to look at:** two maps after 300 kyr, today's and the new ones, in the picture that came with the message. Rivers lie a little elsewhere; does the land look as good? In the app, play a large world for some steps.

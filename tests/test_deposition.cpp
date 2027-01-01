@@ -94,6 +94,24 @@ TEST_CASE("a short channel with deposition, by hand", "[sim][deposition]") {
     CHECK(total_sediment(world) == 0.0);
 }
 
+TEST_CASE("the passes stop at 1e-5 of the first change, on a longer channel by hand",
+          "[sim][deposition]") {
+    // As above with five cells, a = 1/4, 1/3, 1/2 and 1. The exact solution of
+    //   (1 + a + F) z = (1 + a) h_up + a q + F b
+    // is z = 107 1/12, 115 5/6, 125 5/16 and 135 5/48. By the rules of PASSES, worked out
+    // apart from the program, the passes change a height by at most 1, 0.40, 0.081, 4.6e-3,
+    // 5.0e-4, 3.2e-5 and 4.3e-6 of the first change: the seventh is the first within 1e-5,
+    // where 1e-4 would stop at the sixth, and without THE SWING it takes nine.
+    World world = profile_world({100, 110, 120, 130, 140});
+    const lm::StepReport report =
+        step_once(world, west_outlet, one_material(100.0, 0.0, 1.0, 1.0));
+    CHECK(report.passes == 7);
+    CHECK(world.elevation()(1, 1) == Approx(107.0 + 1.0 / 12.0).margin(5e-5));
+    CHECK(world.elevation()(2, 1) == Approx(115.0 + 5.0 / 6.0).margin(5e-5));
+    CHECK(world.elevation()(3, 1) == Approx(125.0 + 5.0 / 16.0).margin(5e-5));
+    CHECK(world.elevation()(4, 1) == Approx(135.0 + 5.0 / 48.0).margin(5e-5));
+}
+
 TEST_CASE("a flat reach below a steep one is raised, and the rise is sediment",
           "[sim][deposition]") {
     World world = profile_world({100, 100.5, 150});
@@ -179,9 +197,8 @@ TEST_CASE("with deposition and creep the ledger closes, also once uplift stops",
         // What left is what was eroded and not put down again, less what lakes kept.
         CHECK(result.eroded_m3.value() - result.deposited_m3.value() ==
               Approx(result.delivered_m3.value() + result.lake_river_m3.value()).epsilon(1e-9));
-        // NEGATIVE FLUX: no further below 0 than the tolerance of a 0.7 m rise
-        // allows with every cell of the map upstream. (The reference of PASSES is
-        // the rise only where no first pass changes a height by more.)
+        // NEGATIVE FLUX has no proven bound (THE SWING). Here it is no further below 0 than
+        // heights would allow that are all off by the tolerance of a 0.7 m rise.
         CHECK(result.lowest_flux_m >= -lm::deposition_tolerance * 0.7 * (64 * 48));
         const double dx2 = world.bedrock.dx() * world.bedrock.dx();
         CHECK(result.rock_limit_m3 < 1e-6 * 0.001 * 700.0 * dx2);
@@ -211,7 +228,7 @@ TEST_CASE("the heights that the passes end at solve the equation with their own 
           "[sim][deposition]") {
     // The load that a pass took need not be the FLUX of any heights (THE SWING), so the end
     // is checked against the equation itself: n = 1 and one material, so that
-    // h = (h_dep + F b) / (1 + F) with F undivided by 1 + a, or h_dep below the base.
+    // (1 + a + F) h = (1 + a) h_up + a q + F b, or h = h_dep where that is not above b.
     const lm::Config config = terrain_config();
     const lm::Field2D<double> ground = lm::generate_world(config).elevation();
     std::vector<lm::Timing> timings;
@@ -249,7 +266,6 @@ TEST_CASE("the heights that the passes end at solve the equation with their own 
             const double a = g / water.drainage.upstream_cells.values()[c];
             const double f = 0.1 * std::sqrt(water.drainage.area_m2.values()[c]) / d;
             const double up = ground.values()[c];
-            // (1 + a + F) h = (1 + a) h_up + a q + F b, or without F.
             const double deposit_only = up + a * q_in[c] / (1.0 + a);
             const double solved = deposit_only <= b
                                       ? deposit_only
