@@ -13,7 +13,7 @@ Claude decides the rest and says what it chose. Ask one question at a time, with
 ## Two sizes of work
 
 - **Direct:** fixes, documents, and behaviour changes that are clear from what was asked. No plan. If program behaviour changes: tests, then `/code-review medium`.
-- **A step:** a numbered step, or anything that touches numerics, a frozen definition, a file format, a public interface or a pinned result, or that leaves a real design choice open. Use the skill `step`, also for the review that ends a milestone. If direct work turns out to be this, stop and plan.
+- **A step:** a numbered step, or anything that touches numerics, a frozen definition, a file format, a public interface or a pinned result, or that leaves a real design choice open. Use the skill `step`, also for the speed step and the review that end a milestone. If direct work turns out to be this, stop and plan.
 
 ## Codex
 

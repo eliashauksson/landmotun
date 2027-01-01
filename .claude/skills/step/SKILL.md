@@ -1,6 +1,6 @@
 ---
 name: step
-description: Runs a numbered step (S12) or another large change, from plan to merge, and the buffer step that ends a milestone. Use when the user says "do S12" or "finish S12", asks to plan, build or go on with a step, or approves a step's plan. Not for small fixes, clear changes or documents.
+description: Runs a numbered step (S12) or another large change, from plan to merge, and the speed step and buffer step that end a milestone. Use when the user says "do S12" or "finish S12", asks to plan, build or go on with a step, or approves a step's plan. Not for small fixes, clear changes or documents.
 ---
 
 # How a step runs
@@ -53,6 +53,16 @@ After approval: the records, then the merge (`git merge --no-ff`, "Merge sNN: ..
 - `STATUS.md`: rewritten, not added to. What a later step must know goes into conventions, a header comment or `docs/step-notes.md`.
 - `PLAN.md`'s decision log, if the user decided something that changes the plan.
 - `out/`: delete trial output that a script can make again. Keep scripts, tables, downloads, and the worlds that `docs/out-folder.md` names; update that file.
+
+## Speed step
+
+Every milestone has one, after its last feature and right before the buffer step, which then reviews the faster code too. It makes the program faster in depth and adds no features. Plan it like any step; `docs/plans/speed3-plan.md` is the example.
+
+- **Measure first,** before the plan: a profile of everything the user waits for, not only what the milestone added. That is a simulation step at 4096² and 2048² from evolved worlds, a new map, opening and saving, a new picture in the app, and drawing (`--frame-times`). Compare with the figures of the last speed step, and name what the milestone made slower.
+- **The plan** ranks what could be cut: time saved (measured or estimated), whether the land changes, and the cost. It sets a target for each part that is worth it, with the trial that shows it can be reached. If nothing is worth it, show the user the figures and propose to skip the rest.
+- **The land stays the same bit for bit,** shown with `speed_compare.py bits`. A gain that changes it is a choice for the user and a part of its own, merged only if it is at least as exact as before.
+- **Done when** the old and the new program, timed in turn on the laptop on mains, meet the targets, or the summary says by how much they miss and why. Peak memory is measured too.
+- What was tried without gain goes into `docs/open-questions.md`, so that nobody tries it again.
 
 ## Buffer step
 
