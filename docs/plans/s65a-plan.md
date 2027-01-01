@@ -119,6 +119,10 @@ exec build/release/bin/landmotun
 2. The same world again in 3D, low over the coast: does the new land behind the river mouths look right?
 3. **`2-hollow`**, only if you like: the many ponds in the filled hollow are still there, as agreed.
 
-**The look, 2027-01-01** (in the build of `step/speed3`, which holds S65a with the same land): "definitely less blue pixels but there are still some", which the user calls acceptable at this step; the coast "looks also alright". Times at 4096² cells: `docs/plans/s65a-results/steps.txt`.
+**The look, 2027-01-01** (in the build of `step/speed3`, which holds S65a with the same land): "definitely less blue pixels but there are still some", which the user calls acceptable at this step; the coast "looks also alright". 
+
+**Times at 4096² cells** on the laptop, two steps with a rising sea, medians of three (`docs/plans/s65a-results/steps.txt`): `deltas` 1.62 to 2.22 s, all stages (without `fill`, which runs beside others) 10.8 to 11.4 s, so **5.7 % slower, a little over the 5 % of "Done when" 3**; the whole run with reading and writing 18.4 to 19.1 s, 3 %. Only steps with a rising sea are slower, 10 of 100 in the default cycle.
+
+**The `reviewer`, 2027-01-01,** found no fault in the program: the limit on time missed, as above, three comments that still said deltas touch the sea only, and old figures in the documents (straight rivers over whole cycles, ponds right after a rise), all mended and the figures measured again.
 
 **Still open, for "finish s65a":** Codex and the `reviewer`; the three presets from a clean checkout; then the records and the merge.

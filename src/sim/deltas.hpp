@@ -102,8 +102,8 @@ struct DeltaFill {
     double largest_rest = 0.0;
 };
 
-// ORDER, FILL and DEPOSITS: raises the sediment of the sea cells. mouths.cells
-// holds sea cells that are not outlet cells, as find_river_mouths gives them
+// ORDER, FILL and DEPOSITS: raises the sediment of the sea cells and, if
+// mouths.sea_rises, of LAND (THE BACKFILL, sim/fan.hpp). mouths.cells holds sea cells that are not outlet cells, as find_river_mouths gives them
 // (not checked). fill is that
 // of the ground at the start of the step; bedrock is read only. Throws
 // std::invalid_argument for grids that differ, slopes that are not finite and
