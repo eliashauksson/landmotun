@@ -7,7 +7,7 @@ Time (guess): 3a about 2 hours in the cloud, 3b about 1, 3c can't be guessed bef
 
 ## Goal
 
-The same land in half the time, and a window that doesn't stand still.
+The same land in about half the time, and a window that doesn't stand still.
 
 | Part | What the user will see | Target |
 |---|---|---|
@@ -28,7 +28,7 @@ Not proposed: results that are only nearly the same (fewer passes, 32-bit number
 
 Everything below ran in the cloud (4 cores, no graphics card) on the default map, seed 1. The trial's code is `speed3-trial/trial.patch`; it is rough and not for merging. **All six fields of the world were the same, bit for bit,** in every comparison: one and two steps from 60 and one from 90 kyr at 2048², one from 60 kyr at 4096². The filled surface, the routing surface and the receivers were too (1024² new, 2048² twice).
 
-**The cause:** in 71 % of a 2048² run's time (opening and saving included) only one core is busy. Speed step 2 and S64 threaded the largest loops; what was small then is now most of the step.
+**The cause:** in 71 % of a 2048² run's time (opening and saving included, the faster erosion already in) only one core is busy. Speed step 2 and S64 threaded the largest loops; what was small then is now most of the step.
 
 | 4096² from 60 kyr, ms a step | `main` | trial |
 |---|---|---|
@@ -39,11 +39,11 @@ Everything below ran in the cloud (4 cores, no graphics card) on the default map
 | floors | 443 | 216 |
 | diffusion, landslides | 605 | 314 |
 | deltas, lakes, drainage, handover, layers, uplift | 1000 | 562 |
-| **step** | **8136** | **4659** |
+| **step** | **8136** | **5016** |
 
-One run of two steps each. At 2048² (medians of two) 1459 became 798. Peak memory 3664 MiB became 3869, 5.6 % more.
+One run of two steps each. At 2048² (medians of two) 1459 became 894. Peak memory 3664 MiB became 3869, 5.6 % more.
 
-- **The trial's routing repeats work:** it fills the largest pool eight times over for a few cells at its rim, about 0.8 s of the 4.7. Taking the rim cells into the same flood should avoid that (by reading, not tried), which would leave about 3.9 s, just under half.
+- **The trial's routing repeats work:** it fills the largest pool eight times over for a few cells at its rim, about 0.8 s of the 5.0. Taking the rim cells into the same flood should avoid that (by reading, not tried), which would leave about 4.2 s, 52 % of `main`'s. The rest to the target has to come from what the trial left alone: the lakes, the search for the sea and most of setup.
 - **Opening and saving** a 4096² world together: 6.2 and 6.9 s became 1.8 and 2.0. Nearly all of it was the checksum, a byte at a time. The checksums are the same.
 - **A new 4096² map** with its water: 5.1 to 5.4 s became 3.8 to 3.9, from the flooding alone.
 - **No use:** compiling for the laptop's processor (no gain); keeping memory between steps (3 % for 28 % more memory).
@@ -78,7 +78,7 @@ One run of two steps each. At 2048² (medians of two) 1459 became 798. Peak memo
 ## Done when
 
 - `speed_compare.py bits` finds no other difference, and all tests pass in `debug`, `release` and `tsan`.
-- On the laptop, on mains, with no app open for the user: three turns of `main` and the new build at 4096² from 60 and 160 kyr meet the targets above, or the summary says by how much they are missed and why. Speed step 2 missed its own target, and the laptop's memory is slower than the cloud's, so half is not certain.
+- On the laptop, on mains, with no app open for the user: three turns of `main` and the new build at 4096² from 60 and 160 kyr meet the targets above, or the summary says by how much they are missed and why. Speed step 2 missed its own target, and the laptop's memory is slower than the cloud's, and the trial itself stopped at 62 %, so half is not certain.
 - Peak memory is at most 10 % above `main`'s.
 
 ## Out of scope
