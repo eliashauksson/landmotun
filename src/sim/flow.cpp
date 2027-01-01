@@ -10,6 +10,8 @@
 
 #include "core/parallel.hpp"
 #include "core/timer.hpp"
+#include "sim/cell_loops.hpp"
+#include "sim/floods.hpp"
 #include "sim/neighbours.hpp"
 
 namespace lm {
@@ -28,31 +30,12 @@ void check_input(const Field2D<double>& z, const DepressionFill& fill) {
     if (!(same_grid(fill.filled, z) && same_grid(fill.sea, z) && same_grid(fill.base_level, z))) {
         throw std::invalid_argument("route_flow: the fill is not on the terrain's grid");
     }
-    for (const double v : z.values()) {
-        if (!std::isfinite(v)) {
+    const auto height = z.values();
+    detail::each_cell(height.size(), [&](std::size_t k) {
+        if (!std::isfinite(height[k])) {
             throw std::invalid_argument("route_flow: a height is not finite");
         }
-    }
-}
-
-// Fills s with the ROUTING SURFACE of the header. Takes only what it reads of
-// the fill, since fill_and_route sets the rest while this runs.
-void flood_with_epsilon(const Field2D<double>& z, const Field2D<std::uint8_t>& sea_cells,
-                        const Field2D<std::uint8_t>& base_level, double level_m,
-                        Field2D<double>& s) {
-    const auto lift = [](double level) {
-        const double lifted = level + routing_epsilon_m;
-        // Without this, the cells would not drain.
-        if (!(lifted > level)) {
-            throw std::invalid_argument(
-                "route_flow: the heights are too large for routing_epsilon_m");
-        }
-        return lifted;
-    };
-    if (!detail::flood(z.nx(), z.ny(), z.values(), sea_cells.values(), base_level.values(),
-                       level_m, s.values(), lift)) {
-        throw std::invalid_argument("route_flow: the fill has no base-level cell");
-    }
+    });
 }
 
 // Sets each cell's receiver: see RECEIVER in the header.
@@ -100,63 +83,98 @@ void find_receivers(const Field2D<double>& s, const Field2D<std::uint8_t>& base_
     });
 }
 
-// Builds donor_start and donors from the receivers, by a counting sort.
+// Builds donor_start and donors from the receivers. A cell's donors are among its
+// neighbours, so each block of cells lists its own.
 void list_donors(FlowRouting& routing) {
     const auto receiver = routing.receiver.values();
-    const auto count = static_cast<std::uint32_t>(receiver.size());
+    const int nx = routing.receiver.nx();
+    const int ny = routing.receiver.ny();
     auto& start = routing.donor_start;
-
-    // Each cell's number of donors, one place up, then summed into offsets.
-    start.assign(receiver.size() + 1, 0);
-    for (std::uint32_t k = 0; k < count; ++k) {
-        if (receiver[k] != k) {
-            ++start[std::size_t{receiver[k]} + 1];
+    start.resize(receiver.size() + 1);
+    start[0] = 0;
+    // First counted from each block's first cell.
+    std::vector<std::uint32_t> before(detail::cell_blocks(receiver.size()) + 1, 0);
+    parallel_for(receiver.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        std::uint32_t donors = 0;
+        for (std::size_t k = begin; k < end; ++k) {
+            const auto c = static_cast<std::uint32_t>(k);
+            for_neighbours(c, nx, ny, [&](std::uint32_t n) { donors += receiver[n] == c; });
+            start[k + 1] = donors;
         }
+        before[begin / cells_per_task + 1] = donors;
+    });
+    for (std::size_t b = 1; b < before.size(); ++b) {
+        before[b] += before[b - 1];
     }
-    for (std::size_t k = 1; k < start.size(); ++k) {
-        start[k] += start[k - 1];
-    }
-
-    // Where the next donor of each cell goes. Taking k in order keeps each
-    // cell's donors in index order.
-    std::vector<std::uint32_t> next(start.begin(), start.end() - 1);
-    routing.donors.resize(start.back());
-    for (std::uint32_t k = 0; k < count; ++k) {
-        if (receiver[k] != k) {
-            routing.donors[next[receiver[k]]++] = k;
-        }
-    }
-}
-
-// Builds the stack and its cuts: see STACK in the header. Braun & Willett describe it with
-// recursion, which would overflow the call stack on a long river.
-void order_stack(FlowRouting& routing) {
-    const auto receiver = routing.receiver.values();
-    const auto count = static_cast<std::uint32_t>(receiver.size());
-    routing.stack.reserve(receiver.size());
-    routing.stack_cuts.assign(1, 0);
-
-    std::vector<std::uint32_t> waiting;  // the next cell to take is at the back
-    for (std::uint32_t root = 0; root < count; ++root) {
-        if (receiver[root] != root) {
-            continue;
-        }
-        if (routing.stack.size() - routing.stack_cuts.back() >= cells_per_task) {
-            routing.stack_cuts.push_back(static_cast<std::uint32_t>(routing.stack.size()));
-        }
-        waiting.push_back(root);
-        while (!waiting.empty()) {
-            const std::uint32_t k = waiting.back();
-            waiting.pop_back();
-            routing.stack.push_back(k);
-            // Last donor first, so that the first is taken next.
-            for (std::uint32_t d = routing.donor_start[std::size_t{k} + 1];
-                 d > routing.donor_start[k]; --d) {
-                waiting.push_back(routing.donors[d - 1]);
+    routing.donors.resize(before.back());
+    parallel_for(receiver.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        const std::uint32_t first = before[begin / cells_per_task];
+        std::uint32_t next = first;
+        for (std::size_t k = begin; k < end; ++k) {
+            const auto c = static_cast<std::uint32_t>(k);
+            start[k + 1] += first;
+            if (start[k + 1] != next) {  // for_neighbours goes in index order
+                for_neighbours(c, nx, ny, [&](std::uint32_t n) {
+                    if (receiver[n] == c) {
+                        routing.donors[next++] = n;
+                    }
+                });
             }
         }
+    });
+}
+
+// Builds the stack and its cuts: see STACK in the header. Each block of cells makes the
+// trees of its roots. Braun & Willett describe it with recursion, which would overflow the
+// call stack on a long river.
+void order_stack(FlowRouting& routing) {
+    const auto receiver = routing.receiver.values();
+    struct Trees {
+        std::vector<std::uint32_t> stack;
+        std::vector<std::size_t> start;  // of each tree, in stack
+    };
+    std::vector<Trees> of_block(detail::cell_blocks(receiver.size()));
+    parallel_for(receiver.size(), cells_per_task, [&](std::size_t begin, std::size_t end) {
+        Trees trees;
+        std::vector<std::uint32_t> waiting;  // the next cell to take is at the back
+        for (std::size_t root = begin; root < end; ++root) {
+            if (receiver[root] != root) {
+                continue;
+            }
+            trees.start.push_back(trees.stack.size());
+            waiting.push_back(static_cast<std::uint32_t>(root));
+            while (!waiting.empty()) {
+                const std::uint32_t k = waiting.back();
+                waiting.pop_back();
+                trees.stack.push_back(k);
+                // Last donor first, so that the first is taken next.
+                for (std::uint32_t d = routing.donor_start[std::size_t{k} + 1];
+                     d > routing.donor_start[k]; --d) {
+                    waiting.push_back(routing.donors[d - 1]);
+                }
+            }
+        }
+        of_block[begin / cells_per_task] = std::move(trees);
+    });
+
+    routing.stack_cuts.assign(1, 0);
+    std::vector<std::size_t> first(of_block.size() + 1, 0);
+    for (std::size_t b = 0; b < of_block.size(); ++b) {
+        for (const std::size_t start : of_block[b].start) {
+            const std::size_t at = first[b] + start;
+            if (at - routing.stack_cuts.back() >= cells_per_task) {
+                routing.stack_cuts.push_back(static_cast<std::uint32_t>(at));
+            }
+        }
+        first[b + 1] = first[b] + of_block[b].stack.size();
     }
-    routing.stack_cuts.push_back(count);
+    routing.stack_cuts.push_back(static_cast<std::uint32_t>(receiver.size()));
+    routing.stack.resize(receiver.size());
+    parallel_for(of_block.size(), 1, [&](std::size_t begin, std::size_t end) {
+        for (std::size_t b = begin; b < end; ++b) {
+            std::ranges::copy(of_block[b].stack, routing.stack.data() + first[b]);
+        }
+    });
 }
 
 // RECEIVERS, DONORS and STACK of a routing whose surface is set.
@@ -168,15 +186,14 @@ void order_routing(const Field2D<std::uint8_t>& base_level, FlowRouting& routing
     order_stack(routing);
 }
 
-void set_max_lift(const DepressionFill& fill, FlowRouting& routing) {
+// Sets the routing surface and max_lift_m.
+void make_surface(const Field2D<double>& z, const DepressionFill& fill, FlowRouting& routing) {
+    routing.surface = Field2D<double>(z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y());
     const auto s = routing.surface.values();
-    for (std::size_t k = 0; k < s.size(); ++k) {
-        routing.max_lift_m = std::max(routing.max_lift_m, s[k] - fill.filled.values()[k]);
-    }
-}
-
-Field2D<double> empty_surface(const Field2D<double>& z) {
-    return {z.nx(), z.ny(), z.dx(), z.origin_x(), z.origin_y()};
+    const auto filled = fill.filled.values();
+    detail::route_in_pools(z.nx(), z.ny(), z.values(), fill.base_level.values(), filled, s);
+    routing.max_lift_m =
+        detail::largest_of(s.size(), [&](std::size_t k) { return s[k] - filled[k]; });
 }
 
 }  // namespace
@@ -185,46 +202,25 @@ FlowRouting route_flow(const Field2D<double>& z, const DepressionFill& fill) {
     check_input(z, fill);
 
     FlowRouting routing;
-    routing.surface = empty_surface(z);
-    flood_with_epsilon(z, fill.sea, fill.base_level, fill.sea_level_m, routing.surface);
-    set_max_lift(fill, routing);
+    make_surface(z, fill, routing);
     order_routing(fill.base_level, routing);
     return routing;
 }
 
 FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
                                double level_m, std::vector<Timing>& timings) {
-    using Clock = std::chrono::steady_clock;
-    const auto start = Clock::now();
+    auto begun = std::chrono::steady_clock::now();
+    const auto time = [&](const char* name) {
+        timings.push_back({name, seconds_since(begun)});
+        begun = std::chrono::steady_clock::now();
+    };
     FilledAndRouted result;
-    result.fill = detail::mark_base_level(z, boundary, level_m);
-    const double marking_s = seconds_since(start);
-    result.routing.surface = empty_surface(z);
-    double fill_s = 0.0;
-    double routing_s = 0.0;
-    double order_s = 0.0;
-    // The fill's flood and the routing share only the sea, the base level
-    // and the sea's level, which neither changes.
-    parallel_invoke(
-        [&] {
-            const auto begun = Clock::now();
-            detail::flood_filled(z, result.fill);
-            fill_s = marking_s + seconds_since(begun);
-        },
-        [&] {
-            const auto begun = Clock::now();
-            flood_with_epsilon(z, result.fill.sea, result.fill.base_level, level_m,
-                               result.routing.surface);
-            routing_s = seconds_since(begun);
-            const auto flooded = Clock::now();
-            order_routing(result.fill.base_level, result.routing);
-            order_s = seconds_since(flooded);
-        });
-    const auto begun = Clock::now();
-    set_max_lift(result.fill, result.routing);  // needs both
-    timings.push_back({"fill", fill_s});
-    timings.push_back({"routing", routing_s + seconds_since(begun)});
-    timings.push_back({"order", order_s});
+    result.fill = fill_depressions(z, boundary, level_m);
+    time("fill");
+    make_surface(z, result.fill, result.routing);
+    time("routing");
+    order_routing(result.fill.base_level, result.routing);
+    time("order");
     return result;
 }
 

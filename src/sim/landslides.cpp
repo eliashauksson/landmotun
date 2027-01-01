@@ -9,6 +9,7 @@
 
 #include "core/ledger.hpp"
 #include "core/parallel.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/fixed_cells.hpp"
 #include "sim/geology.hpp"
 #include "sim/layers.hpp"
@@ -63,18 +64,16 @@ public:
             distance_[side] = side < 4 ? dx_ : diagonal;
         }
         const auto filled = fill.filled.values();
-        s_.candidates.clear();
-        for (std::size_t c = 0; c < bedrock_.size(); ++c) {
+        detail::each_cell(bedrock_.size(), [&](std::size_t c) {
             const bool level = fill.holds_level(c);
             const bool held = level || (hand_over && hand_over->is_river(c));
             s_.mark[c] = held ? fixed_bit : 0;
             s_.value[c] = level ? filled[c] : bedrock_[c] + sediment_[c];
             s_.cut[c] = 0.0;
             s_.out[c] = 0.0;
-            if (!held) {
-                s_.candidates.push_back(static_cast<std::uint32_t>(c));
-            }
-        }
+        });
+        detail::find_cells(bedrock_.size(), s_.candidates,
+                           [&](std::size_t c) { return s_.mark[c] == 0; });
     }
 
     LandslideReport run() {
@@ -137,11 +136,10 @@ private:
                 s_.target[c] = stable_height(c);
             }
         });
-        double worst = 0.0;
-        for (const std::uint32_t c : s_.candidates) {
-            worst = std::max(worst, s_.value[c] - s_.target[c]);
-        }
-        return worst;
+        return detail::largest_of(s_.candidates.size(), [&](std::size_t k) {
+            const std::uint32_t c = s_.candidates[k];
+            return s_.value[c] - s_.target[c];
+        });
     }
 
     void lower(std::uint32_t c, double to) {
@@ -166,10 +164,14 @@ private:
         s_.lowered.clear();
         s_.queue.clear();
         // The targets are all of the surface before the cut.
-        for (const std::uint32_t c : s_.candidates) {
-            if (s_.target[c] < s_.value[c]) {
-                lower(c, s_.target[c]);
-            }
+        auto& steep = s_.routed;  // places among the candidates; RUNOUT uses it later
+        detail::find_cells(s_.candidates.size(), steep, [&](std::size_t k) {
+            const std::uint32_t c = s_.candidates[k];
+            return s_.target[c] < s_.value[c];
+        });
+        for (const std::uint32_t k : steep) {
+            const std::uint32_t c = s_.candidates[k];
+            lower(c, s_.target[c]);
         }
         while (!s_.queue.empty()) {
             std::pop_heap(s_.queue.begin(), s_.queue.end(), std::greater<>{});

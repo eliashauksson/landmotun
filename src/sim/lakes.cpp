@@ -7,6 +7,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "sim/cell_loops.hpp"
+
 namespace lm {
 
 LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill& fill,
@@ -32,11 +34,11 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
     const auto receiver = routing.receiver.values();
     groups.slot.assign(ground.size(), LakeGroups::none);
     auto& slot = groups.slot;
-    for (std::uint32_t at = 0; at < routing.stack.size(); ++at) {
+    std::vector<std::uint32_t> places;  // of the lake cells in the stack
+    detail::find_cells(routing.stack.size(), places,
+                       [&](std::size_t at) { return depth[routing.stack[at]] > 0.0; });
+    for (const std::uint32_t at : places) {
         const std::uint32_t c = routing.stack[at];
-        if (!(depth[c] > 0.0)) {
-            continue;
-        }
         const std::uint32_t r = receiver[c];
         if (depth[r] > 0.0) {
             slot[c] = slot[r];
@@ -54,10 +56,9 @@ LakeGroups find_lake_groups(const Field2D<double>& ground, const DepressionFill&
     const auto filled = fill.filled.values();
     const auto z = ground.values();
     std::vector<CompensatedSum> capacity(groups.exit.size());
-    for (std::size_t c = 0; c < z.size(); ++c) {
-        if (!(depth[c] > 0.0)) {
-            continue;
-        }
+    std::vector<std::uint32_t> lake_cells;
+    detail::find_cells(z.size(), lake_cells, [&](std::size_t c) { return depth[c] > 0.0; });
+    for (const std::uint32_t c : lake_cells) {
         const auto g = static_cast<std::size_t>(slot[c]);
         const double top = filled[c] + rise(groups.exit[g]);
         const double room = std::max(0.0, top - (z[c] + rise(c)));

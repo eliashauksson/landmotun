@@ -12,6 +12,7 @@
 
 #include "core/hash.hpp"
 #include "core/version.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/terrain.hpp"
 #include "sim/uplift.hpp"
 
@@ -206,7 +207,7 @@ void check_floor_fields(const World& world) {
         throw std::invalid_argument(
             "the widths and the cuts of the valley floors must both be on the world's grid");
     }
-    for (std::size_t k = 0; k < width.size(); ++k) {
+    detail::each_cell(width.size(), [&](std::size_t k) {
         if (!(std::isfinite(width.values()[k]) && width.values()[k] >= 0.0)) {
             throw std::invalid_argument(std::string("field '") + floor_width_name +
                                         "' has a value that is not finite and at least 0");
@@ -215,7 +216,7 @@ void check_floor_fields(const World& world) {
             throw std::invalid_argument(std::string("field '") + river_cut_name +
                                         "' has a value that is not finite");
         }
-    }
+    });
 }
 
 Xoshiro256ss make_world_rng(std::uint64_t seed) {

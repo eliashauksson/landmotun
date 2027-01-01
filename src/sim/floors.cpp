@@ -5,6 +5,7 @@
 
 #include "core/parallel.hpp"
 #include "core/river_shape.hpp"
+#include "sim/cell_loops.hpp"
 
 namespace lm {
 
@@ -82,10 +83,11 @@ FloorCells cover_floors(const Field2D<double>& width_m, const DepressionFill& fi
     const double dx = width_m.dx();
     const auto widths = width_m.values();
     const auto area = drainage.area_m2.values();
-    for (std::size_t c = 0; c < area.size(); ++c) {
-        if (cells.river[c] == 0 || area[c] < floor_least_area_m2 || widths[c] <= dx) {
-            continue;
-        }
+    std::vector<std::uint32_t> wide;
+    detail::find_cells(area.size(), wide, [&](std::size_t c) {
+        return !(cells.river[c] == 0 || area[c] < floor_least_area_m2 || widths[c] <= dx);
+    });
+    for (const std::uint32_t c : wide) {
         if (out.owner.empty()) {
             out.owner.assign(area.size(), FloorCells::none);
         }
@@ -111,10 +113,12 @@ FloorCells cover_floors(const Field2D<double>& width_m, const DepressionFill& fi
         return out;
     }
     // THE CLOSURE, on `cells`, which has the covered cells below as river cells already.
-    for (const std::uint32_t f : routing.stack) {
-        if (out.owner[f] == FloorCells::none) {
-            continue;
-        }
+    std::vector<std::uint32_t> owned;  // places in the stack
+    detail::find_cells(routing.stack.size(), owned, [&](std::size_t at) {
+        return out.owner[routing.stack[at]] != FloorCells::none;
+    });
+    for (const std::uint32_t at : owned) {
+        const std::uint32_t f = routing.stack[at];
         const std::uint32_t r = routing.receiver.values()[f];
         if (cells.river[r] == 0 && !fill.holds_level(r)) {
             continue;  // given back
@@ -132,13 +136,13 @@ FloorCells cover_floors(const Field2D<double>& width_m, const DepressionFill& fi
 FloorDrainage owners_drainage(const Drainage& drainage, const FloorCells& floors,
                               std::span<const std::uint8_t> river) {
     FloorDrainage out{drainage.area_m2, drainage.upstream_cells};
-    for (std::size_t f = 0; f < floors.owner.size(); ++f) {
+    detail::each_cell(floors.owner.size(), [&](std::size_t f) {
         const std::uint32_t owner = floors.owner[f];
         if (owner != FloorCells::none && river[f] != 0) {  // not given back
             out.area_m2.values()[f] = drainage.area_m2.values()[owner];
             out.upstream_cells.values()[f] = drainage.upstream_cells.values()[owner];
         }
-    }
+    });
     return out;
 }
 
@@ -207,12 +211,12 @@ FloorWidths grow_floors(const FloorLaw& law, const Field2D<double>& old_width_m,
             cut[f] = cut[owner];
         }
     }
-    for (std::size_t c = 0; c < old_width.size(); ++c) {
+    detail::each_cell(old_width.size(), [&](std::size_t c) {
         if (fill.lake_depth.values()[c] > 0.0) {
             width[c] = old_width[c];
             cut[c] = old_cut[c];
         }
-    }
+    });
     return out;
 }
 

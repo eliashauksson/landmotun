@@ -3,11 +3,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
+#include <optional>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 #include "core/ledger.hpp"
+#include "core/parallel.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/fixed_cells.hpp"
 
 namespace lm {
@@ -28,10 +33,54 @@ std::int64_t diffusion_substeps(double d_dt_m2, double dx_m) {
     return std::max<std::int64_t>(1, static_cast<std::int64_t>(needed));
 }
 
+namespace {
+
+// The cells beside c in the order of their fluxes: west, east, south, north.
+template <class Visit>
+void for_sides(std::size_t c, std::size_t width, std::size_t cells, Visit visit) {
+    const std::size_t i = c % width;
+    if (i > 0) {
+        visit(c - 1);
+    }
+    if (i + 1 < width) {
+        visit(c + 1);
+    }
+    if (c >= width) {
+        visit(c - width);
+    }
+    if (c + width < cells) {
+        visit(c + width);
+    }
+}
+
+}  // namespace
+
+CreepEdge::CreepEdge(const DepressionFill& fill, std::span<const std::uint8_t> river) {
+    const std::size_t cells = fill.filled.size();
+    const auto width = static_cast<std::size_t>(fill.filled.nx());
+    if (!river.empty() && river.size() != cells) {
+        throw std::invalid_argument("creep edge: the river cells are on a different grid");
+    }
+    const auto fixed = [&](std::size_t c) {
+        return fill.holds_level(c) || (!river.empty() && river[c] != 0);
+    };
+    const std::size_t part_cells = rows_per_part * width;
+    parts.resize((cells + part_cells - 1) / part_cells);
+    parallel_for(cells, part_cells, [&](std::size_t begin, std::size_t end) {
+        std::size_t contacts = 0;
+        for (std::size_t c = begin; c < end; ++c) {
+            if (!fixed(c)) {
+                for_sides(c, width, cells, [&](std::size_t nb) { contacts += fixed(nb); });
+            }
+        }
+        parts[begin / part_cells].flux.reserve(contacts);
+    });
+}
+
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old,
                                   LakeGroups* lakes, RiverMouths* mouths,
-                                  HandOver* hand_over) {
+                                  HandOver* hand_over, CreepEdge* edge) {
     const auto same_grid = [&ground](const auto& field) {
         return field.nx() == ground.nx() && field.ny() == ground.ny();
     };
@@ -53,6 +102,15 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
     if (hand_over && !hand_over->fits(heights.size())) {
         throw std::invalid_argument("diffuse_hillslope: the river cells are on a different grid");
     }
+    std::optional<CreepEdge> own_edge;
+    if (!edge) {
+        edge = &own_edge.emplace(fill,
+                                 hand_over ? hand_over->river : std::span<const std::uint8_t>());
+    }
+    constexpr std::size_t rows_per_part = CreepEdge::rows_per_part;
+    if (edge->parts.size() != (height + rows_per_part - 1) / rows_per_part) {
+        throw std::invalid_argument("diffuse_hillslope: the edge is that of a different grid");
+    }
     const auto is_river = [hand_over](std::size_t c) {
         return hand_over && hand_over->is_river(c);
     };
@@ -63,48 +121,63 @@ DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill&
     CompensatedSum rounding_m;
     old.resize(heights.size());
     for (std::int64_t substep = 0; substep < report.substeps; ++substep) {
-        std::copy(heights.begin(), heights.end(), old.begin());
-        for (std::size_t j = 0; j < height; ++j) {
-            for (std::size_t i = 0; i < width; ++i) {
-                const std::size_t c = j * width + i;
-                if (fill.holds_level(c) || is_river(c)) {
-                    continue;
-                }
-                const double z = old[c];
-                const auto flux = [&](std::size_t nb) {
-                    const bool river = is_river(nb);
-                    if (!river && !fill.holds_level(nb)) {
-                        return r * (old[nb] - z);
+        detail::each_cell(heights.size(), [&](std::size_t c) { old[c] = heights[c]; });
+        parallel_for(height, rows_per_part, [&](std::size_t row_begin, std::size_t row_end) {
+            CreepEdge::Part& part = edge->parts[row_begin / rows_per_part];
+            part.flux.clear();
+            CompensatedSum part_rounding_m;
+            for (std::size_t j = row_begin; j < row_end; ++j) {
+                for (std::size_t i = 0; i < width; ++i) {
+                    const std::size_t c = j * width + i;
+                    if (fill.holds_level(c) || is_river(c)) {
+                        continue;
                     }
-                    const double f = r * ((river ? old[nb] : filled[nb]) - z);
-                    if (river && f > 0.0) {
-                        return 0.0;  // no creep leaves a river cell
-                    }
-                    if (f > 0.0) {
-                        in_m.add(f);
-                    } else if (f < 0.0) {
-                        const auto to =
-                            detail::give_to_fixed_cell(fill, nb, -f, lakes, mouths, hand_over);
-                        if (to == detail::GivenTo::out) {
-                            out_m.add(-f);
-                        } else if (to == detail::GivenTo::river) {
-                            handed_m.add(-f);
+                    const double z = old[c];
+                    const auto flux = [&](std::size_t nb) {
+                        const bool river = is_river(nb);
+                        if (!river && !fill.holds_level(nb)) {
+                            return r * (old[nb] - z);
                         }
+                        const double f = r * ((river ? old[nb] : filled[nb]) - z);
+                        if (river && f > 0.0) {
+                            return 0.0;  // no creep leaves a river cell
+                        }
+                        if (f != 0.0) {
+                            part.flux.emplace_back(nb, f);
+                        }
+                        return f;
+                    };
+                    const double west = i > 0 ? flux(c - 1) : 0.0;
+                    const double east = i + 1 < width ? flux(c + 1) : 0.0;
+                    const double south = j > 0 ? flux(c - width) : 0.0;
+                    const double north = j + 1 < height ? flux(c + width) : 0.0;
+                    const double along_x = west + east;
+                    const double along_y = south + north;
+                    const double net = along_x + along_y;
+                    heights[c] = z + net;
+                    for (const double rounded : {along_x, along_y, net, heights[c]}) {
+                        part_rounding_m.add(half_spacing(rounded));
                     }
-                    return f;
-                };
-                const double west = i > 0 ? flux(c - 1) : 0.0;
-                const double east = i + 1 < width ? flux(c + 1) : 0.0;
-                const double south = j > 0 ? flux(c - width) : 0.0;
-                const double north = j + 1 < height ? flux(c + width) : 0.0;
-                const double along_x = west + east;
-                const double along_y = south + north;
-                const double net = along_x + along_y;
-                heights[c] = z + net;
-                for (const double rounded : {along_x, along_y, net, heights[c]}) {
-                    rounding_m.add(half_spacing(rounded));
                 }
             }
+            part.rounding_m = part_rounding_m.value();
+        });
+        // In the cells' order, as what a lake, a river or a mouth gets moves rock.
+        for (const CreepEdge::Part& part : edge->parts) {
+            for (const auto& [fixed, f] : part.flux) {
+                if (f > 0.0) {
+                    in_m.add(f);
+                    continue;
+                }
+                const auto where =
+                    detail::give_to_fixed_cell(fill, fixed, -f, lakes, mouths, hand_over);
+                if (where == detail::GivenTo::out) {
+                    out_m.add(-f);
+                } else if (where == detail::GivenTo::river) {
+                    handed_m.add(-f);
+                }
+            }
+            rounding_m.add(part.rounding_m);
         }
     }
     const double dx2 = dx * dx;

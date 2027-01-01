@@ -8,6 +8,7 @@
 
 #include "core/parallel.hpp"
 #include "core/units.hpp"
+#include "sim/cell_loops.hpp"
 #include "sim/world.hpp"
 
 namespace lm {
@@ -67,17 +68,17 @@ Drainage accumulate_drainage(const FlowRouting& routing, const DepressionFill& f
         }
     });
     const auto sea = fill.sea.values();
-    CompensatedSum to_sea;
-    CompensatedSum off_edges;
-    for (std::size_t k = 0; k < receivers.size(); ++k) {
-        result.water.inputs.add(rain_m_per_s * cell_m2);
+    const auto sums = detail::sum_cells<4>(receivers.size(), [&](std::size_t k, auto& sum) {
+        sum[0].add(rain_m_per_s * cell_m2);
         if (receiver[k] == k) {
-            result.water.outputs.add(discharge[k]);
-            (sea[k] != 0 ? to_sea : off_edges).add(discharge[k]);
+            sum[1].add(discharge[k]);
+            sum[sea[k] != 0 ? 2 : 3].add(discharge[k]);
         }
-    }
-    result.to_sea_m3_s = to_sea.value();
-    result.off_edges_m3_s = off_edges.value();
+    });
+    result.water.inputs.add(sums[0]);
+    result.water.outputs.add(sums[1]);
+    result.to_sea_m3_s = sums[2];
+    result.off_edges_m3_s = sums[3];
     return result;
 }
 

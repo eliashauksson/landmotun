@@ -1,5 +1,5 @@
 // The pool (core/parallel.hpp), and the two things that keep results bit for
-// bit with it: the floods (sim/neighbours.hpp) and the same results for any
+// bit with it: the floods (sim/floods.hpp) and the same results for any
 // number of threads.
 
 #include <algorithm>
@@ -19,6 +19,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "core/ledger.hpp"
 #include "core/parallel.hpp"
 #include "core/rng.hpp"
 #include "core/sea_level.hpp"
@@ -572,11 +573,14 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         }
         CHECK(rests > 0);
         CHECK(wrong_rivers == 0);
+        // The cells' own part is added up in blocks, each and all of them compensated, so
+        // it is that of any order but for the last digits.
+        lm::CompensatedSum of_cells_m;
         for (std::size_t c = 0; c < q.size(); ++c) {
             const double e = ground.values()[c] - eroded.surface.values()[c];
-            rounding_m += e != 0.0 ? lm::half_spacing(e) : 0.0;
+            of_cells_m.add(e != 0.0 ? lm::half_spacing(e) : 0.0);
         }
-        return std::pair(q, rounding_m * (ground.dx() * ground.dx()));
+        return std::pair(q, (rounding_m + of_cells_m.value()) * (ground.dx() * ground.dx()));
     };
     const lm::FlowRouting every_tree = cut_at_every_root(water.routing);
     lm::FlowRouting whole = water.routing;
@@ -587,7 +591,8 @@ TEST_CASE("parallel: erosion adds up what it reports in the order of one walk", 
         const lm::ErosionReport& expected = first.report;
         const auto [walked_q, walked_rounding_m3] = one_walk(first);
         CHECK(first.q_in == walked_q);
-        CHECK(expected.rounding_m3 == walked_rounding_m3);
+        CHECK(std::abs(expected.rounding_m3 - walked_rounding_m3) <=
+              4.0 * lm::half_spacing(walked_rounding_m3));
         if (g > 0.0) {
             CHECK(expected.lowest_flux_m < 0.0);
         }

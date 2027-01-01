@@ -4,6 +4,7 @@
 # stepping through time).
 # Depends on lm_core only, never io, SDL or GL.
 add_library(lm_sim STATIC
+    cell_loops.hpp
     channels.cpp
     channels.hpp
     commands.cpp
@@ -25,6 +26,8 @@ add_library(lm_sim STATIC
     fixed_cells.hpp
     floors.cpp
     floors.hpp
+    floods.cpp
+    floods.hpp
     flow.cpp
     flow.hpp
     flux_walk.hpp

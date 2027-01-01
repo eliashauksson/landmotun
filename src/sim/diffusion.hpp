@@ -57,7 +57,10 @@
 // each of f_west + f_east, f_south + f_north, net and the new height. These
 // four, times dx * dx, are added over every free cell and substep.
 
+#include <cstddef>
 #include <cstdint>
+#include <span>
+#include <utility>
 #include <vector>
 
 #include "core/field2d.hpp"
@@ -84,9 +87,29 @@ struct DiffusionReport {
     std::int64_t substeps = 0;
 };
 
+// What creep in one substep moves across the edge of the hillside: the contacts of free
+// cells with fixed ones (base level, lake or river cells), for each 16 rows of free cells.
+// The lists have room for every contact when it is made, so that a step can make it before
+// it changes the world. river is that of the step's river cells, or empty.
+struct CreepEdge {
+    static constexpr std::size_t rows_per_part = 16;
+
+    struct Part {
+        // The fixed cell and the flux from it into the free one, m, in the order of the
+        // free cells. Below 0 the fixed cell gets it.
+        std::vector<std::pair<std::size_t, double>> flux;
+        double rounding_m = 0.0;
+    };
+
+    CreepEdge(const DepressionFill& fill, std::span<const std::uint8_t> river);
+
+    std::vector<Part> parts;
+};
+
 // ONE DIFFUSION, in place on ground. fill is that of the ground at the start of
 // the step. old is working space, which is resized to one value per cell; with
-// that size already, nothing is allocated. lakes, if not null, are the groups of
+// that size already, and with an edge made for this fill and these river cells, nothing is
+// allocated; without one it makes its own. lakes, if not null, are the groups of
 // that ground; their creep is added to. mouths, if not null, get -f of every
 // contact that moves material into one of them (SOURCES, sim/deltas.hpp); it is
 // still counted in out_m3. hand_over, if not null, holds the step's river cells and
@@ -97,6 +120,6 @@ struct DiffusionReport {
 DiffusionReport diffuse_hillslope(Field2D<double>& ground, const DepressionFill& fill,
                                   double d_dt_m2, std::vector<double>& old,
                                   LakeGroups* lakes = nullptr, RiverMouths* mouths = nullptr,
-                                  HandOver* hand_over = nullptr);
+                                  HandOver* hand_over = nullptr, CreepEdge* edge = nullptr);
 
 }  // namespace lm

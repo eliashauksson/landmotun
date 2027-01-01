@@ -21,7 +21,7 @@
 // base-level cell never gets epsilon, and every other cell has a neighbour with
 // a strictly lower s. s is never below the filled surface. A cell whose ground
 // is above L, even by less than epsilon, keeps its ground height. How s is found
-// does not change it: FLOODS, sim/neighbours.hpp.
+// does not change it: THE ROUTING SURFACE IN POOLS, sim/floods.hpp.
 //
 // RECEIVER. The cell a cell's water goes to. A base-level cell is its own
 // receiver: flow ends there. Every other cell takes, among its neighbours n with
@@ -117,11 +117,9 @@ struct FilledAndRouted {
     FlowRouting routing;
 };
 
-// fill_depressions and then route_flow of the same ground, the sea at level_m, with the
-// fill's flood beside the routing on two threads. The results are those of the two calls.
-// Appends the wall-clock times of "fill", "routing" (the routing surface) and
-// "order" (receivers, donors and stack) to timings; the fill runs beside the other
-// two, so their sum is more than the call took.
+// fill_depressions and then route_flow of the same ground, the sea at level_m. Appends the
+// wall-clock times of "fill", "routing" (the routing surface) and "order" (receivers,
+// donors and stack) to timings.
 FilledAndRouted fill_and_route(const Field2D<double>& z, const BoundaryConfig& boundary,
                                double level_m, std::vector<Timing>& timings);
 

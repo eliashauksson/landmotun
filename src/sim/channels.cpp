@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <stdexcept>
 
+#include "sim/cell_loops.hpp"
 #include "sim/flux_walk.hpp"
 
 namespace lm {
@@ -15,14 +16,16 @@ RiverCells find_river_cells(const DepressionFill& fill, const Field2D<double>& a
     const auto area = area_m2.values();
     RiverCells out;
     out.river.resize(area.size());
-    for (std::size_t c = 0; c < area.size(); ++c) {
-        if (fill.holds_level(c)) {
-            continue;
-        }
-        const bool river = area[c] >= channel_area_m2;
-        out.river[c] = river ? 1 : 0;
-        ++(river ? out.rivers : out.hillsides);
-    }
+    const auto [rivers, hillsides] =
+        detail::sum_cells<2>(area.size(), [&](std::size_t c, auto& sum) {
+            if (!fill.holds_level(c)) {
+                const bool river = area[c] >= channel_area_m2;
+                out.river[c] = river ? 1 : 0;
+                sum[river ? 0 : 1].add(1.0);
+            }
+        });
+    out.rivers = static_cast<std::size_t>(rivers);
+    out.hillsides = static_cast<std::size_t>(hillsides);
     return out;
 }
 

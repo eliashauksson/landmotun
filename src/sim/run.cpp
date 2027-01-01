@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "sim/cell_loops.hpp"
 #include "sim/evolution.hpp"
 
 namespace lm {
@@ -16,13 +17,16 @@ namespace {
 
 // dx2 times the compensated sum of both layers, m^3.
 double rock_storage_m3(const World& world) {
+    const auto bedrock = world.bedrock.values();
+    const auto sediment = world.sediment.values();
+    const auto [rock_m, loose_m] =
+        detail::sum_cells<2>(bedrock.size(), [&](std::size_t k, auto& sum) {
+            sum[0].add(bedrock[k]);
+            sum[1].add(sediment[k]);
+        });
     CompensatedSum heights;
-    for (const double z : world.bedrock.values()) {
-        heights.add(z);
-    }
-    for (const double thickness : world.sediment.values()) {
-        heights.add(thickness);
-    }
+    heights.add(rock_m);
+    heights.add(loose_m);
     const double dx = world.bedrock.dx();
     return heights.value() * (dx * dx);
 }
