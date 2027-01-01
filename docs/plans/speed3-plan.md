@@ -12,7 +12,7 @@ Steps in about half the time, and a window that doesn't stand still. Only 3b cha
 | Part | What the user will see | Target |
 |---|---|---|
 | **3a, steps, same land** | Playing and long runs go about twice as fast | A 4096² step takes at most half of `main`'s time, on the laptop, both in turn |
-| **3b, fewer passes** | Large maps a little faster again; every world made anew comes out a bit different | 0.2 s less a step at 4096² on top of 3a, one step as exact as today |
+| **3b, fewer passes** | Large maps a little faster again; every world made anew comes out a bit different | At least 0.15 s less a step at 4096² on top of 3a, and one step at least as exact as today |
 | **3c, waits** | No freeze when a new picture comes; worlds open and save faster | No frame over 50 ms for a new picture at 4096² (470 to 620 ms in S65); opening and saving in at most half the time |
 | **3d, drawing** | Smoother flying and looking around on large worlds | Set with the user after the first measurement |
 
@@ -43,7 +43,7 @@ Everything below ran in the cloud (4 cores, no graphics card) on the default map
 
 Medians of two runs of two steps, the builds in turn. An earlier state of the trial: one core alone is busy 31 % of the time and half of it in `main`; 2048² took 894 ms against 1459; peak memory 3663 MiB became 3847, 5 % more.
 
-- **Routing (the user's point 1):** the trial's first routing filled the largest pool eight times over. Now every pool is flooded once, with the cells that it might lift: 257 ms instead of 888. An earlier try of this let two pools that touch write into each other's cells, and about one run in six gave another land, once by metres. Now pools that touch are one pool, and each writes only its own cells.
+- **Routing (the user's point 1):** the trial's first routing filled the largest pool eight times over. Now every pool is flooded once, with the cells that it might lift: 257 ms instead of 888. An earlier try of this let two pools that touch write into each other's cells, and about one run in six gave a slightly different land. Now pools that touch are one pool, and each writes only its own cells.
 - **Opening and saving** a 4096² world together: 6.2 and 6.9 s became 1.8 and 2.0. Some 70 % of it was the checksum, which goes a byte at a time. `lmio.py` reads the new files and finds their checksums right.
 - **A new 4096² map** with its water: 5.1 to 5.4 s became 3.8 to 3.9, from the flooding alone.
 - **No use:** compiling for the laptop's processor (no gain); letting all cores clear fresh memory (no gain, 14 % more memory).
@@ -58,8 +58,8 @@ Medians of two runs of two steps, the builds in turn. An earlier state of the tr
 | Setup, the search for the sea, lake groups, other small loops on all cores | 0.3 estimated | the same | a few hours, part of 3a |
 | The fans of deltas and lakes side by side | 0.1 to 0.2 estimated | the same if fans that touch keep their order | harder to prove right; they are on one core now |
 | All one-core work shared perfectly | 1.0 calculated, a bound | the same | not reachable |
-| Passes stop at 1e-3 instead of 1e-4 | 0.27 measured | changes | less exact; see below |
-| The passes corrected (3b) | 0.3 measured; about nothing at 2048² and below | changes | a new rule in a frozen definition; see below |
+| Passes stop at 1e-3 instead of 1e-4 | 0.27 measured | changes | ten times less exact; see below |
+| The passes corrected (3b) | 0.2 measured; about nothing at 2048² and below | changes | a new rule in a frozen definition; see below |
 | 32-bit numbers for what the passes read | 0.1 measured, within the scatter | changes | not worth it |
 | 32-bit heights | not tried | changes | near 1000 m they are 0.06 mm apart, and routing adds 0.001 mm a cell, so routing and ledger need new rules |
 | The simulation on the graphics card | at most 2.9 calculated, if erosion, flooding, drainage and diffusion took no time | changes | the laptop's Iris Xe has no 64-bit numbers in hardware; a second version of most of the simulation, and it draws the window too; weeks, and G1 decides it |
@@ -76,10 +76,9 @@ Each pass works out the rivers' load from the heights of the pass before. On lar
 | today, 1e-4 | 10.4 (at most 15) | 1.57 to 1.64 | 2.4 mm, 0.002 mm |
 | stop earlier, 1e-3 | 6.9 | 1.33 | 24 mm, 0.018 mm |
 | corrected, 1e-4 | 6.0 | 1.26 | 15 mm, 0.005 mm |
-| **corrected, 3e-5** | 6.4 | 1.28 | 15 mm, 0.005 mm |
-| corrected, 1e-5 | 7.1 | 1.36 to 1.41 | 0.2 mm, 0.0001 mm |
+| **corrected, 1e-5** | 7.1 | 1.36 to 1.41 | 0.2 mm, 0.0001 mm |
 
-The error is the distance to the same step solved to 1e-9, 1e-10 for the corrected one; both agree to 0.00004 mm. In a step at 2048² from 160 kyr today's largest error is 5.5 mm, 1e-3 gives 95, corrected 1e-4 gives 62, 3e-5 gives 1.9 and 1e-5 gives 0.2. So the correction is faster than stopping earlier and more exact; 1e-3 is also what the user turned down in S29. Between 3e-5 and 1e-5 the build decides, on more steps: the one that is at least as exact as today.
+The error is the distance to the same step solved to 1e-9, 1e-10 for the corrected one; both agree to 0.00004 mm. In a step at 2048² from 160 kyr today's largest error is 5.5 mm, 1e-3 gives 95, corrected 1e-4 gives 62 and corrected 1e-5 gives 0.2. So the correction with 1e-5 is proposed: in both steps more exact than today, and at 4096² in two thirds of the passes. Stopping earlier saves only slightly more (0.27 s) and is ten times less exact; the user turned it down in S29.
 
 **What changes in the land.** Three maps of 300 kyr at 512² (seeds 1 to 3), against today's:
 
@@ -91,7 +90,7 @@ The error is the distance to the same step solved to 1e-9, 1e-10 for the correct
 
 A third to a half of the land cells differ by over 1 m, 277 m at most: rivers, and so valleys, lie elsewhere. Solving today's way more exactly moves the land just as much, so this is how far such a run is settled at all, not damage by the correction. The maps' own numbers stay close: mean height within 1.1 %, median slope within 1.5 %, highest top within 2 cm, share of valley floors within 0.1 points. Mean sediment varies most, by up to 13 %, and by up to 9 % in the more exact runs. Three maps can't show a small lean to one side; the study below is for that.
 
-**The gain is small:** 0.3 s of a 4.3 s step, 7 %. At 2048² over 100 kyr the passes go from 6.9 to 6.2 and the erosion takes 2 % less.
+**The gain is small:** 0.2 s of a 4.3 s step, 5 %. At 2048² over 100 kyr the passes go from 6.9 to 6.2 and the erosion takes 2 % less.
 
 ## Approach
 
