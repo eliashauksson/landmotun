@@ -1,0 +1,45 @@
+2027-01-01 18:24 4096 x 4096 cells, ms a step
+
+out/s65/laptop-4096/k60.lmsnap, medians of 3 turns
+               before      now   share
+setup             584      412    0.71
+fill             1036      417    0.40
+routing          1314      266    0.20
+order             488      320    0.66
+drainage          170       96    0.56
+uplift             92       32    0.34
+erosion          2281     1548    0.68
+layers             80       22    0.27
+diffusion         438      196    0.45
+landslides        248      170    0.68
+handover           78       53    0.68
+floors            284      181    0.64
+lakes             238      237    1.00
+deltas            211      174    0.82
+step             6508     4168    0.64
+peak MiB         3740     3994    1.07
+steps before: 6508, 6744, 6484
+steps now: 4168, 3898, 4289
+land: the same, bit for bit
+
+out/s65/laptop-4096/k160.lmsnap, medians of 3 turns
+               before      now   share
+setup             593      400    0.67
+fill             1280      496    0.39
+routing          1374      246    0.18
+order             504      364    0.72
+drainage          186      106    0.57
+uplift             94       34    0.35
+erosion          2624     1604    0.61
+layers             74       22    0.29
+diffusion         467      198    0.43
+landslides        445      388    0.87
+handover           80       58    0.72
+floors            304      198    0.65
+lakes             285      282    0.99
+deltas            329      294    0.89
+step             7354     4678    0.64
+peak MiB         3710     3959    1.07
+steps before: 7012, 7354, 13772
+steps now: 4678, 11265, 4512
+land: the same, bit for bit
