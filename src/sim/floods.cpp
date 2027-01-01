@@ -479,10 +479,9 @@ private:
         while (g < ground.size() || r < raised.size()) {
             At now;
             if (r < raised.size() && (g == ground.size() || raised[r].first <= ground[g].first)) {
+                // (If it kept z after all, this changes nothing: every neighbour was reached
+                // as low from z, or has its own z still to come.)
                 now = raised[r++];
-                if (now.first != s_[now.second]) {
-                    continue;  // it kept z after all
-                }
             } else {
                 now = ground[g++];
                 if (pool_[now.second] == p) {
