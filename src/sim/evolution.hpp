@@ -137,8 +137,9 @@
 //
 // Within a step, erosion, diffusion and landslides leave base-level cells alone, and uplift
 // moves each cell by its RISE (sim/uplift.hpp): sea cells by their factor of the map,
-// dry outlet cells only where that is below 0. Deltas raise sea cells,
-// and while the sea rises low land too, and marshes only cells that are not base level. Base level is found again at the start of each step, so a cell
+// dry outlet cells only where that is below 0. Deltas raise sea cells, and
+// while the sea rises low land too, and marshes only cells that are not base level.
+// Base level is found again at the start of each step, so a cell
 // that erosion brought down to sea level (only by rounding, or with a very large F, since the
 // formula stays above its base) is sea from the next step on, and a sea cell that uplift
 // raised above sea level becomes land. Land that sinks to sea level becomes sea in the same way,
