@@ -157,6 +157,8 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (verdict.kind != Verdict::Kind::passed) {
                 return verdict;
             }
+            // The tiles of this view are far more than a small map: some 25 frames for them.
+            controls().run.frame_share = 50 * lm::TileTexels::row_bytes;
             start_run(controls());
             detail_pictures_ = 0;
             return go_on(2, "the run's pictures");
@@ -185,6 +187,7 @@ Smoke::Verdict Smoke::check_detail_during_run() {
             if (!settled()) {
                 return wait("the run to stop");
             }
+            controls().run.frame_share = small_share;
             return go_on(5, "detail to return");
         default:
             return wait_for_finest();
