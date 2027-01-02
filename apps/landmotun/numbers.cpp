@@ -114,14 +114,15 @@ void run_rows(const RunState& run) {
         return;
     }
     const LastPicture& last = *run.last;
+    const double upload_s = last.texels_s + last.upload_s;
     value_row("steps", lm::grouped_text(static_cast<double>(last.steps)));
     value_row("step", std::format("{:.0f} ms", 1000.0 * last.step_s));
     value_row("picture",
               std::format("{:.0f} ms: copy {:.0f}, water {:.0f}, detail {:.0f} ({} tiles), "
                           "upload {:.0f}",
-                   1000.0 * (last.copy_s + last.water_s + last.detail_s + last.upload_s),
+                   1000.0 * (last.copy_s + last.water_s + last.detail_s + upload_s),
                    1000.0 * last.copy_s, 1000.0 * last.water_s, 1000.0 * last.detail_s,
-                   last.tiles, 1000.0 * last.upload_s));
+                   last.tiles, 1000.0 * upload_s));
 }
 
 void map_rows(const lm::MapRenderer& renderer) {

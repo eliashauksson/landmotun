@@ -41,40 +41,86 @@ void record_picture(PictureStats& stats, const LastPicture& picture) {
     stats.water_s += picture.water_s;
     stats.detail_s += picture.detail_s;
     stats.tiles += static_cast<double>(picture.tiles);
+    stats.texels_s += picture.texels_s;
     stats.upload_s += picture.upload_s;
 }
 
-void show_picture(ControlsState& state, lm::MapRenderer& renderer,
-                  lm::TerrainRenderer& terrain, lm::Picture&& picture) {
-    LastPicture last{.steps = picture.steps,
-                     .step_s = picture.step_s,
-                     .copy_s = picture.copy_s,
-                     .water_s = picture.water_s,
-                     .detail_s = picture.detail_s,
-                     .tiles = picture.detail ? picture.detail->tiles.size() : 0};
+// What one frame sends, so that it does not stand still. A cell takes some 26 bytes with its
+// colour: up to about 800 x 800 cells all go in one frame, and 4096 x 4096 in some 27.
+constexpr std::size_t bytes_per_frame = std::size_t{16} << 20;
+constexpr std::size_t tiles_per_frame = 256;
+
+// Sends the next part of a map's texels and tiles, and returns whether all are there.
+bool send_part(Arriving& arriving, lm::MapRenderer& renderer, lm::TerrainRenderer& terrain,
+               lm::MapTexels& texels, std::optional<lm::PictureDetail>* detail) {
+    if (!arriving.begun) {
+        renderer.begin(std::move(texels));
+        if (detail != nullptr && *detail) {
+            arriving.tiles = (*detail)->tiles.size();
+            terrain.begin(std::move((*detail)->tiles));
+        }
+        arriving.begun = true;
+    }
+    return renderer.send(bytes_per_frame) &&
+           (detail == nullptr || !*detail || terrain.send(tiles_per_frame));
+}
+
+// Goes on with the picture that arrives. Returns whether it is done with: shown, or refused.
+bool show_picture(ControlsState& state, lm::MapRenderer& renderer,
+                  lm::TerrainRenderer& terrain, Arriving& arriving) {
+    lm::Picture& picture = *arriving.picture;
     const auto start = Clock::now();
+    bool sent = false;
     const auto failure = lm::failure_of("Drawing the world", [&] {
-        show_map(state, renderer, std::move(picture.map));
-        if (picture.detail) {
-            terrain.adopt(renderer, std::move(picture.detail->cache), picture.detail->tiles);
+        sent = send_part(arriving, renderer, terrain, picture.texels, &picture.detail);
+        if (sent) {
+            show_map(state, renderer, std::move(picture.map));
+            if (picture.detail) {
+                terrain.adopt(renderer, std::move(picture.detail->cache));
+            }
         }
     });
     if (failure) {
-        state.sim.pause();
+        pause_run(state);
         report_error(state, *failure);
-        return;
+        return true;
     }
-    last.upload_s = lm::seconds_since(start);
+    arriving.upload_s += lm::seconds_since(start);
+    if (!sent) {
+        return false;
+    }
+    const LastPicture last{.steps = picture.steps,
+                           .step_s = picture.step_s,
+                           .copy_s = picture.copy_s,
+                           .water_s = picture.water_s,
+                           .detail_s = picture.detail_s,
+                           .tiles = arriving.tiles,
+                           .texels_s = picture.texels_s,
+                           .upload_s = arriving.upload_s};
     state.run.last = last;
     record_picture(state.run.stats, last);
     if (state.run.status.playing) {
         state.run.meter.add(Clock::now(), age_yr(state));
     }
+    return true;
 }
 
-// Returns whether the new map is now on screen.
-bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& made,
-                  std::size_t pending_changes) {
+enum class NewMapIs { on_its_way, shown, refused };
+
+NewMapIs show_new_map(ControlsState& state, lm::MapRenderer& renderer,
+                      lm::TerrainRenderer& terrain, Arriving& arriving) {
+    lm::NewMap& made = *arriving.new_map;
+    const std::size_t pending_changes = state.run.status.pending_changes;
+    bool sent = false;
+    if (const auto failure = lm::failure_of("Showing the new map", [&] {
+            sent = send_part(arriving, renderer, terrain, made.texels, nullptr);
+        })) {
+        report_error(state, *failure);
+        return NewMapIs::refused;
+    }
+    if (!sent) {
+        return NewMapIs::on_its_way;
+    }
     bool shown = false;
     run_action(state, "Showing the new map", [&] {
         show_map(state, renderer, std::move(made.map));
@@ -102,7 +148,35 @@ bool show_new_map(ControlsState& state, lm::MapRenderer& renderer, lm::NewMap&& 
         }
         return made.message;
     });
-    return shown;
+    return shown ? NewMapIs::shown : NewMapIs::refused;
+}
+
+// Sends and shows what this frame can of what arrives, and lets go of it once all is shown.
+// Returns whether a new map is now on screen.
+bool go_on_arriving(ControlsState& state, lm::MapRenderer& renderer,
+                    lm::TerrainRenderer& terrain) {
+    Arriving& arriving = *state.run.arriving;
+    bool new_map = false;
+    if (arriving.picture) {
+        if (!show_picture(state, renderer, terrain, arriving)) {
+            return false;
+        }
+        arriving.picture.reset();
+        arriving.begun = false;  // the new map is still to be
+    }
+    if (arriving.new_map) {
+        const NewMapIs now = show_new_map(state, renderer, terrain, arriving);
+        if (now == NewMapIs::on_its_way) {
+            return false;
+        }
+        new_map = now == NewMapIs::shown;
+    }
+    // Last, so that it is the message that stays.
+    if (arriving.error) {
+        report_error(state, *arriving.error);
+    }
+    state.run.arriving.reset();
+    return new_map;
 }
 
 // Whether a picture shows the change that waited. Nothing pending, as the value could also be
@@ -168,25 +242,35 @@ void step_action(ControlsState& state) {
 
 bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
                       lm::TerrainRenderer& terrain) {
+    RunState& run = state.run;
+    bool new_map = false;
+    if (run.arriving) {
+        new_map = go_on_arriving(state, renderer, terrain);
+        if (run.arriving) {
+            return new_map;
+        }
+    }
     lm::SimUpdate update = state.sim.poll();
-    state.run.status = update.status;
-    if (update.picture) {
-        show_picture(state, renderer, terrain, std::move(*update.picture));
+    run.status = update.status;
+    if (update.picture || update.new_map || update.error) {
+        run.arriving = Arriving{.picture = std::move(update.picture),
+                                .new_map = std::move(update.new_map),
+                                .error = std::move(update.error)};
+        run.status.idle = false;
+        run.status.busy = run.status.busy || run.arriving->new_map;
+        new_map = go_on_arriving(state, renderer, terrain) || new_map;
+        if (run.arriving) {
+            return new_map;
+        }
+        run.status.idle = update.status.idle;
+        run.status.busy = update.status.busy;
     }
-    if (!update.status.playing) {
-        state.run.stats.previous.reset();
+    if (!run.status.playing) {
+        run.stats.previous.reset();
     }
-    const bool new_map =
-        update.new_map &&
-        show_new_map(state, renderer, std::move(*update.new_map), update.status.pending_changes);
     const lm::Forcing& forcing = state.map.world.forcing;
-    drop_if_shown(state.run.waiting_uplift, forcing.uplift_m_per_yr,
-                  update.status.pending_changes);
-    drop_if_shown(state.run.waiting_rain, forcing.rain_m_per_yr, update.status.pending_changes);
-    // Last, so that it is the message that stays.
-    if (update.error) {
-        report_error(state, *update.error);
-    }
+    drop_if_shown(run.waiting_uplift, forcing.uplift_m_per_yr, run.status.pending_changes);
+    drop_if_shown(run.waiting_rain, forcing.rain_m_per_yr, run.status.pending_changes);
     return new_map;
 }
 
@@ -199,7 +283,7 @@ void print_picture_stats(const PictureStats& stats) {
     std::printf("  interval:  mean %.3f s, longest %.3f s\n", stats.interval_s / n,
                 stats.longest_s);
     std::printf("  mean per picture: step %.3f s, copy %.3f s, water %.3f s, "
-                "detail %.3f s (%.0f tiles), upload %.3f s\n",
+                "detail %.3f s (%.0f tiles), texels %.3f s, upload %.3f s\n",
                 stats.step_s / n, stats.copy_s / n, stats.water_s / n, stats.detail_s / n,
-                stats.tiles / n, stats.upload_s / n);
+                stats.tiles / n, stats.texels_s / n, stats.upload_s / n);
 }

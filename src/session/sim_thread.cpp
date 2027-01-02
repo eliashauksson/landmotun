@@ -222,6 +222,9 @@ void SimThread::make_picture(std::unique_lock<std::mutex>& lock) {
         hydrology_map(map, stepped_with_.boundary);
         water_ = map.water;
         picture.water_s = seconds_since(water);
+        const auto texels = Clock::now();
+        picture.texels = texels_of(map, true);
+        picture.texels_s = seconds_since(texels);
     });
     const bool map_made = !failure;
     if (map_made) {
@@ -273,6 +276,7 @@ void SimThread::make_new_map(std::unique_lock<std::mutex>& lock) {
     NewMap made;
     const auto failure = failure_of(job.name, [&] {
         made = job.make();
+        made.texels = texels_of(made.map, false);
         made.world = made.map.world;
     });
     lock.lock();

@@ -98,11 +98,10 @@ void switch_detail(ViewState& views, const ControlsState& state, bool on);
 // none of the controls.
 void save_screenshot(ControlsState& state, const ViewState& views, lm::ViewportPx viewport);
 
-// Uploads all of the map that the renderer draws.
+// Uploads all of the map that the renderer draws, in one go.
 void upload_map(lm::MapRenderer& renderer, const lm::MapData& map);
 
-// Uploads next and only then makes it the state's map, so a throw leaves both
-// as they were.
+// Shows the map that the renderer was sent and is ready to show, next, and makes it the state's.
 void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& next);
 
 // Shows a failure in the message box and prints it to stderr.

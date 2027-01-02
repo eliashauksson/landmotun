@@ -1,0 +1,205 @@
+#include "sending_check.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <utility>
+#include <vector>
+
+#include "detail/tile_cache.hpp"
+#include "render/gl_context.hpp"
+#include "render/map_view.hpp"
+#include "render/terrain_view.hpp"
+#include "scene_parts.hpp"
+#include "shading_scenes.hpp"
+
+namespace {
+
+// Of 64 cells a row: some 19 rows of floats and 78 of bytes, so that the parts end within
+// the arrays and not with them.
+constexpr std::size_t bytes_per_part = 5000;
+constexpr std::size_t tiles_per_part = 7;
+
+using Pictures = std::vector<std::vector<std::uint8_t>>;
+
+// From above the middle of the map, all of it in the picture.
+SceneView whole_map(const lm::MapExtent& extent) {
+    SceneView view;
+    const lm::WorldPoint middle = lm::map_centre(extent);
+    view.camera.target = {middle.x, middle.y, 0.0};
+    view.camera.elevation_deg = 50.0;
+    view.camera.distance_m = 1.3 * extent.nx * extent.dx;
+    view.viewport = {160, 120};
+    return view;
+}
+
+// What the renderer draws of its map, with every texture that it has in one picture at least.
+Pictures pictures_of(const lm::MapRenderer& map, lm::TerrainRenderer& terrain) {
+    Pictures all;
+    for (const lm::GroundColour ground : lm::ground_colours) {
+        all.push_back(
+            map.render_one_pixel_per_cell({.water = true, .rivers = true, .ground = ground}));
+    }
+    const lm::ViewportPx small{20, 20};
+    all.push_back(lm::draw_offscreen(small.width, small.height, false, [&] {
+                      map.draw(lm::fit_view(map.extent(), small), small, 1.0f, 0.0f, 1.0f);
+                  }).rgb);
+    const SceneView view = whole_map(map.extent());
+    all.push_back(lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
+                      terrain.draw(map, view.eye(), view.viewport, view.exaggeration, nullptr,
+                                   view.look);
+                  }).rgb);
+    return all;
+}
+
+bool report(const char* what, bool passed) {
+    std::printf("  %-58s %s\n", what, passed ? "OK" : "FAILED");
+    return passed;
+}
+
+// A map with something in each of its arrays.
+Scene full_scene() {
+    Scene scene = layers_scene();
+    scene.gravel = lm::Field2D<double>(scene.z.nx(), scene.z.ny(), scene.z.dx());
+    for (int j = 0; j < scene.z.ny(); ++j) {
+        for (int i = 0; i < scene.z.nx(); ++i) {
+            scene.gravel(i, j) = (i + 3 * j) % 7 / 6.0;
+        }
+    }
+    return scene;
+}
+
+// Sends the map that was begun to the end and shows it. Returns whether the pictures stayed
+// until then, in at least this many parts.
+bool sent_unseen(lm::MapRenderer& map, lm::TerrainRenderer& terrain, int least_parts) {
+    const Pictures before = pictures_of(map, terrain);
+    bool stayed = true;
+    int parts = 1;
+    for (; !map.send(bytes_per_part); ++parts) {
+        stayed = stayed && pictures_of(map, terrain) == before;
+    }
+    stayed = stayed && pictures_of(map, terrain) == before;
+    map.show();
+    return stayed && parts >= least_parts;
+}
+
+bool check_maps() {
+    const Scene scene = full_scene();
+    const Scene other = moved_by(filled_scene(), 30.0);
+    lm::TerrainRenderer terrain(LM_SHADER_DIR);
+    lm::MapRenderer whole(LM_SHADER_DIR);
+    lm::MapRenderer map(LM_SHADER_DIR);
+    for (lm::MapRenderer* one : {&whole, &map}) {
+        one->set_river_threshold_m2(scene_river_threshold_m2);
+    }
+    whole.upload(texels_of(scene));
+    const Pictures expected = pictures_of(whole, terrain);
+    map.upload(texels_of(other));
+    bool passed = report("another map has other pictures", pictures_of(map, terrain) != expected);
+
+    map.begin(texels_of(scene));
+    passed = report("the old map stays until the new one is shown",
+                    sent_unseen(map, terrain, 20)) && passed;
+    passed = report("sent in parts as sent whole", pictures_of(map, terrain) == expected) && passed;
+
+    // As the pictures of a run come, without an uplift map.
+    lm::MapTexels same = texels_of(scene);
+    same.uplift.clear();
+    same.same_uplift = true;
+    map.begin(std::move(same));
+    passed = report("the old map stays, with its uplift map to go on",
+                    sent_unseen(map, terrain, 20)) && passed;
+    passed = report("the uplift map goes on", pictures_of(map, terrain) == expected) && passed;
+
+    // Dropped for another on the way.
+    map.begin(texels_of(other));
+    map.send(bytes_per_part);
+    map.begin(texels_of(scene));
+    map.send(bytes_per_part);
+    passed = report("a map dropped on the way leaves nothing",
+                    sent_unseen(map, terrain, 20) && pictures_of(map, terrain) == expected) &&
+             passed;
+
+    // At every part of one sending, as the coloured copy may be at any row, or done.
+    bool as_wanted = true;
+    for (int at = 1;; ++at) {
+        whole.set_show_rivers(true);
+        map.set_show_rivers(true);
+        map.begin(texels_of(scene));
+        bool ready = false;
+        for (int part = 0; part < at && !ready; ++part) {
+            ready = map.send(bytes_per_part);
+        }
+        whole.set_show_rivers(false);
+        map.set_show_rivers(false);
+        while (!map.send(bytes_per_part)) {
+        }
+        map.show();
+        as_wanted = as_wanted && pictures_of(map, terrain) == pictures_of(whole, terrain);
+        if (ready) {
+            break;
+        }
+    }
+    return report("rivers switched off on the way", as_wanted) && passed;
+}
+
+bool check_tiles() {
+    const Scene scene = filled_scene();
+    const lm::DetailSource detail = detail_of(scene);
+    lm::MapRenderer map(LM_SHADER_DIR);
+    map.upload(texels_of(scene));
+    const auto draw = [&](lm::TerrainRenderer& terrain, const SceneView& view,
+                          lm::DrawStats& stats) {
+        return lm::draw_offscreen(view.viewport.width, view.viewport.height, true, [&] {
+                   stats = terrain.draw(map, view.eye(), view.viewport, view.exaggeration,
+                                        &detail, view.look);
+               }).rgb;
+    };
+    const auto settle = [&](lm::TerrainRenderer& terrain, const SceneView& view) {
+        lm::DrawStats stats;
+        std::vector<std::uint8_t> picture = draw(terrain, view, stats);
+        for (int frame = 0; frame < 200 && !stats.detail.settled(); ++frame) {
+            picture = draw(terrain, view, stats);
+        }
+        return picture;
+    };
+    const SceneView& before = scene.views.at(0);
+    const SceneView& after = scene.views.at(1);
+    lm::TerrainRenderer alone(LM_SHADER_DIR);
+    const std::vector<std::uint8_t> expected = settle(alone, after);
+
+    lm::TerrainRenderer terrain(LM_SHADER_DIR);
+    const std::vector<std::uint8_t> old = settle(terrain, before);
+    lm::TileCache cache;
+    std::vector<lm::DetailFrame::Made> tiles = cache.fill(
+        detail, lm::detail_view(after.eye(), after.viewport, after.exaggeration,
+                                lm::map_extent(scene.z), lm::height_range(scene.z),
+                                scene.fill.sea_level_m));
+    const std::size_t count = tiles.size();
+    terrain.begin(std::move(tiles));
+    bool stayed = true;
+    std::size_t parts = 1;
+    lm::DrawStats stats;
+    for (; !terrain.send(tiles_per_part); ++parts) {
+        stayed = draw(terrain, before, stats) == old && stayed;
+    }
+    bool passed = report("the old tiles stay until the new ones are adopted",
+                         stayed && draw(terrain, before, stats) == old &&
+                             parts == (count + tiles_per_part - 1) / tiles_per_part && parts > 3);
+    terrain.adopt(map, std::move(cache));
+    const std::vector<std::uint8_t> adopted = draw(terrain, after, stats);
+    return report("tiles sent in parts as made by the frames",
+                  adopted == expected && stats.detail.settled() && stats.detail.made == 0) &&
+           passed;
+}
+
+}  // namespace
+
+bool check_sending() {
+    std::printf("shading check, a map and its tiles sent in parts:\n");
+    bool passed = check_maps();
+    passed = check_tiles() && passed;
+    std::printf("%s\n", passed ? "OK" : "FAILED");
+    return passed;
+}

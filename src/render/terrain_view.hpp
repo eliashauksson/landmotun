@@ -26,6 +26,7 @@
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
 #pragma once
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -74,7 +75,7 @@ public:
     // every pixel and the depth is cleared here, so the caller clears nothing.
     // Heights are drawn times exaggeration (> 0), and the eye's height must be such
     // a drawn height (core/view3d.hpp). Leaves the ground's depth in the framebuffer, and
-    // OpenGL as end_reversed_depth does. Draws nothing before map.upload().
+    // OpenGL as end_reversed_depth does. Draws nothing before map shows a map.
     //
     // detail is what the uploaded map's finer ground is made from, or null to draw the
     // cells alone (also drawn alone: DrawStats::no_room_on_gpu). look is how wide the
@@ -84,31 +85,45 @@ public:
                    double exaggeration, const DetailSource* detail, Look look,
                    const EyeView* ahead = nullptr);
 
-    // Takes over the tiles made for the map just uploaded (FILLED in detail/tile_cache.hpp)
-    // in place of all those here: filled, of detail_cache_tiles slots, and what its fill()
-    // returned. Takes nothing if the GPU has no room for tiles.
-    void adopt(const MapRenderer& map, TileCache&& filled,
-               std::span<const DetailFrame::Made> tiles);
+    // Sends the tiles made for a map that is not shown yet (FILLED in detail/tile_cache.hpp),
+    // in parts like the map itself (SENDING, render/map_view.hpp), beside those being drawn.
+    // begin() takes them, in slots of a cache of detail_cache_tiles, and drops any that were
+    // not adopted; send() copies at most this many more, at least one, and returns whether
+    // all are there. Without room on the GPU for both sets it drops them: adopt() then
+    // does nothing, and draw() makes them anew.
+    void begin(std::vector<DetailFrame::Made>&& tiles);
+    bool send(std::size_t most_tiles);
+    // Draws from now on with the tiles sent, in place of all those here: filled is the cache
+    // whose fill() returned them, and map shows the map they were made for.
+    void adopt(const MapRenderer& map, TileCache&& filled);
 
     // What the last draw() drew.
     std::span<const DetailFrame::Drawn> drawn() const { return drawn_; }
 
 private:
+    // A, B and C; 0 until they are made.
+    using TileTextures = std::array<unsigned, 3>;
+
     // Whether the GPU holds the tile textures, which are made here the first time, and
     // the map's water, sediment and gravel, which the tiles must meet.
     bool room_for_tiles(const MapRenderer& map);
-    // False if the GPU has no room for them; it is not asked again.
-    bool make_tile_textures();
+    // Whether they are there, now or before. The GPU is not asked again once it has refused.
+    static bool make_tile_textures(TileTextures& textures, bool& no_room);
     // Copies a tile to its slot.
-    void upload_tile(int slot, const Tile& tile);
+    static void upload_tile(const TileTextures& textures, int slot, const Tile& tile);
 
     ShaderProgram program_;
     ShaderProgram sky_program_;
     unsigned vao_ = 0;
     unsigned index_buffer_ = 0;  // the triangles of one patch
     unsigned patch_buffer_ = 0;  // the patches of the frame
-    unsigned tile_textures_[3] = {};  // A, B and C; 0 until they are made
+    TileTextures tile_textures_{};
     bool no_room_for_tiles_ = false;
+    // Those of the next map.
+    TileTextures next_textures_{};
+    bool no_room_for_next_ = false;
+    std::vector<DetailFrame::Made> next_tiles_;
+    std::size_t next_sent_ = 0;
     TileCache tiles_;
     std::vector<DetailFrame::Drawn> drawn_;
     std::uint64_t tiles_of_ = 0;  // the map's generation that tiles_ is of

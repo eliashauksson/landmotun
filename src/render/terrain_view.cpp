@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <limits>
 #include <numbers>
-#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -129,7 +128,8 @@ TerrainRenderer::TerrainRenderer(const std::filesystem::path& shader_dir, int ti
 }
 
 TerrainRenderer::~TerrainRenderer() {
-    glDeleteTextures(tile_texture_count, tile_textures_);  // zeros are ignored
+    glDeleteTextures(tile_texture_count, tile_textures_.data());  // zeros are ignored
+    glDeleteTextures(tile_texture_count, next_textures_.data());
     glDeleteVertexArrays(1, &vao_);
     glDeleteBuffers(1, &patch_buffer_);
     glDeleteBuffers(1, &index_buffer_);
@@ -137,33 +137,33 @@ TerrainRenderer::~TerrainRenderer() {
 
 bool TerrainRenderer::room_for_tiles(const MapRenderer& map) {
     return map.water_texture() != 0 && map.sediment_texture() != 0 &&
-           map.gravel_texture() != 0 &&
-           (tile_textures_[0] != 0 || (!no_room_for_tiles_ && make_tile_textures()));
+           map.gravel_texture() != 0 && make_tile_textures(tile_textures_, no_room_for_tiles_);
 }
 
-bool TerrainRenderer::make_tile_textures() {
+bool TerrainRenderer::make_tile_textures(TileTextures& textures, bool& no_room) {
+    if (textures[0] != 0 || no_room) {
+        return textures[0] != 0;
+    }
     clear_gl_errors();
-    static_assert(tile_formats.size() == std::extent_v<decltype(tile_textures_)>);
-    glCreateTextures(GL_TEXTURE_2D, tile_texture_count, tile_textures_);
+    static_assert(tile_formats.size() == std::tuple_size_v<TileTextures>);
+    glCreateTextures(GL_TEXTURE_2D, tile_texture_count, textures.data());
     for (std::size_t k = 0; k < tile_formats.size(); ++k) {
-        const GLuint texture = tile_textures_[k];
-        glTextureStorage2D(texture, 1, tile_formats[k], tiles_across * tile_side,
+        glTextureStorage2D(textures[k], 1, tile_formats[k], tiles_across * tile_side,
                            tiles_across * tile_side);
         // Without mipmaps a texture needs both filters set (map_view.cpp).
-        glTextureParameteri(texture, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTextureParameteri(texture, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTextureParameteri(textures[k], GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTextureParameteri(textures[k], GL_TEXTURE_MAG_FILTER, GL_NEAREST);
     }
-    const GLenum error = glGetError();
-    if (error != GL_NO_ERROR) {
-        glDeleteTextures(tile_texture_count, tile_textures_);
-        std::ranges::fill(tile_textures_, 0u);
+    if (glGetError() != GL_NO_ERROR) {
+        glDeleteTextures(tile_texture_count, textures.data());
+        textures = {};
         clear_gl_errors();
-        no_room_for_tiles_ = true;
+        no_room = true;
     }
-    return error == GL_NO_ERROR;
+    return !no_room;
 }
 
-void TerrainRenderer::upload_tile(int slot, const Tile& tile) {
+void TerrainRenderer::upload_tile(const TileTextures& textures, int slot, const Tile& tile) {
     using Texel = std::array<float, 4>;
     const auto texel = [](double r, double g, double b, double a) {
         return Texel{static_cast<float>(r), static_cast<float>(g), static_cast<float>(b),
@@ -186,21 +186,38 @@ void TerrainRenderer::upload_tile(int slot, const Tile& tile) {
                             slot / tiles_across * tile_side, tile_side, tile_side, format,
                             GL_FLOAT, texels_of_tile);
     };
-    copy(tile_textures_[0], GL_RGBA, a.data());
-    copy(tile_textures_[1], GL_RGBA, b.data());
-    copy(tile_textures_[2], GL_RED, c.data());
+    copy(textures[0], GL_RGBA, a.data());
+    copy(textures[1], GL_RGBA, b.data());
+    copy(textures[2], GL_RED, c.data());
 }
 
-void TerrainRenderer::adopt(const MapRenderer& map, TileCache&& filled,
-                            std::span<const DetailFrame::Made> tiles) {
-    if (!room_for_tiles(map)) {
+void TerrainRenderer::begin(std::vector<DetailFrame::Made>&& tiles) {
+    next_tiles_ = std::move(tiles);
+    next_sent_ = 0;
+}
+
+bool TerrainRenderer::send(std::size_t most_tiles) {
+    if (!make_tile_textures(next_textures_, no_room_for_next_)) {
+        return true;
+    }
+    const std::size_t end =
+        next_sent_ + std::min(std::max<std::size_t>(most_tiles, 1), next_tiles_.size() - next_sent_);
+    for (; next_sent_ < end; ++next_sent_) {
+        DetailFrame::Made& made = next_tiles_[next_sent_];
+        upload_tile(next_textures_, made.slot, made.tile);
+        made.tile = Tile();  // its memory is not needed any more
+    }
+    return next_sent_ == next_tiles_.size();
+}
+
+void TerrainRenderer::adopt(const MapRenderer& map, TileCache&& filled) {
+    next_tiles_.clear();
+    next_sent_ = 0;
+    if (next_textures_[0] == 0 || !room_for_tiles(map)) {
         return;
     }
+    std::swap(tile_textures_, next_textures_);
     tiles_.adopt(std::move(filled));
-    for (const auto& [slot, tile] : tiles) {
-        upload_tile(slot, tile);
-    }
-    // Last: should a copy throw, the next draw() forgets them all.
     tiles_of_ = map.generation();
 }
 
@@ -241,7 +258,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
         ahead != nullptr ? std::optional(view_from(*ahead)) : std::nullopt;
     DetailFrame frame = tiles_.frame(detail, view, view_ahead ? &*view_ahead : nullptr);
     for (const auto& [slot, tile] : frame.made) {
-        upload_tile(slot, tile);
+        upload_tile(tile_textures_, slot, tile);
     }
     const double tiles_ms = 1000.0 * seconds_since(tiles_start);
     drawn_ = std::move(frame.patches);

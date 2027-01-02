@@ -12,6 +12,7 @@
 
 #include "core/config.hpp"
 #include "core/field2d.hpp"
+#include "detail/map_texels.hpp"
 #include "detail/source.hpp"
 #include "sim/depressions.hpp"
 #include "sim/drainage.hpp"
@@ -45,6 +46,10 @@ std::optional<std::string> grid_problem(int nx, int ny);
 
 // What the map's finer ground is made from; it points into the map.
 DetailSource detail_of(const MapData& map);
+
+// What the renderer draws of the map. With same_uplift for a map whose uplift map the renderer
+// has already (MapTexels::same_uplift).
+MapTexels texels_of(const MapData& map, bool same_uplift);
 
 // Computes the map's water from map.elevation, map.world's rain and its sea's level at its
 // time, with the edges boundary, and puts it on the map: sets water, with the unused parts

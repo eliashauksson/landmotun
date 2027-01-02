@@ -23,7 +23,7 @@
 // The finer ground is seen by the free camera too, as in flight, also with its sea lower; the
 // other views are the orbit camera's.
 //
-// The 3D model of the plane: model_check.hpp.
+// A map and its tiles sent in parts: sending_check.hpp. The 3D model of the plane: model_check.hpp.
 //
 // Not compared: the sky (sky.frag); the drawing without a water, sediment or gravel texture; the 2D
 // map zoomed out, from its coloured copy; and the haze's branch for ground within 2 m of the
