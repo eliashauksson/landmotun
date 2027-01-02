@@ -55,7 +55,7 @@ struct SmokeFrame {
 };
 
 // So little that the script's small maps come over some five frames, as large ones do.
-inline constexpr FrameShare small_share{.bytes = 100'000, .tiles = 40};
+inline constexpr std::size_t small_share = 100'000;
 // More notches than any zoom range has: 1.1 to this power is above 10^8.
 inline constexpr float wheel_to_limit = 200.0f;
 inline constexpr float short_drag_px = 5.0f;  // just a drag (drag_starts_px)

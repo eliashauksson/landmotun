@@ -20,7 +20,7 @@ namespace {
 // Of 64 cells a row: some 19 rows of floats and 78 of bytes, so that the parts end within
 // the arrays and not with them.
 constexpr std::size_t bytes_per_part = 5000;
-constexpr std::size_t tiles_per_part = 7;
+constexpr int tile_rows_per_part = 10;  // of texels, so that parts end within tiles
 
 using Pictures = std::vector<std::vector<std::uint8_t>>;
 // Which of pictures_of comes from the coloured copy.
@@ -202,21 +202,22 @@ bool check_tiles() {
     lm::TerrainRenderer terrain(LM_SHADER_DIR);
     const std::vector<std::uint8_t> old = settle(terrain, before);
     lm::TileCache cache;
-    std::vector<lm::DetailFrame::Made> tiles = cache.fill(
+    lm::TileTexels tiles = lm::tile_texels(cache.fill(
         detail, lm::detail_view(after.eye(), after.viewport, after.exaggeration,
                                 lm::map_extent(scene.z), lm::height_range(scene.z),
-                                scene.fill.sea_level_m));
-    const std::size_t count = tiles.size();
+                                scene.fill.sea_level_m)));
+    const int rows = tiles.rows;
     terrain.begin(std::move(tiles));
     bool stayed = true;
-    std::size_t parts = 1;
+    int parts = 1;
     lm::DrawStats stats;
-    for (; !terrain.send(tiles_per_part); ++parts) {
+    for (; !terrain.send(tile_rows_per_part * lm::TileTexels::row_bytes); ++parts) {
         stayed = draw(terrain, before, stats) == old && stayed;
     }
     bool passed = report("the old tiles stay until the new ones are adopted",
                          stayed && draw(terrain, before, stats) == old &&
-                             parts == (count + tiles_per_part - 1) / tiles_per_part && parts > 3);
+                             parts == (rows + tile_rows_per_part - 1) / tile_rows_per_part &&
+                             parts > 3);
     terrain.adopt(map, std::move(cache));
     const std::vector<std::uint8_t> adopted = draw(terrain, after, stats);
     return report("tiles sent in parts as made by the frames",

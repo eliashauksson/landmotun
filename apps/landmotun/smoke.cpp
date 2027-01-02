@@ -41,7 +41,7 @@ Smoke::Smoke(const fs::path& folder, ControlsState& controls) : folder_(folder) 
     controls.export_dir = (folder_ / "export").string();
     controls.screenshot_dir = (folder_ / "screenshots").string();
     controls.run.pace_yr_per_s = 0.0;
-    controls.run.share = small_share;
+    controls.run.frame_share = small_share;
 }
 
 const std::vector<Smoke::Entry>& Smoke::entries() {

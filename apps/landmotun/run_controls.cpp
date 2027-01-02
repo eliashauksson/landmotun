@@ -45,19 +45,25 @@ void record_picture(PictureStats& stats, const LastPicture& picture) {
     stats.upload_s += picture.upload_s;
 }
 
-// Sends the next part of a map's texels and tiles, and returns whether all are there.
-bool send_part(Arriving& arriving, const FrameShare& share, lm::MapRenderer& renderer,
-               lm::TerrainRenderer& terrain, lm::MapTexels& texels, std::optional<lm::PictureDetail>* detail) {
+// Sends the next part of a map's texels and then of its tiles, and returns whether all are
+// there.
+bool send_part(Arriving& arriving, std::size_t bytes, lm::MapRenderer& renderer,
+               lm::TerrainRenderer& terrain, lm::MapTexels& texels,
+               std::optional<lm::PictureDetail>* detail) {
+    const bool has_tiles = detail != nullptr && *detail;
     if (!arriving.begun) {
         renderer.begin(std::move(texels));
-        if (detail != nullptr && *detail) {
-            arriving.tiles = (*detail)->tiles.size();
-            terrain.begin(std::move((*detail)->tiles));
+        if (has_tiles) {
+            arriving.tiles = (*detail)->tiles;
+            terrain.begin(std::move((*detail)->texels));
         }
         arriving.begun = true;
     }
-    return renderer.send(share.bytes) &&
-           (detail == nullptr || !*detail || terrain.send(share.tiles));
+    if (!arriving.map_sent) {
+        arriving.map_sent = renderer.send(bytes);
+        return arriving.map_sent && !has_tiles;
+    }
+    return !has_tiles || terrain.send(bytes);
 }
 
 // Goes on with the picture that arrives. Returns whether it is done with: shown, or refused.
@@ -67,7 +73,7 @@ bool show_picture(ControlsState& state, lm::MapRenderer& renderer,
     const auto start = Clock::now();
     bool sent = false;
     const auto failure = lm::failure_of("Drawing the world", [&] {
-        sent = send_part(arriving, state.run.share, renderer, terrain, picture.texels,
+        sent = send_part(arriving, state.run.frame_share, renderer, terrain, picture.texels,
                          &picture.detail);
         if (sent) {
             show_map(state, renderer, std::move(picture.map));
@@ -110,7 +116,8 @@ NewMapIs show_new_map(ControlsState& state, lm::MapRenderer& renderer,
     const std::size_t pending_changes = state.run.status.pending_changes;
     bool sent = false;
     if (const auto failure = lm::failure_of("Showing the new map", [&] {
-            sent = send_part(arriving, state.run.share, renderer, terrain, made.texels, nullptr);
+            sent = send_part(arriving, state.run.frame_share, renderer, terrain, made.texels,
+                             nullptr);
         })) {
         report_error(state, *failure);
         return NewMapIs::refused;
@@ -160,6 +167,7 @@ bool go_on_arriving(ControlsState& state, lm::MapRenderer& renderer,
         }
         arriving.picture.reset();
         arriving.begun = false;  // the new map is still to be
+        arriving.map_sent = false;
     }
     if (arriving.new_map) {
         const NewMapIs now = show_new_map(state, renderer, terrain, arriving);

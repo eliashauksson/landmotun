@@ -70,6 +70,7 @@
 #include "core/config.hpp"
 #include "detail/map_texels.hpp"
 #include "detail/tile_cache.hpp"
+#include "detail/tile_texels.hpp"
 #include "session/map_data.hpp"
 #include "sim/commands.hpp"
 #include "sim/world.hpp"
@@ -97,7 +98,8 @@ struct WantedDetail {
 // The finer ground of a picture's map, for TerrainRenderer::adopt.
 struct PictureDetail {
     TileCache cache;
-    std::vector<DetailFrame::Made> tiles;
+    std::size_t tiles = 0;
+    TileTexels texels;  // of the tiles
 };
 
 struct Picture {

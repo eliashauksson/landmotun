@@ -38,6 +38,7 @@
 #include "core/view3d.hpp"
 #include "detail/source.hpp"
 #include "detail/tile_cache.hpp"
+#include "detail/tile_texels.hpp"
 #include "render/map_view.hpp"
 #include "render/shader.hpp"
 
@@ -87,12 +88,12 @@ public:
 
     // Sends the tiles made for a map that is not shown yet (FILLED in detail/tile_cache.hpp),
     // in parts like the map itself (SENDING, render/map_view.hpp), beside those being drawn.
-    // begin() takes them, in slots of a cache of detail_cache_tiles, and drops any that were
-    // not adopted; send() copies at most this many more, at least one, and returns whether
-    // all are there. Without room on the GPU for both sets it drops them: adopt() then
-    // does nothing, and draw() makes them anew.
-    void begin(std::vector<DetailFrame::Made>&& tiles);
-    bool send(std::size_t most_tiles);
+    // begin() takes their texels, in slots of a cache of detail_cache_tiles, and drops any that
+    // were not adopted; send() copies whole rows of texels, as many as this many bytes hold
+    // but at least one, and returns whether all are there. Without room on the GPU for both
+    // sets it drops them: adopt() then does nothing, and draw() makes them anew.
+    void begin(TileTexels&& tiles);
+    bool send(std::size_t most_bytes);
     // Draws from now on with the tiles sent, in place of all those here: filled is the cache
     // whose fill() returned them, and map shows the map they were made for.
     void adopt(const MapRenderer& map, TileCache&& filled);
@@ -122,8 +123,8 @@ private:
     // Those of the next map.
     TileTextures next_textures_{};
     bool no_room_for_next_ = false;
-    std::vector<DetailFrame::Made> next_tiles_;
-    std::size_t next_sent_ = 0;
+    TileTexels next_tiles_;
+    int next_sent_ = 0;  // rows
     TileCache tiles_;
     std::vector<DetailFrame::Drawn> drawn_;
     std::uint64_t tiles_of_ = 0;  // the map's generation that tiles_ is of

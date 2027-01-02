@@ -259,10 +259,12 @@ void SimThread::add_detail(Picture& picture) {
     DetailCamera& seen = wanted->seen;
     seen.camera = lifted(seen.camera, source, wanted->near_level, seen.exaggeration);
     PictureDetail detail;
-    detail.tiles = detail.cache.fill(
+    std::vector<DetailFrame::Made> tiles = detail.cache.fill(
         source, detail_view(seen.camera, seen.viewport, seen.exaggeration,
                             map_extent(map.elevation), height_range(map.elevation),
                             map.water->fill.sea_level_m));
+    detail.tiles = tiles.size();
+    detail.texels = tile_texels(std::move(tiles));
     picture.detail = std::move(detail);
     picture.detail_s = seconds_since(start);
 }

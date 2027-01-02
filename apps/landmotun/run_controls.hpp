@@ -53,23 +53,22 @@ struct Arriving {
     std::optional<lm::NewMap> new_map;
     std::optional<std::string> error;  // reported once all is shown, so that it is what stays
     bool begun = false;     // the first of the two is being sent
+    bool map_sent = false;  // all of it but its tiles
     std::size_t tiles = 0;  // that it brought
     double upload_s = 0.0;  // spent on it so far
 };
 
-// What one frame sends of a map and its tiles, so that the window does not stand still. A cell takes some 26 bytes
-// with its colour: up to about 800 x 800 cells all go in one frame, and 4096 x 4096 in some 27.
-struct FrameShare {
-    std::size_t bytes = std::size_t{16} << 20;
-    std::size_t tiles = 256;  // of the ground between the cells, once the cells are there
-};
+// What one frame sends of a map, and after it of its tiles, so that the window does not stand
+// still. A cell takes some 26 bytes with its colour: up to about 800 x 800 cells all go in one
+// frame, and 4096 x 4096 in some 27. A tile takes 39 kB, so 3000 go in some 7.
+inline constexpr std::size_t bytes_per_frame = std::size_t{16} << 20;
 
 struct RunState {
     // As of the last time the worker was asked (apply_sim_update). While something arrives it is
     // not idle, and busy if that is a new map: what is on screen is not the latest.
     lm::SimStatus status;
     std::optional<Arriving> arriving;
-    FrameShare share;
+    std::size_t frame_share = bytes_per_frame;
     double pace_yr_per_s = lm::start_pace_yr_per_s;  // one of lm::paces_yr_per_s
     lm::PaceMeter meter;                             // of the pictures while playing
     // A flight waits for the step in progress, or is under way (flight_view.hpp): Play and Step do

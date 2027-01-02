@@ -137,8 +137,8 @@ Smoke::Verdict Smoke::check_step() {
 // the step is not finished.
 Smoke::Verdict Smoke::check_picture_in_parts() {
     ControlsState& state = controls();
-    const auto begin_step = [&](const FrameShare& share) {
-        state.run.share = share;
+    const auto begin_step = [&](std::size_t share) {
+        state.run.frame_share = share;
         time_before_s_ = state.map.world.time_s;
         frames_arriving_ = 0;
         one_more_step();
@@ -165,10 +165,10 @@ Smoke::Verdict Smoke::check_picture_in_parts() {
             return fail("it came within " + std::to_string(frames_arriving_ + 1) + " frames");
         }
         frames_in_parts_ = frames_arriving_;
-        begin_step(FrameShare());
+        begin_step(bytes_per_frame);
         return go_on(2, "a step whose picture one frame can send");
     }
-    state.run.share = small_share;  // for the checks to come
+    state.run.frame_share = small_share;  // for the checks to come
     if (frames_arriving_ != 0) {
         return fail("a small map waited for a second frame");
     }

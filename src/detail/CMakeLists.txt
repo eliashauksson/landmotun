@@ -17,7 +17,9 @@ add_library(lm_detail STATIC
     tile.cpp
     tile.hpp
     tile_cache.cpp
-    tile_cache.hpp)
+    tile_cache.hpp
+    tile_texels.cpp
+    tile_texels.hpp)
 
 target_link_libraries(lm_detail
     PUBLIC lm_core lm_sim

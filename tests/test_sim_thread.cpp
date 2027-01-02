@@ -145,17 +145,18 @@ bool has_own_detail(const lm::Picture& picture, const lm::WantedDetail& wanted) 
     camera.camera = lm::lifted(camera.camera, lm::detail_of(map), wanted.near_level,
                                camera.exaggeration);
     lm::TileCache cache;
-    const std::vector<lm::DetailFrame::Made> expected =
+    std::vector<lm::DetailFrame::Made> made =
         cache.fill(lm::detail_of(map),
                    lm::detail_view(camera.camera, camera.viewport, camera.exaggeration,
                                    lm::map_extent(map.elevation), lm::height_range(map.elevation),
                                    map.water->fill.sea_level_m));
-    REQUIRE(!expected.empty());
-    return picture.detail && picture.detail->cache.size() == expected.size() &&
-           std::ranges::equal(picture.detail->tiles, expected,
-                              [](const auto& a, const auto& b) {
-                                  return a.slot == b.slot && same_tile(a.tile, b.tile);
-                              });
+    REQUIRE(!made.empty());
+    const std::size_t count = made.size();
+    const lm::TileTexels expected = lm::tile_texels(std::move(made));
+    return picture.detail && picture.detail->cache.size() == count &&
+           picture.detail->tiles == count && picture.detail->texels.rows == expected.rows &&
+           picture.detail->texels.a == expected.a && picture.detail->texels.b == expected.b &&
+           picture.detail->texels.c == expected.c;
 }
 
 std::string file_bytes(const fs::path& path) {

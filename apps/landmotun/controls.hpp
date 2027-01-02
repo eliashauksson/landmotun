@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <imgui.h>
@@ -40,7 +41,8 @@ struct ControlsState {
     // made from, which the New map page begins with.
     lm::Config settings;
     lm::Config defaults;  // configs/default.toml: a process value is "changed" against it
-    lm::MapData map;      // must be the map last uploaded to the renderer
+    lm::MapData map;      // must be the map last uploaded to the renderer; show_map changes it
+    std::jthread clearing;  // frees the map that was on screen before
     std::string worlds_dir;
     // What the world on screen is called: its file's name without .lmsnap, or nothing for a new
     // map that was not saved yet.

@@ -91,7 +91,10 @@ void show_map(ControlsState& state, lm::MapRenderer& renderer, lm::MapData&& nex
     // A ground colour the new map lacks goes back to natural: a world without an uplift map or
     // rock layers, or no room on the GPU.
     renderer.set_ground_colour(renderer.drawn_layers().ground);
-    state.map = std::move(next);
+    // Giving back a 4096 x 4096 map's memory takes 50 to 90 ms, for which the window would stand
+    // still. Waits for the map before it, if that is not gone yet.
+    state.clearing = std::jthread(
+        [old = std::exchange(state.map, std::move(next))]() mutable { old = lm::MapData(); });
 }
 
 void report_error(ControlsState& state, std::string message) {

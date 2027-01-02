@@ -42,7 +42,7 @@ constexpr int few_tiles_per_frame = 3;
 constexpr std::array<int, 6> frames_missing_tiles = {1, 2, 6, 10, 20, 26};
 
 // So few that the tiles of a filled cache are sent in many parts.
-constexpr std::size_t tiles_per_part = 7;
+constexpr std::size_t bytes_per_part = 10 * lm::TileTexels::row_bytes;
 
 constexpr std::array<const char*, branch_count> branch_names = {
     "land", "water", "rock", "unlit", "river", "river capped", "line", "law",
@@ -315,11 +315,11 @@ void compare_filled(const Scene& scene, const SceneView& view, const lm::MapRend
                     lm::TerrainRenderer& terrain, const lm::DetailSource& detail,
                     SceneResult& result) {
     lm::TileCache cache;
-    terrain.begin(cache.fill(
+    terrain.begin(lm::tile_texels(cache.fill(
         detail, lm::detail_view(view.eye(), view.viewport, view.exaggeration,
                                 lm::map_extent(scene.z), lm::height_range(scene.z),
-                                scene.fill.sea_level_m)));
-    while (!terrain.send(tiles_per_part)) {
+                                scene.fill.sea_level_m))));
+    while (!terrain.send(bytes_per_part)) {
     }
     terrain.adopt(map, std::move(cache));
     lm::DrawStats stats;

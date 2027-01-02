@@ -242,7 +242,7 @@ Smoke::Verdict Smoke::check_forcing_playing() {
         case 0:
             kept_forcing_ = forcing;
             // So slowly that the next picture is always ready when one is on screen.
-            state.run.share = {.bytes = 10'000, .tiles = 10};
+            state.run.frame_share = 10'000;
             run_with_panel("bar/forcing");
             enter_number("forcing/uplift", "2", expect([&state, &run] {
                              const Box& last = state.places.last.at("forcing/uplift/slider");
@@ -280,7 +280,7 @@ Smoke::Verdict Smoke::check_forcing_playing() {
             if (!nothing_waits(run)) {
                 return wait("a picture with the old values");
             }
-            state.run.share = small_share;
+            state.run.frame_share = small_share;
             phase_ = 4;
             [[fallthrough]];
         default:

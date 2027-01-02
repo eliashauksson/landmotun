@@ -17,6 +17,7 @@ add_executable(lm_tests
     test_detail_floors.cpp
     test_detail_shores.cpp
     test_detail_tile.cpp
+    test_tile_texels.cpp
     test_diffusion.cpp
     test_drainage.cpp
     test_evolution.cpp
