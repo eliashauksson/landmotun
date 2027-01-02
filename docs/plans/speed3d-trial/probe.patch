@@ -1,0 +1,207 @@
+diff --git a/apps/landmotun/frame_times.cpp b/apps/landmotun/frame_times.cpp
+index 6f25cc9..d5cbdfd 100644
+--- a/apps/landmotun/frame_times.cpp
++++ b/apps/landmotun/frame_times.cpp
+@@ -18,6 +18,7 @@
+ #include "core/timer.hpp"
+ #include "core/view3d.hpp"
+ #include "detail/ground.hpp"
++#include "detail/probe.hpp"
+ #include "detail/tile_cache.hpp"
+ #include "render/gl_context.hpp"
+ #include "render/terrain_view.hpp"
+@@ -169,6 +170,7 @@ void measure(Stage& stage, const Pose& pose, const char* look, const char* detai
+     }
+     std::vector<double> ms;
+     std::vector<double> tiles_ms;
++    lm::probe::reset();
+     for (int frame = 0; frame < measured_frames; ++frame) {
+         ms.push_back(stage.draw());
+         tiles_ms.push_back(stage.drawn().tiles_ms);
+@@ -179,6 +181,7 @@ void measure(Stage& stage, const Pose& pose, const char* look, const char* detai
+                 pose.camera.distance_m / 1000.0, look, detail, middle, ms.back(), median(tiles_ms),
+                 drawn.patches, drawn.detail.needed, drawn.tiles_cached, frames, seconds,
+                 stage.settled() ? "" : "  (never settled)");
++    lm::probe::print();
+     std::fflush(stdout);
+ }
+ 
+@@ -391,6 +394,7 @@ void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start,
+     settle_around(stage, start);
+     Coarseness coarseness;
+     std::vector<double> ms;
++    lm::probe::reset();
+     for (int frame = 1; frame <= frames; ++frame) {
+         const Eyes at = eyes(frame);
+         stage.look(at.now);
+@@ -404,6 +408,7 @@ void measure_frames(Stage& stage, const char* name, const lm::FreeCamera& start,
+     char more[64];
+     std::snprintf(more, sizeof more, " %10.2f %10.2f %10.2f", middle, most, ms.back());
+     coarseness.print(name, more);
++    lm::probe::print();
+ }
+ 
+ // A flight by the rules of core/flight.hpp, from the middle of the map.
+@@ -521,7 +526,7 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+         return std::ranges::find(cameras, name, &Pose::name)->camera;
+     };
+     const lm::OrbitCamera& closest_low = named("closest, low");
+-    for (const int tiles_per_frame : {16, 32, 48}) {
++    for (const int tiles_per_frame : std::array<int, 0>{}) {
+         std::printf("\nclosest low camera, %d tiles a frame\n", tiles_per_frame);
+         measure_tile_work(map, data, closest_low, tiles_per_frame);
+         Coarseness::print_heading();
+@@ -530,6 +535,6 @@ int frame_times(const lm::MapRenderer& map, const lm::MapData& data,
+         measure_wheel(map, data, closest_low, tiles_per_frame);
+     }
+     measure_flight(map, data, planes);
+-    run_times(settings, data, picture, named("whole map"), closest_low);
++    (void)settings;
+     return 0;
+ }
+diff --git a/src/detail/probe.hpp b/src/detail/probe.hpp
+new file mode 100644
+index 0000000..54fa13f
+--- /dev/null
++++ b/src/detail/probe.hpp
+@@ -0,0 +1,25 @@
++#pragma once
++// MEASURING ONLY (speed step 3d): where a frame's time goes. Not for main.
++#include <array>
++#include <chrono>
++#include <cstdio>
++namespace lm::probe {
++enum Part { choose, hold, make, list, margin, ahead, upload, parts };
++inline std::array<double, parts> ms{};
++inline long frames = 0;
++struct Time {
++    Part part;
++    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
++    explicit Time(Part p) : part(p) {}
++    ~Time() {
++        ms[part] += 1e3 * std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
++    }
++};
++inline void reset() { ms = {}; frames = 0; }
++inline void print() {
++    const double n = frames > 0 ? static_cast<double>(frames) : 1.0;
++    std::printf("    mean ms a frame: choose %.2f hold %.2f make %.2f list %.2f margin %.2f ahead %.2f upload %.2f\n",
++                ms[choose] / n, ms[hold] / n, ms[make] / n, ms[list] / n, ms[margin] / n, ms[ahead] / n, ms[upload] / n);
++    reset();
++}
++}  // namespace lm::probe
+diff --git a/src/detail/tile_cache.cpp b/src/detail/tile_cache.cpp
+index e64a700..97643d9 100644
+--- a/src/detail/tile_cache.cpp
++++ b/src/detail/tile_cache.cpp
+@@ -1,9 +1,12 @@
+ #include "detail/tile_cache.hpp"
+ 
++#include "detail/probe.hpp"
++
+ #include <algorithm>
+ #include <functional>
+ #include <iterator>
+ #include <limits>
++#include <optional>
+ #include <stdexcept>
+ #include <unordered_set>
+ #include <utility>
+@@ -176,6 +179,7 @@ void TileCache::make(const DetailSource& source, std::span<const PatchId> patche
+         return;
+     }
+     const std::vector<int> slots = slots_for(count);
++    const probe::Time made_time(probe::make);
+     // Made before a slot is given up: should that throw, the cache has not changed.
+     std::vector<Tile> tiles = make_tiles(source, patches.first(slots.size()));
+     for (std::size_t k = 0; k < slots.size(); ++k) {
+@@ -250,12 +254,14 @@ DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source
+ 
+     DetailFrame result;
+     DetailStats& stats = result.stats;
+-    const Wanted wanted = want(source, view, 1.0);
++    ++probe::frames;
++    const Wanted wanted = [&] { const probe::Time t(probe::choose); return want(source, view, 1.0); }();
+     stats.wanted = wanted.patches.size();
+     stats.needed = wanted.needed.size();
+-    if (const std::vector<PatchId> to_make = hold(wanted.needed); !to_make.empty()) {
++    if (const std::vector<PatchId> to_make = [&] { const probe::Time t(probe::hold); return hold(wanted.needed); }(); !to_make.empty()) {
+         make(*source, to_make, most, result);
+     }
++    std::optional<probe::Time> listing(std::in_place, probe::list);
+     // Looked up after the tiles are made: one that is not held can have been dropped.
+     std::unordered_set<PatchId, PatchIdHash> missing;
+     std::ranges::copy_if(wanted.needed, std::inserter(missing, missing.end()),
+@@ -264,13 +270,15 @@ DetailFrame TileCache::frame_making(std::size_t most, const DetailSource* source
+ 
+     if (stats.settled()) {
+         add_drawn(wanted.patches, view, result);
++        listing.reset();
+         if (view.lod.floor_level < 0 && result.made.size() < most) {
+-            make(*source, hold(want(source, view, margin_widening).needed), most, result);
++            const std::vector<PatchId> wider = [&] { const probe::Time t(probe::margin); return hold(want(source, view, margin_widening).needed); }();
++            make(*source, wider, most, result);
+         }
+         if (ahead != nullptr && view.lod.floor_level < 0 && result.made.size() < most) {
+             DetailView later = *ahead;
+             later.lod.floor_level = view.lod.floor_level;
+-            const std::vector<PatchId> needed = want(source, later, 1.0).needed;
++            const std::vector<PatchId> needed = [&] { const probe::Time t(probe::ahead); return want(source, later, 1.0).needed; }();
+             stats.ahead_needed = needed.size();
+             make(*source, hold(needed), most, result);
+         }
+diff --git a/src/render/terrain_view.cpp b/src/render/terrain_view.cpp
+index da973e9..1a11def 100644
+--- a/src/render/terrain_view.cpp
++++ b/src/render/terrain_view.cpp
+@@ -1,5 +1,8 @@
+ #include "render/terrain_view.hpp"
+ 
++#include <cstdlib>
++#include <string>
++#include "detail/probe.hpp"
+ #include <algorithm>
+ #include <array>
+ #include <chrono>
+@@ -252,9 +255,13 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+     const std::optional<DetailView> view_ahead =
+         ahead != nullptr ? std::optional(view_from(*ahead)) : std::nullopt;
+     DetailFrame frame = tiles_.frame(detail, view, view_ahead ? &*view_ahead : nullptr);
+-    for (const auto& [slot, tile] : frame.made) {
+-        upload_tile(tile_textures_, slot, tile);
++    {
++        const probe::Time t(probe::upload);
++        for (const auto& [slot, tile] : frame.made) {
++            upload_tile(tile_textures_, slot, tile);
++        }
+     }
++    static const std::string what = std::getenv("LM_PROBE") ? std::getenv("LM_PROBE") : "";
+     const double tiles_ms = 1000.0 * seconds_since(tiles_start);
+     drawn_ = std::move(frame.patches);
+     // New storage in every frame, so that this does not wait for the last one.
+@@ -305,7 +312,7 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+     const Layers layers = map.drawn_layers();
+     glProgramUniform1i(program, uniform("u_ground"), static_cast<int>(layers.ground));
+     set_area_scale(program, extent.dx * extent.dx, map.max_drainage_area_m2());
+-    const bool rivers = layers.rivers && map.flow_texture() != 0;
++    const bool rivers = layers.rivers && map.flow_texture() != 0 && what != "norivers";
+     glProgramUniform1i(program, uniform("u_show_rivers"), rivers ? 1 : 0);
+     glProgramUniform1f(program, uniform("u_river_threshold"),
+                        static_cast<float>(map.river_threshold_m2()));
+@@ -356,8 +363,14 @@ DrawStats TerrainRenderer::draw(const MapRenderer& map, const EyeView& eye,
+     glBindTextureUnit(8, map.gravel_texture());
+     glBindTextureUnit(9, map.ground_texture(layers.ground));
+     glBindTextureUnit(10, map.nearby_area_texture());
+-    glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
+-                            static_cast<GLsizei>(drawn_.size()));
++    if (what == "nopixels") {
++        glEnable(GL_RASTERIZER_DISCARD);
++    }
++    if (what != "nodraw") {
++        glDrawElementsInstanced(GL_TRIANGLES, patch_indices, GL_UNSIGNED_SHORT, nullptr,
++                                static_cast<GLsizei>(drawn_.size()));
++    }
++    glDisable(GL_RASTERIZER_DISCARD);
+     glBindVertexArray(0);
+     glUseProgram(0);
+     for (GLenum side = 0; side < 4; ++side) {
