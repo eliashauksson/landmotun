@@ -23,6 +23,7 @@
 // library is linked only by chance (CMakeLists.txt here). Linux only, and not in
 // builds with a sanitizer, which has an operator new of its own.
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdlib>
 #include <memory>
@@ -38,6 +39,9 @@ namespace {
 constexpr std::size_t huge_page_bytes = std::size_t{2} << 20;
 // So large that a whole huge page always lies inside.
 constexpr std::size_t huge_block_bytes = 2 * huge_page_bytes;
+// Large blocks are asked of malloc in whole multiples of this. malloc gives up to a page more,
+// which isn't ours to use, so this many bytes tell from a block's size what was asked for.
+constexpr std::size_t block_grain = std::size_t{64} << 10;
 
 void ask_for_huge_pages(void* block, std::size_t size) {
     std::align(huge_page_bytes, huge_page_bytes, block, size);  // moves both to the first one
@@ -53,9 +57,11 @@ void* operator new(std::size_t size) {
             return kept;
         }
     }
-    void* block = std::malloc(size > 0 ? size : 1);
-    if (block == nullptr && lm::detail::free_kept_blocks()) {
-        block = std::malloc(size > 0 ? size : 1);
+    const std::size_t asked = large ? (size + block_grain - 1) / block_grain * block_grain
+                                    : std::max<std::size_t>(size, 1);
+    void* block = asked >= size ? std::malloc(asked) : nullptr;  // else the sum ran over
+    if (block == nullptr && asked >= size && lm::detail::free_kept_blocks()) {
+        block = std::malloc(asked);
     }
     if (block == nullptr) {
         throw std::bad_alloc();
@@ -68,7 +74,7 @@ void* operator new(std::size_t size) {
 
 void operator delete(void* block) noexcept {
     if (block != nullptr && lm::detail::keepers > 0) {
-        const std::size_t size = malloc_usable_size(block);
+        const std::size_t size = malloc_usable_size(block) / block_grain * block_grain;
         if (size >= huge_block_bytes && lm::detail::keep_block(block, size)) {
             return;
         }

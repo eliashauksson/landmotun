@@ -584,13 +584,20 @@ TEST_CASE("sim thread: memory is not kept for a run that another map replaces", 
     CHECK(most > 0);
     CHECK(most <= 64u * 1536 * 1024);
 
-    // A new map, which ends the run: given back before the map is made, not after.
-    sim.generate(large);
-    poll_until(sim, seen, [&] { return lm::KeepBlocks::kept_bytes() == 0; });
-    seen.take(sim);
-    CHECK(!seen.new_map);
-    wait_idle(sim, seen);
-    CHECK(seen.new_map);
+    // A new map, which ends the run: given back before the map is made, not after. Another try
+    // if this thread slept through all of the making.
+    bool given_back = false;
+    for (int tries = 0; tries < 5 && !given_back; ++tries) {
+        sim.play(lm::run_settings(small));
+        poll_until(sim, seen, [&] { return lm::KeepBlocks::kept_bytes() > 0; });
+        sim.generate(large);
+        poll_until(sim, seen, [&, none = false]() mutable {
+            given_back = given_back || (none && seen.status.busy);
+            none = lm::KeepBlocks::kept_bytes() == 0;  // before the next status
+            return !seen.status.busy;
+        });
+    }
+    CHECK(given_back);
 #else
     SKIP("this build keeps the system's operator new");
 #endif

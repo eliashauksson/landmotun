@@ -2,8 +2,14 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <fstream>
 #include <optional>
 #include <vector>
+
+#ifdef __linux__
+#include <unistd.h>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -22,7 +28,7 @@ constexpr std::size_t mib = std::size_t{1} << 20;
 std::uintptr_t freed_block(std::size_t size) {
     void* const block = ::operator new(size);
     const auto at = reinterpret_cast<std::uintptr_t>(block);
-    ::operator delete(block, size);
+    ::operator delete(block);
     return at;
 }
 
@@ -67,6 +73,39 @@ TEST_CASE("a large block is kept for the next request that it fits", "[core]") {
     ::operator delete(fitting);
     keep.reset();
     CHECK(lm::KeepBlocks::kept_bytes() == 0);
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
+TEST_CASE("a kept block counts with what was asked of the system for it", "[core]") {
+#ifdef LM_HUGE_PAGES
+    const lm::KeepBlocks keep(1024 * mib);
+    freed_block(64 * mib - 100);  // in multiples of 64 KiB
+    // The system gives up to a page more, which no later owner may use.
+    CHECK(lm::KeepBlocks::kept_bytes() == 64 * mib);
+#else
+    SKIP("this build keeps the system's operator new");
+#endif
+}
+
+TEST_CASE("the memory of kept blocks goes back to the system", "[core]") {
+#ifdef LM_HUGE_PAGES
+    const auto resident = [] {
+        std::ifstream file("/proc/self/statm");
+        std::size_t all = 0;
+        std::size_t pages = 0;
+        file >> all >> pages;
+        return pages * static_cast<std::size_t>(sysconf(_SC_PAGESIZE));
+    };
+    std::optional<lm::KeepBlocks> keep(std::in_place, 1024 * mib);
+    const std::size_t before = resident();
+    void* const block = ::operator new(256 * mib);
+    std::memset(block, 1, 256 * mib);
+    ::operator delete(block);
+    REQUIRE(resident() >= before + 250 * mib);  // kept
+    keep.reset();
+    CHECK(resident() <= before + 6 * mib);
 #else
     SKIP("this build keeps the system's operator new");
 #endif

@@ -29,7 +29,7 @@ constexpr std::size_t most_kept_bytes(std::size_t cells) {
 
 class KeepBlocks {
 public:
-    // Of several that live at once the largest limit holds.
+    // Of several that live at once the largest limit holds, until the last of them goes.
     explicit KeepBlocks(std::size_t most_bytes);
     // The last one to go frees all that is kept.
     ~KeepBlocks();
