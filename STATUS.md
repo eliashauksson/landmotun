@@ -10,7 +10,7 @@ E1 and M0 to M4f are complete, M4d in part (S45 to S47c). Since M4f (S60 to S65,
 
 ## Next action
 
-**Speed step 3, part 3b: fewer passes in the rivers' erosion** (`docs/plans/speed3-plan.md`, approved by the user on 2027-01-01). It changes the land a little. Then 3c, the app's waits, and 3d, drawing in 3D. Each part is built, reviewed and merged on its own. 3a, faster steps with the same land, is merged: a step at 4096² takes 64 % of the time before.
+**Speed step 3, part 3c: the app's waits** (`docs/plans/speed3-plan.md`, approved by the user on 2027-01-01): the freeze for a new picture, opening and saving. Then 3d, drawing in 3D. Each part is built, reviewed and merged on its own. 3a and 3b are merged: a step at 4096² takes about 59 % of the time before, and since 3b the land comes out a little otherwise.
 
 After it S47a, braided gravel beds. S65 measured where rivers could braid; its plan session decides whether beds that lie on floors drawn between the cells are enough (`IMPLEMENTATION.md`, S65).
 
@@ -18,6 +18,7 @@ After it S47a, braided gravel beds. S65 measured where rivers could braid; its p
 
 What isn't here is closed or a known limit.
 
+- The app with speed step 3b, which changes worlds a little: no look yet.
 - The drawn propeller: that it turns has no check of its own (`docs/open-questions.md`).
 - The README's pictures `flying`, `new-map` and `worlds` weren't compared with the program after S65; nine others of the app are the same.
 

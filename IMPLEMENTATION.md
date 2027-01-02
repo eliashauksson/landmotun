@@ -1587,7 +1587,7 @@ Drafted 2026-12-26, after the user's look at S61's world: "the coast looks a bit
 - **Goal:** the small ponds that last one step while the sea rises no longer flicker in 2D. Their cause was not the one S65 gave: deltas stopped at the new shoreline and dammed the valley behind. Now they fill it too (`docs/plans/s65a-plan.md`; `docs/models/stream-power.md`, Deltas).
 
 ### Speed 3: Steps in about half the time (the user, 2027-01-01; merged after S65a)
-Plan with all measurements: `docs/plans/speed3-plan.md`, approved 2027-01-01. Four parts, each built, reviewed and merged on its own: **3a** faster steps with the same land, bit for bit; **3b** fewer passes in the rivers' erosion, which changes the land a little; **3c** the app's waits (a new picture, opening and saving); **3d** drawing in 3D, planned after a measurement on the laptop. **3a is done** (2027-01-01): 64 % of the time at 4096² on the laptop, so half is missed.
+Plan with all measurements: `docs/plans/speed3-plan.md`, approved 2027-01-01. Four parts, each built, reviewed and merged on its own: **3a** faster steps with the same land, bit for bit; **3b** fewer passes in the rivers' erosion, which changes the land a little; **3c** the app's waits (a new picture, opening and saving); **3d** drawing in 3D, planned after a measurement on the laptop. **3a is done** (2027-01-01): 64 % of the time at 4096² on the laptop, so half is missed. **3b is done** (2027-01-02): 8 to 9 % less again (`docs/plans/speed3b-plan.md`).
 
 ## M4c: Meanders (waiting; 5 coarse drafts)
 
