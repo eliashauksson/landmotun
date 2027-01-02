@@ -70,10 +70,12 @@ Scene full_scene() {
     return scene;
 }
 
-// Sends the map that was begun to the end and shows it. Returns whether the pictures stayed
-// until then, in at least this many parts.
-bool sent_unseen(lm::MapRenderer& map, lm::TerrainRenderer& terrain, int least_parts) {
+// Sends a map from begin to end and shows it. Returns whether the pictures stayed until then, in
+// some number of parts.
+bool sent_unseen(lm::MapRenderer& map, lm::TerrainRenderer& terrain, lm::MapTexels&& texels) {
+    constexpr int least_parts = 20;
     const Pictures before = pictures_of(map, terrain);
+    map.begin(std::move(texels));
     bool stayed = true;
     int parts = 1;
     for (; !map.send(bytes_per_part); ++parts) {
@@ -98,28 +100,30 @@ bool check_maps() {
     map.upload(texels_of(other));
     bool passed = report("another map has other pictures", pictures_of(map, terrain) != expected);
 
-    map.begin(texels_of(scene));
     passed = report("the old map stays until the new one is shown",
-                    sent_unseen(map, terrain, 20)) && passed;
+                    sent_unseen(map, terrain, texels_of(scene))) && passed;
     passed = report("sent in parts as sent whole", pictures_of(map, terrain) == expected) && passed;
 
-    // As the pictures of a run come, without an uplift map.
+    // As the pictures of a run come, without an uplift map, which the coloured copy shows too.
+    whole.set_ground_colour(lm::GroundColour::uplift);
+    map.set_ground_colour(lm::GroundColour::uplift);
+    const Pictures on_uplift = pictures_of(whole, terrain);
     lm::MapTexels same = texels_of(scene);
     same.uplift.clear();
     same.same_uplift = true;
-    map.begin(std::move(same));
     passed = report("the old map stays, with its uplift map to go on",
-                    sent_unseen(map, terrain, 20)) && passed;
-    passed = report("the uplift map goes on", pictures_of(map, terrain) == expected) && passed;
+                    sent_unseen(map, terrain, std::move(same))) && passed;
+    passed = report("the uplift map goes on",
+                    on_uplift != expected && pictures_of(map, terrain) == on_uplift) && passed;
+    whole.set_ground_colour(lm::GroundColour::natural);
+    map.set_ground_colour(lm::GroundColour::natural);
 
     // Dropped for another on the way.
     map.begin(texels_of(other));
     map.send(bytes_per_part);
-    map.begin(texels_of(scene));
-    map.send(bytes_per_part);
     passed = report("a map dropped on the way leaves nothing",
-                    sent_unseen(map, terrain, 20) && pictures_of(map, terrain) == expected) &&
-             passed;
+                    sent_unseen(map, terrain, texels_of(scene)) &&
+                        pictures_of(map, terrain) == expected) && passed;
 
     // At every part of one sending, as the coloured copy may be at any row, or done.
     bool as_wanted = true;
