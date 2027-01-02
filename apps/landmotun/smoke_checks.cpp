@@ -102,7 +102,9 @@ Smoke::Verdict Smoke::check_play() {
     if (!state.run.status.playing || shown_steps() < 3) {
         return wait("3 steps shown while playing (" + std::to_string(shown_steps()) + " so far)");
     }
-    return pass(std::to_string(shown_steps()) + " steps shown");
+    return f_->map.has_spare_textures()
+               ? pass(std::to_string(shown_steps()) + " steps shown")
+               : fail("the textures of the last picture are not kept for the next");
 }
 
 Smoke::Verdict Smoke::check_pause() {
@@ -113,7 +115,9 @@ Smoke::Verdict Smoke::check_pause() {
     if (!settled()) {
         return wait("the run to stop");
     }
-    return pass("stopped at step " + std::to_string(shown_steps()));
+    return f_->map.has_spare_textures()
+               ? fail("the textures kept for the next picture are not given back")
+               : pass("stopped at step " + std::to_string(shown_steps()));
 }
 
 Smoke::Verdict Smoke::check_step() {

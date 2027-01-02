@@ -57,6 +57,12 @@
 // (begin, send, show): the map on screen stays as it is until show(), and the new one takes
 // its place whole. The parts only decide when a row is sent or coloured, never what it holds.
 //
+// SPARE TEXTURES. The driver clears a new texture's memory when the first row goes into it,
+// which for one value per cell of a 4096 x 4096 map takes some 30 ms. So while a world runs
+// (keep_textures) the textures of the map before stay, and the next map of the same grid is
+// sent into them: the map drawn and the next one then take turns. That needs no more memory
+// at the peak, as both are there while a map comes over, but it is not given back in between.
+//
 // The CPU previews (io/preview.hpp) have neither water nor drainage.
 //
 // Needs a current context with the GL functions loaded (render/gl_context.hpp).
@@ -116,6 +122,11 @@ public:
     bool send(std::size_t most_bytes);
     // Replaces the map drawn by the one that is ready.
     void show();
+    // Whether show() keeps the old map's textures for the next (SPARE TEXTURES). At first not.
+    // false frees those there are.
+    void keep_textures(bool keep);
+    // Whether there are any, for tests.
+    bool has_spare_textures() const { return spare_.elevation != 0; }
 
     // Whether the uploaded map's water, and its drainage, can be drawn.
     bool has_water_overlay() const { return shown_.water != 0; }
@@ -241,6 +252,9 @@ private:
     // The two halves of send().
     bool send_arrays(std::size_t& left);
     bool colour_sent(std::size_t left);
+    // The spare texture of this kind, if the next map has its grid, else 0. It is then the
+    // caller's.
+    unsigned take_spare(unsigned Source::*kind);
 
     // The coloured copy of a map: an empty texture, rows of the map in it with the chosen
     // layers, and its smaller copies. Each gives 0 or false if the GPU cannot make it, and the
@@ -255,6 +269,8 @@ private:
     ShaderProgram program_;
     unsigned vao_ = 0;  // empty: the vertex shader needs no vertex data
     Source shown_;
+    Source spare_;  // only its textures and extent count
+    bool keeps_textures_ = false;
     std::unique_ptr<Sending> sending_;
     Layers wanted_{.water = true, .rivers = true, .ground = GroundColour::natural};
     double river_threshold_m2_ = 1e6;

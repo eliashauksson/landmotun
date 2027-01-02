@@ -58,4 +58,16 @@ void parallel_invoke(const std::function<void()>& first, const std::function<voi
 // 0 sets that again. Not while any work is running.
 void set_thread_count(unsigned count);
 
+// GIVING WAY. A step keeps every core busy, so a window's thread that has something to do now
+// and then waits some 15 ms for one, which is a frame. A thread that gives way lets
+// those that don't go first, and loses nothing while there are none. Only on Linux; elsewhere
+// these do nothing. No result depends on it.
+//
+inline constexpr int giving_way_nice = 10;
+// For the thread that calls it, until it ends: there is no way back.
+void give_way();
+// For the pool's own threads, that is all but the callers. At first they don't. Not while any
+// work is running.
+void set_pool_gives_way(bool gives_way);
+
 }  // namespace lm

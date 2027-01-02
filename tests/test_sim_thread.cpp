@@ -13,10 +13,15 @@
 #include <utility>
 #include <vector>
 
+#ifdef __linux__
+#include <sys/resource.h>
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include "core/hash.hpp"
+#include "core/parallel.hpp"
 #include "core/units.hpp"
 #include "core/view3d.hpp"
 #include "detail/tile_cache.hpp"
@@ -524,6 +529,26 @@ TEST_CASE("sim thread: a limited run keeps to its rate and can be stopped", "[se
     wait_idle(sim, seen);
     REQUIRE(seen.picture->steps == 1);
 }
+
+#ifdef __linux__
+TEST_CASE("sim thread: the worker gives way to the window's thread", "[session]") {
+    const auto giving_way = [] {
+        int threads = 0;
+        for (const fs::directory_entry& task : fs::directory_iterator("/proc/self/task")) {
+            const auto id = static_cast<id_t>(std::stoul(task.path().filename().string()));
+            threads += getpriority(PRIO_PROCESS, id) == lm::giving_way_nice ? 1 : 0;
+        }
+        return threads;
+    };
+    REQUIRE(giving_way() == 0);
+    SimThread sim;
+    sim.adopt(lm::generate_world(check_config()));
+    sim.step(lm::run_settings(check_config()));
+    Seen seen;
+    wait_idle(sim, seen);
+    CHECK(giving_way() == 1);  // the pool's threads only where the program asks for it
+}
+#endif
 
 TEST_CASE("sim thread: play again while playing changes the step from the next one",
           "[session]") {

@@ -17,6 +17,11 @@
 #include <utility>
 #include <vector>
 
+#ifdef __linux__
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "core/ledger.hpp"
@@ -271,6 +276,41 @@ TEST_CASE("parallel: calls may nest and come from several threads", "[parallel]"
     other.join();
     CHECK(total == 2 * 16 * 16);
 }
+
+#ifdef __linux__
+TEST_CASE("parallel: the pool gives way if asked to, and its callers don't", "[parallel]") {
+    const auto own_nice = [] {
+        return getpriority(PRIO_PROCESS, static_cast<id_t>(gettid()));
+    };
+    const int usual = own_nice();
+    const std::thread::id caller = std::this_thread::get_id();
+    const Threads set(4);
+    for (const bool gives_way : {true, false}) {
+        CAPTURE(gives_way);
+        lm::set_pool_gives_way(gives_way);
+        std::atomic<int> started = 0;
+        std::atomic<int> others = 0;
+        std::atomic<int> wrong = 0;
+        lm::parallel_for(4, 1, [&](std::size_t, std::size_t) {
+            const bool is_caller = std::this_thread::get_id() == caller;
+            others += is_caller ? 0 : 1;
+            wrong += own_nice() == (is_caller || !gives_way ? usual : lm::giving_way_nice) ? 0 : 1;
+            // Each range waits for the others, so that four threads take one each.
+            for (++started; started < 4;) {
+                std::this_thread::yield();
+            }
+        });
+        CHECK(others == 3);
+        CHECK(wrong == 0);
+    }
+    std::thread other([&] {
+        lm::give_way();
+        CHECK(own_nice() == lm::giving_way_nice);
+    });
+    other.join();
+    CHECK(own_nice() == usual);
+}
+#endif
 
 TEST_CASE("flood queue: the order of a queue of (level, index)", "[flow]") {
     constexpr double tiny = std::numeric_limits<double>::denorm_min();

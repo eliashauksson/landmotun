@@ -8,6 +8,11 @@
 #include <thread>
 #include <vector>
 
+#ifdef __linux__
+#include <sys/resource.h>
+#include <unistd.h>
+#endif
+
 namespace lm {
 namespace {
 
@@ -36,6 +41,14 @@ public:
         stop();
         const std::lock_guard lock(mutex_);
         wanted_ = count > 0 ? count : machine_threads();
+    }
+
+    // Ends the threads, as they can't be given their priority back. The next work starts
+    // new ones.
+    void set_gives_way(bool gives_way) {
+        stop();
+        const std::lock_guard lock(mutex_);
+        gives_way_ = gives_way;
     }
 
     void run(Job& job) {
@@ -111,6 +124,9 @@ private:
 
     void work() {
         std::unique_lock lock(mutex_);
+        if (gives_way_) {
+            give_way();
+        }
         while (!quit_) {
             if (jobs_.empty()) {
                 work_.wait(lock);
@@ -127,6 +143,7 @@ private:
     std::vector<Job*> jobs_;  // those with ranges left
     std::vector<std::thread> threads_;
     unsigned wanted_ = machine_threads();
+    bool gives_way_ = false;
     bool quit_ = false;
 };
 
@@ -163,5 +180,14 @@ void parallel_invoke(const std::function<void()>& first, const std::function<voi
 }
 
 void set_thread_count(unsigned count) { pool().resize(count); }
+
+void give_way() {
+#ifdef __linux__
+    // Linux has a priority for each thread. Lowering one is always allowed.
+    setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), giving_way_nice);
+#endif
+}
+
+void set_pool_gives_way(bool gives_way) { pool().set_gives_way(gives_way); }
 
 }  // namespace lm

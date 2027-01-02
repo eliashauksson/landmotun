@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "core/parallel.hpp"
 #include "core/timer.hpp"
 #include "core/units.hpp"
 #include "io/config.hpp"
@@ -162,6 +163,7 @@ SimUpdate SimThread::poll() {
 }
 
 void SimThread::work() {
+    give_way();
     // Before this a running world gets no new picture (RARER).
     const auto picture_due = [this] {
         return last_picture_ ? last_picture_->made +

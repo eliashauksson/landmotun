@@ -74,9 +74,9 @@ Scene full_scene() {
 }
 
 // Sends a map from begin to end and shows it. Returns whether the pictures stayed until then, in
-// some number of parts.
-bool sent_unseen(lm::MapRenderer& map, lm::TerrainRenderer& terrain, lm::MapTexels&& texels) {
-    constexpr int least_parts = 20;
+// so many parts at least.
+bool sent_unseen(lm::MapRenderer& map, lm::TerrainRenderer& terrain, lm::MapTexels&& texels,
+                 int least_parts = 20) {
     const Pictures before = pictures_of(map, terrain);
     map.begin(std::move(texels));
     bool stayed = true;
@@ -113,6 +113,84 @@ bool changed_on_the_way(lm::MapRenderer& whole, lm::MapRenderer& map, lm::Terrai
         as_wanted = as_wanted && pictures_of(map, terrain) == after;
     }
     return as_wanted;
+}
+
+// The first cells of the scene's map, without all that lies on its ground.
+lm::MapTexels bare_part(const Scene& scene, int nx, int ny) {
+    lm::MapTexels texels = texels_of(scene);
+    lm::MapTexels part;
+    part.extent = texels.extent;
+    part.extent.nx = nx;
+    part.extent.ny = ny;
+    part.heights = texels.heights;
+    part.elevation = std::move(texels.elevation);
+    part.elevation.resize(static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny));
+    return part;
+}
+
+// A map that is sent into the textures of an earlier one shows nothing of it, and what is on
+// screen meanwhile is not touched.
+bool check_spare_textures() {
+    const Scene full = full_scene();
+    Scene later = full_scene();
+    for (std::size_t k = 0; k < later.z.size(); ++k) {
+        later.z.values()[k] += static_cast<double>(k % 5);
+    }
+    const Scene fewer_layers = moved_by(filled_scene(), 30.0);
+    const int nx = full.z.nx();
+    const int ny = full.z.ny();
+    struct Turn {
+        std::function<lm::MapTexels()> texels;
+        bool same_uplift = false;  // as in a run
+    };
+    const std::vector<Turn> turns{
+        {[&] { return texels_of(full); }},
+        {[&] { return texels_of(later); }, true},
+        {[&] { return texels_of(full); }, true},
+        {[&] { return texels_of(fewer_layers); }},
+        {[&] { return texels_of(later); }},
+        {[&] { return bare_part(full, nx, ny); }},
+        {[&] { return bare_part(full, nx, ny - 20); }},
+        {[&] { return bare_part(later, nx, ny); }},
+        {[&] { return bare_part(full, nx - 20, ny); }},
+        {[&] { return texels_of(later); }},
+        {[&] { return texels_of(full); }, true},
+    };
+    lm::TerrainRenderer terrain(LM_SHADER_DIR);
+    lm::MapRenderer map(LM_SHADER_DIR);
+    map.set_river_threshold_m2(scene_river_threshold_m2);
+    map.set_ground_colour(lm::GroundColour::uplift);  // in the coloured copy
+    bool as_new = true;
+    bool stayed = true;
+    bool kept = !map.has_spare_textures();
+    map.keep_textures(true);
+    bool first = true;
+    for (const Turn& turn : turns) {
+        lm::MapRenderer alone(LM_SHADER_DIR);
+        alone.set_river_threshold_m2(scene_river_threshold_m2);
+        alone.set_ground_colour(lm::GroundColour::uplift);
+        alone.upload(turn.texels());
+        lm::MapTexels texels = turn.texels();
+        if (turn.same_uplift) {
+            texels.uplift.clear();
+            texels.same_uplift = true;
+        }
+        if (first) {
+            map.upload(std::move(texels));
+        } else {
+            stayed = sent_unseen(map, terrain, std::move(texels), 4) && stayed;
+        }
+        as_new = as_new && pictures_of(map, terrain) == pictures_of(alone, terrain);
+        kept = kept && map.has_spare_textures() == !first;
+        first = false;
+    }
+    map.keep_textures(false);
+    kept = kept && !map.has_spare_textures();
+    map.upload(texels_of(later));
+    kept = kept && !map.has_spare_textures();
+    bool passed = report("maps in the textures of earlier ones are as new", as_new);
+    passed = report("the map shown stays while the next takes old textures", stayed) && passed;
+    return report("textures are kept while asked to, and no longer", kept) && passed;
 }
 
 bool check_maps() {
@@ -230,6 +308,7 @@ bool check_tiles() {
 bool check_sending() {
     std::printf("shading check, a map and its tiles sent in parts:\n");
     bool passed = check_maps();
+    passed = check_spare_textures() && passed;
     passed = check_tiles() && passed;
     std::printf("%s\n", passed ? "OK" : "FAILED");
     return passed;

@@ -265,6 +265,7 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     }
     lm::SimUpdate update = state.sim.poll();
     run.status = update.status;
+    renderer.keep_textures(run.status.playing);
     // Here as well as at the end, which a fast run never reaches: its next picture is always
     // there when one is on screen.
     drop_shown_changes(state);

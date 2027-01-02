@@ -44,6 +44,7 @@ bool can_draw_into(int nx, int ny) {
 // An array of a map's texels and the texture that it goes to.
 struct SentArray {
     GLuint* texture = nullptr;  // 0 until it is made, and if it cannot be made
+    std::function<GLuint()> take_spare;  // one of the same size and format, or 0
     std::vector<const GLuint*> needs;  // without one of these it is left out
     int nx = 0;
     int ny = 0;
@@ -61,8 +62,12 @@ int rows_within(std::size_t bytes, std::size_t row_bytes, int rows_left) {
         std::clamp<std::size_t>(bytes / row_bytes, 1, static_cast<std::size_t>(rows_left)));
 }
 
-// Makes the array's texture, still without its texels. Whether it could is for glGetError.
+// Makes the array's texture, still without its texels, or takes a spare one. Whether it could
+// is for glGetError.
 void make_texture(const SentArray& array) {
+    if ((*array.texture = array.take_spare()) != 0) {
+        return;
+    }
     glCreateTextures(GL_TEXTURE_2D, 1, array.texture);
     // One level only. The default minifying filter wants mipmaps, and a
     // texture without them would read as zero, so set both filters (an integer
@@ -153,37 +158,39 @@ struct MapRenderer::Sending {
     std::optional<Layers> coloured;
     double coloured_threshold_m2 = 0.0;
     bool ready = false;
+    MapRenderer& renderer;
 
-    explicit Sending(MapTexels&& sent) : texels(std::move(sent)) {}
+    Sending(MapTexels&& sent, MapRenderer& owner) : texels(std::move(sent)), renderer(owner) {}
     ~Sending() { delete_textures(map); }
     Sending(const Sending&) = delete;
     Sending& operator=(const Sending&) = delete;
 
     // Adds the array of these texels, unless there are none.
     template <typename Texel>
-    void add(std::vector<Texel>& values, GLuint& texture, std::vector<const GLuint*> needs,
+    void add(std::vector<Texel>& values, GLuint Source::*kind, std::vector<const GLuint*> needs,
              GLenum internal_format) {
         // Assigned from a new one, which frees the memory.
-        add(std::span<const Texel>(values), map.extent.nx, map.extent.ny, texture,
+        add(std::span<const Texel>(values), map.extent.nx, map.extent.ny, kind,
             std::move(needs), internal_format, GL_RED,
             [&values] { values = std::vector<Texel>(); });
     }
     template <typename Texel>
-    void add(Field2D<Texel>& values, GLuint& texture, std::vector<const GLuint*> needs,
+    void add(Field2D<Texel>& values, GLuint Source::*kind, std::vector<const GLuint*> needs,
              GLenum internal_format, GLenum format) {
-        add(std::span<const Texel>(values.values()), values.nx(), values.ny(), texture,
+        add(std::span<const Texel>(values.values()), values.nx(), values.ny(), kind,
             std::move(needs), internal_format, format, [&values] { values = Field2D<Texel>(); });
     }
 
 private:
     template <typename Texel>
-    void add(std::span<const Texel> values, int nx, int ny, GLuint& texture,
+    void add(std::span<const Texel> values, int nx, int ny, GLuint Source::*kind,
              std::vector<const GLuint*> needs, GLenum internal_format, GLenum format,
              std::function<void()> free_texels) {
         if (values.empty()) {
             return;
         }
-        arrays.push_back({.texture = &texture,
+        arrays.push_back({.texture = &(map.*kind),
+                          .take_spare = [this, kind] { return renderer.take_spare(kind); },
                           .needs = std::move(needs),
                           .nx = nx,
                           .ny = ny,
@@ -198,6 +205,7 @@ private:
 
 MapRenderer::~MapRenderer() {
     delete_textures(shown_);
+    delete_textures(spare_);
     glDeleteVertexArrays(1, &vao_);
 }
 
@@ -211,7 +219,7 @@ void MapRenderer::upload(MapTexels&& texels) {
 void MapRenderer::begin(MapTexels&& texels) {
     sending_.reset();
     require_fits(texels.extent);
-    sending_ = std::make_unique<Sending>(std::move(texels));
+    sending_ = std::make_unique<Sending>(std::move(texels), *this);
     Sending& next = *sending_;
     MapTexels& sent = next.texels;
     Source& map = next.map;
@@ -224,15 +232,15 @@ void MapRenderer::begin(MapTexels&& texels) {
     map.discharge_per_m2 = sent.discharge_per_m2;
     // Without the water texture the shader could not tell sea from land, so drainage is
     // then left out too.
-    next.add(sent.elevation, map.elevation, {}, GL_R32F);
-    next.add(sent.water, map.water, {}, GL_R32F);
-    next.add(sent.area, map.area, {&map.water}, GL_R32F);
-    next.add(sent.nearby, map.nearby, {&map.area}, GL_R32F, GL_RED);
-    next.add(sent.links, map.flow, {&map.nearby}, GL_R8UI, GL_RED_INTEGER);
-    next.add(sent.uplift, map.uplift, {}, GL_R32F);
-    next.add(sent.sediment, map.sediment, {}, GL_R32F);
-    next.add(sent.hardness, map.hardness, {}, GL_R32F);
-    next.add(sent.gravel, map.gravel, {}, GL_R8);
+    next.add(sent.elevation, &Source::elevation, {}, GL_R32F);
+    next.add(sent.water, &Source::water, {}, GL_R32F);
+    next.add(sent.area, &Source::area, {&map.water}, GL_R32F);
+    next.add(sent.nearby, &Source::nearby, {&map.area}, GL_R32F, GL_RED);
+    next.add(sent.links, &Source::flow, {&map.nearby}, GL_R8UI, GL_RED_INTEGER);
+    next.add(sent.uplift, &Source::uplift, {}, GL_R32F);
+    next.add(sent.sediment, &Source::sediment, {}, GL_R32F);
+    next.add(sent.hardness, &Source::hardness, {}, GL_R32F);
+    next.add(sent.gravel, &Source::gravel, {}, GL_R8);
 }
 
 bool MapRenderer::send(std::size_t most_bytes) {
@@ -315,7 +323,10 @@ bool MapRenderer::colour_sent(std::size_t left) {
     if (!next.coloured) {
         next.coloured = drawn(map, wanted_);
         next.coloured_threshold_m2 = river_threshold_m2_;
-        next.map.colour = begin_colour_texture(map.extent);
+        next.map.colour = take_spare(&Source::colour);
+        if (next.map.colour == 0) {
+            next.map.colour = begin_colour_texture(map.extent);
+        }
         next.rows = 0;
     }
     if (next.map.colour != 0) {
@@ -349,9 +360,27 @@ void MapRenderer::show() {
     if (sending_->texels.same_uplift) {
         std::swap(next.uplift, shown_.uplift);
     }
-    std::swap(shown_, next);  // the old one goes with sending_
-    sending_.reset();
+    std::swap(shown_, next);
+    if (keeps_textures_) {
+        std::swap(spare_, next);
+    }
+    sending_.reset();  // with the textures of the old map, or what was still spare
     ++generation_;
+}
+
+void MapRenderer::keep_textures(bool keep) {
+    keeps_textures_ = keep;
+    if (!keep) {
+        delete_textures(spare_);
+    }
+}
+
+unsigned MapRenderer::take_spare(unsigned Source::*kind) {
+    const MapExtent& next = sending_->map.extent;
+    if (spare_.extent.nx != next.nx || spare_.extent.ny != next.ny) {
+        return 0;
+    }
+    return std::exchange(spare_.*kind, 0);
 }
 
 void MapRenderer::set_wanted(Layers wanted) {
