@@ -1,6 +1,6 @@
 # Speed step 3e plan: fans and lakes on all cores, and memory that is kept
 
-**Not approved yet.** Planned by Claude Opus 5.6, 2027-01-02, on `main` at 1598077. The user, 2027-01-02, asked "Why dont we already spread all work over all cores?" and then "Yes plan that". It is to be built after 3c and before 3d.
+**Approved by the user 2027-01-02:** "Approve, and keep memory". Planned by Claude Opus 5.6, 2027-01-02, on `main` at 1598077. The user, 2027-01-02, asked "Why dont we already spread all work over all cores?" and then "Yes plan that". It is to be built after 3c and before 3d.
 Time (guess): about 2 hours in the cloud, then the laptop for timings and the finish.
 
 ## Goal
