@@ -59,11 +59,13 @@ bool send_part(Arriving& arriving, std::size_t bytes, lm::MapRenderer& renderer,
         }
         arriving.begun = true;
     }
-    if (!arriving.map_sent) {
-        arriving.map_sent = renderer.send(bytes);
-        return arriving.map_sent && !has_tiles;
+    // Asked in every frame, also when it is ready: a colour changed while the tiles come over has
+    // to go into it too.
+    const bool was_sent = std::exchange(arriving.map_sent, renderer.send(bytes));
+    if (!has_tiles || !arriving.map_sent) {
+        return arriving.map_sent;
     }
-    return !has_tiles || terrain.send(bytes);
+    return was_sent && terrain.send(bytes);
 }
 
 // Goes on with the picture that arrives. Returns whether it is done with: shown, or refused.
@@ -186,17 +188,22 @@ bool go_on_arriving(ControlsState& state, lm::MapRenderer& renderer,
 
 // Lets go of a change that waited once a picture shows it. Nothing pending, as the value could
 // also be one that was set back while the change before it still waits. So only with the status
-// of this frame, which a frame that goes on with a picture doesn't ask for.
-void drop_shown_changes(ControlsState& state) {
+// of this frame, which a frame that goes on with a picture doesn't ask for. And not before
+// next, a picture that came with that status, if there is one, shows it too.
+void drop_shown_changes(ControlsState& state, const std::optional<lm::Picture>& next = {}) {
     RunState& run = state.run;
-    const lm::Forcing& forcing = state.map.world.forcing;
-    const auto drop = [&run](std::optional<double>& waiting, double shown) {
-        if (run.status.pending_changes == 0 && waiting == shown) {
+    if (run.status.pending_changes != 0) {
+        return;
+    }
+    const lm::Forcing& shown = state.map.world.forcing;
+    const lm::Forcing& last = next ? next->map.world.forcing : shown;
+    const auto drop = [&](std::optional<double>& waiting, double lm::Forcing::*value) {
+        if (waiting == shown.*value && waiting == last.*value) {
             waiting.reset();
         }
     };
-    drop(run.waiting_uplift, forcing.uplift_m_per_yr);
-    drop(run.waiting_rain, forcing.rain_m_per_yr);
+    drop(run.waiting_uplift, &lm::Forcing::uplift_m_per_yr);
+    drop(run.waiting_rain, &lm::Forcing::rain_m_per_yr);
 }
 
 }  // namespace
@@ -268,7 +275,7 @@ bool apply_sim_update(ControlsState& state, lm::MapRenderer& renderer,
     renderer.keep_textures(run.status.playing);
     // Here as well as at the end, which a fast run never reaches: its next picture is always
     // there when one is on screen.
-    drop_shown_changes(state);
+    drop_shown_changes(state, update.picture);
     if (update.picture || update.new_map || update.error) {
         run.arriving = Arriving{.picture = std::move(update.picture),
                                 .new_map = std::move(update.new_map),

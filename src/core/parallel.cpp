@@ -183,8 +183,12 @@ void set_thread_count(unsigned count) { pool().resize(count); }
 
 void give_way() {
 #ifdef __linux__
-    // Linux has a priority for each thread. Lowering one is always allowed.
-    setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), giving_way_nice);
+    // Linux has a priority for each thread. Lowering one is always allowed; one that is lower
+    // still, as the program was started so, stays.
+    const auto thread = static_cast<id_t>(gettid());
+    if (getpriority(PRIO_PROCESS, thread) < giving_way_nice) {
+        setpriority(PRIO_PROCESS, thread, giving_way_nice);
+    }
 #endif
 }
 

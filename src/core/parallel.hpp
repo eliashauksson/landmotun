@@ -66,8 +66,8 @@ void set_thread_count(unsigned count);
 inline constexpr int giving_way_nice = 10;
 // For the thread that calls it, until it ends: there is no way back.
 void give_way();
-// For the pool's own threads, that is all but the callers. At first they don't. Not while any
-// work is running.
+// For the pool's own threads, that is all but the callers. Before this, and with false, they
+// have the priority of the thread whose work starts them. Not while any work is running.
 void set_pool_gives_way(bool gives_way);
 
 }  // namespace lm

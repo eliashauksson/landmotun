@@ -283,6 +283,9 @@ TEST_CASE("parallel: the pool gives way if asked to, and its callers don't", "[p
         return getpriority(PRIO_PROCESS, static_cast<id_t>(gettid()));
     };
     const int usual = own_nice();
+    if (usual >= lm::giving_way_nice) {
+        SKIP("started with a low priority already");
+    }
     const std::thread::id caller = std::this_thread::get_id();
     const Threads set(4);
     for (const bool gives_way : {true, false}) {

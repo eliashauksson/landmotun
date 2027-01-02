@@ -240,6 +240,8 @@ private:
     static void delete_textures(Source& source);
     static unsigned ground_texture(const Source& source, GroundColour ground);
     static Layers drawn(const Source& source, Layers wanted);
+    // Whether the coloured copy of the map that is being sent is of what is drawn now.
+    bool colours_are_wanted() const;
 
     // Draws into the bound framebuffer, all of it or only these rows. With
     // use_colour_texture false the shader computes each cell's colour and source.colour is

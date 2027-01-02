@@ -500,15 +500,14 @@ On Linux both programs request transparent huge pages for large arrays. At 4096�
 
 ### Drawing and playback speed
 
-**Moving the camera.** Detail takes 147 MB of graphics memory. After a jump the ground appears coarse first and the last tiles arrive after one to two seconds in low views close to the ground, sooner from above. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
+**Moving the camera.** Detail takes 147 MB of graphics memory, twice that during a run. After a jump the ground appears coarse first and the last tiles arrive after one to two seconds in low views close to the ground, sooner from above. Close to the ground, frames that build detail take about 20 ms. Turning up to 1 degree per frame keeps full detail. Faster turns and zooms temporarily reduce detail on newly visible ground and some adjacent patches. At 2 degrees per frame this affects about a fifth of patches by one or two levels on average.
 
-**Playing close to the ground.** The app rebuilds detail for every new simulation picture. This slows the run, reduces picture frequency and stalls the window longer per picture. If you move during that work, new areas initially look coarser. At a distance detail had no measurable cost. For maximum speed switch it off.
+**Playing close to the ground.** The app rebuilds detail for every new simulation picture. This slows the run and reduces picture frequency. If you move during that work, new areas initially look coarser. At a distance detail had no measurable cost. For maximum speed switch it off.
 
 | Intel Iris Xe laptop on mains, low camera | Detail on | Cells only |
 |---|---|---|
 | 512² steps per second | 7 | 12 |
 | 512² pictures per second | 1.2 | 12 |
-| 512² window stall per picture | 0.15 s | 0.02 s |
 | 4096² interval between pictures | about 12 s | about 12 s |
 
 512² predates S57. Both ~12 s figures predate speed step 3a. Same laptop, 4096² moving sea: ~160 years/s displayed implies ~6.2 s/step (not timed), including recalculating water flow for each picture.

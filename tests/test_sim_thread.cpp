@@ -540,6 +540,9 @@ TEST_CASE("sim thread: the worker gives way to the window's thread", "[session]"
         }
         return threads;
     };
+    if (getpriority(PRIO_PROCESS, 0) >= lm::giving_way_nice) {
+        SKIP("started with a low priority already");
+    }
     REQUIRE(giving_way() == 0);
     SimThread sim;
     sim.adopt(lm::generate_world(check_config()));

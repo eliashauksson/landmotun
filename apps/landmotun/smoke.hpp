@@ -478,12 +478,14 @@ private:
     std::size_t counted_files_ = 0;
     lm::Config kept_settings_;  // to put back
     lm::Forcing kept_forcing_;
+    bool between_shown_ = false;  // a value that the run had only for a while
     lm::MapPreview kept_preview_;
     float button_width_ = 0.0f;
     std::int64_t baseline_steps_ = 0;  // the steps shown where a check began to count
     int detail_frames_ = 0;  // waited for the finest level
     std::uint64_t detail_generation_ = 0;
     int detail_pictures_ = 0;
+    int changes_on_the_way_ = 0;  // of what is drawn, while a picture's tiles came
     lm::GroundColour previous_ground_ = lm::GroundColour::natural;  // to put back
     bool previous_rivers_ = true;
     std::vector<std::string> screenshots_;  // the files' bytes

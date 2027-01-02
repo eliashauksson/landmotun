@@ -310,8 +310,7 @@ bool MapRenderer::colour_sent(std::size_t left) {
         next.ready = false;
     };
     // What is drawn was changed on the way.
-    if (next.coloured && (*next.coloured != drawn(map, wanted_) ||
-                          next.coloured_threshold_m2 != river_threshold_m2_)) {
+    if (next.coloured && !colours_are_wanted()) {
         begin_again();
     }
     if (next.ready) {
@@ -352,8 +351,18 @@ bool MapRenderer::colour_sent(std::size_t left) {
     return true;
 }
 
+bool MapRenderer::colours_are_wanted() const {
+    // The uplift that goes on belongs to the map on screen until show().
+    Source map = sending_->map;
+    if (sending_->texels.same_uplift) {
+        map.uplift = shown_.uplift;
+    }
+    return sending_->coloured == drawn(map, wanted_) &&
+           sending_->coloured_threshold_m2 == river_threshold_m2_;
+}
+
 void MapRenderer::show() {
-    if (!sending_ || !sending_->ready) {
+    if (!sending_ || !sending_->ready || !colours_are_wanted()) {
         throw std::logic_error("MapRenderer: the map is not ready");
     }
     Source& next = sending_->map;
