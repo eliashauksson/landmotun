@@ -282,6 +282,39 @@ double pass_tolerance(std::span<const double> h_up, double rise_m, double first_
     return std::max(deposition_tolerance * reference, deposition_floor_spacings * spacing);
 }
 
+// THE SWING: the q_in that each pass takes, by place among the active cells.
+class SettledLoad {
+public:
+    explicit SettledLoad(std::size_t cells) : last_(cells) {}
+
+    void next_pass() { ++pass_; }
+
+    // For one cell, once a pass.
+    double operator()(std::size_t at, double flux) {
+        Last& last = last_[at];
+        double load = flux;
+        if (pass_ > 1) {
+            const double change = flux - last.taken;
+            const double before = last.change;
+            if ((change > 0.0 && before < 0.0) || (change < 0.0 && before > 0.0)) {
+                const double s = std::min(-(change / before), swing_limit);
+                load = flux - change * (s / (1.0 + s));
+            }
+            last.change = change;
+        }
+        last.taken = load;
+        return load;
+    }
+
+private:
+    struct Last {
+        double taken;   // p of the last pass
+        double change;  // d of the pass before it, 0 after the first
+    };
+    int pass_ = 0;
+    std::vector<Last> last_;
+};
+
 // PASSES, where one_pass() makes ONE PASS, with the FLUX before it.
 template <class OnePass>
 void run_passes(const Problem& p, ErosionReport& report, OnePass one_pass) {
@@ -337,6 +370,7 @@ void solve_columns(Problem& p, const detail::RiverStack& rivers, ErosionReport& 
     if (deposits) {
         detail::start_flux(p.lakes, p.q_in);
     }
+    SettledLoad settled(held.size());
     std::vector<Pass> of_part(rivers.parts());
     move_still_cells(p);
     run_passes(p, report, [&] {
@@ -347,7 +381,11 @@ void solve_columns(Problem& p, const detail::RiverStack& rivers, ErosionReport& 
             });
         }
         std::ranges::fill(of_part, Pass{});
+        settled.next_pass();
         rivers.upstream([&](std::size_t part, std::size_t at, std::uint32_t c) {
+            if (deposits && !p.stays(c)) {
+                p.q_in[c] = settled(at, p.q_in[c]);
+            }
             pass_cell(p, at, c, of_part[part]);
             p.q_in[c] = 0.0;  // for the next FLUX, which starts from 0
         });
@@ -365,7 +403,7 @@ public:
     CoveredPasses(const Problem& p, const detail::RiverStack& rivers)
         : p_(p), rivers_(rivers), law_(p.law), cells_(rivers.cells().size()),
           h_(cells_.size()), q_(cells_.size(), 0.0), rock_cut_(cells_.size(), 0.0),
-          of_part_(rivers.parts()) {
+          settled_(cells_.size()), of_part_(rivers.parts()) {
         pack();
         start_flux();
         rivers_.downstream(
@@ -375,12 +413,13 @@ public:
     // ONE PASS with the flux that is there, and the FLUX of the heights it finds.
     Pass one_pass() {
         std::ranges::fill(of_part_, Pass{});
+        settled_.next_pass();
         start_flux();
         rivers_.up_and_down(
             [&](std::size_t part, std::size_t at) {
                 const double q_in = std::exchange(q_[at], 0.0);
                 if (!cells_[at].stays) {
-                    solve(at, q_in, of_part_[part]);
+                    solve(at, settled_(at, q_in), of_part_[part]);
                 }
             },
             [&](std::size_t, std::size_t at) { pass_on(at); });
@@ -520,6 +559,7 @@ private:
     std::vector<double> h_;
     std::vector<double> q_;  // the flux that arrives
     std::vector<double> rock_cut_;
+    SettledLoad settled_;
     std::vector<Pass> of_part_;
 };
 

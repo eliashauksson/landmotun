@@ -350,11 +350,16 @@ add_step_check(diffusivity_m2_per_yr 500.0 --expect-substeps)
 # Deposition: a first step, with enough passes to count, and one from a run at
 # g = 1, which starts on sediment, so that rivers also cut through it into rock;
 # then the same ground at n = 0.5, where F and G differ.
-foreach(g_value 2.0 1.0)  # 1.0 last: the runs below use its config
+foreach(g_value 10.0 2.0 1.0)  # 1.0 last: the runs below use its config
+    # At the largest g some loads swing nearly as far back in every pass.
+    set(swings --expect-swing)
+    if(g_value EQUAL 10)
+        list(APPEND swings --expect-swing-limit)
+    endif()
     write_check_variant(g ${g_value} rock_g_config)
     write_check_variant(g_sediment ${g_value} deposit_config "${rock_g_config}")
     add_step_check_from("g = ${g_value}" "${deposit_config}" "${before}" lm_py_before
-        --expect-deposits)
+        --expect-deposits ${swings})
 endforeach()
 # River trees of more than 8192 cells, which the erosion cuts into tasks (sim/river_stack.hpp).
 write_check_variant(nx 200 large_nx_config "${deposit_config}")

@@ -177,7 +177,8 @@ def bit_cases(old: Path, shared: Path) -> list[BitCase]:
                 [["route", "config.toml", "--save", "new.lmsnap", "--routing"],
                  ["route", "config.toml", "--heights", "ground.f64", "--save", "stepped.lmsnap",
                   "--routing"]], ground),  # fmt: skip
-        BitCase("refused-passes", config(g=10.0, g_sediment=10.0, dt_yr=100000.0),
+        BitCase("refused-passes", config(g=10.0, g_sediment=10.0, k=1.0e-2, k_sediment=1.0e-6,
+                                         dt_yr=100000.0),
                 [step_run(100)], refusal="passes"),  # fmt: skip
         BitCase("refused-substeps", config(diffusivity_m2_per_yr=1.0e6),
                 [step_run(1)], refusal="substeps"),  # fmt: skip

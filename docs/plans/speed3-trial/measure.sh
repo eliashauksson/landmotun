@@ -9,7 +9,7 @@ cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 n=${N:-4096}
 old=${OLD:-out/s65a/laptop-$n/lmcli}
 worlds=${WORLDS:-out/s65/laptop-$n/k60.lmsnap out/s65/laptop-$n/k160.lmsnap}
-out=out/speed3/laptop-$n
+out=${OUT:-out/speed3/laptop-$n}   # must not be the folder of OLD
 results=${RESULTS:-$out/results}
 mkdir -p "$out" "$results"
 for file in "$old" $worlds; do

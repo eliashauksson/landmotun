@@ -1468,3 +1468,12 @@ This is a frozen record. Entries are not edited later, even when something they 
   - **Written:** Codex wrote the README's passages.
   - Fixes needed after merge (filled in later):
   - Not checked: the laptop's times with the last fixes (in the cloud the program is no slower for them); the app's window after them.
+- Speed step 3b (fewer passes in the rivers' erosion; built and tested in the cloud, timed and reviewed by Codex on the laptop): approved 2027-01-01, merged 2027-01-02. 1061 tests, passing in `debug`, `release` and `tsan` from a clean checkout of `3811ebb` in the cloud; what follows it changes documents only. No config key or snapshot format changed. Every world with deposition comes out a little otherwise, those without bit for bit the same.
+  - **Built:** THE SWING (`sim/erosion.hpp`): a load that swings back from pass to pass is corrected before the next one, with its second definition in `step_erosion.py`; `deposition_tolerance` 1e-5 instead of 1e-4.
+  - **Decided** (user): the changed land is accepted (`PLAN.md`, decision log, 2027-01-02).
+  - **Figures:** a step at 4096² on the laptop takes 3.5 s from 60 kyr (3.9 before) and 3.8 from 160 kyr (4.2), 8 to 9 % less, where 0.15 s was the target. Maps of 2048² and smaller take as long as before. Passes a step at 4096² 6.5 instead of 11.5; the largest error of a step 0.02 mm instead of 1.5. Of 1400 extreme settings 79 are refused, 228 before.
+  - **The land:** over eight maps of 300 kyr it lies as far from before as the old way solved to 1e-6 does (rms 7 to 14 m), with no lean in ten numbers. The plan's test was missed to the letter, as the largest of eight differences is somewhat larger in eight of the ten; told to the user before the merge.
+  - **Reviews:** the `reviewer`, no fault in the program, one missing test and old figures. Codex, six findings: four tests or checks that could have passed for the wrong reason, two statements that weren't exact. All mended.
+  - **Written:** Codex wrote the README's passages.
+  - Fixes needed after merge (filled in later):
+  - Not checked: the app with 3b; the older studies with the new passes.

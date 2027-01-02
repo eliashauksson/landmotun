@@ -24,7 +24,7 @@ S61's world is `out/s61/t500.lmsnap` (seed 1, 200 m cells, `sinking_share` 0.5, 
 
 The UI refactor's mockups (`out/ui-refactor/`), the approved program (`out/try/landmotun-ui8`), scripts, logs, reviews and pictures are in the `out/` of its own worktree, `.claude/worktrees/ui-refactor` (not committed). Copies of the source, builds and trial output were deleted there on 2026-12-26 (`out/deleted/2026-12-26-ui.txt`).
 
-Speed step 3a's timing (`out/speed3/laptop-4096/`, with the program that was timed) can be made again with `docs/plans/speed3-trial/measure.sh`, which needs S65's worlds and `lmcli` in `out/s65a/laptop-4096/`. Keep both for 3b.
+Speed step 3a's timing (`out/speed3/laptop-4096/`, with the program that was timed) can be made again with `docs/plans/speed3-trial/measure.sh`, which needs S65's worlds and `lmcli` in `out/s65a/laptop-4096/`. 3b's (`out/speed3b/laptop-4096/`) lies beside it; the old program of each can go once speed step 3 is done.
 
 S65a's two worlds of the look (`1-sea-lowest` and `2-hollow`, in `out/s65a/look/`) and its timing at 4096² (`out/s65a/laptop-4096/`) can be made again with `docs/plans/s65a-trial/look.sh` and `measure.sh`; the latter needs S65's `out/s65/laptop-4096/`.
 

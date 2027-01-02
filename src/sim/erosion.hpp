@@ -182,8 +182,8 @@
 //           down) and the first pass's largest change
 //   tol   = max(deposition_tolerance * ref,
 //               deposition_floor_spacings * (std::nextafter(H, infinity) - H))
-// deposition_tolerance is 1e-4 (decided 2026-12-05): with 1e-3, S29's first
-// value, the errors left by the bound below added up over long runs. Their
+// deposition_tolerance is 1e-5 (speed step 3b; 1e-4 before, without THE SWING). With 1e-3,
+// S29's first value, the errors left by the bound below added up over long runs. Their
 // Eq. 21 takes ref = rise_m. The first pass's change bounds it below
 // (decided 2026-12-05), so that a little uplift never asks for more than none
 // does: with rise_m alone, tiny rises were refused where U = 0 converged. The
@@ -197,11 +197,27 @@
 // and rock layers among them. A STEP WITH COVER has the same passes and tolerance; there
 // they are only sure to settle while k is at most k_sediment.
 //
+// THE SWING (speed step 3b). From pass to pass the flux that arrives at a cell often swings
+// around the value where it settles: more of it raises the cells, which then pass on less.
+// So a pass does not take the FLUX as it is. For each cell that a pass solves, let p(i) be
+// the q_in that pass i used, and q(i) the FLUX of the heights pass i left:
+//   p(1)   = the FLUX of the heights before the first pass;  p(2) = q(1)
+//   d(i)   = q(i) - p(i)
+//   p(i+1) = q(i) for i >= 2, unless d(i) and d(i-1) have opposite signs; then, with
+//     s = std::min(-(d(i) / d(i-1)), swing_limit),
+//     p(i+1) = q(i) - d(i) * (s / (1.0 + s))
+// If every change were -s times the one before, this would be the value they end at
+// (Aitken's formula). It always lies between p(i) and q(i), so it asks for no flux that the
+// passes did not find, and where nothing swings nothing is changed. Changes of one sign are
+// left alone: there the formula reaches beyond what was found. Only the solve of a cell's
+// height takes p. What lakes keep, what every cell passes on and the sum at the end are
+// worked out from the FLUX itself, so the ledger does not know of THE SWING.
+//
 // NEGATIVE FLUX. With the passes converged exactly, every cell passes on at
-// least 0 (handed is not below 0). Stopped at tol, a cell passes on at least
-// -(N - 1) * tol, up to rounding. A cell that receives a negative flux has h_dep below
-// h_up, by less than (the larger g) * tol, and where h_up is at or just above b it can end that
-// much below b.
+// least 0 (handed is not below 0). Stopped at tol, a cell can pass on a little less: at most
+// as much as the load its last solve took, p of THE SWING, was above the final FLUX. No bound
+// on that is proven. A cell that receives a negative flux has h_dep below h_up, by less than
+// g / N times that flux, and where h_up is at or just above b it can end that much below b.
 //
 // SLOPE EXPONENT. With x = z - b and x_up = h_dep - b > 0, the implicit step is
 //   x + G * x^n = x_up.
@@ -265,9 +281,12 @@ inline constexpr double newton_tolerance = 1e-12;
 inline constexpr int newton_max_iterations = 200;
 
 // The stopping rule and the cap of PASSES.
-inline constexpr double deposition_tolerance = 1e-4;
+inline constexpr double deposition_tolerance = 1e-5;
 inline constexpr double deposition_floor_spacings = 16.0;
 inline constexpr int max_deposition_passes = 100;
+
+// The most of a change that THE SWING takes the next one to undo.
+inline constexpr double swing_limit = 0.9;
 
 // The cover of THE TWO MATERIALS from which a cell has sediment's g, m.
 inline constexpr double full_cover_m = 1.0;

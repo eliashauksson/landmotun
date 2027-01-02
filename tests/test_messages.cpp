@@ -21,16 +21,16 @@ namespace {
 // flux is put down at once.
 void erode_without_settling() {
     std::vector<double> profile;
-    for (int i = 0; i < 60; ++i) {
+    for (int i = 0; i < 200; ++i) {
         profile.push_back(100.0 + i);
     }
     const lm::World world = profile_world(profile);
     const lm::Field2D<double> ground = world.elevation();
     const lm::DepressionFill fill = lm::fill_depressions(ground, west_outlet);
     const lm::FlowRouting routing = lm::route_flow(ground, fill);
-    lm::Field2D<double> area(60, 3, 100.0);
+    lm::Field2D<double> area(200, 3, 100.0);
     area.fill(1.0);
-    lm::Field2D<std::uint32_t> cells(60, 3, 100.0);
+    lm::Field2D<std::uint32_t> cells(200, 3, 100.0);
     cells.fill(1);
     std::vector<double> q_in;
     lm::LakeGroups no_lakes;
